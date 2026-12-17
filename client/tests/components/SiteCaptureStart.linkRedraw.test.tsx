@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { JOB_EXAMPLES } from "@/lib/jobExamples";
@@ -41,6 +41,14 @@ afterEach(() => {
 });
 
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
+
+it("allows typing a task immediately but keeps example numbers read-only until the draft has loaded", async () => {
+  const { container } = render(<SiteCaptureStart />);
+  const hours = () => container.querySelector<HTMLInputElement>("#start-week-hours")!;
+  expect(container.querySelector<HTMLTextAreaElement>("#start-task")!.disabled).toBe(false);
+  expect(hours().disabled).toBe(true);
+  await waitFor(() => expect(hours().disabled).toBe(false));
+});
 
 it("keeps an address typed while a link's example is being filled in", async () => {
   const words = JOB_EXAMPLES[1].starter;

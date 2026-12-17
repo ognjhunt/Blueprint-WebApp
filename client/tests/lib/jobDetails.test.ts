@@ -99,6 +99,10 @@ describe("the kind of job read from the words", () => {
     ["Take cases off the end of the line and stack them on a pallet.", "palletizing"],
     ["Fold clean towels and linens from a laundry cart and stack them by size.", "laundry_folding"],
     ["Sort mixed items into the right bin or tote.", "sorting"],
+    ["Pack a single pre-sorted T-shirt into a poly mailer and seal it.", "packing_kitting"],
+    ["Pack a pre‑sorted T-shirt into a mailer.", "packing_kitting"],
+    ["Pack pre sorted shirts.", "packing_kitting"],
+    ["Sort the pre-sorted items again by size.", "sorting"],
     ["Pick the items for each order from bins and pack them into a box or mailer bag.", "packing_kitting"],
     ["Place a measured portion of each ingredient into trays moving on a conveyor.", "food_portioning"],
     // Words that say nothing plain fall to generic.

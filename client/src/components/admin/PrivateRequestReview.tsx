@@ -70,7 +70,12 @@ export function PrivateRequestReview() {
     }
     const offer = String(values.get("offer")).trim().replace(/\/$/, "").split("/").pop();
     const proof = values.has("source") ? { goodUnitsPerHour: Number(values.get("pace")), source: values.get("source") } : undefined;
-    void run("preview", { id: selected?.id, change: { offer, proof, ...(values.has("plain") ? { plain: true } : {}) } });
+    const barrier = selected?.criterion?.barrier;
+    const finding = barrier === "minimum" || barrier === "reliability"
+      ? { barrier, before: Number(values.get("before")), now: Number(values.get("now")) }
+      : barrier === "step" ? { barrier, step: values.get("step") } : { barrier };
+    const support = values.has("published") ? { source: values.get("url"), published: values.get("published"), finding } : undefined;
+    void run("preview", { id: selected?.id, change: { offer, proof, support, ...(values.has("plain") ? { plain: true } : {}) } });
   }
   return <div className="bare-group">
     <p>Verified requests only. Keep these details inside Fullshift.</p>
@@ -98,7 +103,7 @@ export function PrivateRequestReview() {
         <p>Alerts sent {row.alerts} · Failed {row.failed}{row.queued && " · Queued"}</p>
         {selected !== row ? <button type="button" disabled={busy || row.queued} className="bare-quiet-button"
           onClick={() => { select(row); setPreview(undefined); say("");
-            setEvidence(!!row.criterion && !["price", "coverage", "exploring", "pace"].includes(row.criterion.barrier)); }}>Check a company</button>
+            setEvidence(false); }}>Check a company</button>
         : <>
           <form className="bare-group" autoComplete="off" onSubmit={prepare} onChange={() => setPreview(undefined)}>
             <label><input type="checkbox" checked={evidence} disabled={busy} onChange={event => setEvidence(event.target.checked)} /> Use a reviewed source instead</label>
@@ -108,6 +113,17 @@ export function PrivateRequestReview() {
             {!evidence && row.criterion?.barrier === "pace" && <>
               <label>Measured good units per hour<input name="pace" className="bare-input" required disabled={busy} type="number" min="0.01" step="any" /></label>
               <label>Public source for that run<input name="source" className="bare-input" type="url" required disabled={busy} /></label>
+            </>}
+            {!evidence && row.criterion && ["minimum", "reliability", "step", "timing", "other"].includes(row.criterion.barrier) && <>
+              <label>New evidence on the company’s website<input name="url" className="bare-input" type="url" required disabled={busy} /></label>
+              <label>Date published<input name="published" className="bare-input" type="date" required disabled={busy} /></label>
+              {row.criterion.barrier === "step" && <label>Step demonstrated<input name="step" required maxLength={100} className="bare-input" disabled={busy} /></label>}
+              {(row.criterion.barrier === "minimum" || row.criterion.barrier === "reliability") && <>
+                <p>{row.criterion.barrier === "minimum" ? "Minimum billed hours per month" : "Measured uptime (%) under comparable conditions"}</p>
+                <label>Previous value<input name="before" type="number" min="0" step="any" className="bare-input" required disabled={busy} /></label>
+                <label>New value<input name="now" type="number" min="0" step="any" className="bare-input" required disabled={busy} /></label>
+              </>}
+              <p>Check the date, source and work. Only continue if the change addresses this request.</p>
             </>}
             <button className="bare-quiet-button" disabled={busy} type="submit">Preview email</button>
           </form>

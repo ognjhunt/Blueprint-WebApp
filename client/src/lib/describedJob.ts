@@ -9,6 +9,7 @@
  * for the job's kind (`numbersWithExample`, `jobEstimate.ts`).
  */
 import { useEffect, useState } from "react";
+import { parseJobNumbers, type JobNumbers } from "./jobNumbers";
 import { COMPANY_SLUG } from "./companySlug";
 import { numbersWithExample, type EstimateNumbers } from "./jobEstimate";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "./pilotOffers";
@@ -24,6 +25,8 @@ const NUMBER_KEYS = ["people", "weekHours", "payAnHour", "perHour"] as const sat
 export interface DescribedJob {
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
+  /** Last explicit non-pay figures in the description. An override persists until that figure changes. */
+  fromText?: JobNumbers;
   /** True once the person changed that box from the example number. */
   touched: Record<keyof EstimateNumbers, boolean>;
   atIso: string;
@@ -57,8 +60,10 @@ function changed(): void {
 
 /** A stored job, every field checked; null for anything malformed. */
 export function sanitizeDescribedJob(value: unknown): DescribedJob | null {
-  if (!isPlainObject(value) || !hasOnly(value, ["kind", "numbers", "touched", "atIso"])) return null;
+  if (!isPlainObject(value) || !hasOnly(value, ["kind", "numbers", "touched", "atIso", "fromText"])) return null;
   const { kind, numbers, touched, atIso } = value;
+  const reading = parseJobNumbers(value.fromText);
+  if (!reading.ok) return null;
   if (kind !== null && !(PILOT_OFFER_JOB_TYPES as readonly unknown[]).includes(kind)) return null;
   if (!isPlainObject(numbers) || !hasOnly(numbers, NUMBER_KEYS) || !isPlainObject(touched) || !hasOnly(touched, NUMBER_KEYS)) return null;
   if (NUMBER_KEYS.some(key => !(numbers[key] === null || (typeof numbers[key] === "number" && Number.isFinite(numbers[key]))))) return null;
@@ -66,6 +71,7 @@ export function sanitizeDescribedJob(value: unknown): DescribedJob | null {
   if (typeof atIso !== "string" || Number.isNaN(Date.parse(atIso))) return null;
   return {
     kind: kind as OfferJobType | null,
+    ...(value.fromText ? { fromText: reading.numbers } : {}),
     numbers: Object.fromEntries(NUMBER_KEYS.map(key => [key, numbers[key]])) as unknown as EstimateNumbers,
     touched: Object.fromEntries(NUMBER_KEYS.map(key => [key, touched[key]])) as Record<keyof EstimateNumbers, boolean>,
     atIso,

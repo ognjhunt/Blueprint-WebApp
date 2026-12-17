@@ -105,7 +105,7 @@ describe("build output", () => {
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
     // The site's three steps (owner, 2026-12-16: describe, estimate, browse), each still what the code does (publicCopy.ts, HOW_STEPS).
     expect(html).toContain("Your own words. No account, no email.");
-    expect(html).toContain("See who takes your kind of job, what they charge and what each would save you.");
+    expect(html).toContain("Compare available offers or ask for a private email when a company could help.");
     expect(html).toContain("Add a video any time.");
     // The privacy promise stays on the home page: "Your identity stays private" (TRUST_CARDS).
     expect(html).toContain("Your identity stays private");
@@ -358,9 +358,9 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Could a robot do your job?");
-    expect(homeHtml).toContain("See what’s possible today, what it could cost and who’s doing similar work.");
+    expect(homeHtml).toContain("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
     expect(homeHtml).toContain("Describe the job");
-    expect(homeHtml).toContain("Browse companies");
+    expect(homeHtml).toContain("Find a company or get notified");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
     // The hero's six example buttons and the "How it works" switch (2026-12-10): the site's three steps and a company's three.
     expect(homeHtml).toContain("Start from an example");
@@ -450,7 +450,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("See what’s possible today, what it could cost and who’s doing similar work.");
+    expect(browserJavaScript).toContain("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });

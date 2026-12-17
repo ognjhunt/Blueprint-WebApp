@@ -23,7 +23,7 @@ const brief = (max: number) => z.string().trim().min(1).max(max).refine(s => /[a
   && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] }));
 const amount = z.number().finite().positive().max(1_000_000);
 export const stateCode = z.string().refine(code => US_STATE_CODES.includes(code));
-export const requestSchema = z.object({
+const storedRequest = z.object({
   email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/") && checkEmail(s).ok),
   task: brief(240), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
   source: z.enum(["accepted", "edited", "self"]), consent: z.literal(UPDATE_VERSION),
@@ -35,13 +35,29 @@ export const requestSchema = z.object({
   ]).optional(),
 }).strict();
 
+// Older requests without a state remain readable and deletable.
+export const requestSchema = storedRequest.refine(r => r.criterion?.barrier !== "coverage" || !!r.state);
+
 const collection = "privateTaskUpdates";
 const mailbox = "privateTaskUpdateTestMail";
 const database = () => {
   if (!dbAdmin) throw new Error("Unavailable");
   return dbAdmin;
 };
-const idFor = (r: UpdateRequest) => dailyCapSubjectKey("private_task", JSON.stringify([r.email, r.kind]));
+const taskKey = (r: UpdateRequest) => r.task.toLowerCase().replace(/\s+/g, " ").replace(/[.?!]+$/, "").trim();
+
+// Support privacy lookups across tasks without indexing email or task text.
+const lookupKey = (r: UpdateRequest) => dailyCapSubjectKey("private_task", JSON.stringify([r.email, r.kind]));
+
+async function recordFor(tx: FirebaseFirestore.Transaction, r: UpdateRequest) {
+  const records = database().collection(collection);
+  // Preserve old IDs, consent, delivery history and stop codes without migrating production records.
+  const legacy = records.doc(lookupKey(r));
+  const old = (await tx.get(legacy)).data() as RecordData | undefined;
+  if (old && taskKey(await unseal(legacy.id, old)) === taskKey(r)) return { ref: legacy, row: old };
+  const ref = records.doc(dailyCapSubjectKey("private_task", JSON.stringify([r.email, r.kind, taskKey(r)])));
+  return { ref, row: (await tx.get(ref)).data() as RecordData | undefined };
+}
 const codeHash = (r: UpdateRequest, code: string) =>
   posterEmailCodeHash("private-task-" + digest(r), posterEmailKey(r.email)!, code);
 const stopCode = (id: string, nonce: string) => id + "." + posterEmailCodeHash("private-stop", id, nonce);
@@ -52,17 +68,19 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 type ReviewLink = {
   hash: string; until: number; sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
 };
+type Challenge = { code: string; tries: number; consentAt: number };
 type RecordData = {
+  lookupKey?: string;
   reviewKeys?: string[];
   reviews?: ReviewLink[];
   sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
   delivery?: Delivery; deliverAt?: number; expires_at: Date;
   nonce: string; consentAt: number; version: string;
 } & ({ status: "pending"; code: string; tries: number }
-  | { status: "verified"; verifiedAt: number; sent: string[]; failed?: string[] });
+  | { status: "verified"; recheck?: Challenge; verifiedAt: number; sent: string[]; failed?: string[] });
 
 async function unseal(id: string, row: RecordData): Promise<UpdateRequest> {
-  return requestSchema.parse(JSON.parse(await decryptBoundFieldValue(row.sealed, collection + "/" + id)));
+  return storedRequest.parse(JSON.parse(await decryptBoundFieldValue(row.sealed, collection + "/" + id)));
 }
 
 const YEAR = 365 * 86400000;
@@ -88,8 +106,6 @@ export async function requestUpdate(r: UpdateRequest, ip: string) {
   if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !getEmailTransportStatus().configured ||
     process.env.BLUEPRINT_EMAIL_TEST_REDIRECT?.trim())) throw new Error("Mail unavailable");
   const store = database();
-  const id = idFor(r);
-  const ref = store.collection(collection).doc(id);
   const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps: [
     { name: "task_verification_address", subject: mailboxSubject(r.email), limit: 5 },
     { name: "task_verification_network", subject: ip, limit: 30 },
@@ -100,39 +116,69 @@ export async function requestUpdate(r: UpdateRequest, ip: string) {
     return;
   }
   const code = newPosterEmailCode();
-  const nonce = randomBytes(24).toString("hex");
-  const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + id);
   const queued = await store.runTransaction(async tx => {
-    const prior = (await tx.get(ref)).data() as RecordData | undefined;
-    const suppressed = await isEmailSuppressed(r.email, "optional_updates", tx);
+    const { ref, row } = await recordFor(tx, r);
+    const id = ref.id;
     const now = Date.now();
-    if ((prior?.status === "verified" && now < prior.verifiedAt + YEAR) || suppressed || (prior && now - prior.consentAt < 60_000)) return;
-    const pending: RecordData = { sealed, nonce, status: "pending", version: r.consent, consentAt: now,
-      code: codeHash(r, code), tries: 0, expires_at: new Date(now + POSTER_EMAIL_CODE_TTL_MS) };
-    tx.set(ref, { ...pending, ...await enqueue(id, nonce, {
+    if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
+    const prior = row?.status === "verified" ? row.recheck : row;
+    if (prior && now - prior.consentAt < 60_000) return;
+    if (row?.status === "verified" && now < row.verifiedAt + YEAR && (!active(row) || row.delivery)) return;
+    const challenge = { code: codeHash(r, code), tries: 0, consentAt: now };
+    const nonce = active(row) ? row.nonce : randomBytes(24).toString("hex");
+    const queuedLetter = await enqueue(id, randomBytes(24).toString("hex"), {
       subject: "Verify your Fullshift update request",
       text: `Enter ${code} in the form where you asked for updates about ${jobKindLabel(r.kind)}. If you didn’t ask, ignore this message.\n${stopLine(id, nonce)}`,
-    }, now) });
-    return true;
+    }, now);
+    if (active(row)) {
+      // A new challenge cannot change the verified answers or stop an existing subscription.
+      tx.update(ref, { recheck: challenge, ...queuedLetter });
+    } else {
+      const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + id);
+      tx.set(ref, { sealed, lookupKey: lookupKey(r), nonce, status: "pending", version: r.consent, ...challenge,
+        expires_at: new Date(now + POSTER_EMAIL_CODE_TTL_MS), ...queuedLetter });
+    }
+    return id;
   });
-  if (queued) await dispatch(id);
+  if (queued) await dispatch(queued);
+}
+
+function challengeOf(row: RecordData) {
+  return row.status === "pending" ? row : active(row) ? row.recheck : undefined;
+}
+function canVerify(row: RecordData, challenge = challengeOf(row)) {
+  return row.version === UPDATE_VERSION && !!challenge && challenge.tries < POSTER_EMAIL_CODE_MAX_WRONG
+    && Date.now() < challenge.consentAt + POSTER_EMAIL_CODE_TTL_MS;
 }
 
 export async function verifyUpdate(r: UpdateRequest, code: string) {
-  const store = database(), id = idFor(r);
-  const ref = store.collection(collection).doc(id);
-  return store.runTransaction(async tx => {
-    const row = (await tx.get(ref)).data() as RecordData | undefined;
-    if (row?.status !== "pending" || row.version !== UPDATE_VERSION || row.tries >= POSTER_EMAIL_CODE_MAX_WRONG
-      || Date.now() >= row.consentAt + POSTER_EMAIL_CODE_TTL_MS) return false;
-    if (!same(row.code, codeHash(r, code))) {
-      tx.update(ref, { tries: row.tries + 1 });
+  return database().runTransaction(async tx => {
+    const { ref, row } = await recordFor(tx, r);
+    if (!row) return false;
+    const challenge = challengeOf(row);
+    if (!challenge || !canVerify(row, challenge)) return false;
+    if (!same(challenge.code, codeHash(r, code))) {
+      const tries = challenge.tries + 1;
+      tx.update(ref, row.status === "verified" ? { recheck: { ...challenge, tries } } : { tries });
       return false;
     }
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return false;
-    const { sealed, nonce, consentAt, version } = row;
-    const verified: RecordData = { sealed, nonce, consentAt, version, status: "verified", verifiedAt: Date.now(), expires_at: new Date(Date.now() + YEAR), sent: [] };
-    tx.set(ref, verified);
+    const now = Date.now();
+    const { nonce, version } = row;
+    if (row.status === "verified") {
+      const { recheck, ...existing } = row;
+      const previous = await unseal(ref.id, row);
+      if (digest([previous.state, previous.criterion]) === digest([r.state, r.criterion])) {
+        tx.set(ref, existing);
+      } else {
+        const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
+        tx.set(ref, { ...existing, sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
+      }
+    } else {
+      const verified: RecordData = { sealed: row.sealed, lookupKey: lookupKey(r), nonce, consentAt: challenge.consentAt, version,
+        status: "verified", verifiedAt: now, expires_at: new Date(now + YEAR), sent: [] };
+      tx.set(ref, verified);
+    }
     return true;
   });
 }
@@ -267,7 +313,7 @@ export async function deliverOne(id: string) {
     const request = await unseal(id, row);
     const match = letter.match && await previewFor(tx, id, row, request, letter.match.change);
     const valid = letter.match ? match && match.preview === letter.match.preview
-      : row.status === "pending" && Date.now() < row.consentAt + POSTER_EMAIL_CODE_TTL_MS;
+      : canVerify(row);
     if (!valid || await isEmailSuppressed(request.email, "optional_updates", tx)) {
       tx.set(ref, clearLetter(row));
       return;
@@ -288,7 +334,7 @@ export async function deliverOne(id: string) {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (row?.delivery?.lock !== lock || row.version !== UPDATE_VERSION || row.delivery.until <= Date.now()
       || !productionUpdatesEnabled() || await isEmailSuppressed(claim.mail.to, "optional_updates", tx)) return false;
-    if (!claim.reviewed) return row.status === "pending" && Date.now() < row.consentAt + POSTER_EMAIL_CODE_TTL_MS;
+    if (!claim.reviewed) return canVerify(row);
     const fresh = await previewFor(tx, id, row, await unseal(id, row), claim.reviewed.change);
     return fresh?.preview === claim.reviewed.preview;
   });

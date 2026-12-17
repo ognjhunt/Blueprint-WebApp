@@ -19,7 +19,7 @@ describe("Site-led homepage", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot do your job?");
     // The line under the headline (owner, 2026-12-16): describe, estimate, find companies.
-    expect(HOME_SUB_LINE).toBe("See what’s possible today, what it could cost and who’s doing similar work.");
+    expect(HOME_SUB_LINE).toBe("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
     expect(screen.getByRole("button", { name: "Check my job" }).closest(".pp-hero")).not.toBeNull();
@@ -31,7 +31,7 @@ describe("Site-led homepage", () => {
     expect(deploys).toHaveLength(2);
     for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
     expect(deploys[0].closest(".pp-hero")).not.toBeNull();
-    expect(screen.getByText("Free. No email required. Nothing is posted without your approval.").closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByText("Free. No email required. Get a private update when a company could help.").closest(".pp-hero")).not.toBeNull();
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);

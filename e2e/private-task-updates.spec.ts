@@ -47,7 +47,7 @@ for (const width of [1440, 390]) {
     const { writes, analytics, leaks } = await fixtures(page, baseURL!);
     const box = page.locator("#start-task");
     const evidence = page.getByRole("region", { name: "What robots can do today" });
-    const open = page.getByRole("button", { name: "Email me when there’s a match" });
+    const open = page.getByLabel("Email for updates");
     for (const [key, source, pay] of [["palletize", "Tutor Intelligence", "19"], ["fold", "Weave Robotics", "17"], ["pack", "Ultra", "17"]]) {
       await page.goto(example(key));
       await expect(page.getByText(/Suggested from your link/)).toBeVisible();
@@ -89,8 +89,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByText(/No offer is available/)).toBeVisible();
     expect(writes).toEqual([]);
     await open.focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByLabel("Email for updates")).toBeFocused();
+    await expect(open).toBeFocused();
     await expect(page.getByLabel("What would make")).toBeHidden();
     await page.screenshot({ path: info.outputPath("email-only.png"), fullPage: true });
     await page.getByText("Add a condition or state (optional)").click();
@@ -113,8 +112,7 @@ for (const width of [1440, 390]) {
     await page.getByLabel("Verification code").fill("123456");
     await page.getByRole("button", { name: "Verify my email" }).click();
     await expect(page.getByText("Email verified")).toBeVisible();
-    await page.getByRole("button", { name: "Back to results" }).click();
-    await expect(open).toBeFocused();
+    await expect(page.locator("#start-email")).toBeHidden();
     await page.goto(example("pack"));
     await expect(box).toHaveValue("Unload trucks");
     await expect(page.getByText(/You have a job you started/)).toBeVisible();
@@ -159,10 +157,10 @@ for (const meet of [false, true]) test(`posting with meet=${meet} never subscrib
 test("start over, return and reload keep update answers out of the draft", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.goto(example("pack"));
-  const open = page.getByRole("button", { name: "Email me when there’s a match" });
+  const open = page.getByLabel("Email for updates");
   await open.click();
   await expect(page.getByText(/Suggested task/)).toBeVisible();
-  await page.getByRole("button", { name: "Back to results" }).click();
+  await expect(page.locator("#start-location")).toBeHidden();
   await page.getByRole("button", { name: "Start over", exact: true }).click();
   const box = page.locator("#start-task");
   await expect(box).toHaveValue("");
@@ -182,7 +180,7 @@ test("start over, return and reload keep update answers out of the draft", async
 test("a manual kind change clears the review and the stop code stays out of the address", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.goto(example("pack"));
-  const open = page.getByRole("button", { name: "Email me when there’s a match" });
+  const open = page.getByLabel("Email for updates");
   await open.click();
   await page.getByText("Add a condition or state (optional)").click();
   await page.getByLabel("What would make").selectOption("step");
@@ -221,8 +219,10 @@ for (const width of [390, 1440]) test(`assess the steps and explain minimum bill
   await expect(outside).toContainText("at least 80");
   await expect(outside).toContainText("$1,120 to $1,440");
   await expect(outside).toContainText("$10,000");
-  await expect(outside).toContainText("exceeds your current labor cost");
-  await expect(page.locator(".dj-invite button")).toBeVisible();
+  await expect(outside).toContainText("$37 more a month");
+  await page.locator("#start-pay").fill("17");
+  await expect(outside).toContainText("$383 more a month");
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
   await page.screenshot({ path: info.outputPath("minimum.png"), fullPage: true });
   const task = page.locator("#start-task"), report = page.locator(".dj-evidence");
   await task.fill("Pack one presorted T-shirt into a plastic mailer and seal the bag.");
@@ -235,7 +235,7 @@ for (const width of [390, 1440]) test(`assess the steps and explain minimum bill
   await expect(report).toContainText("check the order, then insert the slip, then tape the carton, then apply the right label");
   await expect(report).toContainText("sustain 200");
   await expect(report).not.toContainText("shirt");
-  await expect(page.locator(".dj-invite button")).toBeVisible();
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
   await expect(page.locator(".dj-not-joined")).toBeVisible();
   await page.screenshot({ path: info.outputPath("carton.png"), fullPage: true });
   expect(writes).toEqual([]);
@@ -247,11 +247,11 @@ test("one email field is enough to confirm a suggested job and request a match",
   await page.goto(example("fold"));
   await expect(page.locator("#start-email")).toBeHidden();
   await expect(page.locator("#start-location")).toBeHidden();
-  await page.getByRole("button", { name: "Email me when there’s a match" }).click();
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
   const form = page.locator("form.dj-updates");
   await expect(form.locator("input:visible, textarea:visible, select:visible")).toHaveCount(1);
   const email = form.getByLabel("Email for updates");
-  await expect(email).toBeFocused();
+  await expect(email).not.toBeFocused();
   await email.fill("fold@example.test");
   expect(writes).toEqual([]);
   await email.press("Enter");
@@ -293,7 +293,7 @@ for (const ask of [true, false]) {
       await expect(meeting).toBeVisible();
       await expect(page.locator("#post-details")).toContainText("list your job publicly");
       await expect(page.locator("#start-pay")).toBeHidden();
-      await expect(page.locator("#request-updates")).toBeHidden();
+      await expect(page.getByLabel("Email for updates")).toBeHidden();
     } else await expect(page.locator("#start-location")).toBeHidden();
     await page.locator("#start-task").fill("Fold clean laundry.");
     await expect(meeting).toBeHidden();
@@ -301,3 +301,66 @@ for (const ask of [true, false]) {
     expect({ writes, leaks, analytics }).toEqual({ writes: [], leaks: [], analytics: [] });
   });
 }
+
+test("a plain outreach link opens results, and new explicit hours and pace replace old inputs", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto("/post?job=Pack+a+single+pre-sorted+T-shirt+into+a+poly+mailer+and+seal+it.");
+  await expect(page.locator("#start-kind-read")).toContainText("Packing and kitting");
+  await expect(page.locator(".dj-evidence")).toContainText("presented shirt");
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
+  await expect(page.locator("#start-location")).toBeHidden();
+  await page.locator("#start-week-hours").fill("10");
+  await page.locator("#start-per-hour").fill("40");
+  await page.reload();
+  await expect(page.locator("#start-week-hours")).toHaveValue("10");
+  await page.locator("#start-task").fill("Pack a pre-sorted T-shirt in each mailer. 200 orders an hour, 80 hours a week.");
+  await expect(page.locator("#start-per-hour")).toHaveValue("200");
+  await expect(page.locator("#start-week-hours")).toHaveValue("80");
+  await expect(page.locator(".dj-estimate")).toContainText("$5,893");
+  await page.locator("#start-per-hour").fill("175");
+  await page.reload();
+  await expect(page.locator("#start-per-hour")).toHaveValue("175");
+  expect(writes).toEqual([]);
+});
+
+test("example-only links and long tasks let the manager edit a private summary", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto("/contact/site-operator?example=pack");
+  await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES[0].starter);
+  const long = "Pack a pre-sorted T-shirt in each mailer. " + "Check size and color against the order. ".repeat(7);
+  await page.locator("#start-task").fill(long);
+  const brief = page.getByLabel("Short version");
+  await expect(brief).toHaveValue(/^Pack a pre-sorted/);
+  expect((await brief.inputValue()).length).toBeLessThanOrEqual(240);
+  await brief.fill("Pack pre-sorted shirts into mailers.");
+  await page.getByLabel("Email for updates").fill("test@example.test");
+  await page.getByText("Add a condition or state (optional)").click();
+  await page.getByLabel("What would make").selectOption("coverage");
+  await page.getByRole("button", { name: /Confirm this task/ }).click();
+  await expect(page.getByLabel("US state for coverage")).toBeFocused();
+  expect(writes).toEqual([]);
+  await page.getByLabel("US state for coverage").selectOption("TX");
+  await page.getByRole("button", { name: /Confirm this task/ }).click();
+  await expect(page.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body).toMatchObject({ task: "Pack pre-sorted shirts into mailers.", criterion: { barrier: "coverage" }, state: "TX" });
+  expect(JSON.stringify(writes)).not.toContain("Check size");
+  await expect(page.locator("#start-task")).toHaveValue(long);
+});
+
+test("an empty company search keeps the selected task and state for a private update", async ({ page, baseURL }, info) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/public/companies?*", route => route.fulfill({ json: { companies: [], total: 0, nextPage: null } }));
+  await page.goto("/companies?kind=unloading&state=TX");
+  const form = page.locator("form.dj-updates");
+  await expect(form).toContainText("Unloading");
+  await expect(form).toContainText("TX");
+  await expect(form.getByLabel("Email for updates")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await form.screenshot({ path: info.outputPath("directory.png") });
+  await form.getByLabel("Email for updates").fill("test@example.test");
+  await form.getByLabel("Email for updates").press("Enter");
+  await expect(form.getByRole("alert")).toContainText("try again");
+  expect(writes).toEqual([{ path: "/api/task-updates/request", body: { kind: "unloading", state: "TX", task: "Unloading",
+    source: "accepted", email: "test@example.test", consent: UPDATE_VERSION } }]);
+});

@@ -43,17 +43,33 @@ export function evidenceChange(request: UpdateRequest, after: number, evidence: 
 // A reviewer checks the actual configuration against the public listing. A peak alone
 // is never measured output. A source is for staff review only, never a link in mail.
 export const reviewPlaceholder = "[Private review link]";
+const source = z.string().max(400).url().refine(value => {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && !u.search && !u.hash && !u.username && !u.password;
+  } catch { return false; }
+});
+
+// Staff can document a new, comparable result alongside an eligible offer without a
+// catalog release. Only fixed sentences and validated numbers reach the recipient.
+const metric = z.number().finite().min(0).max(100_000);
+const support = z.object({
+  source, published: z.string().date(),
+  finding: z.discriminatedUnion("barrier", [
+    z.object({ barrier: z.literal("minimum"), before: metric, now: metric }).strict(),
+    z.object({ barrier: z.literal("reliability"), before: metric.max(100), now: metric.max(100) }).strict(),
+    z.object({ barrier: z.literal("step"), step: z.string().trim().min(1).max(100) }).strict(),
+    z.object({ barrier: z.enum(["timing", "other"]) }).strict(),
+  ]),
+}).strict();
+
 export const changeSchema = z.union([
   z.object({
     offer: z.string().regex(COMPANY_SLUG),
     plain: z.literal(true).optional(),
+    support: support.optional(),
     proof: z.object({
-      source: z.string().max(400).url().refine(value => {
-        try {
-          const u = new URL(value);
-          return u.protocol === "https:" && !u.search && !u.hash && !u.username && !u.password;
-        } catch { return false; }
-      }),
+      source,
       goodUnitsPerHour: z.number().positive().finite().max(1_000_000),
     }).strict().optional(),
   }).strict(),
@@ -73,8 +89,27 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   if (request.state && states !== "all_us" && !(Array.isArray(states) && states.includes(request.state))) return null;
   const c = request.criterion;
   if (c?.barrier === "coverage" && !request.state) return null;
-  if (c && !["price", "coverage", "exploring", "pace"].includes(c.barrier)) return null;
+  const profile = offerCompanyShownToSite(listed.company)!;
   let reason = "";
+  if (change.support) {
+    const { source, published, finding } = change.support;
+    if (finding.barrier !== c?.barrier || !recent(published, after) || !profile.website) return null;
+    const host = (link: string) => new URL(link).hostname.replace(/^www\./, "");
+    if (host(profile.website) !== host(source)) return null;
+    if (finding.barrier === "minimum") {
+      if (finding.now >= finding.before) return null;
+      reason = `The company lowered its monthly minimum from ${finding.before} to ${finding.now} hours.\n`;
+    } else if (finding.barrier === "reliability") {
+      if (finding.now <= finding.before) return null;
+      reason = `The company reports uptime improved from ${finding.before}% to ${finding.now}% on similar work.\n`;
+    } else if (finding.barrier === "step") {
+      if (c.barrier !== "step" || (c.step && finding.step.toLowerCase() !== c.step.toLowerCase())) return null;
+      reason = "The company published a demonstration of the step you asked about.\n";
+    } else {
+      reason = finding.barrier === "timing" ? "The company published new availability. Confirm dates for your site.\n" :
+        "The company published new information about similar work.\n";
+    }
+  } else if (c && !["price", "coverage", "exploring", "pace"].includes(c.barrier)) return null;
   if (c?.barrier === "pace") {
     const good = change.proof?.goodUnitsPerHour;
     if (!good || good < (c.minimum?.value ?? 0) || (terms.itemsPerHour && good > terms.itemsPerHour)) return null;
@@ -89,15 +124,15 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
         ? { unit: "usd_robot_hour", value: Math.max(...hourly as number[]) } : null;
     if (!rate || (c.maximum && (rate.unit !== c.maximum.unit || rate.value > c.maximum.value))) return null;
   }
-  const company = offerCompanyShownToSite(listed.company)!.name;
+  const company = profile.name;
   const summary = offerRateWords(terms) + ".";
   const next = change.plain
     ? `Still interested? Describe your job at ${appOrigin()}/post and choose “Ask to meet”.`
     : `Fullshift checked this offer against your request. The company hasn’t seen your job. Review the offer:\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {
-    company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : summary,
+    company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : reason + summary,
     key: digest([change.offer, offer.index, offer.data.publishedAtIso]),
-    revision: digest([offer.body, change.proof]),
+    revision: digest(change.support ? [offer.body, change.support] : [offer.body, change.proof]),
     text: `${company} published new terms${request.state ? " covering " + request.state : ""}.\n${reason}${summary}\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\n\nReview the company at ${appOrigin()}/companies/${change.offer}\n${next} We haven’t shared your request.`,
   };
 }
