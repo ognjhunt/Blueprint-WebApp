@@ -1,6 +1,6 @@
 import { AlignCenter, Combine, ListOrdered, Pause, Paperclip, Ruler, Scale, Scissors, Tags, ArrowRight, Boxes, Cog, Forklift, Hand, HandHelping, Layers, PackageOpen,
   ScanBarcode, ScanSearch, Shirt, Soup, Sparkles, UserRoundCheck, type LucideIcon } from "lucide-react";
-import type { JobAdvice, WorkflowStep } from "@/lib/jobAdvice";
+import type { JobAdvice, JobMeasure, WorkflowStep } from "@/lib/jobAdvice";
 import type { OfferJobType } from "@/lib/pilotOffers";
 import type { Check } from "@/lib/jobCheck";
 import type { JobKindTodayExample } from "@/data/jobKindToday";
@@ -77,27 +77,44 @@ export function JobVisual({ review, example }: { review: JobAdvice; example?: Jo
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
-export function JobGoals({ review, check, pace, target }: {
-  review?: JobAdvice; check: Check; pace: number | null; target?: number;
+const suffix = { percent: "%", minutes: " min", seconds: " s", hours: " h", count: "" };
+const first = { quality: "Quality first", output: "Output first", staffing: "Staffing first", nights: "Night coverage first", cost: "Cost first" };
+
+export function JobGoals({ review, check, pace, target, goal = review?.goal }: {
+  review?: JobAdvice; check: Check; pace: number | null; target?: number; goal?: JobAdvice["goal"] | null;
 }) {
-  const errors = review?.errors;
   const unit = check.targetNoun || "units";
-  const values: { label: string; now: string; goal: string }[] = [];
-  if (errors) values.push({ label: errors.loss ? "Loss rate" : "Error rate", now: fmt(errors.current) + "%",
-    goal: (errors.below ? "<" : "") + fmt(errors.target) + "%" });
+  const noun = unit[0].toUpperCase() + unit.slice(1);
+  type Row = { label: string; now?: string; goal: string; priority: JobMeasure["goal"] };
+  const values: Row[] = (review?.metrics ?? []).map(m => ({
+    label: m.label, priority: m.goal, now: m.current === undefined ? undefined : fmt(m.current) + suffix[m.unit],
+    goal: m.bound + fmt(m.target) + suffix[m.unit],
+  }));
+  // Clients can also receive a review made before the metrics field shipped.
+  const errors = review?.errors;
+  if (!values.length && errors) values.push({ label: errors.loss ? "Loss rate" : "Error rate", priority: "quality",
+    now: fmt(errors.current) + "%", goal: (errors.below ? "<" : "") + fmt(errors.target) + "%" });
+  const hasMeasures = values.length > 0;
   if (target && pace && !check.conflict) {
-    values.push({ label: unit[0].toUpperCase() + unit.slice(1) + " per hour", now: fmt(pace), goal: fmt(target) });
-    if (!errors && check.hours && check.perShift && check.target)
-      values.unshift({ label: "Per shift (" + check.hours + " h)", now: fmt(pace * check.hours), goal: fmt(check.target) });
-  }
-  if (!values.length && !check.conflict && check.target && check.targetPeriod && (target || review?.goal === "output")) {
-    return <p className="dj-target-only">Your goal is {fmt(check.target)} {unit} per {check.targetPeriod}.</p>;
+    if (!hasMeasures && check.hours && check.perShift && check.target)
+      values.push({ priority: "output", label: "Per shift (" + check.hours + " h)", now: fmt(pace * check.hours), goal: fmt(check.target) });
+    values.push({ priority: "output", label: noun + " per hour", now: fmt(pace), goal: fmt(target) });
+  } else if (!check.conflict && check.target && check.targetPeriod && (target || goal === "output" || review?.target)) {
+    // Comparable per-period totals are useful even without operating hours.
+    const period = check.targetPeriod;
+    const base = review?.baseline;
+    const current = base?.period === period ? base.value : period === "shift" ? check.volume : undefined;
+    values.push({ priority: "output", label: noun + " per " + period, now: current ? fmt(current) : undefined, goal: fmt(check.target) });
   }
   if (!values.length) return null;
+  values.sort((a, b) => Number(b.priority === goal) - Number(a.priority === goal));
+  const priority = review?.priorityQuote && goal && goal === review.goal ? first[goal] : null;
   return <section className="dj-goals-summary" aria-label="Performance goals">
-    <h2>Today → Your goal{!errors && target && pace && target > pace && <small> · {((target / pace - 1) * 100).toFixed(1)}% more</small>}</h2>
-    <dl>{values.map(({ label, now, goal }) => <div key={label}>
-      <dt>{label}</dt><dd>{now} <span>→</span> {goal}</dd>
+    <h2>{values.some(v => v.now) ? "Today → Your goal" : "Your goal"}
+      {priority ? <small> · {priority}</small> : !hasMeasures && target && pace && target > pace &&
+        <small> · {((target / pace - 1) * 100).toFixed(1)}% more</small>}</h2>
+    <dl>{values.map(({ label, now, goal }, i) => <div key={i}>
+      <dt>{label}</dt><dd>{now && <>{now} <span>→</span> </>}{goal}</dd>
     </div>)}</dl>
   </section>;
 }

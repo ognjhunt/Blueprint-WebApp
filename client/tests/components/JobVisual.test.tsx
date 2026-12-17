@@ -75,3 +75,27 @@ it("backs a positive headline with a current source and never borrows it for unr
     expect(screen.getByRole("heading")).not.toHaveTextContent("could help");
   } finally { vi.useRealTimers(); }
 });
+
+it("leads with the owner's ranked measure and shows comparable totals without an invented hourly rate", () => {
+  const words = "The crew processes 400 pouches per shift. Need 560 pouches per shift. Output comes first.";
+  const check = jobCheck(words);
+  const goals: JobAdvice = { ...review, goal: "output", priorityQuote: "Output comes first",
+    target: { quote: "560 pouches per shift", value: 560, unit: "pouches", period: "shift" },
+    baseline: { quote: "400 pouches per shift", value: 400, unit: "pouches", period: "shift" },
+    metrics: [{ label: "Label reprints", unit: "percent", current: 7, target: 2, bound: "<", goal: "quality" }] };
+  const view = render(<JobGoals review={goals} check={check} pace={null} />);
+  expect(screen.getByRole("heading")).toHaveTextContent("Output first");
+  expect(screen.getAllByRole("term").map(x => x.textContent)).toEqual(["Pouches per shift", "Label reprints"]);
+  expect(view.container).toHaveTextContent("400 → 560");
+  expect(view.container).toHaveTextContent("7% → <2%");
+  expect(view.container).not.toHaveTextContent("per hour");
+  view.rerender(<JobGoals review={{ ...goals, goal: "quality" }} check={check} pace={null} />);
+  expect(screen.getAllByRole("term")[0]).toHaveTextContent("Label reprints");
+});
+
+it("does not invent a starting value for a standalone target", () => {
+  const goals: JobAdvice = { ...review, metrics: [{ label: "Waste", unit: "percent", target: 2, bound: "<", goal: "quality" }] };
+  const view = render(<JobGoals review={goals} check={jobCheck("Portion fresh fruit.")} pace={null} />);
+  expect(view.container).toHaveTextContent("Waste<2%");
+  expect(view.container).not.toHaveTextContent("→");
+});

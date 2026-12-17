@@ -9,12 +9,15 @@ import { comparison, type Candidate, costUsd, prepare } from "./job-advice-bench
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
 const suite = process.argv[4]?.slice(2) ?? "full";
-if (process.argv.length > 5 || (process.argv[4] && !["--long", "--validation", "--stress"].includes(process.argv[4])))
-  throw new Error("Expected optional --long, --validation or --stress");
+if (process.argv.length > 5 || (process.argv[4] && !["--long", "--validation", "--stress", "--goals"].includes(process.argv[4])))
+  throw new Error("Expected optional --long, --validation, --goals or --stress");
 const prepared = casesFor(suite).map(prepare);
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");
 
+// Slow all lanes on provider throttling. Count the failed request once
+// and keep the wait outside the measured assessment latency.
+let resumeAt = 0;
 async function run(item: typeof prepared[number], model: Candidate) {
   const calls: { path: string; model: Candidate; usd: number | null; status?: number; ms?: number }[] = [];
   const started = performance.now();
@@ -30,6 +33,11 @@ async function run(item: typeof prepared[number], model: Candidate) {
           redirect: "error", signal, body: JSON.stringify({ ...body, model, reasoning: { effort } }),
         });
         call.status = response.status;
+        if (response.status === 429) {
+          const retry = response.headers.get("retry-after");
+          const delay = Number(retry) * 1000 || Date.parse(retry ?? "") - Date.now();
+          resumeAt = Math.max(resumeAt, Date.now() + (delay > 0 ? delay : 60000));
+        }
         if (!response.ok) throw new Error("HTTP");
         const data = await response.json();
         call.usd = costUsd(model, path, data.usage);
@@ -51,6 +59,7 @@ async function run(item: typeof prepared[number], model: Candidate) {
 // Compare within the same time window and rotate launch order.
 async function batch(offset: number, stride: number) {
   for (let i = offset; i < prepared.length; i += stride) {
+    while (Date.now() < resumeAt) await new Promise(resolve => setTimeout(resolve, resumeAt - Date.now()));
     const item = prepared[i];
     await Promise.all(candidates.map((_, j) => run(item, candidates[(i + j) % candidates.length])));
   }

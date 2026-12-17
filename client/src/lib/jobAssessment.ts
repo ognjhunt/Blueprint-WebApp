@@ -54,19 +54,20 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   // have separate recipients and never reuse the provider input.
   const reviewDescription = words.trim().replace(/[\r\n\t]+/g, " ");
   const description = words.split(/\n+/).map(withoutPay).filter(Boolean).join(" ").replace(/[\r\t]+/g, " ");
-  // Use an extracted team total only to fill a missing pace. Leave arithmetic,
-  // unit compatibility, calculator edits and conflict handling in the app.
-  const baseline = review?.baseline;
-  const target = review?.target;
+  // Resolve the role of each count before interpreting apparent conflicts.
+  const baseline = review?.baseline && description.includes(review.baseline.quote) ? review.baseline : undefined;
+  const target = review?.target && description.includes(review.target.quote) ? review.target : undefined;
+  if (target && !check.target) check = jobCheck(words, target);
   const hoursFor = (period: OutputTarget["period"]) => period === "hour" ? 1 : period === "shift" ? check.hours
     : period === "day" ? check.dailyHours : overrides.weekHours ?? check.figures.weekHours;
-  if (baseline && !check.conflict && !check.figures.perHour && description.includes(baseline.quote)) {
+  if (baseline && !check.conflict) {
     const hours = hoursFor(baseline.period);
     const unit = (s: string) => s.toLowerCase().replace(/s$/, "");
     const targetUnit = check.targetNoun ?? target?.unit;
-    if (targetUnit && baseline.unit && unit(targetUnit) !== unit(baseline.unit)) {
+    if ((targetUnit && baseline.unit && unit(targetUnit) !== unit(baseline.unit)) ||
+        (hours && check.figures.perHour && Math.abs(check.figures.perHour - baseline.value / hours) > 0.001)) {
       check = { ...check, conflict: true };
-    } else if (hours && baseline.unit && parseJobNumbers({ perHour: baseline.value / hours }).ok) {
+    } else if (hours && !check.figures.perHour && baseline.unit && parseJobNumbers({ perHour: baseline.value / hours }).ok) {
       check = { ...check, figures: { ...check.figures, perHour: baseline.value / hours } };
     }
   }
@@ -81,9 +82,9 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   const task = [description, context].filter(Boolean).join(" ");
   const wantsOutput = goal === "output" || (!priority && (review?.facts ? review.facts.secondary.includes("output") || !!target : !!check.target));
   if (target && wantsOutput && !check.conflict && (!check.target || check.target === target.value)
-    && !check.required && description.includes(target.quote)) {
+    && !check.required) {
     const hours = hoursFor(target.period);
-    check = { ...check, target: target.value, targetPeriod: target.period, targetNoun: target.unit ?? check.targetNoun,
+    check = { ...check, target: target.value, targetPeriod: target.period, targetNoun: target.unit ?? baseline?.unit ?? check.targetNoun,
       perShift: target.period === "shift", required: hours ? target.value / hours : undefined };
   }
   const targetPace = wantsOutput && !check.conflict ? check.required : undefined;

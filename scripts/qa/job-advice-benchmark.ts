@@ -77,15 +77,23 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
   const a = assessJob(s.words, advice.kind ?? null, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" },
     s.overrides, undefined, undefined, advice);
   if (e.pay !== undefined && a.check.pay !== e.pay) missed.push("local wage");
-  if (e.errors && (advice.errors?.loss || !advice.errors?.below || advice.errors.current !== e.errors[0] ||
-      advice.errors.target !== e.errors[1])) missed.push("error rate");
+  if (e.ranked && (!advice.priorityQuote || !a.requirements?.constraints.includes(advice.priorityQuote))) missed.push("priority evidence");
+  if (e.secondary && !a.requirements?.secondary.includes(e.secondary)) missed.push("secondary priority");
+  const hasPercent = ([current, target]: [number, number]) => advice.metrics?.some(m =>
+    m.current === current && m.target === target && m.unit === "percent" && m.bound === "<");
+  if (e.errors && !hasPercent(e.errors)) missed.push("error rate");
+  if (e.loss && !hasPercent(e.loss)) missed.push("loss rate");
+  if (e.metrics && (e.metrics.length !== advice.metrics?.length || e.metrics.some(expected => !advice.metrics?.some(m =>
+    m.current === expected.current && m.target === expected.target && m.unit === expected.unit && m.bound === expected.bound))))
+    missed.push("performance measures");
+  if ((e.noPace || e.perPeriod) && a.targetPace !== undefined) missed.push("invented hourly pace");
+  if (e.perPeriod && (advice.baseline?.value !== e.perPeriod[0] || a.check.target !== e.perPeriod[1] ||
+      advice.baseline?.period !== a.check.targetPeriod)) missed.push("period totals");
   if (e.perHour !== undefined && a.check.figures.perHour !== e.perHour) missed.push("current pace");
   if (e.targetPace !== undefined && a.targetPace !== e.targetPace) missed.push("target pace");
   if (e.retained !== undefined && a.limitedSavings !== e.retained) missed.push("staff retention");
   if (e.maximum !== undefined && (a.check.maximum?.unit !== "usd_robot_hour" || a.check.maximum.value !== e.maximum))
     missed.push("hourly ceiling");
   if (e.setupMaximum !== undefined && a.check.setupMaximum !== e.setupMaximum) missed.push("setup ceiling");
-  if (e.loss && (!advice.errors?.loss || !advice.errors.below || advice.errors.current !== e.loss[0] ||
-      advice.errors.target !== e.loss[1])) missed.push("loss rate");
   return missed;
 }

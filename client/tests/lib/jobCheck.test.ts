@@ -171,3 +171,16 @@ it("only derives a missing rate for compatible units with a known period", () =>
   expect(read(complete).check.figures.perHour).toBe(40);
   expect(read(complete.replace("400 frames", "400 crates")).check.conflict).toBe(true);
 });
+
+it("resolves a sourced target without overriding inconsistent baselines, units or schedules", () => {
+  const review: JobAdvice = { kind: "other", goal: "quality", question: null, facts: { steps: [], constraints: [],
+    bottlenecks: [], exceptions: [], quantities: [], future: [], secondary: ["output"], retained: null },
+    baseline: { value: 240, period: "shift", quote: "240 units per shift", unit: "units" },
+    target: { value: 360, period: "shift", quote: "360 units per shift", unit: "units" } };
+  const words = "Eight-hour shifts. We handle 240 units per shift. Let's push that up to 360 units per shift.";
+  const read = (text: string) => assessJob(text, "other", { priority: null, answer: "" }, {}, undefined, undefined, review);
+  expect(read(words).targetPace).toBe(45);
+  for (const extra of ["We run six-hour shifts.", "We handle 80 units per hour.", "We actually handle 190 units per shift.", "We handle 240 cases per shift."])
+    expect(read(words + " " + extra).targetPace, extra).toBeUndefined();
+  expect(read(words.replace("360 units per shift", "later")).targetPace).toBeUndefined();
+});

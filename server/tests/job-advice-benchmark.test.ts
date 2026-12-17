@@ -192,3 +192,12 @@ it("requires a distinct grade per question and only scores diagrams the customer
   expect(() => readGrades(answers.slice(1), true)).toThrow();
   expect(() => readGrades([{...answers[0], choice: "other"}, ...answers.slice(1)], true)).toThrow();
 });
+
+it("fails a superficially plausible result if a ranked priority, measure or secondary goal disappears", () => {
+  const s = casesFor("goals").find(s => s.id === "refinishing")!;
+  const misses = reviewMisses(s, { kind: s.kind, goal: "quality", question: null,
+    focus: "sanding panels", approach: "A robot could regulate pressure.", limitation: "Corners can round off.",
+    match: "reduce rework", facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [],
+      quantities: [], retained: "Our two employees are staying", secondary: [] } });
+  expect(misses).toEqual(expect.arrayContaining(["priority evidence", "performance measures", "secondary priority"]));
+});

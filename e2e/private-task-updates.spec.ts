@@ -866,7 +866,8 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
           { activity: "inspect", label: "Check seedling", quote: "inspect it briefly" },
           { activity: "place", label: "Plant in pot", quote: "transplant it into a larger pot" },
           { activity: "review", label: "Leave for staff", quote: "leave questionable ones for an employee" },
-        ], errorRates: { currentQuote: "lose approximately 6% of our plants", targetQuote: "get that below 2%" } },
+        ] },
+        metrics: [{ label: "Loss rate", goal: "quality", unit: "percent", currentQuote: "lose approximately 6% of our plants", targetQuote: "get that below 2%" }],
       };
       return { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(review) }] }] };
     });

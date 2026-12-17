@@ -1927,7 +1927,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>
           </div>
           {panel}
-          {compact && !needsTask && <JobGoals review={review} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
+          {compact && !needsTask && <JobGoals review={review} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>

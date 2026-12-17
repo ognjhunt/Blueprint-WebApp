@@ -190,7 +190,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
       </div>}
       {capacity && service !== null && <p>
         If one robot runs {numbers.weekHours} hours a week at your limit of {usdCents(capacity.rate)} an hour,
-        service would add {usd(service)} a month.
+        service would add {usd(service)} a month.{" "}
         {capacity.unit ? <>At {capacity.target.toLocaleString("en-US")} {capacity.unit} an hour, that’s {usdCents(capacity.rate / extra)} for each extra unit produced.</>
           : <>At the target pace that’s {usdCents(capacity.rate / extra)} per additional {noun}.</>}
         {" "}With payroll unchanged, the extra output or less rework would need to cover service, setup and other expenses.

@@ -168,11 +168,11 @@ it("sends the full inspection job to the model and keeps the wage out of matchin
     question: null, target: { value: 2400, unit: "returns", period: "shift", quote: "2,400 completed returns per shift" },
     facts: { ...facts, steps: ["inspect the soles"], secondary: ["output"], exceptions: ["two different sizes"],
       future: ["returned electronics"], retained: "not planning to eliminate any of the four current positions" },
-    visual: { split: null, illustration: "shoe_sizes", workflow: [],
-      errorRates: { currentQuote: "classification mistakes on approximately 3%", targetQuote: "error rate below 1%" } },
+    visual: { split: null, illustration: "shoe_sizes", workflow: [] },
+    metrics: [{ label: "Misclassifications", goal: "quality", unit: "percent", currentQuote: "classification mistakes on approximately 3%", targetQuote: "error rate below 1%" }],
   }));
   const review = await getJobAdvice(local.reviewTask, signal, call);
-  expect(review).toMatchObject({ illustration: "shoe_sizes", errors: { current: 3, target: 1, below: true } });
+  expect(review).toMatchObject({ illustration: "shoe_sizes", metrics: [{ current: 3, target: 1, bound: "<" }] });
   expect(call.mock.calls[0][1].input).toContain(local.reviewTask);
   for (const amount of ["$21.50", "$32", "$40,000"]) expect(local.reviewTask).toContain(amount);
   const assessed = assessJob(words, kind, choice, {}, local.check, undefined, review);
@@ -191,12 +191,13 @@ it("uses only sourced workflows and percentages and keeps unsafe optional copy o
       { activity: "inspect", label: "Check pages", quote: "Inspect books" },
       { activity: "review", label: "Staff review", quote: "Send wet pages to a librarian" },
       { activity: "pack", label: "Wrap books", quote: "invented" },
-    ], illustration: "shoe_sizes", errorRates: { currentQuote: "5% errors", targetQuote: "target below 2%" } },
+    ], illustration: "shoe_sizes" },
+    metrics: [{ label: "Error rate", goal: "quality", unit: "percent", currentQuote: "5% errors", targetQuote: "target below 2%" }],
   }));
   const result = await getJobAdvice(input, signal, call);
   expect(result.focus).toBe("Book inspection");
   expect(result.workflow?.map(s => s.label)).toEqual(["Check pages", "Staff review"]);
-  expect(result.errors).toBeUndefined();
+  expect(result.metrics).toEqual([]);
   expect(result.illustration).toBeUndefined();
   expect(result.limitation).toBeUndefined();
   expect(safeAdviceText(input + " Budget is 3000")).toBe(true);
@@ -240,7 +241,7 @@ it("separates suggested designs and match copy from the customer's requirements"
   ];
   const split = { normal: "Intact", exception: "Dented" };
   const run = (workflow: typeof steps, overrides = {}) => getJobAdvice(words, signal, vi.fn().mockResolvedValue(answer({
-    ...review, ...overrides, visual: { split, workflow, illustration: null, errorRates: null },
+    ...review, ...overrides, visual: { split, workflow, illustration: null },
   })));
   const result = await run(steps);
   expect(result).toMatchObject({ ...review, focus: review.focus.label, split, workflow: steps.map(({label, activity}) => ({label, activity})) });
@@ -259,4 +260,62 @@ it("separates suggested designs and match copy from the customer's requirements"
   expect(partial.approach).toBeUndefined();
   expect(partial.match).toBeUndefined();
   expect(partial.limitation).toBe(review.limitation);
+});
+
+it("keeps primary quality, secondary capacity and separate spending limits through matching", async () => {
+  const { casesFor } = await import("../../scripts/qa/job-advice-cases");
+  const { assessJob, updateFor } = await import("../../client/src/lib/jobAssessment");
+  const { requestSchema } = await import("../utils/taskUpdateInput");
+  const { UPDATE_VERSION } = await import("../../client/src/lib/taskUpdates");
+  const words = casesFor("goals").find(s => s.id === "embroidery")!.words;
+  const selection = { priority: null, answer: "" };
+  const first = assessJob(words, "other", selection);
+  const priorityQuote = "Getting the logo placement right is more important than going faster";
+  const result = await getJobAdvice(first.reviewTask, signal, vi.fn().mockResolvedValue(answer({
+    kind: "other", goal: "quality", priorityQuote, related: false, siteState: "Indiana", question: null,
+    approach: "A camera could verify placement after clamping.", limitation: "Elastic fabric can shift as the hoop closes.",
+    target: { value: 360, quote: "360 shirts per shift", unit: "shirts", period: "shift" },
+    baseline: { value: 240, quote: "240 shirts during an eight-hour shift", unit: "shirts", period: "shift" },
+    metrics: [{ label: "Repositioning", unit: "percent", goal: "quality", currentQuote: "About 5% of shirts", targetQuote: "below 1%" }],
+    facts: { ...facts, secondary: ["output"], retained: "keeping both employees", future: ["folding and bagging"] },
+  })));
+  expect(result.metrics).toEqual([{ label: "Repositioning", unit: "percent", goal: "quality", current: 5, target: 1, bound: "<" }]);
+  const a = assessJob(words, "other", selection, {}, first.check, undefined, result);
+  expect(a).toMatchObject({ goal: "quality", targetPace: 45, limitedSavings: true,
+    check: { conflict: false, figures: { people: 2, weekHours: 40, perHour: 30 }, pay: 21.5, target: 360 } });
+  const saved = requestSchema.parse({ ...updateFor(a, "other", "self"), email: "user@example.test",
+    state: a.state, criterion: a.suggested, consent: UPDATE_VERSION });
+  expect(saved).toMatchObject({ state: "IN", requirements: { primary: "quality", secondary: ["output"], constraints: [priorityQuote],
+    future: ["folding and bagging"], retained: "keeping both employees" }, criterion: { minimum: { value: 45 },
+      maximum: { unit: "usd_robot_hour", value: 27 }, setupMaximum: 12000 } });
+  expect(saved.requirements?.quantities).toEqual(expect.arrayContaining(["About 5% of shirts", "below 1%", "360 shirts per shift"]));
+  expect(JSON.stringify(saved)).not.toMatch(/21\.5|camera/);
+});
+
+it("isolates bad measurements and keeps distinct increasing and decreasing goals separate from the illustration", async () => {
+  const input = "Machine uptime is 97.2 percent. We need at least 99%. Downtime fell from 15 minutes. Goal under 8 minutes. Pay $28 an hour.";
+  const uptime = { label: "Uptime", goal: "staffing", unit: "percent", currentQuote: "97.2 percent", targetQuote: "at least 99%" };
+  const time = { label: "Recovery time", goal: "output", unit: "minutes", currentQuote: "15 minutes", targetQuote: "under 8 minutes" };
+  const review = await getJobAdvice(input, signal, vi.fn().mockResolvedValue(answer({
+    limitation, question: null, visual: {}, priorityQuote: "most important is time", metrics: [
+      { ...time, label: "Bad rate", targetQuote: "28 an hour" }, { ...uptime, label: "Short", targetQuote: "9%" },
+      { ...uptime, label: "Made up", targetQuote: "98%" }, { ...time, label: "Wrong units", unit: "seconds" },
+      { ...uptime, label: "Unsupported", currentQuote: "15 minutes" }, { ...uptime, label: "Contact us" },
+      uptime, null, time,
+    ],
+  })));
+  expect(review.priorityQuote).toBeUndefined();
+  expect(review.metrics).toMatchObject([{ label: "Uptime", current: 97.2, target: 99, bound: "≥" },
+    { label: "Recovery time", current: 15, target: 8, bound: "<" }]);
+});
+
+it("checks full numbers and preserves upper and lower limits on a shared unit", async () => {
+  const input = "We scrap 12% of batches. We need that below 2%. Cut downtime from 16 to 8 minutes or less.";
+  const review = await getJobAdvice(input, signal, vi.fn().mockResolvedValue(answer({
+    limitation, question: null, metrics: [
+      { label: "Scrap", goal: "quality", unit: "percent", currentQuote: "12%", targetQuote: "2%" },
+      { label: "Downtime", goal: "output", unit: "minutes", currentQuote: "from 16", targetQuote: "8 minutes" },
+    ],
+  })));
+  expect(review.metrics).toMatchObject([{ current: 12, target: 2, bound: "<" }, { current: 16, target: 8, bound: "≤" }]);
 });

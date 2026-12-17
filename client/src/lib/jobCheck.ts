@@ -6,6 +6,7 @@ import { inferGoal, inferWorkflow, type Goal } from "./checkModel";
 import { numbersFromWords } from "./numbersFromWords";
 import { parseJobNumbers } from "./jobNumbers";
 import type { Criterion } from "./taskUpdates";
+import type { OutputTarget } from "./jobAdvice";
 export { hasMoney, withoutPay } from "./jobMoney";
 
 const countWords = "zero one two three four five six seven eight nine ten eleven twelve".split(" ");
@@ -45,7 +46,8 @@ function money(text: string) {
   }
   const range = /(?:\$|pay\s+)\s*\d+(?:\.\d+)?\s*(?:-|to|or)\s*\$?\d/.test(text);
   // Installation is a separate one-time ceiling, never an hourly rate.
-  const setup = [...text.matchAll(setupLimit), ...text.matchAll(/\b(?:up to|at most|maximum|no more than|limit of)\s+\$([\d,]+(?:\.\d+)?)\s+(?:on|for|toward) (?:initial |one-time )?(?:installation|integration|set[- ]?up)\b/g)]
+  const budget = /\b(?:up to|at most|maximum|no more than|limit of|(?:could|can|would) (?:spend|budget|allow)(?: another| an additional)?)\s+\$([\d,]+(?:\.\d+)?)\s+(?:(?:up[- ]?front|initially|once) )?(?:on|for|toward) (?:initial |one-time )?(?:installation|integration|set[- ]?up)\b/g;
+  const setup = [...text.matchAll(setupLimit), ...text.matchAll(budget)]
     .map(m => Number(m[1].replace(/,/g, ""))).filter(n => n > 0 && n <= 1_000_000);
   const pay = range ? undefined : unique(wages);
   return { pay: pay && pay <= 10000 ? pay : undefined,
@@ -59,7 +61,7 @@ const keepCrew = /\b(?:keep(?:ing)?|still need|retain(?:ing)?) (?:all (?:our |th
 const targetPattern = /\b(?:get to|up to|to reach|reach(?:ing)?|target(?:ing)?(?: is| of)?|goal(?: is| of)?|increase (?:\w+ ){0,3}to|need(?: to (?:get|finish|complete|pack|make|process|hit|do))?|want(?: to (?:get|finish|complete|pack|make|process|hit|do))?)\s+([\d,]+(?:\.\d+)?)\s*(?:(?:good|finished|completed)\s+)?(?:(orders?|shirts?|meals?|items?|units?|trays?|cases?|boxes|towels?|(?!done\b|hours?\b|people\b|workers?\b|minutes?\b)[a-z-]+(?=\s+(?:per|each|every)\s+(?:shift|hour|day|week)\b))\s*)?(?:done\s+)?(?:(?:per|an?|each|\/)\s*(shift|hour|hr|day|week))?\b/gi;
 const restriction = /\b(?:no|not|never|except\w*|reject\w*|stain\w*|chipp\w*|vegetarian|without|exclude\w*|must|only|avoid|damaged|unless|piles?|stacks?|allerg\w*)\b/i;
 
-export function jobCheck(raw: string) {
+export function jobCheck(raw: string, reviewedTarget?: OutputTarget) {
   const text = raw.toLowerCase().replace(/[‐‑–]/g, "-");
   const matches = (pattern: RegExp) => [...text.matchAll(pattern)];
   const lengths = matches(/\b(\w+(?:\.\d+)?)\s*[- ]\s*(?:hours?|hrs?)\s+shifts?\b/g).map(m => count(m[1])).filter(v => v > 0 && v <= 24);
@@ -85,6 +87,20 @@ export function jobCheck(raw: string) {
     targets.push({ value: Number(after.replace(/,/g, "")), unit: period, noun });
     return before + " " + noun + " per " + period;
   });
+  // A target can be expressed in arbitrary language. Exclude only its
+  // sourced count from current production, keeping shift lengths and any
+  // contradictory observations available to the normal consistency checks.
+  if (reviewedTarget) {
+    const quote = reviewedTarget.quote.toLowerCase().replace(/[‐‑–]/g, "-");
+    const at = current.indexOf(quote);
+    if (at >= 0 && at === current.lastIndexOf(quote)) {
+      const hits = [...quote.matchAll(/\d[\d,]*(?:\.\d+)?/g)].filter(m => Number(m[0].replace(/,/g, "")) === reviewedTarget.value);
+      if (hits.length === 1) {
+        const start = at + hits[0].index!;
+        current = current.slice(0, start) + " " + current.slice(start + hits[0][0].length);
+      }
+    }
+  }
   const explicit = numbersFromWords([current]);
   // A team total over an elapsed interval is one rate, regardless of crew size.
   // Never multiply it by the number of people or assume a weekly schedule.
@@ -102,6 +118,7 @@ export function jobCheck(raw: string) {
   const schedule = hours && shifts ? hours * shifts : undefined;
   const inferred = duration && volume ? volume / duration : undefined;
   if (volume && targets[0]?.noun) units.add(unit(targets[0].noun));
+  if (volume && reviewedTarget?.unit) units.add(unit(reviewedTarget.unit.toLowerCase()));
   const conflict = (days.length && !dailyHours) || (intervals.length && (!elapsed || (hours && elapsed !== hours))) || units.size > 1 || (schedule && explicit.weekHours && schedule !== explicit.weekHours)
     || (inferred && explicit.perHour && inferred !== explicit.perHour)
     || !!schedule && !parseJobNumbers({ weekHours: schedule }).ok || lengths.length && !hours || volumes.length && !volume || runs.length && !shifts;
