@@ -21,16 +21,13 @@ const port = Number(process.env.ANSWER_JOURNEY_APP_PORT ?? "4183");
  *   `scripts/qa/run-core-journey-gates.sh` runs each file in its own session with its settings.
  * Chosen by ANSWER_JOURNEY_PART rather than Playwright projects, so a config that spreads this one keeps one test set.
  */
+// Written once: `journey` is these two lists in this order, so a pattern added to either runs both locally and in CI.
+const journeyCore = ["outreach-site-*.spec.ts", "site-answer-journey.spec.ts", "site-answer-stress-flows.spec.ts"];
+const siteJourneys = ["site-journey-*.spec.ts"];
 const parts = {
-  journey: {
-    testMatch: ["outreach-site-*.spec.ts", "site-answer-journey.spec.ts", "site-answer-stress-flows.spec.ts", "site-journey-*.spec.ts"],
-    timeout: 180_000,
-  },
-  "journey-core": {
-    testMatch: ["outreach-site-*.spec.ts", "site-answer-journey.spec.ts", "site-answer-stress-flows.spec.ts"],
-    timeout: 180_000,
-  },
-  "site-journeys": { testMatch: ["site-journey-*.spec.ts"], timeout: 180_000 },
+  journey: { testMatch: [...journeyCore, ...siteJourneys], timeout: 180_000 },
+  "journey-core": { testMatch: journeyCore, timeout: 180_000 },
+  "site-journeys": { testMatch: siteJourneys, timeout: 180_000 },
   "company-links": { testMatch: ["outreach-company-links.spec.ts"], timeout: 420_000 },
   gates: {
     testMatch: [/e2e\/qa-stress\/(qa-b-7-caps|qa-c-d-gates|qa-i-tokens|qa-i-csrf|qa-b-4-withdraw|qa-i-companies)\.spec\.ts$/],
