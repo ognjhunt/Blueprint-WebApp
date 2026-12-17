@@ -955,3 +955,30 @@ test("hard jobs reach the AI endpoint from the homepage, even when the provider 
     expect(writes[writes.length - 1].body.request).toEqual(request);
   });
 });
+
+test("a related step can link to a research demo without implying a match or loading outside media", async ({ page, baseURL }) => {
+  await fixtures(page, baseURL!);
+  await page.clock.setFixedTime(new Date("2026-12-18T12:00:00Z"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const external: string[] = [];
+  page.on("request", req => { if (new URL(req.url()).host === "pantor.github.io") external.push(req.url()); });
+  await page.route("**/api/job-check", route => route.fulfill({ json: {
+    kind: "other", goal: "quality", focus: "aligning shirts for printing", related: false, question: null,
+    demoId: "speedfolding", approach: "A camera could check the seams after smoothing.",
+    limitation: "Stretch can move the print area.",
+    facts: { steps: ["Lay shirts flat"], secondary: [], constraints: [], exceptions: [], bottlenecks: [],
+      quantities: [], future: [], retained: null },
+  } }));
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill("Lay shirts flat and align them for printing.");
+  await page.getByRole("button", { name: "Check my job" }).click();
+  const link = page.getByRole("link", { name: /smooth a T-shirt/ });
+  await expect(link).toHaveAttribute("href", "https://pantor.github.io/speedfolding/");
+  await expect(page.locator(".dj-result h1")).toContainText("haven’t verified");
+  await expect(page.locator(".dj-result-source")).toHaveCount(0);
+  await expect(page.locator(".dj-result-updates > summary")).toBeVisible();
+  expect(external).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Edit job" }).click();
+  await expect(link).toHaveCount(0);
+});

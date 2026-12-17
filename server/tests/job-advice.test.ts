@@ -332,3 +332,33 @@ it.each([
   ], () => true);
   expect(metrics).toMatchObject([{ target: 3, bound: expected }]);
 });
+
+it("only links an active demo anchored in current work without changing the commercial evidence", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18"));
+  try {
+    const words = "Lay shirts flat for printing. Later we may fold T-shirts.";
+    const current = { id: "speedfolding", stepQuote: "Lay shirts flat" };
+    const run = async (demo: unknown, uncertain = false) => {
+      const call = vi.fn().mockResolvedValue(answer({
+        demo, uncertain, kind: "other", related: false, question: null, limitation,
+        facts: { ...facts, steps: ["Lay shirts flat"], future: ["fold T-shirts"] },
+      }));
+      const review = await getJobAdvice(words, signal, call);
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(call.mock.calls[0][1].instructions).not.toContain("pantor.github.io");
+      return review;
+    };
+    const result = await run(current);
+    expect(result.demoId).toBe(current.id);
+    expect(result.related).toBe(false);
+    expect(result.facts).toEqual({ ...facts, steps: ["Lay shirts flat"], future: ["fold T-shirts"] });
+    for (const invalid of [null, { ...current, id: "https://example.test" },
+      { ...current, href: "https://example.test" }, { id: "isaac", stepQuote: "fold T-shirts" },
+      { ...current, stepQuote: "invented step" }]) {
+      expect((await run(invalid)).demoId).toBeUndefined();
+    }
+    expect((await run(current, true)).demoId).toBeUndefined();
+    clock.mockReturnValue(Date.parse("2027-12-18"));
+    expect((await run(current)).demoId).toBeUndefined();
+  } finally { clock.mockRestore(); }
+});

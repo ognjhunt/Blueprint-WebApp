@@ -53,7 +53,7 @@ import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BarePro
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
-import { JobVisual, JobGoals, StarterVisual } from "./JobVisual";
+import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
@@ -1927,6 +1927,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>
           </div>
           {panel}
+          {compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
+            <RelatedDemo review={review} />}
           {compact && !needsTask && <JobGoals review={review} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}

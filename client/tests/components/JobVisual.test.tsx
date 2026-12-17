@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ResultHeading } from "@/components/site/TaskEvidence";
-import { JobVisual, JobGoals } from "@/components/site/JobVisual";
+import { JobVisual, JobGoals, RelatedDemo } from "@/components/site/JobVisual";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { jobCheck } from "@/lib/jobCheck";
 import type { JobKindTodayExample } from "@/data/jobKindToday";
@@ -107,4 +107,24 @@ it("keeps the increase and known count unit when the owner prioritizes output an
   const view = render(<JobGoals review={advice} check={check} pace={75} target={112.5} />);
   expect(view.container).toHaveTextContent("50.0% more");
   expect(view.container).toHaveTextContent("Parcels per hour");
+});
+
+it("keeps a single related demo optional, attributed, local until clicked and independent of offer coverage", () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18"));
+  try {
+    const renderLink = (demoId: string) => <RelatedDemo review={{ ...review, related: false, demoId }} />;
+    const view = render(renderLink("speedfolding"));
+    const link = screen.getByRole("link", { name: /smooth a T-shirt/ });
+    expect(link).toHaveTextContent("UC Berkeley & KIT · Research demo");
+    expect(link).toHaveAttribute("href", "https://pantor.github.io/speedfolding/");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(view.container.querySelector("[src], iframe")).toBeNull();
+    view.rerender(renderLink("cassie"));
+    expect(screen.getByRole("link")).toHaveTextContent("stack cases");
+    view.rerender(renderLink("https://example.test"));
+    expect(view.container).toBeEmptyDOMElement();
+    clock.mockReturnValue(Date.parse("2027-12-18"));
+    view.rerender(renderLink("cassie"));
+    expect(view.container).toBeEmptyDOMElement();
+  } finally { clock.mockRestore(); }
 });

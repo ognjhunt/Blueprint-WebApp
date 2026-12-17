@@ -1,4 +1,5 @@
-import { AlignCenter, Combine, ListOrdered, Pause, Paperclip, Ruler, Scale, Scissors, Tags, ArrowRight, Boxes, Cog, Forklift, Hand, HandHelping, Layers, PackageOpen,
+import { currentDemos } from "@/data/jobDemos";
+import { ArrowUpRight, Play, AlignCenter, Combine, ListOrdered, Pause, Paperclip, Ruler, Scale, Scissors, Tags, ArrowRight, Boxes, Cog, Forklift, Hand, HandHelping, Layers, PackageOpen,
   ScanBarcode, ScanSearch, Shirt, Soup, Sparkles, UserRoundCheck, type LucideIcon } from "lucide-react";
 import type { JobAdvice, JobMeasure, WorkflowStep } from "@/lib/jobAdvice";
 import type { OfferJobType } from "@/lib/pilotOffers";
@@ -24,6 +25,21 @@ export function StarterVisual({ kind }: { kind: OfferJobType | null }) {
     <img src={"/example-clip-posters/" + poster + ".webp"} alt="" />
     <figcaption>Illustration of the example job</figcaption>
   </figure> : null;
+}
+
+export function RelatedDemo({ review }: { review: JobAdvice }) {
+  if (!review.demoId || review.uncertain) return null;
+  const demo = currentDemos().find(d => d.id === review.demoId);
+  if (!demo) return null;
+  const Icon = { shirt: Shirt, layers: Layers, cases: Boxes, meal: Soup }[demo.icon];
+  return <a className="dj-demo" href={demo.href} target="_blank" rel="noopener noreferrer">
+    <span className="dj-demo-preview" aria-hidden="true">
+      {demo.thumbnail ? <img src={demo.thumbnail} alt="" width="64" height="44" loading="lazy" /> : <Icon size={26} strokeWidth={1.5} />}
+      <span><Play size={10} fill="currentColor" /></span>
+    </span>
+    <span><strong>{demo.title}</strong><small>{demo.source}</small></span>
+    <ArrowUpRight aria-hidden="true" size={18} />
+  </a>;
 }
 
 export function JobVisual({ review, example }: { review: JobAdvice; example?: JobKindTodayExample }) {

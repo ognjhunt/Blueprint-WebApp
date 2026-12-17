@@ -1,3 +1,4 @@
+import { currentDemos, jobDemos } from "../../client/src/data/jobDemos";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
 import { z } from "zod";
@@ -36,7 +37,8 @@ const visual = z.strictObject({
   illustration: z.literal("shoe_sizes").nullable(),
 });
 const focus = z.strictObject({ label: z.string(), quote: z.string() }).nullable();
-const schema = z.toJSONSchema(extraction.extend({ visual, baseline: output, metrics: z.array(measure), priorityQuote: z.string().nullable(), focus }));
+const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.string() }).nullable();
+const schema = z.toJSONSchema(extraction.extend({ demo, visual, baseline: output, metrics: z.array(measure), priorityQuote: z.string().nullable(), focus }));
 
 // The quote anchors the opportunity to this job. A heading can use ordinary
 // sentence structure, including punctuation. It never supplies evidence.
@@ -111,6 +113,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   if (!screened(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
+  const demos = currentDemos();
   const stop = AbortSignal.timeout(reviewBudgetMs(task));
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
@@ -136,6 +139,8 @@ Use visual.workflow only when a picture helps explain the advice. Center it on t
 For siteState, copy only the exact US state name or two-letter abbreviation explicitly stated for the current work site. Distinguish the location of the work from headquarters, shipping destinations, customers and future sites. If absent, ambiguous or multiple current sites in different states, use null. Never infer a state from a city. Do not ask for location here.
 Related means the reviewed report describes a requested operation on comparable items. The chosen report will be shown as evidence for that work. Mark true for a direct match even when site details or speed are unknown. Do not require proof of unspecified conditions. Mark false if the distinctive handling requirement is missing from the report or if only a motion, category or industry overlaps. A relevant report never guarantees site fit.
 Default question to null. Only ask one short question the owner can answer about their current work if the missing fact changes which work could be automated or which provider fits. Skip questions about tests, preferences already stated, future plans, or details that can wait for a provider. No question if the task and exceptions are clear.
+Independently, for demo select at most one reviewed example that clearly shows a useful step in the current work on a comparable object. In stepQuote repeat the corresponding exact excerpt from facts.steps. Ignore future plans, excluded steps and incidental similarities. Prefer null to a weak analogy. A demo never establishes related, supplier fit or availability. Do not mention it in the prose.
+Available demonstrations: ${JSON.stringify(demos.map(({ id, scope }) => ({ id, scope })))}
 Reviewed reports by action: ${JSON.stringify(evidence)}
 ${answered ? "Already answered by the manager: " + JSON.stringify([answered.follow.question, answered.choice]) : ""}
 Base the result on the whole description.`,
@@ -144,12 +149,18 @@ Base the result on the whole description.`,
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
-  const { visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
+  const { demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
   // Quotes can travel to a match request. Keep only excerpts that also
   // exist in its wage-free copy, even if the model repeats a price.
   const shareable = withoutPay(task);
   const facts = sourceFacts(shareable, parsed.facts);
+  // Demo links are optional and separate from provider evidence and matching.
+  const selected = demo.safeParse(rawDemo).data;
+  const step = selected?.stepQuote.trim().toLowerCase();
+  const demoId = selected && step && !parsed.uncertain && demos.some(d => d.id === selected.id)
+    && facts.steps.some(s => s.toLowerCase() === step) && !facts.future.some(s => s.toLowerCase().includes(step))
+    ? selected.id : undefined;
   // An extracted rate needs a literal amount and period in the same clause.
   // The model never computes a rate, extrapolates a shift or sets a price.
   const period = { shift: /\bshifts?\b/i, hour: /\b(?:hours?|hrs?|hourly)\b/i, day: /\b(?:days?|daily)\b/i, week: /\b(?:weeks?|weekly)\b/i };
@@ -183,6 +194,6 @@ Base the result on the whole description.`,
   const code = usStateCodeOf(quoted);
   const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b").test(task)
     && (quoted.length > 2 || quoted === code) ? code : null;
-  return { ...result, metrics, priorityQuote, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
+  return { ...result, ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain };
 }

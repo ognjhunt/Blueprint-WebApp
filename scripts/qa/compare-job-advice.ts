@@ -9,8 +9,8 @@ import { comparison, type Candidate, costUsd, prepare } from "./job-advice-bench
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
 const suite = process.argv[4]?.slice(2) ?? "full";
-if (process.argv.length > 5 || (process.argv[4] && !["--long", "--validation", "--stress", "--goals"].includes(process.argv[4])))
-  throw new Error("Expected optional --long, --validation, --goals or --stress");
+if (process.argv.length > 5 || (process.argv[4] && !["--long", "--validation", "--stress", "--goals", "--demos"].includes(process.argv[4])))
+  throw new Error("Expected optional --long, --validation, --goals, --demos or --stress");
 const prepared = casesFor(suite).map(prepare);
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");

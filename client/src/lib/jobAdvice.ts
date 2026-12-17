@@ -31,6 +31,7 @@ export type JobMeasure = {
   current?: number; target: number; bound: "" | "<" | ">" | "≤" | "≥";
 };
 export type JobAdvice = {
+  demoId?: string;
   metrics?: JobMeasure[];
   priorityQuote?: string;
   focus?: string;

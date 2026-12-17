@@ -25,7 +25,7 @@ it("includes independent long jobs at both sides of the old cutoff and the full 
   expect(casesFor("full").some(s => s.words.length === 5000)).toBe(true);
   expect(() => casesFor("incomplete")).toThrow();
 });
-it.each([...scenarios, ...casesFor("validation")])("screens $id before calling a provider", s => {
+it.each([...scenarios, ...casesFor("validation"), ...casesFor("demos")])("screens $id before calling a provider", s => {
   const { task, matchingTask } = prepare(s);
   expect(task).toContain(s.words.trim().replace(/[\r\n\t]+/g, " "));
   expect(task).not.toContain(s.focus);

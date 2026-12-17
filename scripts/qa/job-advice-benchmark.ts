@@ -73,6 +73,7 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
   }
   const e = s.expected;
   if (e?.related !== undefined && advice.related !== e.related) missed.push("supplier evidence");
+  if (e?.demo !== undefined && (advice.demoId ?? null) !== e.demo) missed.push("demo relevance");
   if (!e) return missed;
   const a = assessJob(s.words, advice.kind ?? null, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" },
     s.overrides, undefined, undefined, advice);
