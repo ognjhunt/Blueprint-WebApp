@@ -23,6 +23,7 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       public_surface: ${{ steps.scope.outputs.public_surface }}
+      test_shards: ${{ steps.scope.outputs.test_shards }}
       tree: ${{ steps.record.outputs.tree }}
       base: ${{ steps.record.outputs.base }}
     steps:
@@ -278,10 +279,16 @@ jobs:
       - name: Run the ${{ matrix.lane }} lane
         run: ${{ matrix.run }}
 
-  test:
+  # The unit tests: on the full scope, four shards side by side, each to its end, each writing a blob report with
+  # its coverage; on any other scope, one shard (1/1) that runs the changed-file and safety tests as before.
+  test-shard:
     needs: [release-scope, pull-request-result]
     if: needs.pull-request-result.outputs.passed != 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.release-scope.outputs.test_shards) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -300,6 +307,7 @@ jobs:
       - name: Run changed-file tests and required safety checks
         env:
           RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RELEASE_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: node scripts/release/checks.mjs test
 
       - name: Verify tests did not mutate tracked files
@@ -312,8 +320,60 @@ jobs:
             exit 1
           fi
 
+      - name: Upload the shard's blob report
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: test-results/vitest-blob
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # The required check: it passes only when the gates and every shard passed, or when main took the pull request's
+  # result and the shards were skipped. On the full scope it then merges the shards' blob reports and applies the
+  # coverage floor from vitest.config.ts to the whole; if the reports cannot be fetched, it runs the whole suite with
+  # the floor instead, as before shards.
+  test:
+    needs: [release-scope, pull-request-result, test-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The shards passed, or the pull request's result stood in for them
+        env:
+          GATES: ${{ needs.release-scope.result }} ${{ needs.pull-request-result.result }}
+          PARTS: ${{ needs.test-shard.result }}
+          MAY_BE_SKIPPED: ${{ needs.pull-request-result.outputs.passed == 'true' }}
+        run: node scripts/release/checks.mjs collect
+
+      - name: Setup Node.js
+        if: needs.test-shard.result == 'success' && needs.release-scope.outputs.scope == 'full'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        if: needs.test-shard.result == 'success' && needs.release-scope.outputs.scope == 'full'
+        run: npm ci
+
+      - name: Download the shards' blob reports
+        if: needs.test-shard.result == 'success' && needs.release-scope.outputs.scope == 'full'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-blob-*
+          merge-multiple: true
+          path: test-results/vitest-blob
+
+      - name: Merge the shards' coverage and apply the coverage floor
+        if: needs.test-shard.result == 'success' && needs.release-scope.outputs.scope == 'full'
+        env:
+          RELEASE_TEST_SHARDS: 4
+        run: node scripts/release/checks.mjs coverage
+
       - name: Upload coverage
-        if: ${{ hashFiles('coverage/**') != '' }}
+        if: needs.test-shard.result == 'success' && needs.release-scope.outputs.scope == 'full'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:

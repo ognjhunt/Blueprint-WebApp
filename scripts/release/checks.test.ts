@@ -1,7 +1,8 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { collected, publicSurfaceTouched, releaseScope, safetyTests, siteDecisionFiles } from './checks.mjs';
+import { collected, mergeCommand, publicSurfaceTouched, releaseScope, safetyTests, shardCommand, siteDecisionFiles, testShards }
+  from './checks.mjs';
 describe('public-surface copy contracts', () => {
   it('run for any public copy source even when the release scope is narrower than full', () => {
     expect(releaseScope(['client/src/lib/evaluationPricing.ts'])).toBe('code');
@@ -67,5 +68,29 @@ describe('collecting jobs fail closed', () => {
   it('fail when there is nothing to collect', () => {
     expect(collected({gates:[], parts:['success'], mayBeSkipped:false})).toBe(false);
     expect(collected({gates, parts:[], mayBeSkipped:true})).toBe(false);
+  });
+});
+describe('the unit tests as shards', () => {
+  const coverageScript: string = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts['test:coverage'];
+  const exclude = coverageScript.match(/--exclude (\S+)/)![1];
+  it('split the full scope four ways and run every other scope whole', () => {
+    expect(testShards('full')).toEqual([1, 2, 3, 4]);
+    expect(testShards('code')).toEqual([1]);
+    expect(testShards('content')).toEqual([1]);
+  });
+  it('run a shard of the same suite as test:coverage, with coverage, into a blob report', () => {
+    expect(exclude).toBe('client/tests/build-output.test.ts');
+    const command = shardCommand('2/4');
+    expect(command).toContain('--shard=2/4');
+    expect(command).toContain('--coverage');
+    expect(command[command.indexOf('--exclude') + 1]).toBe(exclude);
+    expect(command).toContain('--reporter=blob');
+    expect(command.find(arg => arg.startsWith('--outputFile.blob='))).toMatch(/^--outputFile\.blob=test-results\/vitest-blob\//);
+  });
+  it('apply the coverage floor once, to the merged shards, as vitest.config.ts sets it', () => {
+    const command = mergeCommand();
+    expect(command).toContain('--coverage');
+    expect(command).toContain('--merge-reports=test-results/vitest-blob');
+    expect(command.filter(arg => /threshold/.test(arg))).toEqual([]);
   });
 });
