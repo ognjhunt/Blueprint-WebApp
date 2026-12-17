@@ -11,7 +11,8 @@ import type { OfferJobType } from "@/lib/pilotOffers";
 export function JobAdvicePanel({ task, description, kind, onKind }: {
   task: string; description: string; kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 }) {
-  const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "busy" | "slow" | "failed">("idle");
+  const checking = status === "busy" || status === "slow";
   const [advice, setAdvice] = useState<JobAdvice | null>(null);
   const active = useRef<AbortController | null>(null);
   const timer = useRef<number>();
@@ -19,6 +20,11 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
     active.current?.abort();
     window.clearTimeout(timer.current);
   }, []);
+  useEffect(() => {
+    if (status !== "busy") return;
+    const delay = window.setTimeout(() => setStatus(current => current === "busy" ? "slow" : current), 4000);
+    return () => window.clearTimeout(delay);
+  }, [status]);
   if ((task === description && JOB_EXAMPLES.some(item => item.starter === description)) || !safeAdviceText(task) || !safeAdviceText(description)) return null;
 
   async function check() {
@@ -49,7 +55,10 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
       if (!response.ok) throw new Error();
       const result: JobAdvice = await response.json();
       if (!result.question || !result.test) throw new Error();
-      if (!controller.signal.aborted) setAdvice(result);
+      if (!controller.signal.aborted) {
+        setStatus("idle");
+        setAdvice(result);
+      }
     } catch {
       if (!controller.signal.aborted) setStatus("failed");
     } finally {
@@ -71,10 +80,11 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
       <strong>What should a robot demonstrate?</strong>
       <p id="ai-task">{task}</p>
       <p id="ai-notice">{ADVICE_NOTICE}</p>
-      <button className="dj-chip" type="button" disabled={status === "busy"}
+      <button className="dj-chip" type="button" disabled={checking} aria-busy={checking}
         aria-describedby="ai-task ai-notice" onClick={check}>
-        {status === "busy" ? "Checking the steps…" : status === "failed" ? "Try AI again" : "Check these steps with AI"}
+        {checking ? "Checking the steps…" : status === "failed" ? "Try AI again" : "Check these steps with AI"}
       </button>
+      {status === "slow" && <p>Still checking. You can keep reviewing your estimate while you wait.</p>}
       {status === "failed" && <p>AI couldn’t check this right now. Your estimate and private updates still work.</p>}
     </>}
   </div>;
