@@ -34,7 +34,6 @@ for (const device of ["desktop", "mobile"] as const) {
       // No line under the heading (owner, 2026-12-01): the fields say what the form asks.
       await expect(page.getByText(/No video needed/)).toHaveCount(0);
       await expect(page.locator("#start-footage")).toHaveCount(0);
-      await expect(page.locator("#start-post-heading")).toBeFocused();
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
@@ -87,6 +86,7 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
+      await expect(page.locator("#start-post-heading")).toBeFocused();
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
