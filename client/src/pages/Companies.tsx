@@ -18,6 +18,8 @@ import {
   cardRateLines, describedNumbersLine, notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoinedShownRate, numbersAreExample, todayLine,
   type CardRateLines,
 } from "@/lib/companyListRates";
+import { useOptionalAuth } from "@/contexts/AuthContext";
+import { directoryCheck } from "@/lib/checkedDraft";
 import { useDescribedJob, type DescribedJob } from "@/lib/describedJob";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
 import { COMPANIES_NOT_JOINED_CHECKED, notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
@@ -190,6 +192,10 @@ export default function Companies() {
   const [drawn, setDrawn] = useState(false);
   useEffect(() => { setDrawn(true); }, []);
   const job = drawn ? stored : null;
+  const auth = useOptionalAuth();
+  const checked = job && job.kind === filters.kind && auth && !auth.loading
+    ? directoryCheck(job, auth.currentUser?.uid ?? null) : undefined;
+  const comparisonJob = job && checked?.limitedSavings ? { ...job, numbers: { ...job.numbers, payAnHour: null } } : job;
   useEffect(() => {
     const fromAddress = filtersFromLocation();
     // The kind filter starts on the described job's kind (owner, 2026-12-16); the person can change it.
@@ -210,7 +216,7 @@ export default function Companies() {
   const rowsBySlug = new Map((ratesKind && offers?.kind === ratesKind ? offers.rows : []).map(row => [row.slug, row]));
   const ratesFor = (slug: string) => {
     const row = rowsBySlug.get(slug);
-    return row && job ? cardRateLines(row, job.numbers, job.kind) : undefined;
+    return row && comparisonJob ? cardRateLines(row, comparisonJob.numbers, comparisonJob.kind) : undefined;
   };
   useEffect(() => {
     let active = true;
@@ -269,8 +275,8 @@ export default function Companies() {
         {total > 0 && <p className="cd-count" role="status">{companiesCount(total)}</p>}
         {companies.length === 0 ? <div className="cd-empty">
           <p role="status">{COMPANIES_EMPTY}</p>
-          {filters.kind && <TaskUpdates key={queryOf(filters)} initialState={filters.state}
-            task={{ kind: filters.kind, task: jobKindLabel(filters.kind), source: "accepted" }} />}
+          {filters.kind && <TaskUpdates key={queryOf(filters)} initialState={filters.state || checked?.state} suggested={checked?.suggested}
+            task={checked?.task ?? { kind: filters.kind, task: jobKindLabel(filters.kind), source: "accepted" }} />}
           <div className="b-actions cd-none-actions">
             <a className="cd-button" href={POST_PATH}>{POST_JOB}</a>
             {filtered && <button type="button" className="b-link cd-clear" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>}

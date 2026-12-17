@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { jobCheck, shortTask, suggestedCriterion, withoutPay } from "@/lib/jobCheck";
+import { jobCheck, minimumGap, suggestedCriterion, withoutPay } from "@/lib/jobCheck";
 import { jobKindFromWords } from "@/lib/jobDetailKinds";
+import { assessJob, statedState } from "@/lib/jobAssessment";
 import { readOnDevice } from "@/lib/localJobReader";
 
 const example = "One person packs 300 pre-sorted T-shirts into mailers per eight-hour shift. We run five shifts a week and pay $25 an hour. Can we get to 350 per shift without adding staff?";
@@ -40,8 +41,7 @@ it.each([
 ])("recovers the manager’s priority from %s", (words, goal) => expect(jobCheck(words).goal).toBe(goal));
 it("keeps late restrictions in the proposed update", () => {
   const text = "Pack orders. " + "Use paper. ".repeat(40) + "Reject chipped bottles.";
-  expect(shortTask(text)).toContain("Reject chipped bottles");
-  expect(shortTask(text).length).toBeLessThanOrEqual(240);
+  expect(assessJob(text, "packing_kitting", { priority: null, answer: "" }).task).toBe(text);
 });
 it("uses an installed device model only and discards invented facts, invalid categories and late responses", async () => {
   const destroy = vi.fn();
@@ -58,3 +58,72 @@ it("uses an installed device model only and discards invented facts, invalid cat
   expect(await readOnDevice(example, controller.signal, model)).toBeNull();
   expect(destroy).toHaveBeenCalledTimes(2);
 });
+
+it.each(["lower costs", "to spend less"])("keeps the wage and minimum invariant when the goal says %s", goal => {
+  const check = jobCheck("Take sealed cases from the end of our line and stack them on pallets. One person does it 10 hours a week at $17 an hour. We want " + goal + ".");
+  expect(check).toMatchObject({ goal: "cost", pay: 17, figures: { weekHours: 10, people: 1 } });
+  expect(Math.round(minimumGap("palletizing", { people: 1, weekHours: 10, perHour: null, payAnHour: check.pay! })!.gap)).toBe(383);
+});
+
+it("keeps a team total distinct from a target and does not invent operating hours", () => {
+  expect(jobCheck("Two packers complete 600 orders together in eight hours.").figures).toEqual({ people: 2, perHour: 75 });
+  expect(jobCheck("Two packers each complete 600 orders in eight hours.").figures).toEqual({ people: 2 });
+  expect(jobCheck("We need 450 meals an hour")).toMatchObject({ goal: "output", targetNoun: "meals", required: 450, figures: {} });
+  const daily = jobCheck("We want to get 350 done each day without hiring anyone.");
+  expect(daily).toMatchObject({ target: 350, targetPeriod: "day", goal: "output", noHiring: true, perShift: false });
+  expect(daily.required).toBeUndefined();
+});
+
+it("preserves coverage, timing and intervention in the same reviewable task", () => {
+  const hotel = "Our housekeepers strip used sheets off king beds and put them in a laundry cart. Night shifts are hard to fill. We need coverage in Austin, Texas, on weekends.";
+  const result = assessJob(hotel, "other", { priority: null, answer: "No one until morning" });
+  expect(result.task).toContain(hotel);
+  expect(result.task).toContain("No one until morning");
+  expect(result.state).toBe("TX");
+  expect(statedState("Cover shifts in Texas or Ohio")).toBe("");
+  expect(statedState("Work in West Virginia")).toBe("WV");
+  expect(statedState("Move boxes IN OR OUT")).toBe("");
+});
+
+it("shares corrections and the answered question without financial details", () => {
+  const result = assessJob(example, "packing_kitting", { priority: "output", answer: "Sealing and labeling" }, { perHour: 39 });
+  expect(result.task).toContain("39 completed per hour");
+  expect(result.task).toContain("Where do orders pile up? Sealing and labeling.");
+  expect(result.task).not.toMatch(/25|pay|\$/);
+  expect(result.suggested).toMatchObject({ barrier: "pace", minimum: { value: 43.75 } });
+});
+
+it.each([
+  ["We would pay up to $18 an hour for a robot.", 18, "usd_robot_hour"],
+  ["Our maximum robot service price is $0.085 per completed item.", 0.085, "usd_item"],
+])("keeps the service cap separate from the wage in %s", (budget, value, unit) => {
+  const result = assessJob("Stack cases. We pay $25 an hour. " + budget, "palletizing", { priority: null, answer: "" });
+  expect(result.check.pay).toBe(25);
+  expect(result.task).toBe("Stack cases.");
+  expect(result.suggested).toEqual({ barrier: "price", maximum: { value, unit } });
+  expect(jobCheck(budget).pay).toBeUndefined();
+});
+
+it("only translates a day to a rate with an explicit daily duration", () => {
+  const job = "We want to get 350 done each day without hiring anyone.";
+  expect(jobCheck(job + " We run an eight-hour shift.").required).toBeUndefined();
+  expect(jobCheck(job + " We operate eight hours a day.").required).toBe(43.75);
+  expect(jobCheck(job + " We run 8 hours a day or 12 hours a day.").conflict).toBe(true);
+  expect(jobCheck("We need 450 meals an hour").figures.perHour).toBeUndefined();
+});
+
+it("keeps an explicit cost goal even when the description also gives a current rate and a robot budget", () => {
+  const words = "Pack boxes at 50 orders per hour. We pay $25 an hour. We would pay up to $18 an hour for a robot. We want lower costs.";
+  const job = assessJob(words, "packing_kitting", { priority: null, answer: "" });
+  expect(job.goal).toBe("cost");
+  expect(job.follow?.options).toContain("None");
+  expect(job.check.figures.perHour).toBe(50);
+  expect(job.check.pay).toBe(25);
+  expect(job.suggested).toMatchObject({ barrier: "price", maximum: { value: 18 } });
+});
+
+it.each(["We would pay 18 an hour.", "We would pay up to 18 an hour.", "Our employee wage is 18 per hour."])(
+  "redacts numeric pay without a currency sign in %s", words => {
+    expect(withoutPay("Move carts. " + words + " Weekends only.")).not.toContain("18");
+    expect(withoutPay("Move carts. " + words + " Weekends only.")).toContain("Weekends only.");
+  });

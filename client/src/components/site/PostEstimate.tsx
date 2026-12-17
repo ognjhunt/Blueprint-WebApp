@@ -112,7 +112,8 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
 
 /** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
  * line shows only once a pace is typed. */
-export function EstimateSection({ kind, numbers, touched, onNumber, best, disabled = false }: {
+export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, disabled = false }: {
+  limitedHours?: string;
   disabled?: boolean;
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
@@ -140,7 +141,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, disabl
   const showsExample = showsExampleNumbers(touched);
   return (
     <section className="dj-section dj-estimate" aria-labelledby="start-estimate-heading">
-      <PostSectionHeading n={2} id="start-estimate-heading">Estimate your savings</PostSectionHeading>
+      <PostSectionHeading n={2} id="start-estimate-heading">{limitedHours ? "Compare costs" : "Estimate your savings"}</PostSectionHeading>
       <div className="dj-number-boxes">
         {NUMBER_BOXES.map(box => (
           <div className="dj-number-box" key={box.key}>
@@ -165,18 +166,21 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, disabl
             <strong>{today === null ? DASH : usd(today)}</strong>
             <span>{showsExample ? "a month using example inputs" : "a month in direct wages"}</span>
           </div>
-          <div className="dj-band-figure">
+          {!limitedHours && <div className="dj-band-figure">
             <strong>{anHour === null ? DASH : usdCents(anHour)}</strong>
             <span>an hour to break even at the same output</span>
-          </div>
-          {best !== null && <div className="dj-band-figure">
+          </div>}
+          {!limitedHours && best !== null && <div className="dj-band-figure">
             <strong>{usd(best)}</strong>
             <span>{best > 0 ? "a year in possible savings at the stated pace" : "a year in estimated savings at the stated pace"}</span>
           </div>}
         </div>
-        {anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
+        {!limitedHours && anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
       </div>
-      <p className="bare-helper">{best === null && "Break-even is the most you could spend to match today’s labor cost. "}{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
+      {limitedHours ? <p className="bare-helper">{limitedHours === "None"
+        ? `Your wage savings are ${usd(0)}. Robot service and setup would be additional costs.`
+        : "Only part of the shift can be removed. Compare the cost of those hours with service and setup."}</p>
+        : <p className="bare-helper">{best === null && "Break-even is the most you could spend to match today’s labor cost. "}{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>}
     </section>
   );
 }

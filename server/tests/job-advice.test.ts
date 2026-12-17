@@ -24,12 +24,12 @@ it("only accepts the reviewed text and its separate current consent", () => {
     expect(safeAdviceText(task + " " + term), term).toBe(false);
   expect(privateWorkLogPath("/api/job-check?job=secret")).toBe("/api/job-check");
 });
-it("uses only constrained hints, a single medium review and no stored response", async () => {
+it("uses only constrained hints, a single low-effort review and no stored response", async () => {
   const call = vi.fn().mockResolvedValueOnce(decisions).mockResolvedValueOnce(answer({ test, question }));
   expect(await getJobAdvice(task, signal, call)).toEqual({ kind: "packing_kitting", goal: "output", test, question });
   expect(call.mock.calls.map(c => c[0])).toEqual(["decisions", "responses"]);
   expect(call.mock.calls[0][1]).toMatchObject({ model: "gpt-6-luna", input: task });
-  expect(call.mock.calls[1][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "medium" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
+  expect(call.mock.calls[1][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
   expect(call.mock.calls[1][1].instructions).toContain("packing_kitting");
   expect(call.mock.calls[1][1].instructions).not.toContain(task);
 });
@@ -48,4 +48,35 @@ it("rejects generated financial claims, actions and invalid or incomplete review
     answer({ test: "Check the price at $42.", question }), answer({ test, question: "What is your email?" }), answer({ test: "Ultra can do this.", question })]) {
     await expect(getJobAdvice(task, signal, vi.fn().mockResolvedValueOnce(decisions).mockResolvedValueOnce(item))).rejects.toThrow();
   }
+});
+
+it("uses the reviewed bottleneck in both calls and rejects plausible advice for the wrong step", async () => {
+  const reviewed = task + " Where do orders pile up? Sealing and labeling.";
+  const focused = { test: "Test whether the robot seals each mailer and applies the correct label after a jam.",
+    question: "How do you match each shipping label to the order?" };
+  const call = vi.fn().mockResolvedValueOnce(decisions).mockResolvedValueOnce(answer(focused));
+  expect(await getJobAdvice(reviewed, signal, call)).toMatchObject(focused);
+  expect(call.mock.calls[0][1].input).toBe(reviewed);
+  expect(call.mock.calls[1][1].instructions).toContain("Sealing and labeling");
+  expect(call.mock.calls[1][1].input).toContain(reviewed);
+  for (const invalid of [{ ...focused, test }, { ...focused, question }, { ...focused, test: "Test how the robot seals each bag." }]) {
+    await expect(getJobAdvice(reviewed, signal, vi.fn().mockResolvedValueOnce(decisions)
+      .mockResolvedValueOnce(answer(invalid)))).rejects.toThrow("Unresponsive");
+  }
+});
+
+it("rejects repeated intervention questions and never calls a provider with unscreened input", async () => {
+  const call = vi.fn().mockResolvedValueOnce(decisions).mockResolvedValueOnce(answer({ test, question: "Who can clear a jam?" }));
+  await expect(getJobAdvice(task + " We pay $20 an hour.", signal, call)).rejects.toThrow();
+  expect(call).not.toHaveBeenCalled();
+  await expect(getJobAdvice("Strip sheets at night. Who can step in if the work stops? No one until morning.", signal, call))
+    .rejects.toThrow("Unresponsive");
+});
+
+it("requires recovery without an operator when the customer cannot intervene", async () => {
+  const task = "Strip beds at night. Who can step in if the work stops? No one until morning.";
+  const advice = { test: "Test how the robot handles a snag and recovers unattended.", question: "Which sheets are tucked under the mattress?" };
+  const run = (test: string) => getJobAdvice(task, signal, vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(answer({ ...advice, test })));
+  await expect(run("Check the robot removes the sheets.")).rejects.toThrow("Unresponsive");
+  await expect(run(advice.test)).resolves.toMatchObject(advice);
 });
