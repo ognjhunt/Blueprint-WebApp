@@ -5,7 +5,7 @@ import type { OfferJobType } from "./pilotOffers";
 // Separate permission for private updates. See docs/legal/private-task-updates.md.
 export const UPDATE_VERSION = "task-updates-2026-12-16.v1";
 export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your email, Fullshift staff can review your request and email you about matches. Companies won’t see it. Stop and delete anytime.";
-export const UPDATE_BUTTON = "Confirm this task and email me updates";
+export const UPDATE_BUTTON = "Get updates";
 export const BARRIERS = {
   price: "Lower price", pace: "Faster pace", step: "Proof it handles a specific step",
   minimum: "Fewer minimum hours", coverage: "Local availability", reliability: "Reliability", timing: "Timing", other: "Other", exploring: "Just exploring",

@@ -24,10 +24,13 @@ if (process.argv[3] === "--metrics") {
   for (const model of candidates) {
     const arm = rows.filter(r => r.model === model);
     const reference = (r: Row) => scenarios.find(s => s.id === r.id)!;
+    const locationCases = arm.filter(r => reference(r).siteState !== undefined);
     const times = arm.map(r => r.ms).sort((a, b) => a - b);
     const calls = arm.flatMap(r => r.calls);
     console.log(JSON.stringify({ model, effort, attempts: arm.length,
-      delivered: arm.filter(r => r.advice).length, trials: arm.filter(r => r.advice?.test).length,
+      delivered: arm.filter(r => r.advice).length, capabilities: arm.filter(r => r.advice?.capability).length,
+      locationCases: locationCases.length,
+      locationMisses: locationCases.filter(r => r.advice?.siteState !== reference(r).siteState).map(r => r.id),
       category: arm.filter(r => r.advice?.kind === reference(r).kind).length,
       goal: arm.filter(r => r.advice && (r.advice.goal ?? null) === reference(r).goal).length,
       unexpected: arm.filter(r => r.advice?.kind !== reference(r).kind ||
@@ -40,7 +43,7 @@ if (process.argv[3] === "--metrics") {
   for (const r of delivered) {
     const s = scenarios.find(s => s.id === r.id)!;
     console.log(JSON.stringify({ key: key(r), id: r.id, task: prepare(s).task, focus: s.focus,
-      facts: r.advice!.facts, target: r.advice!.target, test: r.advice!.test, question: r.advice!.question, accurate: null, useful: null }));
+      siteState: r.advice!.siteState, facts: r.advice!.facts, target: r.advice!.target, capability: r.advice!.capability, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
   }
 } else {
   const grades = new Map<string, Grade>();

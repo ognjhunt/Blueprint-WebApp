@@ -52,13 +52,39 @@ const questions: Partial<Record<OfferJobType, string>> = {
 
 // The public directory is the authority for which outside sources may be named here.
 // The private job page retains its separate count-only rule.
-export function TaskEvidence({ kind, steps, pace, bottleneck }: { bottleneck?: string; kind: OfferJobType | null; steps: string; pace: number | null }) {
+function relatedExample(kind: OfferJobType | null) {
   const entry = jobKindTodayOf(kind);
   const example = entry?.state === "at_sites_today" && entry.examples.find(item =>
     item.basis === "own_site" && notJoinedForKind(kind).some(company => company.name === item.company));
   const checked = example ? example.checked : JOB_KIND_TODAY_CHECKED;
   const age = Date.now() - Date.parse(checked);
   const current = age >= 0 && age <= 180 * 86400000;
+  return { example, checked, current };
+}
+
+// The result describes the published example, never a claim of site fit.
+const work: Partial<Record<OfferJobType, string>> = {
+  sorting: "sorting", packing_kitting: "packing", laundry_folding: "folding laundry",
+  palletizing: "stacking cases", pick_and_place: "picking items", machine_tending: "tending machines",
+  transport: "moving materials", cleaning: "cleaning", food_portioning: "portioning food",
+};
+
+export function ResultHeading({ kind, uncertain, related }: { kind: OfferJobType | null; uncertain?: boolean; related?: boolean }) {
+  const { example, current } = relatedExample(kind);
+  if (uncertain || !kind || !work[kind]) return <h1>This job needs a closer look.</h1>;
+  if (!example || !current || related === false) return <h1>We need more evidence for this job.</h1>;
+  return <>
+    <h1>A robot could help with {work[kind]}.</h1>
+    <p className="dj-result-source"><a href={example.source} target="_blank" rel="noreferrer">{example.company}</a>{" "}
+      {example.company === "Ultra" && kind === "sorting" ? "says its warehouse robots sort items using two arms."
+        : example.company === "Ultra" && kind === "packing_kitting" ? "reports packing items into plastic bags."
+        : example.company === "Weave Robotics" && kind === "laundry_folding" ? "reports folding towels and linens at customer sites."
+        : "reports doing similar work."}</p>
+  </>;
+}
+
+export function TaskEvidence({ kind, steps, pace, bottleneck, compact }: { compact?: boolean; bottleneck?: string; kind: OfferJobType | null; steps: string; pace: number | null }) {
+  const { example, checked, current } = relatedExample(kind);
   const has = (step: keyof typeof stepsByName) => steps.split(" ").includes(step);
   const question = kind === "packing_kitting" ? packingCheck(has, bottleneck)
     : kind === "palletizing" && has("mixed") ? "Ask to see mixed case sizes stacked in your pattern without crushing the lower layers."
@@ -81,7 +107,7 @@ export function TaskEvidence({ kind, steps, pace, bottleneck }: { bottleneck?: s
     <h3 id="today-heading" tabIndex={-1}>What robots can do today</h3>
     {example ? <>
       <p>{kind === "packing_kitting" && !has("kits") && (has("carton") || has("fragile")) ? "Related work only. " : ""}{report}</p>
-      {question && <p><strong>Still to check</strong> · {question}
+      {!compact && question && <p><strong>Still to check</strong> · {question}
         {kind === "packing_kitting" && pace !== null && pace > 0 && ` Count only complete, undamaged orders. Can it sustain ${pace} an hour including stops?`}</p>}
       <p className="bare-helper"><a href={example.source} target="_blank" rel="noreferrer">{example.company} website</a>
         {" · Checked "}<time dateTime={checked}>{checked}</time>. {current ? "Company report. We haven’t checked performance at your site." : "This report may be out of date. Current capability is unknown."}</p>
