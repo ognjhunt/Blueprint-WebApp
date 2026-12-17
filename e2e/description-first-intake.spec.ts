@@ -62,6 +62,12 @@ for (const device of ["desktop", "mobile"] as const) {
         const request = route.request(), url = new URL(request.url());
         const send = (json: object, status = 200) => route.fulfill({ status, json });
         if (url.origin !== new URL(baseURL!).origin) return send({});
+        // Keep the address mocks on the same handler as the other API calls.
+        // Installing and removing page routes during navigation can race the context catch-all.
+        if (url.pathname === "/api/location-autocomplete") return send({ suggestions: [
+          { label: "Austin", placeId: "synthetic-site-place", mainText: "Austin", secondaryText: "" },
+        ] });
+        if (url.pathname === "/api/location-autocomplete/country") return send({ countryCode: "US", city: null, state: null });
         if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
         if (url.pathname === "/api/inbound-request" && request.method() === "POST") {
           bodies.push(request.postDataJSON());
@@ -87,7 +93,13 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await expect(page.locator("#start-post-heading")).toBeFocused();
-      await pickSitePlace(page, "Austin");
+      await page.locator("#start-location").fill("Aust");
+      const [details] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/location-autocomplete/country"),
+        page.getByRole("listbox", { name: "Location suggestions" }).getByRole("option", { name: "Austin" }).click(),
+      ]);
+      expect(details.ok()).toBe(true);
+      await expect(page.locator("#start-location")).toHaveValue("Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
