@@ -34,6 +34,9 @@ export function statedState(words: string) {
       found.add(names.find(([, name]) => name.toLowerCase() === m[0].toLowerCase())![0]);
   }
   for (const m of words.matchAll(/(?:,|\bin)\s+([A-Z]{2})\b/g)) if (US_STATE_NAMES[m[1]]) found.add(m[1]);
+  // A stated work site can disambiguate other states mentioned in passing.
+  const sites = names.filter(([, name]) => new RegExp("\\b(?:at|in) (?:our |the )?" + name + " (?:site|facility|plant|warehouse|hotel)\\b", "i").test(words));
+  if (sites.length === 1 && found.has(sites[0][0]) && /\b(?:headquarters|corporate office|shipped to)\b/i.test(words)) return sites[0][0];
   return found.size === 1 ? [...found][0] : "";
 }
 
@@ -57,7 +60,7 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     choice && follow ? reviewedAnswer(follow, choice) : ""].filter(Boolean).join(" ");
   const task = [description, context].filter(Boolean).join(" ");
   const target = review?.target;
-  const wantsOutput = goal === "output" || (!priority && review?.facts?.secondary.includes("output") && !!target);
+  const wantsOutput = goal === "output" || (!priority && (review?.facts ? review.facts.secondary.includes("output") || !!target : !!check.target));
   if (target && wantsOutput && !check.conflict && (!check.target || check.target === target.value)
     && !check.required && description.includes(target.quote)) {
     const hours = target.period === "hour" ? 1 : target.period === "shift" ? check.hours
@@ -71,7 +74,8 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   // already receives all constraints, even when price or pace takes priority.
   const step = review?.kind === kind && review?.facts &&
     [...review.facts.exceptions, ...review.facts.bottlenecks].find(text => text.length <= 100 && (description.includes(text) || text === choice));
-  const suggested: Criterion | undefined = check.maximum ? { barrier: "price", maximum: check.maximum,
+  const suggested: Criterion | undefined = check.maximum || check.setupMaximum ? { barrier: "price",
+    ...(check.maximum ? { maximum: check.maximum } : {}), ...(check.setupMaximum ? { setupMaximum: check.setupMaximum } : {}),
     ...(pace?.barrier === "pace" ? { minimum: pace.minimum } : {}) } : step && (!pace || pace.barrier === "step") ? { barrier: "step", step } : pace;
   const requirements = review?.facts && review.kind === kind
     ? { ...review.facts, ...(goal ? { primary: goal } : {}) } : undefined;

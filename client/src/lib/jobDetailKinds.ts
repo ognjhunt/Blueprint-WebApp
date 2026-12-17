@@ -93,12 +93,16 @@ export function jobKindFromWords(words: string): OfferJobType | null {
   // once spares compiling the rules' patterns, which a first test does (~8 ms on a phone, in the post form's hydration).
   if (!words.trim()) return null;
   // Already sorted stock describes an input. Keep actual sorting instructions elsewhere.
-  const work = words.replace(/\bpre[\s\u2010-\u2015-]*sorted\b/gi, " ");
+  const work = words
+    .replace(/\bbring(?:ing)? in [^,.;!?]{0,50}\b(?:employees|workers|temps|staff|people)\b/gi, " ")
+    .replace(/\bpre[\s\u2010-\u2015-]*sorted\b/gi, " ");
   // A destination like a laundry cart is weak evidence of the primary action.
   const inferred = inferWorkflow(work);
   if (inferred === "bedding") return "other";
+  // When inspection drives disposition, packaging and carts are incidental.
+  if (/\b(?:inspection|inspect|classif\w*)\b/i.test(work) && /\b(?:resal\w*|sellable|liquidation|grading)\b/i.test(work)) return "sorting";
   // A directed move takes precedence over a package label or a destination.
-  const move = /\b(?:mov(?:e|ing)|carry|bring|transport|take|run|haul(?:ing)?|deliver)\b[^.!?]*\b(?:to|between)\b/i.test(work);
+  const move = /\b(?:mov(?:e|ing)|carry|bring|transport|take|run|haul(?:ing)?|deliver)\b[^,;.!?\n]*\b(?:to|between)\b/i.test(work);
   if (move && !/\b(?:stack|unload|palletize)\b/i.test(work)) return "transport";
   if (/(?:^|[.!?] | to )(?:sort(?:ing)?|separate) /i.test(work) && !/\b(?:fold|pack|portion)\b/i.test(work)) return "sorting";
   if (inferred === "packing_kitting" && !/\b(?:unload|palletize|sort|move|carry)\b/i.test(work)) return inferred;

@@ -232,7 +232,7 @@ describe("the door (W4)", () => {
     ["a label with markup", { label: "<b>x</b>" }],
     ["a label that is too long", { label: "x".repeat(81) }],
     ["an empty description", { description: "   " }],
-    ["a description over the form's limit", { description: "y".repeat(5001) }],
+    ["a description over the form's limit", { description: "y".repeat(10001) }],
     ["the form's placeholder for a description", { description: "Your site task" }],
     ["a short idempotency key", { idempotency_key: "short" }],
     ["a field the route does not take (the form's trap field)", { honeypot: "bot" }],
@@ -244,11 +244,11 @@ describe("the door (W4)", () => {
     expect([...state.docs.keys()].filter(key => key.startsWith("inboundRequests/"))).toEqual([]);
   });
 
-  // The start form's own limit (`JOB_DESCRIPTION_MAX_LENGTH`), 5,000 characters since the owner's 2026-11-30 direction.
+  // The start form's own limit (`JOB_DESCRIPTION_MAX_LENGTH`), 10,000 characters.
   it("takes a description exactly as long as the start form does", async () => {
     const { internalTestJobSchema } = await import("../routes/internal-test-jobs");
-    const description = "Pick up the red box from the shelf and place it on the cart. ".repeat(90).slice(0, 4999) + ".";
-    expect(description).toHaveLength(5000);
+    const description = "Pick up the red box from the shelf and place it on the cart. ".repeat(180).slice(0, 9999) + ".";
+    expect(description).toHaveLength(10000);
     expect(internalTestJobSchema.safeParse(testJobBody({ description })).success).toBe(true);
     expect(internalTestJobSchema.safeParse(testJobBody({ description: `${description}x` })).success).toBe(false);
   });

@@ -1,0 +1,33 @@
+We operate a returns processing facility just outside Louisville, Kentucky, handling online returns for several athletic footwear and clothing brands. Our corporate office is in Nashville, Tennessee, and most of the merchandise we approve for resale eventually gets shipped to a distribution center in Ohio, but the work I'm describing happens entirely at our Kentucky facility.
+
+Right now we have four employees working together on an eight-hour shift, five days a week, processing approximately 1,600 returned orders per shift. They earn $21.50 an hour each, plus benefits. During the holiday season we sometimes bring in two additional temporary employees, but I'd really like to avoid doing that this coming year.
+
+The returns arrive in all sorts of packaging. Some are in the original shipping boxes, some are in plastic mailers, and some customers literally put a shipping label directly on the manufacturer's shoebox. Occasionally multiple orders from the same customer arrive in one package. Customers sometimes include handwritten notes, receipts, packing slips or items that weren't purchased from us at all.
+
+Our employees open the packages, scan the return authorization barcode, pull up the original order in our warehouse management system and check whether the products inside actually match what the customer was supposed to return.
+
+About 70% of our returns are shoes. For those, we need to make sure both shoes are present, that they're the correct size, color and style, and that someone hasn't returned an old pair in a new box. We've even had customers return two left shoes or two different sizes from the same style.
+
+We also need to inspect the soles for dirt and signs of outdoor wear, check for creasing around the toe, look for stains or damage to the material, and confirm that any accessories that originally came with the shoes are still there. Some of our shoes are white leather, others are black mesh, suede or reflective material. A small mark that might be acceptable on one product could make another unsuitable for resale.
+
+Clothing is a little different. We need to check that the original tags are attached, the garment matches the order, and there aren't any visible stains, tears or signs of excessive use. We don't expect a robot to identify odors, so anything that needs that kind of judgment can still go to an employee.
+
+Once inspected, each item goes into one of four destinations. Brand-new merchandise goes back into sellable inventory. Merchandise with damaged packaging but an otherwise perfect product goes to our repackaging station. Used or damaged merchandise goes to a liquidation cart. Anything suspicious, incomplete or difficult to classify goes to a supervisor for manual review.
+
+The biggest bottleneck isn't opening the packages or moving them around. It's the time employees spend comparing the actual products against the original order and deciding whether they're genuinely in resalable condition. We already have conveyors, barcode scanners and an automatic carton sealer, so I'm not interested in replacing those.
+
+Our current team makes classification mistakes on approximately 3% of returned orders. Some of those mistakes are expensive because we issue refunds for products that shouldn't have been accepted, while others result in perfectly good merchandise being sent to liquidation.
+
+Our first priority is getting that error rate below 1%. Our second priority is increasing throughput from 1,600 to 2,400 completed returns per shift without adding employees or extending operating hours. Saving money would be nice, but we're not planning to eliminate any of the four current positions. We'd move people into quality control, inventory reconciliation and handling the more complicated returns.
+
+We would be comfortable paying up to $32 per robot per operating hour for a managed service that includes maintenance and support, provided it actually improves accuracy and throughput. We could potentially spend up to $40,000 on initial installation and integration, but that's a separate budget. We don't want to purchase the robots outright.
+
+The inspection area is approximately 30 feet by 45 feet, with existing waist-height conveyors and adjustable worktables. Employees and pallet jacks regularly move through the area. The products are generally under five pounds individually, although some incoming packages weigh as much as 35 pounds.
+
+Our warehouse management system has an API, but our IT department would need to approve any integration. We also can't allow photographs containing customer names, addresses or shipping labels to be stored outside our approved systems.
+
+There will always be at least one experienced employee available to handle exceptions during normal operating hours. Ideally, the robot could direct anything it's uncertain about to that person without stopping the rest of the operation. We'd actually prefer it to flag too many questionable items rather than incorrectly approve a worn or fraudulent return.
+
+Eventually, probably sometime next year, we might want to add a second shift and expand into processing returned electronics, but neither of those is part of what we're looking for right now.
+
+We'd be happy to start with just the footwear inspection and sorting portion if automating the entire returns process isn't realistic yet. What I really want to know is whether there's anything available today that could reliably help with the judgment-intensive inspection work, or whether we're better off waiting until the technology improves.

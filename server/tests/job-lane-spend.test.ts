@@ -78,18 +78,16 @@ describe("the most a lane's call can cost", () => {
       .toBe(Math.ceil(anthropicWorstCaseRequestUsd("claude-haiku-5-5", 200_000 + 4_096, 600)! * 1e6) / 1e6);
   });
 
-  // Owner, 2026-11-30: a job's description may run to 5,000 characters (`JOB_DESCRIPTION_MAX_LENGTH`). Every lane that
-  // reads it holds a call at the adapters' input ceiling, which a 5,000-character description stays far below: the most a
-  // pass is held at, and so each lane's limit per job under the $75 cap, is the same as for a one-line description. Only
-  // what a pass is settled at grows with the text.
-  it("holds a pass over a 5,000-character description at the same most as over one line", async () => {
+  // The adapters reserve based on the input ceiling. Longer descriptions may cost more
+  // at settlement, but must still fit that reservation and the per-job cap.
+  it("reserves the same maximum for a full-length description as for one line", async () => {
     const { laneCallMaximumUsd } = await import("../utils/jobLaneSpend");
     const { getAgentMaxInputTokens, getTaskModelByProvider } = await import("../agents/provider-config");
     const { freeTextRedactionTask } = await import("../agents/tasks/free-text-redaction");
     const { jobSummaryLineTask } = await import("../agents/tasks/job-summary-line");
     const { JOB_DESCRIPTION_MAX_LENGTH } = await import("../../client/src/lib/jobDescriptionLimit");
-    const long = "Stack each 12 kg carton onto the pallet, labels out. ".repeat(100).slice(0, JOB_DESCRIPTION_MAX_LENGTH);
-    expect(long).toHaveLength(5000);
+    const long = "".padEnd(JOB_DESCRIPTION_MAX_LENGTH, "Stack each 12 kg carton onto the pallet, labels out. ");
+    expect(long).toHaveLength(10_000);
     const held = (prompt: string, outputTokenCeiling: number) => laneCallMaximumUsd({ promptBytes: Buffer.byteLength(prompt, "utf8"),
       outputTokenCeiling, inputTokenCeiling: getAgentMaxInputTokens(),
       models: { openai_responses: getTaskModelByProvider("free_text_redaction").openai_responses } });

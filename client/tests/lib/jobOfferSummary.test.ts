@@ -48,3 +48,10 @@ it("treats the listed speed as a peak and keeps secondary throughput goals", () 
   expect(jobOfferSummary([listing("all_us")], "", undefined, job.targetPace).detail).toContain("Sustained output is unknown");
   expect(jobOfferSummary([listing("all_us")], "", undefined, 61).detail).toContain("fall short");
 });
+
+it("keeps the setup limit separate from operating rates", () => {
+  const row = listing(["KY"]);
+  const maximum = { value: 32, unit: "usd_robot_hour" as const };
+  expect(jobOfferSummary([row], "KY", maximum, undefined, 199).rows).toEqual([]);
+  expect(jobOfferSummary([row], "KY", maximum, undefined, 200).rows).toEqual([row]);
+});

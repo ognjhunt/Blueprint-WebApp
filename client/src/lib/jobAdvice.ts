@@ -20,7 +20,12 @@ export type JobFacts = Record<keyof typeof factLabels, string[]> & {
   secondary: Goal[]; retained: string | null;
 };
 export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
+export const activities = ["receive", "pick", "pack", "inspect", "scan", "sort", "move", "fold", "stack", "clean", "portion", "machine", "review"] as const;
+export type WorkflowStep = { activity: typeof activities[number]; label: string };
 export type JobAdvice = {
+  workflow?: WorkflowStep[];
+  illustration?: "shoe_sizes";
+  errors?: { current: number; target: number; below: boolean };
   target?: OutputTarget;
   siteState?: string | null;
   capability: string | null; related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
@@ -30,7 +35,8 @@ export type JobAdvice = {
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
   return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
-    && !/[\x00-\x1f$£€¥@<>]|\b(?:pay(?:ing|roll)?|paid|earn(?:s|ing)?|wages?|salar(?:y|ies)|dollars?|cents?|usd|compensation|budget|mailto|https?)\b/i.test(text)
+    && !/[\x00-\x1f$£€¥@<>]|\b(?:pay(?:ing|roll)?|paid|earn(?:s|ing)?|wages?|salar(?:y|ies)|dollars?|cents?|usd|compensation|mailto|https?)\b/i.test(text)
+    && !/\bbudget\b\s*(?:(?:is|of|up to|around|about|at most|under|max)\s*|[:=]\s*)*\d/i.test(text)
     && !/(?:\d[\s().+-]*){7}|\b\d+\s+(?:[a-z]+\s+){1,4}(?:st|street|ave|avenue|rd|road|lane|ln|blvd|drive|dr)\b|\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }
 

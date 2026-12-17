@@ -289,6 +289,7 @@
 .dj-preferences-fields { display: grid; gap: 14px; margin-top: 12px; }
 .dj-consent { font-size: 14px; line-height: 1.5; }
 .dj-consent p { margin: 0 0 5px; }
+.dj-consent .dj-saved-preview { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
 .dj-updates .dj-preferences summary { font-size: 16px; min-height: 32px; }
 .cd-empty .dj-updates { width: 100%; min-width: 0; }
 .cd-empty .dj-updates h3 { font-size: 19px; margin: 0; }

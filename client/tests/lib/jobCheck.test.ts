@@ -146,3 +146,17 @@ it("applies the quoted target with deterministic math and respects a manager's c
     suggested: { barrier: "pace", minimum: { value: 112.5 } } });
   expect(check("quality")).toMatchObject({ goal: "quality", suggested: { barrier: "step" } });
 });
+
+it("counts an unfamiliar output unit once for the whole team and keeps a secondary goal", () => {
+  const words = "Two people sort 960 books together per eight-hour shift. We want to reach 1,200 books per shift without adding staff.";
+  const job = assessJob(words, "sorting", { priority: null, answer: "" }, {}, undefined, undefined, {
+    kind: "sorting", goal: "quality", question: null, capability: null,
+    facts: { bottlenecks: [], steps: [], constraints: [], exceptions: [], quantities: [], future: [], retained: null, secondary: ["output"] },
+  });
+  expect(job).toMatchObject({ targetPace: 150, goal: "quality", check: { targetNoun: "books", figures: { people: 2, perHour: 120 } } });
+});
+
+it("recognizes boxing and keeps actual unloading separate in the local fallback", () => {
+  expect(jobKindFromWords("Box refurbished phones and match the warranty card.")).toBe("packing_kitting");
+  expect(jobKindFromWords("Unload floor stacked cartons from trailers. Crushed boxes can be mixed in.")).toBe("unloading");
+});

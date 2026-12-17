@@ -133,8 +133,8 @@ describe("a correction as long as the start form takes", () => {
     expect((sharedFakeFirestoreState.docs.get("siteTaskBriefs/req-1") as { summary: string }).summary).toBe(long.trim());
   });
 
-  it("refuses one over 5,000 characters by saying so, and keeps the description on file", async () => {
-    const response = await confirmWith("x".repeat(5001));
+  it("refuses one over 10,000 characters by saying so, and keeps the description on file", async () => {
+    const response = await confirmWith("x".repeat(10001));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: JOB_DESCRIPTION_TOO_LONG, code: "task_brief_summary_too_long" });
     expect((sharedFakeFirestoreState.docs.get("siteTaskBriefs/req-1") as { summary: string }).summary).toBe("Cartons from a conveyor onto a pallet");

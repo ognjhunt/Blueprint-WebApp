@@ -34,7 +34,7 @@ export const inferWorkflow = classifier({
   food_portioning: ["scoop rice chicken onto meal trays", "fill vegetarian meals add chicken", "serve portions cafeteria trays", "dish ingredients into bowls", "dispense food lunch trays"],
   laundry_folding: ["fold laundry linen", "stack clean towels piles", "reject stained towels", "fold towels stack linens"],
   transport: ["take carts to floors", "carry laundry carts", "move folded linens on carts", "deliver clean towels", "move sealed cartons between cold rooms", "carry unopened cases from receiving to shipping", "haul full pallets to storage", "run totes between receiving and packing"],
-  packing_kitting: ["bag shirts in mailers", "pack orders into boxes", "assemble mixed kits", "box bottles seal cartons", "pack skincare orders wrap bottles shipping label", "pack sealed pills with booklet in pouch", "box gift set mailer"],
+  packing_kitting: ["bag shirts in mailers", "pack orders into boxes", "assemble mixed kits", "box bottles seal cartons", "pack skincare orders wrap bottles shipping label", "pack sealed pills with booklet in pouch", "box gift set mailer", "box electronics with a matching warranty card"],
   machine_tending: ["load lathe unload parts", "feed blanks into press", "load unload laser cutter", "load CNC machine fixture"],
   pick_and_place: ["pick then place in nest", "pick parts place in tray", "pick place face up on pin"],
   sorting: ["separate colors sizes", "sort items by size", "sort returns"],

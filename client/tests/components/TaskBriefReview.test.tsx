@@ -364,11 +364,11 @@ describe("the job in the site's own sentence", () => {
     expect(lastConfirmBody().summary).toBe(long.replace("three sizes", "four sizes"));
   });
 
-  it("refuses a description over 5,000 characters in a plain sentence, and sends nothing", () => {
+  it("refuses a description over 10,000 characters in a plain sentence, and sends nothing", () => {
     render(<TaskBriefReview token="tok" brief={brief()} />);
     const summary = screen.getByLabelText(/^Describe the job/);
-    fireEvent.change(summary, { target: { value: "x".repeat(5001) } });
-    expect(screen.getByText("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.")).toBeVisible();
+    fireEvent.change(summary, { target: { value: "x".repeat(10001) } });
+    expect(screen.getByText("Your description is 10,001 characters. Shorten it to 10,000 characters or fewer.")).toBeVisible();
     expect(summary).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));

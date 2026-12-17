@@ -5,7 +5,7 @@ import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { ADVICE_NOTICE } from "@/lib/jobAdvice";
 import { homeJobCheck } from "@/lib/jobLink";
-import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
 import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
 
@@ -154,8 +154,10 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     const cap = Math.round(line * 6 + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) + edge);
     el.style.height = `${Math.min(el.scrollHeight + edge, cap)}px`;
   }, [text]);
+  const overLimit = text.trim().length > JOB_DESCRIPTION_MAX_LENGTH;
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (overLimit) return box.current?.focus();
     const words = text.trim();
     if (!words) {
       setEmptyPress(true);
@@ -174,16 +176,17 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
       </div>
       <div className="hero-box-field">
-        <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
+        <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
           onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
           onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
-          aria-describedby={described} aria-invalid={emptyPress ? true : undefined} />
+          aria-describedby={described} aria-invalid={overLimit || emptyPress || undefined} />
         {hint && <span className="hero-box-tab-hint" id={hintId}>
           <span className="sr-only">{HERO_TAB_HINT_PRESS} </span><kbd>{HERO_TAB_HINT_KEY}</kbd> {HERO_TAB_HINT}
         </span>}
         <p className="sr-only" role="status">{added ? HERO_TAB_ADDED : ""}</p>
       </div>
       {emptyPress && <p className="hero-box-empty" id={emptyId} role="alert">{hintMedia ? HERO_EMPTY_PRESS_TAB : HERO_EMPTY_PRESS_PHONE}</p>}
+      {overLimit && <p className="bare-field-error" role="alert" id={boxId + "-error"}>{jobDescriptionTooLong(text.trim().length)}</p>}
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
         <button type="submit" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
