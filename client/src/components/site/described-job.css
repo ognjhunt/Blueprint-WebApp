@@ -627,7 +627,6 @@
 .dj-result .dj-result-updates:has(> .dj-result-button) { background: none; margin: 0; padding: 12px 0 0; }
 .dj-result .dj-result-private { margin: 9px 0 20px; font-size: 14px; color: var(--site-muted); text-align: center; }
 .dj-result-updates[open] + .dj-result-private { display: none; }
-.dj-result .dj-saved-preview { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
 .dj-result .dj-result-button { text-align: center; }
 .dj-result .dj-estimate .dj-section-head { display: none; }
 .dj-cost-comparison { display: grid; gap: 8px; margin-block: 16px; font-size: 15px; font-weight: 600; }
