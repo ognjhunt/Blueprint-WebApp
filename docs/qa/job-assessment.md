@@ -60,7 +60,7 @@ The long suite is part of the full set. Keep its results separate so short input
 | Greenhouse | 7,402 | Seedling loss, normal output, current staff, service and setup limits |
 | Costume warehouse | 10,000 | Hidden tags, no intervention until morning, site near the end and no invented minimum rate |
 
-To run only those six with a paid provider, append `--long` after the configuration name, for example `npx tsx scripts/qa/compare-job-advice.ts --live sol-low --long > work/long.jsonl`. This makes at most twelve provider requests. The scorer and replay identify the suite from the rows. For the full set, use the commands below. The metrics report includes separate counts for long jobs. A missing review, incorrect category or goal, wrong site or missing expected figures fails replay. Reviewers still grade usefulness independently. A simulated outage belongs in the offline tests and never counts as a successful model answer.
+The commands below run the full set. To run just the six long jobs, change `--live sol-low` to `--live sol-low --long`. This smaller run makes at most twelve paid provider requests. The scorer and replay identify the suite from the rows. The metrics report includes separate counts for long jobs. A missing review, incorrect category or goal, wrong site or missing expected figures fails replay. Reviewers still grade usefulness independently. A simulated outage belongs in the offline tests and never counts as a successful model answer.
 
 ```sh
 npx vitest run server/tests/job-advice-benchmark.test.ts
