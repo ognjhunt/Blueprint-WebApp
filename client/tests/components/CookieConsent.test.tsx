@@ -41,6 +41,9 @@ describe("cookie settings", () => {
     expect(panel).toHaveTextContent(/only essential cookies and browser storage/);
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Accept|Reject|Save/ })).not.toBeInTheDocument();
+    // The Privacy Policy (byte-pinned) describes optional analytics and marketing cookies; the panel says none is in use
+    // (site audit, 2026-12-17), so the two do not contradict each other.
+    expect(panel).toHaveTextContent("Our Privacy Policy describes optional analytics and marketing cookies; none are in use, and we would ask here before turning any on.");
     fireEvent.click(screen.getByRole("button", { name: "Close cookie settings" }));
     expect(screen.queryByRole("dialog", { name: "Cookie preferences" })).not.toBeInTheDocument();
     expect(window.localStorage.length).toBe(0);

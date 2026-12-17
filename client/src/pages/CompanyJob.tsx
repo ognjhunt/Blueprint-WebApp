@@ -36,7 +36,7 @@ import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { ValidatedLine } from "@/components/site/ValidatedLine";
 import { sanitizeValidatedFacts } from "@/lib/jobValidated";
-import { VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
+import { REQUEST_ACCESS, VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
@@ -81,7 +81,7 @@ const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
  */
 export const GATE_SIGN_IN_LINE = "Approved deployment company? We email you a sign-in link to this job. No password needed.";
 export const GATE_PASSWORD_LINE = "Have a password?";
-export const GATE_APPLY_HEADING = "New deployment company? Get access to jobs";
+export const GATE_APPLY_HEADING = `New deployment company? ${REQUEST_ACCESS}`;
 export const GATE_WHAT_YOU_SEE = "Approved companies see:";
 export const GATE_UNLOCKS = [
   // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
@@ -372,7 +372,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       <p>{renewable ? NEW_LINK_TO_ITS_ADDRESS : NEW_LINK_BY_EMAIL}</p>
       <SignInLinkAsk jobId={jobId} link={renewable ? link : null} label={NEW_LINK_LABEL} />
       <p className="company-job-gate-other">{GATE_PASSWORD_LINE} <a href={signInHref}>Sign in</a></p>
-      <p className="company-job-gate-other">New deployment company? <a href={companyApplicationHref(jobId)}>Get access to jobs</a></p></div>;
+      <p className="company-job-gate-other">New deployment company? <a href={companyApplicationHref(jobId)}>{REQUEST_ACCESS}</a></p></div>;
   }
   // Signed out (owner, 2026-11-23: a tap on a public live job): what the job holds, the one step to see it, and the way
   // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only. An approved
@@ -400,7 +400,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     return <div className="bare-screen company-job"><h1>This job is no longer available</h1>
       <p><a className="company-job-text-link" href={backHref}>Back to jobs</a></p></div>;
   if (state === "missing" && access?.status === "none") return <div className="bare-screen company-job"><h1>This job is not available</h1>
-    <p>Only approved deployment companies can see jobs. <a href={companyApplicationHref(jobId)}>Get access to jobs</a></p></div>;
+    <p>Only approved deployment companies can see jobs. <a href={companyApplicationHref(jobId)}>{REQUEST_ACCESS}</a></p></div>;
   // A company Fullshift did not approve: said as that, in the words of its application page (`RobotTeamEarlyAccess`).
   if (state === "missing" && access?.status === "declined") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>{DECLINED_COMPANY_LINE} <a href={`mailto:${DECLINED_COMPANY_CONTACT}`}>{DECLINED_COMPANY_CONTACT}</a>.</p></div>;

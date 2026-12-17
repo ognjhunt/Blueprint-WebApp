@@ -40,6 +40,10 @@
       "class": "local-heavy",
       "effect": "Loads every app route in Playwright Chromium against PERF_BASE_URL (default http://127.0.0.1:5187, page loads only) and writes a report under output/performance/page-load/."
     },
+    "research:watch": {
+      "class": "local-heavy",
+      "effect": "Reads, one GET each, the public company web pages cited in client/src/data/jobKindToday.ts and companiesNotJoined.ts and writes a report under output/capability-watch/; with --write it also writes a hash-only snapshot (docs/reference/capability-watch.json by default); it reads no Fullshift data, writes no database and sends nothing."
+    },
     "pipeline:forwarding:preflight": {
       "class": "local",
       "effect": "Checks the ROBOT_EVAL_JOB_REQUEST_FORWARD_* env shape and writes a redacted report under output/pipeline/; only with --probe-intake-audit does it make one authenticated read-only GET to the Pipeline."

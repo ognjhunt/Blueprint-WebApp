@@ -66,7 +66,7 @@ describe("the prerendered robot page", () => {
   it("is a visitor's, as before", async () => {
     container.innerHTML = renderToString(page());
     expect(container.querySelector(".rt-apply-page")).not.toBeNull();
-    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Get access to jobs");
+    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Request access");
     expect(container.querySelector(".bare-site-links")).toHaveTextContent("Sign in");
   });
 
@@ -120,7 +120,7 @@ describe("the prerendered robot page", () => {
     await act(async () => { record({ buyerType: "robot_team", finishedOnboarding: true }); await signedIn; });
     const header = container.querySelector(".bare-site-links");
     expect(header).not.toBe(links);
-    expect([...header!.querySelectorAll("a")].map(link => link.textContent)).toEqual(["Companies", "Overview", "Find jobs", "Settings"]);
+    expect([...header!.querySelectorAll("a")].map(link => link.textContent)).toEqual(["Robot companies", "Overview", "Find jobs", "Settings"]);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     await act(async () => { respond({ ok: true, json: async () => ({ items: [],
       access: { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false } }) }); });
@@ -231,7 +231,7 @@ describe("the robot page while Firebase starts, which empties local storage's sa
     const answers = firebaseAnswers();
     container.innerHTML = renderToString(page());
     const visitorTitle = container.querySelector("h1#robot-team-title");
-    expect(visitorTitle).toHaveTextContent("Get access to jobs");
+    expect(visitorTitle).toHaveTextContent("Request access");
     firebaseStarts();
     const { mismatch, unmount } = await hydrate(page);
     expect(mismatch).not.toHaveBeenCalled();
@@ -275,7 +275,7 @@ describe("the robot page while Firebase starts, which empties local storage's sa
     await waitFor(() => expect(firebase.onAuthStateChanged).toHaveBeenCalled());
     await act(async () => { await answers.signIn(null); });
     expect(container.querySelector(".rt-apply-page")).not.toBeNull();
-    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Get access to jobs");
+    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Request access");
     expect(boardTitle?.isConnected).toBe(false);
     expect(container.querySelector("form[aria-label='Deployment company access request']")).not.toBeNull();
     expect(mismatch).not.toHaveBeenCalled();

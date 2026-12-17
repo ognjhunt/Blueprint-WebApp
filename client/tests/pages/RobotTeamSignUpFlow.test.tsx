@@ -54,7 +54,7 @@ describe("invitation-only account creation", () => {
   it("keeps a listing's claim key on its link to the application (owner, 2026-12-16)", async () => {
     window.history.replaceState({}, "", "/signup/business?claim=dyna-robotics");
     render(<BusinessSignUpFlow />);
-    await waitFor(() => expect(screen.getByRole("link", { name: "Get access to jobs" }))
+    await waitFor(() => expect(screen.getByRole("link", { name: "Request access" }))
       .toHaveAttribute("href", "/jobs?claim=dyna-robotics#partner-application"));
     window.history.replaceState({}, "", "/");
   });
@@ -63,7 +63,7 @@ describe("invitation-only account creation", () => {
     expect(screen.getByRole("heading", { name: "Access by invitation" })).toBeVisible();
     // In the page itself: the public header around it has its own (Bench, 2026-12-11).
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
-    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs#partner-application");
+    expect(screen.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(screen.getByText("Deployment companies request access first.")).toBeVisible();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue with Google" })).not.toBeInTheDocument();

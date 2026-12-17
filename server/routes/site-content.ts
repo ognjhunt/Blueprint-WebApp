@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { FIRST_LOOK_WHEN_READY, HOW_SEO_DESCRIPTION, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, QUESTIONS_SEO_DESCRIPTION, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "../../client/src/lib/publicCopy";
+import { FIRST_LOOK_WHEN_READY, HOW_SEO_DESCRIPTION, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, QUESTIONS_SEO_DESCRIPTION, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "../../client/src/lib/publicCopy";
 import { captureGroundedPublicCopy } from "../../client/src/lib/captureGroundedLanguage";
 import { COMPANY } from "../../client/src/data/company";
 
@@ -40,7 +40,7 @@ const pages = [
       `${QUESTIONS_SEO_DESCRIPTION} Free for everyone. Nothing is charged today.`,
   },
   { path: "/post", title: "Post a job", description: START_SEO_DESCRIPTION },
-  { path: "/contact/robot-team", title: "Get access to jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },
+  { path: "/contact/robot-team", title: REQUEST_ACCESS, description: ROBOT_TEAM_SEO_DESCRIPTION },
   { path: "/jobs", title: PARTNERS_PAGE_NAME, description: PARTNERS_SEO_DESCRIPTION },
   {
     path: "/privacy",
@@ -59,7 +59,7 @@ const queryThemes = [
   "post a job for robots",
   "robot deployment companies",
   "automate a repetitive job with a robot",
-  "find jobs for the robots you deploy",
+  "find work your robots can do",
   "simulation of a site for robot deployment",
 ];
 

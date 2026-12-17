@@ -9,8 +9,8 @@ import { PublicJobsList } from "@/components/site/PublicJobsList";
 import { OPEN_JOBS_NONE_LINE } from "@/lib/publicJobs";
 import { PublicButton } from "@/components/site/PublicParts";
 import {
-  EVERYDAY_ANSWERS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB, SEE_EXAMPLE_JOBS,
-  VISIT_WORTH_IT_LINE,
+  EVERYDAY_ANSWERS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, MEETING_COMMITS_NEITHER, PARTNERS_BENEFITS, PARTNERS_BENEFITS_TITLE, PARTNERS_LEAD_FIRST, PARTNERS_LEAD_MORE,
+  PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_SMALL_PRINT, PARTNERS_TITLE, SAMPLE_JOB, SEE_EXAMPLE_JOBS,
 } from "@/lib/publicCopy";
 
 // A deployment company's three steps (`HOW_COMPANY_STEPS`, the same words as the home page's switch), in Bench's numbered
@@ -19,11 +19,12 @@ const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: s
 
 /**
  * Find jobs (/jobs; /partners lands here): the company's side of the board, in the Bench look (owner, 2026-12-11). The
- * intro: the title, the lead (its second sentence, `VISIT_WORTH_IT_LINE`, left out on a phone), "Get access to jobs", "See
- * example jobs" and "Already approved? Sign in" (friction audit C-4); the one list of open jobs directly under it (owner, 2026-12-10: no
+ * intro: the title, the lead (its second sentence left out on a phone), "Request access", "See example jobs", the small print and "Already approved?
+ * Sign in" (friction audit C-4; site audit, 2026-12-17); the one list of open jobs under it, then "What you get once approved"
+ * (site audit, 2026-12-17: a company that sees one open job that does not fit still sees why joining is worth it) (owner, 2026-12-10: no
  * Live jobs box, no Open now counts); "How it works" beside the one application (owner, 2026-12-08: the form above the
  * example jobs); the example jobs (computer-made clips with made-up details; owner, 2026-12-10; the packing job leads, 2026-12-14), with one quiet line
- * when no job is live; then what else a live job shows and how a company answers. The header's "Find jobs" lands here.
+ * when no job is live; then what else a live job shows and how a company answers. The signed-out header's "For robot providers" lands here.
  */
 export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
@@ -46,11 +47,12 @@ export default function Partners() {
               (owner, 2026-12-01: "find other places like this where we go in super depth on how something works"). */}
           <h1 id="find-jobs-title">{PARTNERS_TITLE}</h1>
           {/* The second sentence has its own element so a phone can leave it out (owner, 2026-12-10); the words are the same. */}
-          <p className="fj-lead">Review real jobs and apply to the ones you can do.<span className="fj-lead-more"> {VISIT_WORTH_IT_LINE}</span></p>
+          <p className="fj-lead">{PARTNERS_LEAD_FIRST}<span className="fj-lead-more"> {PARTNERS_LEAD_MORE}</span></p>
           <div className="fj-actions">
             <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
             <a className="fj-link" href="#sample-job">{SEE_EXAMPLE_JOBS}</a>
           </div>
+          <p className="fj-access fj-small-print">{PARTNERS_SMALL_PRINT}</p>
           {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
           <p className="fj-access find-jobs-access">Already approved? {signedIn
             ? <a className="fj-link" href={BROWSE_JOBS_PATH}>See jobs</a> : <a className="fj-link" href={jobLibrarySignInHref(claimKey)}>Sign in</a>}</p>
@@ -59,6 +61,15 @@ export default function Partners() {
 
       {/* The open jobs, one row and one public page each (owner, 2026-12-08 and 2026-12-10); read after the page loads. */}
       <PublicJobsList onEmptyChange={setNoOpenJobs} />
+
+      {/* What an approved company gets, right after the open jobs, so a company whose job is not there yet still sees why
+          joining is worth it, and the request form follows it. Each line is what the code does (`PARTNERS_BENEFITS`). */}
+      <section className="fj-feature fj-benefits" aria-labelledby="fj-benefits-heading">
+        <h2 id="fj-benefits-heading">{PARTNERS_BENEFITS_TITLE}</h2>
+        <ul className="fj-benefit-list">
+          {PARTNERS_BENEFITS.map(item => <li key={item.key}><strong>{item.title}</strong> {item.line}</li>)}
+        </ul>
+      </section>
 
       {/* How it works beside the one application. */}
       <section className="fj-feature fj-apply" id="how-it-works" aria-labelledby="how-it-works-heading">
@@ -89,7 +100,7 @@ export default function Partners() {
         </div>
         <div>
           <h3>How you answer</h3>
-          <p>{`Choose ${EVERYDAY_ANSWERS}. ${SAMPLE_JOB.introduction}`}</p>
+          <p>{`Choose ${EVERYDAY_ANSWERS}. ${SAMPLE_JOB.introduction} ${MEETING_COMMITS_NEITHER}`}</p>
           <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
         </div>
       </section>

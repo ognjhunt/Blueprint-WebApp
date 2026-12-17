@@ -15,7 +15,7 @@ describe("the deployment company approval email", () => {
     // It says how to reach the jobs: sign in, then Find jobs, with its link as a button.
     // What the packet is for (owner, 2026-11-30: "Know if the visit is worth it"), then the link.
     expect(email.body).toContain("\n\nOnce you are signed in, open Find jobs to see the jobs sites have posted. Open a job to see its job packet and respond.\n\n"
-      + "Know from the job packet whether a site visit is worth it; the visit confirms.\n\nFind jobs:\nhttps://tryblueprint.io/sign-in?next=%2Fcontact%2Frobot-team\n\n");
+      + "Review the job before deciding whether to visit.\n\nFind jobs:\nhttps://tryblueprint.io/sign-in?next=%2Fcontact%2Frobot-team\n\n");
     // The invitation works for the reader's own address alone, so the address is named, and the link is one button.
     expect(email.body).toContain("Use this email address (ada@example.com) to create your account, or sign in if you already have one.\n\n"
       + "Set up your account:\nhttps://tryblueprint.io/signup/business?invitation=invitation-fixture\n\n"
@@ -36,7 +36,7 @@ describe("the deployment company approval email", () => {
 });
 
 // Stress test lane G, 2026-11-29 (G-3): the open-jobs email's "Find jobs" went to Find jobs itself, which a signed-out
-// reader sees as "Get access to jobs" (outreach gap 1, 2026-11-27, fixed for the approval email only): it goes through
+// reader sees as "Request access" (outreach gap 1, 2026-11-27, fixed for the approval email only): it goes through
 // sign-in, as the approval email's does.
 describe("the open-jobs email", () => {
   it("leads an approved company through sign-in to Find jobs, as the approval email does", () => {

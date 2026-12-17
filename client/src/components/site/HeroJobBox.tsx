@@ -45,14 +45,20 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
  * as a link's words and keeps them in the saved draft); they are never in the URL. An empty box goes to /post as it is.
  * The address keeps the page's `ref` and `utm_*` tags, as a press on a link would. The placeholder types itself out, sentence
  * after sentence, and is written on the element by `useTypingPlaceholder` (the textarea is given none from React); it does not
- * follow the example clip beside the hero (owner, 2026-12-11).
+ * follow the example clip beside the hero (owner, 2026-12-11). `onTypingChange` hears whether the box has focus or holds
+ * words, so the page can hold the example card still while the visitor types (site audit, 2026-12-17).
  */
-export function HeroJobBox() {
+export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boolean) => void } = {}) {
   const id = useId().replace(/:/g, "");
   const boxId = `hero-job-${id}`;
   const [text, setText] = useState("");
   const [, navigate] = useLocation();
   const box = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const typing = focused || text.length > 0;
+  const heard = useRef(onTypingChange);
+  heard.current = onTypingChange;
+  useEffect(() => { heard.current?.(typing); }, [typing]);
   useTypingPlaceholder(box, TYPED_SENTENCES, text.length > 0);
   // The box starts at its own height (2 rows on a phone, more on a desktop, by CSS) and grows with the words, up to six rows.
   useEffect(() => {
@@ -78,16 +84,16 @@ export function HeroJobBox() {
     <form className="hero-box" onSubmit={submit}>
       <div className="hero-box-describe">
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
-        <small id="home-us">{HOME_US_ONLY}</small>
       </div>
       <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
-        onChange={event => setText(event.target.value)} aria-describedby="home-us home-free" />
+        onChange={event => setText(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        aria-describedby="home-free home-us" />
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
         <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}</button>
         <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
       </div>
-      <p className="pp-note hero-free" id="home-free">{FREE_FOR_BOTH}</p>
+      <p className="pp-note hero-free"><span id="home-free">{FREE_FOR_BOTH}</span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
     </form>
   );
 }

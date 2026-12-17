@@ -1,4 +1,5 @@
 import { minimalMarketingRedirects } from "../../client/src/data/minimalPublicSite";
+import { HOME_TITLE, I_DEPLOY_ROBOTS, PARTNERS_TITLE, POST_JOB, REQUEST_ACCESS } from "../../client/src/lib/publicCopy";
 
 /** Slug of the job record the brand-polish spec serves from a route mock. */
 
@@ -197,12 +198,12 @@ export function collectBannedCopyHits(text: string): string[] {
 // content — the route stays in this sweep to keep verifying the redirect
 // itself (HTTP status, console health, no broken links) still works.
 const canonicalPublicQaRoutes: PublicQaRoute[] = [
-  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: "Could a robot do your job?", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: POST_JOB, hrefStartsWith: "/post" }] },
   { label: "Questions", path: "/questions", canonicalPath: "/questions", expectedHeading: "Questions", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
-  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: "Could a robot do your job?", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }, { label: "I deploy robots", hrefStartsWith: "/jobs" }] },
-  { label: "Find jobs", path: "/jobs", canonicalPath: "/jobs", expectedHeading: "Find jobs for the robots you deploy.", requiredCtas: [{ label: "Get access to jobs", hrefStartsWith: "#partner-application" }, { label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: POST_JOB, hrefStartsWith: "/post" }, { label: I_DEPLOY_ROBOTS, hrefStartsWith: "/jobs" }] },
+  { label: "Find jobs", path: "/jobs", canonicalPath: "/jobs", expectedHeading: PARTNERS_TITLE, requiredCtas: [{ label: REQUEST_ACCESS, hrefStartsWith: "#partner-application" }, { label: POST_JOB, hrefStartsWith: "/post" }] },
   { label: "Post a job", path: "/post", canonicalPath: "/post", expectedHeading: "Post a job", requiredCtas: [] },
-  { label: "Robot team job library", path: "/contact/robot-team", canonicalPath: "/contact/robot-team", expectedHeading: "Get access to jobs", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "Robot team job library", path: "/contact/robot-team", canonicalPath: "/contact/robot-team", expectedHeading: REQUEST_ACCESS, requiredCtas: [{ label: POST_JOB, hrefStartsWith: "/post" }] },
   { label: "Privacy", path: "/privacy", canonicalPath: "/privacy", expectedHeading: "Privacy Policy", requiredCtas: [] },
   { label: "Terms", path: "/terms", canonicalPath: "/terms", expectedHeading: "Terms of Service", requiredCtas: [] },
   { label: "Sign in", path: "/sign-in", canonicalPath: "/sign-in", expectedHeading: "Sign in", minVisibleTextLength: 150, expectNoIndex: true, requiredCtas: [] },

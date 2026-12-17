@@ -10,12 +10,30 @@ import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 type Group = { id: string; title: string; rows: Array<{ key: string; label: string; value: ReactNode }> };
 
 /**
- * Questions: the one details screen for the public pages, in short labelled rows: what a site pays (nothing), the job
+ * Questions: the one details screen for the public pages, in short labelled rows: checking a task privately, what a site pays (nothing), the job
  * packet, how deployment companies respond, the video's privacy, and who we are. Bench's docs layout (2026-12-11): an
  * index of the groups on the left, each group's rows on the right; the footer's About lands on "Who we are".
  */
 export default function Beta() {
   const groups: Group[] = [
+    // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
+    // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
+    // staff after the six-digit code, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
+    // the AI check sends only the text shown above its button, on the visitor's press (`ADVICE_NOTICE`);
+    // a stop code from any email at /post#stop-updates deletes the request; verified requests last 365 days, unverified
+    // ones expire within 24 hours.
+    { id: "checking", title: "Checking a job", rows: [
+      { key: "posts", label: "Does checking post my job?",
+        value: "No. Checking is private and needs no email or account. A job is posted only if you later press “Post my job”." },
+      { key: "private-request", label: "Who sees my private request?",
+        value: "Only Fullshift staff, and only after you verify your email with a six-digit code. Companies never see it." },
+      { key: "ai", label: "What goes to AI?",
+        value: "Nothing unless you press the AI check. Then only the text shown above that button goes to OpenAI, so you see it first. Leave out names, contact details and pay." },
+      { key: "emails", label: "What will trigger an email?",
+        value: "A Fullshift staff member checks a newly published company offer or a reviewed public source against what you asked to hear about, and approves one email. No update is sent automatically." },
+      { key: "stop", label: "How do I stop updates?",
+        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop and delete the request. Verified requests are kept for a year, unverified ones for a day.</> },
+    ] },
     { id: "scope", title: "For sites", rows: [
       { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },
       { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },

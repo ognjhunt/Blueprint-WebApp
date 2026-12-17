@@ -137,6 +137,18 @@
 .cd-state select { justify-self: start; min-height: 51px; min-width: 220px; padding: 13px 15px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; }
 .cd-count, .cd-status { margin: 28px 0 16px; color: var(--site-muted); font-size: var(--b-caption); }
+/* The live line stays in the page while empty (the list could not be read), taking no room. */
+.cd-count:empty { margin: 0; }
+.cd-count a { color: var(--site-link); font-weight: 700; }
+/* The robot filter behind "More filters" (site audit, 2026-12-17): closed unless a robot is set from the address; its
+   summary says when a filter inside is on. */
+.cd-more-filters > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer;
+  color: var(--site-link); font-size: 15px; font-weight: 700; }
+.cd-more-filters > summary::-webkit-details-marker { display: none; }
+.cd-more-filters > summary::after { content: "+"; font-size: 20px; font-weight: 400; line-height: 1; }
+.cd-more-filters[open] > summary::after { content: "\2212"; }
+.cd-more-filters > summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.cd-more-filters[open] > .cd-filter { margin-top: 8px; }
 .cd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
 .cd-card { min-width: 0; }
 .cd-card-link { display: flex; flex-direction: column; gap: 14px; height: 100%; padding: var(--b-pad); border: 1px solid var(--site-line);

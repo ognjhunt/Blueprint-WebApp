@@ -1,0 +1,72 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ManageUpdates, savedCondition } from "@/components/site/ManageUpdates";
+
+vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
+vi.mock("@/lib/csrf", () => ({
+  withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "csrf" }),
+}));
+
+const token = "a".repeat(40) + "." + "b".repeat(64);
+const saved = { kind: "palletizing", task: "Stack sealed cases.\nNights only.", state: "TX",
+  criterion: { barrier: "pace", minimum: { value: 200, unit: "good_units_hour" } }, verified: true, until: Date.UTC(2027, 11, 17, 12) };
+let calls: [string, unknown][];
+let answer: (path: string) => Response;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+beforeEach(() => {
+  calls = [];
+  window.history.replaceState(null, "", "/post#stop-updates");
+  answer = path => path.endsWith("/saved") ? json(saved) : json({ ok: true });
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+    calls.push([input, JSON.parse(String(init?.body))]);
+    expect(init?.referrerPolicy).toBe("no-referrer");
+    return answer(input);
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function enter(code: string) {
+  fireEvent.change(screen.getByLabelText("Stop code from your email"), { target: { value: code } });
+  fireEvent.click(screen.getByRole("button", { name: "Show my saved request" }));
+}
+
+it("shows the saved request first, then deletes it only on the press, keeping the code out of the address", async () => {
+  render(<ManageUpdates />);
+  expect(screen.getByRole("heading", { level: 1, name: "Your saved request" })).toBeInTheDocument();
+  enter(token);
+  expect(await screen.findByText(/Stack sealed cases/)).toBeInTheDocument();
+  expect(screen.getByText("Where · Texas")).toBeInTheDocument();
+  expect(screen.getByText("At least 200 good units an hour")).toBeInTheDocument();
+  expect(screen.getByText("Saved until December 17, 2027")).toBeInTheDocument();
+  expect(screen.getByText(
+    "A review link in one of our emails works for seven days. After that, check your job again. Your saved request stays until you delete it.",
+  )).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Keep my request" })).toHaveAttribute("href", "/post");
+  expect(calls).toEqual([["/api/task-updates/saved", { token }]]);
+  fireEvent.click(screen.getByRole("button", { name: "Stop updates and delete my request" }));
+  expect(await screen.findByText("Updates stopped and request deleted.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Check a job" })).toHaveAttribute("href", "/post");
+  expect(calls).toEqual([["/api/task-updates/saved", { token }], ["/api/task-updates/stop", { token }]]);
+  expect(window.location.href).not.toContain(token);
+});
+
+it("says to check the code when it does not match, and deletes nothing", async () => {
+  answer = () => json(null, 404);
+  render(<ManageUpdates />);
+  enter(token);
+  expect(await screen.findByText("Check the stop code in your email.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Stop updates and delete my request" })).toBeNull();
+  expect(calls.map(([path]) => path)).toEqual(["/api/task-updates/saved"]);
+});
+
+it("says when a request is not verified yet, and words a ceiling with the money formatter", async () => {
+  answer = path => path.endsWith("/saved") ? json({ kind: "palletizing", task: "Stack sealed cases.", verified: false }) : json({ ok: true });
+  render(<ManageUpdates />);
+  enter(token);
+  expect(await screen.findByText("Not verified yet")).toBeInTheDocument();
+  expect(screen.queryByText(/^Where/)).toBeNull();
+  expect(savedCondition({ barrier: "price", maximum: { value: 0.55, unit: "usd_item" } })).toBe("Lower price · up to $0.55 a completed item");
+  expect(savedCondition({ barrier: "price", maximum: { value: 19, unit: "usd_robot_hour" } })).toBe("Lower price · up to $19 a robot-hour");
+  expect(savedCondition({ barrier: "step", step: "Seal the mailer" })).toBe("Proof it handles this step · Seal the mailer");
+});

@@ -16,8 +16,10 @@
 
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
+// Owner, 2026-12-17: the site audit's "Could a robot help with this task?" was tried and the owner chose the original title
+// (and its button, "Check my job"); the audit's line under it, which says what the check shows, stays.
 export const HOME_TITLE = "Could a robot do your job?";
-export const HOME_SUB_LINE = "Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.";
+export const HOME_SUB_LINE = "Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -42,20 +44,60 @@ export const QUESTIONS_PATH = "/questions";
 export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could fit when we have enough detail.";
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
-// Owner, 2026-12-16: the estimate comes before any email (`SiteCaptureStart`), so the line says so.
-export const FREE_FOR_BOTH = "Free. No email required. Get a private update when a company could help.";
+// Owner, 2026-12-16: the estimate comes before any email (`SiteCaptureStart`), so the line says so. 2026-12-17 (site audit):
+// the check is private; a job is posted only by its own later press ("Post my job") and nothing is posted by checking.
+export const FREE_FOR_BOTH = "Free. No email needed to check. Nothing gets posted.";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, example jobs, the application. */
 export const FIND_JOBS = "Find jobs";
 /**
+ * The signed-out header, phone menu and footer name the two public pages for robot companies by who they are for (site
+ * audit, 2026-12-17): the list of companies and the page for companies that deploy robots. A signed-in company's own job
+ * library keeps "Find jobs" (`FIND_JOBS`).
+ */
+export const ROBOT_COMPANIES_LABEL = "Robot companies";
+export const FOR_ROBOT_PROVIDERS_LABEL = "For robot providers";
+/**
  * What the job packet does for a deployment company (owner, 2026-11-30: "Know if the visit is worth it"): it tells the company
  * whether a site visit is worth making, and the visit confirms. Company-facing words only; what a site reads is unchanged.
+ * Site audit, 2026-12-17: plainer words, the same promise.
  */
-export const VISIT_WORTH_IT_LINE = "Know from the job packet whether a site visit is worth it; the visit confirms.";
+export const VISIT_WORTH_IT_LINE = "Review the job before deciding whether to visit.";
 export const FIND_JOBS_PATH = "/jobs";
-export const PARTNERS_TITLE = "Find jobs for the robots you deploy.";
+export const PARTNERS_TITLE = "Find work your robots can do.";
 export const SEE_EXAMPLE_JOBS = "See example jobs";
+/**
+ * Find jobs' lead and the small print under its buttons (site audit, 2026-12-17). The lead's second sentence has its own
+ * element so a phone can leave it out and keep the first open job on the first screen (owner, 2026-12-10).
+ */
+export const PARTNERS_LEAD_FIRST = "See what businesses need before you make a site visit.";
+export const PARTNERS_LEAD_MORE = "Choose which new jobs you hear about, show your past deployments and publish an offer whenever you're ready.";
+export const PARTNERS_LEAD = `${PARTNERS_LEAD_FIRST} ${PARTNERS_LEAD_MORE}`;
+export const PARTNERS_SMALL_PRINT = "Free. We verify that your company deploys robots. Publishing an offer is optional.";
+/**
+ * "What you get once approved" on Find jobs (site audit, 2026-12-17), so a company that sees one open job that does not fit
+ * still sees why joining is worth it. Each is what the code does: job preferences, private to the company and Fullshift, that
+ * choose which new jobs it is emailed about, not which jobs it may see (`jobPreferences.ts`); an email per job or a daily
+ * digest (`UpdatePreferencesForm`, `jobDigest.ts`); Apply, Need more details (a question to the site) or Not a fit
+ * (`companyResponses.ts`; an application may carry an optional estimate the site sees, so the line does not say its terms stay
+ * private); up to three published offers, one per kind of job (`CompanyHome.tsx`, `ONE_PER_KIND`), shown to sites whose job
+ * they take (`jobOffers.ts`); and past deployments shown on the company's page as its own claim, which starts once an offer is
+ * published, with its address to copy (`PastDeploymentsSettings.tsx`, `pastDeployments.ts`).
+ */
+export const PARTNERS_BENEFITS_TITLE = "What you get once approved";
+export const PARTNERS_BENEFITS: readonly { key: string; title: string; line: string }[] = [
+  { key: "preferences", title: "Hear about the jobs you want.",
+    line: "Set the kinds of work, states, minimum weekly hours and heaviest item you take. Only you and Fullshift see these." },
+  { key: "emails", title: "Email when a job fits.", line: "One email per matching job, or a daily digest." },
+  { key: "respond", title: "Respond on your terms.", line: "Apply, ask the site a question or pass. Sharing an estimate is up to you." },
+  { key: "offer", title: "A standing offer, if you want one.",
+    line: "Publish up to three, one per kind of job, and sites with that kind of work see your terms." },
+  { key: "page", title: "A page that shows your track record.",
+    line: "Once you publish an offer, your company page lists deployments you've done elsewhere, marked as your own claim, with a link to share." },
+];
+/** Under "How you answer" on Find jobs: what agreeing to meet does, and what it does not (site audit, 2026-12-17). */
+export const MEETING_COMMITS_NEITHER = "Agreeing to meet shares contact details both ways and commits neither side to hire or deploy.";
 /** The Find jobs page's tab and search title: its heading, so the short nav label is explained where it lands. */
-export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
+export const PARTNERS_PAGE_NAME = "Find work your robots can do";
 
 /**
  * The seven example jobs on the Find jobs page (`SampleJob.tsx`; owner, 2026-12-10: the computer-made clips replaced the
@@ -212,6 +254,13 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
 ];
 
 /**
+ * The name of a deployment company's first step, wherever it is offered (site audit, 2026-12-17: one name for one action;
+ * it was "Get access to jobs" on the company pages until then): Find jobs' call to action and step, the access page's
+ * title, the sign-in and job-gate links.
+ */
+export const REQUEST_ACCESS = "Request access";
+
+/**
  * What every example shares (`SampleJob.tsx`) and what Find jobs says under them (the Bench look, 2026-12-11): the heading,
  * the lead, what a live job also shows, and how a company answers.
  */
@@ -225,7 +274,7 @@ export const SAMPLE_JOB = {
   // Before an introduction a site sees the company's name and website with its answer, and the company sees nothing that
   // names the site (`teamJobAccess.ts`); each side's details go to the other only when both agree (`requestIntroduction`).
   introduction: "The site sees your company's name. You get its contact details when you both agree to meet.",
-  cta: "Get access to jobs",
+  cta: REQUEST_ACCESS,
 } as const;
 
 // Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
@@ -252,11 +301,11 @@ export const HOW_STEPS: readonly HowStep[] = [
     line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
-  { key: "apply", title: "Request access", fact: "Four fields.", line: "Your name, work email, company and website." },
+  { key: "apply", title: REQUEST_ACCESS, fact: "Four fields.", line: "Your name, work email, company and website." },
   { key: "approved", title: "We verify your company", fact: "Once.",
     line: "We check that your company deploys robots. Then you can see every job." },
-  { key: "answer", title: "Answer jobs", fact: `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}.`,
-    line: "Use the job packet to decide if a site visit is worth making. You meet when the site agrees." },
+  { key: "answer", title: "Respond to a job", fact: `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}.`,
+    line: `${VISIT_WORTH_IT_LINE} You meet only when the site agrees, and meeting commits neither side to hire or deploy.` },
 ] as const;
 
 /**
@@ -268,8 +317,10 @@ export const HOW_COMPANY_STEPS: readonly HowStep[] = [
 export const TRUST_CARDS = [
   { key: "private", title: "Your identity stays private",
     line: "Your name and contact details go only to companies you agree to meet." },
-  { key: "approved", title: "Every company is approved",
-    line: "Only companies we approve see the full job." },
+  // Site audit, 2026-12-17: some companies shown on /companies come from outside research and have not joined, so the
+  // card says who sees a posted job, not that every company shown is approved.
+  { key: "approved", title: "Only approved companies see your job",
+    line: "Only approved companies see your full posted job." },
   { key: "free", title: "Free for sites and for deployment companies.",
     line: "No account needed to post." },
 ] as const;
@@ -277,7 +328,7 @@ export const TRUST_CARDS = [
 export const HOME_US_ONLY = "U.S. sites only for now";
 /** The second action beside "Post a job" on the home page: the company's way in. */
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
-export const HERO_BOX_LABEL = "Describe the job";
+export const HERO_BOX_LABEL = "What do you do, and what would you like to improve?";
 export const HERO_BOX_CONTINUE = "Check my job";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
@@ -289,7 +340,7 @@ export const HOME_CLOSING_TITLE = "Have a job that repeats, or robots to deploy?
 /** The home page's "How it works" switch (owner, 2026-12-10): the site's three steps or a deployment company's three. */
 export const HOW_TAB_SITES = "For sites";
 export const HOW_TAB_COMPANIES = "For deployment companies";
-export const HOW_COMPANY_APPLY = "Request access";
+export const HOW_COMPANY_APPLY = REQUEST_ACCESS;
 /** Where a company's access request sits on Find jobs (`Partners.tsx`, `id="partner-application"`). */
 export const COMPANY_APPLICATION_PATH = "/jobs#partner-application";
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
@@ -298,10 +349,10 @@ export const HOW_VIDEO_ASIDE = "Add a video any time.";
 export const JOBS_THAT_FIT = "Any job someone does over and over, like moving boxes, loading a cart or sorting items.";
 
 export const HOME_SEO_TITLE = `Fullshift | ${HOME_TITLE}`;
-// The description search engines read keeps the sentence the line under the headline had until 2026-12-14 (first-yes
-// design, 13): it names "companies that deploy AI robots", which the new line does not. `client/index.html` says the same.
-export const HOME_SEO_DESCRIPTION = "Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer. "
-  + `See responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
+// The description search engines read (site audit, 2026-12-17): the home page's promise, a private check, and what posting
+// adds. `client/index.html` says the same.
+export const HOME_SEO_DESCRIPTION = "Describe a repetitive job and check privately whether a robot could do it. "
+  + `If you later post it, companies that deploy robots can respond. ${FREE_FOR_EVERYONE}`;
 
 /**
  * The home page's moving example card: what a site sees on its job page once companies answer. Everything on it is
@@ -311,5 +362,5 @@ export const EXAMPLE_TAG = "Example job";
 export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
 export const QUESTIONS_SEO_DESCRIPTION = "What Fullshift costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
 export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for everyone.";
-export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: get access to real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
+export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: request access to real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

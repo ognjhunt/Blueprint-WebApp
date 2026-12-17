@@ -1,18 +1,19 @@
 // The public chrome's links, in one place: the header, its phone menu and the footer of `MinimalSiteLayout` (every
 // public page). Launch copy, 2026-11-20: one name per link, "Find jobs" for the company job list. The Bench look
 // (2026-12-11): signed in, the header is the account's own, as the signed-in pages (`AppShell`) draw it.
-import { FIND_JOBS, FIND_JOBS_PATH, POST_JOB, POST_PATH, QUESTIONS_PATH } from "@/lib/publicCopy";
+import { FIND_JOBS, FIND_JOBS_PATH, FOR_ROBOT_PROVIDERS_LABEL, POST_JOB, POST_PATH, QUESTIONS_PATH, ROBOT_COMPANIES_LABEL } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 
 export type NavLink = { href: string; label: string };
 
 /**
- * The header's link beside the account: Find jobs, the page with the application when signed out, the job list
- * when signed in. "How it works" left the header on 2026-12-09 (it only jumped down the home page); on a phone the
- * header keeps the brand, "Post a job" and the menu, and the menu and the footer carry Find jobs.
+ * The header's link beside the account: signed out, "For robot providers", the page with the application (site audit,
+ * 2026-12-17: named for who it is for); signed in, "Find jobs", the job list. "How it works" left the header on
+ * 2026-12-09 (it only jumped down the home page); on a phone the header keeps the brand, "Post a job" and the menu, and
+ * the menu and the footer carry this link.
  */
 export function primaryNavLinks(signedIn: boolean): NavLink[] {
-  return [{ href: signedIn ? BROWSE_JOBS_PATH : FIND_JOBS_PATH, label: FIND_JOBS }];
+  return [signedIn ? { href: BROWSE_JOBS_PATH, label: FIND_JOBS } : { href: FIND_JOBS_PATH, label: FOR_ROBOT_PROVIDERS_LABEL }];
 }
 
 /** Signed in, every account's home: /app takes each account to its own place. A site's is its list of jobs. */
@@ -47,9 +48,9 @@ export const COMPANIES_PATH = "/companies";
  * 2026-12-16: the approved mockup's header has "Companies"; the list is never empty now, since it also shows the companies
  * not on Fullshift yet). It is the public header's own: the signed-in pages' header (`AppShell`) keeps its links.
  */
-export const COMPANIES_HEADER_LINK: NavLink = { href: COMPANIES_PATH, label: "Companies" };
+export const COMPANIES_HEADER_LINK: NavLink = { href: COMPANIES_PATH, label: ROBOT_COMPANIES_LABEL };
 
-/** Whether `path` is the company list or one company's page, where the header marks "Companies" as the open page. */
+/** Whether `path` is the company list or one company's page, where the header marks "Robot companies" as the open page. */
 export function onCompaniesPage(path: string): boolean {
   const bare = path.replace(/\/$/, "");
   return bare === COMPANIES_PATH || bare.startsWith(`${COMPANIES_PATH}/`);
@@ -73,8 +74,8 @@ export function menuLinks(signedIn: boolean, signInHref: string, onPostingForm: 
     : [HOME_LINK, COMPANIES_HEADER_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [POST_JOB_LINK]), QUESTIONS_LINK, { href: signInHref, label: SIGN_IN_LABEL }];
 }
 
-/** The footer's link to the list of deployment companies. */
-export const COMPANIES_LINK: NavLink = { href: COMPANIES_PATH, label: "Deployment companies" };
+/** The footer's link to the list of deployment companies: the header's own name for the page (site audit, 2026-12-17). */
+export const COMPANIES_LINK: NavLink = { href: COMPANIES_PATH, label: ROBOT_COMPANIES_LABEL };
 
 /**
  * The footer's links; each layout adds "Cookie settings" and the company line. Find jobs is here so a deployment

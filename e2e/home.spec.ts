@@ -9,15 +9,15 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
-  // The hero (2026-12-10): the "Describe the job" box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
+  await expect(main).toContainText("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
+  // The hero (2026-12-10): the description box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });
   await expect(starts).toHaveCount(1);
   await expect(starts.first()).toHaveAttribute("href", "/post");
   await expect(main.getByRole("link", { name: "I deploy robots" }).first()).toHaveAttribute("href", "/jobs");
   const hero = main.locator(".pp-hero");
-  await expect(hero.getByRole("textbox", { name: "Describe the job" })).toBeVisible();
+  await expect(hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" })).toBeVisible();
   await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button")).toHaveCount(6);
   await expect(hero.getByRole("button", { name: "Check my job" })).toBeVisible();
   await expect(main).not.toContainText("For now, jobs are shown to deployment companies only from sites in the United States.");
@@ -33,16 +33,17 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await main.getByRole("tab", { name: "For deployment companies" }).click();
   const companySteps = main.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem");
   await expect(companySteps).toHaveCount(3);
-  await expect(companySteps).toContainText(["Request access", "We verify your company", "Answer jobs"]);
+  await expect(companySteps).toContainText(["Request access", "We verify your company", "Respond to a job"]);
   await expect(main.getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(main.getByText("Add a video any time.")).toBeHidden();
   await main.getByRole("tab", { name: "For sites" }).click();
   await expect(steps).toHaveCount(3);
-  // The header (2026-12-09): Find jobs where there is room, no "How it works"; the footer carries Find jobs too.
+  // The header (2026-12-09): the companies' page where there is room, no "How it works"; the footer carries it too.
+  // Site audit, 2026-12-17: signed out it is "For robot providers".
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
+  await expect(nav.getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
   await expect(page.locator("header").getByRole("link", { name: "How it works" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
+  await expect(page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
   // Owner, 2026-12-10: the hero's example card plays six computer-made clips, with example company answers.
   const card = main.getByRole("region", { name: "Example job" });
   await expect(card).toBeVisible();
@@ -74,7 +75,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
 test("the hero's example button fills the box and Continue opens /post with those words, not in the address", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
-  const box = hero.getByRole("textbox", { name: "Describe the job" });
+  const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
   await hero.getByRole("button", { name: "Fold towels" }).click();
   await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size.");
   await box.press("Control+End");
@@ -98,7 +99,7 @@ test("the job form stays close to the subtitle even with a tall example card", a
   await page.setViewportSize({ width: 1365, height: 800 });
   await page.goto("/");
   const hero = page.locator(".home-hero-left");
-  await expect(hero.getByRole("textbox", { name: "Describe the job" })).toBeVisible();
+  await expect(hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const gap = () => hero.evaluate(column => {
     const subtitle = column.querySelector(".pp-hero-sub")!.getBoundingClientRect();

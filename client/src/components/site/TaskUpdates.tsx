@@ -178,22 +178,6 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
   </form>;
 }
 
-export function StopUpdates() {
-  const [message, setMessage] = useState("");
-  return <form className="dj-updates" method="post" onSubmit={async e => {
-    e.preventDefault();
-    try {
-      const ok = await send("stop", { token: new FormData(e.currentTarget).get("token") });
-      setMessage(ok ? "Updates stopped and request deleted." : "Check the stop code in your email.");
-    } catch { setMessage("Please try again."); }
-  }}>
-    <h1>Stop task updates</h1>
-    <label>Stop code from your email<input required name="token" className="bare-input" autoComplete="off" /></label>
-    <button className="dj-chip dj-chip-solid" type="submit">Stop updates and delete my request</button>
-    <p role="status">{message}</p>
-  </form>;
-}
-
 export function MatchReview({ token, choose }: { token: string; choose: (task: ReviewedTask) => void }) {
   const [match, setMatch] = useState<TaskMatch>();
   const [error, setError] = useState("");

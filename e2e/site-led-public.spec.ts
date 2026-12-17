@@ -40,12 +40,12 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
   await page.goto("/");
   await companies.click();
-  // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Get access to jobs", to the application, and
+  // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Request access", to the application, and
   // "Already approved? Sign in"; the example jobs come after them.
-  await expect(page.getByRole("heading", { name: "Find jobs for the robots you deploy.", level: 1 })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Find work your robots can do.", level: 1 })).toBeInViewport();
   const intro = page.locator(".find-jobs .fj-intro");
-  await expect(intro.getByRole("link", { name: "Get access to jobs", exact: true })).toBeInViewport();
-  await expect(intro.getByRole("link", { name: "Get access to jobs", exact: true })).toHaveAttribute("href", "#partner-application");
+  await expect(intro.getByRole("link", { name: "Request access", exact: true })).toBeInViewport();
+  await expect(intro.getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
   await expect(intro.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
   // Owner, 2026-12-10: computer-made example jobs (clip plus made-up details) replaced the five real sample jobs, in the section the old links land on; the packing job leads (2026-12-14).
@@ -60,12 +60,12 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(examples.getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
   await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.webp");
   await expect(examples.locator("video")).toHaveCount(1);
-  // What a live job adds, and how a company answers, follow the examples once, with Get access to jobs (Bench, 2026-12-11).
-  await expect(page.getByRole("region", { name: "On a live job" }).getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "#partner-application");
+  // What a live job adds, and how a company answers, follow the examples once, with Request access (Bench, 2026-12-11).
+  await expect(page.getByRole("region", { name: "On a live job" }).getByRole("link", { name: "Request access" })).toHaveAttribute("href", "#partner-application");
   await expect(examples).not.toContainText(/Sample jobs|real deployment|YouTube/);
-  // Bench's Get access to jobs: the application beside the intro, and "‹ Find jobs" back to its place on Find jobs.
+  // Bench's access page ("Request access"): the application beside the intro, and "‹ Find jobs" back to its place on Find jobs.
   await page.goto("/contact/robot-team");
-  await expect(page.getByRole("heading", { name: "Get access to jobs", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Request access", level: 1 })).toBeVisible();
   await expect(page.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });
@@ -77,7 +77,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await page.goto("/");
   const header = page.locator("header.bare-site-head");
   await expect(header.getByRole("link", { name: "How it works" })).toHaveCount(0);
-  await expect(header.getByRole("link", { name: "Find jobs" })).toBeHidden();
+  await expect(header.getByRole("link", { name: "For robot providers" })).toBeHidden();
   await expect(header.getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
   const menuButton = header.getByRole("button", { name: "Open menu" });
   const brand = await header.getByRole("link", { name: "Fullshift home" }).boundingBox();
@@ -97,7 +97,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(menu).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   // Owner, 2026-12-16: the company list is in the header for everyone, before Find jobs.
-  await expect(menu.getByRole("link")).toHaveText(["Home", "Companies", "Find jobs", "Post a job", "Questions", "Sign in"]);
+  await expect(menu.getByRole("link")).toHaveText(["Home", "Robot companies", "For robot providers", "Post a job", "Questions", "Sign in"]);
   await expect(menu.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Escape");
@@ -110,11 +110,11 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(menuButton).toBeFocused();
 
   await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" }).click();
+  await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" }).click();
   await expect(page).toHaveURL(/\/jobs$/);
   // A deployment company's three steps are on Find jobs, beside its application (2026-12-09).
   await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
-    .toContainText(["Request access", "We verify your company", "Answer jobs"]);
+    .toContainText(["Request access", "We verify your company", "Respond to a job"]);
 });
 
 test("old marketing links resolve to the minimal website without losing source context", async ({ page }) => {
@@ -153,7 +153,7 @@ test("the public pages show how sites post video and companies review jobs", asy
 
   await page.goto("/partners");
   await expect(page).toHaveURL(/\/jobs$/);
-  await expect(page.locator("main")).toContainText("Review real jobs and apply to the ones you can do.");
+  await expect(page.locator("main")).toContainText("See what businesses need before you make a site visit.");
   await expect(page.locator("main")).not.toContainText("You answer in a minute.");
 });
 

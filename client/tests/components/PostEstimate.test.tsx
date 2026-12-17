@@ -54,11 +54,11 @@ function Estimate({ best = 14560, start = exampleNumbersFor("packing_kitting") }
     onNumber={(key, value) => { setNumbers(n => ({ ...n, [key]: value })); setTouched(t => ({ ...t, [key]: true })); }} />;
 }
 
-describe("section 2, Estimate your savings", () => {
+describe("section 2, Compare costs", () => {
   it("starts with the kind's example numbers and an empty pace, says they are examples, and shows the figures without a per-order line", () => {
     // Owner, 2026-12-16: "BLS pay, empty pace": packing and kitting starts at 17 an hour, the pace box empty with a hint.
     const { container } = render(<Estimate />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Estimate your savings");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Compare costs");
     expect(screen.getByLabelText("People on the job")).toHaveValue(1);
     expect(screen.getByLabelText("Hours a week")).toHaveValue(40);
     expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17);

@@ -308,7 +308,7 @@ describe("build output", () => {
     expect(robots).toContain("Disallow: /world-models/*/workspace");
     expect(llms).toContain("## Public pages");
     expect(llms).toContain("- [Post a job (sites)](https://tryblueprint.io/post)");
-    expect(llms).toContain("- [Find jobs (deployment companies): get access to jobs](https://tryblueprint.io/jobs)");
+    expect(llms).toContain("- [For robot providers (deployment companies): request access to jobs](https://tryblueprint.io/jobs)");
     expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Fullshift approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/Evidence boundary|Task Evaluation Run|Pipeline|abstention/);
@@ -358,14 +358,14 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Could a robot do your job?");
-    expect(homeHtml).toContain("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
-    expect(homeHtml).toContain("Describe the job");
+    expect(homeHtml).toContain("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
+    expect(homeHtml).toContain("What do you do, and what would you like to improve?");
     expect(homeHtml).toContain("Find a company or get notified");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
     // The hero's six example buttons and the "How it works" switch (2026-12-10): the site's three steps and a company's three.
     expect(homeHtml).toContain("Start from an example");
     expect(homeHtml).toContain("For deployment companies");
-    expect(homeHtml).toContain("Answer jobs");
+    expect(homeHtml).toContain("Respond to a job");
     expect(homeHtml).not.toContain("For now, jobs are shown to deployment companies only from sites in the United States.");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
     // Nothing here is a test at your site or a safety check. is this just outdated?"); the Terms keep their own sentence.
@@ -407,7 +407,7 @@ describe("build output", () => {
     expect(siteHtml).not.toContain('id="start-description-authority"');
     expect(siteHtml).not.toContain('id="gate-sceneStability"');
     expect(siteHtml).not.toContain('id="gate-serviceArea"');
-    expect(robotHtml).toContain("Get access to jobs");
+    expect(robotHtml).toContain("Request access");
     expect(robotHtml).toContain("Approved deployment companies can see jobs and respond.");
     // The application is public; tasks and executable plans still wait for
     // server access approval.
@@ -450,7 +450,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
+    expect(browserJavaScript).toContain("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
@@ -469,7 +469,7 @@ describe("build output", () => {
   // no company's terms or contact detail in what ships for it.
   it("prerenders the list of deployment companies with its own title and description", () => {
     const html = fs.readFileSync(distPath("companies/index.html"), "utf8");
-    expect(html).toMatch(/<title[^>]*>Deployment companies \| Fullshift<\/title>/);
+    expect(html).toMatch(/<title[^>]*>Robot companies \| Fullshift<\/title>/);
     // Owner, 2026-12-16: the page also lists companies not on Fullshift yet, so its description no longer says every
     // company here is approved; that section is static, so it is in the prerendered page.
     expect(html).toContain("Robot deployment companies that put robots to work at sites");
@@ -693,7 +693,8 @@ describe("build output", () => {
     }
     // The list of companies is drawn from its set's rules (company-profiles.css) before any stylesheet has loaded.
     const companies = fs.readFileSync(distPath("companies/index.html"), "utf8").match(/<style data-critical-css>([^<]*)<\/style>/)?.[1] ?? "";
-    expect(companies.includes(".cd-intro{") && companies.includes(".cd-status{"), "the companies page's inline rules").toBe(true);
+    // Its "Loading…" line is the status line under the filters (`.cd-count`, 2026-12-17), so that rule is the one inlined.
+    expect(companies.includes(".cd-intro{") && companies.includes(".cd-count{"), "the companies page's inline rules").toBe(true);
   });
 
   // Every `import()` goes through the preload helper. `vite.config.ts` resolves Vite's helper to

@@ -26,7 +26,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("know from the job packet whether a site visit is worth it", () => {
   it("is the line's own words", () => {
-    expect(VISIT_WORTH_IT_LINE).toBe("Know from the job packet whether a site visit is worth it; the visit confirms.");
+    expect(VISIT_WORTH_IT_LINE).toBe("Review the job before deciding whether to visit.");
   });
 
   it("is said on Find jobs, and no company page says a company decides without a visit", () => {

@@ -18,6 +18,7 @@ function condition(c?: Criterion) {
   if (c.barrier === "step" && c.step) return `Show this step · ${c.step}`;
   return BARRIERS[c.barrier];
 }
+const offerOf = (link: FormDataEntryValue | null) => String(link).trim().replace(/\/$/, "").split("/").pop();
 
 // Mounted only on explicit staff request. No URL parameters, query cache or browser persistence.
 export function PrivateRequestReview() {
@@ -29,8 +30,11 @@ export function PrivateRequestReview() {
   const [busy, setBusy] = useState(false);
   const [message, say] = useState("");
   const [filters, setFilters] = useState<object>({});
+  // The change staff last searched with, kept only in memory to prefill "Check a company".
+  const [search, setSearch] = useState<{ evidence: boolean; value: string; change: object }>();
+  const [searchEvidence, setSearchEvidence] = useState(false);
 
-  async function run(action: "review" | "preview" | "send", body: object) {
+  async function run(action: "review" | "candidates" | "preview" | "send", body: object) {
     if (busy || !currentUser) return;
     setBusy(true);
     say("");
@@ -47,7 +51,7 @@ export function PrivateRequestReview() {
           : response.status === 400 ? "Check the company link and any evidence." : "Couldn’t complete that request. Check your access and try again.");
         return;
       }
-      if (action === "review") {
+      if (action === "review" || action === "candidates") {
         setPage(await response.json());
         select(undefined);
       } else if (action === "preview") {
@@ -68,7 +72,7 @@ export function PrivateRequestReview() {
       void run("preview", { id: selected?.id, change: { evidence: values.get("evidence") } });
       return;
     }
-    const offer = String(values.get("offer")).trim().replace(/\/$/, "").split("/").pop();
+    const offer = offerOf(values.get("offer"));
     const proof = values.has("source") ? { goodUnitsPerHour: Number(values.get("pace")), source: values.get("source") } : undefined;
     const barrier = selected?.criterion?.barrier;
     const finding = barrier === "minimum" || barrier === "reliability"
@@ -83,6 +87,8 @@ export function PrivateRequestReview() {
       event.preventDefault();
       const next = Object.fromEntries(Array.from(new FormData(event.currentTarget)).filter(([, value]) => value));
       setFilters(next);
+      setSearch(undefined);
+      setPage(undefined);
       void run("review", next);
     }}>
       <fieldset className="bare-group" disabled={busy} onChange={() => { setPage(undefined); select(undefined); setPreview(undefined); }}>
@@ -96,19 +102,40 @@ export function PrivateRequestReview() {
         <button className="bare-quiet-button" type="submit">Review requests</button>
       </fieldset>
     </form>
-    {page && <><p>{page.rows.length} on this page</p>
+    <form className="bare-group" aria-labelledby="private-change-search" autoComplete="off" onSubmit={event => {
+      event.preventDefault();
+      const value = String(new FormData(event.currentTarget).get(searchEvidence ? "evidence" : "offer")).trim();
+      const change = searchEvidence ? { evidence: value } : { offer: offerOf(value) };
+      setSearch({ evidence: searchEvidence, value, change });
+      setPage(undefined);
+      void run("candidates", { change });
+    }}>
+      <h3 id="private-change-search">Start from a change</h3>
+      <fieldset className="bare-group" disabled={busy}>
+        <label><input type="checkbox" checked={searchEvidence} onChange={event => setSearchEvidence(event.target.checked)} /> Use a reviewed source instead</label>
+        {searchEvidence ? <label>Reviewed evidence key<input required name="evidence" className="bare-input" /></label>
+          : <label>Fullshift company link<input required name="offer" className="bare-input" /></label>}
+        <button className="bare-quiet-button" type="submit">Find matching requests</button>
+      </fieldset>
+    </form>
+    {page && <>{search ? <>
+        <p>{page.rows.length} requests this change fits on this page.</p>
+        <p>A company link alone fits requests waiting on price, area or no stated condition. Requests waiting on pace, a step, minimum hours, reliability or timing need evidence: use the Condition filter above.</p>
+      </> : <p>{page.rows.length} on this page</p>}
       {page.rows.map(row => <div key={row.id} className="bare-group">
         <p><strong>{jobKindLabel(row.kind)} · {row.state ?? "State unspecified"}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
         <p>{row.task}</p><p>{condition(row.criterion)}</p>
         <p>Alerts sent {row.alerts} · Failed {row.failed}{row.queued && " · Queued"}</p>
         {selected !== row ? <button type="button" disabled={busy || row.queued} className="bare-quiet-button"
           onClick={() => { select(row); setPreview(undefined); say("");
-            setEvidence(false); }}>Check a company</button>
+            setEvidence(search?.evidence ?? false); }}>Check a company</button>
         : <>
           <form className="bare-group" autoComplete="off" onSubmit={prepare} onChange={() => setPreview(undefined)}>
             <label><input type="checkbox" checked={evidence} disabled={busy} onChange={event => setEvidence(event.target.checked)} /> Use a reviewed source instead</label>
-            {evidence ? <label>Reviewed evidence key<input required name="evidence" className="bare-input" disabled={busy} /></label>
-              : <label>Fullshift company link<input required name="offer" className="bare-input" disabled={busy} /></label>}
+            {evidence ? <label>Reviewed evidence key<input required name="evidence" className="bare-input" disabled={busy}
+                defaultValue={search?.evidence ? search.value : undefined} /></label>
+              : <label>Fullshift company link<input required name="offer" className="bare-input" disabled={busy}
+                defaultValue={search && !search.evidence ? search.value : undefined} /></label>}
             {!evidence && <label><input type="checkbox" name="plain" disabled={busy} /> Send just the public company link without a saved task</label>}
             {!evidence && row.criterion?.barrier === "pace" && <>
               <label>Measured good units per hour<input name="pace" className="bare-input" required disabled={busy} type="number" min="0.01" step="any" /></label>
@@ -137,7 +164,8 @@ export function PrivateRequestReview() {
         </>}
       </div>)}
       {page.cursor && <button className="bare-quiet-button" disabled={busy} type="button"
-        onClick={() => void run("review", { ...filters, cursor: page.cursor })}>Next page</button>}
+        onClick={() => void (search ? run("candidates", { change: search.change, cursor: page.cursor })
+          : run("review", { ...filters, cursor: page.cursor }))}>Next page</button>}
     </>}
     <p role="status">{busy ? "Checking…" : message}</p>
   </div>;

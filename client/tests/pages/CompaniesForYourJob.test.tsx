@@ -13,7 +13,7 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
 import { COMPANIES_NOT_JOINED, notJoinedForKind } from "@/data/companiesNotJoined";
 import { PILOT_OFFER_JOB_TYPES } from "@/lib/pilotOffers";
 import { claimKeyOf } from "@/lib/claimListing";
-import { ROBOT_KINDS_SHOWN } from "@/lib/robotKinds";
+import { ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const slug = (n: number) => `c-${String(n).repeat(20)}`;
@@ -52,7 +52,7 @@ describe("the For your job bar", () => {
   it("with no job described: one quiet line and a link to describe it", async () => {
     serve();
     render(<Companies />);
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
     expect(screen.getByText(/Describe your job to see each company's rate and what it would save you\./)).toBeVisible();
     expect(screen.getByRole("link", { name: "Describe your job" })).toHaveAttribute("href", "/post");
     // In the same bar as a described job's numbers (the planner's review, 2026-12-16).
@@ -161,7 +161,7 @@ describe("rates on the cards", () => {
     window.history.replaceState(null, "", "/companies?kind=packing_kitting");
     const fetchMock = serve();
     render(<Companies />);
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
     await Promise.resolve();
     expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/public/job-offers"))).toBe(false);
     expect(cardOf("Company A")).not.toHaveTextContent(/\$|a month|No rate yet/);
@@ -182,7 +182,9 @@ describe("Not on Fullshift yet", () => {
     expect(website).toHaveAttribute("target", "_blank");
     expect(website).toHaveAttribute("rel", "noopener noreferrer");
     // Each row's link carries its own listing's key (owner, 2026-12-16); the form looks it up in our list.
-    rows.forEach((item, index) => expect(within(item).getByRole("link", { name: "Is this your company? Request access" }))
+    // Each claim link also names its company for a screen reader (2026-12-17), as "Its website" does.
+    rows.forEach((item, index) => expect(within(item).getByRole("link",
+      { name: `Is this your company? Request access (${COMPANIES_NOT_JOINED[index].name})` }))
       .toHaveAttribute("href", `/jobs?claim=${claimKeyOf(COMPANIES_NOT_JOINED[index].name)}#partner-application`));
     expect(section).toHaveTextContent("From each company's own website, read 2026-12-06. No estimate is shown where a company publishes no rate.");
     expect(within(section).queryByRole("button", { name: /Ask to meet/ })).toBeNull();
@@ -190,7 +192,7 @@ describe("Not on Fullshift yet", () => {
     expect(section).not.toHaveTextContent(/\$\d/);
     expect(section).toHaveTextContent("By the robot-hour, or by the pick.");
     expect(section).not.toHaveTextContent("for your job");
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
   });
 
   it("follows the kind filter and the robot filter, and says so in its intro", async () => {
@@ -202,6 +204,7 @@ describe("Not on Fullshift yet", () => {
     expect(section).toHaveTextContent("say on their own websites that they take this kind of job");
     const names = () => within(section).queryAllByRole("heading", { level: 3 }).map(heading => heading.textContent);
     expect(names()).toEqual(notJoinedForKind("packing_kitting").map(company => company.name));
+    fireEvent.click(screen.getByText("More filters"));
     fireEvent.click(within(screen.getByRole("group", { name: "Robot" })).getByRole("button", { name: "Humanoid" }));
     expect(names()).toEqual(notJoinedForKind("packing_kitting")
       .filter(company => !company.robotKind || company.robotKind === "humanoid").map(company => company.name));
@@ -225,7 +228,7 @@ describe("Not on Fullshift yet", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Any" }));
     expect(await screen.findByText("$14 to $18 an hour · at least 80 hours a month · $10,000 set-up once")).toBeVisible();
     expect(screen.getByText("About $2,427 to $3,120 a month for your job")).toBeVisible();
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
   });
 
   it("shows each company's own line for the kind the list is filtered to", async () => {
@@ -237,15 +240,19 @@ describe("Not on Fullshift yet", () => {
     const section = screen.getByRole("region", { name: "Not on Fullshift yet" });
     await waitFor(() => expect(section).toHaveTextContent(many.saysByKind[kind]!));
     if (many.saysByKind[kind] !== many.says) expect(section).not.toHaveTextContent(many.says);
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
   });
 
   it("still shows when no listed company matches, and the page never reads 0 companies", async () => {
     serve({ companies: [], total: 0, nextPage: null });
     render(<Companies />);
-    expect(await screen.findByText("No approved company is listed for this yet.")).toBeVisible();
+    expect(await screen.findByText("No approved company is listed for this yet")).toBeVisible();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
-    expect(screen.queryByText("0 companies")).toBeNull();
+    expect(screen.queryByText(/\b0 companies/)).toBeNull();
+    // One live line (2026-12-17): the empty sentence, then the companies not on Fullshift yet, linked to their section.
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `No approved company is listed for this yet · . ${COMPANIES_NOT_JOINED.length} not on Fullshift yet`);
     expect(screen.getByRole("region", { name: "Not on Fullshift yet" })).toBeVisible();
   });
 
@@ -259,14 +266,14 @@ describe("Not on Fullshift yet", () => {
       + "cannot ask to meet them here. We have not checked whether they work in Texas."));
     expect(within(section).queryAllByRole("heading", { level: 3 }).map(heading => heading.textContent))
       .toEqual(notJoinedForKind("packing_kitting").map(company => company.name));
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
   });
 
   it("with no state picked, the intro is the two sentences alone", async () => {
     window.history.replaceState(null, "", "/companies?kind=packing_kitting");
     serve();
     render(<Companies />);
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
     const intro = screen.getByRole("region", { name: "Not on Fullshift yet" }).querySelector(".cd-not-joined-intro");
     expect(intro).toHaveTextContent(/^These companies say on their own websites that they take this kind of job\. They have not joined Fullshift, so you cannot ask to meet them here\.$/);
   });
@@ -281,7 +288,19 @@ describe("Not on Fullshift yet", () => {
     const section = screen.getByRole("region", { name: "Not on Fullshift yet" });
     await waitFor(() => expect(section).toHaveTextContent("None of the companies we checked says it takes this kind of job."));
     expect(section).not.toHaveTextContent("We have not checked whether they work in");
-    await screen.findByRole("list", { name: "Deployment companies" });
+    // No research shown, so no words about it (2026-12-17): the heading and the "none" line alone.
+    expect(section.querySelector(".cd-not-joined-intro")).toBeNull();
+    expect(section).not.toHaveTextContent("From each company's own website");
+    expect(section).toHaveTextContent(/^Not on Fullshift yetNone of the companies we checked says it takes this kind of job\.$/);
+    await screen.findByRole("list", { name: "Robot companies" });
+    // The line under the filters leaves the second part out rather than say "0 not on Fullshift yet".
+    expect(screen.getByRole("status")).toHaveTextContent(/^5 companies on Fullshift$/);
+    // A robot set from the address opens "More filters" and says one filter is on (2026-12-17).
+    const more = document.querySelector<HTMLDetailsElement>(".cd-more-filters")!;
+    expect(more.open).toBe(true);
+    expect(more.querySelector("summary")).toHaveTextContent("More filters · 1, 1 filter on");
+    expect(within(screen.getByRole("group", { name: "Robot" })).getByRole("button", { pressed: true }))
+      .toHaveTextContent(ROBOT_KIND_LABELS[empty!.robot]);
   });
 
   it("names DC as the District of Columbia, and follows the state picked on the page", async () => {
@@ -294,7 +313,19 @@ describe("Not on Fullshift yet", () => {
     expect(section).toHaveTextContent("We have not checked whether they work in Maryland.");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
     expect(section).not.toHaveTextContent("We have not checked whether they work in");
-    await screen.findByRole("list", { name: "Deployment companies" });
+    await screen.findByRole("list", { name: "Robot companies" });
+  });
+
+  it("Clear filters also clears the robot under More filters, and its summary says so", async () => {
+    window.history.replaceState(null, "", "/companies?robot=humanoid");
+    const fetchMock = serve({ companies: [], total: 0, nextPage: null });
+    render(<Companies />);
+    const summary = () => document.querySelector(".cd-more-filters summary")!;
+    await waitFor(() => expect(summary()).toHaveTextContent("More filters · 1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/public/companies?"));
+    expect(summary()).toHaveTextContent(/^More filters$/);
+    expect(within(screen.getByRole("group", { name: "Robot" })).getByRole("button", { name: "Any" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("draws before the list's read answers", () => {

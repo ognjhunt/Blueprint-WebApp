@@ -8,6 +8,9 @@ describe("the questions page", () => {
   it("answers cost, which jobs and where, without a reply time, a refunds link or a price", () => {
     render(<Beta />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Questions");
+    // The first group (owner, 2026-12-17: "job", not "task").
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Checking a job");
+    expect(screen.getByRole("region", { name: "Checking a job" })).toHaveAttribute("id", "checking");
     const sites = screen.getByRole("region", { name: "For sites" });
     expect(sites).toHaveAttribute("id", "scope");
     expect(sites).toHaveTextContent(/Cost\s*Free for everyone\./);

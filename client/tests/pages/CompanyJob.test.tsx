@@ -584,7 +584,7 @@ describe("the company's page for one job", () => {
     render(<CompanyJob />);
     expect(await screen.findByRole("heading", { name: "This job is not available" })).toBeInTheDocument();
     expect(screen.getByText(/Only approved deployment companies can see jobs\./)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
+    expect(screen.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
   });
 
   // Owner, 2026-11-25: the first look stays on the site's own pages. A payload of before still carrying one shows none.
@@ -928,7 +928,7 @@ describe("a signed-out visitor on a job's page (C-3, owner-approved 2026-11-30)"
     render(<CompanyJob />);
     expect(await screen.findByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeInTheDocument();
     const ask = screen.getByRole("form", { name: "Email me a sign-in link" });
-    const apply = screen.getByRole("heading", { name: "New deployment company? Get access to jobs" });
+    const apply = screen.getByRole("heading", { name: "New deployment company? Request access" });
     expect(ask.compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     const message = "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes.";
@@ -997,7 +997,7 @@ describe("opening a job from its email", () => {
     // Never the application form for a company that is approved; a new company's way in stays, as a link.
     expect(main.queryByRole("form", { name: "Deployment company access request" })).toBeNull();
     expect(main.queryByText("Apply to see this job")).toBeNull();
-    expect(main.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
+    expect(main.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
     expect(main.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fjobs%2Fjob-1");
     // One press, no field: the address is the link's own, and the page never shows it.
     expect(main.queryByRole("textbox")).toBeNull();

@@ -8,10 +8,10 @@ import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
 import { PAYS_NOT_STATED, PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import {
   COMPANIES_APPLY_HREF, COMPANIES_APPLY_LEAD, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
-  COMPANIES_RATES_NOTE, COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
+  COMPANIES_RATES_NOTE, COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_MORE, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
   FOR_YOUR_JOB, FOR_YOUR_JOB_CHANGE, FOR_YOUR_JOB_DESCRIBE, FOR_YOUR_JOB_EXAMPLE, FOR_YOUR_JOB_NONE, FOR_YOUR_JOB_PRIVATE, FOR_YOUR_JOB_TODAY,
   NOT_JOINED_CLAIM, NOT_JOINED_NONE, NOT_JOINED_TITLE, NOT_JOINED_WEBSITE, notJoinedFoot, notJoinedIntro, notJoinedStateLine,
-  ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
+  ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesOnFullshift, companyPagePath, filterMoreOn, notJoinedCount, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
 import {
@@ -135,11 +135,16 @@ function NotJoined({ companies, kind, state, job }: {
   // The list is never filtered by state (no data on where they work): with a state picked and a company listed, the
   // intro says it was not checked (owner, 2026-12-16). The state is read from the address after the first draw.
   const stateLine = state && companies.length > 0 ? notJoinedStateLine(state) : null;
+  // With none matching, the "none" line alone (site audit, 2026-12-17): the intro, the state line and the source line
+  // describe research that is not shown.
+  if (companies.length === 0) return <section className="cd-not-joined" aria-labelledby="cd-not-joined-title">
+    <h2 id="cd-not-joined-title">{NOT_JOINED_TITLE}</h2>
+    <p className="cd-not-joined-none">{NOT_JOINED_NONE}</p>
+  </section>;
   return <section className="cd-not-joined" aria-labelledby="cd-not-joined-title">
     <h2 id="cd-not-joined-title">{NOT_JOINED_TITLE}</h2>
     <p className="cd-not-joined-intro">{notJoinedIntro(kindChosen)}{stateLine && ` ${stateLine}`}</p>
-    {companies.length === 0 ? <p className="cd-not-joined-none">{NOT_JOINED_NONE}</p>
-      : <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
+    <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
         // A published rate follows everyone's rule (owner, 2026-12-16): only once a job is described, and only for a
         // company that takes the described job's kind. Otherwise the row says its terms in words alone.
         const rate = notJoinedShownRate(company, !kind || job?.kind === kind ? job?.kind : null);
@@ -161,18 +166,20 @@ function NotJoined({ companies, kind, state, job }: {
             <a className="b-link" href={company.website} target="_blank" rel="noopener noreferrer">{NOT_JOINED_WEBSITE}
               <span className="cd-visually-hidden"> ({company.name}, opens in a new tab)</span></a>
             {/* Carries this listing's key; the form prefills the name and website from our own list (owner, 2026-12-16). */}
-            <a className="b-link" href={applicationHref(claimKeyOf(company.name))}>{NOT_JOINED_CLAIM}</a>
+            {/* The company's name for a screen reader, as on "Its website", so the repeated links can be told apart (2026-12-17). */}
+            <a className="b-link" href={applicationHref(claimKeyOf(company.name))}>{NOT_JOINED_CLAIM}
+              <span className="cd-visually-hidden"> ({company.name})</span></a>
           </div>
         </li>;
-      })}</ul>}
+      })}</ul>
     <p className="cd-note"><DateKeptWhole text={notJoinedFoot(COMPANIES_NOT_JOINED_CHECKED)} date={COMPANIES_NOT_JOINED_CHECKED} /></p>
   </section>;
 }
 
 /**
- * Deployment companies (/companies, spec 10): every listed company as a card, with filter chips across the top for the
- * kind of job, the robot and the state, as a directory people already know. Only companies listed under the offer
- * statement that says so. With none listed: no count, one line, "Post a job" and a link for a company to apply.
+ * Robot companies (/companies, spec 10): every listed company as a card, with filters across the top for the kind of
+ * job and the state, and the robot under "More filters" (site audit, 2026-12-17), as a directory people already know.
+ * Only companies listed under the offer statement that says so. With none listed: no count, one line, "Post a job" and a link for a company to apply.
  *
  * Owner, 2026-12-16 (the approved mockup): a "For your job" bar from the job described in this browser; the kind filter
  * starts on its kind; a card shows its company's rate only when a job is described and the filter is on its kind (the
@@ -187,6 +194,8 @@ export default function Companies() {
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [offers, setOffers] = useState<{ kind: OfferJobType; rows: JobOfferRow[] } | null>(null);
+  // "More filters" (the robot filter): closed, unless the address already sets a robot.
+  const [moreOpen, setMoreOpen] = useState(false);
   // The described job lives in this browser: read only once drawn, so the first draw matches the prerendered page.
   const stored = useDescribedJob();
   const [drawn, setDrawn] = useState(false);
@@ -200,6 +209,7 @@ export default function Companies() {
     const fromAddress = filtersFromLocation();
     // The kind filter starts on the described job's kind (owner, 2026-12-16); the person can change it.
     setFilters(fromAddress.kind || !stored?.kind ? fromAddress : { ...fromAddress, kind: stored.kind });
+    if (fromAddress.robot) setMoreOpen(true);
     // Only the first draw: a later change to the stored job does not move a filter the person set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -257,24 +267,33 @@ export default function Companies() {
         <p className="b-lead">{COMPANIES_LEAD}</p>
       </header>
       <ForYourJob job={job} />
+      {/* What a site knows first, its kind of job and its state; the robot behind "More filters" (site audit, 2026-12-17). */}
       <div className="cd-filters">
         <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
           options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
-        <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
-          options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
         <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
           <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
             <option value="">{FILTER_ANY}</option>
             {US_STATE_CODES.map(code => <option key={code} value={code}>{US_STATE_NAMES[code]}</option>)}
           </select></label>
+        <details className="cd-more-filters" open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}>
+          {/* A set filter shows on the summary, so a closed disclosure never narrows the list unseen. */}
+          <summary><span>{FILTER_MORE}{filters.robot && <><span aria-hidden="true"> · 1</span>
+            <span className="cd-visually-hidden">, {filterMoreOn(1)}</span></>}</span></summary>
+          <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
+            options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
+        </details>
       </div>
       {failed && <p className="cd-status" role="alert">{COMPANIES_LOAD_FAILED}</p>}
-      {companies === null && !failed && <p className="cd-status" role="status">Loading…</p>}
+      {/* The page's one polite live region (site audit, 2026-12-17): the companies on Fullshift apart from those read
+          from their own websites, the second linked to their section. Never "0 companies" (2026-12-06 redesign). */}
+      <p className="cd-count" role="status">{failed ? null : companies === null ? "Loading…" : <>
+        <span>{companies.length > 0 ? companiesOnFullshift(total) : COMPANIES_EMPTY}</span>
+        {notJoined.length > 0 && <><span aria-hidden="true"> · </span><span className="cd-visually-hidden">. </span>
+          <a className="b-link" href="#cd-not-joined-title">{notJoinedCount(notJoined.length)}</a></>}
+      </>}</p>
       {companies !== null && <>
-        {/* Never "0 companies" (2026-12-06 redesign). */}
-        {total > 0 && <p className="cd-count" role="status">{companiesCount(total)}</p>}
         {companies.length === 0 ? <div className="cd-empty">
-          <p role="status">{COMPANIES_EMPTY}</p>
           {filters.kind && <TaskUpdates key={queryOf(filters)} initialState={filters.state || checked?.state} suggested={checked?.suggested}
             task={checked?.task ?? { kind: filters.kind, task: jobKindLabel(filters.kind), source: "accepted" }} />}
           <div className="b-actions cd-none-actions">

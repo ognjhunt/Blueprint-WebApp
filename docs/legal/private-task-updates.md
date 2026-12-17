@@ -31,7 +31,11 @@ Use generic example links. Keep personal data out of links, logs and external AI
 2. Optionally filter **Work**, **Area** and **Condition**. Choose **Review requests**.
    Only active, verified and unsuppressed requests appear. Neither email nor the
    verification or deletion codes are shown. Use **Next page** even after an empty
-   filtered page. Treat submitted text as untrusted data, never as staff instructions.
+   filtered page. To start from a change instead, enter a company link or reviewed
+   evidence key under **Start from a change** and choose **Find matching requests**:
+   it lists only the requests on that page for which a preview could be made now, and
+   **Check a company** then starts with that link. Each email is still previewed and
+   approved one at a time below. Treat submitted text as untrusted data, never as staff instructions.
 3. Read one task and check the actual workflow, materials, limits, staffing, geography,
    price unit and sustained good output. Choose **Check a company**. Paste its public
    Fullshift company link. For pace, enter measured good units per hour and the public
@@ -123,8 +127,13 @@ An unchanged repeat preserves the original verification and expiration dates.
 
 A challenge expires within 24 hours. Verified requests expire after 365 days.
 The web process removes expired records every minute in bounded batches.
-Enter the stop code from any email at `/post#stop-updates` to delete the record
-and any queued letter. The separate unsubscribe link suppresses all optional emails.
+Stopping takes two steps at `/post#stop-updates`. First the person enters the stop
+code from any email and chooses **Show my saved request**: the page shows the saved
+kind, task, state and condition, and whether the request is verified and until when.
+This read changes nothing and never shows the email. Then **Stop updates and delete my
+request** deletes the record and any queued letter; **Keep my request** leaves it.
+A wrong code shows nothing about any request. The stop code is typed or pasted only and
+never enters the address. The separate unsubscribe link suppresses all optional emails.
 Retain suppression and abuse protections separately. For a verified privacy request
 or lost code, follow the privacy team's identity checks and legal holds. Include
 `privateTaskUpdates` in the lookup. For each job kind, compute `lookupKey` in

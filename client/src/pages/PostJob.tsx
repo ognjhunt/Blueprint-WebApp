@@ -6,7 +6,8 @@
 import { useEffect, useState } from "react";
 
 import type { ReviewedTask } from "@/lib/taskUpdates";
-import { MatchReview, StopUpdates } from "@/components/site/TaskUpdates";
+import { MatchReview } from "@/components/site/TaskUpdates";
+import { ManageUpdates } from "@/components/site/ManageUpdates";
 import { SEO } from "@/components/SEO";
 import { loadCaptureLiveStatus } from "@/components/site/CaptureLiveStatusLater";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
@@ -21,6 +22,8 @@ export default function PostJob() {
   const [token] = useState(() => typeof window !== "undefined" &&
     (window as Window & { __fullshiftReview?: string }).__fullshiftReview);
   const [reviewed, setReviewed] = useState<ReviewedTask>();
+  // The tab says what the form's heading says ("Check your job" while a job is checked); a first load says "Post a job".
+  const [heading, setHeading] = useState<string>(POST_JOB);
   useEffect(() => { delete (window as Window & { __fullshiftReview?: string }).__fullshiftReview; }, []);
   const [stop, setStop] = useState(() => typeof window !== "undefined" && window.location.hash === "#stop-updates");
   useEffect(() => {
@@ -31,11 +34,11 @@ export default function PostJob() {
   }, []);
   return (
     <>
-      <SEO title={`${POST_JOB} | Fullshift`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
+      <SEO title={`${heading} | Fullshift`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
       <div className="bare-page dj-post-page">
-        {stop ? <div className="bare-screen"><StopUpdates /></div> : token && !reviewed
+        {stop ? <div className="bare-screen"><ManageUpdates /></div> : token && !reviewed
           ? <div className="bare-screen"><MatchReview token={token} choose={setReviewed} /></div>
-          : <SiteCaptureStart reviewed={reviewed} />}
+          : <SiteCaptureStart reviewed={reviewed} onHeadingChange={setHeading} />}
       </div>
     </>
   );
