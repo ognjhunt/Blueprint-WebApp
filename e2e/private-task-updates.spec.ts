@@ -47,7 +47,7 @@ for (const width of [1440, 390]) {
     const { writes, analytics, leaks } = await fixtures(page, baseURL!);
     const box = page.locator("#start-task");
     const evidence = page.getByRole("region", { name: "What robots can do today" });
-    const open = page.getByRole("button", { name: "Email me when this changes" });
+    const open = page.getByRole("button", { name: "Email me when there’s a match" });
     for (const [key, source, pay] of [["palletize", "Tutor Intelligence", "19"], ["fold", "Weave Robotics", "17"], ["pack", "Ultra", "17"]]) {
       await page.goto(example(key));
       await expect(page.getByText(/Suggested from your link/)).toBeVisible();
@@ -77,6 +77,7 @@ for (const width of [1440, 390]) {
     await expect(evidence).toContainText("mixed kits");
     await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeVisible();
     await open.click();
+    await page.getByText("Add a condition or state (optional)").click();
     await page.getByLabel("What would make").selectOption("pace");
     await page.getByLabel("Minimum good").fill("73");
     await box.fill("Stack cases on a pallet");
@@ -89,7 +90,10 @@ for (const width of [1440, 390]) {
     expect(writes).toEqual([]);
     await open.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { name: "Email me when this changes" })).toBeFocused();
+    await expect(page.getByLabel("Email for updates")).toBeFocused();
+    await expect(page.getByLabel("What would make")).toBeHidden();
+    await page.screenshot({ path: info.outputPath("email-only.png"), fullPage: true });
+    await page.getByText("Add a condition or state (optional)").click();
     await expect(page.getByLabel("What would make")).toHaveValue("");
     await page.getByLabel("What would make").selectOption("price");
     const price = page.getByLabel("Maximum service price");
@@ -133,6 +137,11 @@ for (const meet of [false, true]) test(`posting with meet=${meet} never subscrib
   await page.locator("#start-pay").fill("31.27");
   await page.locator("#start-per-hour").fill("50");
   if (meet) await page.getByRole("button", { name: "Ask to meet Fixture Packing" }).click();
+  else {
+    await expect(page.locator("#start-email")).toBeHidden();
+    await page.getByRole("button", { name: "Post my job", exact: true }).click();
+    await expect(page.locator("#start-post-heading")).toBeFocused();
+  }
   await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill("post@example.test");
   await page.getByRole("button", { name: meet ? "Post my job and ask to meet" : "Post my job", exact: true }).click();
@@ -150,7 +159,7 @@ for (const meet of [false, true]) test(`posting with meet=${meet} never subscrib
 test("start over, return and reload keep update answers out of the draft", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.goto(example("pack"));
-  const open = page.getByRole("button", { name: "Email me when this changes" });
+  const open = page.getByRole("button", { name: "Email me when there’s a match" });
   await open.click();
   await expect(page.getByText(/Suggested task/)).toBeVisible();
   await page.getByRole("button", { name: "Back to results" }).click();
@@ -173,8 +182,9 @@ test("start over, return and reload keep update answers out of the draft", async
 test("a manual kind change clears the review and the stop code stays out of the address", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.goto(example("pack"));
-  const open = page.getByRole("button", { name: "Email me when this changes" });
+  const open = page.getByRole("button", { name: "Email me when there’s a match" });
   await open.click();
+  await page.getByText("Add a condition or state (optional)").click();
   await page.getByLabel("What would make").selectOption("step");
   await page.getByLabel("Which step?").fill("Seal the mailer");
   await page.getByRole("button", { name: /Change the kind of job/ }).click();
@@ -230,4 +240,29 @@ for (const width of [390, 1440]) test(`assess the steps and explain minimum bill
   await page.screenshot({ path: info.outputPath("carton.png"), fullPage: true });
   expect(writes).toEqual([]);
   expect(leaks).toEqual([]);
+});
+
+test("one email field is enough to confirm a suggested job and request a match", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto(example("fold"));
+  await expect(page.locator("#start-email")).toBeHidden();
+  await expect(page.locator("#start-location")).toBeHidden();
+  await page.getByRole("button", { name: "Email me when there’s a match" }).click();
+  const form = page.locator("form.dj-updates");
+  await expect(form.locator("input:visible, textarea:visible, select:visible")).toHaveCount(1);
+  const email = form.getByLabel("Email for updates");
+  await expect(email).toBeFocused();
+  await email.fill("fold@example.test");
+  expect(writes).toEqual([]);
+  await email.press("Enter");
+  await expect(form.getByRole("alert")).toContainText("try again");
+  await email.press("Enter");
+  const code = form.getByLabel("Verification code");
+  await expect(code).toBeFocused();
+  await code.fill("123456");
+  await code.press("Enter");
+  await expect(page.getByText("Email verified")).toBeVisible();
+  expect(writes.map(w => w.path)).toEqual(["/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/verify"]);
+  expect(writes[1].body).toEqual({ email: "fold@example.test", kind: "laundry_folding", task: JOB_EXAMPLES.find(job => job.key === "fold")!.starter,
+    source: "accepted", consent: UPDATE_VERSION });
 });

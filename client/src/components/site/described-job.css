@@ -508,3 +508,8 @@
 .dj-updates summary { cursor: pointer; color: var(--site-link); text-decoration: underline; text-underline-offset: 3px; }
 .dj-updates details { font-size: 15px; }
 @media (max-width: 540px) { .dj-invite .dj-chip { width: 100%; } }
+.dj-post-choice { align-self: flex-start; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+.dj-preferences-fields { display: grid; gap: 14px; margin-top: 12px; }
+.dj-consent { font-size: 14px; line-height: 1.5; }
+.dj-consent p { margin: 0 0 5px; }
+.dj-updates .dj-preferences summary { font-size: 16px; min-height: 32px; }

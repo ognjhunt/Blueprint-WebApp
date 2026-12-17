@@ -85,6 +85,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.locator("#start-task")).toHaveValue("Pick the items for each order from bins and pack them into a box or mailer bag.");
       expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
+      await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");

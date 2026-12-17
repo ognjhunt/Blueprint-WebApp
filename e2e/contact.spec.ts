@@ -35,8 +35,8 @@ test("production lets a site explore a suggestion and choose private email updat
   await page.goto(jobExampleHref(JOB_EXAMPLES.find(item => item.key === "pack")!));
   await expect(page.getByRole("region", { name: "What robots can do today" })).toContainText("presented item");
   await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
-  await expect(page.getByText("Email me when this changes")).toBeEnabled();
-  await page.getByText("Email me when this changes").click();
+  await expect(page.getByText("Email me when there’s a match")).toBeEnabled();
+  await page.getByText("Email me when there’s a match").click();
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await page.goto("/post#stop-updates");
   await expect(page.getByRole("button", { name: "Post my job", exact: true })).toHaveCount(0);

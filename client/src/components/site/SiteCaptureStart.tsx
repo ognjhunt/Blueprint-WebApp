@@ -344,6 +344,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // The description box holds the words of a shared `?job=` link the person opened (`fillFromLink`): said under the box.
   // Words our own home page's box handed over are the person's own, and nothing is said (first-yes design, 3 and 11).
   const [fromLink, setFromLink] = useState(false);
+  // A suggested example or a home check starts in exploration. Leave ordinary posts and recovered drafts alone.
+  const [exploring, setExploring] = useState(false);
   const suggestion = useRef<{ words: string; kind: OfferJobType | null } | null>(null);
   const [update, setUpdate] = useState<UpdateTask | null>(null);
   const [steps, setSteps] = useState(() => workSteps(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {}));
@@ -507,6 +509,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!words || base.pending) return false;
     const linked = exampleFromLink(suggestionSearch());
     if (base.draft.task.trim() === words) {
+      setExploring(Boolean(linked || !shared));
       if (shared) {
         suggestion.current = { words, kind: linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words) };
         setFromLink(true);
@@ -526,6 +529,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     exampleNow.current = linked; setExample(linked);
     setKind(kind ?? null);
     suggestion.current = shared ? { words, kind: kind ?? null } : null;
+    setExploring(Boolean(linked || !shared));
     setFromLink(shared);
     setLinkOffer(null);
     // The redraw replaces every field: the one the person is in keeps the focus, or what they type next goes nowhere
@@ -834,6 +838,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const best = bestYear(companyFigures(offers.rows, numbers));
   const needsProof = kind === "packing_kitting" && /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps);
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
+  const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -988,7 +993,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   async function submit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (update) return;
+    if (update || showPostChoice) return;
     // Nothing is sent before the account's saved copy is taken up: a job saved before is only ever sent again as itself.
     if (!ready) return;
     // A saved submission the server has not acknowledged is resent byte for byte only under the statements the form
@@ -1667,16 +1672,21 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
           needsProof={needsProof}
           updates={!pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
-            {emphasizeUpdates && <div><strong>What would make this worth another look?</strong>
-              <p>Tell us what you need. No address or job post required.</p></div>}
+            {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
+              <p>Just your email. Nothing gets posted.</p></div>}
             <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
-              disabled={!ready || checkingPlace || state.status === "working"}>Email me when this changes</button>
+              disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
           </div>} />
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
-        <section hidden={Boolean(update)} className="dj-post-panel" aria-labelledby="start-post-heading">
+        {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
+          aria-controls="post-details" onClick={() => {
+            setExploring(false);
+            window.requestAnimationFrame(() => document.getElementById("start-post-heading")?.focus());
+          }}>Post my job</button>}
+        <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
-          <h2 id="start-post-heading">{pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
+          <h2 id="start-post-heading" tabIndex={-1}>{pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
           <p>{pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
             : "Every approved company can see it and apply or send you an offer."}</p>
         </div>

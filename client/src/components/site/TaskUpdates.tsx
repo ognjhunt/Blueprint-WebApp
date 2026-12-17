@@ -35,7 +35,13 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, [pending, done]);
+  const emailField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (done || (long && !pending)) heading.current?.focus();
+    else if (pending) codeField.current?.focus();
+    else emailField.current?.focus();
+  }, [pending, done, long]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || done) return;
@@ -63,14 +69,14 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
     finally { setBusy(false); }
   }
   return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} autoComplete="off" method="post">
-    <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when this changes"}</h3>
+    <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when there’s a match"}</h3>
     <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[long && task.source === "accepted" ? "edited" : task.source]}
       <br />{pending?.task ?? (!long && task.task)}</p>
     {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
       : <>
       {pending && <>
-        <p>If eligible, you’ll get a code for this request. An existing verified request stays as it is.</p>
-        <label>Verification code<input className="bare-input" name="code" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
+        <p id="how-to-verify">Enter the six digits we email you. Already verified? Your original request stays active.</p>
+        <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
         <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
         <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); }}>Review answers or retry</button>
       </>}
@@ -78,28 +84,32 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
         {long && <label>Short version for updates only (240 characters or fewer)
           <textarea className="bare-input" required name="brief" rows={3} maxLength={240} />
         </label>}
-        <p className="bare-helper">Check the task above. Leave out names, addresses and pay. Nothing will be posted.</p>
-        <label>Email for updates<input className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
-        <label>US state for coverage (optional)<select className="bare-select" name="state" defaultValue="">
-          <option value="">Any state</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-        </select></label>
-        <label>What would make this worth another look?
-          <select className="bare-select" value={barrier} onChange={e => choose(e.target.value as Barrier | "")}>
-            <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-          </select>
-        </label>
-        {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100} /></label>}
-        {(barrier === "price" || barrier === "pace") && <div key={barrier}>
-          <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
-            <input name="answer" type="number" className="bare-input" min="0.01" max="1000000" step="0.01" inputMode="decimal" placeholder="Unknown" />
-          </label>
-          {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit">
-            <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
-          </select>}
-        </div>}
-        <div><p>{UPDATE_CONSENT}</p>
+        <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
+        <details className="dj-preferences">
+          <summary>Add a condition or state (optional)</summary>
+          <div className="dj-preferences-fields">
+            <label>What would make this worth another look?
+              <select className="bare-select" value={barrier} onChange={e => choose(e.target.value as Barrier | "")}>
+                <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+              </select>
+            </label>
+            {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100} /></label>}
+            {(barrier === "price" || barrier === "pace") && <div key={barrier}>
+              <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
+                <input name="answer" type="number" className="bare-input" min="0.01" max="1000000" step="0.01" inputMode="decimal" placeholder="Unknown" />
+              </label>
+              {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit">
+                <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
+              </select>}
+            </div>}
+            <label>US state for coverage (optional)<select className="bare-select" name="state" defaultValue="">
+              <option value="">Any state</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select></label>
+          </div>
+        </details>
+        <div className="dj-consent"><p>{UPDATE_CONSENT}</p>
           <details><summary>What we save</summary>
-            <p>Your email, the task and source shown above, any answers you give and your permission.
+            <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and source shown above, any answers you give and your permission.
               We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
               We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
           </details>
