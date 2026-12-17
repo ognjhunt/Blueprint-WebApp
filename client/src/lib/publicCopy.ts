@@ -336,6 +336,10 @@ export const HERO_TAB_HINT_PRESS = "Press";
 export const HERO_TAB_HINT_KEY = "Tab";
 export const HERO_TAB_HINT = "to use this example";
 export const HERO_TAB_ADDED = "Example added. Press Tab again to move on.";
+// Owner, 2026-12-17: "why is 'check my job' enabled with just placeholder text/without my own input?" A press with an empty
+// box stays on the home page and says this under the box: naming Tab where its hint can show, the example buttons elsewhere.
+export const HERO_EMPTY_PRESS_TAB = "Describe your job first, or press Tab to use the example.";
+export const HERO_EMPTY_PRESS_PHONE = "Describe your job first, or pick an example below.";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
   pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",

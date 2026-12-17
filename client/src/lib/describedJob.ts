@@ -101,18 +101,6 @@ export function writeDescribedJob(job: DescribedJob): void {
   try { storageOf("localStorage")?.setItem(DESCRIBED_JOB_KEY, JSON.stringify(clean)); } catch { return; }
   changed();
 }
-// The previous assessment remains recoverable in this tab while a new link
-// has its own draft. Never copy contact details or task text here.
-const PREVIOUS = "fs-previous-estimate:v1";
-export function rememberEstimate(draftId: string) {
-  const job = readDescribedJob();
-  if (job?.draftId !== draftId) return;
-  try { storageOf("sessionStorage")?.setItem(PREVIOUS, JSON.stringify(job)); } catch { /* optional */ }
-}
-export function previousEstimate(draftId: string) {
-  const job = sanitizeDescribedJob(readJson("sessionStorage", PREVIOUS));
-  return job?.draftId === draftId ? job : null;
-}
 export function clearDescribedJob(): void {
   try { storageOf("localStorage")?.removeItem(DESCRIBED_JOB_KEY); } catch { /* unavailable: nothing to clear */ }
   changed();

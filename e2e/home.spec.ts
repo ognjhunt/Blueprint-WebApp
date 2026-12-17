@@ -90,9 +90,25 @@ test("the hero's example button fills the box and Continue opens /post with thos
   await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire. Hotel laundry.");
 });
 
-test("Continue with an empty box opens the plain posting form", async ({ page }) => {
+// Owner, 2026-12-17: "why is 'check my job' enabled with just placeholder text/without my own input?" (then "Build all
+// three"). An empty box stays on the home page and says what to do; the header's "Post a job" opens the plain form.
+test("Check my job with an empty box stays here and says what to do; the header's Post a job opens the plain posting form", async ({ page }) => {
   await page.goto("/");
-  await page.locator("main .pp-hero").getByRole("button", { name: "Check my job" }).click();
+  const hero = page.locator("main .pp-hero");
+  const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  const button = hero.getByRole("button", { name: "Check my job" });
+  await expect(hero.getByRole("alert")).toHaveCount(0);
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(box).toBeFocused();
+  // A desktop with a keyboard: the line names Tab, as the hint in the box does.
+  await expect(hero.getByRole("alert")).toHaveText("Describe your job first, or press Tab to use the example.");
+  await expect(box).toHaveAttribute("aria-invalid", "true");
+  await box.press("Tab");
+  await expect(box).not.toHaveValue("");
+  await expect(hero.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job" }).click();
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("");
 });
