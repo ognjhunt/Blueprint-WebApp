@@ -64,14 +64,24 @@ security task is separate from deployment-owner activation.
 **When main runs everything.** `pull-request-result` answers `false`, and
 `main` runs every slow job its change's scope calls for, when the commit was
 pushed directly with no pull request; when the pull request comes from a fork
-(its runs never count); when the pull request's run wrote no record (it was
-not a test merge of the pull request's head onto its base); when the pull
-request is stale (`main` moved on from the base its run tested, or its run
-tested other content); when the pull request's run failed or was cancelled;
-when reading GitHub's API fails (one failed read while waiting is tried again,
-up to three in a row); and when the pull request's run is still going after
-30 minutes. If `pull-request-result` itself fails or is cancelled, the slow
-jobs do not run, `test` and `e2e` fail, and nothing deploys.
+(its runs never count); when the run's head branch has, or ever had, a pull
+request that is not against `main` of this repository, or one whose base was
+changed; when GitHub lists no pull request for that branch, or 100 or more;
+when a pull request has 1,000 or more events; or when the run has no head
+branch (GitHub's records cannot then say which base's workflow file a run of
+that branch used); when the pull request's run wrote no record (it was not a
+test merge of the pull request's head onto its base); when the pull request is
+stale (`main` moved on from the base its run tested, or its run tested other
+content); when the pull request's run failed or was cancelled; when reading
+GitHub's API fails (one failed read while waiting is tried again, up to three
+in a row); and when the pull request's run is still going after 30 minutes. The
+rule reads pull requests by head branch name: it has been checked that a pull
+request stays listed after its branch is deleted, but not what a branch rename
+does to that list, nor that GitHub records an automatic base change (made when
+a merged base branch is deleted) as a base change, so people and agents who can
+push branches here are still trusted not to forge a run. If
+`pull-request-result` itself fails or is cancelled, the slow jobs do not run,
+`test` and `e2e` fail, and nothing deploys.
 
 Fail-closed properties:
 
