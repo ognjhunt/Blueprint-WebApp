@@ -68,7 +68,7 @@ describe("section 2, Estimate your savings", () => {
     for (const input of container.querySelectorAll("input")) expect(input).not.toHaveAttribute("name");
     expect(container).toHaveTextContent("Example numbers. Change them to yours. Your numbers stay in this browser. Companies never see your pay.");
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
-    expect(band).toHaveTextContent("$2,947a month: what this job costs you now");
+    expect(band).toHaveTextContent("$2,947a month using example inputs");
     expect(band).toHaveTextContent("$17.00an hour to break even at the same output");
     expect(band).toHaveTextContent("$14,560a year in possible savings at the stated pace");
     expect(band).not.toHaveTextContent("break-even");
@@ -78,9 +78,9 @@ describe("section 2, Estimate your savings", () => {
   it("shows the per-order line once a pace is typed, and the worked example's figures", () => {
     const { container } = render(<Estimate start={WORKED} />);
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
-    expect(band).toHaveTextContent("$4,333a month: what this job costs you now");
+    expect(band).toHaveTextContent("$4,333a month using example inputs");
     expect(band).toHaveTextContent("$25.00an hour to break even at the same output");
-    expect(band).toHaveTextContent("Per order, the break-even is $0.63.");
+    expect(band).toHaveTextContent("Per order, the break-even is $0.625.");
     fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "" } });
     expect(band).not.toHaveTextContent("break-even");
   });
@@ -88,7 +88,7 @@ describe("section 2, Estimate your savings", () => {
   it("keeps the example sentence while people, hours or pay is the example's; an empty pace is no example", () => {
     const { container } = render(<Estimate />);
     fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "40" } });
-    expect(container).toHaveTextContent("Per order, the break-even is $0.43.");
+    expect(container).toHaveTextContent("Per order, the break-even is $0.425.");
     expect(container).toHaveTextContent("Example numbers.");
     fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Hours a week"), { target: { value: "45" } });
@@ -112,7 +112,7 @@ describe("section 2, Estimate your savings", () => {
     fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "" } });
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
     expect(band.textContent).not.toMatch(/NaN/);
-    expect(band).toHaveTextContent("–a month: what this job costs you now");
+    expect(band).toHaveTextContent("–a month using example inputs");
     expect(band).not.toHaveTextContent("Per order");
     fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "30" } });
     fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "2" } });

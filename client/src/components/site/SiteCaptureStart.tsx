@@ -1,6 +1,6 @@
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
@@ -30,10 +30,14 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
-import { exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
-import { numbersFromWords } from "@/lib/numbersFromWords";
+import { showsExampleNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
+import { jobCheck, hasMoney, minimumGap, suggestedCriterion, withoutPay } from "@/lib/jobCheck";
+import { readOnDevice, type Reading } from "@/lib/localJobReader";
+import { JobAdvicePanel } from "./JobAdvicePanel";
+import { JobDecision, followUp } from "./JobDecision";
+import type { Goal } from "@/lib/checkModel";
 import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
-import { readDescribedJob, useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
+import { clearDescribedJob, previousEstimate, rememberEstimate, readDescribedJob, useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence } from "@/lib/siteIntroductions";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
 import { JobDatesFields } from "@/components/site/JobDatesFields";
@@ -277,15 +281,34 @@ export function SiteCaptureStart({ onSavedChange, reviewed }: { reviewed?: Revie
   // Whether this scope's saved copy has been checked since the page last came to it (a scope left and come back to is
   // checked again). The check never stops the form (owner, 2026-11-12): a copy it cannot use starts a fresh draft, and a
   // browser that cannot check at all still gets the form, whose saving and button say what this browser cannot keep.
-  const [hydration, setHydration] = useState<{ scope: string | null; done: boolean }>({ scope: storageKey, done: false });
+  const [hydration, setHydration] = useState<{ scope: string | null; done: boolean; check?: string }>({ scope: storageKey, done: false });
   if (hydration.scope !== storageKey) setHydration({ scope: storageKey, done: false });
   useEffect(() => {
     let active = true;
-    const done = () => { if (active) setHydration(current => current.scope === storageKey ? { scope: storageKey, done: true } : current); };
+    const done = async () => {
+      if (!active || !storageKey) return;
+      const prior = readSiteCaptureRecovery(storageKey);
+      const handoff = jobFromHandoff();
+      const example = exampleFromLink(suggestionSearch());
+      const incoming = jobFromLink(suggestionSearch()) ?? jobExampleByKey(example)?.starter ?? handoff;
+      let check = window.history.state?.bpCheck;
+      if (typeof check !== "string" || !/^[0-9a-f-]{36}$/.test(check)) check = undefined;
+      // A fresh check gets its own recovery slot. Never move a pending submission
+      // or an account's previous work into a link. A reload reuses this entry.
+      if (!reviewed && !window.history.state?.bpExploring && prior && !prior.pending && incoming && prior.draft.task.trim() !== incoming &&
+          !draftReplaceableByLink(prior.draft) && (handoff || example || jobKindFromWords(incoming))) {
+        if (!check) rememberEstimate(prior.requestId);
+        check ??= crypto.randomUUID();
+        window.history.replaceState({ ...window.history.state, bpCheck: check }, "");
+      }
+      if (check) await hydrateSiteCaptureRecovery(storageKey + ":" + check, () => active).catch(() => {});
+      if (active) setHydration({ scope: storageKey, done: true, check });
+    };
     if (storageKey) void hydrateSiteCaptureRecovery(storageKey, () => active).then(done, done);
     return () => { active = false; };
   }, [storageKey]);
-  const checked = storageKey !== null && hydration.scope === storageKey && hydration.done ? storageKey : null;
+  const selectedKey = storageKey && hydration.check ? storageKey + ":" + hydration.check : storageKey;
+  const checked = storageKey !== null && hydration.scope === storageKey && hydration.done ? selectedKey : null;
   useEffect(() => {
     if (!checked) onSavedChange?.(false);
   }, [checked, onSavedChange]);
@@ -296,7 +319,7 @@ export function SiteCaptureStart({ onSavedChange, reviewed }: { reviewed?: Revie
   // different one afterwards (signed in or out elsewhere) discards the form, its later updates and any upload it would
   // start, and a fresh form takes up the new account's copy.
   const [form, setForm] = useState<{ generation: number; scope: string | null }>({ generation: 0, scope: null });
-  if (form.scope !== null && form.scope !== storageKey) setForm({ generation: form.generation + 1, scope: null });
+  if (form.scope !== null && form.scope !== selectedKey) setForm({ generation: form.generation + 1, scope: null });
   else if (form.scope === null && checked !== null) setForm({ generation: form.generation, scope: checked });
   return <SiteCaptureStartForm key={form.generation} reviewed={form.generation === 0 ? reviewed : undefined} storageKey={form.scope} onSavedChange={onSavedChange} />;
 }
@@ -345,7 +368,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const [fromLink, setFromLink] = useState(false);
   // A suggested example or a home check starts in exploration. Leave ordinary posts and recovered drafts alone.
   const [exploring, setExploring] = useState(false);
-  const [reviewWords, setReviewWords] = useState("");
+  const [reviewWords, setReviewWords] = useState(initial.draft.task);
+  const [priority, choosePriority] = useState<Goal | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [local, setLocal] = useState<{ text: string; reading: Reading } | null>(null);
   const suggestion = useRef<{ words: string; kind: OfferJobType | null } | null>(null);
   const [update, setUpdate] = useState<UpdateTask | null>(null);
   const [steps, setSteps] = useState(() => workSteps(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {}));
@@ -368,7 +394,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
       retainDraft();
     }
     const guess = suggestion.current;
-    setUpdate({ task: words, kind: finalKind ?? "other", source: !guess ? "self" :
+    setUpdate({ task: privateWords, kind: finalKind ?? "other", source: !guess ? "self" :
       guess.words === words && guess.kind === finalKind ? "accepted" : "edited" });
   }
   function editSuggestion(clear: boolean) {
@@ -376,6 +402,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     if (!box) return;
     if (clear) {
       suggestion.current = null;
+      clearDescribedJob();
+      setDetails({});
+      choosePriority(null);
+      setAnswer("");
+      setFromLink(false);
+      setResetVersion(value => value + 1);
+      refocus.current = "start-task";
       const { bpSuggestion, bpJob, ...rest } = window.history.state ?? {};
       window.history.replaceState({ ...rest, bpExploring: true }, "", window.location.pathname);
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "");
@@ -508,6 +541,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     const shared = reviewed ? null : jobFromLink(suggestionSearch()) ?? (linked ? jobExampleByKey(linked)?.starter ?? null : null);
     const words = reviewed?.task ?? shared ?? jobFromHandoff();
     if (base.pending) return false;
+    if ((window.history.state?.bpCheck || window.history.state?.bpExploring) && base.draft.task && base.draft.task.trim() !== words) {
+      setReviewWords(base.draft.task);
+      if (shared) suggestion.current = { words: shared, kind: linked ? EXAMPLE_KIND[linked] : jobKindFromWords(shared) };
+      setExploring(true);
+      return false;
+    }
     if (!words) {
       if (window.history.state?.bpExploring) {
         setReviewWords(base.draft.task.trim());
@@ -517,6 +556,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     }
     if (base.draft.task.trim() === words && (!reviewed || base.draft.kind === reviewed.kind)) {
       if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
+      window.history.replaceState({ ...window.history.state, bpExploring: true }, "");
       setReviewWords(words);
       setExploring(true);
       if (shared) {
@@ -533,6 +573,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     const { example: _example, kind: _kind, kindByHand: _byHand, ...kept } = base.draft;
     const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...kept, task: words, ...(linked ? { example: linked } : {}), ...(kind ? { kind } : {}) } };
     if (!siteCaptureRecoveryFits(next)) return false;
+    window.history.replaceState({ ...window.history.state, bpExploring: true }, "");
+    clearDescribedJob();
     setTaskLength(words.length, words);
     // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
     exampleNow.current = linked; setExample(linked);
@@ -702,7 +744,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const [taskEmpty, setTaskEmpty] = useState(() => initial.draft.task.trim().length === 0);
   function setTaskLength(length: number, words: string) {
     resetComparison();
-    if (exploring) setReviewWords(words.trim().replace(/[\r\n\t]+/g, " "));
+    // Keep ordinary typing cheap. Refresh the reading when typing pauses,
+    // immediately for a check, a new number or clearing the description.
+    if (exploring || !length || taskEmpty || /\d/.test(words + taskWordsNow.current)) setReviewWords(words.trim());
+    if (words.trim() !== taskWordsNow.current.trim()) choosePriority(null);
+    if (!length) {
+      if (exploring && taskWordsNow.current) clearDescribedJob();
+      choosePriority(null);
+      setAnswer("");
+    }
     setSteps(workSteps(words, detailsNow.current));
     if (!length) {
       setKind(null);
@@ -711,27 +761,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     }
     taskLengthNow.current = length; taskClosedNow.current = endsSentence(words);
     setTaskEmpty(length === 0); showTaskCount();
-    taskWordsNow.current = words; readNumbersFrom(words, detailsNow.current);
+    taskWordsNow.current = words;
   }
-  // The estimate's numbers read from the words (owner, 2026-12-16): what the person typed in the box and in the details
-  // under it, never a placeholder or a hint (`numbersFromWords.ts`). Read at each change, kept in state only when the
-  // reading changes, so a letter that changes no number redraws nothing.
   const taskWordsNow = useRef(initial.draft.task);
-  const [wordsReading, setWordsReading] = useState(() =>
-    readingKey(numbersFromWords([wordsForNumbers(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {})])));
-  function readNumbersFrom(words: string, detailsTyped: JobDetails) {
-    const next = readingKey(numbersFromWords([wordsForNumbers(words, detailsTyped)]));
-    setWordsReading(current => (current === next ? current : next));
-  }
-  // The four optional details under the box and the example whose hints they show (owner, 2026-12-07). The refs hold them
-  // as just changed, so the draft saved in the same change reads them.
   const [details, setDetailsShown] = useState<JobDetails>(() => cleanJobDetails(initial.draft.details) ?? {});
   const detailsNow = useRef<JobDetails>(details);
   const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
   const exampleNow = useRef<string | null>(example);
   function setDetails(next: JobDetails) {
     setSteps(workSteps(taskWordsNow.current, next));
-    detailsNow.current = next; setDetailsShown(next); showTaskCount(); readNumbersFrom(taskWordsNow.current, next);
+    detailsNow.current = next; setDetailsShown(next); showTaskCount();
   }
   // The kind of job whose four questions are shown (`jobDetailKinds.ts`): the example's, else read from the words by plain
   // code while no answer is typed and the site has not picked one, else generic. Nothing is sent anywhere to read it.
@@ -742,7 +781,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const [choosingKind, setChoosingKind] = useState(false);
   function setKind(next: OfferJobType | null, byHand = false) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
-    if (next !== kindNow.current) resetComparison();
+    if (next !== kindNow.current) {
+      resetComparison();
+      choosePriority(null);
+      setAnswer("");
+    }
     kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand); showTaskCount();
   }
   // The counter under the box, shown only near the limit (owner, 2026-11-30). The limit counts the description as sent:
@@ -767,6 +810,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     }
     kindTimer.current = window.setTimeout(() => {
       kindTimer.current = null;
+      setReviewWords(box.value.trim());
       if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
       const read = jobKindFromWords(box.value);
       // The latest render's `retainDraft`: this timer's own render may predate the place picked since, and a draft kept
@@ -781,7 +825,39 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   // A box the person has not changed shows the example for the kind read now ("BLS pay, empty pace", owner 2026-12-16),
   // so its pay follows the kind; a changed box keeps its number.
   const describedJob = useDescribedJob();
-  const storedJob = interactive ? describedJob : null;
+  const draftId = requestId.current;
+  const storedJob = interactive && describedJob?.draftId === draftId ? describedJob : null;
+  const allWords = wordsForNumbers(reviewWords, details);
+  const check = useMemo(() => jobCheck(allWords), [allWords]);
+  const wordsReading = readingKey(check.figures);
+  const reading = local?.text === allWords ? local.reading : null;
+  // Only use an already-installed device model after a deliberate check. A
+  // suggestion opened from a link never needs a model session or a download.
+  useEffect(() => {
+    if (!ready || !exploring || pending || !reviewWords || (fromLink && !jobFromHandoff())) return;
+    const controller = new AbortController();
+    const pause = window.setTimeout(() => {
+      void readOnDevice(allWords, controller.signal).then(result => {
+        if (!result || controller.signal.aborted || document.activeElement?.closest(".dj-updates")) return;
+        setLocal({ text: allWords, reading: result });
+      });
+    }, 450);
+    const timeout = window.setTimeout(() => controller.abort(), 2700);
+    return () => { controller.abort(); window.clearTimeout(pause); window.clearTimeout(timeout); };
+  }, [ready, exploring, pending, allWords, fromLink]);
+  const goal = priority ?? check.goal ?? reading?.goal ?? null;
+  const follow = followUp(check, goal, kind, allWords);
+  const choice = follow?.options.includes(answer) ? answer : "";
+  const requested = goal === "nights" ? "Show overnight operation and recovery from stops."
+    : goal === "staffing" ? "Show how much human help is needed."
+    : goal === "quality" ? "Show how rejects and mistakes are handled."
+    : goal === "cost" ? "Compare all costs, including setup and staffing."
+    : goal === "output" && !check.required ? "Show sustained good output." : "";
+  const privateWords = [reviewWords, ...Object.values(details), requested, choice && follow ? follow.question + " " + choice : ""]
+    .map(text => withoutPay(text ?? "")).filter(Boolean).join(" ").replace(/[\r\n\t]+/g, " ");
+
+  const chooseGoal = (next: Goal) => { choosePriority(next); setAnswer(""); };
+
   const touched = storedJob?.touched ?? UNTOUCHED;
   const numbers: EstimateNumbers = numbersWithExample(storedJob?.numbers, touched, kind);
   /** The numbers that go with the job: only those the person changed, each as the server accepts it; never the pay. */
@@ -794,20 +870,32 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     return sent;
   }
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
-    writeDescribedJob({ kind: kindNow.current, numbers: { ...numbers, [key]: value },
+    writeDescribedJob({ draftId, payFromText: check.pay, kind: kindNow.current, numbers: { ...numbers, [key]: value },
       fromText: JSON.parse(wordsReading), touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
   }
   // Wait for draft recovery. A blank first paint must not erase the previous reading.
   // New explicit figures replace stale estimates. Keep manual corrections to unchanged
-  // figures, including a cleared pace, and never derive pay from the description.
+  // figures, including a cleared pace, and keep any wage read from the text local.
   useEffect(() => {
     if (!interactive || !ready) return;
     const read = JSON.parse(wordsReading) as JobNumbers;
-    const stored = readDescribedJob();
+    const last = readDescribedJob();
+    const stored = last?.draftId === draftId ? last : previousEstimate(draftId);
     const previous = stored?.fromText ?? {};
     const nextTouched = { ...(stored?.touched ?? UNTOUCHED) };
     const nextNumbers = numbersWithExample(stored?.numbers, nextTouched, kind);
-    if (stored?.kind === kind && readingKey(previous) === wordsReading) return;
+    if (stored?.kind === kind && readingKey(previous) === wordsReading && stored.payFromText === check.pay) {
+      if (stored !== last) writeDescribedJob(stored);
+      return;
+    }
+    if (stored?.kind && kind && stored.kind !== kind && read.perHour === undefined) {
+      nextNumbers.perHour = null;
+      nextTouched.perHour = false;
+    }
+    if (stored?.payFromText !== check.pay && (check.pay !== undefined || nextNumbers.payAnHour === stored?.payFromText)) {
+      nextNumbers.payAnHour = check.pay ?? exampleNumbersFor(kind).payAnHour;
+      nextTouched.payAnHour = check.pay !== undefined;
+    }
     for (const key of JOB_NUMBER_KEYS) {
       const value = read[key];
       if (previous[key] === value) continue;
@@ -819,8 +907,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
         nextTouched[key] = false;
       }
     }
-    writeDescribedJob({ kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
-  }, [wordsReading, interactive, ready, kind]);
+    writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
+  }, [wordsReading, interactive, ready, kind, draftId, check.pay]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const offers = useJobOffers(kind);
   const [picked, setPicked] = useState<PickedRow | null>(null);
@@ -833,14 +921,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     && kind === reviewed.kind && taskWordsNow.current.trim() === reviewed.task);
   const pickedCompanyNow = useRef<PickedRow | null>(null);
   pickedCompanyNow.current = pickedShown;
+  const gap = offers.status === "ready" && !offers.rows.length && (!goal || goal === "cost") ? minimumGap(kind, numbers) : undefined;
+  const suggestedCondition = gap ? { barrier: "minimum" as const } : suggestedCriterion(goal, check.required);
   const best = bestYear(companyFigures(offers.rows, numbers));
   const needsProof = kind === "packing_kitting" && /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps);
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   const suggested = suggestion.current;
   const inlineTask: UpdateTask | null = showPostChoice && reviewWords && ready ? {
-    kind: kind ?? "other", task: reviewWords.replace(/[\r\n\t]+/g, " "),
-    source: !suggested ? "self" : suggested.words === reviewWords && suggested.kind === kind ? "accepted" : "edited",
+    kind: kind ?? "other", task: privateWords,
+    source: !suggested ? "self" : suggested.words === privateWords && suggested.kind === kind ? "accepted" : "edited",
   } : null;
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
@@ -969,6 +1059,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
       if (!saved) { setStorageAvailable(false); return; }
       setStorageAvailable(true);
       typedBeforeSavedJob.current = null;
+      clearDescribedJob();
+      setExploring(false);
+      choosePriority(null);
+      setAnswer("");
       recovery.current = fresh;
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
       const length = draftLength(fresh.draft);
@@ -1026,7 +1120,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     // What is sent is the box's words with each filled detail joined to them (owner, 2026-12-07); the limit counts all of it.
     const typedTask = composeJobDescription(typedWords, detailsNow.current, kindNow.current);
     // A sentence with no letter in it ("...!!!???", emoji only) says nothing: asked for like an empty one (A-13).
-    const taskMissing = !retained && !jobDescriptionHasWords(typedWords);
+    const taskMissing = !retained && !jobDescriptionHasWords(withoutPay(typedWords));
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
     // The place is required (docs/decisions/owner-decisions.md: "a description, ... the place, an email"; owner, 2026-11-30, S-7).
@@ -1098,9 +1192,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     const operationRecovery: SiteCaptureRecovery = typedUs && !retained
       ? { ...recovery.current, draft: { ...recovery.current.draft, region: "us", regionManuallySet: false } }
       : recovery.current;
+    const publicTask = withoutPay(typedTask);
+    // Pending retries must describe exactly the same job as the frozen body.
+    // Never alter the browser's original draft or a previously submitted body.
+    const submission = !retained && typedTask !== publicTask
+      ? { ...operationRecovery, draft: { ...operationRecovery.draft, task: publicTask, details: undefined } }
+      : operationRecovery;
     let savedAnswers = retained ? JSON.parse(retained.body) as Record<string, unknown> : null;
     const savedFields: Record<string, string> = { startTask: "taskStatement", startLocation: "siteLocation", startEmail: "email" };
-    const read = (key: string) => key === "startTask" && !savedAnswers ? composeJobDescription(String(data.get(key) ?? ""), detailsNow.current, kindNow.current)
+    const read = (key: string) => key === "startTask" && !savedAnswers ? publicTask
       : String(savedAnswers ? savedAnswers[savedFields[key]] ?? "" : data.get(key) ?? "").trim();
     let email = currentUser?.email || read("startEmail");
     const location = read("startLocation");
@@ -1207,7 +1307,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
       let endpoint: "/api/workspace/capture-start" | "/api/inbound-request" = savedToWorkspace ? "/api/workspace/capture-start" : "/api/inbound-request";
       let frozen;
       try {
-        frozen = await freezeSiteCaptureRecovery(storageKey, {...operationRecovery, pending:{body,endpoint,acknowledged:false}}, () => active.current);
+        frozen = await freezeSiteCaptureRecovery(storageKey, {...submission, pending:{body,endpoint,acknowledged:false}}, () => active.current);
       } catch (error) {
         setStorageAvailable(false);
         // A storage or durability error's own text is never shown: the site gets one plain sentence it can act on.
@@ -1512,6 +1612,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
+  const comparison = <>
+        {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}
+        <EstimateSection disabled={!ready} kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
+        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
+          needsProof={needsProof} target={goal === "output" ? check.required : undefined} noHiring={check.noHiring}
+          updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
+            {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
+              <p>Just your email. Nothing gets posted.</p></div>}
+            <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
+              disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
+          </div>} />
+  </>;
   return (
     <div key={resetVersion} className="bare-start-form dj-start">
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
@@ -1525,7 +1637,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           <h1>{!pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job"}</h1>
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
-          <StartProgress step={0} steps={POST_PAGE_STEPS} />
+          {!showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
               for now, said above the box rather than only under the button once the form is filled. */}
           <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
@@ -1575,6 +1687,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           {/* Section 1 (owner, 2026-12-16): the box keeps its id, label and placeholder; the heading carries the new words. */}
           <PostSectionHeading n={1} id="start-describe-heading">Describe your job</PostSectionHeading>
           <div className="bare-field dj-describe">
+            {ready && window.history.state?.bpCheck && !pending && <button type="button" className="dj-skip" onClick={() => {
+              // The address is already /post. A same-URL navigation can keep the
+              // suggestion's history state. Keep it on Back, off the resumed job.
+              window.history.pushState(null, "", "/post");
+              window.location.reload();
+            }}>Resume previous job</button>}
             {linkOffer && !pending && <p className="bare-helper" id="start-task-link-offer">
               {jobFromLinkOffer(linkOffer.example ? jobExampleByKey(linkOffer.example)?.title ?? null : null)}{" "}
               <button type="button" className="bare-inline-link" onClick={takeLinkWords}>{linkOffer.example ? JOB_FROM_LINK_OFFER_BUTTON : JOB_FROM_LINK_WORDS_BUTTON}</button>
@@ -1668,24 +1786,25 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
               </details>
             </div>
           </div>
-          {!returning && !taskEmpty && <TaskEvidence kind={kind} steps={steps} pace={numbers.perHour} />}
+          {!returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal}
+            answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
+            example={showsExampleNumbers(touched)} reading={reading} gap={gap}>
+            {reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
+              onClick={() => { setKind(reading.kind!, true); retainDraft(); }}>Use suggested category · {jobKindLabel(reading.kind)}</button>}
+            <TaskEvidence kind={kind} steps={steps} pace={goal === "output" && check.required ? check.required : numbers.perHour} />
+          </JobDecision>}
+          {showPostChoice && ready && !reviewed && <JobAdvicePanel key={JSON.stringify([draftId, allWords, kind, priority])}
+            words={allWords} priority={priority} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />}
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
-        {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}
-        <EstimateSection disabled={!ready} kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
-        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
-          needsProof={needsProof}
-          updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
-            {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
-              <p>Just your email. Nothing gets posted.</p></div>}
-            <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
-              disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
-          </div>} /></>}
+        {!inlineTask && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
+          {reviewWords && hasMoney(allWords) && <p>Pay stays in this browser. Check the task without pay before posting.</p>}
+          {reviewWords && hasMoney(allWords) && <p>{withoutPay(composeJobDescription(reviewWords, details, kind))}</p>}
           <h2 id="start-post-heading" tabIndex={-1}>{returning ? `Connect with ${pickedShown!.name}` : pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
           <p>{returning ? `We’ll list your job publicly without your name, address or contact details. Other approved companies can apply. If ${pickedShown!.name} agrees, we’ll exchange contact details. No call is required.`
             : pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
@@ -1790,14 +1909,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
         </section>
         </fieldset>
         </form>
-        {inlineTask && <TaskUpdates key={JSON.stringify(inlineTask)} task={inlineTask} />}
+        {inlineTask && <>
+          <TaskUpdates key={draftId + inlineTask.kind} task={inlineTask} suggested={suggestedCondition} />
+          {comparison}
+        </>}
         {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" onClick={() => {
             // Move focus in this press. A delayed focus can close a new address lookup.
             flushSync(() => setExploring(false));
             document.getElementById("start-post-heading")?.focus();
           }}>Post my job</button>}
-        {update && !pending && <TaskUpdates task={update} close={() => {
+        {update && !pending && <TaskUpdates task={update} suggested={suggestedCondition} close={() => {
           flushSync(() => setUpdate(null));
           document.getElementById("request-updates")?.focus();
         }} />}

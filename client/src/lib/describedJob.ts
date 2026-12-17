@@ -27,6 +27,9 @@ export interface DescribedJob {
   numbers: EstimateNumbers;
   /** Last explicit non-pay figures in the description. An override persists until that figure changes. */
   fromText?: JobNumbers;
+  // Both are browser-only. Never include the storage object in a request.
+  draftId?: string;
+  payFromText?: number;
   /** True once the person changed that box from the example number. */
   touched: Record<keyof EstimateNumbers, boolean>;
   atIso: string;
@@ -60,9 +63,11 @@ function changed(): void {
 
 /** A stored job, every field checked; null for anything malformed. */
 export function sanitizeDescribedJob(value: unknown): DescribedJob | null {
-  if (!isPlainObject(value) || !hasOnly(value, ["kind", "numbers", "touched", "atIso", "fromText"])) return null;
+  if (!isPlainObject(value) || !hasOnly(value, ["kind", "numbers", "touched", "atIso", "fromText", "draftId", "payFromText"])) return null;
   const { kind, numbers, touched, atIso } = value;
   const reading = parseJobNumbers(value.fromText);
+  if (value.draftId !== undefined && (typeof value.draftId !== "string" || value.draftId.length > 120)) return null;
+  if (value.payFromText !== undefined && (typeof value.payFromText !== "number" || !Number.isFinite(value.payFromText))) return null;
   if (!reading.ok) return null;
   if (kind !== null && !(PILOT_OFFER_JOB_TYPES as readonly unknown[]).includes(kind)) return null;
   if (!isPlainObject(numbers) || !hasOnly(numbers, NUMBER_KEYS) || !isPlainObject(touched) || !hasOnly(touched, NUMBER_KEYS)) return null;
@@ -71,6 +76,8 @@ export function sanitizeDescribedJob(value: unknown): DescribedJob | null {
   if (typeof atIso !== "string" || Number.isNaN(Date.parse(atIso))) return null;
   return {
     kind: kind as OfferJobType | null,
+    ...(typeof value.draftId === "string" ? { draftId: value.draftId } : {}),
+    ...(typeof value.payFromText === "number" ? { payFromText: value.payFromText } : {}),
     ...(value.fromText ? { fromText: reading.numbers } : {}),
     numbers: Object.fromEntries(NUMBER_KEYS.map(key => [key, numbers[key]])) as unknown as EstimateNumbers,
     touched: Object.fromEntries(NUMBER_KEYS.map(key => [key, touched[key]])) as Record<keyof EstimateNumbers, boolean>,
@@ -93,6 +100,18 @@ export function writeDescribedJob(job: DescribedJob): void {
   if (!clean) return;
   try { storageOf("localStorage")?.setItem(DESCRIBED_JOB_KEY, JSON.stringify(clean)); } catch { return; }
   changed();
+}
+// The previous assessment remains recoverable in this tab while a new link
+// has its own draft. Never copy contact details or task text here.
+const PREVIOUS = "fs-previous-estimate:v1";
+export function rememberEstimate(draftId: string) {
+  const job = readDescribedJob();
+  if (job?.draftId !== draftId) return;
+  try { storageOf("sessionStorage")?.setItem(PREVIOUS, JSON.stringify(job)); } catch { /* optional */ }
+}
+export function previousEstimate(draftId: string) {
+  const job = sanitizeDescribedJob(readJson("sessionStorage", PREVIOUS));
+  return job?.draftId === draftId ? job : null;
 }
 export function clearDescribedJob(): void {
   try { storageOf("localStorage")?.removeItem(DESCRIBED_JOB_KEY); } catch { /* unavailable: nothing to clear */ }

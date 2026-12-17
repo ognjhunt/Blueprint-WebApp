@@ -1,3 +1,4 @@
+import { inferWorkflow } from "./checkModel";
 /**
  * The four optional questions under the description box change with the kind of job (owner, 2026-12-07: "what if it's
  * mostly a navigation task?"), in plain code on the form, with no model call before posting. A kind is one of the offer
@@ -93,6 +94,11 @@ export function jobKindFromWords(words: string): OfferJobType | null {
   if (!words.trim()) return null;
   // Already sorted stock describes an input. Keep actual sorting instructions elsewhere.
   const work = words.replace(/\bpre[\s\u2010-\u2015-]*sorted\b/gi, " ");
+  // A destination like a laundry cart is weak evidence of the primary action.
+  const inferred = inferWorkflow(work);
+  if (inferred === "bedding") return "other";
+  if (inferred === "transport" && /\bfolded\b/i.test(work)) return inferred;
+  if (inferred === "food_portioning" && /\b(?:scoop|fill|serv|add|dispens|portion|rice|chicken)/i.test(work)) return inferred;
   for (const [kind, pattern] of RULES) if (pattern.test(work)) return kind;
-  return null;
+  return inferred;
 }

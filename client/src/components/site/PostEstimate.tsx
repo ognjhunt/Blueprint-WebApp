@@ -68,9 +68,9 @@ export function KindReadLine({ kind, onChange }: { kind: OfferJobType; onChange:
 const NUMBER_BOXES = [
   { key: "people", id: "start-people", label: () => "People on the job", step: "1" },
   { key: "weekHours", id: "start-week-hours", label: () => "Hours a week", step: "0.5" },
-  { key: "payAnHour", id: "start-pay", label: () => "Pay an hour ($)", step: "0.5" },
+  { key: "payAnHour", id: "start-pay", label: () => "Pay an hour ($)", step: "any" },
   // No starting number for the pace (owner, 2026-12-16: "BLS pay, empty pace"): a grey hint until the person types one.
-  { key: "perHour", id: "start-per-hour", label: (kind: OfferJobType | null) => perHourLabel(kind), step: "1", placeholder: PACE_PLACEHOLDER },
+  { key: "perHour", id: "start-per-hour", label: (kind: OfferJobType | null) => perHourLabel(kind), step: "any", placeholder: PACE_PLACEHOLDER },
 ] as const satisfies ReadonlyArray<{ key: keyof EstimateNumbers; id: string; label: (kind: OfferJobType | null) => string; step: string;
   placeholder?: string }>;
 
@@ -163,7 +163,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, disabl
         <div className="dj-band-figures">
           <div className="dj-band-figure">
             <strong>{today === null ? DASH : usd(today)}</strong>
-            <span>a month: what this job costs you now</span>
+            <span>{showsExample ? "a month using example inputs" : "a month in direct wages"}</span>
           </div>
           <div className="dj-band-figure">
             <strong>{anHour === null ? DASH : usdCents(anHour)}</strong>
@@ -174,7 +174,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, disabl
             <span>{best > 0 ? "a year in possible savings at the stated pace" : "a year in estimated savings at the stated pace"}</span>
           </div>}
         </div>
-        {anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${usdCents(anItem)}.`}</p>}
+        {anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
       </div>
       <p className="bare-helper">{best === null && "Break-even is the most you could spend to match today’s labor cost. "}{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
     </section>
@@ -245,7 +245,8 @@ const pastLine = (row: JobOfferRow) => row.pastWorkOfKind > 0
 
 export interface PickedRow { slug: string; name: string }
 
-function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigure; numbers: EstimateNumbers; kind: OfferJobType | null;
+function CompanyRow({ item, numbers, kind, picked, onPick, target, noHiring }: {
+  target?: number; noHiring?: boolean; item: CompanyFigure; numbers: EstimateNumbers; kind: OfferJobType | null;
   picked: boolean; onPick: () => void }) {
   const { row, figure, saving } = item;
   const terms = row.offer.terms;
@@ -270,6 +271,10 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
         <p className="dj-company-rate">{rate ?? "Rate not stated"}</p>
         {setUp > 0 && <p>{setUpLine(setUp)}</p>}
         <p>{paceLine(terms, numbers.perHour)}</p>
+        {target && <p>{!terms.itemsPerHour ? "No published pace to compare with your target."
+          : terms.itemsPerHour < target ? "One robot’s stated pace is below your target."
+          : "Ask for a full run at your target, including stops and rejected items. Peak speed can overstate sustained output."}</p>}
+        {noHiring && terms.siteProvides.includes("a_person") && <p>Check whether your current staff can provide the required help.</p>}
         {item.note && <p>{item.note}</p>}
       </div>
       <div className="dj-company-result">
@@ -286,7 +291,8 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
 }
 
 /** Section 3. */
-export function CompaniesSection({ kind, offers, numbers, picked, onPick, updates, needsProof }: {
+export function CompaniesSection({ kind, offers, numbers, picked, onPick, updates, needsProof, target, noHiring }: {
+  target?: number; noHiring?: boolean;
   needsProof?: boolean;
   updates?: ReactNode;
   kind: OfferJobType | null;
@@ -341,7 +347,7 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
   else body = <>
     <ul className="dj-companies">
       {figures.map(item => (
-        <CompanyRow key={item.row.slug} item={item} numbers={numbers} kind={kind} picked={picked?.slug === item.row.slug}
+        <CompanyRow target={target} noHiring={noHiring} key={item.row.slug} item={item} numbers={numbers} kind={kind} picked={picked?.slug === item.row.slug}
           onPick={() => onPick(picked?.slug === item.row.slug ? null : { slug: item.row.slug, name: item.row.name })} />
       ))}
     </ul>
