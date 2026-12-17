@@ -77,16 +77,17 @@ test("the hero's example button fills the box and Continue opens /post with thos
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
   const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  // Owner, 2026-12-17: the button adds what the site wants to improve, the same words Tab takes.
   await hero.getByRole("button", { name: "Fold towels" }).click();
-  await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size.");
+  await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire.");
   await box.press("Control+End");
   await box.pressSequentially(" Hotel laundry.");
   await hero.getByRole("button", { name: "Check my job" }).click();
   await expect(page).toHaveURL(/\/post$/);
-  await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. Hotel laundry.");
+  await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire. Hotel laundry.");
   // A full reload keeps the words through the saved draft.
   await page.reload();
-  await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. Hotel laundry.");
+  await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire. Hotel laundry.");
 });
 
 test("Continue with an empty box opens the plain posting form", async ({ page }) => {
@@ -138,4 +139,26 @@ test("Tab in the empty hero box takes the example shown, and the next Tab moves 
   await page.keyboard.press("Control+z");
   await expect(box).toHaveValue("");
   await expect(box).toBeFocused();
+});
+
+// Owner, 2026-12-17: "just add the second sentence in genreal for the placeholders". Where the box has room the
+// placeholder types the fuller example and the box rests tall enough for it, so its height never changes as it types; on a
+// phone it types the short sentence and the box keeps its height.
+test("the placeholder types the fuller example where the box has room, at a steady height, and the short one on a phone", async ({ page }) => {
+  const box = page.locator("main .pp-hero").getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  const watch = () => box.evaluate((el: HTMLTextAreaElement) => new Promise<{ heights: number[]; longest: string }>(done => {
+    const heights = new Set<number>(); let longest = "";
+    const id = setInterval(() => { heights.add(el.offsetHeight); if (el.placeholder.length > longest.length) longest = el.placeholder; }, 25);
+    setTimeout(() => { clearInterval(id); done({ heights: [...heights], longest }); }, 9000);
+  }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const wide = await watch();
+  expect(wide.heights).toEqual([121]);
+  expect(wide.longest).toBe(`e.g. ${fullerTypedExample(TYPED_STARTERS[0])}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const phone = await watch();
+  expect(phone.heights).toEqual([112]);
+  expect(phone.longest).toBe(`e.g. ${TYPED_STARTERS[0]}`);
 });

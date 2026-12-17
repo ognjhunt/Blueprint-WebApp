@@ -38,3 +38,18 @@ it("shows progress immediately, reassures only on a slow check and clears the me
   expect(screen.queryByText(/Still checking|Try AI again/)).toBeNull();
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+// 2026-12-17: the home page hands over an example with what its site wants to improve. Untouched, it is still an example
+// and no AI check is offered for it; with one word of the visitor's own it is their description.
+it("offers no AI check for an untouched example, short or fuller, and offers it once the visitor adds a word", async () => {
+  const { JOB_EXAMPLES, fullerTypedExample } = await import("@/lib/jobExamples");
+  const check = () => screen.queryByRole("button", { name: "Check these steps with AI" });
+  const starter = JOB_EXAMPLES[0].starter;
+  const fuller = fullerTypedExample(starter);
+  const { rerender } = render(<JobAdvicePanel task={starter} description={starter} kind="packing_kitting" onKind={() => {}} />);
+  expect(check()).toBeNull();
+  rerender(<JobAdvicePanel task={fuller} description={fuller} kind="packing_kitting" onKind={() => {}} />);
+  expect(check()).toBeNull();
+  rerender(<JobAdvicePanel task={`${fuller} Daily.`} description={`${fuller} Daily.`} kind="packing_kitting" onKind={() => {}} />);
+  expect(check()).not.toBeNull();
+});

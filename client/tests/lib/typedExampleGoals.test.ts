@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { inferGoal, inferWorkflow, type Goal } from "@/lib/checkModel";
 import { jobCheck } from "@/lib/jobCheck";
 import { jobKindFromWords } from "@/lib/jobDetailKinds";
-import { JOB_EXAMPLES, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample, isUntouchedExample } from "@/lib/jobExamples";
 
 // Owner, 2026-12-17: Tab in the home box takes the example and adds what the site wants to improve. Each added sentence
 // reads as one goal, and the job's kind is read from the fuller text exactly as from the sentence alone, so /post shows the
@@ -35,5 +35,28 @@ describe("what each typed example's site wants to improve", () => {
 
   it("gives any other words back as they are", () => {
     expect(fullerTypedExample("Sort returned parcels")).toBe("Sort returned parcels");
+    // A fuller text (what the home placeholder types where there is room) comes back as it is, never doubled.
+    for (const sentence of TYPED_STARTERS) expect(fullerTypedExample(fullerTypedExample(sentence))).toBe(fullerTypedExample(sentence));
+  });
+});
+
+// 2026-12-17: an untouched example, short or fuller, is still an example on /post (a link may replace it, no AI check).
+describe("isUntouchedExample", () => {
+  it("is true for each of the six examples' starter and fuller text, spaces around them aside", () => {
+    for (const example of JOB_EXAMPLES) {
+      expect(isUntouchedExample(example.starter)).toBe(true);
+      expect(isUntouchedExample(fullerTypedExample(example.starter))).toBe(true);
+      expect(isUntouchedExample(`  ${fullerTypedExample(example.starter)}\n`)).toBe(true);
+    }
+  });
+
+  it("is false for the visitor's own words, one extra word included, and for the six typed-only sentences", () => {
+    expect(isUntouchedExample(`${fullerTypedExample(JOB_EXAMPLES[0].starter)} Daily.`)).toBe(false);
+    expect(isUntouchedExample(`${JOB_EXAMPLES[0].starter} Daily.`)).toBe(false);
+    expect(isUntouchedExample("")).toBe(false);
+    for (const sentence of Object.values(MORE_TYPED_STARTERS)) {
+      expect(isUntouchedExample(sentence)).toBe(false);
+      expect(isUntouchedExample(fullerTypedExample(sentence))).toBe(false);
+    }
   });
 });

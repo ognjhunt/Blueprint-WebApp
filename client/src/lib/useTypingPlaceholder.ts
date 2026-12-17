@@ -13,7 +13,8 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
  * - Under reduced motion nothing is typed: whole sentences swap every `TYPING_REDUCED_SWAP_MS`.
  *
  * It returns a getter for the sentence it is on, without "e.g. " (2026-12-17): while the box has focus and is empty that is
- * the sentence shown whole, which Tab in the home box takes as the visitor's words (`HeroJobBox`).
+ * the sentence shown whole, which Tab in the home box takes as the visitor's words (`HeroJobBox`). A new list of the same
+ * length (the home box's fuller examples where it has room) goes on at the same place in it.
  */
 export const TYPING_PREFIX = "e.g. ";
 export const TYPING_TYPE_MS = 40;

@@ -7,7 +7,7 @@ import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CL
 import { EXAMPLE_PAY_BY_KIND } from "@/lib/jobEstimate";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
-import { HERO_TAB_HINT_MEDIA } from "@/components/site/HeroJobBox";
+import { HERO_FULLER_PLACEHOLDER_MEDIA, HERO_TAB_HINT_MEDIA } from "@/components/site/HeroJobBox";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { TYPING_ERASE_MS, TYPING_GAP_MS, TYPING_HOLD_MS, TYPING_PREFIX, TYPING_REDUCED_SWAP_MS, TYPING_TYPE_MS } from "@/lib/useTypingPlaceholder";
 import { HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
@@ -65,7 +65,9 @@ describe("Site-led homepage", () => {
     expect(screen.queryByRole("list", { name: JOB_EXAMPLES_TITLE })).toBeNull();
   });
 
-  it("offers six example buttons with a drawing and a short title each; a press fills the box with the starter and puts the cursor at its end", () => {
+  // Owner, 2026-12-17: "make the example buttons add the second sentence too": a press fills the starter and what that
+  // site wants to improve, the same words Tab takes.
+  it("offers six example buttons with a drawing and a short title each; a press fills the box with the starter and what the site wants to improve, the cursor at its end", () => {
     render(<Home />);
     const buttons = within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getAllByRole("button");
     expect(buttons).toHaveLength(6);
@@ -75,11 +77,13 @@ describe("Site-led homepage", () => {
       expect(button.querySelector("svg.bench-task")).not.toBeNull();
       fireEvent.click(button);
       const starter = JOB_EXAMPLES[index].starter;
-      expect(box()).toHaveValue(starter);
+      const words = fullerTypedExample(starter);
+      expect(words).toBe(`${starter} ${TYPED_IMPROVEMENTS[JOB_EXAMPLES[index].key as keyof typeof TYPED_IMPROVEMENTS]}`);
+      expect(box()).toHaveValue(words);
       expect(box()).toHaveFocus();
-      expect([box().selectionStart, box().selectionEnd]).toEqual([starter.length, starter.length]);
-      expect(starter).not.toMatch(/[\[\]\n:]/);
-      expect(starter.length).toBeLessThan(JOB_DESCRIPTION_MAX_LENGTH);
+      expect([box().selectionStart, box().selectionEnd]).toEqual([words.length, words.length]);
+      expect(words).not.toMatch(/[\[\]\n:]/);
+      expect(words.length).toBeLessThan(JOB_DESCRIPTION_MAX_LENGTH);
     });
   });
 
@@ -131,7 +135,14 @@ describe("Site-led homepage", () => {
   const reducedMotion = () => vi.spyOn(window, "matchMedia").mockImplementation(query => ({
     matches: query === "(prefers-reduced-motion: reduce)", media: query }) as MediaQueryList);
   // Fake timers, and no jitter (Math.random 0.5 is the middle of the +/- range), so each character takes exactly TYPING_TYPE_MS.
-  const typingSetup = () => { vi.useFakeTimers(); vi.spyOn(Math, "random").mockReturnValue(0.5); };
+  // No media query matches: the box is phone-sized, where it types the short sentences (2026-12-17). jsdom's window is
+  // 1024 wide, where it would type the fuller ones; "Tab takes the example" below tests those.
+  const typingSetup = () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  };
   const typingTeardown = () => { vi.restoreAllMocks(); vi.useRealTimers(); };
   const whole = (n: number) => starters[n].length;
 
@@ -406,6 +417,40 @@ describe("Site-led homepage", () => {
         expect(box().value.length).toBeGreaterThan(0);
       } finally { vi.restoreAllMocks(); }
       expect(HERO_TAB_HINT_MEDIA).toBe("(hover: hover) and (pointer: fine) and (min-width: 470px), (hover: hover) and (pointer: fine) and (min-width: 389px) and (min-height: 701px)");
+    });
+
+    // Owner, 2026-12-17: "just add the second sentence in genreal for the placeholders". Where the box has room
+    // (HERO_FULLER_PLACEHOLDER_MEDIA) the placeholder types the fuller example, and Tab takes exactly what is shown.
+    it("types the fuller example where the box has room, the same example in turn, and Tab takes exactly what is shown", () => {
+      typingSetup();
+      vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+        matches: query === HERO_FULLER_PLACEHOLDER_MEDIA, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+      try {
+        const fuller = starters.map(fullerTypedExample);
+        render(<Home />);
+        advance(TYPING_TYPE_MS * 3);
+        expect(placeholder()).toBe(`e.g. ${fuller[0].slice(0, 3)}`);
+        advance(TYPING_TYPE_MS * fuller[0].length);
+        expect(placeholder()).toBe(`e.g. ${fuller[0]}`);
+        advance(TYPING_HOLD_MS + TYPING_ERASE_MS * fuller[0].length + TYPING_GAP_MS + TYPING_TYPE_MS * fuller[1].length);
+        expect(placeholder()).toBe(`e.g. ${fuller[1]}`);
+        act(() => box().focus());
+        expect(placeholder()).toBe(`e.g. ${fuller[1]}`);
+        act(() => { tab(); });
+        expect(box()).toHaveValue(fuller[1]);
+      } finally { typingTeardown(); }
+    });
+
+    it("on a phone types the short sentence, and Tab still adds what the site wants to improve", () => {
+      typingSetup();
+      try {
+        render(<Home />);
+        advance(TYPING_TYPE_MS * whole(0));
+        expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+        act(() => box().focus());
+        act(() => { tab(); });
+        expect(box()).toHaveValue(fullerTypedExample(starters[0]));
+      } finally { typingTeardown(); }
     });
   });
 

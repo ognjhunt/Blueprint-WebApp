@@ -91,7 +91,8 @@ export const TYPED_STARTERS: readonly string[] = JOB_EXAMPLES.flatMap((example, 
 
 /**
  * What each typed sentence's site wants to improve, keyed like the sentences (owner, 2026-12-17: Tab in the home box takes
- * the example and adds what the site wants to improve; no figures in them). Each reads as one goal to `inferGoal`,
+ * the example and adds what the site wants to improve; no figures in them; the home page's six example buttons add it too,
+ * "make the example buttons add the second sentence too"). Each reads as one goal to `inferGoal`,
  * leaves the kind read from the sentence as it was and adds no restriction to the check ("avoid" would read as one):
  * client/tests/lib/typedExampleGoals.test.ts.
  */
@@ -119,6 +120,16 @@ const TYPED_BY_SENTENCE = new Map<string, string>([
 export function fullerTypedExample(sentence: string): string {
   const key = TYPED_BY_SENTENCE.get(sentence) as keyof typeof TYPED_IMPROVEMENTS | undefined;
   return key ? `${sentence} ${TYPED_IMPROVEMENTS[key]}` : sentence;
+}
+
+/**
+ * Whether the words are one of the six examples, untouched: its starter, or the starter with what its site wants to improve
+ * (2026-12-17: the home buttons, Tab and the placeholder hand over the fuller text; an untouched example is still an
+ * example, so a link may replace it and no AI check is offered for it).
+ */
+export function isUntouchedExample(words: string): boolean {
+  const trimmed = words.trim();
+  return JOB_EXAMPLES.some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
 }
 
 /** The example with this key, or null. */

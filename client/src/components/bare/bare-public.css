@@ -551,6 +551,19 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-examples li { flex: none; }
   .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
 }
+/* Where the placeholder types the fuller example (owner, 2026-12-17: "just add the second sentence in genreal for the
+   placeholders"), the box rests tall enough for the longest of the twelve with "e.g. " and one free line under it for the
+   Tab hint, so its height never changes as the placeholder types: 28 px of padding and border plus (lines + 1) x 23.2 px.
+   Lines the longest takes, measured 2026-12-17 at every width: 3 from 1420 px, 2 at 1299-1419, 3 at 891-1298, 4 at
+   801-890, 2 at 626-800, 3 at 581-625. This block's condition is HeroJobBox's HERO_FULLER_PLACEHOLDER_MEDIA
+   (client/tests/components/HeroJobBoxHeights.test.ts keeps the two the same); under it the box keeps today's heights and
+   the short placeholder. */
+@media (min-width: 581px) {
+  .hero-box textarea { min-height: 121px; }
+  @media (min-width: 1299px) and (max-width: 1419px) { .hero-box textarea { min-height: 108px; } }
+  @media (min-width: 801px) and (max-width: 890px) { .hero-box textarea { min-height: 144px; } }
+  @media (min-width: 626px) and (max-width: 800px) { .hero-box textarea { min-height: 112px; } }
+}
 /* The site header's link to the page you are on: every page's header. It sat at the top of `marketplace-jobs.css`,
    which only the pages with job lists load now; here it keeps the place it had among the site's styles. */
 .bare-site-head-link[aria-current="page"] {

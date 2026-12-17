@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
 import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
-import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
+import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE, fullerTypedExample } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, composeJobDescription, jobDetailFields } from "@/lib/jobDetails";
@@ -2086,6 +2086,25 @@ describe("a link that carries the job", () => {
       expect(screen.queryByRole("button", { name: "Use this example" })).toBeNull();
       await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion, location: "Austin, TX", email: "keep@example.test" }));
       expect(document.querySelector("#start-details-kind")).toHaveTextContent(jobKindLabel(EXAMPLE_KIND.portion));
+    });
+
+    // 2026-12-17: the home page hands over an example with what its site wants to improve; untouched, a link replaces it
+    // as it replaces a starter. One word of the visitor's own makes it theirs, and the link is offered beside it instead.
+    it("replaces a draft that holds an example's untouched fuller text, and keeps one with a word of the visitor's own", async () => {
+      seedDraft(null, { task: fullerTypedExample(pack.starter), location: "Austin, TX", email: "keep@example.test" });
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
+      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
+      await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", email: "keep@example.test" }));
+      cleanup();
+      const own = `${fullerTypedExample(pack.starter)} Daily.`;
+      seedDraft(null, { task: own, location: "Austin, TX", email: "keep@example.test" });
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await screen.findByText("Resume previous job");
+      expect(document.querySelector("#start-email")).toHaveValue("");
+      expect(savedDraft()).toMatchObject({ task: own, email: "keep@example.test" });
     });
 
     it("fills an empty draft", async () => {
