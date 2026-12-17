@@ -993,18 +993,19 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
   const shoes = review?.illustration === "shoe_sizes";
-  const relevant = !fallback && !shoes && review?.related !== false && !review?.uncertain;
+  const relevant = !fallback && !shoes && (!review || (review.related === true && !review.uncertain && review.kind === kind));
   const report = relatedExample(relevant ? kind : null);
   // A category-only offer cannot establish a fit for inspection or other
   // specialized work. Keep broad offers available separately from the answer.
   const showListings = !compact || (!fallback && !review?.uncertain && kind !== "other");
-  const broadOnly = compact && (shoes || review?.related === false);
+  const broadOnly = compact && !relevant;
   const place = US_STATE_NAMES[assessment.state];
   const needsTask = compact && review?.uncertain && review.question && !review.facts?.steps.length;
   const hideEditor = compact || (checking && !editingJob);
   const offerCount = showListings && offers.status === "ready" ? offers.rows.length : 0;
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
   const hasOffers = offerCount > 0 && !broadOnly;
+  const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
 
   // Apply a clarification to the original draft, then check the new revision once.
   // The same length and privacy checks apply to answers and descriptions.
@@ -1733,7 +1734,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const capacity = limitedSavings && choice !== "Some of the shift" && !check.conflict &&
     check.maximum?.unit === "usd_robot_hour" && assessment.targetPace
-      ? { rate: check.maximum.value, target: assessment.targetPace } : undefined;
+      ? { rate: check.maximum.value, target: assessment.targetPace, unit: check.targetNoun } : undefined;
   const estimate = <EstimateSection
     limitedHours={limitedSavings ? choice === "Some of the shift" ? choice : "None" : undefined}
     setupMaximum={check.setupMaximum} capacity={capacity} disabled={!ready} kind={kind}
@@ -1761,8 +1762,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             form, so "Post my job" stays on the first screen (e2e/site-journey-fold-390.spec.ts). */}
         <div className="dj-post-side">
           <div className={hideEditor ? "dj-result-nav" : "contents"}>
-            {compact && shoes ? <span className="dj-result-context">Returns inspection{place && " · " + place}</span> :
-              <BareBack href="/"><LineIcon name="prev" />Back</BareBack>}
+            <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
             {hideEditor && <button type="button" className="dj-result-edit" onClick={() => {
               flushSync(() => setEditingJob(true));
               document.getElementById("start-task")?.focus();
@@ -1771,8 +1771,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           {hideEditor ? compact && <>
             {fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
-              shoes ? <h1>A camera could flag mismatched shoes.</h1> :
-              <ResultHeading kind={kind} focus={review?.focus} related={review?.related} uncertain={!kindByHand && review?.uncertain} />}
+              <ResultHeading kind={kind} focus={review?.focus} related={relevant} uncertain={!kindByHand && review?.uncertain} />}
             {exampleOnly && <StarterVisual kind={kind} />}
             {review && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
@@ -2075,16 +2074,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             <TaskUpdates compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
           </details>
           {compact ? <>
-            {!hasOffers && <p className="dj-result-private">Private. Nothing gets posted.{!shoes && place ? " We’ll look in " + place + "." : ""}</p>}
+            {!hasOffers && <div className="dj-result-private">
+              {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
+              <p>Private. Nothing gets posted.{!match && place ? " We’ll look in " + place + "." : ""}</p>
+            </div>}
             <details className="dj-describe-more">
               <summary>Compare costs</summary>{estimate}
               {broadOnly && offerCount > 0 && <details className="dj-describe-more">
                 <summary>Related offers · fit unconfirmed</summary>{companies}
               </details>}
             </details>
-            {!fallback && <details className="dj-describe-more">
-              <summary>See the research</summary>{relevant ? evidence :
-                <p>We don’t have a reviewed example that confirms {shoes ? "shoe inspection for resale" : "this specific work"}.</p>}
+            {relevant && report.current && report.example && <details className="dj-describe-more">
+              <summary>See the research</summary>{evidence}
             </details>}
           </> : comparison}
         </div>}

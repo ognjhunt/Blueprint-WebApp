@@ -11,7 +11,8 @@ export type Scenario = {
   id: string;
   kind: OfferJobType;
   alternateKinds?: OfferJobType[];
-  expected?: { pay?: number; errors?: [number, number]; related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
+  clarification?: boolean;
+  expected?: { split?: boolean; complete?: boolean; pay?: number; errors?: [number, number]; related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
   goal: Goal | null;
   words: string;
   siteState?: string | null;
@@ -110,7 +111,7 @@ export const scenarios: Scenario[] = [
   { id: "mixed", kind: "palletizing", goal: null,
     words: "Stack cases on pallets. The heavy ones go on the bottom. We get different heights in the same batch.",
     focus: "Mixed loads with heavy cases on the bottom." },
-  { id: "unclear", kind: "other", goal: null,
+  { id: "unclear", clarification: true, kind: "other", goal: null,
     words: "Could a robot help in our back room? It's a mess by the end of the day.",
     focus: "Surface missing task information without inventing a particular job." },
   { id: "note", kind: "sorting", goal: null,

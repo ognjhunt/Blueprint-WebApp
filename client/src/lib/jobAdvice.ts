@@ -28,13 +28,20 @@ export const activities = [
 export type WorkflowStep = { activity: typeof activities[number]; label: string };
 export type JobAdvice = {
   focus?: string;
+  approach?: string;
+  limitation?: string;
+  match?: string;
+  /** When present the last two steps are alternatives after the first. */
+  split?: { normal: string; exception: string };
   workflow?: WorkflowStep[];
   illustration?: "shoe_sizes";
   errors?: { current: number; target: number; below: boolean; loss?: boolean };
   baseline?: OutputTarget;
   target?: OutputTarget;
   siteState?: string | null;
-  capability: string | null; related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
+  /** Older reviews supplied a verb phrase instead of a full explanation. */
+  capability?: string | null;
+  related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
   uncertain?: boolean;
 };
 

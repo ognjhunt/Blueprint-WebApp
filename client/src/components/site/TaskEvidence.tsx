@@ -52,16 +52,18 @@ const questions: Partial<Record<OfferJobType, string>> = {
 // The result describes the published example, never a claim of site fit.
 const work: Partial<Record<OfferJobType, string>> = {
   sorting: "sorting", packing_kitting: "packing", laundry_folding: "folding laundry",
-  palletizing: "stacking cases", pick_and_place: "picking items", machine_tending: "tending machines",
+  palletizing: "loading pallets", pick_and_place: "picking items", machine_tending: "tending machines",
   transport: "moving materials", cleaning: "cleaning", food_portioning: "portioning food",
 };
 
 export function ResultHeading({ kind, uncertain, related, focus }: { focus?: string; kind: OfferJobType | null; uncertain?: boolean; related?: boolean }) {
   const { example, current } = relatedExample(kind);
-  if (uncertain || !kind || !work[kind]) return <h1>{focus || "This job needs a closer look."}</h1>;
-  if (!example || !current || related === false) return <h1>{focus || "We need more evidence for this job."}</h1>;
+  const operation = kind && work[kind];
+  if (uncertain) return <h1>This job needs a closer look.</h1>;
+  if (!operation || !example || !current || related === false)
+    return <h1>We haven’t verified a robot for {focus || "this work"} yet.</h1>;
   return <>
-    <h1>{focus || `A robot could help with ${work[kind]}.`}</h1>
+    <h1>A robot could help with {operation}.</h1>
     <p className="dj-result-source"><a href={example.source} target="_blank" rel="noreferrer">{example.company}</a>{" "}
       {example.summary ?? "describes a related step. See the research below."}</p>
   </>;

@@ -25,11 +25,12 @@ async function replay(s: Scenario) {
   const original = edited ? prepare({ ...s, answer: undefined, selectedPriority: undefined, overrides: undefined }).task : task;
   const { advice } = responses.get(s.id)!;
   const missed = reviewMisses(s, advice);
+  let visible: { answer: string; diagram: unknown } | undefined;
   function finish(mode: string) {
-    console.log(JSON.stringify({ id: s.id, mode, missed }));
+    console.log(JSON.stringify({ suite, id: s.id, mode, missed, visible }));
     if (missed.length) process.exitCode = 1;
   }
-  const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: s.id === "dallas" ? 390 : 1280, height: 900 } });
+  const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 900 } });
   page.setDefaultTimeout(12000);
   try {
     const writes: { path: string; body: any }[] = [];
@@ -46,12 +47,12 @@ async function replay(s: Scenario) {
       }
       if (path === "/api/csrf") return route.fulfill({ json: { csrfToken: "synthetic-csrf" } });
       if (path.startsWith("/api/")) return route.fulfill({ json: { companies: [], items: [], questions: [] } });
-      if (!["document", "script", "stylesheet", "font"].includes(req.resourceType())) return route.abort();
+      if (!["document", "script", "stylesheet", "font"].includes(req.resourceType()) && !path.startsWith("/job-examples/")) return route.abort();
       const file = resolve(root, "." + (path === "/" ? "/index.html" : path));
       if (!file.startsWith(root + sep)) return route.abort();
       return route.fulfill({ path: file });
     });
-    await page.goto(origin);
+    await page.goto(origin, { waitUntil: "networkidle" });
     await page.locator(".pp-hero textarea").fill(s.words);
     expect(writes).toHaveLength(0);
     await page.getByRole("button", { name: "Check my job", exact: true }).click();
@@ -66,11 +67,14 @@ async function replay(s: Scenario) {
       await page.locator("#start-task").fill(s.words + "\n" + task.slice(original.length).trim());
       await page.getByRole("button", { name: "Check my job", exact: true }).click();
     }
-    if (advice?.capability) await expect(page.locator(".dj-advice")).toContainText(advice.capability);
-    else if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
+    if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
     else await expect(page.locator(".dj-advice")).toContainText("Try again");
-    if (advice?.focus && !advice.illustration && !advice.uncertain)
-      await expect(page.locator(".dj-result h1")).toHaveText(advice.focus);
+    if (advice?.related && !advice.uncertain && !advice.illustration) {
+      await expect(page.locator(".dj-result h1")).toContainText("A robot could help with");
+      await expect(page.locator(".dj-result-source a")).toBeVisible();
+    } else if (advice?.focus && !advice.uncertain) await expect(page.locator(".dj-result h1")).toContainText(advice.focus);
+    if (advice?.approach) await expect(page.locator(".dj-advice")).toContainText(advice.approach);
+    if (advice?.limitation) await expect(page.locator(".dj-advice")).toContainText(advice.limitation);
     const checks = edited ? [check(original), check(task)] : [check(task)];
     expect(writes).toEqual(checks);
     if (advice?.uncertain && advice.question && !advice.facts?.steps.length) {
@@ -80,7 +84,31 @@ async function replay(s: Scenario) {
       finish("clarification");
       return;
     }
-    await page.locator(".dj-result-updates > summary").click();
+    const cta = page.locator(".dj-result-updates > summary");
+    await expect(cta).toBeVisible();
+    if (advice?.match && !advice.uncertain) await expect(page.locator(".dj-result-private")).toContainText(advice.match);
+    if (advice?.split && !advice.illustration) {
+      await expect(page.locator(".dj-fork dt")).toHaveText([advice.split.normal, advice.split.exception]);
+      await expect(page.locator(".dj-fork dd")).toHaveText(advice.workflow!.slice(1).map(x => x.label));
+    }
+    if (advice?.related === false) await expect(page.locator(".dj-result-source")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Grade the page as presented, before opening the form. Never send hidden
+    // fields, calculator examples, the private payload or the grading notes.
+    visible = await page.locator(".dj-result").evaluate(node => {
+      const diagram = node.querySelector("figure.dj-job-visual");
+      const paths = Array.from(node.querySelectorAll(".dj-fork dl div"), div => ({
+        when: div.querySelector("dt")?.textContent, action: div.querySelector("dd")?.textContent,
+      }));
+      return {
+        answer: Array.from(node.querySelectorAll<HTMLElement>("h1, .dj-result-source, .dj-advice, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-result-private"))
+          .filter(el => el.getClientRects().length).map(el => el.innerText).join("\n"),
+        diagram: paths.length ? { check: node.querySelector(".dj-fork-check")?.textContent, alternatives: paths }
+          : diagram?.querySelector("ol") ? { sequence: Array.from(diagram.querySelectorAll("li"), step => step.textContent) }
+          : diagram ? { image: diagram.querySelector("img")?.alt, caption: diagram.querySelector("figcaption")?.textContent } : null,
+      };
+    });
+    await cta.click();
     if (s.siteState !== undefined && advice) {
       expect(advice.siteState).toBe(s.siteState);
       const field = page.getByLabel("Job state");

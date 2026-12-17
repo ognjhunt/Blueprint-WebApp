@@ -110,7 +110,8 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
   </div>;
   if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;
   if (advice) return <div className="dj-advice" aria-live="polite">
-    {advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
+    {advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
+      advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
     {advice.question && clarify && <div className="dj-clarify">
       <label>{advice.question}
         <input className="bare-input" value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}

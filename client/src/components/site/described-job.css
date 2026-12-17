@@ -603,7 +603,6 @@
 /* Results stay a single readable column whether or not a review is available. */
 .bare-screen.dj-post.dj-result { width: min(calc(100% - 40px), 600px); }
 .bare-screen.dj-post.dj-result h1 { font-size: clamp(30px, 5vw, 44px); text-wrap: balance; }
-.dj-result-context { font-size: 14px; color: var(--site-muted); font-weight: 600; }
 .dj-result .dj-post-side .dj-job-visual {
   margin: 18px 0 0; border-radius: 12px; overflow: hidden;
   background: radial-gradient(#e5e2da .8px, transparent 1px) 0 0/11px 11px, #f6f4ed;
@@ -611,7 +610,23 @@
 .dj-job-visual img, .dj-job-visual video { display: block; width: 100%; height: auto; max-height: 230px; object-fit: contain; }
 .dj-job-visual figcaption { text-align: center; padding: 10px; font-size: 14px; font-weight: 650; background: #edeae1; }
 .dj-job-visual img + figcaption::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 9px; background: var(--site-accent); }
-.dj-process figcaption { padding: 12px 0 0; font-size: 13px; color: var(--site-muted); background: none; }
+.dj-fork .dj-fork-paths { display: grid; grid-template-columns: 36% 1fr; align-items: center; padding: 10px 12px 14px; gap: 32px; overflow-wrap: anywhere; }
+.dj-fork-check, .dj-fork dd { font-size: 16px; font-weight: 650; line-height: 1.25; text-wrap: balance; }
+.dj-fork-check { text-align: center; position: relative; }
+.dj-fork-check svg { display: block; margin: 0 auto 8px; width: 30px; height: 30px; }
+.dj-fork dl { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; margin: 0; }
+.dj-fork dl > div {
+  display: flex; flex-direction: column; justify-content: center; padding: 8px 12px;
+  background: var(--site-sheet); border: 1px solid var(--site-line, #dedbd1); border-radius: 10px; position: relative;
+}
+.dj-fork dt { color: var(--site-muted); font-size: 14px; line-height: 1.25; }
+.dj-fork dd { margin: 2px 0 0; }
+.dj-fork-check::after, .dj-fork dl > div::before { content: ""; position: absolute; border: solid var(--site-accent); }
+.dj-fork-check::after { left: 100%; top: 50%; width: 14px; border-width: 2px 0 0; }
+.dj-fork dl > div::before { width: 20px; height: calc(50% + 6px); right: 100%; }
+.dj-fork dl > div:first-child::before { top: 50%; border-width: 2px 0 0 2px; border-top-left-radius: 9px; }
+.dj-fork dl > div:last-child::before { bottom: 50%; border-width: 0 0 2px 2px; border-bottom-left-radius: 9px; }
+.dj-fork figcaption, .dj-process figcaption { padding: 12px 0 0; font-size: 13px; color: var(--site-muted); background: none; }
 .dj-process ol { display: flex; padding: 12px 6px 16px; margin: 0; list-style: none; }
 .dj-process li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 1; min-width: 0; padding-inline: 6px; font-size: clamp(13px, 3.5vw, 16px); font-weight: 600; line-height: 1.25; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .dj-step-number { display: grid; place-items: center; font-size: 19px; }
@@ -629,6 +644,21 @@
 .dj-result .dj-availability { background: none; padding: 0; }
 .dj-result .dj-result-updates:has(> .dj-result-button) { background: none; margin: 0; padding: 12px 0 0; }
 .dj-result .dj-result-private { margin: 9px 0 20px; font-size: 14px; color: var(--site-muted); text-align: center; }
+.dj-result .dj-result-private p { margin: 0; line-height: 1.4; text-wrap: pretty; }
+.dj-result .dj-result-private p + p { margin-top: 6px; }
+.dj-result .dj-result-private p:not(:last-child) { color: var(--site-ink); font-size: 15px; }
+@media (max-width: 520px) {
+  .dj-result-nav { margin-bottom: 8px; }
+  .dj-result .dj-post-side .dj-job-visual { margin-top: 12px; }
+  .dj-goals-summary h2 { margin-top: 12px; }
+  .dj-goals-summary dl { padding-block: 10px; }
+  .dj-result .dj-check-extras:not([hidden]) { margin-top: 14px; }
+  .dj-fork .dj-fork-paths { grid-template-columns: 32% 1fr; padding: 8px 10px 12px; }
+  .dj-fork dl > div { padding: 6px 8px; }
+  .dj-fork dt { font-size: 13px; }
+  .dj-fork-check, .dj-fork dd { font-size: 14px; }
+  .dj-result .dj-advice > p { font-size: 16px; line-height: 1.4; }
+}
 .dj-result-updates[open] + .dj-result-private { display: none; }
 .dj-result .dj-result-button { text-align: center; }
 .dj-result .dj-estimate .dj-section-head { display: none; }

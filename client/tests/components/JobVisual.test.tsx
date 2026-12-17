@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { ResultHeading } from "@/components/site/TaskEvidence";
 import { JobVisual, JobGoals } from "@/components/site/JobVisual";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { jobCheck } from "@/lib/jobCheck";
@@ -45,4 +46,32 @@ it("distinguishes counting from fastening and numbers the steps for duplicate or
     expect([...view.container.querySelectorAll(".dj-step-number")].map(el => el.getAttribute("data-step"))).toEqual(["1", "2"]);
     expect(screen.getAllByRole("listitem").map(li => li.textContent)).toEqual(["Count parts", "Check totals"]);
   }
+});
+
+it("shows human review as a separate destination and never flattens a broken decision", () => {
+  const flow: JobAdvice = { ...review, split: { normal: "Intact", exception: "Damaged" },
+    workflow: [review.workflow![0], review.workflow![2], review.workflow![1]] };
+  const view = render(<JobVisual review={flow} />);
+  expect(screen.queryByRole("list")).toBeNull();
+  expect(screen.getByText("Intact").nextElementSibling).toHaveTextContent("Sort into bins");
+  expect(screen.getByText("Damaged").nextElementSibling).toHaveTextContent("Set aside exceptions");
+  view.rerender(<JobVisual review={{ ...flow, workflow: flow.workflow!.slice(0, 2) }} />);
+  expect(view.container).toBeEmptyDOMElement();
+});
+
+it("backs a positive headline with a current source and never borrows it for unrelated work", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-17"));
+    const view = render(<ResultHeading kind="packing_kitting" related focus="bagging items" />);
+    expect(screen.getByRole("heading")).toHaveTextContent("A robot could help with packing.");
+    expect(screen.getByRole("link", { name: "Ultra" })).toHaveAttribute("href", "https://ultra.tech/");
+    view.rerender(<ResultHeading kind="packing_kitting" related={false} focus="banding paper bundles" />);
+    expect(screen.getByRole("heading")).toHaveTextContent("We haven’t verified a robot for banding paper bundles yet.");
+    expect(screen.queryByRole("link")).toBeNull();
+    vi.setSystemTime(new Date("2027-12-17"));
+    view.rerender(<ResultHeading kind="packing_kitting" related focus="bagging items" />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("heading")).not.toHaveTextContent("could help");
+  } finally { vi.useRealTimers(); }
 });

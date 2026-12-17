@@ -113,7 +113,7 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
 /** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
  * line shows only once a pace is typed. */
 export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, disabled = false }: {
-  setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target: number };
+  setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target: number; unit?: string };
   disabled?: boolean;
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
@@ -191,8 +191,9 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
       {capacity && service !== null && <p>
         If one robot runs {numbers.weekHours} hours a week at your limit of {usdCents(capacity.rate)} an hour,
         service would add {usd(service)} a month.
-        At the target pace that’s {usdCents(capacity.rate / extra)} per additional {noun}, before setup or other expenses.
-        This assumes unchanged payroll and the full increase in output.
+        {capacity.unit ? <>At {capacity.target.toLocaleString("en-US")} {capacity.unit} an hour, that’s {usdCents(capacity.rate / extra)} for each extra unit produced.</>
+          : <>At the target pace that’s {usdCents(capacity.rate / extra)} per additional {noun}.</>}
+        {" "}With payroll unchanged, the extra output or less rework would need to cover service, setup and other expenses.
       </p>}
       {setupMaximum && <p>Your separate installation limit is {usd(setupMaximum)}.</p>}
       {limitedHours ? <p className="bare-helper">{limitedHours === "None"

@@ -32,7 +32,8 @@ if (process.argv[3] === "--metrics") {
     const times = arm.map(r => r.ms).sort((a, b) => a - b);
     const calls = arm.flatMap(r => r.calls);
     console.log(JSON.stringify({ suite, model, effort, attempts: arm.length,
-      delivered: arm.filter(r => r.advice).length, capabilities: arm.filter(r => r.advice?.capability).length,
+      delivered: arm.filter(r => r.advice).length, consultations: arm.filter(r => r.advice?.focus && r.advice.approach && r.advice.limitation && r.advice.match).length,
+      deliveredUnder10s: arm.filter(r => r.advice && r.ms < 10000).length,
       longAttempts: long.length, longPassed: long.filter(r => !r.missed.length).length,
       passed: misses.filter(r => !r.missed.length).length, failures: misses.filter(r => r.missed.length),
       locationCases: locationCases.length,
@@ -48,7 +49,8 @@ if (process.argv[3] === "--metrics") {
   for (const r of delivered) {
     const s = scenarios.find(s => s.id === r.id)!;
     console.log(JSON.stringify({ key: key(r), id: r.id, task: prepare(s).task, focus: s.focus,
-      heading: r.advice!.focus, siteState: r.advice!.siteState, baseline: r.advice!.baseline, errors: r.advice!.errors, workflow: r.advice!.workflow, facts: r.advice!.facts, target: r.advice!.target, capability: r.advice!.capability, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
+      heading: r.advice!.focus, approach: r.advice!.approach, limitation: r.advice!.limitation, match: r.advice!.match, split: r.advice!.split,
+      siteState: r.advice!.siteState, baseline: r.advice!.baseline, errors: r.advice!.errors, workflow: r.advice!.workflow, facts: r.advice!.facts, target: r.advice!.target, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
   }
 } else {
   const grades = new Map<string, Grade>();

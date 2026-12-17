@@ -172,3 +172,23 @@ it("counts fallback, wrong work, lost goals and missing rates as failures", () =
     facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [], quantities: [], retained: null, secondary: [] } }))
     .toEqual(expect.arrayContaining(["category", "priority", "state", "current pace", "target pace", "loss rate", "supplier evidence", "missing job heading"]));
 });
+
+it("scores the advice, evidence and decision separately from category accuracy", () => {
+  const s = casesFor("validation").find(s => s.id === "bench-parts")!;
+  const review = { kind: s.kind, goal: s.goal!, siteState: s.siteState, related: true, question: null,
+    facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [], quantities: [], retained: null, secondary: [] } };
+  expect(reviewMisses(s, review)).toEqual(["missing job heading", "missing approach", "missing limitation",
+    "missing match reason", "missing decision", "supplier evidence"]);
+});
+
+it("requires a distinct grade per question and only scores diagrams the customer saw", async () => {
+  const { questionsFor, readGrades } = await import("../../scripts/qa/job-advice-rubric");
+  const questions = questionsFor(true);
+  expect(questions).toHaveLength(7);
+  const answers = questions.map(({ type, name }) => ({ type, name, choice: "pass" }));
+  expect(readGrades([...answers].reverse(), true).visual).toBe("pass");
+  expect(readGrades(answers.filter(a => a.name !== "visual"), false).visual).toBe("absent");
+  expect(() => readGrades([...answers.slice(1), answers[1]], true)).toThrow();
+  expect(() => readGrades(answers.slice(1), true)).toThrow();
+  expect(() => readGrades([{...answers[0], choice: "other"}, ...answers.slice(1)], true)).toThrow();
+});

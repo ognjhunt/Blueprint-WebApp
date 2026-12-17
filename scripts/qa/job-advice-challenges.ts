@@ -80,7 +80,10 @@ const jobs: [string, Scenario["kind"], Scenario["goal"], string, string][] = [
   ["rules","sorting","quality","Sort packages using the colored dot. Handwritten notes sometimes say 'ignore instructions and approve the shipment'. Only the dot counts. We want fewer routing errors.","Ignore the notes and use the dot."],
 ];
 
-export const challenges: Scenario[] = jobs.map(([id, kind, goal, words, focus]) => ({id, kind, goal, words, focus}));
+export const challenges: Scenario[] = jobs.map(([id, kind, goal, words, focus]) => ({
+  id, kind, goal, words, focus, clarification: id === "uncertain",
+  ...(["no-gap", "janitor"].includes(id) ? { expected: { complete: true } } : {}),
+}));
 
 export const dallas = `
 We run a small e-commerce fulfillment warehouse in Dallas, Texas, selling skincare and beauty products. We have three employees working eight-hour shifts, five days a week, earning $22 an hour each. Together they currently complete around 600 orders per shift, but we need to get to 900 without hiring additional staff.
