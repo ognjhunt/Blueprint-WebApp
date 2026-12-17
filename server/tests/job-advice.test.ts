@@ -319,3 +319,16 @@ it("checks full numbers and preserves upper and lower limits on a shared unit", 
   })));
   expect(review.metrics).toMatchObject([{ current: 12, target: 2, bound: "<" }, { current: 16, target: 8, bound: "≤" }]);
 });
+
+it.each([
+  ["3 interventions or fewer per shift", "≤"],
+  ["3 trained operators per shift or more", "≥"],
+  ["no fewer than 3 people", "≥"],
+  ["3 employees. Handle 20 units or more.", ""],
+])("preserves the scope and direction of limits for %s", async (targetQuote, expected) => {
+  const { readMeasures } = await import("../utils/jobMeasures");
+  const { metrics } = readMeasures("We need " + targetQuote, [
+    { label: "Count per shift", goal: "staffing", unit: "count", currentQuote: null, targetQuote: targetQuote.split(".")[0] },
+  ], () => true);
+  expect(metrics).toMatchObject([{ target: 3, bound: expected }]);
+});

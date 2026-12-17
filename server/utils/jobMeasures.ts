@@ -10,10 +10,14 @@ export const measure = z.strictObject({
 });
 
 function bound(before: string, after: string): JobMeasure["bound"] {
-  if (/(?:<=|≤|at most|no more than|up to|maximum of)\s*$/i.test(before) || /^\s*or (?:less|fewer|lower)\b/i.test(after)) return "≤";
-  if (/(?:>=|≥|at least|no less than|minimum of)\s*$/i.test(before) || /^\s*or (?:more|higher)\b/i.test(after)) return "≥";
+  if (/(?:<=|≤|at most|at or below|no more than|up to|maximum of)\s*$/i.test(before)) return "≤";
+  if (/(?:>=|≥|at least|at or above|no (?:less|fewer) than|minimum of)\s*$/i.test(before)) return "≥";
   if (/(?:<|\bbelow|\bunder|less than|fewer than)\s*$/i.test(before)) return "<";
   if (/(?:>|\babove|\bover|more than|greater than)\s*$/i.test(before)) return ">";
+  // The unit or a short count phrase may sit between the number and
+  // "or fewer". Do not cross a clause boundary or another quantity.
+  const suffix = /^\s*(?:[a-z-]+\s+){0,5}or (less|fewer|lower|more|higher)\b/i.exec(after);
+  if (suffix) return /^(?:more|higher)$/i.test(suffix[1]) ? "≥" : "≤";
   return "";
 }
 
@@ -37,7 +41,7 @@ function reading(task: string, raw: string) {
   for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
     const start = at + hits[0].index!;
     const before = task.slice(Math.max(0, start - 24), start);
-    const after = task.slice(start + token.length, start + token.length + 30);
+    const after = task.slice(start + token.length, start + token.length + 80);
     if (/(?:[\d.$]|\d,)$/.test(before) || /^(?:\d|[.,]\d)/.test(after)) continue;
     const unit = (Object.keys(units) as (keyof typeof units)[]).find(key => units[key].test(after));
     const comparison = bound(before, unit ? after.replace(units[unit], "") : after);
