@@ -1,4 +1,5 @@
 import { mockExternalFonts } from "./helpers/static-assets";
+import { TYPED_STARTERS, fullerTypedExample } from "../client/src/lib/jobExamples";
 import { test, expect } from "@playwright/test";
 
 test.beforeEach(mockExternalFonts);
@@ -109,4 +110,32 @@ test("the job form stays close to the subtitle even with a tall example card", a
   expect(await gap()).toBe(29);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await gap()).toBe(22);
+});
+
+// Owner, 2026-12-17: Tab in the empty box takes the example the placeholder shows, adds what the site wants to improve,
+// and stays in the box; the next Tab moves on. It goes in as typing, so Control+Z empties the box again.
+test("Tab in the empty hero box takes the example shown, and the next Tab moves on", async ({ page }) => {
+  const fuller = TYPED_STARTERS.map(fullerTypedExample);
+  await page.goto("/");
+  const hero = page.locator("main .pp-hero");
+  const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  await box.focus();
+  await expect(hero.locator(".hero-box-tab-hint")).toHaveText("Press Tab to use this example");
+  await page.keyboard.press("Tab");
+  await expect(box).toBeFocused();
+  const value = await box.inputValue();
+  expect(fuller).toContain(value);
+  await expect(hero.locator(".hero-box-tab-hint")).toHaveCount(0);
+  await page.keyboard.type(" Two shifts.");
+  await expect(box).toHaveValue(`${value} Two shifts.`);
+  await page.keyboard.press("Tab");
+  await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button").first()).toBeFocused();
+
+  await page.reload();
+  await box.focus();
+  await page.keyboard.press("Tab");
+  expect(fuller).toContain(await box.inputValue());
+  await page.keyboard.press("Control+z");
+  await expect(box).toHaveValue("");
+  await expect(box).toBeFocused();
 });

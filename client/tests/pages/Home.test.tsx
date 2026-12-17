@@ -6,7 +6,8 @@ import { ClipEstimateRows, ExampleClipCard } from "@/components/site/ExampleClip
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATES } from "@/lib/exampleClips";
 import { EXAMPLE_PAY_BY_KIND } from "@/lib/jobEstimate";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_STARTERS } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
+import { HERO_TAB_HINT_MEDIA } from "@/components/site/HeroJobBox";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { TYPING_ERASE_MS, TYPING_GAP_MS, TYPING_HOLD_MS, TYPING_PREFIX, TYPING_REDUCED_SWAP_MS, TYPING_TYPE_MS } from "@/lib/useTypingPlaceholder";
 import { HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
@@ -319,6 +320,93 @@ describe("Site-led homepage", () => {
       expect(removed).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
       expect(vi.getTimerCount()).toBe(0);
     } finally { typingTeardown(); }
+  });
+
+  // Owner, 2026-12-17: "hit tab and then basically it populates/keeps the writing of the placeholder (or even adds more
+  // too it)". Tab in the focused empty box takes the sentence the placeholder shows, without "e.g. ", and adds what that
+  // site wants to improve; once the box has words Tab moves on, and Shift+Tab is never taken. jsdom has no execCommand,
+  // so these run the fallback; e2e/home.spec.ts runs the real one.
+  describe("Tab takes the example", () => {
+    const keyboard = (fine: boolean) => vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: fine && query === HERO_TAB_HINT_MEDIA, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const tab = (init: Partial<KeyboardEventInit> = {}) => fireEvent.keyDown(box(), { key: "Tab", ...init });
+    const hint = () => document.querySelector(".hero-box-tab-hint");
+    const described = () => (box().getAttribute("aria-describedby") ?? "").split(" ");
+    const status = () => screen.getByRole("status");
+
+    it("fills the focused empty box with the shown sentence and what the site wants to improve, the cursor at the end", () => {
+      typingSetup();
+      try {
+        render(<Home />);
+        advance(TYPING_TYPE_MS * 4 + TYPING_TYPE_MS * whole(0) + TYPING_HOLD_MS + TYPING_ERASE_MS * whole(0) + TYPING_GAP_MS + TYPING_TYPE_MS * 3);
+        act(() => box().focus());
+        expect(placeholder()).toBe(`e.g. ${starters[1]}`);
+        let allowed = true;
+        act(() => { allowed = tab(); });
+        expect(allowed).toBe(false);
+        expect(box()).toHaveValue(fullerTypedExample(starters[1]));
+        expect(box().value).toBe(`${starters[1]} ${TYPED_IMPROVEMENTS["pharmacy"]}`);
+        expect(box().value).not.toMatch(/^e\.g\./);
+        expect(box()).toHaveFocus();
+        expect([box().selectionStart, box().selectionEnd]).toEqual([box().value.length, box().value.length]);
+        expect(status()).toHaveTextContent("Example added. Press Tab again to move on.");
+        // The box has words now: a second Tab moves on, as always.
+        expect(tab()).toBe(true);
+        // Emptied again (say by undo), the hook goes on to the NEXT sentence, held whole while the box has focus.
+        fireEvent.change(box(), { target: { value: "" } });
+        expect(status()).toHaveTextContent("");
+        expect(placeholder()).toBe(`e.g. ${starters[2]}`);
+      } finally { typingTeardown(); }
+    });
+
+    it("never takes Shift+Tab, a Tab with another key held, or a Tab once the box has words", () => {
+      render(<Home />);
+      act(() => box().focus());
+      expect(tab({ shiftKey: true })).toBe(true);
+      expect(tab({ ctrlKey: true })).toBe(true);
+      expect(tab({ altKey: true })).toBe(true);
+      expect(tab({ metaKey: true })).toBe(true);
+      expect(box()).toHaveValue("");
+      fireEvent.change(box(), { target: { value: "Sort returned parcels" } });
+      expect(tab()).toBe(true);
+      expect(box()).toHaveValue("Sort returned parcels");
+      expect(screen.getByRole("status")).toHaveTextContent("");
+    });
+
+    it("shows the hint, and names it to a screen reader, only while the box is focused and empty on a device with a keyboard", () => {
+      keyboard(true);
+      try {
+        render(<Home />);
+        expect(hint()).toBeNull();
+        act(() => box().focus());
+        expect(hint()).toHaveTextContent("Press Tab to use this example");
+        expect(hint()!.querySelector("kbd")).toHaveTextContent("Tab");
+        expect(described()).toContain(hint()!.id);
+        expect(described()).toEqual(expect.arrayContaining(["home-free", "home-us"]));
+        act(() => { tab(); });
+        expect(hint()).toBeNull();
+        expect(described()).toEqual(["home-free", "home-us"]);
+        fireEvent.change(box(), { target: { value: "" } });
+        expect(hint()).not.toBeNull();
+        act(() => box().blur());
+        expect(hint()).toBeNull();
+        expect(described()).toEqual(["home-free", "home-us"]);
+      } finally { vi.restoreAllMocks(); }
+    });
+
+    it("shows no hint on a phone, nor where the width or height is too small for it", () => {
+      keyboard(false);
+      try {
+        render(<Home />);
+        act(() => box().focus());
+        expect(hint()).toBeNull();
+        expect(described()).toEqual(["home-free", "home-us"]);
+        // Tab still works where it can reach the box.
+        act(() => { tab(); });
+        expect(box().value.length).toBeGreaterThan(0);
+      } finally { vi.restoreAllMocks(); }
+      expect(HERO_TAB_HINT_MEDIA).toBe("(hover: hover) and (pointer: fine) and (min-width: 470px), (hover: hover) and (pointer: fine) and (min-width: 389px) and (min-height: 701px)");
+    });
   });
 
   // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.

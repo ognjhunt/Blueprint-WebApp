@@ -399,6 +399,13 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
 .hero-box textarea:focus { border-color: var(--site-action); }
 .hero-box textarea::placeholder { color: var(--site-muted); opacity: 1; }
+/* Tab takes the example (owner, 2026-12-17): while the box is focused and empty, on a device with a keyboard, a quiet
+   hint sits inside its bottom right, clear of the resize grip. It is drawn over the box, so nothing moves. */
+.hero-box-field { position: relative; }
+.hero-box-tab-hint { position: absolute; right: 26px; bottom: 9px; display: flex; align-items: center; gap: 6px; color: var(--site-muted);
+  font-size: 12.5px; line-height: 1; white-space: nowrap; pointer-events: none; }
+.hero-box-tab-hint kbd { padding: 2px 5px; border: 1px solid var(--site-line); border-radius: 4px; background: var(--site-sheet); color: var(--site-muted);
+  font: inherit; font-weight: 700; }
 .hero-examples ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .hero-examples li { display: flex; min-width: 0; }
 .hero-starter { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 9px; min-width: 44px; min-height: 50px; padding: 8px 10px;
