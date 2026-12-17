@@ -33,7 +33,7 @@ import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE
 import { showsExampleNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
-import { JobAdvicePanel } from "./JobAdvicePanel";
+import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
 import { rememberCheck } from "@/lib/checkedDraft";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { assessJob, updateFor } from "@/lib/jobAssessment";
@@ -52,7 +52,7 @@ import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BarePro
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
-import { TaskEvidence, workSteps } from "./TaskEvidence";
+import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
 import type { ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
@@ -868,14 +868,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // Revisions include the text and corrections, never the inferred category. A
   // category correction must not wipe the review, nor can a late review edit a new draft.
   const overrides = touchedJobNumbers();
-  const revision = JSON.stringify([draftId, allWords, priority, answer, overrides]);
+  // Reading numbers from the submitted words is not a new edit.
+  const revision = JSON.stringify([draftId, allWords, priority, answer,
+    JOB_NUMBER_KEYS.map(key => overrides[key] === preview.figures[key] ? undefined : overrides[key])]);
   const [reviewedJob, setReviewedJob] = useState<{ revision: string; result: JobAdvice }>();
   useEffect(() => { setReviewedJob(old => old?.revision === revision ? old : undefined); }, [revision]);
   const review = reviewedJob?.revision === revision ? reviewedJob.result : undefined;
   const assessment = assessJob(allWords, kind, { priority, answer }, overrides, preview, reading?.goal, review);
   function applyReview(result: JobAdvice) {
     setReviewedJob({ revision, result });
-    if (result.kind && (!result.uncertain || result.kind === "other") && !kindByHandNow.current && !hasJobDetails(detailsNow.current) && kindNow.current !== result.kind) {
+    if (result.facts && result.kind && (!result.uncertain || result.kind === "other") && !kindByHandNow.current && !hasJobDetails(detailsNow.current) && kindNow.current !== result.kind) {
       setKind(result.kind, false, true);
       retainDraft();
     }
@@ -943,9 +945,19 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const needsProof = kind === "packing_kitting" && (choice === "Sealing and labeling" || /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps));
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
+  const canCheck = showPostChoice && ready && !reviewed;
+  const { status, checking, run } = useJobReview(ready, canCheck, allWords, revision, privateWords, assessment.description, applyReview);
+  const [editingJob, setEditingJob] = useState(false);
+  const compact = canCheck && !!review?.facts && !editingJob;
+  const hideEditor = compact || (checking && !editingJob);
+  const offerCount = offers.status === "ready" ? offers.rows.length : 0;
+  const offerLabel = offerCount === 1 ? "View offer" : "View offers";
+  const hasOffers = offerCount > 0;
+
+  const waiting = !ready && !!jobFromHandoff();
   // The heading names what the visitor is doing ("Check the job first", owner, 2026-12-16); the form's name and the tab's
   // title follow it.
-  const heading = !pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job";
+  const heading = compact ? "Your results" : !pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job";
   useEffect(() => onHeadingChange?.(heading), [heading, onHeadingChange]);
   const suggested = suggestion.current;
   const updateTask = updateFor(assessment, kind,
@@ -1636,9 +1648,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
-  const comparison = <>
+  const panel = canCheck && <JobAdvicePanel status={status} run={() => { setEditingJob(false); run(); }}
+    advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
+  const estimate = <>
         {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}
         <EstimateSection limitedHours={limitedSavings ? choice === "Some of the shift" ? choice : "None" : undefined} capacity={goal === "output" && limitedSavings && !check.conflict && check.maximum?.unit === "usd_robot_hour" && check.required ? { rate: check.maximum.value, target: check.required } : undefined} disabled={!ready} kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
+  </>;
+  const companies = (
         <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={choice => { setUpdate(false); setPicked(choice); }}
           needsProof={needsProof} target={goal === "output" ? check.required : undefined} noHiring={check.noHiring}
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
@@ -1647,28 +1663,37 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
               disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
           </div>} />
-  </>;
+  );
+  const comparison = <>{estimate}{companies}</>;
+  const evidence = <TaskEvidence kind={kind} steps={steps} bottleneck={choice || review?.facts?.bottlenecks.join(", ") || check.bottleneck} pace={goal === "output" && check.required ? check.required : numbers.perHour} />;
   return (
     <div key={resetVersion} className="bare-start-form dj-start">
+      {waiting && <div className="bare-screen dj-advice" role="status"><strong className="dj-thinking">Checking your job…</strong></div>}
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
-      <BareScreen className={ready ? "dj-post" : "dj-post dj-start-pending"}>
+      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
         {/* Bench (2026-12-11): the page's side column, Back, the heading, the three steps, the United States line and who
             sees the site's details; the form beside it. On a phone the column comes first and the details panel after the
             form, so "Post my job" stays on the first screen (e2e/site-journey-fold-390.spec.ts). */}
         <div className="dj-post-side">
-          <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
+          <div className={hideEditor ? "dj-result-nav" : "contents"}>
+            <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
+            {hideEditor && <button type="button" className="dj-result-edit" onClick={() => {
+              flushSync(() => setEditingJob(true));
+              document.getElementById("start-task")?.focus();
+            }}><LineIcon name="edit" />Edit job</button>}
+          </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          <h1>{heading}</h1>
+          {hideEditor ? compact && <ResultHeading kind={kind} uncertain={!kindByHand && review?.uncertain} /> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
           {!showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
               for now, said above the box rather than only under the button once the form is filled. */}
-          <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
+          {!showPostChoice && <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>}
           {/* Drawn after the form on a phone though it comes first here: until the page's script has taken the form over
               (`interactive`), a phone keeps its place unseen (`dj-privacy-waits`, described-job.css), so a page painted
               while it is still read never shows it under half a form. */}
-          <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>
+          {!showPostChoice && <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>}
         </div>
         <div className="dj-post-form">
         <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label={heading}>
@@ -1707,7 +1732,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
             only near the limit. Nothing under it asks to be agreed to: pressing the button under the one line confirms the
             description as the job (owner, 2026-12-01). */}
-          <section className="dj-section dj-section-first" aria-labelledby="start-describe-heading">
+          <section className="dj-section dj-section-first" aria-labelledby={hideEditor ? undefined : "start-describe-heading"}>
+          <div hidden={hideEditor}>
+          {editingJob && canCheck && review && <button type="button" className="dj-skip" onClick={() => setEditingJob(false)}>Back to results</button>}
           {/* Section 1 (owner, 2026-12-16): the box keeps its id, label and placeholder; the heading carries the new words. */}
           <PostSectionHeading n={1} id="start-describe-heading">Describe your job</PostSectionHeading>
           <div className="bare-field dj-describe">
@@ -1810,24 +1837,24 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               </details>
             </div>
           </div>
-          {!returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts}
+          </div>
+          {panel}
+          {!checking && !returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
             {!review && reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
               onClick={() => { setKind(reading.kind!, true); retainDraft(); }}>Use suggested category · {jobKindLabel(reading.kind)}</button>}
-            {offers.status === "ready" && <p role="status">{offers.rows.length
+            {!compact && offers.status === "ready" && <p role="status">{offers.rows.length
               ? `${offers.rows.length} ${offers.rows.length === 1 ? "offer" : "offers"} in this category. Check coverage and requirements below.`
               : "No offer in this category on Fullshift yet."}
               {inlineTask && <> <button type="button" className="bare-inline-link"
                 onClick={() => document.getElementById("updates-title")?.focus()}>Review private updates</button></>}</p>}
-            <TaskEvidence kind={kind} steps={steps} bottleneck={choice || review?.facts?.bottlenecks.join(", ") || check.bottleneck} pace={goal === "output" && check.required ? check.required : numbers.perHour} />
+            {!compact && evidence}
           </JobDecision>}
-          {showPostChoice && ready && !reviewed && <JobAdvicePanel key={revision} onReviewed={applyReview}
-            task={privateWords} description={assessment.description} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />}
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
-        {!inlineTask && comparison}</>}
+        {!checking && !inlineTask && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
@@ -1938,11 +1965,37 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </section>
         </fieldset>
         </form>
-        {inlineTask && <>
-          <TaskUpdates key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
-          {comparison}
-        </>}
-        {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
+        {inlineTask && <div hidden={checking} className="dj-check-extras">
+          {compact && <section className="dj-availability" aria-label="Availability">
+            <h2>{hasOffers ? `${offerCount} ${offerCount === 1 ? "related offer" : "related offers"} on Fullshift`
+              : offers.status === "ready" ? "No offers for this work yet"
+              : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
+            <p>{hasOffers ? "Check whether the provider covers your area and can meet your requirements."
+              : "Get a private email when a company could help. Nothing gets posted."}</p>
+            {hasOffers && <details className="dj-offer-view">
+              <summary className="dj-result-button">{offerLabel}<LineIcon name="next" /></summary>
+              {companies}
+            </details>}
+          </section>}
+          <details className={compact ? "dj-result-updates" : "dj-inline-updates"}
+            open={!compact || undefined} onToggle={event => {
+              if (compact && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
+            }}>
+            <summary className={hasOffers ? "dj-result-secondary" : "dj-result-button"}>
+              <LineIcon name="mail" />{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}
+            </summary>
+            <TaskUpdates compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
+          </details>
+          {compact ? <>
+            <details className="dj-describe-more">
+              <summary>Compare costs</summary>{estimate}
+            </details>
+            <details className="dj-describe-more">
+              <summary>See the research</summary>{evidence}{!hasOffers && companies}
+            </details>
+          </> : comparison}
+        </div>}
+        {showPostChoice && !checking && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" onClick={() => {
             // Move focus in this press. A delayed focus can close a new address lookup.
             flushSync(() => setExploring(false));

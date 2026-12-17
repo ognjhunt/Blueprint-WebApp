@@ -18,7 +18,7 @@ The service receives the email, reviewed task and answers, kind, suggestion sour
 optional state and optional matching conditions, with consent, verification,
 abuse limits and delivery metadata. The editable description keeps up to 5,000
 characters. Up to 512 additional characters carry reviewed answers and
-corrections when they would overflow the description. With a separate AI review,
+corrections when they would overflow the description. After checking the job,
 the customer can include or remove extracted requirements and priorities.
 Quoted requirements must occur in the screened description or answers.
 The customer sees the suggested state, service ceiling and minimum pace before

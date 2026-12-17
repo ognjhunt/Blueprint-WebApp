@@ -17,7 +17,7 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, facts, target: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  const body = { task, consent: "job-advice-2026-12-16.1" };
+  const body = { task, consent: "job-advice-2026-12-17.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   for (const patch of [{ consent: "old" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
     expect(adviceRequest.safeParse({ ...body, ...patch }).success).toBe(false);
@@ -110,7 +110,7 @@ it("isolates invented targets and unsafe follow-ups without losing a sound trial
 
 it("checks the entire preview including corrections after character five thousand", async () => {
   const words = "Pack cartons. ".repeat(358);
-  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-16.1" };
+  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-17.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   const call = vi.fn();
   for (const tail of ["person@example.test", "pay $25", "x".repeat(512)]) {

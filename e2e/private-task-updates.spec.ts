@@ -391,6 +391,7 @@ for (const width of [390, 1440]) test(`goal-aware home check and private criteri
   await page.locator("#start-week-hours").fill("10");
   await page.locator("#start-per-hour").fill("70");
   await page.goto("/");
+  await page.route("**/api/job-check", route => route.fulfill({ status: 503 }));
   const words = "One person packs 300 pre-sorted T-shirts into mailers per eight-hour shift. We run five shifts a week and pay $25 an hour. Can we get to 350 per shift without adding staff?";
   await page.locator(".hero-box textarea").fill(words);
   await page.getByRole("button", { name: "Check my job" }).click();
@@ -451,12 +452,12 @@ test("exceptions stay in the alert and minor edits keep the unsent email and pri
   expect(writes[0].body.task).toContain("Reject stained towels");
 });
 
-test("a custom AI review shares just the preview after a press and stays separate from alerts", async ({ page, baseURL }, info) => {
+test("a custom job check shares just the screened task after a press and stays separate from alerts", async ({ page, baseURL }, info) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(example("fold"));
   await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === "fold")!.starter);
-  await expect(page.locator(".dj-advice")).toHaveCount(0);
+  await expect(page.locator(".dj-thinking")).toHaveCount(0);
   const requests: unknown[] = [];
   await page.route("**/api/job-check", async route => {
     const req = route.request();
@@ -470,17 +471,17 @@ test("a custom AI review shares just the preview after a press and stays separat
   await box.fill(work + " We pay $26.35 an hour.");
   await page.locator("#start-pay").fill("29.89");
   await page.getByLabel("Email for updates").fill("private@example.test");
-  await expect(page.locator("#ai-task")).toHaveText(work);
+  await expect(page.locator(".dj-advice")).not.toContainText(work);
   expect(requests).toEqual([]);
-  await page.getByRole("button", { name: "Check these steps with AI" }).press("Enter");
-  await page.getByRole("button", { name: "Try AI again" }).click();
+  await page.getByRole("button", { name: "Check my job" }).press("Enter");
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".dj-advice")).toContainText("What stains");
-  const expected = { body: { consent: "job-advice-2026-12-16.1", task: work }, referrer: undefined };
+  const expected = { body: { consent: "job-advice-2026-12-17.1", task: work }, referrer: undefined };
   expect(requests).toEqual([expected, expected]);
   await expect(page.getByLabel("Email for updates")).toHaveValue("private@example.test");
   await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });
   await box.fill("Fold towels for private@example.test");
-  await expect(page.locator(".dj-advice")).toHaveCount(0);
+  await expect(page.locator(".dj-thinking")).toHaveCount(0);
   expect(writes).toEqual([]);
 });
 
@@ -489,10 +490,10 @@ test("a reviewed constraint reaches AI and the private request, even after accep
   await openExample(page, "pack");
   await page.locator("#start-task").fill("One person packs 300 shirts in mailers per eight-hour shift. We pay $25 an hour. We need 350 per shift without hiring.");
   await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
-  const preview = page.locator("#ai-task");
+  const preview = page.locator(".dj-updates");
   await expect(preview).toContainText("Sealing and labeling");
   await expect(page.locator(".dj-evidence")).toContainText("match the right label");
-  const reviewed = await preview.innerText();
+  const reviewed = "One person packs 300 shirts in mailers per eight-hour shift. We need 350 per shift without hiring. Where do orders pile up? Sealing and labeling.";
   expect(reviewed).not.toMatch(/25|pay/);
   const requests: string[] = [];
   await page.route("**/api/job-check", route => {
@@ -500,7 +501,7 @@ test("a reviewed constraint reaches AI and the private request, even after accep
     return route.fulfill({ json: { kind: "sorting", test: "Test whether the robot seals and labels the right orders.",
       question: "Which label errors count as rejects?" } });
   });
-  await page.getByRole("button", { name: "Check these steps with AI" }).click();
+  await page.getByRole("button", { name: "Check my job" }).click();
   await page.getByRole("button", { name: "Check as Sorting" }).click();
   await expect(page.locator(".dj-advice")).toContainText("Which label errors");
   const form = page.locator(".dj-updates");
@@ -538,7 +539,14 @@ test("a service cap stays out of AI and no avoidable hours means no replacement 
   await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");
   await expect(page.locator(".dj-estimate")).not.toContainText("break even");
   await expect(page.locator(".dj-company-saving")).not.toContainText("save");
-  await expect(page.locator("#ai-task")).not.toContainText(/18|25|We would/);
+  let sent = "";
+  await page.route("**/api/job-check", route => {
+    sent = route.request().postDataJSON().task;
+    return route.fulfill({ status: 503 });
+  });
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect.poll(() => sent).toContain("Pack boxes");
+  expect(sent).not.toMatch(/18|25|We would/);
   const form = page.locator(".dj-updates");
   await expect(form.locator("summary").first()).toContainText("$18 per robot-hour");
   await form.getByLabel("Email for updates").fill("cost@example.test");
@@ -572,7 +580,7 @@ test("a later AI category correction preserves the exact request being verified"
   await openExample(page, "pack");
   await page.locator("#start-task").fill("Pack customer returns by color into separate bins.");
   await page.locator("#start-per-hour").fill("62");
-  await expect(page.locator("#ai-task")).toContainText("62 completed per hour");
+  await expect(page.locator(".dj-updates")).toContainText("62 completed per hour");
   await page.route("**/api/job-check", route => route.fulfill({ json: {
     kind: "sorting", uncertain: false, test: "Test sorting the returns by color.", question: null,
     facts: { steps: ["returns by color"], constraints: [], bottlenecks: [], quantities: [],
@@ -586,12 +594,88 @@ test("a later AI category correction preserves the exact request being verified"
   await confirm.click();
   await form.getByLabel("Verification code").fill("123456");
   expect(writes[1].body.kind).toBe("packing_kitting");
-  await page.getByRole("button", { name: "Check these steps with AI" }).click();
+  await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.locator("#start-kind-read")).toContainText("Sorting");
   await expect(page.locator("#start-per-hour")).toHaveValue("62");
   await expect(page.locator(".dj-advice")).toContainText("Test sorting the returns by color.");
+  await page.locator(".dj-result-updates > summary").click();
   await expect(form.getByLabel("Verification code")).toHaveValue("123456");
   await form.getByRole("button", { name: "Verify my email" }).click();
   await expect(form.getByText("Email verified")).toBeVisible();
   expect(writes[2].body.request).toEqual(writes[1].body);
+});
+
+for (const width of [390, 1440]) test(`one press checks a home job and carries the answer to private updates at ${width}px`, async ({ page, baseURL }, info) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width, height: 844 });
+  const requests: string[] = [];
+  const task = "Sort returns by condition in Columbus, Ohio. Flag unreadable labels for a person.";
+  let finish!: () => void;
+  const wait = new Promise<void>(resolve => { finish = resolve; });
+  await page.route("**/api/job-check", async route => {
+    requests.push(route.request().postDataJSON().task);
+    await wait;
+    await route.fulfill({ json: { kind: "sorting", goal: "quality", test: "Test whether unreadable labels reach a person without stopping the line.",
+      question: null, facts: { steps: ["Sort returns by condition"], constraints: [], quantities: [], exceptions: ["Flag unreadable labels for a person."],
+        bottlenecks: [], secondary: [], future: [], retained: null } } });
+  });
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(task + " We pay $23.50 an hour.");
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.locator(".dj-thinking")).toBeVisible();
+  await expect(page.locator(".dj-decision")).toBeHidden();
+  await expect(page.locator(".dj-updates")).toBeHidden();
+  await expect.poll(() => requests).toEqual([task]);
+  await page.screenshot({ path: info.outputPath("waiting.png") });
+  finish();
+  await expect(page.getByText(/Test whether unreadable/)).toBeVisible();
+  await expect(page.locator("#start-task")).toBeHidden();
+  await expect(page.locator("#start-pay")).toBeHidden();
+  await expect(page.getByRole("button", { name: /Check my job|with AI/ })).toHaveCount(0);
+  await expect(page.getByLabel("Email for updates")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "A robot could help with sorting." })).toBeVisible();
+  await expect(page.getByText("View offer", { exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("result.png"), fullPage: true });
+  expect(writes).toEqual([]);
+  await page.getByText("View offer", { exact: true }).click();
+  await expect(page.locator(".dj-company")).toBeVisible();
+  await page.getByText("View offer", { exact: true }).click();
+  await page.locator(".dj-result-updates > summary").click();
+  await page.getByLabel("Email for updates").fill("return@example.test");
+  await page.getByRole("button", { name: /Confirm this task/ }).click();
+  await expect(page.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body).toMatchObject({ task, state: "OH", kind: "sorting", requirements: { primary: "quality", exceptions: ["Flag unreadable labels for a person."] } });
+  await page.getByRole("button", { name: "Edit job", exact: true }).click();
+  await page.locator("#start-task").fill("An edited description");
+  await expect(page.getByText(/Test whether unreadable/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#start-task")).toHaveValue("An edited description");
+  expect(requests).toEqual([task]);
+});
+
+test("without an offer the result leads to a private email request, with details available on demand", async ({ page, baseURL }, info) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const task = "Fold clean towels in Austin, Texas. Keep torn ones separate.";
+  await page.route("**/api/job-check", route => route.fulfill({ json: {
+    kind: "laundry_folding", goal: "quality", test: "Run a mixed load to check whether torn towels stay out of the clean stack.",
+    question: null, facts: { steps: ["Fold clean towels"], constraints: [], quantities: [], exceptions: ["Keep torn ones separate."],
+      bottlenecks: [], secondary: [], future: [], retained: null },
+  } }));
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(task);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByText("No offers for this work yet")).toBeVisible();
+  await expect(page.getByLabel("Email for updates")).toBeHidden();
+  const action = page.locator(".dj-result-updates > summary");
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("no-offer.png"), fullPage: true });
+  await action.click();
+  await expect(page.getByLabel("Email for updates")).toBeFocused();
+  await page.locator(".dj-preferences > summary").click();
+  await expect(page.getByLabel("Description for private updates")).toHaveValue(task);
+  await expect(page.getByLabel("US state for coverage")).toHaveValue("TX");
+  expect(writes).toEqual([]);
 });

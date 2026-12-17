@@ -34,3 +34,18 @@ export function suggestionSearch(): string {
   const held = window.history.state?.bpSuggestion;
   return window.location.search || (typeof held === "string" ? held : "");
 }
+
+// One press on the home form starts one check. Only the text can be recovered
+// from history. Refreshing a page or opening a shared link never starts a call.
+let pendingCheck: { id: string; words: string } | undefined;
+export function homeJobCheck(words: string) {
+  pendingCheck = { id: crypto.randomUUID(), words };
+  return { [HERO_HANDOFF_KEY]: words, bpReview: pendingCheck.id };
+}
+
+export function takeHomeCheck() {
+  const pending = pendingCheck;
+  pendingCheck = undefined;
+  return pending && window.history.state?.bpReview === pending.id && jobFromHandoff() === pending.words
+    ? pending.words : undefined;
+}

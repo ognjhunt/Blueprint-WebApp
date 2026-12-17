@@ -3,7 +3,8 @@ import { useLocation } from "wouter";
 import { TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
 import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS } from "@/lib/jobExamples";
-import { HERO_HANDOFF_KEY } from "@/lib/jobLink";
+import { ADVICE_NOTICE } from "@/lib/jobAdvice";
+import { homeJobCheck } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
 import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
@@ -77,7 +78,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     const tagged = withArrivalTags(POST_PATH, window.location.origin, currentArrivalSource(false));
     const url = new URL(tagged, window.location.origin);
     const to = `${url.pathname}${url.search}`;
-    if (words) navigate(to, { state: { [HERO_HANDOFF_KEY]: words } });
+    if (words) navigate(to, { state: homeJobCheck(words) });
     else navigate(to);
   }
   return (
@@ -90,10 +91,10 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
         aria-describedby="home-free home-us" />
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
-        <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}</button>
+        <button type="submit" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
         <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
       </div>
-      <p className="pp-note hero-free"><span id="home-free">{FREE_FOR_BOTH}</span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
+      <p className="pp-note hero-free"><span id="home-check">{ADVICE_NOTICE}</span> <span id="home-free">{FREE_FOR_BOTH}</span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
     </form>
   );
 }

@@ -17,6 +17,8 @@ if (rows.length !== scenarios.length || scenarios.some(s => !responses.has(s.id)
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 async function replay(s: Scenario) {
   const { task } = prepare(s);
+  const edited = !!(s.answer || s.selectedPriority || s.overrides);
+  const original = edited ? prepare({ ...s, answer: undefined, selectedPriority: undefined, overrides: undefined }).task : task;
   const { advice } = responses.get(s.id)!;
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: s.id === "dallas" ? 390 : 1280, height: 900 } });
   page.setDefaultTimeout(12000);
@@ -28,6 +30,8 @@ async function replay(s: Scenario) {
       if (url.origin !== origin) return route.abort();
       if (req.method() === "POST") {
         writes.push({ path, body: req.postDataJSON() });
+        // A recorded answer with a correction belongs only to the edited job.
+        if (path === "/api/job-check" && edited && writes.length === 1) return route.fulfill({ status: 503 });
         if (path === "/api/job-check") return route.fulfill({ status: advice ? 200 : 503, json: advice ?? {} });
         return route.fulfill({ json: { ok: true } });
       }
@@ -40,24 +44,30 @@ async function replay(s: Scenario) {
     });
     await page.goto(origin);
     await page.locator(".pp-hero textarea").fill(s.words);
+    expect(writes).toHaveLength(0);
     await page.getByRole("button", { name: "Check my job", exact: true }).click();
     await expect(page.locator("#start-task")).toHaveValue(s.words);
     expect(new URL(page.url()).search).toBe("");
+    const check = (text: string) => ({ path: "/api/job-check", body: { consent: ADVICE_VERSION, task: text } });
+    await expect.poll(() => writes).toEqual([check(original)]);
+    if (edited) await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     if (s.selectedPriority) {
       const labels = { quality: "Quality", output: "More output", cost: "Lower cost", nights: "Cover nights", staffing: "Staffing" };
       await page.getByRole("button", { name: labels[s.selectedPriority], exact: true }).click();
     }
     if (s.answer) await page.locator(".dj-follow select").selectOption({ label: s.answer });
     if (s.overrides?.perHour) await page.locator("#start-per-hour").fill(String(s.overrides.perHour));
-    await expect(page.locator("#ai-task")).toHaveText(task);
-    expect(writes).toHaveLength(0);
-    await page.getByRole("button", { name: "Check these steps with AI" }).click();
-    await expect(page.locator(".dj-advice")).toContainText(advice ? advice.test ?? "AI found the steps" : "Try AI again");
-    expect(writes).toEqual([{ path: "/api/job-check", body: { consent: ADVICE_VERSION, task } }]);
+    if (edited) await page.getByRole("button", { name: "Check my job", exact: true }).click();
+    if (advice?.test) await expect(page.locator(".dj-advice")).toContainText(advice.test);
+    else if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
+    else await expect(page.locator(".dj-advice")).toContainText("Try again");
+    const checks = edited ? [check(original), check(task)] : [check(task)];
+    expect(writes).toEqual(checks);
+    if (advice?.facts) await page.locator(".dj-result-updates > summary").click();
     await page.getByLabel("Email for updates").fill("updates@example.test");
     await page.getByRole("button", { name: /Confirm this task/ }).click();
     await page.getByLabel("Verification code").fill("123456");
-    const saved = requestSchema.parse(writes[1].body);
+    const saved = requestSchema.parse(writes[checks.length].body);
     expect([saved.task, saved.context].filter(Boolean).join(" ")).toBe(task);
     if (advice?.facts && !advice.uncertain) {
       expect(saved.kind).toBe(advice.kind);
@@ -71,8 +81,8 @@ async function replay(s: Scenario) {
     }
     await page.getByRole("button", { name: "Verify my email" }).click();
     await expect(page.getByText("Email verified")).toBeVisible();
-    expect(writes.map(w => w.path)).toEqual(["/api/job-check", "/api/task-updates/request", "/api/task-updates/verify"]);
-    expect(writes[2].body.request).toEqual(writes[1].body);
+    expect(writes.map(w => w.path)).toEqual([...checks.map(c => c.path), "/api/task-updates/request", "/api/task-updates/verify"]);
+    expect(writes[checks.length + 1].body.request).toEqual(writes[checks.length].body);
     console.log(JSON.stringify({ id: s.id, mode: advice ? "reviewed" : "local fallback", categoryCorrect: saved.kind === s.kind }));
   } catch (err) {
     console.error(s.id, String(err).slice(0, 500));
