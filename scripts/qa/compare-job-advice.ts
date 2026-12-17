@@ -1,5 +1,5 @@
 // Paid, synthetic only. Preflight the entire set before contacting the provider.
-// One routing attempt and one review per cell. No retries or production writes.
+// One review per cell. No retries or production writes.
 import { ZodError } from "zod";
 import { getJobAdvice } from "../../server/utils/jobAdvice";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "../../server/utils/openaiApiHost";
@@ -8,8 +8,8 @@ import { comparison, type Candidate, costUsd, prepare } from "./job-advice-bench
 
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
-const suite = process.argv[4] === "--long" ? "long" : "full";
-if (process.argv.length > 5 || (process.argv[4] && suite === "full")) throw new Error("Expected optional --long");
+const suite = process.argv[4] === "--long" ? "long" : process.argv[4] === "--validation" ? "validation" : "full";
+if (process.argv.length > 5 || (process.argv[4] && suite === "full")) throw new Error("Expected optional --long or --validation");
 const prepared = casesFor(suite).map(prepare);
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");
@@ -20,19 +20,18 @@ async function run(item: typeof prepared[number], model: Candidate) {
   let outcome;
   try {
     const advice = await getJobAdvice(item.task, new AbortController().signal, async (path, body, signal) => {
-      const selected = path === "decisions" ? "gpt-6-luna" : model;
-      const call: typeof calls[number] = { path, model: selected, usd: null };
+      const call: typeof calls[number] = { path, model, usd: null };
       calls.push(call);
       const start = performance.now();
       try {
         const response = await fetch(OPENAI_API_BASE_URL + "/" + path, {
           method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-          redirect: "error", signal, body: JSON.stringify(path === "decisions" ? body : { ...body, model: selected, reasoning: { effort } }),
+          redirect: "error", signal, body: JSON.stringify({ ...body, model, reasoning: { effort } }),
         });
         call.status = response.status;
         if (!response.ok) throw new Error("HTTP");
         const data = await response.json();
-        call.usd = costUsd(selected, path, data.usage);
+        call.usd = costUsd(model, path, data.usage);
         return data;
       } finally {
         call.ms = Math.round(performance.now() - start);

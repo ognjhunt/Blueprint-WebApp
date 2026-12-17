@@ -69,6 +69,8 @@ async function replay(s: Scenario) {
     if (advice?.capability) await expect(page.locator(".dj-advice")).toContainText(advice.capability);
     else if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
     else await expect(page.locator(".dj-advice")).toContainText("Try again");
+    if (advice?.focus && !advice.illustration && !advice.uncertain)
+      await expect(page.locator(".dj-result h1")).toHaveText(advice.focus);
     const checks = edited ? [check(original), check(task)] : [check(task)];
     expect(writes).toEqual(checks);
     if (advice?.uncertain && advice.question && !advice.facts?.steps.length) {

@@ -54,7 +54,8 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
 import { JobVisual, JobGoals, StarterVisual } from "./JobVisual";
-import { relatedExample, ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
+import { relatedExample } from "@/data/companiesNotJoined";
+import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
 import type { ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
@@ -989,7 +990,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
   const { status, checking, exampleOnly, run } = useJobReview(ready, canCheck, allWords, revision, privateWords, assessment.description, applyReview);
   const [editingJob, setEditingJob] = useState(false);
-  const fallback = status === "local" || status === "failed";
+  const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
   const shoes = review?.illustration === "shoe_sizes";
   const relevant = !fallback && !shoes && review?.related !== false && !review?.uncertain;
@@ -1728,7 +1729,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const capacity = limitedSavings && choice !== "Some of the shift" && !check.conflict &&
     check.maximum?.unit === "usd_robot_hour" && assessment.targetPace
@@ -1769,9 +1770,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           {hideEditor ? compact && <>
-            {fallback ? <h1>We couldn’t finish the check.</h1> :
+            {fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
               shoes ? <h1>A camera could flag mismatched shoes.</h1> :
-              <ResultHeading kind={kind} related={review?.related} uncertain={!kindByHand && review?.uncertain} />}
+              <ResultHeading kind={kind} focus={review?.focus} related={review?.related} uncertain={!kindByHand && review?.uncertain} />}
             {exampleOnly && <StarterVisual kind={kind} />}
             {review && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}

@@ -846,11 +846,9 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
     const result = await getJobAdvice(task, new AbortController().signal, async (path, body) => {
       modelCalls.push(path);
       expect(JSON.stringify(body)).not.toMatch(/21\.50|\$38|25,000/);
-      if (path === "decisions") return { answers: [
-        { type: "choice", name: "kind", choice: "transport" }, { type: "choice", name: "goal", choice: "cost" },
-      ] };
       const review = {
         kind: "other", goal: "quality", siteState: "North Carolina", related: false, uncertain: false,
+        focus: { label: "Transplanting seedlings into larger pots", quote: "transplant it into a larger pot" },
         capability: "lift tangled seedlings without damaging their roots and plant each one at the right depth", question: null,
         baseline: { quote: "3,200 successfully transplanted plants per shift", value: 3200, unit: "plants", period: "shift" },
         target: { quote: "4,800 finished plants through this station during the same eight-hour shift", value: 4800, unit: "plants", period: "shift" },
@@ -861,7 +859,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
         visual: { illustration: null, workflow: [
           { activity: "pick", label: "Lift seedling", quote: "remove each individual plant" },
           { activity: "inspect", label: "Check roots", quote: "inspect it briefly" },
-          { activity: "move", label: "Plant in pot", quote: "transplant it into a larger pot" },
+          { activity: "place", label: "Plant in pot", quote: "transplant it into a larger pot" },
         ], errorRates: { currentQuote: "lose approximately 6% of our plants", targetQuote: "get that below 2%" } },
       };
       return { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(review) }] }] };
@@ -873,7 +871,8 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.getByText(/lift tangled seedlings/)).toBeVisible();
   expect(checks).toHaveLength(1);
-  expect(modelCalls).toEqual(["decisions", "responses"]);
+  expect(modelCalls).toEqual(["responses"]);
+  await expect(page.locator(".dj-result h1")).toHaveText("Transplanting seedlings into larger pots");
   expect(checks[0]).toContain(words.slice(-150).replace(/\s+/g, " "));
   expect(checks[0]).not.toMatch(/\$|21\.50|25,000|payroll|Our employees currently\./);
   await expect(page.locator(".dj-goals-summary")).toContainText("400 → 600");
@@ -890,7 +889,8 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await page.getByLabel("Email for updates").fill("grower@example.test");
   const send = page.getByRole("button", { name: "Get updates" });
   await send.click();
-  await expect(page.getByRole("alert")).toContainText("try again");
+  await expect(page.getByRole("alert")).toContainText("Email verification is temporarily unavailable");
+  await expect(page.getByLabel("Email for updates")).toHaveValue("grower@example.test");
   await send.click();
   await page.getByLabel("Verification code").fill("123456");
   await page.getByRole("button", { name: "Verify my email" }).click();

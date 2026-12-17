@@ -1,3 +1,4 @@
+import { validation } from "./job-advice-validation";
 import { stress } from "./job-advice-stress";
 import { challenges } from "./job-advice-challenges";
 // Invented cases only. No customer exports, contact information or real sites.
@@ -10,7 +11,7 @@ export type Scenario = {
   id: string;
   kind: OfferJobType;
   alternateKinds?: OfferJobType[];
-  expected?: { perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
+  expected?: { related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
   goal: Goal | null;
   words: string;
   siteState?: string | null;
@@ -123,6 +124,7 @@ export const scenarios: Scenario[] = [
 // Tag each run so that an incomplete full evaluation cannot silently score as
 // a complete long-only run. Older untagged rows default to the full set.
 export function casesFor(suite = "full") {
+  if (suite === "validation") return validation;
   if (suite === "long") return scenarios.filter(s => s.words.length > 5000);
   if (suite === "full") return scenarios;
   throw new Error("Unknown job evaluation suite");

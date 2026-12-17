@@ -21,7 +21,7 @@
  */
 import type { OfferJobType } from "../lib/pilotOffers";
 import type { RobotKind } from "../lib/robotKinds";
-import { JOB_KIND_TODAY, JOB_KIND_TODAY_CHECKED, type JobKindTodayKind } from "./jobKindToday";
+import { JOB_KIND_TODAY, JOB_KIND_TODAY_CHECKED, jobKindTodayOf, type JobKindTodayKind } from "./jobKindToday";
 import { claimKeyOf } from "../lib/claimListing";
 
 export interface NotJoinedRate {
@@ -134,4 +134,16 @@ export function notJoinedForKind(kind: OfferJobType | null): readonly NotJoinedC
 export function notJoinedByClaimKey(key: string | null): NotJoinedCompany | null {
   if (!key) return null;
   return COMPANIES_NOT_JOINED.find(company => claimKeyOf(company.name) === key) ?? null;
+}
+
+// The public directory is the authority for which outside sources may be named here.
+// The private job page retains its separate count-only rule.
+export function relatedExample(kind: OfferJobType | null) {
+  const entry = jobKindTodayOf(kind);
+  const example = entry?.state === "at_sites_today" && entry.examples.find(item =>
+    item.basis === "own_site" && notJoinedForKind(kind).some(company => company.name === item.company));
+  const checked = example ? example.checked : JOB_KIND_TODAY_CHECKED;
+  const age = Date.now() - Date.parse(checked);
+  const current = age >= 0 && age <= 180 * 86400000;
+  return { example, checked, current };
 }

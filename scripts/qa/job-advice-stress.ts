@@ -58,7 +58,7 @@ const rentals = [
 
 export const stress: Scenario[] = [
   { id: "propagation", words: fixture("greenhouse"), kind: "other", alternateKinds: ["pick_and_place"], goal: "quality", siteState: "NC",
-    expected: { perHour: 400, targetPace: 600, maximum: 38, setupMaximum: 25000, retained: true, loss: [6, 2] },
+    expected: { related: false, perHour: 400, targetPace: 600, maximum: 38, setupMaximum: 25000, retained: true, loss: [6, 2] },
     focus: "Handle healthy plugs gently, protect roots and depth, refer questionable plants to staff. Cart transport is future work." },
   { id: "footwear-grade", words: fixture("footwear-returns"), kind: "sorting", goal: "quality", siteState: "KY",
     expected: { perHour: 200, targetPace: 300, maximum: 32, setupMaximum: 40000, retained: true },

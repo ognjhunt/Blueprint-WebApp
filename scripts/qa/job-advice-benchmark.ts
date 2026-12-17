@@ -59,8 +59,10 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
   if (!advice.kind || (advice.kind !== s.kind && !s.alternateKinds?.includes(advice.kind))) missed.push("category");
   if ((advice.goal ?? null) !== s.goal) missed.push("priority");
   if (s.siteState !== undefined && advice.siteState !== s.siteState) missed.push("state");
-  if (s.words.length > 5000 && !advice.capability) missed.push("missing assessment");
+  if ((s.words.length > 5000 || s.expected) && !advice.capability) missed.push("missing assessment");
   const e = s.expected;
+  if (e?.related !== undefined && advice.related !== e.related) missed.push("supplier evidence");
+  if ((s.words.length > 5000 || e?.related !== undefined) && !advice.focus && !advice.illustration) missed.push("missing job heading");
   if (!e) return missed;
   const a = assessJob(s.words, advice.kind ?? null, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" },
     s.overrides, undefined, undefined, advice);

@@ -29,6 +29,8 @@ export interface JobKindTodayExample {
   company: string;
   /** The list's group the company is in (A, B or C only). */
   group: "A" | "B" | "C";
+  /** Reviewed short form shared by the job review and the result page. */
+  summary?: string;
   /** One plain line of what the company says. */
   line: string;
   /** The company's own source address, as the list records it. */
@@ -89,15 +91,15 @@ export const JOB_KIND_TODAY: Readonly<Record<JobKindTodayKind, JobKindTodayEntry
   ] },
   // Dyna's table row also names laundry folding, but its own-site notes do not: left out.
   laundry_folding: { state: "at_sites_today", examples: [
-    { company: "Weave Robotics", group: "A",
+    { company: "Weave Robotics", group: "A", summary: "reports folding towels and linens at customer sites.",
       line: "A folding robot for towels, linens and garments: \"Businesses across California already run Isaac 0 every day and night\".",
       source: "https://www.weaverobotics.com/business", basis: "own_site", checked: CHECKED },
   ] },
   sorting: { state: "at_sites_today", examples: [
-    { company: "Ultra", group: "A", line: ULTRA_LINE, source: "https://ultra.tech/", basis: "own_site", checked: CHECKED },
+    { company: "Ultra", group: "A", line: ULTRA_LINE, summary: "says its warehouse robots sort items using two arms.", source: "https://ultra.tech/", basis: "own_site", checked: CHECKED },
   ] },
   packing_kitting: { state: "at_sites_today", examples: [
-    { company: "Ultra", group: "A", line: ULTRA_LINE, source: "https://ultra.tech/", basis: "own_site", checked: CHECKED },
+    { company: "Ultra", group: "A", line: ULTRA_LINE, summary: "reports packing items into plastic bags.", source: "https://ultra.tech/", basis: "own_site", checked: CHECKED },
     { company: "Dyna Robotics", group: "A", line: `A wheeled two-arm robot for packing: ${DYNA_SITES}`,
       source: "https://www.dyna.co/", basis: "own_site", checked: CHECKED },
     { company: "Robot.com", group: "A", line: "A wheeled humanoid working live as a packer at a golf course.",
