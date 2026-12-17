@@ -24,7 +24,7 @@ for (const item of cases) {
   const start = Date.now();
   try {
     const result = await getJobAdvice(task, new AbortController().signal);
-    const relevant = item.required.every(term => term.test(result.test ?? "")) && !item.repeated.test(result.question ?? "");
+    const relevant = item.required.every(term => term.test(result.capability ?? "")) && !item.repeated.test(result.question ?? "");
     console.log(item.name, { relevant, elapsedMs: Date.now() - start, routedKind: result.kind ?? "unknown", goal: result.goal ?? "unknown" });
     if (!relevant) process.exitCode = 1;
   } catch (error) {

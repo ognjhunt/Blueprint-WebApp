@@ -39,19 +39,19 @@ export function JobDecision({ check, compact, facts, goal, select, answer, onAns
     : null;
   return <div className="dj-decision">
     <div aria-live="polite" className="dj-answer">
-      {headline && (!compact || !!target || goal === "cost" && !!shiftPay && !example) && <h3>{headline}</h3>}
+      {headline && (!compact || output && !!target || goal === "cost" && !!shiftPay && !example) && <h3>{headline}</h3>}
       {!compact && gap && <p><strong>{gap.name}’s published minimum would cost about {usd(gap.gap)} more a month</strong> than {example ? "the example wages" : "your wages"}, before setup.
         You’d pay for {gap.minimum} hours at the lowest published rate and use about {Math.round(gap.hours)}. This is outside research. See the source below.</p>}
       {!compact && bottleneck && <p>Where work slows down · {bottleneck}</p>}
       {check.conflict && <p>Some numbers disagree. Check the hours, pace and pay below before relying on this estimate.</p>}
-      {rate && answer === "Sealing and labeling" && target && <p>Count only correctly sealed and labeled {units}. Test {fmt(target)} per {perShift ? "shift" : period === "hr" ? "hour" : period} with real stoppages.</p>}
+      {!compact && rate && answer === "Sealing and labeling" && target && <p>Count only correctly sealed and labeled {units}. Test {fmt(target)} per {perShift ? "shift" : period === "hr" ? "hour" : period} with real stoppages.</p>}
       {!compact && rate && <p>{answer !== "Sealing and labeling" && "Allow for stops and rejects. "} {noHiring ? "Keep the same staffing." : "Check who needs to help."}</p>}
       {rate && current && perShift && hours && target ? <table>
         <thead><tr><th>{units[0].toUpperCase() + units.slice(1)}</th><th>Today</th><th>Goal</th></tr></thead>
         <tbody>{[[`Per shift (${hours} h)`, current, target], ["Per hour", pace!, rate],
           ...(shifts && shifts * hours === numbers.weekHours ? [["Per week", current * shifts, target * shifts]] : [])].map(([label, a, b]) =>
           <tr key={label}><th scope="row">{label}</th><td>{fmt(+a)}</td><td>{fmt(+b)}</td></tr>)}</tbody>
-      </table> : output && !rate && target && period && !check.conflict ? <p>How many operating hours are in that {period}? Add the hours to your description to see the hourly target. {noHiring && "Keep the same staffing."}</p>
+      </table> : !compact && output && !rate && target && period && !check.conflict ? <p>How many operating hours are in that {period}? Add the hours to your description to see the hourly target. {noHiring && "Keep the same staffing."}</p>
         : output && !target && !facts ? <p>Include a target and time period, such as finished orders per eight-hour shift.</p> : null}
       {!compact && goal === "cost" && <p>{answer === "None" ? "Unchanged payroll means no direct wage savings." :
         "Only paid hours you can remove count as wage savings. Include setup, minimums and ongoing help in the comparison."}</p>}
@@ -70,7 +70,7 @@ export function JobDecision({ check, compact, facts, goal, select, answer, onAns
       {(Object.keys(labels) as Goal[]).map(key => <button type="button" key={key}
         aria-pressed={goal === key} onClick={() => select(key)}>{labels[key]}</button>)}
     </div>}
-    {follow && <label className="dj-follow">{follow.question}
+    {!compact && follow && <label className="dj-follow">{follow.question}
       <select className="bare-select" value={answer} onChange={e => onAnswer(e.target.value)}>
         <option value="">Not sure (optional)</option>{follow.options.map(o => <option key={o}>{o}</option>)}
       </select>

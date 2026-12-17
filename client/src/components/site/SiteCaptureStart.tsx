@@ -34,6 +34,7 @@ import { showsExampleNumbers, exampleNumbersFor, numbersWithExample, type Estima
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
+import { jobOfferSummary } from "@/lib/jobOfferSummary";
 import { rememberCheck } from "@/lib/checkedDraft";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { assessJob, updateFor } from "@/lib/jobAssessment";
@@ -928,7 +929,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
   }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, kindByHand]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
-  const offers = useJobOffers(kind);
+  const listings = useJobOffers(kind);
+  const summary = jobOfferSummary(listings.rows, assessment.state, check.maximum,
+    assessment.targetPace);
+  const offers = review?.facts && exploring ? { ...listings, rows: summary.rows } : listings;
   const [picked, setPicked] = useState<PickedRow | null>(null);
   // A pick holds only while its company is among the rows shown for the kind.
   const pickedShown = picked && offers.rows.some(row => row.slug === picked.slug) ? picked : null;
@@ -940,7 +944,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const pickedCompanyNow = useRef<PickedRow | null>(null);
   pickedCompanyNow.current = pickedShown;
   const gap = !limitedSavings && offers.status === "ready" && !offers.rows.length && (!goal || goal === "cost") ? minimumGap(kind, numbers) : undefined;
-  const suggestedCondition = gap && !check.maximum ? { barrier: "minimum" as const } : assessment.suggested;
+  const suggestedCondition = gap && !check.maximum && !review?.facts ? { barrier: "minimum" as const } : assessment.suggested;
   const best = bestYear(companyFigures(offers.rows, comparisonNumbers));
   const needsProof = kind === "packing_kitting" && (choice === "Sealing and labeling" || /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps));
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
@@ -949,10 +953,35 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const { status, checking, run } = useJobReview(ready, canCheck, allWords, revision, privateWords, assessment.description, applyReview);
   const [editingJob, setEditingJob] = useState(false);
   const compact = canCheck && !!review?.facts && !editingJob;
+  const needsTask = compact && review?.uncertain && review.question && !review.facts?.steps.length;
   const hideEditor = compact || (checking && !editingJob);
   const offerCount = offers.status === "ready" ? offers.rows.length : 0;
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
   const hasOffers = offerCount > 0;
+
+  // Apply a clarification to the original draft, then check the new revision once.
+  // The same length and privacy checks apply to answers and descriptions.
+  const clarifyNow = useRef(false);
+  useLayoutEffect(() => {
+    if (!clarifyNow.current) return;
+    clarifyNow.current = false;
+    if (canCheck) run();
+  }, [revision]);
+  function clarify(answerText: string) {
+    const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
+    if (!box || !review?.question) return;
+    const words = [box.value.trim(), review.question, answerText].join("\n");
+    const length = composedLength(words.length, endsSentence(words), detailsNow.current, kindNow.current);
+    if (length > JOB_DESCRIPTION_MAX_LENGTH) return jobDescriptionTooLong(length);
+    box.value = words;
+    setTaskLength(words.length, words);
+    choosePriority(priority);
+    setAnswer(choice);
+    setFromLink(false);
+    setEditingJob(false);
+    retainDraft();
+    clarifyNow.current = true;
+  }
 
   const waiting = !ready && !!jobFromHandoff();
   // The heading names what the visitor is doing ("Check the job first", owner, 2026-12-16); the form's name and the tab's
@@ -1648,7 +1677,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
-  const panel = canCheck && <JobAdvicePanel status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && <JobAdvicePanel key={revision} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const estimate = <>
         {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}
@@ -1656,7 +1685,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   </>;
   const companies = (
         <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={choice => { setUpdate(false); setPicked(choice); }}
-          needsProof={needsProof} target={goal === "output" ? check.required : undefined} noHiring={check.noHiring}
+          needsProof={needsProof} target={assessment.targetPace} noHiring={check.noHiring}
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
             {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
               <p>Just your email. Nothing gets posted.</p></div>}
@@ -1665,7 +1694,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>} />
   );
   const comparison = <>{estimate}{companies}</>;
-  const evidence = <TaskEvidence kind={kind} steps={steps} bottleneck={choice || review?.facts?.bottlenecks.join(", ") || check.bottleneck} pace={goal === "output" && check.required ? check.required : numbers.perHour} />;
+  const evidence = <TaskEvidence compact={compact} kind={kind} steps={steps} bottleneck={choice || review?.facts?.bottlenecks.join(", ") || check.bottleneck} pace={goal === "output" && check.required ? check.required : numbers.perHour} />;
   return (
     <div key={resetVersion} className="bare-start-form dj-start">
       {waiting && <div className="bare-screen dj-advice" role="status"><strong className="dj-thinking">Checking your job…</strong></div>}
@@ -1684,7 +1713,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             }}><LineIcon name="edit" />Edit job</button>}
           </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          {hideEditor ? compact && <ResultHeading kind={kind} uncertain={!kindByHand && review?.uncertain} /> : <h1>{heading}</h1>}
+          {hideEditor ? compact && <ResultHeading kind={kind} related={review?.related} uncertain={!kindByHand && review?.uncertain} /> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
           {!showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
@@ -1839,7 +1868,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>
           </div>
           {panel}
-          {!checking && !returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
+          {!checking && !needsTask && !returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
             {!review && reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
@@ -1965,24 +1994,22 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </section>
         </fieldset>
         </form>
-        {inlineTask && <div hidden={checking} className="dj-check-extras">
+        {inlineTask && !needsTask && <div hidden={checking} className="dj-check-extras">
           {compact && <section className="dj-availability" aria-label="Availability">
-            <h2>{hasOffers ? `${offerCount} ${offerCount === 1 ? "related offer" : "related offers"} on Fullshift`
-              : offers.status === "ready" ? "No offers for this work yet"
-              : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
-            <p>{hasOffers ? "Check whether the provider covers your area and can meet your requirements."
-              : "Get a private email when a company could help. Nothing gets posted."}</p>
+            <h2>{offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
+            {offers.status === "ready" && <p>{summary.detail}</p>}
             {hasOffers && <details className="dj-offer-view">
               <summary className="dj-result-button">{offerLabel}<LineIcon name="next" /></summary>
               {companies}
             </details>}
           </section>}
-          <details className={compact ? "dj-result-updates" : "dj-inline-updates"}
+          <details hidden={compact && offers.status === "loading"} className={compact ? "dj-result-updates" : "dj-inline-updates"}
             open={!compact || undefined} onToggle={event => {
               if (compact && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
             }}>
             <summary className={hasOffers ? "dj-result-secondary" : "dj-result-button"}>
-              <LineIcon name="mail" />{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}
+              <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
+              {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
             <TaskUpdates compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
           </details>
@@ -1991,16 +2018,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <summary>Compare costs</summary>{estimate}
             </details>
             <details className="dj-describe-more">
-              <summary>See the research</summary>{evidence}{!hasOffers && companies}
+              <summary>See the research</summary>{evidence}
             </details>
           </> : comparison}
         </div>}
-        {showPostChoice && !checking && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
+        {showPostChoice && !checking && !needsTask && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" onClick={() => {
             // Move focus in this press. A delayed focus can close a new address lookup.
             flushSync(() => setExploring(false));
             document.getElementById("start-post-heading")?.focus();
-          }}>Continue to post</button>}
+          }}>Post a job</button>}
         {update && !pending && <TaskUpdates initialState={assessment.state} task={updateTask} suggested={suggestedCondition} close={() => {
           flushSync(() => setUpdate(false));
           document.getElementById("request-updates")?.focus();

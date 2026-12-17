@@ -17,7 +17,7 @@ const task = "Fold towels and separate stained ones.";
 function Panel({ text = task, ready = true }) {
   const [advice, setAdvice] = useState<JobAdvice>();
   const { status, run } = useJobReview(ready, ready, text, text, text + " Prior draft.", text, setAdvice);
-  return <JobAdvicePanel status={status} run={run} advice={advice} kind="laundry_folding" onKind={() => {}} />;
+  return <JobAdvicePanel status={status} clarify={() => {}} run={run} advice={advice} kind="laundry_folding" onKind={() => {}} />;
 }
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -25,7 +25,7 @@ it("checks only the submitted description, shows progress, times out and retries
   await import("@/lib/contactRedaction");
   vi.useFakeTimers();
   const request = vi.fn().mockImplementationOnce(() => new Promise(() => {}))
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ test: "Test the robot folding towels.", question: "Which sizes?" }) });
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ capability: "fold towels", question: "Which sizes?" }) });
   vi.stubGlobal("fetch", request);
   window.history.replaceState(homeJobCheck(task), "", "/post");
   render(<Panel />);

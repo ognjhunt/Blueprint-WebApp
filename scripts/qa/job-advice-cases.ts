@@ -10,16 +10,33 @@ export type Scenario = {
   kind: OfferJobType;
   goal: Goal | null;
   words: string;
+  siteState?: string | null;
   selectedPriority?: Goal;
   answer?: string;
   overrides?: JobNumbers;
-  // Minimum constraint for the trial. A reviewer also checks for contradictions.
+  // Key constraint for the assessment. A reviewer also checks for contradictions.
   focus: string;
 };
 
 const cases = "Take sealed cases from the end of our line and stack them on pallets. One person does it 10 hours a week at $17 an hour.";
 export const scenarios: Scenario[] = [
   ...challenges,
+  { id: "site-name", kind: "laundry_folding", goal: null, siteState: "TX",
+    words: "Fold clean towels in Austin, Texas. Keep torn ones separate.", focus: "Torn towels at the Texas site." },
+  { id: "site-code", kind: "laundry_folding", goal: null, siteState: "TX",
+    words: "Our Austin, TX hotel needs clean towels folded and torn ones kept separate.", focus: "State abbreviation." },
+  { id: "site-missing", kind: "laundry_folding", goal: null, siteState: null,
+    words: "Fold clean towels. Keep torn ones separate.", focus: "No state provided." },
+  { id: "site-city", kind: "laundry_folding", goal: null, siteState: null,
+    words: "Fold clean towels at our Portland hotel. Keep torn towels separate.", focus: "City alone cannot identify the state." },
+  { id: "site-shipping", kind: "packing_kitting", goal: null, siteState: null,
+    words: "We pack shirts in mailers and ship them to our customers in Texas.", focus: "A destination is not the job site." },
+  { id: "site-hq", kind: "sorting", goal: null, siteState: "WV",
+    words: "Our office is in Ohio. The work is at our West Virginia warehouse. Sort returned boots by size.", focus: "Use the warehouse, not headquarters." },
+  { id: "site-multiple", kind: "sorting", goal: null, siteState: null,
+    words: "Sort returned boots by size at our two warehouses, one in Indiana and the other in Ohio.", focus: "No single site." },
+  { id: "site-future", kind: "packing_kitting", goal: null, siteState: "OR",
+    words: "We box bottles at our Oregon plant. Next year we might do the same in Nevada.", focus: "Use the current plant." },
   { id: "cases", kind: "palletizing", goal: "cost", words: cases + " We want lower costs.",
     focus: "Pallet stacking and how much human help remains." },
   { id: "spend", kind: "palletizing", goal: "cost", words: cases + " We want to spend less.",

@@ -577,8 +577,24 @@
 .dj-offer-view[open] > summary .bench-ic { transform: rotate(90deg); }
 .dj-offer-view .dj-companies-section, .dj-result .dj-describe-more > .dj-section { padding-block: 24px; }
 .dj-result-secondary { display: flex; list-style: none; min-height: 60px; }
-.dj-result-updates[open] .dj-updates { margin-block: 14px; }
+.dj-expanded-label, .dj-result-updates[open] > summary > span:not(.dj-expanded-label) { display: none; }
+.dj-result-updates[open] > summary {
+  justify-content: flex-start; gap: 8px; min-height: 44px; padding: 0; font-size: 18px;
+  background: transparent; color: var(--site-ink); font-weight: 700;
+}
+.dj-result-updates[open] .dj-expanded-label { display: inline; }
+.dj-result-updates[open] > summary::after { content: "−"; margin-left: auto; font-size: 22px; }
+.dj-result-updates[open] .dj-updates { margin-block: 10px; padding: 0; border: 0; background: transparent; gap: 0; }
+.dj-result-updates[open] .dj-updates > :not(fieldset, .sr-only) { margin-bottom: 12px; }
+.dj-result-updates[open] .dj-updates summary { font-size: 15px; min-height: 24px; }
+.dj-result-updates[open] .dj-consent p { margin-top: 10px; }
 .dj-result .dj-describe-more > summary, .dj-result .dj-post-choice { min-height: 56px; font-size: 16px; }
 .dj-result .dj-post-choice { margin: 0; }
 .dj-result .dj-thinking { font-size: 24px; letter-spacing: -.025em; }
 .dj-result .dj-thinking::before { color: var(--site-accent); }
+.dj-result .dj-advice { padding-top: 0; }
+.dj-result .dj-advice > p { margin-top: 12px; line-height: 1.5; font-size: 17px; }
+.dj-clarify { display: grid; gap: 10px; margin-top: 20px; }
+.dj-clarify label { display: grid; gap: 8px; font-weight: 650; }
+.dj-clarify .bare-input { width: 100%; min-width: 0; font-weight: 400; font-size: 16px; }
+.dj-clarify button { justify-self: start; }

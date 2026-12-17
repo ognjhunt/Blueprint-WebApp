@@ -61,7 +61,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       });
       if (!response.ok) throw new Error();
       const result: JobAdvice = await response.json();
-      if (!result.facts && (!result.test || !result.question)) throw new Error();
+      if (!result.facts && (!result.capability || !result.question)) throw new Error();
       if (!signal.aborted) {
         onReviewed(result);
         setStatus("done");
@@ -76,17 +76,37 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   return { status, checking, run: () => void check(task) };
 }
 
-export function JobAdvicePanel({ status, run, advice, kind, onKind }: {
-  status: Status; run: () => void; advice?: JobAdvice;
+export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {
+  clarify?: (answer: string) => string | void; status: Status; run: () => void; advice?: JobAdvice;
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 }) {
+  const [answer, setAnswer] = useState("");
+  const [error, setError] = useState("");
+  function submitAnswer() {
+    if (answer.trim()) setError(clarify?.(answer.trim()) || "");
+  }
   if (status === "busy" || status === "slow") return <div className="dj-advice" role="status">
     <strong className="dj-thinking">{status === "slow" ? "Still checking your job…" : "Checking your job…"}</strong>
   </div>;
   if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. We couldn’t send this description for a full check.</p>;
   if (advice) return <div className="dj-advice" aria-live="polite">
-    {advice.test && <><h2>What to test</h2><p>{advice.test}</p></>}
-    {advice.question && <p>{advice.question}</p>}
+    {advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
+    {advice.question && clarify && <div className="dj-clarify">
+      <label>{advice.question}
+        <input className="bare-input" value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submitAnswer();
+            }
+          }} />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      {answer.trim() && <>
+        <button type="button" className="dj-chip" onClick={submitAnswer}>Update answer</button>
+        <small>{ADVICE_NOTICE}</small>
+      </>}
+    </div>}
     {advice.kind && advice.kind !== kind && advice.kind !== "other" &&
       <button type="button" className="dj-skip" onClick={() => onKind(advice.kind!)}>
         Check as {jobKindLabel(advice.kind)}

@@ -2,7 +2,7 @@ import { jobKindTodayOf } from "../../client/src/data/jobKindToday";
 import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
 import { z } from "zod";
 import { answeredFollowUp, reviewBudgetMs, followUps, ADVICE_VERSION, REVIEW_LIMIT, goalValues, safeAdviceText, type JobAdvice } from "../../client/src/lib/jobAdvice";
-import { PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
+import { PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_JOB_TYPES, usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "./openaiApiHost";
 
 const screened = (s: string) => safeAdviceText(s) && !containsContactDetails(s)
@@ -27,9 +27,9 @@ const decision = z.object({ answers: z.array(z.object({
 const hints = z.object({ kind: z.enum(PILOT_OFFER_JOB_TYPES), goal: z.enum(["output", "cost", "nights", "staffing", "quality", "unknown"]) });
 
 // Suppliers, figures, and all actions stay under application control. The only
-// free text permitted is a suggested practical test and an operational question.
+// free text is the capability needed and an optional decision-changing question.
 const line = z.string().trim().max(600).refine(s => screened(s) &&
-  !/[0-9]|\b(?:quote|costs?|pric\w*|savings?|contact (?:us|them|the company)|email|phone|address|click|buy|guarantee\w*|confirmed|(?:company|supplier|provider|robot) (?:is available|will|can do)|Ultra|Tutor|Weave|Chef|Cobot|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
+  !/[0-9]|\b(?:quote|costs?|pric\w*|savings?|contact (?:us|them|the company)|email|phone number|your phone|by phone|address|click|buy|guarantee\w*|confirmed|(?:company|supplier|provider|robot) (?:is available|will|can do)|Ultra|Tutor|Weave|Chef|Cobot|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
 const snippets = z.array(z.string());
 const extraction = z.strictObject({
   kind: z.enum(PILOT_OFFER_JOB_TYPES), uncertain: z.boolean(), goal: z.enum([...goalValues, "unknown"]),
@@ -38,7 +38,7 @@ const extraction = z.strictObject({
     quantities: snippets, future: snippets, secondary: z.array(z.enum(goalValues)), retained: z.string().nullable(),
   }),
   target: z.strictObject({ quote: z.string(), value: z.number(), period: z.enum(["hour", "shift", "day", "week"]), unit: z.string().nullable() }).nullable(),
-  test: z.string(), question: z.string().nullable(),
+  siteState: z.string().nullable(), related: z.boolean(), capability: z.string().nullable(), question: z.string().nullable(),
 });
 const schema = z.toJSONSchema(extraction);
 const evidence = Object.fromEntries(PILOT_OFFER_JOB_TYPES.flatMap(kind => {
@@ -100,8 +100,11 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
 Identify what the robot is being asked to DO. Materials, industry and destinations are context. Moving sealed food is transport, packaging cosmetics or medicine is packing_kitting, removing bedding is other. If no task is clear choose other and mark uncertain. Use the manager's primary objective, then other CURRENT goals as secondary. A present rate alone is not a target. Future ambitions belong only in future. Prefer the user's corrections and explicit answers. Choose unknown when no goal is given.
 Be concise. Use the fewest quotes that cover the work. For every list except secondary copy short exact contiguous quotes from the input, no paraphrases. Capture ordered actions, every stated bottleneck, constraints including exclusions, exceptions needing intervention, quantities including staffing, shift length, schedule, current and target output, and separate future plans. Use empty lists when absent. retained is an exact clause saying existing employees or payroll must remain, otherwise null. No new hiring alone does not mean no hours can be saved.
 For target return the current desired output only when a number and time basis are explicitly stated together. Quote the exact clause, use the literal number without conversions, normalize only the period, copy the unit noun or null. No derived figures, existing pace, future ambitions, ranges or ambiguous targets. Use null when unclear.
-Keep the test to one or two short sentences under 240 characters. Focus on today. Never direct unsafe interference with equipment. Write a practical demonstration addressing the hardest unproven steps, in plain language for a business manager. Ask one short operational question about an unknown that would change the test. Return null when nothing important remains unanswered. Never repeat supplied information or ask where work backs up when it was stated. For vague jobs ask which action matters before proposing a particular operation. For output, include correct completions through stops. For staffing or cost, identify human help remaining. For unattended work include recovery from a jam without assuming staff are present. Respect every part of an answered bottleneck.
-Test and question must not include figures, monetary advice, names, links, supplier claims, availability, instructions to contact anyone or operational safety assurances. Propose a test, never assert capability. Use only the corresponding reviewed report as background, which does not establish end-to-end feasibility. If absent describe a test from the task alone.
+For siteState, copy only the exact US state name or two-letter abbreviation explicitly stated for the current work site. Distinguish the location of the work from headquarters, shipping destinations, customers and future sites. If absent, ambiguous or multiple current sites in different states, use null. Never infer a state from a city. Do not ask for location here.
+The reader is a business owner exploring whether a robot could help. They have no robot or supplier. Identify the outcome they want, what part the reviewed report for the chosen action actually supports, and what a provider would still need to handle. Mark related true only if that report describes a real step in this job. Similar materials or industries alone are insufficient.
+For capability, complete the sentence “We haven’t confirmed whether a robot can …” with just a short base-verb phrase, without a final period. Describe the specific missing capability in the customer's words, including the decisive constraint or exception. Example: “spot torn towels and keep them out of the clean stack”. If the job is vague, return null. Never propose a test, give instructions or ask them to do research. Do not repeat a generic category. For output, cover correct completions through stops. For staffing or cost, account for the work that still needs a person. For unattended work include recovery from a jam without assuming staff are present. Respect every part of an answered bottleneck.
+Default question to null. Only ask one short question the owner can answer about their current work if the missing fact changes which work could be automated or which provider fits. Skip questions about tests, preferences already stated, future plans, or details that can wait for a provider. No question if the task and exceptions are clear.
+Neither field may include figures, monetary advice, names, links, supplier claims, availability, requests for contact details or safety assurances. Never assert a capability. Use only the corresponding reviewed report as background. Calculations, company claims and listings are handled separately.
 Reviewed reports by action: ${JSON.stringify(evidence)}
 ${answered ? "Already answered by the manager: " + JSON.stringify([answered.follow.question, answered.choice]) : ""}
 A second classifier suggested ${JSON.stringify(route ?? {})}. Decide independently from the whole description.`,
@@ -120,10 +123,10 @@ A second classifier suggested ${JSON.stringify(route ?? {})}. Decide independent
     period[t.period].test(t.quote) && t.quote.match(/\d[\d,]*(?:\.\d+)?/g)?.some(n => Number(n.replace(/,/g, "")) === t.value)
     ? { quote: t.quote, value: t.value, period: t.period,
       ...(t.unit && t.quote.includes(t.unit) && /^[a-z -]{1,32}$/i.test(t.unit) ? { unit: t.unit } : {}) } : undefined;
-  const test = line.parse(parsed.test);
+  const capability = line.nullable().parse(parsed.capability)?.replace(/[.?!]+$/, "") || null;
   // A poor optional question should never invalidate sound job facts.
   const candidate = line.nullable().safeParse(parsed.question);
-  const result: Pick<JobAdvice, "test" | "question"> = { test, question: candidate.success ? candidate.data : null };
+  const result: Pick<JobAdvice, "capability" | "question"> = { capability, question: candidate.success ? candidate.data : null };
   // A syntactically valid response can still contradict the reviewed answer.
   // Keep the local result available instead of showing misleading advice.
   if (answered) {
@@ -131,19 +134,26 @@ A second classifier suggested ${JSON.stringify(route ?? {})}. Decide independent
     const repeated = (result.question ?? "").toLowerCase() === follow.question.toLowerCase()
       || (follow === followUps.packing && /bottleneck|pile up|back up|slowest|most time/i.test(result.question ?? ""))
       || (follow === followUps.coverage && /who (?:can|could|will|would|is)|anyone (?:available|on site)/i.test(result.question ?? ""));
-    const missed = choice === "Sealing and labeling" && (!/\bseal/i.test(test) || !/\blabel/i.test(test));
+    const missed = choice === "Sealing and labeling" && (!/\bseal/i.test(capability ?? "") || !/\blabel/i.test(capability ?? ""));
     const missedRecovery = choice === "No one until morning" &&
-      (!/unattended|without (?:a person|help|staff|human)|until morning/i.test(test) ||
-        !/stop|jam|recover|restart|snag|fault/i.test(test));
+      (!/unattended|without (?:a person|help|staff|human)|until morning/i.test(capability ?? "") ||
+        !/stop|jam|recover|restart|snag|fault/i.test(capability ?? ""));
     if (repeated) result.question = null;
     if (missed || missedRecovery) {
-      // Do not recommend testing the wrong step. Keep the validated reading
-      // when the primary action was extracted, even if the trial was weak.
+      // Keep the validated reading even if the summary misses an explicit answer.
       if (!facts.steps.length) throw new Error("Unresponsive review");
-      result.test = null;
+      result.capability = missedRecovery
+        ? "resume work after a stop without anyone on site until morning"
+        : "seal each package and apply the right label, including after a stop";
     }
   }
   const alternative = route?.kind && route.kind !== parsed.kind ? route.kind : undefined;
-  return { ...result, ...(target ? { target } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
+  // Sol selects the work site. Accept only a state token actually present in the
+  // screened description. A null selection must override any local keyword guess.
+  const quoted = parsed.siteState?.trim();
+  const code = usStateCodeOf(quoted);
+  const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b").test(task)
+    && (quoted.length > 2 || quoted === code) ? code : null;
+  return { ...result, siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain, ...(alternative ? { alternative } : {}) };
 }

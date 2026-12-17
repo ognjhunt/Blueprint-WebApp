@@ -51,7 +51,7 @@ it("reuses reviewed goals and constraints only for an unchanged tab draft", () =
   };
   localStorage.setItem(storageKey, JSON.stringify(recovery));
   rememberCheck(storageKey, recovery.requestId, { priority: null, answer: "" }, "self", { task, review: {
-    kind: "packing_kitting", goal: "quality", test: "Check each item.", question: null,
+    kind: "packing_kitting", goal: "quality", capability: "check each item", question: null,
     facts: { steps: ["Pack skincare samples"], constraints: [], bottlenecks: [], quantities: [], exceptions: [],
       secondary: [], retained: "Keep the team", future: ["Later we might run at night"] },
   } });

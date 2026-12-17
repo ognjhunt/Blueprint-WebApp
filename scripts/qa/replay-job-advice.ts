@@ -58,14 +58,27 @@ async function replay(s: Scenario) {
     if (s.answer) await page.locator(".dj-follow select").selectOption({ label: s.answer });
     if (s.overrides?.perHour) await page.locator("#start-per-hour").fill(String(s.overrides.perHour));
     if (edited) await page.getByRole("button", { name: "Check my job", exact: true }).click();
-    if (advice?.test) await expect(page.locator(".dj-advice")).toContainText(advice.test);
+    if (advice?.capability) await expect(page.locator(".dj-advice")).toContainText(advice.capability);
     else if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
     else await expect(page.locator(".dj-advice")).toContainText("Try again");
     const checks = edited ? [check(original), check(task)] : [check(task)];
     expect(writes).toEqual(checks);
+    if (advice?.uncertain && advice.question && !advice.facts?.steps.length) {
+      await expect(page.getByLabel(advice.question)).toBeVisible();
+      await expect(page.locator(".dj-availability")).toBeHidden();
+      console.log(JSON.stringify({ id: s.id, mode: "clarification", categoryCorrect: advice.kind === s.kind }));
+      return;
+    }
     if (advice?.facts) await page.locator(".dj-result-updates > summary").click();
+    if (s.siteState !== undefined && advice) {
+      expect(advice.siteState).toBe(s.siteState);
+      const field = page.getByLabel("Job state");
+      if (s.siteState) await expect(field).toBeHidden();
+      else await expect(field).toBeVisible();
+      await expect(field).toHaveValue(s.siteState ?? "");
+    }
     await page.getByLabel("Email for updates").fill("updates@example.test");
-    await page.getByRole("button", { name: /Confirm this task/ }).click();
+    await page.getByRole("button", { name: "Get updates" }).click();
     await page.getByLabel("Verification code").fill("123456");
     const saved = requestSchema.parse(writes[checks.length].body);
     expect([saved.task, saved.context].filter(Boolean).join(" ")).toBe(task);
@@ -73,6 +86,7 @@ async function replay(s: Scenario) {
       expect(saved.kind).toBe(advice.kind);
       expect(saved.requirements).toMatchObject(advice.facts);
     }
+    if (s.siteState !== undefined && advice) expect(saved.state ?? null).toBe(s.siteState);
     if (s.id === "dallas") {
       expect(saved.state).toBe("TX");
       expect(saved.criterion).toMatchObject({ barrier: "price", maximum: { value: 35 }, minimum: { value: 112.5 } });

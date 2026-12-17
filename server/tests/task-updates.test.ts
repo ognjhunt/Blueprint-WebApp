@@ -264,7 +264,7 @@ it("requires a matching hourly unit and a new preview if terms change under the 
 
 it("ties the private opt-in words to the approved standalone permission", () => {
   expect(UPDATE_VERSION).toBe("task-updates-2026-12-16.v1");
-  expect(UPDATE_BUTTON).toBe("Confirm this task and email me updates");
+  expect(UPDATE_BUTTON).toBe("Get updates");
   expect(UPDATE_CONSENT).toBe("We’ll save this privately. Once you verify your email, Fullshift staff can review your request and email you about matches. Companies won’t see it. Stop and delete anytime.");
 });
 

@@ -69,21 +69,21 @@ const work: Partial<Record<OfferJobType, string>> = {
   transport: "moving materials", cleaning: "cleaning", food_portioning: "portioning food",
 };
 
-export function ResultHeading({ kind, uncertain }: { kind: OfferJobType | null; uncertain?: boolean }) {
+export function ResultHeading({ kind, uncertain, related }: { kind: OfferJobType | null; uncertain?: boolean; related?: boolean }) {
   const { example, current } = relatedExample(kind);
   if (uncertain || !kind || !work[kind]) return <h1>This job needs a closer look.</h1>;
-  if (!example || !current) return <h1>We need more evidence for this job.</h1>;
+  if (!example || !current || related === false) return <h1>We need more evidence for this job.</h1>;
   return <>
     <h1>A robot could help with {work[kind]}.</h1>
     <p className="dj-result-source"><a href={example.source} target="_blank" rel="noreferrer">{example.company}</a>{" "}
       {example.company === "Ultra" && kind === "sorting" ? "says its warehouse robots sort items using two arms."
         : example.company === "Ultra" && kind === "packing_kitting" ? "reports packing items into plastic bags."
         : example.company === "Weave Robotics" && kind === "laundry_folding" ? "reports folding towels and linens at customer sites."
-        : "reports doing similar work. Your process still needs a test."}</p>
+        : "reports doing similar work."}</p>
   </>;
 }
 
-export function TaskEvidence({ kind, steps, pace, bottleneck }: { bottleneck?: string; kind: OfferJobType | null; steps: string; pace: number | null }) {
+export function TaskEvidence({ kind, steps, pace, bottleneck, compact }: { compact?: boolean; bottleneck?: string; kind: OfferJobType | null; steps: string; pace: number | null }) {
   const { example, checked, current } = relatedExample(kind);
   const has = (step: keyof typeof stepsByName) => steps.split(" ").includes(step);
   const question = kind === "packing_kitting" ? packingCheck(has, bottleneck)
@@ -107,7 +107,7 @@ export function TaskEvidence({ kind, steps, pace, bottleneck }: { bottleneck?: s
     <h3 id="today-heading" tabIndex={-1}>What robots can do today</h3>
     {example ? <>
       <p>{kind === "packing_kitting" && !has("kits") && (has("carton") || has("fragile")) ? "Related work only. " : ""}{report}</p>
-      {question && <p><strong>Still to check</strong> · {question}
+      {!compact && question && <p><strong>Still to check</strong> · {question}
         {kind === "packing_kitting" && pace !== null && pace > 0 && ` Count only complete, undamaged orders. Can it sustain ${pace} an hour including stops?`}</p>}
       <p className="bare-helper"><a href={example.source} target="_blank" rel="noreferrer">{example.company} website</a>
         {" · Checked "}<time dateTime={checked}>{checked}</time>. {current ? "Company report. We haven’t checked performance at your site." : "This report may be out of date. Current capability is unknown."}</p>

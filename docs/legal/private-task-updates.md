@@ -2,9 +2,8 @@
 
 ## Voluntary notice, effective with release
 
-Permission `task-updates-2026-12-16.v1` applies only to the new opt-in. The task, source
-and answers appear above the button. “What we save” explains retention and recovery.
-The button confirms both the work and the email request. The six-digit code proves
+Permission `task-updates-2026-12-16.v1` applies only to the new opt-in. The task and answers are available under **Edit job details** on the results page. **What we save** contains the private update notice and explains retention and recovery.
+The **Get updates** button requests private email updates for this work. The six-digit code proves
 control of the mailbox. The app pins the words and version together in
 `server/tests/task-updates.test.ts`. Changing what the permission covers requires a
 new version. Existing accounts, jobs, test records and marketing choices grant no permission.

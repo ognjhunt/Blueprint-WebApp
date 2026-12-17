@@ -22,7 +22,8 @@ export type JobFacts = Record<keyof typeof factLabels, string[]> & {
 export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
 export type JobAdvice = {
   target?: OutputTarget;
-  test: string | null; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
+  siteState?: string | null;
+  capability: string | null; related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
   uncertain?: boolean; alternative?: OfferJobType;
 };
 
