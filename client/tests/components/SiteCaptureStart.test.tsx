@@ -3529,7 +3529,7 @@ describe("describe, estimate, companies", () => {
     await renderReady(<SiteCaptureStart />);
     expect(screen.getByRole("list", { name: "Step 1 of 3" })).toHaveTextContent("DescribeEstimateCompanies");
     // The side note and one plain line under the button's recorded line, which is not part of it.
-    expect(screen.getAllByText(/Your pay is never shared\./)).toHaveLength(2);
+    expect(screen.getAllByText(/Pay entered only in the calculator stays in this browser\./)).toHaveLength(2);
     expect(document.querySelector("[data-consent-line]")).not.toHaveTextContent("pay");
     expect(screen.getByRole("heading", { name: "Post your job" })).toBeInTheDocument();
     describeTask("Pick the items for each order and pack them into a box.");

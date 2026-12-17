@@ -71,7 +71,7 @@ describe("the For your job bar", () => {
     expect(bar).toHaveTextContent("Example numbers");
     expect(bar).toHaveTextContent("Today: $2,947 a month");
     expect(within(bar).getByRole("link", { name: "Change" })).toHaveAttribute("href", "/post");
-    expect(screen.getByText("Your numbers stay in this browser. Companies never see your pay.")).toBeVisible();
+    expect(screen.getByText("Companies don’t see the pay you enter here.")).toBeVisible();
   });
 
   it("keeps Example numbers while hours or pay is still the example's, as the post page does", async () => {

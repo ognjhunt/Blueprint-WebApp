@@ -1,0 +1,27 @@
+We manufacture flooring sample boards for interior designers and home improvement stores. Our production facility is in Grand Rapids, Michigan, although our corporate office is in Chicago and most of our customers are in California.
+
+I'm looking for help with assembling the physical sample boards that customers use to compare different flooring finishes.
+
+Each board is approximately 18 by 24 inches and contains six individual rectangular pieces of flooring arranged in two rows of three. Each piece weighs between four and twelve ounces, depending on the material. We work with hardwood, laminate, engineered wood and luxury vinyl.
+
+Right now, our employees receive empty display boards with adhesive strips already applied. They look at a printed production sheet, select the correct six samples from a series of bins, remove the protective backing from the adhesive, position each sample in its designated location and press it firmly into place.
+
+The tricky part is that some of our finishes look almost identical. We have three different shades of white oak that even experienced employees occasionally confuse. Each sample has a small barcode on the back that identifies the product, but sometimes the barcode is scratched or partially covered by manufacturing residue.
+
+The direction of the wood grain also matters. Every sample needs to face the same direction, and the spacing between pieces needs to be consistent within about two millimeters. Once a sample is pressed onto the adhesive, removing it usually destroys the board.
+
+Our biggest problem is quality. Approximately 4% of our boards currently contain an incorrect sample or a positioning error. We'd like to get that error rate below 1%.
+
+We also need to increase production. Two employees working together currently complete 480 boards per eight-hour shift. We'd like to reach 720 completed boards per shift without hiring additional employees. We operate one shift a day, five days a week.
+
+Both employees currently make $23.50 an hour. We're keeping both of them regardless of whether we automate this process. We have plenty of other work for them in custom manufacturing and order fulfillment, so we're not expecting to eliminate any payroll expenses.
+
+If a sample is chipped, has an unreadable barcode or doesn't match the production sheet, we'd want the system to set it aside for an employee to review and continue working on the next board. We don't want the entire operation stopping every time something goes wrong.
+
+An employee would normally be available within five minutes if something needed attention, but we don't want someone standing next to the equipment continuously.
+
+Ideally, we'd like to keep the robot service cost under $28 per hour and the initial installation cost below $15,000. We'd prefer a monthly service arrangement over purchasing equipment outright.
+
+Eventually, we might also want help cutting the samples to size, applying the adhesive and packing completed boards into shipping cartons. Those are separate projects for next year. Right now, we're only interested in selecting, verifying, positioning and attaching the flooring samples.
+
+Is this something robots could realistically help us with today?

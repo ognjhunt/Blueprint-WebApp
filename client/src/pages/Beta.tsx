@@ -28,7 +28,7 @@ export default function Beta() {
       { key: "private-request", label: "Who sees my private request?",
         value: "Only Fullshift staff, and only after you verify your email with a six-digit code. Companies never see it." },
       { key: "ai", label: "What goes to AI?",
-        value: "When you press “Check my job”, we screen your description and send the task to OpenAI. Leave out names, contact details and confidential information. Pay stays in your browser." },
+        value: "When you press “Check my job”, OpenAI reads your description, including any wages or budgets you write there. Pay entered only in the calculator stays in your browser. Leave out names, contact details and confidential information." },
       { key: "emails", label: "What will trigger an email?",
         value: "A Fullshift staff member checks a newly published company offer or a reviewed public source against what you asked to hear about, and approves one email. No update is sent automatically." },
       { key: "stop", label: "How do I stop updates?",

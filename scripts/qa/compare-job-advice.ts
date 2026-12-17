@@ -8,8 +8,9 @@ import { comparison, type Candidate, costUsd, prepare } from "./job-advice-bench
 
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
-const suite = process.argv[4] === "--long" ? "long" : process.argv[4] === "--validation" ? "validation" : "full";
-if (process.argv.length > 5 || (process.argv[4] && suite === "full")) throw new Error("Expected optional --long or --validation");
+const suite = process.argv[4]?.slice(2) ?? "full";
+if (process.argv.length > 5 || (process.argv[4] && !["--long", "--validation", "--stress"].includes(process.argv[4])))
+  throw new Error("Expected optional --long, --validation or --stress");
 const prepared = casesFor(suite).map(prepare);
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");
@@ -40,7 +41,7 @@ async function run(item: typeof prepared[number], model: Candidate) {
     outcome = { advice };
   } catch (err) {
     outcome = { error: err instanceof ZodError ? "schema" : err instanceof Error &&
-      ["HTTP", "Unresponsive review"].includes(err.message) ? err.message :
+      err.message === "HTTP" ? err.message :
       err instanceof Error && err.name === "TimeoutError" ? "timeout" : "invalid or unavailable" };
   }
   console.log(JSON.stringify({ id: item.id, suite, group, model, ms: Math.round(performance.now() - started), calls, ...outcome }));

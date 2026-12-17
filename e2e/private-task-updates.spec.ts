@@ -479,7 +479,7 @@ test("a custom job check shares just the screened task after a press and stays s
   await page.getByRole("button", { name: "Check my job" }).press("Enter");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".dj-advice")).toContainText("What stains");
-  const expected = { body: { consent: "job-advice-2026-12-17.1", task: work }, referrer: undefined };
+  const expected = { body: { consent: "job-advice-2026-12-17.2", task: work + " We pay $26.35 an hour." }, referrer: undefined };
   expect(requests).toEqual([expected, expected]);
   await expect(page.getByLabel("Email for updates")).toHaveValue("private@example.test");
   await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });
@@ -514,7 +514,7 @@ test("a reviewed constraint reaches AI and the private request, even after accep
   expect(writes[0].body.task).toEqual(reviewed);
   await page.getByLabel("Where do orders pile up").selectOption("Packing");
   await expect(preview).toContainText("pile up? Packing.");
-  expect(requests).toEqual([reviewed]);
+  expect(requests).toEqual([reviewed.replace("We need", "We pay $25 an hour. We need")]);
 });
 
 test("hotel coverage and the chosen intervention survive an actual opt-in payload", async ({ page, baseURL }) => {
@@ -533,7 +533,7 @@ test("hotel coverage and the chosen intervention survive an actual opt-in payloa
   expect(writes[0].body.task).toContain("No one until morning");
 });
 
-test("a service cap stays out of AI and no avoidable hours means no replacement savings", async ({ page, baseURL }) => {
+test("a service cap reaches AI and no avoidable hours means no replacement savings", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await openExample(page, "pack");
   await page.locator("#start-task").fill("Pack boxes at 50 orders per hour. We pay $25 an hour. We would pay up to $18 an hour for a robot. We want lower costs.");
@@ -549,7 +549,7 @@ test("a service cap stays out of AI and no avoidable hours means no replacement 
   });
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect.poll(() => sent).toContain("Pack boxes");
-  expect(sent).not.toMatch(/18|25|We would/);
+  expect(sent).toContain("We pay $25 an hour. We would pay up to $18 an hour for a robot.");
   const form = page.locator(".dj-updates");
   await page.locator(".dj-result-updates > summary").click();
   await expect(form.getByLabel("Maximum service price")).toHaveValue("18");
@@ -624,13 +624,15 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
         bottlenecks: [], secondary: [], future: [], retained: null } } });
   });
   await page.goto("/");
-  await page.locator(".hero-box textarea").fill(task + " We pay $23.50 an hour.");
+  const typed = task + " We pay $23.50 an hour.";
+  await expect(page.locator("#home-check")).toContainText("OpenAI checks your description");
+  await page.locator(".hero-box textarea").fill(typed);
   expect(requests).toEqual([]);
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.locator(".dj-thinking")).toBeVisible();
   await expect(page.locator(".dj-decision")).toBeHidden();
   await expect(page.locator(".dj-updates")).toBeHidden();
-  await expect.poll(() => requests).toEqual([task]);
+  await expect.poll(() => requests).toEqual([typed]);
   await page.screenshot({ path: info.outputPath("waiting.png") });
   finish();
   await expect(page.getByText(/flag unreadable labels/)).toBeVisible();
@@ -657,7 +659,7 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
   await expect(page.getByText(/flag unreadable labels/)).toHaveCount(0);
   await page.reload();
   await expect(page.locator("#start-task")).toHaveValue("An edited description");
-  expect(requests).toEqual([task]);
+  expect(requests).toEqual([typed]);
 });
 
 test("without an offer the result leads to a private email request, with details available on demand", async ({ page, baseURL }, info) => {
@@ -794,7 +796,7 @@ test("long inspection job stays intact through results, pricing, private request
   await expect(page.getByRole("heading", { name: /mismatched shoes/ })).toBeVisible();
   expect(checks).toHaveLength(1);
   expect(checks[0]).toContain(words.slice(-200));
-  expect(checks[0]).not.toMatch(/21\.50|\$|40,000|32 per robot/);
+  for (const amount of ["$21.50", "$32", "$40,000"]) expect(checks[0]).toContain(amount);
   const image = page.getByRole("img", { name: /mismatched pair/ });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
@@ -820,7 +822,9 @@ test("long inspection job stays intact through results, pricing, private request
   expect(await page.locator("body").innerText()).not.toContain(words.slice(-120));
   await page.getByRole("button", { name: "Verify my email" }).click();
   await expect(page.getByText("Email verified")).toBeVisible();
-  expect(writes[1].body).toMatchObject({ kind: "sorting", state: "KY", task: checks[0],
+  expect(JSON.stringify(writes[1].body)).not.toContain("21.50");
+  expect(writes[1].body.task).toContain(words.slice(-200));
+  expect(writes[1].body).toMatchObject({ kind: "sorting", state: "KY",
     criterion: { barrier: "price", maximum: { value: 32, unit: "usd_robot_hour" }, minimum: { value: 300 }, setupMaximum: 40000 },
     requirements: { primary: "quality", secondary: ["output"], future: ["returned electronics"] } });
   expect(writes[2].body.request).toEqual(writes[1].body);
@@ -845,7 +849,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
     // resulting request. Only the provider responses and email service are fixtures.
     const result = await getJobAdvice(task, new AbortController().signal, async (path, body) => {
       modelCalls.push(path);
-      expect(JSON.stringify(body)).not.toMatch(/21\.50|\$38|25,000/);
+      for (const amount of ["$21.50", "$38", "$25,000"]) expect(JSON.stringify(body)).toContain(amount);
       const review = {
         kind: "other", goal: "quality", siteState: "North Carolina", related: false, uncertain: false,
         focus: { label: "Transplanting seedlings into larger pots", quote: "transplant it into a larger pot" },
@@ -855,7 +859,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
         facts: { steps: ["remove each individual plant", "inspect it briefly", "transplant it into a larger pot"],
           secondary: ["output"], quantities: ["eight-hour shift", "within the first week", "below 2%"],
           constraints: ["within about a quarter of an inch"], exceptions: ["leave questionable ones for an employee to inspect separately"],
-          future: ["transporting those carts to different growing areas"], retained: "still need all three employees on staff", bottlenecks: [] },
+          future: ["transporting those carts to different growing areas"], retained: "still need all three employees on payroll", bottlenecks: [] },
         visual: { illustration: null, workflow: [
           { activity: "pick", label: "Lift seedling", quote: "remove each individual plant" },
           { activity: "inspect", label: "Check roots", quote: "inspect it briefly" },
@@ -874,7 +878,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   expect(modelCalls).toEqual(["responses"]);
   await expect(page.locator(".dj-result h1")).toHaveText("Transplanting seedlings into larger pots");
   expect(checks[0]).toContain(words.slice(-150).replace(/\s+/g, " "));
-  expect(checks[0]).not.toMatch(/\$|21\.50|25,000|payroll|Our employees currently\./);
+  expect(checks[0]).toBe(words.replace(/[\r\n\t]+/g, " "));
   await expect(page.locator(".dj-goals-summary")).toContainText("400 → 600");
   await expect(page.locator(".dj-goals-summary")).toContainText("Loss rate");
   await expect(page.locator(".dj-goals-summary")).toContainText("6% → <2%");
@@ -895,9 +899,11 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await page.getByLabel("Verification code").fill("123456");
   await page.getByRole("button", { name: "Verify my email" }).click();
   await expect(page.getByText("Email verified")).toBeVisible();
-  expect(requestSchema.parse(writes[1].body)).toMatchObject({ task: checks[0], kind: "other", state: "NC",
+  expect(JSON.stringify(writes[1].body)).not.toContain("21.50");
+  expect(writes[1].body.task).toContain(words.slice(-150).replace(/\s+/g, " "));
+  expect(requestSchema.parse(writes[1].body)).toMatchObject({ kind: "other", state: "NC",
     criterion: { barrier: "price", maximum: { value: 38, unit: "usd_robot_hour" }, minimum: { value: 600 }, setupMaximum: 25000 },
-    requirements: { primary: "quality", secondary: ["output"], retained: "still need all three employees on staff",
+    requirements: { primary: "quality", secondary: ["output"], retained: "still need all three employees on payroll",
       future: ["transporting those carts to different growing areas"] } });
   expect(writes[2].body.request).toEqual(writes[1].body);
   await page.getByRole("button", { name: "Edit job", exact: true }).click();
@@ -921,10 +927,10 @@ test("hard jobs reach the AI endpoint from the homepage, even when the provider 
     // The fixture sends an error for unhandled POSTs. An early local rejection
     // has no request and no Retry. Both checks must hold for this case.
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-    const { task } = prepare(s);
+    const { task, matchingTask } = prepare(s);
     expect(writes.slice(before)).toEqual([{ path: "/api/job-check", body: { consent: ADVICE_VERSION, task } }]);
     await expect(page.locator("#start-task")).toHaveValue(s.words);
-    if (s.words.length <= 5000) return;
+    if (s.words.length <= 5000 && !s.expected?.pay) return;
     await page.locator(".dj-result-updates > summary").click();
     await page.getByLabel("Email for updates").fill("offline@example.test");
     const send = page.getByRole("button", { name: "Get updates" });
@@ -935,7 +941,7 @@ test("hard jobs reach the AI endpoint from the homepage, even when the provider 
     }
     await page.getByLabel("Verification code").fill("123456");
     const request = writes[writes.length - 1].body;
-    expect(requestSchema.parse(request).task).toBe(task);
+    expect(requestSchema.parse(request).task).toBe(matchingTask);
     await page.getByRole("button", { name: "Verify my email" }).click();
     await expect(page.getByText("Email verified")).toBeVisible();
     expect(writes[writes.length - 1].body.request).toEqual(request);

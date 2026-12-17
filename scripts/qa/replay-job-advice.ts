@@ -20,7 +20,7 @@ const responses = new Map(rows.map(r => [r.id, r]));
 if (rows.length !== scenarios.length || scenarios.some(s => !responses.has(s.id))) throw Error("Expected one complete single-model run");
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 async function replay(s: Scenario) {
-  const { task } = prepare(s);
+  const { task, matchingTask } = prepare(s);
   const edited = !!(s.answer || s.selectedPriority || s.overrides);
   const original = edited ? prepare({ ...s, answer: undefined, selectedPriority: undefined, overrides: undefined }).task : task;
   const { advice } = responses.get(s.id)!;
@@ -92,7 +92,7 @@ async function replay(s: Scenario) {
     await page.getByRole("button", { name: "Get updates" }).click();
     await page.getByLabel("Verification code").fill("123456");
     const saved = requestSchema.parse(writes[checks.length].body);
-    expect([saved.task, saved.context].filter(Boolean).join(" ")).toBe(task);
+    expect([saved.task, saved.context].filter(Boolean).join(" ")).toBe(matchingTask);
     if (advice?.facts && !advice.uncertain) {
       expect(saved.kind).toBe(advice.kind);
       expect(saved.requirements).toMatchObject(advice.facts);
@@ -106,6 +106,12 @@ async function replay(s: Scenario) {
         await expect(page.locator(".dj-goals-summary")).toContainText(fmt(e.perHour) + " → " + fmt(e.targetPace));
         expect(c && "minimum" in c && c.minimum?.value).toBe(e.targetPace);
       }
+      if (e.pay) {
+        await expect(page.locator("#start-pay")).toHaveValue(String(e.pay));
+        expect(task).toContain(String(e.pay));
+        expect(JSON.stringify(saved)).not.toContain(String(e.pay));
+      }
+      if (e.errors) await expect(page.locator(".dj-goals-summary")).toContainText(e.errors[0] + "% → <" + e.errors[1] + "%");
       if (e.maximum) expect(c).toMatchObject({ maximum: { value: e.maximum, unit: "usd_robot_hour" } });
       if (e.setupMaximum) expect(c).toMatchObject({ setupMaximum: e.setupMaximum });
       if (e.retained) await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");

@@ -296,7 +296,7 @@ export type HowStep = { key: string; title: string; fact?: string; line: string 
 export const HOW_STEPS: readonly HowStep[] = [
   { key: "describe", title: "Describe your job", line: "Your own words. No account, no email." },
   { key: "estimate", title: "See what’s possible and what it could cost",
-    line: "See examples of similar work. Add your hours and pay to check what it would take to break even. Your pay stays private." },
+    line: "See examples of similar work. Add your hours and pay to check what it would take to break even. Companies don’t see your pay." },
   { key: "companies", title: "Find a company or get notified",
     line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." },
 ] as const;
