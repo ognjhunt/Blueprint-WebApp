@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 
-import { localUpdates, StopUpdates } from "@/components/site/TaskUpdates";
+import { StopUpdates } from "@/components/site/TaskUpdates";
 import { SEO } from "@/components/SEO";
 import { loadCaptureLiveStatus } from "@/components/site/CaptureLiveStatusLater";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
@@ -17,9 +17,8 @@ export default function PostJob() {
   // The saved screen's live status line comes apart from the form's code; it is fetched at idle once the page has loaded,
   // so a saved job's screen draws it at once.
   useEffect(() => schedulePostLoadIdleTask(() => void loadCaptureLiveStatus()), []);
-  const [stop, setStop] = useState(() => localUpdates && typeof window !== "undefined" && window.location.hash === "#stop-updates");
+  const [stop, setStop] = useState(() => typeof window !== "undefined" && window.location.hash === "#stop-updates");
   useEffect(() => {
-    if (!localUpdates) return;
     const read = () => setStop(window.location.hash === "#stop-updates");
     read();
     window.addEventListener("hashchange", read);

@@ -1,0 +1,127 @@
+import { useState, type FormEvent } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { withAppCheckHeader } from "@/lib/appCheck";
+import { withCsrfHeader } from "@/lib/csrf";
+import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
+import { jobKindLabel } from "@/lib/jobDetailKinds";
+import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "@/lib/pilotOffers";
+import { BARRIERS, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
+
+type Row = UpdateTask & { id: string; state?: string; criterion?: Criterion; verifiedAt: number; alerts: number; queued: boolean; failed: number };
+type Page = { rows: Row[]; cursor: string | null };
+type Preview = { subject: string; text: string; preview: string; change: object };
+
+function condition(c?: Criterion) {
+  if (!c) return "No condition given";
+  if (c.barrier === "price" && c.maximum) return `Up to $${c.maximum.value} per ${c.maximum.unit === "usd_item" ? "completed item" : "robot-hour"}`;
+  if (c.barrier === "pace" && c.minimum) return `At least ${c.minimum.value} good units an hour`;
+  if (c.barrier === "step" && c.step) return `Show this step · ${c.step}`;
+  return BARRIERS[c.barrier];
+}
+
+// Mounted only on explicit staff request. No URL parameters, query cache or browser persistence.
+export function PrivateRequestReview() {
+  const { currentUser } = useAuth();
+  const [page, setPage] = useState<Page>();
+  const [selected, select] = useState<Row>();
+  const [evidence, setEvidence] = useState(false);
+  const [preview, setPreview] = useState<Preview>();
+  const [busy, setBusy] = useState(false);
+  const [message, say] = useState("");
+  const [filters, setFilters] = useState<object>({});
+
+  async function run(action: "review" | "preview" | "send", body: object) {
+    if (busy || !currentUser) return;
+    setBusy(true);
+    say("");
+    setPreview(undefined);
+    try {
+      const response = await fetch("/api/task-updates/staff/" + action, {
+        method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
+        headers: await withAppCheckHeader(await withFirebaseAuthHeaders(currentUser,
+          await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }))),
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        say(response.status === 409 ? "No eligible new match. Check the request and current terms."
+          : response.status === 400 ? "Check the company link and any evidence." : "Couldn’t complete that request. Check your access and try again.");
+        return;
+      }
+      if (action === "review") {
+        setPage(await response.json());
+        select(undefined);
+      } else if (action === "preview") {
+        setPreview({ ...await response.json(), change: (body as { change: object }).change });
+      } else {
+        say("One email queued. Refresh the list to check delivery.");
+        setPage(undefined);
+        select(undefined);
+      }
+    } catch { say("Couldn’t confirm the result. Refresh the list before trying again."); }
+    finally { setBusy(false); }
+  }
+
+  function prepare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    if (evidence) {
+      void run("preview", { id: selected?.id, change: { evidence: values.get("evidence") } });
+      return;
+    }
+    const offer = String(values.get("offer")).trim().replace(/\/$/, "").split("/").pop();
+    const proof = values.has("source") ? { goodUnitsPerHour: Number(values.get("pace")), source: values.get("source") } : undefined;
+    void run("preview", { id: selected?.id, change: { offer, proof } });
+  }
+  return <div className="bare-group">
+    <p>Verified requests only. Keep these details inside Fullshift.</p>
+    <form onSubmit={event => {
+      event.preventDefault();
+      const next = Object.fromEntries(Array.from(new FormData(event.currentTarget)).filter(([, value]) => value));
+      setFilters(next);
+      void run("review", next);
+    }}>
+      <fieldset className="bare-group" disabled={busy} onChange={() => { setPage(undefined); select(undefined); setPreview(undefined); }}>
+        <label>Work<select name="kind" className="bare-select"><option value="">All tasks</option>
+          {PILOT_OFFER_JOB_TYPES.map(kind => <option key={kind} value={kind}>{jobKindLabel(kind)}</option>)}</select></label>
+        <label>Area<select name="state" className="bare-select"><option value="">All states</option>
+          {US_STATE_CODES.map(state => <option key={state}>{state}</option>)}</select></label>
+        <label>Condition<select name="barrier" className="bare-select"><option value="">All answers</option>
+          {Object.entries(BARRIERS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          <option value="unspecified">No answer</option></select></label>
+        <button className="bare-quiet-button" type="submit">Review requests</button>
+      </fieldset>
+    </form>
+    {page && <><p>{page.rows.length} on this page</p>
+      {page.rows.map(row => <div key={row.id} className="bare-group">
+        <p><strong>{jobKindLabel(row.kind)} · {row.state ?? "State unspecified"}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
+        <p>{row.task}</p><p>{condition(row.criterion)}</p>
+        <p>Alerts sent {row.alerts} · Failed {row.failed}{row.queued && " · Queued"}</p>
+        {selected !== row ? <button type="button" disabled={busy || row.queued} className="bare-quiet-button"
+          onClick={() => { select(row); setPreview(undefined); say("");
+            setEvidence(!!row.criterion && !["price", "coverage", "exploring", "pace"].includes(row.criterion.barrier)); }}>Check a company</button>
+        : <>
+          <form className="bare-group" autoComplete="off" onSubmit={prepare} onChange={() => setPreview(undefined)}>
+            <label><input type="checkbox" checked={evidence} disabled={busy} onChange={event => setEvidence(event.target.checked)} /> Use a reviewed source instead</label>
+            {evidence ? <label>Reviewed evidence key<input required name="evidence" className="bare-input" disabled={busy} /></label>
+              : <label>Fullshift company link<input required name="offer" className="bare-input" disabled={busy} /></label>}
+            {!evidence && row.criterion?.barrier === "pace" && <>
+              <label>Measured good units per hour<input name="pace" className="bare-input" required disabled={busy} type="number" min="0.01" step="any" /></label>
+              <label>Public source for that run<input name="source" className="bare-input" type="url" required disabled={busy} /></label>
+            </>}
+            <button className="bare-quiet-button" disabled={busy} type="submit">Preview email</button>
+          </form>
+          {preview && <div className="bare-group">
+            <strong>{preview.subject}</strong><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{preview.text}</p>
+            <p>Stop and unsubscribe instructions will be added. Check the actual work, location and conditions before sending.</p>
+            <button className="bare-quiet-button" type="button" disabled={busy} onClick={() =>
+              void run("send", { id: row.id, change: preview.change, preview: preview.preview, comparableWork: true })}>
+              Confirm comparable work and email this person</button>
+          </div>}
+        </>}
+      </div>)}
+      {page.cursor && <button className="bare-quiet-button" disabled={busy} type="button"
+        onClick={() => void run("review", { ...filters, cursor: page.cursor })}>Next page</button>}
+    </>}
+    <p role="status">{busy ? "Checking…" : message}</p>
+  </div>;
+}

@@ -9,6 +9,16 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16 — Check the job first and request private updates
+
+The owner asked to lead with evaluation, preserve the marketplace and give a
+private request priority when there is no clear offer. The owner approved a
+separate voluntary notice, asked for short wording and removed the individual
+reviewer assignment. Verified Fullshift staff can review a request and approve
+one relevant match. No public or company access, prospecting, automated matching
+or account permission change. The site's own post and mutual meeting choices
+remain separate. See [the notice and staff steps](../legal/private-task-updates.md).
+
 ## 2026-12-16: every home example has its own estimate (owner)
 
 Only the first of the home card's six examples (pack orders) had an estimate

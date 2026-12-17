@@ -5,11 +5,11 @@ test.beforeEach(mockExternalFonts);
 
 test("homepage explains the offer and shows both paths and a labeled example", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Post a job for robots.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Could a robot do your job?");
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Describe your job, estimate your savings and find companies that could help.");
+  await expect(main).toContainText("See what’s possible today, what it could cost and who’s doing similar work.");
   // The hero (2026-12-10): the "Describe the job" box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });
@@ -19,7 +19,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const hero = main.locator(".pp-hero");
   await expect(hero.getByRole("textbox", { name: "Describe the job" })).toBeVisible();
   await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button")).toHaveCount(6);
-  await expect(hero.getByRole("button", { name: "See my estimate" })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Check my job" })).toBeVisible();
   await expect(main).not.toContainText("For now, jobs are shown to deployment companies only from sites in the United States.");
   const steps = main.getByRole("list", { name: "How it works for sites" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
@@ -79,7 +79,7 @@ test("the hero's example button fills the box and Continue opens /post with thos
   await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size.");
   await box.press("Control+End");
   await box.pressSequentially(" Hotel laundry.");
-  await hero.getByRole("button", { name: "See my estimate" }).click();
+  await hero.getByRole("button", { name: "Check my job" }).click();
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. Hotel laundry.");
   // A full reload keeps the words through the saved draft.
@@ -89,7 +89,7 @@ test("the hero's example button fills the box and Continue opens /post with thos
 
 test("Continue with an empty box opens the plain posting form", async ({ page }) => {
   await page.goto("/");
-  await page.locator("main .pp-hero").getByRole("button", { name: "See my estimate" }).click();
+  await page.locator("main .pp-hero").getByRole("button", { name: "Check my job" }).click();
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("");
 });

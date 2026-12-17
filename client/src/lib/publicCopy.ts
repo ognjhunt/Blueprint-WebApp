@@ -16,14 +16,8 @@
 
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
-export const HOME_TITLE = "Post a job for robots.";
-/**
- * The sub-line (2026-12-06 redesign): who the page is for and what happens, in one sentence. Since 2026-12-14 (first-yes
- * design, 13) it says what the site gets back: which companies are interested and what they can offer. Fullshift tests no
- * robot, it lists the job.
- */
-// Owner, 2026-12-16: the line says the three things the site does now: describe, estimate, find companies.
-export const HOME_SUB_LINE = "Describe your job, estimate your savings and find companies that could help.";
+export const HOME_TITLE = "Could a robot do your job?";
+export const HOME_SUB_LINE = "See what’s possible today, what it could cost and who’s doing similar work.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -49,7 +43,7 @@ export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could 
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
 // Owner, 2026-12-16: the estimate comes before any email (`SiteCaptureStart`), so the line says so.
-export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No email needed to see your estimate.";
+export const FREE_FOR_BOTH = "Free. No email required. Nothing is posted without your approval.";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, example jobs, the application. */
 export const FIND_JOBS = "Find jobs";
 /**
@@ -284,7 +278,7 @@ export const HOME_US_ONLY = "U.S. sites only for now";
 /** The second action beside "Post a job" on the home page: the company's way in. */
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
 export const HERO_BOX_LABEL = "Describe the job";
-export const HERO_BOX_CONTINUE = "See my estimate";
+export const HERO_BOX_CONTINUE = "Check my job";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
   pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",

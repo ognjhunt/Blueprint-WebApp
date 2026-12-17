@@ -197,9 +197,9 @@ export function collectBannedCopyHits(text: string): string[] {
 // content — the route stays in this sweep to keep verifying the redirect
 // itself (HTTP status, console health, no broken links) still works.
 const canonicalPublicQaRoutes: PublicQaRoute[] = [
-  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: "Post a job for robots.", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: "Could a robot do your job?", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
   { label: "Questions", path: "/questions", canonicalPath: "/questions", expectedHeading: "Questions", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
-  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: "Post a job for robots.", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }, { label: "I deploy robots", hrefStartsWith: "/jobs" }] },
+  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: "Could a robot do your job?", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }, { label: "I deploy robots", hrefStartsWith: "/jobs" }] },
   { label: "Find jobs", path: "/jobs", canonicalPath: "/jobs", expectedHeading: "Find jobs for the robots you deploy.", requiredCtas: [{ label: "Get access to jobs", hrefStartsWith: "#partner-application" }, { label: "Post a job", hrefStartsWith: "/post" }] },
   { label: "Post a job", path: "/post", canonicalPath: "/post", expectedHeading: "Post a job", requiredCtas: [] },
   { label: "Robot team job library", path: "/contact/robot-team", canonicalPath: "/contact/robot-team", expectedHeading: "Get access to jobs", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },

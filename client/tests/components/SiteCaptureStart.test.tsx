@@ -390,7 +390,7 @@ it("opens the optional details and the statements in place, on the same screen a
     expect(agreeing.textContent).not.toContain(TASK_CONFIRMATION_STATEMENTS["2026-11-21.v2"]);
     expect(within(agreeing).getByText(/We share your name, address and contact details only with a company you agree to meet\./)).toBeVisible();
     // Both stay on the one form: the heading, the fields and the button are all still there, at the same address.
-    expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Check your job" })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Post my job" })).toBeVisible();
     expect(window.location.pathname + window.location.hash).toBe("/contact/site-operator");

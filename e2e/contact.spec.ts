@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 // The private form has a separate development fixture suite in playwright.fixtures.config.ts.
-test("production lets a site explore a suggestion while private email updates are disabled", async ({ page }) => {
+test("production lets a site explore a suggestion and choose private email updates without posting", async ({ page }) => {
   test.skip(process.env.BLUEPRINT_E2E_STATIC !== "1", "Requires the production build.");
   const writes: string[] = [];
   await page.route("**/*", route => {
@@ -35,10 +35,12 @@ test("production lets a site explore a suggestion while private email updates ar
   await page.goto(jobExampleHref(JOB_EXAMPLES.find(item => item.key === "pack")!));
   await expect(page.getByRole("region", { name: "What robots can do today" })).toContainText("presented item");
   await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
-  await expect(page.getByText("Email me when this changes")).toHaveCount(0);
+  await expect(page.getByText("Email me when this changes")).toBeEnabled();
+  await page.getByText("Email me when this changes").click();
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
   await page.goto("/post#stop-updates");
-  await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Stop code from your email")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Post my job", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Stop code from your email")).toBeVisible();
   expect(writes).toEqual([]);
 });
 
@@ -168,7 +170,7 @@ test("phone: the first screen holds the description box; the estimate, then the 
   await expect(page.locator("#start-detail-unusual")).toBeVisible();
   await expect(page.locator("#start-dates-start")).toBeVisible();
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Check your job" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
   await page.getByText("Add more about the job", { exact: true }).click();
   await expect(page.locator("#start-detail-unusual")).toBeHidden();

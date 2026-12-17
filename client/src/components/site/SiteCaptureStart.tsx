@@ -45,8 +45,8 @@ import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BarePro
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
-import { TaskEvidence } from "./TaskEvidence";
-import { TaskUpdates, localUpdates } from "./TaskUpdates";
+import { TaskEvidence, workSteps } from "./TaskEvidence";
+import { TaskUpdates } from "./TaskUpdates";
 import type { UpdateTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
@@ -346,8 +346,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [fromLink, setFromLink] = useState(false);
   const suggestion = useRef<{ words: string; kind: OfferJobType | null } | null>(null);
   const [update, setUpdate] = useState<UpdateTask | null>(null);
-  const [kits, setKits] = useState(() => /\bkit(?:s|ting)?\b/i.test(initial.draft.task));
-  const [longTask, setLongTask] = useState(initial.draft.task.trim().length > 240);
+  const [steps, setSteps] = useState(() => workSteps(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {}));
   function resetComparison() {
     setPicked(null);
     setUpdate(null);
@@ -355,7 +354,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   function reviewTask() {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
     const words = box?.value.trim();
-    if (!words || words.length > 240) {
+    if (!words) {
       box?.focus();
       return;
     }
@@ -688,8 +687,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [taskEmpty, setTaskEmpty] = useState(() => initial.draft.task.trim().length === 0);
   function setTaskLength(length: number, words: string) {
     resetComparison();
-    setLongTask(length > 240);
-    setKits(/\bkit(?:s|ting)?\b/i.test(words));
+    setSteps(workSteps(words, detailsNow.current));
     if (!length) {
       setKind(null);
       exampleNow.current = null;
@@ -716,6 +714,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
   const exampleNow = useRef<string | null>(example);
   function setDetails(next: JobDetails) {
+    setSteps(workSteps(taskWordsNow.current, next));
     detailsNow.current = next; setDetailsShown(next); showTaskCount(); readNumbersFrom(taskWordsNow.current, next);
   }
   // The kind of job whose four questions are shown (`jobDetailKinds.ts`): the example's, else read from the words by plain
@@ -833,6 +832,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const pickedCompanyNow = useRef<PickedRow | null>(null);
   pickedCompanyNow.current = pickedShown;
   const best = bestYear(companyFigures(offers.rows, numbers));
+  const needsProof = kind === "packing_kitting" && /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps);
+  const emphasizeUpdates = !pickedShown && (!best || needsProof);
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -1514,7 +1515,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <div className="dj-post-side">
           <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          <h1>Post a job</h1>
+          <h1>{!pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job"}</h1>
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
           <StartProgress step={0} steps={POST_PAGE_STEPS} />
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
@@ -1643,6 +1644,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                       value={details[field.key] ?? ""} placeholder={hints[index]}
                       onChange={event => {
                         const next = { ...detailsNow.current, [field.key]: event.currentTarget.value };
+                        resetComparison();
                         setDetails(next);
                         const total = composedLength(taskLengthNow.current, taskClosedNow.current, next, kindNow.current);
                         if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
@@ -1658,17 +1660,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               </details>
             </div>
           </div>
-          {!taskEmpty && <TaskEvidence kind={kind} kits={kits} />}
+          {!taskEmpty && <TaskEvidence kind={kind} steps={steps} pace={numbers.perHour} />}
           </section>
 
         <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
-        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }} />
-
-        {localUpdates && !pending && !taskEmpty && !update && <div>
-          <button type="button" id="request-updates" className="dj-skip" onClick={reviewTask}
-            disabled={!ready || checkingPlace || state.status === "working"}>Email me when this changes</button>
-          {longTask && <p className="bare-helper">For updates, shorten the task above to 240 characters or fewer.</p>}
-        </div>}
+        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
+          needsProof={needsProof}
+          updates={!pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
+            {emphasizeUpdates && <div><strong>What would make this worth another look?</strong>
+              <p>Tell us what you need. No address or job post required.</p></div>}
+            <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
+              disabled={!ready || checkingPlace || state.status === "working"}>Email me when this changes</button>
+          </div>} />
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
         <section hidden={Boolean(update)} className="dj-post-panel" aria-labelledby="start-post-heading">

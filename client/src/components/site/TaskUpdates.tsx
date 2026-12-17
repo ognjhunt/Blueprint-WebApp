@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { isDevelopmentBuild } from "@/lib/client-env";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
@@ -7,8 +6,6 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { BARRIERS, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
   type Barrier, type Criterion, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
-
-export const localUpdates = isDevelopmentBuild;
 
 async function send(action: "request" | "verify" | "stop", body: object) {
   const response = await fetch(`/api/task-updates/${action}`, {
@@ -31,6 +28,7 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 }
 
 export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => void }) {
+  const long = task.task.length > 240;
   const [barrier, choose] = useState<Barrier | "">("");
   const [pending, setPending] = useState<UpdateRequest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +52,10 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
       const checked = checkEmail(email);
       if (!checked.ok) return setError(EMAIL_REFUSAL_SENTENCES[checked.reason]);
       const state = String(fields.get("state") || "");
-      const request: UpdateRequest = { ...task, email, ...(state ? { state } : {}),
+      const brief = long ? String(fields.get("brief")).trim() : task.task;
+      if (!brief || brief.length > 240) return setError("Describe this task in 240 characters or fewer.");
+      const request: UpdateRequest = { kind: task.kind, task: brief, source: long && task.source === "accepted" ? "edited" : task.source,
+        email, ...(state ? { state } : {}),
         criterion: answer(barrier, fields), consent: UPDATE_VERSION };
       if (await send("request", request)) setPending(request);
       else setError("Check your answers. Leave addresses, contact details and pay out of the task and step.");
@@ -63,7 +64,8 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
   }
   return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} autoComplete="off" method="post">
     <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when this changes"}</h3>
-    <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[task.source]}<br />{task.task}</p>
+    <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[long && task.source === "accepted" ? "edited" : task.source]}
+      <br />{pending?.task ?? (!long && task.task)}</p>
     {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
       : <>
       {pending && <>
@@ -73,8 +75,11 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
         <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
-        <p className="bare-helper">Check the task above before you confirm. Leave out names, addresses and pay. No job will be posted.</p>
-        <label>Email for updates<input className="bare-input" type="email" name="email" required maxLength={320} /></label>
+        {long && <label>Short version for updates only (240 characters or fewer)
+          <textarea className="bare-input" required name="brief" rows={3} maxLength={240} />
+        </label>}
+        <p className="bare-helper">Check the task above. Leave out names, addresses and pay. Nothing will be posted.</p>
+        <label>Email for updates<input className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
         <label>US state for coverage (optional)<select className="bare-select" name="state" defaultValue="">
           <option value="">Any state</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
         </select></label>
@@ -92,7 +97,13 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
             <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
           </select>}
         </div>}
-        <p>{UPDATE_CONSENT}</p>
+        <div><p>{UPDATE_CONSENT}</p>
+          <details><summary>What we save</summary>
+            <p>Your email, the task and source shown above, any answers you give and your permission.
+              We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
+              We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
+          </details>
+        </div>
         <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
       </fieldset></>}
     {error && <p role="alert" className="bare-field-error">{error}</p>}

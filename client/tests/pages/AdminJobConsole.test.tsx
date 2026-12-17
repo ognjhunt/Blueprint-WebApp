@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminJobConsole, { PACKAGE_URL_REVOKE_DELAY_MS } from "@/pages/AdminJobConsole";
+vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
 import type { AdminJobDetail, AdminJobRow } from "@/types/jobConsole";
 
 /**
@@ -370,4 +371,47 @@ describe("a job's page", () => {
       expect(tab.location.href).toBe("");
     });
   });
+});
+
+it("reviews one private criterion and clears approval when the company changes", async () => {
+  const slug = "c-" + "a".repeat(20);
+  const actions: string[] = [];
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    if (input === "/api/admin/jobs") return json({ jobs: [], nextCursor: null });
+    if (!input.startsWith("/api/task-updates/")) return json({}, 500);
+    expect(init?.headers).toMatchObject({ Authorization: "Bearer token", "X-CSRF-Token": "csrf" });
+    expect(init?.referrerPolicy).toBe("no-referrer");
+    const action = input.split("/").at(-1)!;
+    actions.push(action);
+    const body = JSON.parse(String(init?.body));
+    if (action === "review") {
+      expect(body).toEqual({ state: "TX" });
+      return json({ rows: [{ id: "request", task: "Pack bottles", kind: "packing_kitting", state: "TX", verifiedAt: 1, alerts: 0, failed: 0,
+        criterion: { barrier: "pace", minimum: { unit: "good_units_hour", value: 200 } } }], cursor: null });
+    }
+    expect(body.change).toEqual({ offer: slug, proof: { source: "https://fixture.example/test", goodUnitsPerHour: 220 } });
+    if (action === "preview") return json({ subject: "An update", text: "220 good units", preview: "digest" });
+    expect(body).toMatchObject({ id: "request", comparableWork: true, preview: "digest" });
+    return new Response(null, { status: 202 });
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText("Review private requests"));
+  const fill = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  await fill("Area", "TX");
+  expect(actions).toEqual([]);
+  fireEvent.click(screen.getByText("Review requests"));
+  expect(await screen.findByText("At least 200 good units an hour")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Check a company"));
+  await fill("Fullshift company link", "https://tryblueprint.io/companies/" + slug);
+  await fill("Measured good units per hour", "220");
+  await fill("Public source for that run", "https://fixture.example/test");
+  fireEvent.click(screen.getByText("Preview email"));
+  await screen.findByText("220 good units");
+  expect(actions).toEqual(["review", "preview"]);
+  await fill("Fullshift company link", slug);
+  expect(screen.queryByText(/Confirm comparable/)).toBeNull();
+  fireEvent.click(screen.getByText("Preview email"));
+  fireEvent.click(await screen.findByText(/Confirm comparable/));
+  await screen.findByText(/One email queued/);
+  expect(actions).toEqual(["review", "preview", "preview", "send"]);
 });

@@ -13,6 +13,9 @@ import { consumeDailyCaps, dailyCapSubjectKey } from "./durableDailyCaps";
 import { appendCommercialEmailFooter, isEmailSuppressed } from "./email-suppression";
 import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_MS } from "./posterEmailCode";
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
+import { logger } from "../logger";
+import { getEmailTransportStatus, sendEmail } from "./email";
+import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
 import { digest, readChange, type Change } from "./taskUpdateChanges";
 
 const brief = (max: number) => z.string().trim().min(1).max(max).refine(s => /[a-z]/i.test(s)
@@ -28,7 +31,7 @@ export const requestSchema = z.object({
     z.object({ barrier: z.literal("price"), maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
     z.object({ barrier: z.literal("pace"), minimum: z.object({ value: amount, unit: z.literal("good_units_hour") }).strict().optional() }).strict(),
     z.object({ barrier: z.literal("step"), step: brief(100).optional() }).strict(),
-    z.object({ barrier: z.enum(["coverage", "reliability", "timing", "other", "exploring"]) }).strict(),
+    z.object({ barrier: z.enum(["minimum", "coverage", "reliability", "timing", "other", "exploring"]) }).strict(),
   ]).optional(),
 }).strict();
 
@@ -48,17 +51,37 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 type RecordData = {
   sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
+  delivery?: Delivery; deliverAt?: number; expires_at: Date;
   nonce: string; consentAt: number; version: string;
-} & ({ status: "pending"; code: string; tries: number; expires_at: Date }
-  | { status: "verified"; verifiedAt: number; sent: string[] });
+} & ({ status: "pending"; code: string; tries: number }
+  | { status: "verified"; verifiedAt: number; sent: string[]; failed?: string[] });
 
 async function unseal(id: string, row: RecordData): Promise<UpdateRequest> {
   return requestSchema.parse(JSON.parse(await decryptBoundFieldValue(row.sealed, collection + "/" + id)));
 }
 
-// No network transport. In the demo emulator the last synthetic email and the corresponding state
-// commit together. No application route (including staff review) can read this test inbox.
+const YEAR = 365 * 86400000;
+function active(row?: RecordData): row is RecordData & { status: "verified" } {
+  return row?.status === "verified" && row.version === UPDATE_VERSION && Date.now() < row.verifiedAt + YEAR;
+}
+
+type Delivery = {
+  key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
+  lock?: string;
+};
+type Letter = { subject: string; text: string; match?: { change: Change; preview: string } };
+
+// Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
+// A retry must use the original bytes, including unsubscribe token, within Resend’s 24-hour window.
+async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
+  const key = digest([id, nonce, letter.match?.preview ?? "verify"]);
+  const sealed = await encryptBoundFieldValue(JSON.stringify(letter), collection + "/" + id + "/" + key);
+  return { delivery: { key, sealed, attempts: 0, until: now + 3600000 }, deliverAt: now };
+}
+
 export async function requestUpdate(r: UpdateRequest, ip: string) {
+  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !getEmailTransportStatus().configured ||
+    process.env.BLUEPRINT_EMAIL_TEST_REDIRECT?.trim())) throw new Error("Mail unavailable");
   const store = database();
   const id = idFor(r);
   const ref = store.collection(collection).doc(id);
@@ -74,18 +97,20 @@ export async function requestUpdate(r: UpdateRequest, ip: string) {
   const code = newPosterEmailCode();
   const nonce = randomBytes(24).toString("hex");
   const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + id);
-  await store.runTransaction(async tx => {
+  const queued = await store.runTransaction(async tx => {
     const prior = (await tx.get(ref)).data() as RecordData | undefined;
     const suppressed = await isEmailSuppressed(r.email, "optional_updates", tx);
     const now = Date.now();
-    if (prior?.status === "verified" || suppressed || (prior && now - prior.consentAt < 60_000)) return;
+    if ((prior?.status === "verified" && now < prior.verifiedAt + YEAR) || suppressed || (prior && now - prior.consentAt < 60_000)) return;
     const pending: RecordData = { sealed, nonce, status: "pending", version: r.consent, consentAt: now,
       code: codeHash(r, code), tries: 0, expires_at: new Date(now + POSTER_EMAIL_CODE_TTL_MS) };
-    tx.set(ref, pending);
-    tx.set(store.collection(mailbox).doc(id), { to: r.email, subject: "Verify your Fullshift update request",
+    tx.set(ref, { ...pending, ...await enqueue(id, nonce, {
+      subject: "Verify your Fullshift update request",
       text: `Enter ${code} in the form where you asked for updates about ${jobKindLabel(r.kind)}. If you didn’t ask, ignore this message.\n${stopLine(id, nonce)}`,
-      expires_at: pending.expires_at });
+    }, now) });
+    return true;
   });
+  if (queued) await dispatch(id);
 }
 
 export async function verifyUpdate(r: UpdateRequest, code: string) {
@@ -101,7 +126,7 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
     }
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return false;
     const { sealed, nonce, consentAt, version } = row;
-    const verified: RecordData = { sealed, nonce, consentAt, version, status: "verified", verifiedAt: Date.now(), sent: [] };
+    const verified: RecordData = { sealed, nonce, consentAt, version, status: "verified", verifiedAt: Date.now(), expires_at: new Date(Date.now() + YEAR), sent: [] };
     tx.set(ref, verified);
     return true;
   });
@@ -114,7 +139,7 @@ export async function stopUpdate(token: string) {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!row || !same(stopCode(id, row.nonce), token)) return false;
     tx.delete(ref);
-    tx.delete(store.collection(mailbox).doc(id));
+    if (demoUpdatesEnabled()) tx.delete(store.collection(mailbox).doc(id));
     return true;
   });
 }
@@ -123,36 +148,146 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   let query = database().collection(collection).where("status", "==", "verified").orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
-  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; verifiedAt: number })[] = [];
+  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; verifiedAt: number; alerts: number; queued: boolean; failed: number })[] = [];
   for (const doc of docs) {
     const row = doc.data() as RecordData;
-    if (row.status !== "verified" || row.version !== UPDATE_VERSION) continue;
-    const { kind, state, criterion, task, source } = await unseal(doc.id, row);
+    if (!active(row)) continue;
+    const { kind, state, criterion, task, source, email } = await unseal(doc.id, row);
+    if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, kind, task, state, criterion, source, verifiedAt: row.verifiedAt });
+      rows.push({ id: doc.id, kind, task, state, criterion, source, verifiedAt: row.verifiedAt,
+        alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
     }
   }
   return { rows, cursor: docs.length === 50 ? docs[49].id : null };
 }
 
-export async function reviewChange(id: string, change: Change, approval?: string) {
+async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: RecordData, request: UpdateRequest, change: Change) {
+  if (!active(row)) return null;
+  const update = await readChange(tx, request, row.verifiedAt, change);
+  if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
+  const subject = `Fullshift update · ${jobKindLabel(request.kind)}`;
+  return { subject, text: update.text, key: update.key, preview: digest([id, row.nonce, update, subject]) };
+}
+
+export async function reviewChange(id: string, change: Change, approval?: string, reviewer?: string) {
   const store = database(), ref = store.collection(collection).doc(id);
-  return store.runTransaction(async tx => {
+  const result = await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
-    if (row?.status !== "verified" || row.version !== UPDATE_VERSION) return null;
+    if (!active(row) || row.delivery) return null;
     const request = await unseal(id, row);
-    const update = await readChange(tx, request, row.verifiedAt, change);
-    if (!update || row.sent.includes(update.key) || await isEmailSuppressed(request.email, "optional_updates", tx)) return null;
-    const subject = `Fullshift update · ${jobKindLabel(request.kind)}`;
-    const preview = digest([id, row.nonce, update, subject]);
+    if (await isEmailSuppressed(request.email, "optional_updates", tx)) return null;
+    const update = await previewFor(tx, id, row, request, change);
+    if (!update) return null;
+    const { subject, preview } = update;
     if (approval) {
-      if (approval !== preview) return null;
+      if (!reviewer || approval !== preview) return null;
       const text = appendCommercialEmailFooter({ email: request.email, scope: "optional_updates",
         text: update.text + "\n\n" + stopLine(id, row.nonce) });
-      tx.set(store.collection(mailbox).doc(id), { to: request.email, subject, text });
-      tx.update(ref, { sent: [...row.sent, update.key] });
+      const now = Date.now();
+      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, match: { change, preview } }, now),
+        lastReview: { by: digest(reviewer), at: now, preview } });
     }
     return { subject, text: update.text, preview };
   });
+  if (approval && result) await dispatch(id);
+  return result;
+}
+
+const reportFailure = () => logger.error({ event: "task_update_dispatch_error" }, "Private update delivery needs attention");
+async function dispatch(id: string) {
+  if (demoUpdatesEnabled()) return deliverOne(id);
+  // The public receipt never waits for the provider. A process crash leaves the intent for recovery.
+  if (productionUpdatesEnabled()) void deliverOne(id).catch(reportFailure);
+}
+
+function clearLetter(row: RecordData) {
+  const { delivery, deliverAt, ...rest } = row;
+  return rest;
+}
+
+export async function deliverOne(id: string) {
+  const demo = demoUpdatesEnabled();
+  if (!demo && !productionUpdatesEnabled()) return;
+  const store = database(), ref = store.collection(collection).doc(id);
+  const lock = randomBytes(16).toString("hex");
+  const claim = await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!row?.delivery || row.deliverAt === undefined || row.deliverAt > Date.now()) return;
+    const { delivery } = row;
+    if (row.version !== UPDATE_VERSION || delivery.until <= Date.now()) {
+      tx.set(ref, clearLetter(row));
+      return;
+    }
+    const { key, sealed } = delivery;
+    const letter: Letter = JSON.parse(await decryptBoundFieldValue(sealed, collection + "/" + id + "/" + key));
+    const request = await unseal(id, row);
+    const match = letter.match && await previewFor(tx, id, row, request, letter.match.change);
+    const valid = letter.match ? match && match.preview === letter.match.preview
+      : row.status === "pending" && Date.now() < row.consentAt + POSTER_EMAIL_CODE_TTL_MS;
+    if (!valid || await isEmailSuppressed(request.email, "optional_updates", tx)) {
+      tx.set(ref, clearLetter(row));
+      return;
+    }
+    const mail = { to: request.email, subject: letter.subject, text: letter.text };
+    if (demo) {
+      tx.set(store.collection(mailbox).doc(id), { ...mail, expires_at: row.expires_at });
+      tx.set(ref, { ...clearLetter(row), ...(match && active(row) ? { sent: [...row.sent, match.key] } : {}) });
+      return;
+    }
+    tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1 } });
+    return { mail, key, changeKey: match?.key, reviewed: letter.match };
+  });
+  if (!claim) return;
+  // Provider pacing may have waited behind other mail. Check the lease and permission again
+  // at the transport boundary. A withdrawal after provider acceptance cannot recall a message.
+  const privateRecipient = () => store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (row?.delivery?.lock !== lock || row.version !== UPDATE_VERSION || row.delivery.until <= Date.now()
+      || !productionUpdatesEnabled() || await isEmailSuppressed(claim.mail.to, "optional_updates", tx)) return false;
+    if (!claim.reviewed) return row.status === "pending" && Date.now() < row.consentAt + POSTER_EMAIL_CODE_TTL_MS;
+    const fresh = await previewFor(tx, id, row, await unseal(id, row), claim.reviewed.change);
+    return fresh?.preview === claim.reviewed.preview;
+  });
+  const result = await sendEmail({ ...claim.mail, privateRecipient, idempotencyKey: "task-update-" + claim.key });
+  await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (row?.delivery?.lock !== lock) return;
+    const next = Date.now() + 30_000 * 2 ** row.delivery.attempts;
+    if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < 5 && next < row.delivery.until) {
+      tx.update(ref, { deliverAt: next });
+      return;
+    }
+    const final = clearLetter(row);
+    if (claim.changeKey && final.status === "verified") {
+      if (result.sent) final.sent = [...final.sent, claim.changeKey];
+      else final.failed = [...(final.failed ?? []), claim.changeKey];
+    }
+    tx.set(ref, final);
+  });
+  if (!result.sent) reportFailure();
+}
+
+// Recover one already-authorized message. Never search for or create matches.
+export function startTaskUpdateRecovery() {
+  if (!productionUpdatesEnabled()) return () => undefined;
+  let running: Promise<void> | undefined;
+  async function recover() {
+    const store = database(), records = store.collection(collection);
+    const due = await records.where("deliverAt", "<=", Date.now()).limit(1).get();
+    if (due.docs[0]) await deliverOne(due.docs[0].id);
+    const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
+    for (const doc of expired.docs) {
+      await store.runTransaction(async tx => {
+        const current = await tx.get(doc.ref);
+        if (current.exists && current.updateTime?.isEqual(doc.updateTime)) tx.delete(doc.ref);
+      });
+    }
+  }
+  const timer = setInterval(() => {
+    if (!running) running = recover().catch(reportFailure).finally(() => { running = undefined; });
+  }, 60_000);
+  timer.unref();
+  return () => { clearInterval(timer); return running; };
 }

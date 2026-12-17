@@ -18,12 +18,16 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   },
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-const { default: router, demoUpdatesEnabled } = await import("../routes/task-updates");
-const { requestSchema, requestUpdate, verifyUpdate, reviewChange } = await import("../utils/taskUpdates");
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(), getEmailTransportStatus: () => ({ configured: true }) }));
+const { sendEmail } = await import("../utils/email");
+const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
+const { default: router } = await import("../routes/task-updates");
+const { requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate } = await import("../utils/taskUpdates");
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { publicJobOffers } = await import("../utils/publicJobOffers");
 
+let network = 0;
 let server: Server, base: string;
 const request: UpdateRequest = { kind: "palletizing", task: "Stack sealed cases.", email: "private@example.test",
   source: "edited", consent: UPDATE_VERSION, state: "TX", criterion: { barrier: "price", maximum: { value: 0.55, unit: "usd_item" } } };
@@ -46,20 +50,23 @@ function publish(high = 0.52, patch = {}) {
 
 async function post(path: string, body: unknown, staff?: string) {
   const response = await fetch(base + "/api/task-updates/" + path, { method: "POST",
-    headers: { "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test",
+    headers: { "X-Forwarded-For": "192.0.2." + network, "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test",
       ...(staff ? { authorization: "Bearer " + staff } : {}) }, body: JSON.stringify(body) });
   const raw = await response.text();
   return { status: response.status, raw, body: raw.startsWith("{") ? JSON.parse(raw) : null };
 }
 
 beforeEach(async () => {
+  network++;
   state.docs.clear();
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 4).toString("base64"));
+  vi.stubEnv("BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET", "synthetic-only-task-updates-secret");
   vi.stubEnv("GOOGLE_CLOUD_PROJECT", "demo-blueprint-reliability");
   vi.stubEnv("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080");
   vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099");
-  vi.stubEnv("TASK_UPDATE_REVIEWER_UIDS", "reviewer,company");
+  vi.mocked(sendEmail).mockReset();
   const app = express();
+  app.set("trust proxy", "loopback");
   app.use(express.json());
   app.use("/api/task-updates", csrfProtection, router);
   app.use(publicJobPagesRouter());
@@ -102,7 +109,8 @@ it("keeps one encrypted request, verifies only the submitted answers, excludes j
   expect((await post("verify", proof)).status).toBe(400);
   expect(await post("request", { ...request, task: "Overwrite" })).toEqual(receipt);
   expect((await post("staff/review", {})).status).toBe(401);
-  for (const staff of ["company", "other-ops"]) expect((await post("staff/review", {}, staff)).status).toBe(403);
+  expect((await post("staff/review", {}, "company")).status).toBe(403);
+  expect((await post("staff/review", {}, "other-ops")).status).toBe(200);
   const result = await post("staff/review", { kind: request.kind, state: "TX", barrier: "price" }, "reviewer");
   expect(result.raw).not.toContain(request.email);
   expect(result.body.rows).toEqual([expect.objectContaining({ task: request.task, criterion: request.criterion })]);
@@ -118,7 +126,9 @@ it("keeps one encrypted request, verifies only the submitted answers, excludes j
   expect(preview.status, preview.raw).toBe(200);
   expect(preview.raw).not.toContain(token);
   expect(mail()).toBe(original);
-  const signoff = { ...candidate, preview: preview.body.preview };
+  expect((await post("staff/send-test", { ...candidate, preview: preview.body.preview }, "reviewer")).status).toBe(400);
+  const signoff = { ...candidate, preview: preview.body.preview, comparableWork: true };
+  expect((await post("staff/send", signoff, "reviewer")).status).toBe(404);
   expect((await post("staff/send-test", signoff, "reviewer")).status).toBe(204);
   expect(mail()).toContain("Unsubscribe");
   expect((await post("staff/send-test", signoff, "reviewer")).status).toBe(409);
@@ -147,11 +157,11 @@ it("rechecks version, suppression, area, units, the entire rate range and approv
   const preview = await reviewChange(id, change);
   expect(preview).toBeTruthy();
   publish(0.6);
-  expect(await reviewChange(id, change, preview!.preview)).toBeNull();
+  expect(await reviewChange(id, change, preview!.preview, "ops")).toBeNull();
   publish();
   const next = await reviewChange(id, change);
   state.docs.set("email_suppressions/" + request.email, { suppressed_scopes: ["optional_updates"] });
-  expect(await reviewChange(id, change, next!.preview)).toBeNull();
+  expect(await reviewChange(id, change, next!.preview, "ops")).toBeNull();
   state.docs.clear();
   state.docs.set("email_suppressions/" + request.email, { global_suppressed: true });
   await requestUpdate(request, "local");
@@ -200,14 +210,120 @@ it("requires a matching hourly unit and a new preview if terms change under the 
   const first = await reviewChange(id, change);
   expect(first?.text).toContain("Example Robotics");
   setRate(18);
-  expect(await reviewChange(id, change, first!.preview)).toBeNull();
+  expect(await reviewChange(id, change, first!.preview, "ops")).toBeNull();
   const fresh = await reviewChange(id, change);
-  expect(await reviewChange(id, change, fresh!.preview)).toBeTruthy();
+  expect(await reviewChange(id, change, fresh!.preview, "ops")).toBeTruthy();
   expect(await reviewChange(id, change)).toBeNull();
 });
 
-it("ties the private opt-in words to their draft permission", () => {
-  expect(UPDATE_VERSION).toBe("task-updates-2026-12-16.draft1");
+it("ties the private opt-in words to the approved standalone permission", () => {
+  expect(UPDATE_VERSION).toBe("task-updates-2026-12-16.v1");
   expect(UPDATE_BUTTON).toBe("Confirm this task and email me updates");
-  expect(UPDATE_CONSENT).toBe("Fullshift will save your email, task, how you described it and any answers privately. After you verify your email, we’ll email you about relevant changes. Companies won’t see this request. You can stop updates and delete it anytime.");
+  expect(UPDATE_CONSENT).toBe("We’ll save this privately. Once you verify your email, Fullshift staff can review your request and email you about matches. Companies won’t see it. Stop and delete anytime.");
+});
+
+const accepted = { sent: true, provider: "resend" as const, messageId: "fake" };
+const retry = { sent: false, provider: "resend" as const, messageId: null, failure: "unknown" as const };
+function fakeProduction() {
+  vi.stubEnv("FIRESTORE_EMULATOR_HOST", "");
+  vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "");
+  vi.stubEnv("RENDER_SERVICE_ID", "srv-fixture");
+  vi.stubEnv("NODE_ENV", "production");
+  expect(productionUpdatesEnabled()).toBe(true);
+  for (const patch of [{ IS_PULL_REQUEST: "true" }, { BLUEPRINT_E2E: "1" }, { FIRESTORE_EMULATOR_HOST: "localhost" },
+    { RENDER_SERVICE_ID: "" }, { BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER: "1" }])
+    expect(productionUpdatesEnabled({ ...process.env, ...patch })).toBe(false);
+}
+async function retryNow() {
+  await vi.waitFor(() => expect(record()[1].delivery).toMatchObject({ attempts: 1 }));
+  const [path, saved] = record();
+  state.docs.set(path, { ...saved, deliverAt: 0 });
+  await Promise.all([deliverOne(path.split("/")[1]), deliverOne(path.split("/")[1])]);
+}
+
+it("queues encrypted letters and retries the same private message once across concurrent workers", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValueOnce(retry).mockResolvedValue(accepted);
+  await requestUpdate(request, "fake");
+  await retryNow();
+  expect(send).toHaveBeenCalledTimes(2);
+  const letter = send.mock.calls[0][0];
+  expect(send.mock.calls[1][0]).toEqual({ ...letter, privateRecipient: expect.any(Function) });
+  expect(letter.privateRecipient).toEqual(expect.any(Function));
+  expect(JSON.stringify(record())).not.toContain(letter.text);
+  expect(mail()).toBe("undefined");
+  expect(await verifyUpdate(request, letter.text.match(/Enter (\d{6})/)![1])).toBe(true);
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish();
+  const preview = await reviewChange(id, change);
+  send.mockResolvedValueOnce(retry);
+  await reviewChange(id, change, preview!.preview, "staff");
+  await retryNow();
+  expect(send).toHaveBeenCalledTimes(4);
+  expect(send.mock.calls[2][0]).toEqual({ ...send.mock.calls[3][0], privateRecipient: expect.any(Function) });
+  expect(send.mock.calls[2][0].text).toContain("Unsubscribe");
+  expect(record()[1].sent).toHaveLength(1);
+  expect(await reviewChange(id, change)).toBeNull();
+});
+
+it.each(["deleted", "suppressed", "expired", "terms", "consent"])("cancels delivery on retry if %s", async reason => {
+  await requestUpdate(request, "local");
+  const token = mail().split("\n").at(-1)!;
+  expect(await verifyUpdate(request, code())).toBe(true);
+  const path = record()[0], id = path.split("/")[1], change = { offer: slug };
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish();
+  const preview = await reviewChange(id, change);
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  const saved = record()[1];
+  state.docs.set(path, { ...saved, deliverAt: 0,
+    ...(reason === "consent" ? { version: "old" } : {}), ...(reason === "expired" ? { verifiedAt: 1 } : {}) });
+  if (reason === "suppressed") state.docs.set("email_suppressions/" + request.email, { global_suppressed: true });
+  if (reason === "deleted") expect(await stopUpdate(token)).toBe(true);
+  if (reason === "terms") publish(0.99);
+  await deliverOne(id);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(record()?.[1].delivery).toBeUndefined();
+});
+
+it("requires comparable good output for the right task and state, never just a peak", async () => {
+  const pace: UpdateRequest = { ...request, kind: "packing_kitting", task: "Pack glass bottles into cartons.",
+    criterion: { barrier: "pace", minimum: { value: 200, unit: "good_units_hour" } } };
+  await requestUpdate(pace, "local");
+  expect(await verifyUpdate(pace, code())).toBe(true);
+  const id = record()[0].split("/")[1];
+  const candidate = (goodUnitsPerHour: number) => ({ id, change: { offer: slug, proof: { goodUnitsPerHour, source: "https://fixture.example/run" } } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish(0.55, { kinds: [pace.kind], terms: { sitePays: { kind: "per_item", low: 0.4, high: 0.55 },
+    siteProvides: [], itemsPerHour: 250, afterPilot: "per_task" } });
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  for (const n of [199, 251]) expect((await post("staff/preview", candidate(n), "reviewer")).status).toBe(409);
+  const preview = await post("staff/preview", candidate(220), "reviewer");
+  expect(preview.body.text).toContain("200 good units");
+  expect(preview.body.text).toContain("220 good units");
+  expect(preview.body.text).toContain("/companies/" + slug);
+  expect(preview.body.text).not.toContain(pace.task);
+  expect((await post("staff/send-test", { ...candidate(211), preview: preview.body.preview, comparableWork: true }, "reviewer")).status).toBe(409);
+  expect((await post("staff/send-test", { ...candidate(220), preview: preview.body.preview, comparableWork: true }, "reviewer")).status).toBe(204);
+  expect(mail()).toContain("220 good units");
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("checks withdrawals again after provider pacing, before handing over a message", async () => {
+  fakeProduction();
+  let checked = false;
+  vi.mocked(sendEmail).mockImplementation(async options => {
+    expect(await options.privateRecipient!()).toBe(true);
+    await stopUpdate(options.text.split("\n").at(-1)!);
+    expect(await options.privateRecipient!()).toBe(false);
+    checked = true;
+    return retry;
+  });
+  await requestUpdate(request, "local");
+  await vi.waitFor(() => expect(checked).toBe(true));
+  expect(record()).toBeUndefined();
 });
