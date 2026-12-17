@@ -435,3 +435,36 @@ test("exceptions stay in the alert and minor edits keep the unsent email and pri
   expect(writes[0].body).toMatchObject({ state: "TX", criterion: { maximum: { value: 0.085, unit: "usd_item" } } });
   expect(writes[0].body.task).toContain("Reject stained towels");
 });
+
+test("a custom AI review shares just the preview after a press and stays separate from alerts", async ({ page, baseURL }, info) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(example("fold"));
+  await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === "fold")!.starter);
+  await expect(page.locator(".dj-advice")).toHaveCount(0);
+  const requests: unknown[] = [];
+  await page.route("**/api/job-check", async route => {
+    const req = route.request();
+    requests.push({ body: req.postDataJSON(), referrer: req.headers().referer });
+    if (requests.length === 1) return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { test: "Check a batch with stained and clean towels mixed together.",
+      question: "What stains should trigger rejection?", kind: "laundry_folding" } });
+  });
+  const box = page.locator("#start-task");
+  const work = "Fold towels. Reject stains and stack clean towels in tens.";
+  await box.fill(work + " We pay $26.35 an hour.");
+  await page.locator("#start-pay").fill("29.89");
+  await page.getByLabel("Email for updates").fill("private@example.test");
+  await expect(page.locator("#ai-task")).toHaveText(work);
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Check these steps with AI" }).press("Enter");
+  await page.getByRole("button", { name: "Try AI again" }).click();
+  await expect(page.locator(".dj-advice")).toContainText("What stains");
+  const expected = { body: { consent: "job-advice-2026-12-16.1", task: work }, referrer: undefined };
+  expect(requests).toEqual([expected, expected]);
+  await expect(page.getByLabel("Email for updates")).toHaveValue("private@example.test");
+  await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });
+  await box.fill("Fold towels for private@example.test");
+  await expect(page.locator(".dj-advice")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

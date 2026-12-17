@@ -33,6 +33,7 @@ import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE
 import { showsExampleNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, suggestedCriterion, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
+import { JobAdvicePanel } from "./JobAdvicePanel";
 import { JobDecision, followUp } from "./JobDecision";
 import type { Goal } from "@/lib/checkModel";
 import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
@@ -1792,6 +1793,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
               onClick={() => { setKind(reading.kind!, true); retainDraft(); }}>Use suggested category · {jobKindLabel(reading.kind)}</button>}
             <TaskEvidence kind={kind} steps={steps} pace={goal === "output" && check.required ? check.required : numbers.perHour} />
           </JobDecision>}
+          {showPostChoice && ready && !reviewed && <JobAdvicePanel key={JSON.stringify([draftId, allWords, kind, priority])}
+            words={allWords} priority={priority} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />}
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>

@@ -516,3 +516,8 @@
 .dj-answer tbody th { font-weight: 400; }
 .dj-follow { display: block; font-weight: 600; margin-top: 14px; }
 .dj-follow select { display: block; margin-top: 6px; width: 100%; font-weight: 400; font-size: 16px; }
+
+.dj-advice { margin: 1rem 0; border-top: 1px solid var(--line, #dedbd1); padding-top: 1rem; overflow-wrap: anywhere; }
+.dj-advice p { margin: .5rem 0; }
+.dj-advice #ai-notice { font-size: .875rem; color: #585b56; }
+.dj-advice button { margin-top: .25rem; }

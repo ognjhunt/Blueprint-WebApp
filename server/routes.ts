@@ -23,6 +23,7 @@ import internalJobEvidenceRouter from "./routes/internal-job-evidence";
 import emailPreferencesRouter from "./routes/email-preferences";
 import inboundRequestRouter from "./routes/inbound-request";
 import taskUpdatesRouter from "./routes/task-updates";
+import jobAdviceRouter from "./routes/job-advice";
 import adminRobotTeamsRouter from "./routes/admin-robot-teams";
 import { resendWebhookHandler } from "./routes/resend-webhook";
 import internalPipelineRouter from "./routes/internal-pipeline";
@@ -138,6 +139,7 @@ export function registerRoutes(app: Express) {
   // App Check is staged by BLUEPRINT_APP_CHECK_MODE (off | monitor | enforce).
   app.use("/api/inbound-request", csrfProtection, requireAppCheck("inbound_intake"), inboundRequestRouter);
   app.use("/api/task-updates", csrfProtection, requireAppCheck("inbound_intake"), taskUpdatesRouter);
+  app.use("/api/job-check", csrfProtection, requireAppCheck("inbound_intake"), jobAdviceRouter);
   // The robot-team registry and its review queue. Operator-only: accepting a
   // proposal is the one action that turns an inferred figure into a registry
   // value, and it records who did it.
