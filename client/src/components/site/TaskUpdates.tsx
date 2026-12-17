@@ -18,9 +18,13 @@ async function api(action: "request" | "verify" | "stop" | "match", body: object
   });
 }
 
+class UpdateFailure extends Error {
+  constructor(readonly status: number) { super(); }
+}
+
 async function send(action: "request" | "verify" | "stop", body: object) {
   const response = await api(action, body);
-  if (!response.ok && response.status !== 400) throw new Error();
+  if (!response.ok && response.status !== 400) throw new UpdateFailure(response.status);
   return response.ok;
 }
 
@@ -122,7 +126,14 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
       if (revision !== current.current) return;
       if (requested) setPending(request);
       else setError("Check your answers. Leave addresses, contact details and pay out of the task and step.");
-    } catch { setError("We couldn’t confirm your request. Please try again."); }
+    } catch (error) {
+      if (revision !== current.current) return;
+      const status = error instanceof UpdateFailure && error.status;
+      setError(status === 503 ? "Email verification is temporarily unavailable. Please try again later."
+        : status === 429 ? "Too many attempts. Wait a minute and try again."
+        : status === 403 ? "Refresh this page and try again."
+        : "We couldn’t confirm your request. Check your connection and try again.");
+    }
     finally { setBusy(false); }
   }
   const stateField = <label>Job state {barrier === "coverage" ? "(required)" : "(optional)"}

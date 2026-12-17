@@ -10,7 +10,7 @@ import { appendCommercialEmailFooter, isEmailSuppressed } from "./email-suppress
 import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_MS } from "./posterEmailCode";
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
-import { getEmailTransportStatus, sendEmail } from "./email";
+import { privateEmailAvailable, sendEmail } from "./email";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
 import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
 
@@ -82,8 +82,10 @@ async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
 }
 
 export async function requestUpdate(r: UpdateRequest, ip: string) {
-  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !getEmailTransportStatus().configured ||
-    process.env.BLUEPRINT_EMAIL_TEST_REDIRECT?.trim())) throw new Error("Mail unavailable");
+  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !privateEmailAvailable())) {
+    logger.warn({ event: "private_verification_unavailable" }, "Private email verification is unavailable");
+    throw new Error("Mail unavailable");
+  }
   const store = database();
   const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps: [
     { name: "task_verification_address", subject: mailboxSubject(r.email), limit: 5 },
