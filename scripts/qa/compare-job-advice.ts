@@ -21,6 +21,7 @@ let resumeAt = 0;
 async function run(item: typeof prepared[number], model: Candidate) {
   const calls: { path: string; model: Candidate; usd: number | null; status?: number; ms?: number }[] = [];
   const started = performance.now();
+  let quotaExhausted = false;
   let outcome;
   try {
     const advice = await getJobAdvice(item.task, new AbortController().signal, async (path, body, signal) => {
@@ -34,6 +35,9 @@ async function run(item: typeof prepared[number], model: Candidate) {
         });
         call.status = response.status;
         if (response.status === 429) {
+          const error = (await response.json().catch(() => null))?.error;
+          quotaExhausted = error?.type === "insufficient_quota" || error?.code === "insufficient_quota" ||
+            error?.code === "credit_balance_exhausted";
           const retry = response.headers.get("retry-after");
           const delay = Number(retry) * 1000 || Date.parse(retry ?? "") - Date.now();
           resumeAt = Math.max(resumeAt, Date.now() + (delay > 0 ? delay : 60000));
@@ -48,11 +52,12 @@ async function run(item: typeof prepared[number], model: Candidate) {
     });
     outcome = { advice };
   } catch (err) {
-    outcome = { error: err instanceof ZodError ? "schema" : err instanceof Error &&
+    outcome = { error: quotaExhausted ? "quota" : err instanceof ZodError ? "schema" : err instanceof Error &&
       err.message === "HTTP" ? err.message :
       err instanceof Error && err.name === "TimeoutError" ? "timeout" : "invalid or unavailable" };
   }
   console.log(JSON.stringify({ id: item.id, suite, group, model, ms: Math.round(performance.now() - started), calls, ...outcome }));
+  if (quotaExhausted) throw new Error("Evaluation stopped because the provider quota is exhausted. The run is incomplete.");
   if (calls.some(c => c.status === 401 || c.status === 403)) throw new Error("Check model access.");
 }
 
