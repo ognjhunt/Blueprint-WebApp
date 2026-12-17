@@ -1513,9 +1513,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V11;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
   // owner, 2026-12-16 (the approved mockup): with a company picked, the press posts and asks to meet it.
-  const shownSubmitLabel = pickedShown && region !== "non_us"
-    ? returning ? "Post my job and request contact" : "Post my job and ask to meet"
-    : submitLabel;
+  const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
   return (
@@ -1698,7 +1696,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
           <h2 id="start-post-heading" tabIndex={-1}>{returning ? `Connect with ${pickedShown!.name}` : pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
-          <p>{returning ? `We’ll list your job publicly without your name, address or contact details. Other approved companies can apply. If ${pickedShown!.name} agrees, you can work out pricing and dates directly.`
+          <p>{returning ? `We’ll list your job publicly without your name, address or contact details. Other approved companies can apply. If ${pickedShown!.name} agrees, we’ll exchange contact details. No call is required.`
             : pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
             : "Every approved company can see it and apply or send you an offer."}</p>
         </div>

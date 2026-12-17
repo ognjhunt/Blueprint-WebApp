@@ -288,7 +288,7 @@ for (const ask of [true, false]) {
     await page.screenshot({ path: info.outputPath("match.png") });
     await card.getByRole("button", { name: ask ? "Continue with Fixture Stacking" : "Edit and compare" }).press("Enter");
     await expect(page.locator("#start-task")).toHaveValue(task);
-    const meeting = page.getByRole("button", { name: "Post my job and request contact" });
+    const meeting = page.getByRole("button", { name: "Post my job and ask to meet" });
     if (ask) {
       await expect(meeting).toBeVisible();
       await expect(page.locator("#post-details")).toContainText("list your job publicly");
