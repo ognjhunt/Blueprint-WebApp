@@ -86,10 +86,13 @@ The repo includes [render.yaml](render.yaml) for the deployment.
   and the instance type to Starter by hand if the service was created manually.
 - Render `autoDeploy` is disabled in `render.yaml`. GitHub Actions owns
   deploy-on-green through `.github/workflows/deploy.yml`.
-- The deploy workflow runs only after the full `CI` workflow succeeds on
-  `main`. It calls Render's authenticated deploy API with the exact green
-  commit SHA for both services, waits for both deploy records to become live
-  at that SHA, then verifies `/version.json`, `/health`, and `/health/ready`.
+- The deploy workflow runs only after the `CI` workflow succeeds on `main`.
+  That run skips the slow jobs when the pull request's run already passed on
+  the same content and base (see "How a deploy happens" in
+  `docs/runbooks/ci-gated-deploy-2026-07-16.md`). It calls Render's
+  authenticated deploy API with the exact green commit SHA for both services,
+  waits for both deploy records to become live at that SHA, then verifies
+  `/version.json`, `/health`, and `/health/ready`.
 - Only main's current head deploys automatically. A CI run that finishes green
   for an older commit, such as a re-run, stands down with a notice instead of
   rolling production back. To ship an older commit on purpose, dispatch the

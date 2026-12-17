@@ -25,16 +25,44 @@ security task is separate from deployment-owner activation.
 ## How a deploy happens
 
 1. A commit lands on `main`.
-2. The `CI` workflow runs (typecheck, rules parity, asset audit, contract
-   verify, tests + worktree-mutation guard, e2e, build + build-output tests +
-   isolated local smoke).
+2. The `CI` workflow runs. The quick jobs run on every push: `check`
+   (typecheck, rules parity, contract mirrors, asset audit, claims),
+   `rules-emulator`, and `build` (build, build-output tests, isolated local
+   smoke). The slow jobs (`core-journey`, `test-shard`, `e2e-app`,
+   `e2e-fixtures`, `public-copy-contracts`) are skipped only when a pull
+   request's run already passed on the same content and the same base:
+   - On a pull request, `release-scope` records the git tree of GitHub's test
+     merge and the base it was merged onto, and the job `tested-content`
+     carries them as its name: `tested tree <tree> on <base>`.
+   - On a push to `main`, the job `pull-request-result`
+     (`scripts/release/pull-request-result.mjs`) looks for a passing run, in
+     this repository, of the merged pull request with the pushed commit's tree
+     on the commit `main` was at before the push. If it finds one it answers
+     `passed=true` and the slow jobs are skipped. If that run is still going,
+     it waits for it, for up to 30 minutes. In every other case it answers
+     `false` and main runs everything.
+   - `test` and `e2e`, the checks branch protection requires, pass when their
+     parts passed, or when the parts were skipped because the pull request's
+     result stood in (for `e2e`, also when the scope is not `full`). On the
+     full scope `test` then merges the shards' coverage and applies the
+     coverage floor from `vitest.config.ts`; if the shards' reports cannot be
+     fetched, it runs the whole suite with the floor.
 3. Only if CI concludes `success` does the `Deploy (Render, CI-gated)`
    workflow fire, POSTing Render's authenticated deploy API for both the web
    and worker services with the exact `workflow_run.head_sha` as `commitId`.
-4. Both Render deploy records must become live at that exact commit. Then
-   `GET /version.json` on the live site
-   reports the deployed `git_sha` (written by `scripts/generate-build-info.mjs`
-   at build time) — verify it matches the green SHA.
+4. The deploy step reads both Render deploy records together every 5 seconds;
+   both must become live at that exact commit. Then it asks the live site for
+   `GET /version.json` every 5 seconds until its `git_sha` (written by
+   `scripts/generate-build-info.mjs` at build time) is the green SHA.
+
+**When main runs everything.** `pull-request-result` answers `false`, and
+`main` runs every slow job its change's scope calls for, when the commit was
+pushed directly with no pull request; when the pull request is stale (`main`
+moved on after its run, or its run tested other content); when the pull
+request's run failed or was cancelled; when reading GitHub's API fails; and
+when the pull request's run is still going after 30 minutes. If
+`pull-request-result` itself fails or is cancelled, the slow jobs do not run,
+`test` and `e2e` fail, and nothing deploys.
 
 Fail-closed properties:
 
