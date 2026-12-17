@@ -165,12 +165,12 @@ export function MatchReview({ token, choose }: { token: string; choose: (task: R
       <a href="/post">Check a job</a></>}
   </div>;
   return <section className="dj-updates" aria-labelledby="match-title">
-    <h1 id="match-title">Your job is ready to review</h1>
+    <h1 id="match-title">A new offer for your task</h1>
     <p><strong>{jobKindLabel(match.kind)}</strong><br />{match.task}</p>
     <p><a className="bare-inline-link" href={`/companies/${match.slug}`} target="_blank" rel="noreferrer">{match.company}</a> published new terms. {match.summary}</p>
-    <p>Check minimums, staffing, availability and output with the company.</p>
-    <p>Your request is private. To ask for a meeting, review and post your job on the next screen.</p>
-    <button type="button" className="dj-chip dj-chip-solid" onClick={() => choose({ ...match, ask: true })}>Ask to meet {match.company}</button>
+    <p>Fullshift checked this offer against your request. The company hasn’t seen your task or quoted your site.</p>
+    <p>Your task is private. To connect, you’ll review a public job post first. No meeting is required.</p>
+    <button type="button" className="dj-chip dj-chip-solid" onClick={() => choose({ ...match, ask: true })}>Continue with {match.company}</button>
     <button type="button" className="dj-skip" onClick={() => choose({ ...match, ask: false })}>Edit and compare</button>
   </section>;
 }

@@ -835,6 +835,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const [picked, setPicked] = useState<PickedRow | null>(null);
   // A pick holds only while its company is among the rows shown for the kind.
   const pickedShown = picked && offers.rows.some(row => row.slug === picked.slug) ? picked : null;
+  // A returning manager already reviewed this offer. Keep the editable task and
+  // posting consent, and restore the comparison as soon as the work changes.
+  const [showComparison, setShowComparison] = useState(false);
+  const returning = Boolean(!showComparison && !pending && reviewed?.ask && pickedShown?.slug === reviewed.slug
+    && kind === reviewed.kind && taskWordsNow.current.trim() === reviewed.task);
   const pickedCompanyNow = useRef<PickedRow | null>(null);
   pickedCompanyNow.current = pickedShown;
   const best = bestYear(companyFigures(offers.rows, numbers));
@@ -1508,7 +1513,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V11;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
   // owner, 2026-12-16 (the approved mockup): with a company picked, the press posts and asks to meet it.
-  const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
+  const shownSubmitLabel = pickedShown && region !== "non_us"
+    ? returning ? "Post my job and request contact" : "Post my job and ask to meet"
+    : submitLabel;
   const busyLabel = "Posting…";
 
   return (
@@ -1667,9 +1674,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
               </details>
             </div>
           </div>
-          {!taskEmpty && <TaskEvidence kind={kind} steps={steps} pace={numbers.perHour} />}
+          {!returning && !taskEmpty && <TaskEvidence kind={kind} steps={steps} pace={numbers.perHour} />}
           </section>
 
+        {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
         <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
         <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
           needsProof={needsProof}
@@ -1678,7 +1686,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
               <p>Just your email. Nothing gets posted.</p></div>}
             <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
               disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
-          </div>} />
+          </div>} /></>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
         {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
@@ -1689,8 +1697,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           }}>Post my job</button>}
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
-          <h2 id="start-post-heading" tabIndex={-1}>{pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
-          <p>{pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
+          <h2 id="start-post-heading" tabIndex={-1}>{returning ? `Connect with ${pickedShown!.name}` : pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
+          <p>{returning ? `We’ll list your job publicly without your name, address or contact details. Other approved companies can apply. If ${pickedShown!.name} agrees, you can work out pricing and dates directly.`
+            : pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
             : "Every approved company can see it and apply or send you an offer."}</p>
         </div>
         <div className="dj-address">

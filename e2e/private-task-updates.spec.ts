@@ -278,7 +278,7 @@ for (const ask of [true, false]) {
       return route.fulfill({ json: { task, kind: "palletizing", slug, company: "Fixture Stacking", summary: "$18 per robot-hour." } });
     });
     await page.goto("/post#review-match=" + token);
-    const card = page.getByRole("region", { name: "Your job is ready to review" });
+    const card = page.getByRole("region", { name: "A new offer for your task" });
     await expect(card).toContainText(task);
     await expect(card).toContainText("$18 per robot-hour");
     expect(new URL(page.url()).hash).toBe("");
@@ -286,13 +286,18 @@ for (const ask of [true, false]) {
     await expect(page.locator("#start-task")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("match.png") });
-    await card.getByRole("button", { name: ask ? "Ask to meet Fixture Stacking" : "Edit and compare" }).press("Enter");
+    await card.getByRole("button", { name: ask ? "Continue with Fixture Stacking" : "Edit and compare" }).press("Enter");
     await expect(page.locator("#start-task")).toHaveValue(task);
-    const meeting = page.getByRole("button", { name: "Post my job and ask to meet" });
-    if (ask) await expect(meeting).toBeVisible();
-    else await expect(page.locator("#start-location")).toBeHidden();
+    const meeting = page.getByRole("button", { name: "Post my job and request contact" });
+    if (ask) {
+      await expect(meeting).toBeVisible();
+      await expect(page.locator("#post-details")).toContainText("list your job publicly");
+      await expect(page.locator("#start-pay")).toBeHidden();
+      await expect(page.locator("#request-updates")).toBeHidden();
+    } else await expect(page.locator("#start-location")).toBeHidden();
     await page.locator("#start-task").fill("Fold clean laundry.");
     await expect(meeting).toBeHidden();
+    await expect(page.locator("#start-pay")).toBeVisible();
     expect({ writes, leaks, analytics }).toEqual({ writes: [], leaks: [], analytics: [] });
   });
 }

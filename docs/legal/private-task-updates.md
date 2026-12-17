@@ -60,8 +60,9 @@ The browser removes the random secret from the fragment before loading the app.
 The server accepts it only in a POST body, stores a digest for lookup and checks
 delivery, current consent, suppression and the unchanged listing on each read.
 There is no click record. A stop deletes access. The preview shows a placeholder.
-Choosing **Edit and compare** or **Ask to meet** takes the task into the usual
-browser draft flow. The latter selects that eligible company for review. Posting,
+Choosing **Edit and compare** or **Continue with [company]** takes the task into the
+browser draft flow. Continue selects that eligible company and skips repeat research.
+A staff comparison is not a site quote or an installation booking. Posting,
 verification and mutual introduction still require the usual explicit steps.
 
 For a manual comparison, alternate comparable first offers within a task group

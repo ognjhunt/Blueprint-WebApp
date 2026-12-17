@@ -93,7 +93,7 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   const summary = offerRateWords(terms) + ".";
   const next = change.plain
     ? `Still interested? Describe your job at ${appOrigin()}/post and choose “Ask to meet”.`
-    : `Your job is ready to review. Meet this company?\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
+    : `Fullshift checked this offer against your request. The company hasn’t seen your job. Review the offer:\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {
     company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : summary,
     key: digest([change.offer, offer.index, offer.data.publishedAtIso]),
