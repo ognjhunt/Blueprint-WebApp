@@ -23,6 +23,8 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       public_surface: ${{ steps.scope.outputs.public_surface }}
+      tree: ${{ steps.record.outputs.tree }}
+      base: ${{ steps.record.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +33,50 @@ jobs:
         env:
           RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/release/checks.mjs scope
+      - id: record
+        env:
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+          RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/release/pull-request-result.mjs record
+
+  # The record of what a pull request run tested: the merged content (git tree)
+  # and the base it was merged onto, kept in this job's name so main can find it
+  # through the API. The job does nothing else. When the run is not a merge of
+  # the pull request's head onto its base, the name holds no hashes and matches
+  # nothing.
+  tested-content:
+    needs: release-scope
+    if: github.event_name == 'pull_request'
+    name: tested tree ${{ needs.release-scope.outputs.tree }} on ${{ needs.release-scope.outputs.base }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'
+
+  # On a push to main, whether a pull request run already passed this exact
+  # content on this exact base. It has no condition so that it runs on every
+  # event and the slow jobs always wait on it: on a pull request, or on any doubt,
+  # it answers false and everything runs. The slow jobs skip only on the literal
+  # answer 'true'. If this job fails or is cancelled, the jobs that wait on it do
+  # not run and the run does not conclude success, so main does not deploy.
+  pull-request-result:
+    name: Take the pull request's result for the same content
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      passed: ${{ steps.result.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/release/pull-request-result.mjs result
 
   # Validation commands gate CI; diagnostic artifact uploads are optional
   # because GitHub can reject them when the repository storage quota is full.
@@ -163,8 +209,8 @@ jobs:
   # and one billable event, no price), the 14-day follow-up, and withdrawal. Real routers on the Firebase emulators.
   # Then its gates (owner, 2026-12-09): six stress lanes, each in its own emulator session (scripts/qa/run-core-journey-gates.sh).
   core-journey:
-    needs: release-scope
-    if: needs.release-scope.outputs.scope != 'content'
+    needs: [release-scope, pull-request-result]
+    if: needs.release-scope.outputs.scope != 'content' && needs.pull-request-result.outputs.passed != 'true'
     # Pinned: `ubuntu-latest` became Ubuntu 26.04 on 2026-11-17 and the pinned Playwright (1.57.0) installs
     # Chromium only on 20.04, 22.04 and 24.04. Back to `ubuntu-latest` once Playwright is on a version that
     # knows 26.04. The same pin is on `e2e` and `public-copy-contracts`, the other two browser jobs.
@@ -225,7 +271,8 @@ jobs:
         run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-durability --trace off"
 
   test:
-    needs: release-scope
+    needs: [release-scope, pull-request-result]
+    if: needs.pull-request-result.outputs.passed != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -268,8 +315,8 @@ jobs:
           retention-days: 7
 
   e2e:
-    needs: release-scope
-    if: needs.release-scope.outputs.scope == 'full'
+    needs: [release-scope, pull-request-result]
+    if: needs.release-scope.outputs.scope == 'full' && needs.pull-request-result.outputs.passed != 'true'
     runs-on: ubuntu-24.04  # pinned for Playwright's Chromium install; see `core-journey`
     steps:
       - name: Checkout
@@ -346,8 +393,8 @@ jobs:
   # `e2e`; this covers the narrower scopes (e.g. a client/src/lib or
   # content-only change) with only this spec.
   public-copy-contracts:
-    needs: release-scope
-    if: needs.release-scope.outputs.scope != 'full' && needs.release-scope.outputs.public_surface == 'true'
+    needs: [release-scope, pull-request-result]
+    if: needs.release-scope.outputs.scope != 'full' && needs.release-scope.outputs.public_surface == 'true' && needs.pull-request-result.outputs.passed != 'true'
     runs-on: ubuntu-24.04  # pinned for Playwright's Chromium install; see `core-journey`
     timeout-minutes: 25
     steps:
@@ -424,7 +471,7 @@ jobs:
 
   deployment-admission:
     name: Observe automatic deployment admission
-    needs: [check, rules-emulator, core-journey, test, e2e, public-copy-contracts, build]
+    needs: [check, rules-emulator, pull-request-result, core-journey, test, e2e, public-copy-contracts, build]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     # Observe holds even when content-only browser checks were intentionally skipped.
     runs-on: ubuntu-latest

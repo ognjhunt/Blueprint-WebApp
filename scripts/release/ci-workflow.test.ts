@@ -1,0 +1,68 @@
+// @vitest-environment node
+import fs from 'node:fs';
+import { describe, it, expect } from 'vitest';
+import { parse } from 'yaml';
+import { recordName } from './pull-request-result.mjs';
+
+const workflow = parse(fs.readFileSync('.github/workflows/ci.yml', 'utf8'));
+const jobs = workflow.jobs;
+const slowJobs = ['core-journey', 'test', 'e2e', 'public-copy-contracts'];
+const record = 'tested tree ${{ needs.release-scope.outputs.tree }} on ${{ needs.release-scope.outputs.base }}';
+
+/** Every string in the workflow, keys included, with the path that leads to it. */
+function strings(value: unknown, path: string[] = []): { path: string[], text: string }[] {
+  if (typeof value === 'string') return [{ path, text: value }];
+  if (Array.isArray(value)) return value.flatMap((item, index) => strings(item, [...path, String(index)]));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, item]) => [{ path, text: key }, ...strings(item, [...path, key])]);
+  }
+  return [];
+}
+
+describe('CI workflow shape', () => {
+  it('decides on every run, with only read access', () => {
+    expect(jobs['pull-request-result'].if).toBeUndefined();
+    expect(jobs['pull-request-result'].permissions).toEqual({actions:'read', contents:'read', 'pull-requests':'read'});
+  });
+  it('reads the pushed commit and its parents in the deciding job', () => {
+    expect(jobs['pull-request-result'].steps[0]).toEqual({uses:'actions/checkout@v4', with:{'fetch-depth':2}});
+  });
+  it('skips each slow job only when the pull request result passed', () => {
+    for (const id of slowJobs) {
+      expect(jobs[id].needs, id).toEqual(expect.arrayContaining(['release-scope', 'pull-request-result']));
+      expect(jobs[id].if, id).toContain("needs.pull-request-result.outputs.passed != 'true'");
+    }
+    expect(jobs.test.if).toBe("needs.pull-request-result.outputs.passed != 'true'");
+  });
+  it('reads the result nowhere else and by no other spelling', () => {
+    // Any read of the deciding job's outputs: dotted, bracketed, or the whole needs context at once.
+    const reads = /pull-request-result\W*outputs|needs\s*\[|\(\s*needs\s*\)/;
+    for (const { path, text } of strings(workflow)) {
+      const inJobCondition = path.length === 3 && path[0] === 'jobs' && path[2] === 'if';
+      const inMayBeSkipped = path.at(-1) === 'MAY_BE_SKIPPED';
+      let rest = text;
+      if (inJobCondition) rest = rest.replaceAll("needs.pull-request-result.outputs.passed != 'true'", '');
+      if (inMayBeSkipped) rest = rest.replaceAll("needs.pull-request-result.outputs.passed == 'true'", '');
+      expect(rest, path.join('.')).not.toMatch(reads);
+    }
+  });
+  it('keeps the fast required jobs unconditional', () => {
+    for (const id of ['check', 'build', 'rules-emulator']) {
+      expect(jobs[id].needs, id).toBeUndefined();
+      expect(jobs[id].if, id).toBeUndefined();
+    }
+  });
+  it('keeps every job branch protection requires', () => {
+    expect(Object.keys(jobs)).toEqual(expect.arrayContaining(['build', 'check', 'test', 'e2e', 'rules-emulator']));
+  });
+  it('writes the record on pull requests under the name main looks for', () => {
+    expect(jobs['tested-content'].name).toBe(record);
+    expect(jobs['tested-content'].if).toBe("github.event_name == 'pull_request'");
+    expect(recordName('${{ needs.release-scope.outputs.tree }}', '${{ needs.release-scope.outputs.base }}'))
+      .toBe(jobs['tested-content'].name);
+  });
+  it('holds deployment admission on the decision and every check', () => {
+    expect(jobs['deployment-admission'].needs).toEqual(expect.arrayContaining(['pull-request-result', 'test', 'e2e',
+      'core-journey', 'public-copy-contracts', 'check', 'build', 'rules-emulator']));
+  });
+});

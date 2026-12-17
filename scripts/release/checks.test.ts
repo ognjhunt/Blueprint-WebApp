@@ -1,7 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { publicSurfaceTouched, releaseScope, safetyTests, siteDecisionFiles } from './checks.mjs';
+import { collected, publicSurfaceTouched, releaseScope, safetyTests, siteDecisionFiles } from './checks.mjs';
 describe('public-surface copy contracts', () => {
   it('run for any public copy source even when the release scope is narrower than full', () => {
     expect(releaseScope(['client/src/lib/evaluationPricing.ts'])).toBe('code');
@@ -45,5 +45,27 @@ describe('job-page and intake decision helpers get the full scope', () => {
   });
   it('names only files that exist', () => {
     for (const file of [...siteDecisionFiles, ...safetyTests]) expect(fs.existsSync(file), file).toBe(true);
+  });
+});
+describe('collecting jobs fail closed', () => {
+  const gates = ['success', 'success'];
+  it('pass when every gate and every part succeeded', () => {
+    expect(collected({gates, parts:['success'], mayBeSkipped:false})).toBe(true);
+  });
+  it('take skipped parts only when they may be skipped', () => {
+    expect(collected({gates, parts:['skipped'], mayBeSkipped:true})).toBe(true);
+    expect(collected({gates, parts:['skipped'], mayBeSkipped:false})).toBe(false);
+  });
+  it('fail on any failed, skipped or cancelled gate, any failed or cancelled part, or a mix of passed and skipped parts', () => {
+    for (const gate of ['failure', 'skipped', 'cancelled']) {
+      expect(collected({gates:['success', gate], parts:['success'], mayBeSkipped:true}), gate).toBe(false);
+    }
+    for (const parts of [['failure'], ['cancelled'], ['success', 'skipped']]) {
+      expect(collected({gates, parts, mayBeSkipped:true}), parts.join(' ')).toBe(false);
+    }
+  });
+  it('fail when there is nothing to collect', () => {
+    expect(collected({gates:[], parts:['success'], mayBeSkipped:false})).toBe(false);
+    expect(collected({gates, parts:[], mayBeSkipped:true})).toBe(false);
   });
 });

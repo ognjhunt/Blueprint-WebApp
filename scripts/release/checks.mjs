@@ -49,7 +49,25 @@ export function changedFiles(base) {
   return execFileSync('git', ['diff', '--name-only', '-z', base, 'HEAD'], {encoding:'utf8'})
     .split('\0').filter(Boolean);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// A job that collects other jobs' results passes only when every gate passed
+// and its parts either all passed, or were all skipped because main took the
+// pull request's result. A failed, cancelled or partly skipped set fails, so a
+// collector never reads as passed because its parts did not run.
+export function collected({ gates, parts, mayBeSkipped }) {
+  if (!gates.length || !parts.length) return false;
+  if (!gates.every(result => result === 'success')) return false;
+  return parts.every(result => result === 'success') || (mayBeSkipped === true && parts.every(result => result === 'skipped'));
+}
+const results = value => (value ?? '').split(/\s+/).filter(Boolean);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === 'collect') {
+  const gates = results(process.env.GATES), parts = results(process.env.PARTS);
+  const mayBeSkipped = process.env.MAY_BE_SKIPPED === 'true';
+  if (!collected({ gates, parts, mayBeSkipped })) {
+    console.error(`collect: not passed (gates: ${gates.join(' ') || 'none'}; parts: ${parts.join(' ') || 'none'}; may be skipped: ${mayBeSkipped})`);
+    process.exit(1);
+  }
+  console.log(JSON.stringify({ gates, parts, mayBeSkipped, collected: true }));
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   const base = process.env.RELEASE_BASE;
   // A missing/zero push base is deliberately broad, never an empty green test run.
@@ -73,5 +91,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       execFileSync('npx', ['vitest','run',...safetyTests], {stdio:'inherit'});
     }
     console.log(JSON.stringify({scope,elapsedMs:Date.now()-start}));
-  } else throw Error('usage: checks.mjs scope|test');
+  } else throw Error('usage: checks.mjs scope|test|collect');
 }
