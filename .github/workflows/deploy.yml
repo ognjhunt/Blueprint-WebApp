@@ -407,17 +407,19 @@ jobs:
           evidence=/tmp/deploy-evidence/deploy-verification.json
           started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-          # Poll both Render deploy records so the web and independent worker
-          # must become live at the same exact commit before production is
-          # called deployed.
-          wait_for_deploy() {
-            label="$1"
-            service_id="$2"
-            deploy_id="$3"
-            response_path="/tmp/deploy-evidence/render-${label}-deploy.json"
-            DEPLOY_STATUS=""
-            DEPLOY_COMMIT=""
-            for attempt in $(seq 1 80); do
+          # Poll both Render deploy records on every pass so the web and the
+          # independent worker are waited for together: either one failing ends
+          # the step at once, and both must become live at the same exact commit
+          # before production is called deployed. Timeout: 20 minutes. A request
+          # that gets no answer keeps the last status read and the poll continues.
+          wait_for_deploys() {
+            # Read one service's deploy record into DEPLOY_STATUS and
+            # DEPLOY_COMMIT, starting from the last values read for it.
+            read_deploy() {
+              local label="$1" service_id="$2" deploy_id="$3" response_path response_code deploy_fields
+              response_path="/tmp/deploy-evidence/render-${label}-deploy.json"
+              DEPLOY_STATUS="$4"
+              DEPLOY_COMMIT="$5"
               if ! response_code=$(curl -s -o "${response_path}" -w "%{http_code}" \
                 --max-time 20 \
                 --header "Authorization: Bearer ${RENDER_API_KEY}" \
@@ -435,43 +437,61 @@ jobs:
                 IFS=$'\t' read -r DEPLOY_STATUS DEPLOY_COMMIT <<< "${deploy_fields}"
               fi
               case "${DEPLOY_STATUS}" in
-                live) break ;;
                 build_failed|update_failed|canceled|deactivated)
                   echo "::error::Render ${label} deploy ${deploy_id} ended with status ${DEPLOY_STATUS}."
                   exit 1
                   ;;
               esac
-              echo "${label} attempt ${attempt}/80: status='${DEPLOY_STATUS:-unreachable}'. Waiting 15s."
-              sleep 15
+            }
+            local attempts="${DEPLOY_POLL_ATTEMPTS:-240}" poll_seconds="${DEPLOY_POLL_SECONDS:-5}"
+            web_deploy_status=""
+            web_deploy_commit=""
+            worker_deploy_status=""
+            worker_deploy_commit=""
+            for attempt in $(seq 1 "${attempts}"); do
+              read_deploy web "${RENDER_SERVICE_ID}" "${RENDER_WEB_DEPLOY_ID}" "${web_deploy_status}" "${web_deploy_commit}"
+              web_deploy_status="${DEPLOY_STATUS}"
+              web_deploy_commit="${DEPLOY_COMMIT}"
+              read_deploy worker "${RENDER_WORKER_SERVICE_ID}" "${RENDER_WORKER_DEPLOY_ID}" "${worker_deploy_status}" "${worker_deploy_commit}"
+              worker_deploy_status="${DEPLOY_STATUS}"
+              worker_deploy_commit="${DEPLOY_COMMIT}"
+              if [ "${web_deploy_status}" = "live" ] && [ "${worker_deploy_status}" = "live" ]; then
+                break
+              fi
+              echo "Attempt ${attempt}/${attempts}: web status='${web_deploy_status:-unreachable}', worker status='${worker_deploy_status:-unreachable}'. Waiting ${poll_seconds}s."
+              sleep "${poll_seconds}"
             done
-            if [ "${DEPLOY_STATUS}" != "live" ]; then
-              echo "::error::Render ${label} deploy ${deploy_id} did not become live after 20 minutes."
+            if [ "${web_deploy_status}" != "live" ]; then
+              echo "::error::Render web deploy ${RENDER_WEB_DEPLOY_ID} did not become live after 20 minutes."
               exit 1
             fi
-            if [ "${DEPLOY_COMMIT}" != "${DEPLOY_REF}" ]; then
-              echo "::error::Render ${label} deploy is live at '${DEPLOY_COMMIT:-unknown}', expected ${DEPLOY_REF}."
+            if [ "${worker_deploy_status}" != "live" ]; then
+              echo "::error::Render worker deploy ${RENDER_WORKER_DEPLOY_ID} did not become live after 20 minutes."
+              exit 1
+            fi
+            if [ "${web_deploy_commit}" != "${DEPLOY_REF}" ]; then
+              echo "::error::Render web deploy is live at '${web_deploy_commit:-unknown}', expected ${DEPLOY_REF}."
+              exit 1
+            fi
+            if [ "${worker_deploy_commit}" != "${DEPLOY_REF}" ]; then
+              echo "::error::Render worker deploy is live at '${worker_deploy_commit:-unknown}', expected ${DEPLOY_REF}."
               exit 1
             fi
           }
-          wait_for_deploy web "${RENDER_SERVICE_ID}" "${RENDER_WEB_DEPLOY_ID}"
-          web_deploy_status="${DEPLOY_STATUS}"
-          web_deploy_commit="${DEPLOY_COMMIT}"
-          wait_for_deploy worker "${RENDER_WORKER_SERVICE_ID}" "${RENDER_WORKER_DEPLOY_ID}"
-          worker_deploy_status="${DEPLOY_STATUS}"
-          worker_deploy_commit="${DEPLOY_COMMIT}"
+          wait_for_deploys
 
           # Poll GET /version.json until the exact requested SHA is serving
           # traffic. Timeout: 20 minutes. Under pipefail a timed-out curl would
           # end the step (exit 28) and roll back a healthy release, so a
           # transport failure reads as "unreachable" and the poll continues.
           deployed_sha=""
-          for attempt in $(seq 1 40); do
+          for attempt in $(seq 1 240); do
             deployed_sha=$({ curl -sf --max-time 20 "${BASE_URL}/version.json" || true; } | { grep -o '"git_sha"[^,}]*' || true; } | { grep -o '[0-9a-f]\{40\}' || true; })
             if [ "${deployed_sha}" = "${DEPLOY_REF}" ]; then
               break
             fi
-            echo "Attempt ${attempt}/40: live git_sha='${deployed_sha:-unreachable}' != '${DEPLOY_REF}'. Waiting 30s."
-            sleep 30
+            echo "Attempt ${attempt}/240: live git_sha='${deployed_sha:-unreachable}' != '${DEPLOY_REF}'. Waiting 5s."
+            sleep 5
           done
           if [ "${deployed_sha}" != "${DEPLOY_REF}" ]; then
             echo "::error::Deployment did not converge: live /version.json still reports '${deployed_sha:-unreachable}' after 20 minutes, expected ${DEPLOY_REF}."
