@@ -69,7 +69,7 @@ function operationalWords(text: string) {
     .replace(/\b((?:employees|workers|people|everyone|everybody|staff|team|crew|stays?|remain) )on (?:the |our )?payroll\b/gi,
       (match, prefix, at, raw) => staffingOnly(match, at, raw) ? prefix + "on staff" : match)
     .replace(new RegExp(unchangedPayroll, "gi"), (match, at, raw) => staffingOnly(match, at, raw) ? "Labor costs stay the same" : match)
-    .replace(/\b((?:won['’]t|will not|cannot|can['’]t|not|aren['’]t) (?:cut(?:ting)?|change|reduce|lower) (?:our |the )?)(payroll|wages?)\b(?=\s*(?:[.,;!?]|or |and |$))/gi, "$1labor costs");
+    .replace(/\b((?:won['’]t|will not|cannot|can['’]t|not|aren['’]t) (?:cut(?:ting)?|change|reduce|lower) (?:our |the )?)(payroll|wages?)\b(?=\s*(?:[.,;!?]|or |and |$))/gi, (_, prefix) => prefix + "labor costs");
 }
 
 // Remove financial clauses without swallowing a schedule or a restriction
