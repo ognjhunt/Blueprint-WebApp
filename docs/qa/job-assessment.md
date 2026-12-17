@@ -78,7 +78,13 @@ npx tsx scripts/qa/score-job-advice.ts work/run.jsonl work/review.jsonl
 
 The browser replay captures only the visible answer and a structured description of the diagram for grading. It also tests the private request with simulated email verification. Check for missing rows and failures before interpreting the results. The under-ten-second metric measures provider and validation time, excluding the browser and network to the site.
 
-For a separate paid second opinion, run `npx tsx scripts/qa/judge-job-advice.ts --live work/replay.jsonl > work/decisions.jsonl` on a complete synthetic replay only. This makes one Luna Decisions request per displayed assessment, up to 127. It grades insight, opportunity, technical challenge, scope of evidence, diagram accuracy when present, motivation to request updates and technical plausibility. The judge sees the synthetic task and visible result. It skips clarifications and fallbacks. Keep those cases in the overall accuracy and timing counts. A diagram grade covers the labels and routes, not the pixels. Use the flags to direct human review. The judge can miss mistakes and penalize valid answers, particularly for long jobs. It never affects a live answer or gates a release.
+For a separate paid second opinion run the following command on a complete synthetic replay only.
+
+```sh
+npx tsx scripts/qa/judge-job-advice.ts --live work/replay.jsonl > work/decisions.jsonl
+```
+
+This makes one Luna Decisions request per displayed assessment, up to 127. It grades insight, opportunity, technical challenge, scope of evidence, diagram accuracy when present, motivation to request updates and technical plausibility. The judge sees the synthetic task and visible result. It skips clarifications and fallbacks. Keep those cases in the overall accuracy and timing counts. A diagram grade covers the labels and routes, not the pixels. Use the flags to direct human review. The judge can miss mistakes and penalize valid answers, particularly for long jobs. It never affects a live answer or gates a release.
 
 The model comparison runs up to 381 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 127 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs.
 
