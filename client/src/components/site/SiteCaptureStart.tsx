@@ -784,9 +784,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const [kindByHand, setKindByHandShown] = useState(() => initial.draft.kindByHand === true);
   const kindByHandNow = useRef(kindByHand);
   const [choosingKind, setChoosingKind] = useState(false);
-  function setKind(next: OfferJobType | null, byHand = false) {
+  // A change of task must clear conditions attached to the old category.
+  // A late AI result for the same text must preserve an in-progress verification.
+  const [updateScope, setUpdateScope] = useState(0);
+  function setKind(next: OfferJobType | null, byHand = false, fromReview = false) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
-    if (next !== kindNow.current) resetComparison();
+    if (next !== kindNow.current) {
+      resetComparison();
+      if (!fromReview) setUpdateScope(scope => scope + 1);
+    }
     kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand); showTaskCount();
   }
   // The counter under the box, shown only near the limit (owner, 2026-11-30). The limit counts the description as sent:
@@ -870,7 +876,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   function applyReview(result: JobAdvice) {
     setReviewedJob({ revision, result });
     if (result.kind && (!result.uncertain || result.kind === "other") && !kindByHandNow.current && !hasJobDetails(detailsNow.current) && kindNow.current !== result.kind) {
-      setKind(result.kind);
+      setKind(result.kind, false, true);
       retainDraft();
     }
   }
@@ -1930,7 +1936,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {inlineTask && <>
-          <TaskUpdates key={draftId} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
+          <TaskUpdates key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
           {comparison}
         </>}
         {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
