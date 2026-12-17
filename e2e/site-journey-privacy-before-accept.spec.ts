@@ -35,7 +35,13 @@ const SECRETS = ["Maria", "Joe", "12 N 5th", "5th St", "1-800-FLOWERS", "FLOWERS
  * web addresses included, are searched as before, and a name inside a token's base64 could not be read there anyway.
  */
 const SIGNED_TOKEN = /[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g;
-const withoutSignedTokens = (text: string) => text.replace(SIGNED_TOKEN, "<token>");
+/**
+ * The new-job email's unsubscribe link carries a sealed token with no dot (`createUnsubscribeToken`: AES-256-GCM, a random
+ * IV, base64url, about 171 letters), so `SIGNED_TOKEN` leaves it: "joe" turns up in it about one run in 200 (main CI,
+ * 2026-12-17, `emails: Joe`). Only that link's `token` value is taken out; the address in front of it is searched as before.
+ */
+const UNSUBSCRIBE_TOKEN = /(\/api\/growth\/email\/unsubscribe\?token=)[A-Za-z0-9_-]+/g;
+const withoutSignedTokens = (text: string) => text.replace(SIGNED_TOKEN, "<token>").replace(UNSUBSCRIBE_TOKEN, "$1<token>");
 
 test("nothing a company sees before Accept names the site, a person, an address, a phone or a web address", async ({ page, request, browser }) => {
   test.setTimeout(420_000);
