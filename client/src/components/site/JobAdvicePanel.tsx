@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { reviewBudgetMs, ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type JobAdvice } from "@/lib/jobAdvice";
+import { isUntouchedExample } from "@/lib/jobExamples";
 import { takeHomeCheck } from "@/lib/jobLink";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { OfferJobType } from "@/lib/pilotOffers";
@@ -14,6 +15,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   task: string, description: string, onReviewed: (result: JobAdvice) => void) {
   const [status, setStatus] = useState<Status>("idle");
   const active = useRef<AbortController | null>(null);
+  const exampleOnly = task === description && isUntouchedExample(words);
   const checking = status === "busy" || status === "slow";
   useLayoutEffect(() => {
     setStatus("idle");
@@ -34,7 +36,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   }, [status]);
 
   async function check(input: string) {
-    if (!enabled || active.current) return;
+    if (!enabled || exampleOnly || active.current) return;
     if (!safeAdviceText(input) || !safeAdviceText(description)) return setStatus("local");
     const controller = new AbortController();
     const { signal } = controller;
@@ -73,7 +75,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, run: () => void check(task) };
+  return { status, checking, exampleOnly, run: () => void check(task) };
 }
 
 export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {

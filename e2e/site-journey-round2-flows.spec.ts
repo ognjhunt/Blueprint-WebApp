@@ -53,7 +53,11 @@ test("a reply or a question of digits alone never crosses before the model pass,
     // Nine digits with nothing between them stay as typed for the pattern pass, so they wait for the model pass.
     await item.getByLabel("Your reply").fill("612345678");
     await item.getByRole("button", { name: "Send reply" }).click();
-    await expect(item.getByText("Reply sent.")).toBeVisible({ timeout: 30_000 });
+    // Accepted and waiting for the pass, said in the line that stays: "Reply sent." shows only until the page reads the job
+    // again, when the card moves out of "Waiting on you" into the other answers and is drawn anew (often within 200 ms).
+    await expect(item).toContainText(`${company.name} sees your reply once we have taken names and contact details out of it.`,
+      { timeout: 30_000 });
+    await expect(item.getByRole("alert")).toHaveCount(0);
     await page.reload();
     // The site is told the company does not read it yet: never "as the company reads it" while no pass has read it.
     await expect(item).toContainText(`${company.name} sees your reply once we have taken names and contact details out of it.`,

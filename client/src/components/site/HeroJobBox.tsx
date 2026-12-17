@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
-import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS } from "@/lib/jobExamples";
+import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { ADVICE_NOTICE } from "@/lib/jobAdvice";
 import { homeJobCheck } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
@@ -11,13 +11,55 @@ import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
 
 /** The sentences the box's placeholder types out, in order: twelve, each hero example's starter alternating with one more real job (owner, 2026-12-11). */
 const TYPED_SENTENCES = TYPED_STARTERS;
+/**
+ * The same twelve, each with what its site wants to improve (owner, 2026-12-17: "just add the second sentence in genreal for
+ * the placeholders"): same order, so switching between the lists never changes which example is on show.
+ */
+const FULLER_SENTENCES: readonly string[] = TYPED_STARTERS.map(fullerTypedExample);
+
+/**
+ * Where the placeholder types the fuller example (2026-12-17): where the box is tall enough to hold the longest of them and
+ * a free line for the Tab hint. It must match the `@media (min-width: 581px)` block that raises `.hero-box textarea`'s
+ * min-height in bare-public.css (client/tests/components/HeroJobBoxHeights.test.ts fails if they drift). At 580 px and
+ * under (phones, and the short windows the 84 px rules are for) the box keeps its height and the placeholder its short
+ * sentence, so "Check my job" does not move down.
+ */
+export const HERO_FULLER_PLACEHOLDER_MEDIA = "(min-width: 581px)";
 
 /** Each example's drawn task (Bench's starters, 2026-12-11), by the example's key. */
 const STARTER_ICONS: Record<string, TaskIconKey> = {
   pack: "pack-orders", fold: "fold-towels", palletize: "stack-cases", portion: "portion-food", totes: "move-totes", sort: "sort-items",
 };
 
-/** The six example buttons (Bench's starters): a 3x2 grid, each with its drawn task. A press fills the box and puts the cursor at its end. */
+/**
+ * Where the Tab hint shows (owner, 2026-12-17): a device with a keyboard likely (hover and a fine pointer), at a size where
+ * no example in the placeholder runs into it (measured 2026-12-17, each of the twelve, fresh load per width). From 581 px
+ * the box keeps a free line under the longest fuller example for it. At 580 px and under, with the short sentences, every
+ * one ends at least 22 px above it from 389 px wide; narrower, the longest takes a third line. In a window at most 700 px
+ * high the box is shorter (84 px), and the hint is clear of every example only from 470 px wide. On a phone there is none.
+ */
+export const HERO_TAB_HINT_MEDIA = "(hover: hover) and (pointer: fine) and (min-width: 470px), (hover: hover) and (pointer: fine) and (min-width: 389px) and (min-height: 701px)";
+
+/** Whether a media query matches, kept up to date; false where `matchMedia` is missing (and in the prerendered page). */
+function useMedia(media: string) {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(media);
+    if (!query) return;
+    setMatches(query.matches);
+    const heard = () => setMatches(query.matches);
+    query.addEventListener?.("change", heard);
+    return () => query.removeEventListener?.("change", heard);
+  }, [media]);
+  return matches;
+}
+
+/**
+ * The six example buttons (Bench's starters): a 3x2 grid, each with its drawn task. A press fills the box with the starter
+ * and what that site wants to improve (`fullerTypedExample`, owner, 2026-12-17: "make the example buttons add the second
+ * sentence too"), the same words Tab takes, and puts the cursor at its end.
+ */
 function HeroExamples({ textareaId }: { textareaId: string }) {
   function fill(words: string) {
     const box = document.getElementById(textareaId);
@@ -31,7 +73,7 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
   return <div className="hero-examples" role="group" aria-label={JOB_EXAMPLES_TITLE}>
     <ul>
       {JOB_EXAMPLES.map(example => <li key={example.key}>
-        <button type="button" className="hero-starter" onClick={() => fill(example.starter)} title={example.title}>
+        <button type="button" className="hero-starter" onClick={() => fill(fullerTypedExample(example.starter))} title={example.title}>
           {STARTER_ICONS[example.key] && <TaskIcon kind={STARTER_ICONS[example.key]} className="bench-task hero-starter-icon" />}
           <span className="hero-example-title">{HERO_EXAMPLE_SHORT_TITLES[example.key] ?? example.title}</span>
         </button>
@@ -48,6 +90,14 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
  * after sentence, and is written on the element by `useTypingPlaceholder` (the textarea is given none from React); it does not
  * follow the example clip beside the hero (owner, 2026-12-11). `onTypingChange` hears whether the box has focus or holds
  * words, so the page can hold the example card still while the visitor types (site audit, 2026-12-17).
+ *
+ * Where the box has room the placeholder types each example with what its site wants to improve (`FULLER_SENTENCES`); on a
+ * phone it types the short sentence. Tab in the empty box takes the example the placeholder shows as the visitor's own
+ * words, without "e.g. ", always with what that site wants to improve (`fullerTypedExample`, which leaves a fuller text as
+ * it is), the cursor at the end (owner, 2026-12-17). It goes in as typing where
+ * the browser allows (`execCommand`), so Ctrl/Cmd+Z empties the box again. Once the box holds words, Tab moves on as
+ * always, and Shift+Tab is never taken, so the box is no trap. While the box is focused and empty, on a device with a
+ * keyboard, a quiet hint at its bottom right says so.
  */
 export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boolean) => void } = {}) {
   const id = useId().replace(/:/g, "");
@@ -60,7 +110,34 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   const heard = useRef(onTypingChange);
   heard.current = onTypingChange;
   useEffect(() => { heard.current?.(typing); }, [typing]);
-  useTypingPlaceholder(box, TYPED_SENTENCES, text.length > 0);
+  const roomy = useMedia(HERO_FULLER_PLACEHOLDER_MEDIA);
+  const shownSentence = useTypingPlaceholder(box, roomy ? FULLER_SENTENCES : TYPED_SENTENCES, text.length > 0);
+  const hintMedia = useMedia(HERO_TAB_HINT_MEDIA);
+  const hint = hintMedia && focused && text.length === 0;
+  const hintId = `${boxId}-tab`;
+  // Heard once by a screen reader after Tab fills the box; any other change to the words clears it.
+  const [added, setAdded] = useState(false);
+  const filling = useRef(false);
+  function onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return;
+    const el = event.currentTarget;
+    if (el.value.length > 0) return;
+    const shown = shownSentence();
+    if (!shown) return;
+    const sentence = fullerTypedExample(shown);
+    event.preventDefault();
+    filling.current = true;
+    try {
+      // As typing, so the browser's undo takes it back; where that is missing, the same path as an example button.
+      const typed = typeof document.execCommand === "function" && document.execCommand("insertText", false, sentence);
+      if (!typed || el.value !== sentence) {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, sentence);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    } finally { filling.current = false; }
+    el.setSelectionRange(sentence.length, sentence.length);
+    setAdded(true);
+  }
   // The box starts at its own height (2 rows on a phone, more on a desktop, by CSS) and grows with the words, up to six rows.
   useEffect(() => {
     const el = box.current;
@@ -86,9 +163,16 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       <div className="hero-box-describe">
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
       </div>
-      <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
-        onChange={event => setText(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        aria-describedby="home-free home-us" />
+      <div className="hero-box-field">
+        <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
+          onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); }}
+          onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
+          aria-describedby={hint ? `${hintId} home-free home-us` : "home-free home-us"} />
+        {hint && <span className="hero-box-tab-hint" id={hintId}>
+          <span className="sr-only">{HERO_TAB_HINT_PRESS} </span><kbd>{HERO_TAB_HINT_KEY}</kbd> {HERO_TAB_HINT}
+        </span>}
+        <p className="sr-only" role="status">{added ? HERO_TAB_ADDED : ""}</p>
+      </div>
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
         <button type="submit" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>

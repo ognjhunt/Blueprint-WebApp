@@ -57,7 +57,7 @@ import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
 import type { ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
-import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
+import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "@/lib/pilotOffers";
 import { JOB_DETAILS_LINE, JOB_DETAILS_TITLE, JOB_DETAIL_MAX_LENGTH, jobDetailFields, cleanJobDetails, composeJobDescription, composedLength, endsSentence, hasJobDetails, type JobDetails } from "@/lib/jobDetails";
@@ -274,7 +274,7 @@ export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
 /** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
 function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   const words = draft.task.trim();
-  return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
+  return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || isUntouchedExample(words));
 }
 
 export function SiteCaptureStart({ onSavedChange, onHeadingChange, reviewed }: { reviewed?: ReviewedTask; onSavedChange?: (saved: boolean) => void;
@@ -950,7 +950,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed;
-  const { status, checking, run } = useJobReview(ready, canCheck, allWords, revision, privateWords, assessment.description, applyReview);
+  const { status, checking, exampleOnly, run } = useJobReview(ready, canCheck, allWords, revision, privateWords, assessment.description, applyReview);
   const [editingJob, setEditingJob] = useState(false);
   const compact = canCheck && !!review?.facts && !editingJob;
   const needsTask = compact && review?.uncertain && review.question && !review.facts?.steps.length;
@@ -1677,7 +1677,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
-  const panel = canCheck && <JobAdvicePanel key={revision} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && !exampleOnly && <JobAdvicePanel key={revision} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const estimate = <>
         {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}

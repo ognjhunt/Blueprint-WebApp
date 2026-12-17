@@ -85,7 +85,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await hero.getByRole("button", { name: "Pack orders" }).click();
       await hero.getByRole("button", { name: "Check my job" }).click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
-      await expect(page.locator("#start-task")).toHaveValue("Pick the items for each order from bins and pack them into a box or mailer bag.");
+      await expect(page.locator("#start-task")).toHaveValue("Pick the items for each order from bins and pack them into a box or mailer bag. We have a backlog at peak and want to handle orders faster.");
       expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await page.getByRole("button", { name: "Post a job", exact: true }).click();

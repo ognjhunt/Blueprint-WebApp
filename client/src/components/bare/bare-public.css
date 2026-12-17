@@ -399,6 +399,13 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
 .hero-box textarea:focus { border-color: var(--site-action); }
 .hero-box textarea::placeholder { color: var(--site-muted); opacity: 1; }
+/* Tab takes the example (owner, 2026-12-17): while the box is focused and empty, on a device with a keyboard, a quiet
+   hint sits inside its bottom right, clear of the resize grip. It is drawn over the box, so nothing moves. */
+.hero-box-field { position: relative; }
+.hero-box-tab-hint { position: absolute; right: 26px; bottom: 9px; display: flex; align-items: center; gap: 6px; color: var(--site-muted);
+  font-size: 12.5px; line-height: 1; white-space: nowrap; pointer-events: none; }
+.hero-box-tab-hint kbd { padding: 2px 5px; border: 1px solid var(--site-line); border-radius: 4px; background: var(--site-sheet); color: var(--site-muted);
+  font: inherit; font-weight: 700; }
 .hero-examples ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .hero-examples li { display: flex; min-width: 0; }
 .hero-starter { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 9px; min-width: 44px; min-height: 50px; padding: 8px 10px;
@@ -543,6 +550,19 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-examples ul { display: flex; gap: 8px; width: max-content; padding-top: 8px; margin-top: 0; }
   .hero-examples li { flex: none; }
   .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
+}
+/* Where the placeholder types the fuller example (owner, 2026-12-17: "just add the second sentence in genreal for the
+   placeholders"), the box rests tall enough for the longest of the twelve with "e.g. " and one free line under it for the
+   Tab hint, so its height never changes as the placeholder types: 28 px of padding and border plus (lines + 1) x 23.2 px.
+   Lines the longest takes, measured 2026-12-17 at every width: 3 from 1420 px, 2 at 1299-1419, 3 at 891-1298, 4 at
+   801-890, 2 at 626-800, 3 at 581-625. This block's condition is HeroJobBox's HERO_FULLER_PLACEHOLDER_MEDIA
+   (client/tests/components/HeroJobBoxHeights.test.ts keeps the two the same); under it the box keeps today's heights and
+   the short placeholder. */
+@media (min-width: 581px) {
+  .hero-box textarea { min-height: 121px; }
+  @media (min-width: 1299px) and (max-width: 1419px) { .hero-box textarea { min-height: 108px; } }
+  @media (min-width: 801px) and (max-width: 890px) { .hero-box textarea { min-height: 144px; } }
+  @media (min-width: 626px) and (max-width: 800px) { .hero-box textarea { min-height: 112px; } }
 }
 /* The site header's link to the page you are on: every page's header. It sat at the top of `marketplace-jobs.css`,
    which only the pages with job lists load now; here it keeps the place it had among the site's styles. */
