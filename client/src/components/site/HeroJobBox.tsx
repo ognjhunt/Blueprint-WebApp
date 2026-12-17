@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
-import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { ADVICE_NOTICE } from "@/lib/jobAdvice";
 import { homeJobCheck } from "@/lib/jobLink";
@@ -85,9 +85,11 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
 /**
  * The home hero's description box (2026-12-10): the first field of /post, in the hero. Continue goes to /post with the words
  * in the browser's history state (`jobFromHandoff`, read by the start form, which puts them in its box through the same path
- * as a link's words and keeps them in the saved draft); they are never in the URL. An empty box goes to /post as it is.
- * The address keeps the page's `ref` and `utm_*` tags, as a press on a link would. The placeholder types itself out, sentence
- * after sentence, and is written on the element by `useTypingPlaceholder` (the textarea is given none from React); it does not
+ * as a link's words and keeps them in the saved draft); they are never in the URL. A press with an empty box (or only
+ * spaces) stays here (owner, 2026-12-17, "Build all three"): the cursor goes to the box and one line under it says what to
+ * do, heard once by a screen reader, until the box holds words. The button is never held; the header's "Post a job" still
+ * opens the form as it is. The address keeps the page's `ref` and `utm_*` tags, as a press on a link would. The placeholder
+ * types itself out, sentence after sentence, and is written on the element by `useTypingPlaceholder` (the textarea is given none from React); it does not
  * follow the example clip beside the hero (owner, 2026-12-11). `onTypingChange` hears whether the box has focus or holds
  * words, so the page can hold the example card still while the visitor types (site audit, 2026-12-17).
  *
@@ -118,6 +120,9 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   // Heard once by a screen reader after Tab fills the box; any other change to the words clears it.
   const [added, setAdded] = useState(false);
   const filling = useRef(false);
+  // Set by a press with an empty box; cleared once the box holds words, so it shows only after a press.
+  const [emptyPress, setEmptyPress] = useState(false);
+  const emptyId = `${boxId}-empty`;
   function onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return;
     const el = event.currentTarget;
@@ -154,27 +159,33 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     event.preventDefault();
     if (overLimit) return box.current?.focus();
     const words = text.trim();
+    if (!words) {
+      setEmptyPress(true);
+      box.current?.focus();
+      return;
+    }
     const tagged = withArrivalTags(POST_PATH, window.location.origin, currentArrivalSource(false));
     const url = new URL(tagged, window.location.origin);
     const to = `${url.pathname}${url.search}`;
-    if (words) navigate(to, { state: homeJobCheck(words) });
-    else navigate(to);
+    navigate(to, { state: homeJobCheck(words) });
   }
+  const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}home-free home-us`;
   return (
     <form className="hero-box" onSubmit={submit}>
       <div className="hero-box-describe">
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
       </div>
       <div className="hero-box-field">
-        <textarea id={boxId} ref={box} rows={2} value={text} aria-invalid={overLimit || undefined} aria-errormessage={overLimit ? boxId + "-error" : undefined}
-          onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); }}
+        <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
+          onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
           onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
-          aria-describedby={hint ? `${hintId} home-free home-us` : "home-free home-us"} />
+          aria-describedby={described} aria-invalid={overLimit || emptyPress || undefined} />
         {hint && <span className="hero-box-tab-hint" id={hintId}>
           <span className="sr-only">{HERO_TAB_HINT_PRESS} </span><kbd>{HERO_TAB_HINT_KEY}</kbd> {HERO_TAB_HINT}
         </span>}
         <p className="sr-only" role="status">{added ? HERO_TAB_ADDED : ""}</p>
       </div>
+      {emptyPress && <p className="hero-box-empty" id={emptyId} role="alert">{hintMedia ? HERO_EMPTY_PRESS_TAB : HERO_EMPTY_PRESS_PHONE}</p>}
       {overLimit && <p className="bare-field-error" role="alert" id={boxId + "-error"}>{jobDescriptionTooLong(text.trim().length)}</p>}
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">

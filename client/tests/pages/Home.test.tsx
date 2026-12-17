@@ -10,7 +10,7 @@ import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_IMPROVEMEN
 import { HERO_FULLER_PLACEHOLDER_MEDIA, HERO_TAB_HINT_MEDIA } from "@/components/site/HeroJobBox";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { TYPING_ERASE_MS, TYPING_GAP_MS, TYPING_HOLD_MS, TYPING_PREFIX, TYPING_REDUCED_SWAP_MS, TYPING_TYPE_MS } from "@/lib/useTypingPlaceholder";
-import { HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
+import { HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 
 describe("Site-led homepage", () => {
@@ -98,17 +98,89 @@ describe("Site-led homepage", () => {
     expect(jobFromHandoff()).toBe("We fold towels from a laundry cart and stack them by size.");
   });
 
-  it("Continue with an empty box (or only spaces) goes to plain /post with nothing handed over", () => {
-    render(<Home />);
-    fireEvent.change(box(), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
-    expect(window.location.pathname + window.location.search).toBe("/post");
-    expect(jobFromHandoff()).toBeNull();
+  // Owner, 2026-12-17: "why is 'check my job' enabled with just placeholder text/without my own input?" (then "Build all
+  // three"). An empty box no longer opens /post: the press stays here, the cursor goes to the box and one line under it
+  // says what to do. The button stays enabled.
+  describe("Check my job with an empty box", () => {
+    const media = (tabHint: boolean) => vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: tabHint && query === HERO_TAB_HINT_MEDIA, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const button = () => screen.getByRole("button", { name: "Check my job" });
+    const described = () => (box().getAttribute("aria-describedby") ?? "").split(" ");
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("stays on the page with nothing handed over, puts the cursor in the box and says what to do, for an empty box or only spaces", () => {
+      media(false);
+      goTo("/");
+      render(<Home />);
+      // Nothing before a press, and the button is never held.
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(box()).not.toHaveAttribute("aria-invalid");
+      expect(button()).toBeEnabled();
+      expect(button()).not.toHaveAttribute("aria-disabled");
+      for (const value of ["", "   "]) {
+        fireEvent.change(box(), { target: { value } });
+        fireEvent.click(button());
+        expect(window.location.pathname + window.location.search).toBe("/");
+        expect(jobFromHandoff()).toBeNull();
+        expect(box()).toHaveFocus();
+        const alert = screen.getByRole("alert");
+        expect(alert).toHaveTextContent(HERO_EMPTY_PRESS_PHONE);
+        // Under the box, before the six example buttons.
+        expect(alert.previousElementSibling).toContainElement(box());
+        expect(alert.nextElementSibling).toBe(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE }));
+        expect(described()).toContain(alert.id);
+        expect(described()).toEqual(expect.arrayContaining(["home-free", "home-us"]));
+        expect(box()).toHaveAttribute("aria-invalid", "true");
+        expect(button()).toBeEnabled();
+        expect(button()).not.toHaveAttribute("aria-disabled");
+      }
+      // Submitting the form (Enter on the button) does the same.
+      fireEvent.submit(button().closest("form")!);
+      expect(window.location.pathname).toBe("/");
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(HERO_EMPTY_PRESS_PHONE).toBe("Describe your job first, or pick an example below.");
+    });
+
+    it("names Tab where the Tab hint can show", () => {
+      media(true);
+      render(<Home />);
+      fireEvent.click(button());
+      expect(screen.getByRole("alert")).toHaveTextContent(HERO_EMPTY_PRESS_TAB);
+      expect(HERO_EMPTY_PRESS_TAB).toBe("Describe your job first, or press Tab to use the example.");
+    });
+
+    it("goes away once the box holds words: typed, from Tab or from an example button", () => {
+      media(true);
+      render(<Home />);
+      const gone = () => {
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(box()).not.toHaveAttribute("aria-invalid");
+        expect(described().some(id => id.endsWith("-empty"))).toBe(false);
+      };
+      fireEvent.click(button());
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      fireEvent.change(box(), { target: { value: "W" } });
+      gone();
+      // Emptied again, it does not come back by itself; only a press brings it.
+      fireEvent.change(box(), { target: { value: "" } });
+      gone();
+      fireEvent.click(button());
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      act(() => { fireEvent.keyDown(box(), { key: "Tab" }); });
+      expect(box().value.length).toBeGreaterThan(0);
+      gone();
+      fireEvent.change(box(), { target: { value: "" } });
+      fireEvent.click(button());
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getAllByRole("button")[0]);
+      gone();
+    });
   });
 
   it("keeps the page's ref and utm tags on the address Continue opens", () => {
     goTo("/?ref=Robot-Week&utm_source=newsletter");
     render(<Home />);
+    fireEvent.change(box(), { target: { value: "Wrap pallets in film" } });
     fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
     expect(window.location.pathname).toBe("/post");
     expect(window.location.search).toBe("?ref=robot-week&utm_source=newsletter");

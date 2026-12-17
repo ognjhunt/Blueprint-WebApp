@@ -406,6 +406,9 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   font-size: 12.5px; line-height: 1; white-space: nowrap; pointer-events: none; }
 .hero-box-tab-hint kbd { padding: 2px 5px; border: 1px solid var(--site-line); border-radius: 4px; background: var(--site-sheet); color: var(--site-muted);
   font: inherit; font-weight: 700; }
+/* A press with an empty box (owner, 2026-12-17): one line between the box and the examples, in the page's inline field
+   message style (`.auth-field-error`). It takes its own height only while it shows; the box itself does not change. */
+.hero-box-empty { margin: 8px 0 0; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .hero-examples ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .hero-examples li { display: flex; min-width: 0; }
 .hero-starter { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 9px; min-width: 44px; min-height: 50px; padding: 8px 10px;

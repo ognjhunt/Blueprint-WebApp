@@ -393,6 +393,29 @@ export async function replaceSiteCaptureRecoveryDurably(key: string | null, prev
   }
   return false;
 }
+/**
+ * The copies the form kept per check before 2026-12-17 (`<key>:<id>`, the id in a tab's history as `bpCheck`; owner,
+ * "Remove the link"): each one this scope holds in either store is cleared, tombstone then forget, so no unposted words
+ * stay behind where nothing can reach them. A copy holding a saved job is kept (its tab still shows it), and so is `keep`.
+ * Never throws: a browser that cannot clear them still gets the form.
+ */
+export async function clearSiteCaptureCheckCopies(key: string, keep?: string): Promise<void> {
+  const copy = (name: string | null): name is string => Boolean(name?.startsWith(`${key}:`)
+    && /^[0-9a-f-]{36}$/.test(name.slice(key.length + 1)) && name !== keep);
+  try {
+    const keys = new Set((await durableSiteCaptureRecoveryKeys()).filter(copy));
+    for (let index = 0; index < window.localStorage.length; index++) {
+      const name = window.localStorage.key(index); if (copy(name)) keys.add(name);
+    }
+    for (const name of keys) await withSiteCaptureRecoveryLock(name, async () => {
+      const raw = window.localStorage.getItem(name), mirror = await readDurableSiteCaptureRecovery(name);
+      if (raw === null && (!mirror || (mirror.retired && !mirror.value))) return;
+      if (readSiteCaptureRecovery(name)?.pending || mirror?.value?.pending) return;
+      await retireDurableSiteCaptureRecovery(name);
+      forgetSiteCaptureRecovery(name);
+    });
+  } catch { /* Left for the next visit. */ }
+}
 /** Tombstones fence delayed writers, across all authoring scopes for this account. */
 export async function clearSiteCaptureRecoveryForAccount(uid: string): Promise<boolean> {
   const prefix = `bp-site-capture:v1:account:${encodeURIComponent(uid)}:`;
