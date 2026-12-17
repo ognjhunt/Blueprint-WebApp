@@ -342,11 +342,11 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .pp-note { font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 
-/* The hero (Bench's `.hero`): the headline and the job box on the left, the example job card on the right, the card as
-   tall as the left column (its top level with the headline, its bottom with the "free" line). */
+/* The hero (Bench's `.hero`): the headline and the job box on the left, the example job card on the right.
+   Extra height from the example belongs below the form so the subtitle and form stay together. */
 .home-hero-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: var(--site-gap); align-items: stretch;
   padding-block: clamp(48px, 4.7vw, 76px) clamp(48px, 5vw, 84px); }
-.home-hero-left { display: flex; flex-direction: column; justify-content: space-between; gap: 29px; min-width: 0; }
+.home-hero-left { display: flex; flex-direction: column; gap: 29px; min-width: 0; }
 /* The headline's closing full stop in the accent (Fullshift concept screen): a mark, not text to read. */
 .pp-stop { color: var(--site-accent); }
 .pp .home-hero h1 { max-width: 22ch; font-size: clamp(68px, 6.6vw, 99px); font-weight: 760; line-height: 0.97; letter-spacing: -0.073em; }
