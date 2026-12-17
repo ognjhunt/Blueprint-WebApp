@@ -332,9 +332,9 @@ test("example-only links and long tasks let the manager edit a private summary",
   await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES[0].starter);
   const long = "Pack a pre-sorted T-shirt in each mailer. " + "Check size and color against the order. ".repeat(7);
   await page.locator("#start-task").fill(long);
-  const brief = page.getByLabel("Short version");
+  const brief = page.getByLabel("Description for private updates");
   await expect(brief).toHaveValue(/^Pack a pre-sorted/);
-  expect((await brief.inputValue()).length).toBeLessThanOrEqual(240);
+  await expect(brief).toHaveValue(long.trim());
   await brief.fill("Pack pre-sorted shirts into mailers.");
   await page.getByLabel("Email for updates").fill("test@example.test");
   await page.getByText("Add a condition or state (optional)").click();
@@ -466,5 +466,88 @@ test("a custom AI review shares just the preview after a press and stays separat
   await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });
   await box.fill("Fold towels for private@example.test");
   await expect(page.locator(".dj-advice")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("a reviewed constraint reaches AI and the private request, even after accepting the suggested category", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto(example("pack"));
+  await page.locator("#start-task").fill("One person packs 300 shirts in mailers per eight-hour shift. We pay $25 an hour. We need 350 per shift without hiring.");
+  await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
+  const preview = page.locator("#ai-task");
+  await expect(preview).toContainText("Sealing and labeling");
+  await expect(page.locator(".dj-evidence")).toContainText("match the right label");
+  const reviewed = await preview.innerText();
+  expect(reviewed).not.toMatch(/25|pay/);
+  const requests: string[] = [];
+  await page.route("**/api/job-check", route => {
+    requests.push(route.request().postDataJSON().task);
+    return route.fulfill({ json: { kind: "sorting", test: "Test whether the robot seals and labels the right orders.",
+      question: "Which label errors count as rejects?" } });
+  });
+  await page.getByRole("button", { name: "Check these steps with AI" }).click();
+  await page.getByRole("button", { name: "Check as Sorting" }).click();
+  await expect(page.locator(".dj-advice")).toContainText("Which label errors");
+  const form = page.locator(".dj-updates");
+  await form.getByLabel("Email for updates").fill("bottleneck@example.test");
+  await form.getByRole("button", { name: /Confirm this task/ }).click();
+  await expect(form.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body.task).toEqual(reviewed);
+  await page.getByLabel("Where do orders pile up").selectOption("Packing");
+  await expect(preview).toContainText("pile up? Packing.");
+  expect(requests).toEqual([reviewed]);
+});
+
+test("hotel coverage and the chosen intervention survive an actual opt-in payload", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto(example("fold"));
+  const hotel = "Our housekeepers strip used sheets off king beds and put them in a laundry cart. Night shifts are hard to fill. We need coverage in Austin, Texas, on weekends.";
+  await page.locator("#start-task").fill(hotel);
+  await page.getByLabel("Who can step in").selectOption("No one until morning");
+  const form = page.locator(".dj-updates");
+  await expect(form.locator("summary").first()).toContainText("TX");
+  await form.getByLabel("Email for updates").fill("hotel@example.test");
+  await form.getByRole("button", { name: /Confirm this task/ }).click();
+  await expect(form.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body.state).toBe("TX");
+  expect(writes[0].body.task).toContain(hotel);
+  expect(writes[0].body.task).toContain("No one until morning");
+});
+
+test("a service cap stays out of AI and no avoidable hours means no replacement savings", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto(example("pack"));
+  await page.locator("#start-task").fill("Pack boxes at 50 orders per hour. We pay $25 an hour. We would pay up to $18 an hour for a robot. We want lower costs.");
+  await page.getByLabel("How many paid hours").selectOption("None");
+  await expect(page.locator("#start-pay")).toHaveValue("25");
+  await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");
+  await expect(page.locator(".dj-estimate")).not.toContainText("break even");
+  await expect(page.locator(".dj-company-saving")).not.toContainText("save");
+  await expect(page.locator("#ai-task")).not.toContainText(/18|25|We would/);
+  const form = page.locator(".dj-updates");
+  await expect(form.locator("summary").first()).toContainText("$18 per robot-hour");
+  await form.getByLabel("Email for updates").fill("cost@example.test");
+  await form.getByRole("button", { name: /Confirm this task/ }).click();
+  await expect(form.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body.criterion).toEqual({ barrier: "price", maximum: { value: 18, unit: "usd_robot_hour" } });
+  expect(JSON.stringify(writes[0].body)).not.toContain("25");
+});
+
+test("the matching directory keeps the current draft private and never carries it to a different category", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.route("**/api/public/companies?*", route => route.fulfill({ json: { companies: [], total: 0, nextPage: null } }));
+  await page.goto(example("pack"));
+  await page.locator("#start-task").fill("Pack six glass bottles into each carton. Reject chipped bottles. We pay $22 an hour. We need 80 orders an hour.");
+  await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
+  await page.getByRole("navigation", { name: "Main navigation" }).getByText("Companies").click();
+  const form = page.locator(".dj-updates");
+  await expect(form).toContainText("Reject chipped bottles");
+  await expect(form).toContainText("Sealing and labeling");
+  await expect(form).toContainText("At least 80");
+  await expect(form).not.toContainText("$22");
+  expect(page.url()).not.toContain("bottles");
+  await page.goto("/companies?kind=unloading");
+  await expect(form).toContainText("Unloading");
+  await expect(form).not.toContainText("bottles");
   expect(writes).toEqual([]);
 });

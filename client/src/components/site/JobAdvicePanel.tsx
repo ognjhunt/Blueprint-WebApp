@@ -2,16 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type JobAdvice } from "@/lib/jobAdvice";
-import { withoutPay } from "@/lib/jobCheck";
 import { JOB_EXAMPLES } from "@/lib/jobExamples";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
-import type { Goal } from "@/lib/checkModel";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
 // Keyed to the current assessment. A change aborts the old request and never
 // sends the revised description without a new press.
-export function JobAdvicePanel({ words, kind, priority, onKind }: {
-  words: string; priority: Goal | null; kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
+export function JobAdvicePanel({ task, description, kind, onKind }: {
+  task: string; description: string; kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 }) {
   const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
   const [advice, setAdvice] = useState<JobAdvice | null>(null);
@@ -21,10 +19,7 @@ export function JobAdvicePanel({ words, kind, priority, onKind }: {
     active.current?.abort();
     window.clearTimeout(timer.current);
   }, []);
-  const description = words.split("\n").map(withoutPay).filter(Boolean).join(" ");
-  const focus = { nights: "cover nights", cost: "lower cost", output: "more output", staffing: "staffing", quality: "quality" };
-  const task = priority ? description + " My priority is " + focus[priority] + "." : description;
-  if (JOB_EXAMPLES.some(item => item.starter === description) || !safeAdviceText(description) || task.length > 1200) return null;
+  if ((task === description && JOB_EXAMPLES.some(item => item.starter === description)) || !safeAdviceText(task) || !safeAdviceText(description)) return null;
 
   async function check() {
     if (active.current) return;

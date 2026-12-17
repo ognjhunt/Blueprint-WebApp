@@ -79,8 +79,18 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
+it("retains the reviewed task through verification and staff review and screens its entire length", async () => {
+  const task = "Pack glass bottles in cartons. ".repeat(15) + "Reject chipped glass and keep labels facing out.";
+  const full = { ...request, task };
+  expect(requestSchema.parse(full).task).toEqual(task);
+  expect(requestSchema.safeParse({ ...full, task: task + " email test@example.test" }).success).toBe(false);
+  await requestUpdate(full, "test-full-task");
+  expect(await verifyUpdate(full, mail().match(/\b\d{6}\b/)![0])).toBe(true);
+  expect((await reviewUpdates({})).rows[0].task).toEqual(task);
+});
+
 it("refuses extra data, mixed units, tracking, addresses, overlong tasks and missing consent", async () => {
-  for (const patch of [{ payAnHour: 22 }, { jobNumbers: {} }, { draft: {} }, { ref: "bp" }, { task: "x".repeat(241) },
+  for (const patch of [{ payAnHour: 22 }, { jobNumbers: {} }, { draft: {} }, { ref: "bp" }, { task: "x".repeat(5001) },
     { task: "Pack at 123 Main Street" }, { task: "Pack for boss@example.test" }, { consent: undefined }, { state: "XX" },
     { criterion: { barrier: "price", maximum: { value: 1, unit: "good_units_hour" } } },
     { criterion: { barrier: "step", step: "seal", minimum: {} } }]) {
