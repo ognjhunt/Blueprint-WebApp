@@ -619,7 +619,7 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
   await page.route("**/api/job-check", async route => {
     requests.push(route.request().postDataJSON().task);
     await wait;
-    await route.fulfill({ json: { kind: "sorting", goal: "quality", capability: "flag unreadable labels for a person without stopping the line",
+    await route.fulfill({ json: { kind: "sorting", goal: "quality", related: true, capability: "flag unreadable labels for a person without stopping the line",
       question: null, facts: { steps: ["Sort returns by condition"], constraints: [], quantities: [], exceptions: ["Flag unreadable labels for a person."],
         bottlenecks: [], secondary: [], future: [], retained: null } } });
   });
@@ -667,7 +667,7 @@ test("without an offer the result leads to a private email request, with details
   await page.setViewportSize({ width: 390, height: 844 });
   const task = "Fold clean towels in Austin, Texas. Keep torn ones separate.";
   await page.route("**/api/job-check", route => route.fulfill({ json: {
-    kind: "laundry_folding", siteState: "TX", goal: "quality", capability: "spot torn towels and keep them separate from the folded towels",
+    kind: "laundry_folding", siteState: "TX", goal: "quality", related: true, capability: "spot torn towels and keep them separate from the folded towels",
     question: null, facts: { steps: ["Fold clean towels"], constraints: [], quantities: [], exceptions: ["Keep torn ones separate."],
       bottlenecks: [], secondary: [], future: [], retained: null },
   } }));
@@ -777,7 +777,7 @@ test("long inspection job stays intact through results, pricing, private request
   await page.route("**/api/job-check", route => {
     checks.push(route.request().postDataJSON().task);
     return route.fulfill({ json: {
-      kind: "sorting", illustration: "shoe_sizes", errors: { current: 3, target: 1, below: true },
+      kind: "sorting", focus: "spotting mismatched shoes", illustration: "shoe_sizes", errors: { current: 3, target: 1, below: true },
       siteState: "KY", related: false, goal: "quality", uncertain: false, question: null,
       capability: "judge wear across different materials reliably enough for resale",
       facts: { steps: ["inspect the soles"], secondary: ["output"], quantities: ["below 1%"],
@@ -852,18 +852,20 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
       for (const amount of ["$21.50", "$38", "$25,000"]) expect(JSON.stringify(body)).toContain(amount);
       const review = {
         kind: "other", goal: "quality", siteState: "North Carolina", related: false, uncertain: false,
-        focus: { label: "Transplanting seedlings into larger pots", quote: "transplant it into a larger pot" },
-        capability: "lift tangled seedlings without damaging their roots and plant each one at the right depth", question: null,
+        focus: { label: "transplanting seedlings", quote: "transplant it into a larger pot" },
+        approach: "A robot could support the plug from below.",
+        limitation: "Trying to lift tangled seedlings can tear their roots.", question: null,
+        match: "transplant seedlings gently at your target pace",
         baseline: { quote: "3,200 successfully transplanted plants per shift", value: 3200, unit: "plants", period: "shift" },
         target: { quote: "4,800 finished plants through this station during the same eight-hour shift", value: 4800, unit: "plants", period: "shift" },
         facts: { steps: ["remove each individual plant", "inspect it briefly", "transplant it into a larger pot"],
           secondary: ["output"], quantities: ["eight-hour shift", "within the first week", "below 2%"],
           constraints: ["within about a quarter of an inch"], exceptions: ["leave questionable ones for an employee to inspect separately"],
           future: ["transporting those carts to different growing areas"], retained: "still need all three employees on payroll", bottlenecks: [] },
-        visual: { illustration: null, workflow: [
-          { activity: "pick", label: "Lift seedling", quote: "remove each individual plant" },
-          { activity: "inspect", label: "Check roots", quote: "inspect it briefly" },
+        visual: { illustration: null, split: { normal: "Healthy", exception: "Questionable" }, workflow: [
+          { activity: "inspect", label: "Check seedling", quote: "inspect it briefly" },
           { activity: "place", label: "Plant in pot", quote: "transplant it into a larger pot" },
+          { activity: "review", label: "Leave for staff", quote: "leave questionable ones for an employee" },
         ], errorRates: { currentQuote: "lose approximately 6% of our plants", targetQuote: "get that below 2%" } },
       };
       return { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(review) }] }] };
@@ -876,13 +878,18 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await expect(page.getByText(/lift tangled seedlings/)).toBeVisible();
   expect(checks).toHaveLength(1);
   expect(modelCalls).toEqual(["responses"]);
-  await expect(page.locator(".dj-result h1")).toHaveText("Transplanting seedlings into larger pots");
+  await expect(page.locator(".dj-result h1")).toHaveText("We haven’t verified a robot for transplanting seedlings yet.");
+  await expect(page.locator(".dj-result-source")).toHaveCount(0);
+  await expect(page.locator(".dj-advice")).toContainText("support the plug from below");
+  await expect(page.locator(".dj-result-private")).toContainText("transplant seedlings gently at your target pace");
   expect(checks[0]).toContain(words.slice(-150).replace(/\s+/g, " "));
   expect(checks[0]).toBe(words.replace(/[\r\n\t]+/g, " "));
   await expect(page.locator(".dj-goals-summary")).toContainText("400 → 600");
   await expect(page.locator(".dj-goals-summary")).toContainText("Loss rate");
   await expect(page.locator(".dj-goals-summary")).toContainText("6% → <2%");
-  await expect(page.locator(".dj-process")).toContainText("Lift seedling");
+  await expect(page.locator(".dj-fork-check")).toHaveText("Check seedling");
+  await expect(page.locator(".dj-fork dt")).toHaveText(["Healthy", "Questionable"]);
+  await expect(page.locator(".dj-fork dd")).toHaveText(["Plant in pot", "Leave for staff"]);
   await expect(page.getByText(/Basic estimate only|couldn’t finish|portioning food/)).toHaveCount(0);
   await expect(page.locator(".dj-result-updates > summary")).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("greenhouse.png"), fullPage: true });

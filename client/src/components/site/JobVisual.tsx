@@ -42,6 +42,22 @@ export function JobVisual({ review, example }: { review: JobAdvice; example?: Jo
     <figcaption>Different sizes → Send to staff for review</figcaption>
   </figure>;
   if (steps.length < 2) return null;
+  if (review.split) {
+    if (steps.length !== 3) return null;
+    const CheckIcon = icons[steps[0].activity];
+    return <figure className="dj-job-visual dj-fork">
+      <figcaption>Possible workflow</figcaption>
+      <div className="dj-fork-paths">
+        <div className="dj-fork-check">{CheckIcon && <CheckIcon aria-hidden="true" strokeWidth={1.7} />}{steps[0].label}</div>
+        <dl>{[review.split.normal, review.split.exception].map((condition, index) =>
+          <div key={index}>
+            <dt>{condition}</dt>
+            <dd>{steps[index + 1].label}</dd>
+          </div>)}
+        </dl>
+      </div>
+    </figure>;
+  }
   // One coherent numbered sequence is clearer than identical or guessed pictures.
   const symbols = steps.map(step => icons[step.activity]);
   const numbered = symbols.some(icon => !icon) || new Set(symbols).size !== steps.length;

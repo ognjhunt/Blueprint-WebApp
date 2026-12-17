@@ -62,22 +62,22 @@ const DYNA_SITES = "\"Already working on sites like yours\".";
 
 export const JOB_KIND_TODAY: Readonly<Record<JobKindTodayKind, JobKindTodayEntry>> = {
   pick_and_place: { state: "at_sites_today", examples: [
-    { company: "Tutor Intelligence", group: "A", line: `Mobile arms for case picking and each picking, ${TUTOR_LINE_TAIL}`,
+    { company: "Tutor Intelligence", group: "A", summary: "reports picking cases and individual items with mobile arms.", line: `Mobile arms for case picking and each picking, ${TUTOR_LINE_TAIL}`,
       source: "https://tutorintelligence.com/", basis: "own_site", checked: CHECKED },
   ] },
   palletizing: { state: "at_sites_today", examples: [
-    { company: "Tutor Intelligence", group: "A", line: `Mobile arms for palletizing and depalletizing, ${TUTOR_LINE_TAIL}`,
+    { company: "Tutor Intelligence", group: "A", summary: "reports stacking and unloading pallets with mobile arms.", line: `Mobile arms for palletizing and depalletizing, ${TUTOR_LINE_TAIL}`,
       source: "https://tutorintelligence.com/", basis: "own_site", checked: CHECKED },
     { company: "Standard Bots", group: "A", line: `An arm taught by demonstration, for palletizing among other jobs, ${STANDARD_BOTS_TAIL}`,
       source: "https://standardbots.com/", basis: "own_site", checked: CHECKED },
   ] },
   machine_tending: { state: "at_sites_today", examples: [
-    { company: "Standard Bots", group: "A", line: `An arm taught by demonstration, for machine tending among other jobs, ${STANDARD_BOTS_TAIL}`,
+    { company: "Standard Bots", group: "A", summary: "reports using robot arms to tend machines.", line: `An arm taught by demonstration, for machine tending among other jobs, ${STANDARD_BOTS_TAIL}`,
       source: "https://standardbots.com/", basis: "own_site", checked: CHECKED },
   ] },
   transport: { state: "at_sites_today", examples: [
     { company: "Collaborative Robotics (Cobot)", group: "A",
-      line: "A wheeled robot with arms that moves carts and materials: \"Already working in hospitals, manufacturing floors, and logistics facilities\".",
+      summary: "reports moving carts and materials in hospitals, factories and logistics facilities.", line: "A wheeled robot with arms that moves carts and materials: \"Already working in hospitals, manufacturing floors, and logistics facilities\".",
       source: "https://www.co.bot/proxie", basis: "own_site", checked: CHECKED },
     { company: "Agility Robotics", group: "C",
       line: "Digit, a legged humanoid, moves totes and boxes, with \"65,000 hours of real production experience\".",
@@ -86,7 +86,7 @@ export const JOB_KIND_TODAY: Readonly<Record<JobKindTodayKind, JobKindTodayEntry
   // Trailer unloading appears on the list only in group E (Pickle Robot), which never counts; Dexterity loads trailers.
   unloading: { state: "none_found", examples: [] },
   cleaning: { state: "at_sites_today", examples: [
-    { company: "Dyna Robotics", group: "A", line: `Hotel room housekeeping between guests: ${DYNA_SITES}`,
+    { company: "Dyna Robotics", group: "A", summary: "reports using a wheeled robot for hotel housekeeping.", line: `Hotel room housekeeping between guests: ${DYNA_SITES}`,
       source: "https://www.dyna.co/", basis: "own_site", checked: CHECKED },
   ] },
   // Dyna's table row also names laundry folding, but its own-site notes do not: left out.
@@ -107,7 +107,7 @@ export const JOB_KIND_TODAY: Readonly<Record<JobKindTodayKind, JobKindTodayEntry
   ] },
   food_portioning: { state: "at_sites_today", examples: [
     { company: "Chef Robotics", group: "A",
-      line: "Food-placing arms on meal lines: \"Deployed at more than a dozen customer facilities across the US, Canada, and Europe.\"",
+      summary: "reports using robot arms to portion food on meal lines.", line: "Food-placing arms on meal lines: \"Deployed at more than a dozen customer facilities across the US, Canada, and Europe.\"",
       source: "https://www.chefrobotics.ai/", basis: "own_site", checked: CHECKED },
     { company: "Dyna Robotics", group: "A", line: `Food portioning and serving: ${DYNA_SITES}`,
       source: "https://www.dyna.co/", basis: "own_site", checked: CHECKED },

@@ -11,7 +11,7 @@ export const validation: Scenario[] = [
     expected: { related: true }, focus: "Fold the clean linens. Washing happens elsewhere." },
   { id: "bench-parts", kind: "sorting", goal: "quality", siteState: null,
     words: "We sort used drill bits by diameter. The size stamped on the shank rubs off. We need fewer mistakes, so set anything unreadable aside for a machinist.",
-    expected: { related: false }, focus: "Size identification and routing illegible markings to a person." },
+    expected: { related: false, split: true }, focus: "Size identification and routing illegible markings to a person." },
   { id: "simple-bags", kind: "packing_kitting", goal: null, siteState: "UT",
     words: "In our Utah warehouse we put one item at a time into a plastic bag. Can a robot do just that part?",
     expected: { related: true }, focus: "Item into bag only. Do not add other operations." },

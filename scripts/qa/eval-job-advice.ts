@@ -24,7 +24,8 @@ for (const item of cases) {
   const start = Date.now();
   try {
     const result = await getJobAdvice(reviewTask, new AbortController().signal);
-    const relevant = item.required.every(term => term.test(result.capability ?? "")) && !item.repeated.test(result.question ?? "");
+    const answer = [result.focus, result.approach, result.limitation, result.match].join(" ");
+    const relevant = Boolean(result.focus && result.approach && result.limitation && result.match) && item.required.every(term => term.test(answer)) && !item.repeated.test(result.question ?? "");
     console.log(item.name, { relevant, elapsedMs: Date.now() - start, routedKind: result.kind ?? "unknown", goal: result.goal ?? "unknown" });
     if (!relevant) process.exitCode = 1;
   } catch (error) {
