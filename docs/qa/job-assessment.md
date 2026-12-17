@@ -30,3 +30,22 @@ For a paid provider smoke test with three synthetic tasks and a configured OpenA
 For a model comparison, hold the fixtures and screening rules constant. Include paraphrases, omitted durations, contradictory rates, a known bottleneck, no overnight intervention and dietary exceptions. Report failures and timeouts in the denominator. Have a reviewer score whether the proposed test addresses the constraint and whether the question would change a decision. Keyword checks alone cannot rank models. Compare latency and cost per useful review only after checking for privacy leaks and unsupported financial or supplier claims.
 
 For outreach, count distinct contacted businesses that verify a request with specific work, an actionable condition and enough coverage information for staff to assess a match. Divide by distinct businesses contacted in the same cohort and multiply by 100. Record public posts separately. Never use raw job descriptions or addresses as analytics identifiers.
+
+## Compare review models
+
+The comparison uses 27 invented descriptions across all eleven categories, including user edits, manager answers, two pay paraphrases, unknown goals and irrelevant instructions. Reference labels and trial requirements are in `scripts/qa/job-advice-cases.ts`. The scenarios exercise the AI review after the user has selected any listed answers. They do not test whether the UI offered each answer automatically.
+
+```sh
+npx vitest run server/tests/job-advice-benchmark.test.ts
+mkdir -p work
+npx tsx scripts/qa/compare-job-advice.ts --live > work/run.jsonl
+npx tsx scripts/qa/score-job-advice.ts work/run.jsonl > work/review.jsonl
+# Fill in both boolean grades on each line of review.jsonl.
+npx tsx scripts/qa/score-job-advice.ts work/run.jsonl work/review.jsonl
+```
+
+The paid step runs up to 162 requests with a configured key. Each case runs three candidates concurrently in rotating launch order. Each gets its own production Luna Decisions call, then Luna, Terra or Sol for the recommendation, with the same prompt, medium reasoning, validation and shared eight-second deadline. Routing hints can vary. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
+
+Review the shuffled sheet without opening the run file. Mark `accurate` true only if the trial covers the case's stated focus and neither sentence contradicts the manager or invents material facts. Mark `useful` true only for an accurate answer with a concrete demonstration and a new operational question whose answer would change the test or the decision. Reject vague restatements, repeated questions and unsupported claims. Record ambiguous calls for adjudication. These judgments need representative customer review before a rollout decision.
+
+The scorer checks completeness and treats failures as zero for both grades. Compare nearest-rank median and p95 elapsed times across all attempts, including failed ones. USD estimates include returned usage from both calls at the documented standard token rates, including rejected responses. Missing usage makes the total and per-useful estimate lower bounds. Refresh the rate table before reusing. Report category and priority separately for the shared router, since changing the recommendation model cannot improve either.
