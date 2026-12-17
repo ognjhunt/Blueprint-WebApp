@@ -50,6 +50,9 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   const follow = answered ?? (review?.facts ? null : followUp(check, goal, kind, words));
 
   const choice = follow?.options.includes(answer) ? answer : "";
+  // The review reads the words the owner entered. Posting and match requests
+  // have separate recipients and never reuse the provider input.
+  const reviewDescription = words.trim().replace(/[\r\n\t]+/g, " ");
   const description = words.split(/\n+/).map(withoutPay).filter(Boolean).join(" ").replace(/[\r\t]+/g, " ");
   // Use an extracted team total only to fill a missing pace. Leave arithmetic,
   // unit compatibility, calculator edits and conflict handling in the app.
@@ -74,6 +77,7 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   const context = [corrections.length ? "Current figures from the calculator override earlier figures. " + corrections.join(", ") + "." : "",
     priority && `My priority is ${focus[priority]}.`,
     choice && follow ? reviewedAnswer(follow, choice) : ""].filter(Boolean).join(" ");
+  const reviewTask = [reviewDescription, context].filter(Boolean).join(" ");
   const task = [description, context].filter(Boolean).join(" ");
   const wantsOutput = goal === "output" || (!priority && (review?.facts ? review.facts.secondary.includes("output") || !!target : !!check.target));
   if (target && wantsOutput && !check.conflict && (!check.target || check.target === target.value)
@@ -93,7 +97,7 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     ...(pace?.barrier === "pace" ? { minimum: pace.minimum } : {}) } : step && (!pace || pace.barrier === "step") ? { barrier: "step", step } : pace;
   const requirements = review?.facts && review.kind === kind
     ? { ...review.facts, ...(goal ? { primary: goal } : {}) } : undefined;
-  return { check, goal, targetPace, follow, choice, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
+  return { check, goal, targetPace, follow, choice, reviewDescription, reviewTask, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
     limitedSavings: !!review?.facts?.retained || check.retainCrew || choice === "None" || choice === "Some of the shift" };
 }
 

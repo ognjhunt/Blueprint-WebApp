@@ -13,11 +13,11 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  const body = { task, consent: "job-advice-2026-12-17.1" };
+  const body = { task, consent: "job-advice-2026-12-17.2" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
-  for (const patch of [{ consent: "old" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
+  for (const patch of [{ consent: "job-advice-2026-12-17.1" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
     expect(adviceRequest.safeParse({ ...body, ...patch }).success).toBe(false);
-  for (const term of ["we pay 25/hour", "$25/hr", "owner@example.test", "555-222-9111", "12 Market Street", "https://site.test"])
+  for (const term of ["owner@example.test", "555-222-9111", "12 Market Street", "https://site.test"])
     expect(safeAdviceText(task + " " + term), term).toBe(false);
   expect(privateWorkLogPath("/api/job-check?job=secret")).toBe("/api/job-check");
 });
@@ -49,41 +49,30 @@ it("rejects generated financial claims, actions and invalid or incomplete review
   }
 });
 
-it("uses the reviewed bottleneck and rejects plausible advice for the wrong step", async () => {
-  const reviewed = task + " Where do orders pile up? Sealing and labeling.";
-  const focused = { capability: "seal each mailer and apply the correct label after a jam",
-    question: "How do you match each shipping label to the order?" };
-  const call = vi.fn().mockResolvedValueOnce(answer(focused));
-  expect(await getJobAdvice(reviewed, signal, call)).toMatchObject(focused);
-  expect(call.mock.calls[0][1].instructions).toContain("Sealing and labeling");
+it.each([
+  ["Where do orders pile up?", "Sealing and labeling", "close each mailer and apply the correct shipping sticker"],
+  ["Who can step in if the work stops?", "No one until morning", "clear a blockage and continue unassisted overnight"],
+])("keeps the supplied answer to %s and accepts paraphrases", async (question, choice, capability) => {
+  const reviewed = "Process the orders overnight. " + question + " " + choice + ".";
+  const call = vi.fn().mockResolvedValueOnce(answer({ capability, question, facts: { ...facts, constraints: [choice] } }));
+  const result = await getJobAdvice(reviewed, signal, call);
+  expect(result).toMatchObject({ capability, question: null, facts: { constraints: [choice] } });
+  expect(call.mock.calls[0][1].instructions).toContain(choice);
   expect(call.mock.calls[0][1].input).toContain(reviewed);
-  const repeated = vi.fn().mockResolvedValueOnce(answer({ ...focused, question }));
-  await expect(getJobAdvice(reviewed, signal, repeated)).resolves.toMatchObject({ capability: focused.capability, question: null });
-  for (const invalid of [{ ...focused, capability }, { ...focused, capability: "seal each bag" }]) {
-    await expect(getJobAdvice(reviewed, signal, vi.fn()
-      .mockResolvedValueOnce(answer(invalid)))).rejects.toThrow("Unresponsive");
-  }
 });
 
-it("rejects repeated intervention questions and never calls a provider with unscreened input", async () => {
-  const call = vi.fn().mockResolvedValueOnce(answer({ capability, question: "Who can clear a jam?" }));
-  await expect(getJobAdvice(task + " We pay $20 an hour.", signal, call)).rejects.toThrow();
-  expect(call).not.toHaveBeenCalled();
-  await expect(getJobAdvice("Strip sheets at night. Who can step in if the work stops? No one until morning.", signal, call))
-    .rejects.toThrow("Unresponsive");
+it("passes financial context in one call and never uses a wage as output or an operational quote", async () => {
+  const words = "Inspect 240 kits per shift. We pay $20 an hour. Budget is $31/hr. Keep all staff.";
+  const call = vi.fn().mockResolvedValueOnce(answer({
+    capability, question: null, facts: { ...facts, constraints: ["$31/hr", "Keep all staff"], quantities: ["$20 an hour"] },
+    target: { quote: "$20 an hour", period: "hour", value: 20, unit: null },
+  }));
+  const result = await getJobAdvice(words, signal, call);
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls[0][1].input).toContain(words);
+  expect(result.target).toBeUndefined();
+  expect(result.facts).toMatchObject({ constraints: ["Keep all staff"], quantities: [] });
 });
-
-it("requires recovery without an operator when the customer cannot intervene", async () => {
-  const task = "Strip beds at night. Who can step in if the work stops? No one until morning.";
-  const advice = { capability: "handle a snag and recover unattended", question: "Which sheets are tucked under the mattress?" };
-  const run = (capability: string) => getJobAdvice(task, signal, vi.fn().mockResolvedValueOnce(answer({ ...advice, capability })));
-  await expect(run("Check the robot removes the sheets.")).rejects.toThrow("Unresponsive");
-  await expect(run(advice.capability)).resolves.toMatchObject(advice);
-  const incomplete = answer({ ...advice, capability: "remove the sheets", facts: { ...facts, steps: ["Strip beds"] } });
-  const call = vi.fn().mockResolvedValueOnce(incomplete);
-  expect((await getJobAdvice(task, signal, call)).capability).toMatch(/stop.*until morning/);
-});
-
 it("classifies the work in a single pass and quotes late constraints", async () => {
   const end = "Move closed cartons only. Do not open them. We need 90 trips per hour.";
   const words = "The ingredient cards are already attached. ".repeat(40) + end;
@@ -110,21 +99,21 @@ it("isolates invented targets and unsafe follow-ups without losing a sound requi
 
 it("checks the entire preview including corrections after character five thousand", async () => {
   const words = "Pack cartons. ".repeat(358);
-  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-17.1" };
+  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-17.2" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   const call = vi.fn();
-  for (const tail of ["person@example.test", "pay $25", "x".repeat(5512)]) {
+  for (const tail of ["person@example.test", "12 Market Street", "x".repeat(5512)]) {
     await expect(getJobAdvice(words + tail, signal, call)).rejects.toThrow();
   }
   expect(call).not.toHaveBeenCalled();
 });
 
-it("keeps sourced steps when a suggested requirement misses the manager's answer", async () => {
+it("keeps the owner's bottleneck without inventing advice or asking for it again", async () => {
   const input = task + " Where do orders pile up? Sealing and labeling.";
   const call = vi.fn().mockResolvedValueOnce(answer({
     capability, question, facts: { ...facts, steps: ["packs pre-sorted T-shirts"], bottlenecks: ["Sealing and labeling"] },
   }));
-  expect(await getJobAdvice(input, signal, call)).toMatchObject({ capability: expect.stringMatching(/seal.*label/), question: null,
+  expect(await getJobAdvice(input, signal, call)).toMatchObject({ capability, question: null,
     facts: { steps: ["packs pre-sorted T-shirts"], bottlenecks: ["Sealing and labeling"] } });
 });
 
@@ -150,7 +139,7 @@ it("normalizes only an explicit state selected from the work description", async
   }
 });
 
-it("preserves long inspection jobs from input through the matching schema without sending payroll or budgets to the model", async () => {
+it("sends the full inspection job to the model and keeps the wage out of matching", async () => {
   const { readFileSync } = await import("node:fs");
   const { assessJob, updateFor } = await import("../../client/src/lib/jobAssessment");
   const { jobKindFromWords } = await import("../../client/src/lib/jobDetailKinds");
@@ -173,9 +162,10 @@ it("preserves long inspection jobs from input through the matching schema withou
     visual: { illustration: "shoe_sizes", workflow: [],
       errorRates: { currentQuote: "classification mistakes on approximately 3%", targetQuote: "error rate below 1%" } },
   }));
-  const review = await getJobAdvice(local.task, signal, call);
+  const review = await getJobAdvice(local.reviewTask, signal, call);
   expect(review).toMatchObject({ illustration: "shoe_sizes", errors: { current: 3, target: 1, below: true } });
-  expect(call.mock.calls[0][1].input).toContain(local.task);
+  expect(call.mock.calls[0][1].input).toContain(local.reviewTask);
+  for (const amount of ["$21.50", "$32", "$40,000"]) expect(local.reviewTask).toContain(amount);
   const assessed = assessJob(words, kind, choice, {}, local.check, undefined, review);
   const request = requestSchema.parse({ ...updateFor(assessed, kind, "self"), state: assessed.state,
     criterion: assessed.suggested, email: "test@example.test", consent: UPDATE_VERSION });
@@ -200,7 +190,7 @@ it("uses only sourced workflows and percentages and keeps unsafe optional copy o
   expect(result.errors).toBeUndefined();
   expect(result.illustration).toBeUndefined();
   expect(result.capability).toBeNull();
-  expect(safeAdviceText(input + " Budget is 3000")).toBe(false);
+  expect(safeAdviceText(input + " Budget is 3000")).toBe(true);
 });
 
 it("uses the stated average rather than a peak and discards an invented baseline without dropping the review", async () => {

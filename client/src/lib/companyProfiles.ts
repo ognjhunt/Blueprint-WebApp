@@ -354,7 +354,7 @@ export const FOR_YOUR_JOB = "For your job";
 export const FOR_YOUR_JOB_CHANGE = "Change";
 export const FOR_YOUR_JOB_EXAMPLE = "Example numbers";
 export const FOR_YOUR_JOB_TODAY = "Today:";
-export const FOR_YOUR_JOB_PRIVATE = "Your numbers stay in this browser. Companies never see your pay.";
+export const FOR_YOUR_JOB_PRIVATE = "Companies don’t see the pay you enter here.";
 export const FOR_YOUR_JOB_NONE = "Describe your job to see each company's rate and what it would save you.";
 export const FOR_YOUR_JOB_DESCRIBE = "Describe your job";
 /** Under the grid when rates show. */

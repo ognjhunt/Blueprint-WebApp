@@ -929,7 +929,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   }
   // Wait for draft recovery. A blank first paint must not erase the previous reading.
   // New explicit figures replace stale estimates. Keep manual corrections to unchanged
-  // figures, including a cleared pace, and keep any wage read from the text local.
+  // figures, including a cleared pace, and keep calculator edits separate from the submitted text.
   useEffect(() => {
     if (!interactive || !ready) return;
     const read = JSON.parse(wordsReading) as JobNumbers;
@@ -988,7 +988,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, run } = useJobReview(ready, canCheck, allWords, revision, privateWords, assessment.description, applyReview);
+  const { status, checking, exampleOnly, run } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
   const [editingJob, setEditingJob] = useState(false);
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
@@ -1949,7 +1949,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             the button as before. */}
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
-          {reviewWords && hasMoney(allWords) && <p>Pay stays in this browser. Check the task without pay before posting.</p>}
+          {reviewWords && hasMoney(allWords) && <p>Check the description without pay before posting.</p>}
           {reviewWords && hasMoney(allWords) && <p>{withoutPay(composeJobDescription(reviewWords, details, kind))}</p>}
           <h2 id="start-post-heading" tabIndex={-1}>{returning ? `Connect with ${pickedShown!.name}` : pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
           <p>{returning ? `We’ll list your job publicly without your name, address or contact details. Other approved companies can apply. If ${pickedShown!.name} agrees, we’ll exchange contact details. No call is required.`

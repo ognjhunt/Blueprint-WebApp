@@ -6,6 +6,7 @@ import { inferGoal, inferWorkflow, type Goal } from "./checkModel";
 import { numbersFromWords } from "./numbersFromWords";
 import { parseJobNumbers } from "./jobNumbers";
 import type { Criterion } from "./taskUpdates";
+export { hasMoney, withoutPay } from "./jobMoney";
 
 const countWords = "zero one two three four five six seven eight nine ten eleven twelve".split(" ");
 const count = (s: string) => Number.isFinite(+s) ? +s : countWords.indexOf(s);
@@ -52,52 +53,8 @@ function money(text: string) {
     ambiguous: range || prices.length > 1 || (!!wages.length && !pay) };
 }
 
-// Normalize operational language before screening for amounts. A phrase about
-// keeping staff must not hide an amount elsewhere in the same description.
-// The AI and private-request screens still check the resulting text independently.
 const unchangedPayroll = /\b(?:payroll (?:is |stays |remains )(?:the same|unchanged)|payroll (?:won['’]t|will not|doesn['’]t|does not) change|no (?:changes?|cuts?) to (?:our |the )?payroll)\b/i;
 const keepCrew = /\b(?:keep(?:ing)?|still need|retain(?:ing)?) (?:all (?:our |the )?(?:\w+ )?(?:employees|people|workers|staff|positions)|everyone|everybody) on (?:the |our )?payroll\b|\b(?:everyone|everybody|(?:the |our )?(?:crew|team)) (?:will )?stays? on (?:the |our )?payroll\b/i;
-// A number immediately qualifying a payroll reference is not just a staffing note.
-function staffingOnly(match: string, at: number, text: string) {
-  return !/^\s*(?:[:=,]\s*)?(?:(?:of|at|is|about|around|totaling|per|for)\s+)*\d/i.test(text.slice(at + match.length));
-}
-function operationalWords(text: string) {
-  return text.replace(/\bpaid hours\b/gi, "labor hours")
-    .replace(/\bpay attention to\b/gi, "watch for")
-    .replace(/\bpaid orders\b/gi, "orders with payment confirmed")
-    .replace(/\bpay out (?:the )?(?=cable\b|rope\b|line\b)/gi, "feed out the ")
-    .replace(/\b((?:employees|workers|people|everyone|everybody|staff|team|crew|stays?|remain) )on (?:the |our )?payroll\b/gi,
-      (match, prefix, at, raw) => staffingOnly(match, at, raw) ? prefix + "on staff" : match)
-    .replace(new RegExp(unchangedPayroll, "gi"), (match, at, raw) => staffingOnly(match, at, raw) ? "Labor costs stay the same" : match)
-    .replace(/\b((?:won['’]t|will not|cannot|can['’]t|not|aren['’]t) (?:cut(?:ting)?|change|reduce|lower) (?:our |the )?)(payroll|wages?)\b(?=\s*(?:[.,;!?]|or |and |$))/gi, (_, prefix) => prefix + "labor costs");
-}
-
-// Remove financial clauses without swallowing a schedule or a restriction
-// later in the sentence. The service maximum travels only as a reviewed field.
-export function withoutPay(text: string) {
-  text = operationalWords(text);
-  if (!hasMoney(text)) return text.trim();
-  return text
-    .replace(/\bthey earn \$[\d,.]+ (?:an?|per) hour each(?:, plus benefits)?[.]?\s*/gi, "")
-    .replace(/\bwe (?:would be comfortable|are open to) paying up to \$[\d,.]+ per robot per (?:operating )?hour for /gi, "We would consider ")
-    .replace(/\bwe (?:could |can |would )?(?:potentially )?spend up to \$[\d,.]+ (?:on|for) (?=(?:initial )?(?:installation|integration|set[- ]?up))/gi, "We are considering ")
-    .replace(/\b(?:we\s+(?:would|could|can|are willing to)|we['’]d)\s+pay\s*(?:up to|at most|no more than)?\s*(?=[$€£])/gi, "")
-    .replace(/\bwe (?:would |could |might )?consider pay(?:ing)? (?:up to )?[$£€]\d+(?:\.\d+)?\s+(?:per |an? )?robot[- ]?hour\b/gi, "We would consider robot service")
-    .replace(/\b(?:our |the )?(?:employees|workers|staff|operators|packers|team) (?:currently )?(?:earn|are paid) \$[\d,.]+ (?:an?|per) hour\b(?=\s*(?:[.!?]|$))/gi, "")
-    .replace(/\bspending up to \$[\d,.]+ per (?:operating )?hour for /gi, "using ")
-    .replace(setupLimit, "")
-    .replace(wage, "")
-    .replace(/,\s*each(?=\s*[.!?,]|$)/gi, "")
-    .replace(/\b(?:a worker|an employee|we would consider)\s*(?=[.!?,]|$)/gi, "")
-    .replace(/\b(?:we\s+(?:would|could|can)|we['’]d)\s*(?=[.,!?]|$)/gi, "")
-    .replace(/\b(?:(?:our|the) )?(?:(?:maximum|max|robot|service|employee|hourly) )+(?:budget|price|pay|wage|cap|limit)\s*(?:(?:is|of|at)\s*)?(?=[$€£])/gi, "")
-    .replace(/[$€£]\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:per|an?|\/)\s*(?:(?:completed|finished) )?(?:robot[- ]?hour|hour|hr|h|item|order|piece|unit)\b)?(?:\s+(?:at most|maximum|max))?(?:\s+for (?:a |the )?(?:robot service|robot|service|automation)\b)?/gi, "")
-    .replace(/\b\d+(?:\.\d+)?\s*(?:dollars?|usd)\b(?:\s*(?:per|an?|\/)\s*(?:hour|hr|h))?/gi, "")
-    .replace(/\b(?:we(?:['’]d)?\s+)?(?:pay(?:ing)?|paid|earns?|wages?|salary)\b(?:\d+\.\d+|[^.!?,;\n])*/gi, "")
-    .replace(/\s+([.,!?])/g, "$1").replace(/\b(?:and|at|with)\s*([.,!?]|$)/gi, "$1")
-    .replace(/^[\s,.]+|\s+(?=[,.])|[,.](?=\.)/g, "").replace(/[ \t]+/g, " ").trim();
-}
-export const hasMoney = (s: string) => /[$€£]|\b(?:pay(?:ing)?|paid|earns?|salary|wages?|dollars?|usd)\b/i.test(s) && /\d|[$€£]/.test(s);
 
 const targetPattern = /\b(?:get to|up to|to reach|reach(?:ing)?|target(?:ing)?(?: is| of)?|goal(?: is| of)?|increase (?:\w+ ){0,3}to|need(?: to (?:get|finish|complete|pack|make|process|hit|do))?|want(?: to (?:get|finish|complete|pack|make|process|hit|do))?)\s+([\d,]+(?:\.\d+)?)\s*(?:(?:good|finished|completed)\s+)?(?:(orders?|shirts?|meals?|items?|units?|trays?|cases?|boxes|towels?|(?!done\b|hours?\b|people\b|workers?\b|minutes?\b)[a-z-]+(?=\s+(?:per|each|every)\s+(?:shift|hour|day|week)\b))\s*)?(?:done\s+)?(?:(?:per|an?|each|\/)\s*(shift|hour|hr|day|week))?\b/gi;
 const restriction = /\b(?:no|not|never|except\w*|reject\w*|stain\w*|chipp\w*|vegetarian|without|exclude\w*|must|only|avoid|damaged|unless|piles?|stacks?|allerg\w*)\b/i;
@@ -162,7 +119,7 @@ export function jobCheck(raw: string) {
     : /^h(?:our|r)$/.test(goalCount?.unit ?? "") ? target : undefined : undefined;
   const workflow = inferWorkflow(text);
   const retainCrew = keepCrew.test(text) || unchangedPayroll.test(text) ||
-    /\bnot (?:planning|going) to (?:eliminate|cut|remove|reduce|replace) (?:\w+ ){0,6}(?:positions|employees|staff|jobs|people|hours|workers|payroll)\b|\b(?:cannot|can't|can’t|won't|won’t|will not|can not|not going to) (?:eliminate|cut|remove|reduce|replace|let go of) (?:any |our |the |existing |paid )*(?:employees|staff|jobs|people|hours|workers|payroll)\b|\b(?:no (?:paid )?hours (?:can|could) be (?:cut|removed|eliminated)|keep(?:ing)? (?:all |the |our )*(?:employees|staff|workers))\b/.test(text);
+    /\bnot (?:planning|going|expecting|able) to (?:eliminate|cut|remove|reduce|replace) (?:\w+ ){0,6}(?:positions|employees|staff|jobs|people|hours|workers|payroll)\b|\b(?:cannot|can't|can’t|won't|won’t|will not|can not|not going to) (?:eliminate|cut|remove|reduce|replace|let go of) (?:any |our |the |existing |paid )*(?:employees|staff|jobs|people|hours|workers|payroll)\b|\b(?:no (?:paid )?hours (?:can|could) be (?:cut|removed|eliminated)|keep(?:ing)? (?:all |both |the |our )*(?:employees|staff|workers))\b/.test(text);
   const bottleneck = raw.match(/\b(?:bottlenecks?|holdup|slowest (?:step|part))\s+(?:is|are|comes? from)\s+([^.!?\n]+)/i)?.[1]?.trim();
   const nights = /\b(?:overnight|nights?|graveyard)\b/.test(text);
   const cost = /\b(?:spend less|save money|(?:lower|cut|reduce) (?:our |the )?(?:labor |staffing |operating )?costs?)\b/.test(text);

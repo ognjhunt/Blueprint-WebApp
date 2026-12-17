@@ -47,8 +47,10 @@ export function prepare(s: Scenario) {
     throw new Error("Follow-up is not offered for " + s.id);
   const a = assessJob(s.words, kind, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" }, s.overrides);
   if (s.answer && a.choice !== s.answer) throw new Error("Invalid answer for " + s.id);
-  const { task } = adviceRequest.parse({ task: a.task, consent: ADVICE_VERSION });
-  return { id: s.id, kind, goal: a.goal, task };
+  const { task } = adviceRequest.parse({ task: a.reviewTask, consent: ADVICE_VERSION });
+  if (s.expected?.pay !== undefined && (a.check.pay !== s.expected.pay || a.task.includes(String(s.expected.pay))))
+    throw new Error("Incorrect or exposed local wage for " + s.id);
+  return { id: s.id, kind, goal: a.goal, task, matchingTask: a.task };
 }
 
 // Independent expectations. A successful HTTP response can still leave the
@@ -66,6 +68,9 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
   if (!e) return missed;
   const a = assessJob(s.words, advice.kind ?? null, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" },
     s.overrides, undefined, undefined, advice);
+  if (e.pay !== undefined && a.check.pay !== e.pay) missed.push("local wage");
+  if (e.errors && (advice.errors?.loss || !advice.errors?.below || advice.errors.current !== e.errors[0] ||
+      advice.errors.target !== e.errors[1])) missed.push("error rate");
   if (e.perHour !== undefined && a.check.figures.perHour !== e.perHour) missed.push("current pace");
   if (e.targetPace !== undefined && a.targetPace !== e.targetPace) missed.push("target pace");
   if (e.retained !== undefined && a.limitedSavings !== e.retained) missed.push("staff retention");

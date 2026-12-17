@@ -4,8 +4,8 @@ import type { Goal } from "./checkModel";
 
 // Independent of posting and email consent. A new purpose or provider needs a
 // new notice and version. Only the reviewed task is sent, never the form.
-export const ADVICE_VERSION = "job-advice-2026-12-17.1";
-export const ADVICE_NOTICE = "Checking sends your task to OpenAI.";
+export const ADVICE_VERSION = "job-advice-2026-12-17.2";
+export const ADVICE_NOTICE = "OpenAI checks your description, including any pay or budget you mention.";
 // Leave room for the reviewed answers and explicit corrections on a full-length job.
 export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;
 // Long, multi-step descriptions need more generation time. Both sides cancel
@@ -41,13 +41,11 @@ export type JobAdvice = {
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
   return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
-    && !/[\x00-\x1f$£€¥@<>]|\b(?:pay(?:ing|roll)?|paid|earn(?:s|ing)?|wages?|salar(?:y|ies)|dollars?|cents?|usd|compensation|mailto|https?)\b/i.test(text)
-    && !/\bbudget\b\s*(?:(?:is|of|up to|around|about|at most|under|max)\s*|[:=]\s*)*\d/i.test(text)
+    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text)
     && !/(?:\d[\s().+-]*){7}|\b\d+\s+(?:[a-z]+\s+){1,4}(?:st|street|ave|avenue|rd|road|lane|ln|blvd|drive|dr)\b|\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }
 
-// Recognize the follow-up answers included in the screened description. The cost
-// question is phrased without payroll terms so the same privacy screen applies.
+// Recognize follow-up answers in the description.
 export const followUps = {
   cost: { question: "How many paid hours could you avoid?", options: ["None", "Some of the shift", "The whole shift"] },
   coverage: { question: "Who can step in if the work stops?", options: ["Someone on site", "Remote help only", "No one until morning"] },

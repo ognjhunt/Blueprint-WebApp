@@ -19,18 +19,18 @@ if (process.argv[2] !== "--live" || !getUsableOpenAiApiKey()) {
   throw new Error("Pass --live with a configured OpenAI key to run three synthetic reviews.");
 }
 for (const item of cases) {
-  const { task, choice } = assessJob(item.words, item.kind, { priority: null, answer: item.answer });
+  const { reviewTask, choice } = assessJob(item.words, item.kind, { priority: null, answer: item.answer });
   if (!choice) throw new Error("Invalid fixture");
   const start = Date.now();
   try {
-    const result = await getJobAdvice(task, new AbortController().signal);
+    const result = await getJobAdvice(reviewTask, new AbortController().signal);
     const relevant = item.required.every(term => term.test(result.capability ?? "")) && !item.repeated.test(result.question ?? "");
     console.log(item.name, { relevant, elapsedMs: Date.now() - start, routedKind: result.kind ?? "unknown", goal: result.goal ?? "unknown" });
     if (!relevant) process.exitCode = 1;
   } catch (error) {
     const reason = error instanceof ZodError
       ? "Rejected fields " + error.issues.map(issue => issue.path.join(".") + " " + issue.code).join(", ")
-      : error instanceof Error && ["Unresponsive review", "Unavailable", "Invalid review"].includes(error.message)
+      : error instanceof Error && ["Unavailable", "Invalid review"].includes(error.message)
       ? error.message : error instanceof TypeError ? "Provider connection failed" : "Timeout or invalid output";
     console.error(item.name, reason, Date.now() - start, "ms");
     process.exitCode = 1;

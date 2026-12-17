@@ -3,11 +3,12 @@ import { containsContactDetails, identifyingDetailsRemoved } from "../../client/
 import { checkEmail } from "../../client/src/lib/emailAddress";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilotOffers";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
+import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
 import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
 
 const brief = (max: number) => z.string().trim().min(1).max(max).refine(s => /[a-z]/i.test(s)
-  && !/[\x00-\x1f$]|\b(?:wages?|salary|pay rate)\b/i.test(s) && !containsContactDetails(s)
+  && !/[\x00-\x1f$]/.test(s) && !containsContactDetails(s)
   && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] }));
 const amount = z.number().finite().positive().max(1_000_000);
 export const stateCode = z.string().refine(code => US_STATE_CODES.includes(code));
@@ -33,6 +34,9 @@ export const storedRequest = z.object({
 
 // Older requests without a state remain readable and deletable.
 export const requestSchema = storedRequest.refine(r => r.criterion?.barrier !== "coverage" || !!r.state)
+  // New requests share the review's amount check. Keep older records readable.
+  .refine(({ task, context, criterion }) => !hasMoney([task, context].filter(Boolean).join(" "))
+    && (criterion?.barrier !== "step" || !hasMoney(criterion.step ?? "")))
   .refine(({ task, context, requirements: facts }) => {
     if (!facts) return true;
     const original = [task, context].filter(Boolean).join(" ");

@@ -38,7 +38,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
 
   async function check(input: string) {
     if (!enabled || exampleOnly || active.current) return;
-    if (!safeAdviceText(input) || !safeAdviceText(description)) return setStatus("local");
+    if (!safeAdviceText(input)) return setStatus("local");
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -108,7 +108,7 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
     <strong className="dj-thinking">{status === "slow" ? "Still checking your job…" : "Checking your job…"}</strong>
     <JobSnapshot check={check} />
   </div>;
-  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Edit the job to remove any contact or pay details and try again.</p>;
+  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;
   if (advice) return <div className="dj-advice" aria-live="polite">
     {advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
     {advice.question && clarify && <div className="dj-clarify">

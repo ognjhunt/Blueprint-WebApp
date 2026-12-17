@@ -11,7 +11,7 @@ export type Scenario = {
   id: string;
   kind: OfferJobType;
   alternateKinds?: OfferJobType[];
-  expected?: { related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
+  expected?: { pay?: number; errors?: [number, number]; related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
   goal: Goal | null;
   words: string;
   siteState?: string | null;
@@ -125,6 +125,7 @@ export const scenarios: Scenario[] = [
 // a complete long-only run. Older untagged rows default to the full set.
 export function casesFor(suite = "full") {
   if (suite === "validation") return validation;
+  if (suite === "stress") return stress;
   if (suite === "long") return scenarios.filter(s => s.words.length > 5000);
   if (suite === "full") return scenarios;
   throw new Error("Unknown job evaluation suite");

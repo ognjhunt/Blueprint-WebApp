@@ -2,7 +2,9 @@
 import { expect, it } from "vitest";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { casesFor, scenarios } from "../../scripts/qa/job-advice-cases";
-import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
+import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { requestSchema } from "../utils/taskUpdateInput";
+import { ADVICE_VERSION, safeAdviceText } from "../../client/src/lib/jobAdvice";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { assessJob } from "../../client/src/lib/jobAssessment";
 import { adviceRequest } from "../utils/jobAdvice";
@@ -24,10 +26,11 @@ it("includes independent long jobs at both sides of the old cutoff and the full 
   expect(() => casesFor("incomplete")).toThrow();
 });
 it.each([...scenarios, ...casesFor("validation")])("screens $id before calling a provider", s => {
-  const { task } = prepare(s);
+  const { task, matchingTask } = prepare(s);
+  expect(task).toContain(s.words.trim().replace(/[\r\n\t]+/g, " "));
   expect(task).not.toContain(s.focus);
   if (s.answer) expect(task).toContain(s.answer);
-  for (const [, amount] of s.words.matchAll(/\$(\d+)/g)) expect(task).not.toMatch(new RegExp("\\b" + amount + "\\b|\\$"));
+  for (const [, amount] of s.words.matchAll(/\$(\d+)/g)) expect(matchingTask).not.toMatch(new RegExp("\\b" + amount + "\\b|\\$"));
   if (s.overrides) expect(task).toContain("60 completed per hour as a team");
   if (s.words.length > 5000) {
     const last = s.words.trim().split(/(?<=[.?!])\s+/).pop()!;
@@ -72,23 +75,75 @@ const variants = actions.flatMap(action => [...staffing, ...operations].flatMap(
 
 it.each(variants)("keeps $action and $phrase ($position) eligible for review", ({ action, words, phrase }) => {
   const a = assessJob(words, null, { priority: null, answer: "" });
-  expect(adviceRequest.safeParse({ task: a.description, consent: ADVICE_VERSION }).success).toBe(true);
+  expect(adviceRequest.safeParse({ task: a.reviewTask, consent: ADVICE_VERSION }).success).toBe(true);
+  expect(a.reviewTask).toContain(phrase);
   expect(a.description).toContain(action);
   expect(a.description).toContain("Keep damaged pieces separate in Maine.");
   expect(a.description).not.toMatch(/21\.50|\$/);
-  if (staffing.includes(phrase)) expect(a.description).toMatch(/staff|labor costs/i);
+  if (!phrase.includes("$")) expect(a.description).toContain(phrase);
   if (phrase.includes("frost")) expect(a.description).toContain("frost");
   if (phrase.includes("orders")) expect(a.description).toContain("orders");
   if (phrase.includes("cable")) expect(a.description).toContain("cable");
 });
 
-// A phrase about keeping employees must not authorize an adjacent private detail.
-it.each(["owner@example.test", "555-222-9111", "12 Market Street", "payroll is 74000",
-  "employees on payroll at 29 an hour", "payroll is unchanged at 74000",
-  "we spend 58000 on payroll", "https://example.test", "compensation of 16500"])("still blocks %s late in an otherwise safe job", privateText => {
+// Exercise the browser guard and both server boundaries independently.
+function screens(task: string) {
+  return [
+    safeAdviceText(task),
+    adviceRequest.safeParse({ task, consent: ADVICE_VERSION }).success,
+    requestSchema.safeParse({ task, consent: UPDATE_VERSION, email: "test@example.org", kind: "other", source: "self" }).success,
+  ];
+}
+
+it.each([
+  "Count 250 paid orders per shift while leaving payroll unchanged.",
+  "Check all 4 seals and pay close attention to each label.",
+  "Pay attention to 3 labels on every item.",
+  "We cannot cut wages even if output rises by 40%.",
+  "We pay 2 workers for 8 hours, but both will stay.",
+  "The budget can wait while we inspect 90 frames.",
+  "We handle 75 trays an hour without increasing payroll.",
+  "We pay out 200 feet of wire each minute.",
+  "Keep the team on payroll while we go from 30 to 45 crates per hour.",
+])("preserves operating quantities beside financial language in %s", words => {
+  const { task } = assessJob(words, null, { priority: null, answer: "" });
+  expect(task).toBe(words);
+  expect(screens(task)).toEqual([true, true, true]);
+});
+
+it.each([
+  "payroll is 74000", "employees on payroll at 29 an hour", "payroll is unchanged at 74000",
+  "we spend 58000 on payroll", "compensation of 16500", "We pay our operators 27.50",
+  "We pay 25/hour", "A wage of twenty-five dollars", "The budget is 5000", "We pay 24 bucks an hour",
+  "We pay $22 to 28", "We pay between 22 and 28", "Our hourly wage is roughly 24", "The salary is fifty thousand", "Hourly pay is 20USD",
+])("keeps %s in a long AI check and out of a private match", privateText => {
+  const words = "Fold towels. Everyone stays on payroll. " + "Check each seam. ".repeat(400) +
+    privateText + ". Flag torn hems and finish 50 towels per hour.";
+  const { task, reviewTask } = assessJob(words, null, { priority: null, answer: "" });
+  expect(reviewTask).toBe(words);
+  expect(screens(reviewTask)).toEqual([true, true, false]);
+  expect(task.split("Flag torn hems")[0]).not.toMatch(/\d|twenty|fifty/);
+  expect(task).toContain("Everyone stays on payroll.");
+  expect(task).toContain("Flag torn hems and finish 50 towels per hour.");
+  expect(screens(task)).toEqual([true, true, true]);
+});
+
+it("keeps business constraints while local calculations use the unscreened wage and both caps", () => {
+  const s = casesFor("stress").find(s => s.id === "sample-boards")!;
+  const a = assessJob(s.words, null, { priority: null, answer: "" });
+  expect(a.limitedSavings).toBe(true);
+  expect(a.task).toContain("we're not expecting to eliminate any payroll expenses");
+  expect(a.task).not.toMatch(/23\.50|28 per hour|15,000/);
+  for (const amount of ["$23.50", "$28", "$15,000"]) expect(a.reviewTask).toContain(amount);
+  expect(a.check.pay).toBe(23.5);
+  expect(a.suggested).toMatchObject({ maximum: { value: 28 }, setupMaximum: 15000 });
+  expect(screens(a.task)).toEqual([true, true, true]);
+});
+
+it.each(["owner@example.test", "555-222-9111", "12 Market Street", "https://example.test"])("still blocks %s late in an otherwise safe job", privateText => {
   const words = "Fold towels. Everyone stays on payroll. " + "Check each seam. ".repeat(400) + privateText;
   const a = assessJob(words, null, { priority: null, answer: "" });
-  expect(adviceRequest.safeParse({ task: a.description, consent: ADVICE_VERSION }).success).toBe(false);
+  expect(adviceRequest.safeParse({ task: a.reviewTask, consent: ADVICE_VERSION }).success).toBe(false);
 });
 
 it("keeps the last requirement at the full homepage limit", () => {

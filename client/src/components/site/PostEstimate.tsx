@@ -27,10 +27,10 @@ import { comparison, notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoi
  */
 
 export const POST_PAGE_STEPS = ["Describe", "Estimate", "Companies"] as const;
-export const POST_PAGE_PRIVACY_LINE_PAY = "Your pay is never shared.";
+export const POST_PAGE_PRIVACY_LINE_PAY = "Pay entered only in the calculator stays in this browser.";
 export const ESTIMATE_EXAMPLE_NOTE = "Example numbers. Change them to yours.";
 export const PACE_PLACEHOLDER = "e.g. 40";
-export const ESTIMATE_PRIVATE_NOTE = "Your numbers stay in this browser. Companies never see your pay.";
+export const ESTIMATE_PRIVATE_NOTE = "Companies don’t see the pay you enter here.";
 export const ESTIMATE_ASSUMES = "Assumes a robot takes over the whole job. If someone still has to help it, you save less.";
 export const COMPANIES_BEFORE_KIND = "Describe your job above to see the companies that take it.";
 export const COMPANIES_FAILED = "We could not load the companies. You can still post your job.";
