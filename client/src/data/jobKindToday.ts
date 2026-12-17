@@ -22,6 +22,9 @@ export type JobKindTodayState = "at_sites_today" | "reported" | "none_found";
 export type JobKindTodayBasis = "own_site" | "press_report";
 
 export interface JobKindTodayExample {
+  /** Rights-cleared local media, pinned to the reviewed company report and depicted action. */
+  video?: { activity: import("../lib/jobAdvice").WorkflowStep["activity"]; caption: string;
+    path: `/job-examples/${string}.mp4`; poster: `/job-examples/${string}`; captions: `/job-examples/${string}.vtt` };
   /** The company's name as the list writes it. */
   company: string;
   /** The list's group the company is in (A, B or C only). */

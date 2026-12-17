@@ -1,0 +1,81 @@
+import { ArrowRight, Boxes, Cog, Forklift, Hand, Layers, PackageOpen,
+  ScanBarcode, ScanSearch, Shirt, Soup, Sparkles, UserRoundCheck, type LucideIcon } from "lucide-react";
+import type { JobAdvice, WorkflowStep } from "@/lib/jobAdvice";
+import type { OfferJobType } from "@/lib/pilotOffers";
+import type { Check } from "@/lib/jobCheck";
+import type { JobKindTodayExample } from "@/data/jobKindToday";
+
+const icons: Record<WorkflowStep["activity"], LucideIcon> = {
+  receive: PackageOpen, pick: Hand, pack: Boxes, inspect: ScanSearch, scan: ScanBarcode, sort: Layers,
+  move: Forklift, fold: Shirt, stack: Boxes, clean: Sparkles, portion: Soup, machine: Cog, review: UserRoundCheck,
+};
+
+// No remote media requests or generated URLs. Reviewed clips must cover the
+// same step, and a report about a broader task never replaces a specific example.
+const posters: Partial<Record<OfferJobType, string>> = {
+  packing_kitting: "pack-orders", transport: "move-totes", laundry_folding: "fold-towels",
+  sorting: "sort-parcels", palletizing: "palletize", food_portioning: "portion-food",
+};
+export function StarterVisual({ kind }: { kind: OfferJobType | null }) {
+  const poster = kind && posters[kind];
+  return poster ? <figure className="dj-job-visual">
+    <img src={"/example-clip-posters/" + poster + ".webp"} alt="" />
+    <figcaption>Illustration of the example job</figcaption>
+  </figure> : null;
+}
+
+export function JobVisual({ review, example }: { review: JobAdvice; example?: JobKindTodayExample }) {
+  const video = review.related && !review.uncertain && example?.video;
+  const steps = review.workflow ?? [];
+  if (video && steps.some(step => step.activity === video.activity) && !review.illustration) {
+    return <figure className="dj-job-visual">
+      <video controls playsInline preload="none" poster={video.poster} src={video.path} aria-label={video.caption}>
+        <track kind="captions" srcLang="en" src={video.captions} />
+      </video>
+      <figcaption>{video.caption} · <a href={example.source} target="_blank" rel="noreferrer">{example.company}</a></figcaption>
+    </figure>;
+  }
+  if (review.illustration === "shoe_sizes") return <figure className="dj-job-visual">
+    <img width="360" height="169" src="/job-examples/shoe-sizes.svg" alt="Example of a mismatched pair. Left shoe US size 9, right shoe US size 10." />
+    <figcaption>Different sizes → Send to staff for review</figcaption>
+  </figure>;
+  if (steps.length < 2) return null;
+  return <figure className="dj-job-visual dj-process">
+    <figcaption>Example workflow</figcaption>
+    <ol>{steps.map(({ activity, label }, index) => {
+      const Icon = icons[activity];
+      return <li key={index}>
+        {index > 0 && <ArrowRight aria-hidden="true" className="dj-flow-arrow" />}
+        {Icon && <Icon aria-hidden="true" strokeWidth={1.6} />}
+        <span>{label}</span>
+      </li>;
+    })}</ol>
+  </figure>;
+}
+
+const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+
+export function JobGoals({ review, check, pace, target }: {
+  review?: JobAdvice; check: Check; pace: number | null; target?: number;
+}) {
+  const errors = review?.errors;
+  const unit = check.targetNoun || "units";
+  const values: { label: string; now: string; goal: string }[] = [];
+  if (errors) values.push({ label: "Error rate", now: fmt(errors.current) + "%",
+    goal: (errors.below ? "<" : "") + fmt(errors.target) + "%" });
+  if (target && pace && !check.conflict) {
+    values.push({ label: unit[0].toUpperCase() + unit.slice(1) + " per hour", now: fmt(pace), goal: fmt(target) });
+    if (!errors && check.hours && check.perShift && check.target)
+      values.unshift({ label: "Per shift (" + check.hours + " h)", now: fmt(pace * check.hours), goal: fmt(check.target) });
+  }
+  if (!values.length && !check.conflict && check.target && check.targetPeriod && (target || review?.goal === "output")) {
+    return <p className="dj-target-only">Your goal is {fmt(check.target)} {unit} per {check.targetPeriod}.</p>;
+  }
+  if (!values.length) return null;
+  return <section className="dj-goals-summary" aria-label="Performance goals">
+    <h2>Today → Your goal{!errors && target && pace && target > pace && <small> · {((target / pace - 1) * 100).toFixed(1)}% more</small>}</h2>
+    <dl>{values.map(({ label, now, goal }) => <div key={label}>
+      <dt>{label}</dt><dd>{now} <span>→</span> {goal}</dd>
+    </div>)}</dl>
+  </section>;
+}

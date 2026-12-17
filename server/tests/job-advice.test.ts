@@ -118,7 +118,7 @@ it("checks the entire preview including corrections after character five thousan
   const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-17.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   const call = vi.fn();
-  for (const tail of ["person@example.test", "pay $25", "x".repeat(512)]) {
+  for (const tail of ["person@example.test", "pay $25", "x".repeat(5512)]) {
     await expect(getJobAdvice(words + tail, signal, call)).rejects.toThrow();
   }
   expect(call).not.toHaveBeenCalled();
@@ -153,4 +153,57 @@ it("normalizes only an explicit state selected from the work description", async
     expect((await getJobAdvice(input, signal, call)).siteState).toBe(expected);
     expect(call).toHaveBeenCalledTimes(2);
   }
+});
+
+it("preserves long inspection jobs from input through the matching schema without sending payroll or budgets to either model", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { assessJob, updateFor } = await import("../../client/src/lib/jobAssessment");
+  const { jobKindFromWords } = await import("../../client/src/lib/jobDetailKinds");
+  const { requestSchema } = await import("../utils/taskUpdateInput");
+  const { UPDATE_VERSION } = await import("../../client/src/lib/taskUpdates");
+  const words = readFileSync("scripts/qa/fixtures/footwear-returns.txt", "utf8");
+  const kind = jobKindFromWords(words);
+  expect(kind).toBe("sorting");
+  const choice = { priority: null, answer: "" };
+  const local = assessJob(words, kind, choice);
+  expect(local).toMatchObject({ limitedSavings: true, goal: "quality", state: "KY",
+    check: { figures: { perHour: 200, weekHours: 40, people: 4 }, pay: 21.5 } });
+  expect(local.task).toContain(words.slice(-200));
+  expect(local.task).not.toMatch(/\$|21\.50|40,000|32 per robot|They each|We would\./);
+  const call = vi.fn().mockResolvedValueOnce(decisions).mockResolvedValueOnce(answer({
+    kind, goal: "quality", siteState: "Kentucky", related: false, capability: "identify wear across materials",
+    question: null, target: { value: 2400, unit: "returns", period: "shift", quote: "2,400 completed returns per shift" },
+    facts: { ...facts, steps: ["inspect the soles"], secondary: ["output"], exceptions: ["two different sizes"],
+      future: ["returned electronics"], retained: "not planning to eliminate any of the four current positions" },
+    visual: { illustration: "shoe_sizes", workflow: [],
+      errorRates: { currentQuote: "classification mistakes on approximately 3%", targetQuote: "error rate below 1%" } },
+  }));
+  const review = await getJobAdvice(local.task, signal, call);
+  expect(review).toMatchObject({ illustration: "shoe_sizes", errors: { current: 3, target: 1, below: true } });
+  expect(call.mock.calls[0][1].input).toBe(local.task);
+  expect(call.mock.calls[1][1].input).toContain(local.task);
+  const assessed = assessJob(words, kind, choice, {}, local.check, undefined, review);
+  const request = requestSchema.parse({ ...updateFor(assessed, kind, "self"), state: assessed.state,
+    criterion: assessed.suggested, email: "test@example.test", consent: UPDATE_VERSION });
+  expect(request).toMatchObject({ task: local.task, state: "KY", kind: "sorting",
+    requirements: { primary: "quality", secondary: ["output"], future: ["returned electronics"] },
+    criterion: { maximum: { value: 32, unit: "usd_robot_hour" }, minimum: { value: 300 }, setupMaximum: 40000 } });
+});
+
+it("uses only sourced workflows and percentages and keeps unsafe optional copy out of a good review", async () => {
+  const input = "Inspect books. Send wet pages to a librarian. We have a separate budget.";
+  const call = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(answer({
+    kind: "sorting", capability: "contact us for a quote", question: null, facts: { ...facts, steps: ["Inspect books"] },
+    visual: { workflow: [
+      { activity: "inspect", label: "Check pages", quote: "Inspect books" },
+      { activity: "review", label: "Staff review", quote: "Send wet pages to a librarian" },
+      { activity: "pack", label: "Wrap books", quote: "invented" },
+    ], illustration: "shoe_sizes", errorRates: { currentQuote: "5% errors", targetQuote: "target below 2%" } },
+  }));
+  const result = await getJobAdvice(input, signal, call);
+  expect(result.workflow?.map(s => s.label)).toEqual(["Check pages", "Staff review"]);
+  expect(result.errors).toBeUndefined();
+  expect(result.illustration).toBeUndefined();
+  expect(result.capability).toBeNull();
+  expect(safeAdviceText(input + " Budget is 3000")).toBe(false);
 });

@@ -35,7 +35,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => {
 });
 
 const eligible = ["success_target", "item_photos", "item_weight", "item_make_model"] as const;
-const input = { requestId: "req-1", taskStatement: "x".repeat(6000), briefSummary: "y".repeat(6000),
+const input = { requestId: "req-1", taskStatement: "x".repeat(11000), briefSummary: "y".repeat(11000),
   itemLabels: Array.from({ length: 20 }, (_, i) => `item ${i}`), eligible: [...eligible] };
 const holds = () => [...(store.get("inboundRequests/req-1/modelLaneReservations")?.values() ?? [])];
 
@@ -55,9 +55,9 @@ describe("follow-up picker through the runtime", () => {
     const [task, options] = runAgentTask.mock.calls[0];
     expect(task).toMatchObject({ kind: "site_task_follow_up" });
     // The job's description goes whole, as typed and as the brief holds it, up to the one limit it has everywhere
-    // (`JOB_DESCRIPTION_MAX_LENGTH`, 5,000 characters since the owner's 2026-11-30 direction).
-    expect(task.input.taskStatement).toHaveLength(5000);
-    expect(task.input.briefSummary).toHaveLength(5000);
+    // (`JOB_DESCRIPTION_MAX_LENGTH`, 10,000 characters).
+    expect(task.input.taskStatement).toHaveLength(10000);
+    expect(task.input.briefSummary).toHaveLength(10000);
     expect(task.input.itemLabels).toHaveLength(12);
     expect(options).toMatchObject({ dispatchQueuedOnFinish: false });
   });

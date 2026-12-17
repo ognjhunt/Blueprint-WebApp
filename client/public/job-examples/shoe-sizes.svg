@@ -1,0 +1,34 @@
+<svg font-family="Arial, sans-serif" viewBox="0 0 360 169" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern id="dots" width="11" height="11" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".8" fill="#dfdcd2"/></pattern>
+<pattern id="mesh" width="4" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(13)"><rect width="4" height="3" fill="#eceae2"/><path d="M1 1h1" stroke="#969f9b" stroke-width=".8" stroke-linecap="round"/></pattern>
+<linearGradient id="white"><stop stop-color="#b9c0bd"/><stop offset=".25" stop-color="#f8f9f5"/><stop offset=".75" stop-color="#fff"/><stop offset="1" stop-color="#b5bfbd"/></linearGradient>
+<linearGradient id="sole" x2=".5" y2="1"><stop stop-color="#62726c"/><stop offset="1" stop-color="#172627"/></linearGradient>
+<filter id="shadow" x="-60%" width="220%" y="-25%" height="170%"><feDropShadow dx="1" dy="4" stdDeviation="3.2" flood-color="#363d38" flood-opacity=".22"/></filter>
+<g id="shoe" stroke-linejoin="round">
+<path d="M5 1C22 1 29 21 30 44C31 68 20 79 23 104Q27 145 0 147Q-23 148-24 124C-24 106-23 99-27 78C-32 57-31 38-23 20Q-12 0 5 1Z" fill="#343b38" stroke="#2e3433" stroke-width="2.4"/>
+<path d="M5 1C22 1 29 21 30 44C31 68 20 79 23 104Q27 145 0 147Q-23 148-24 124C-24 106-23 99-27 78C-32 57-31 38-23 20Q-12 0 5 1Z" fill="url(#white)" stroke="#fff" stroke-width="1.6"/>
+<path d="M4 4C21 4 27 25 27 46C28 74 16 82 20 111L-21 112C-19 79-34 53-20 22Q-12 5 4 4Z" fill="url(#mesh)" stroke="#56605c" stroke-width=".8"/>
+<path d="M-25 37Q-11 26-9 21Q4 7 25 34C19 -6-6-7-20 21Z" fill="url(#white)" stroke="#67706c" stroke-width="1"/>
+<path d="M-21 30Q4 2 23 28" fill="none" stroke="#7b7f7c" stroke-dasharray="2 2"/>
+<path d="M-25 52L-15 42L-12 64L-24 85Z M26 49L14 43L15 64L22 78Z" fill="#3a514e"/>
+<path d="M-24 88L-14 68L-12 77L-22 99Z M21 82L14 71L13 82L20 93Z" fill="#f8663c"/>
+<path d="M-15 51Q1 42 15 50L17 90Q23 126 8 137Q-12 144-19 122L-17 91Z" fill="url(#white)" stroke="#5f6866" stroke-width="1.2"/>
+<path d="M-10 51Q1 46 10 51L11 97H-11Z" fill="#8b9993" stroke="#515e5a"/>
+<ellipse cy="113" rx="17" ry="24" fill="url(#sole)"/>
+<ellipse cy="114" rx="11.5" ry="17" fill="#152221" stroke="#788881"/>
+<path d="M-7 90L-8 103L7 103L7 90" fill="#f4673b"/><path d="M-5 132L-4 144L5 144L5 132" fill="#384441" stroke="#808a86"/>
+<g id="lace"><circle cx="-13" cy="53" r="2.6" fill="#32403c"/><circle cx="13" cy="53" r="2.6" fill="#32403c"/>
+<path d="M-13 53L13 62M13 53L-13 62" stroke="#5e6763" stroke-width="4"/><path d="M-13 53L13 62M13 53L-13 62" stroke="white" stroke-width="2.7"/></g>
+<use href="#lace"/><use href="#lace" y="9"/><use href="#lace" y="18"/><use href="#lace" y="27"/>
+</g></defs>
+<rect width="360" height="169" fill="url(#dots)"/>
+<g filter="url(#shadow)"><use href="#shoe" transform="translate(133 11) rotate(-7 0 74)"/><use href="#shoe" transform="translate(227 11) scale(-1 1) rotate(-7 0 74)"/></g>
+<g font-size="13" text-anchor="middle" font-weight="650">
+<text x="45" y="69" fill="#5c645d">Left</text><text x="315" y="69" fill="#5c645d">Right</text>
+<rect x="15" y="77" width="60" height="28" rx="6" fill="#fffefa" stroke="#b6bbb4"/><text x="45" y="96">US 9</text>
+<rect x="285" y="77" width="60" height="28" rx="6" fill="#fff2ed" stroke="#ef572b"/><text x="315" y="96" fill="#b3330e">US 10</text>
+<path d="M75 91H102L126 108" fill="none" stroke="#434e47"/><circle cx="126" cy="108" r="3.5" fill="#49534f" stroke="white"/>
+<path d="M285 91H258L234 108" fill="none" stroke="#ed552a" stroke-width="1.5"/><circle cx="234" cy="108" r="4" fill="#f4532a" stroke="white"/>
+<text x="180" y="19" font-size="10" font-weight="500" fill="#65635d">Example</text>
+</g></svg>

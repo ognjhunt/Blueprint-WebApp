@@ -90,7 +90,7 @@ it("retains the reviewed task through verification and staff review and screens 
 });
 
 it("refuses extra data, mixed units, tracking, addresses, overlong tasks and missing consent", async () => {
-  for (const patch of [{ payAnHour: 22 }, { jobNumbers: {} }, { draft: {} }, { ref: "bp" }, { task: "x".repeat(5001) },
+  for (const patch of [{ payAnHour: 22 }, { jobNumbers: {} }, { draft: {} }, { ref: "bp" }, { task: "x".repeat(10001) },
     { task: "Pack at 123 Main Street" }, { task: "Pack for boss@example.test" }, { consent: undefined }, { state: "XX" },
     { criterion: { barrier: "price", maximum: { value: 1, unit: "good_units_hour" } } },
     { criterion: { barrier: "step", step: "seal", minimum: {} } }]) {
@@ -546,4 +546,16 @@ it("keeps reviewed requirements private and requires both a qualifying price and
   expect(await reviewChange(id, proof(199))).toBeNull();
   expect(await reviewChange(id, proof(200))).toBeTruthy();
   expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("does not propose a reviewed price match above the one-time installation limit", async () => {
+  const { id } = await savedAndVerified({ ...request, criterion: { barrier: "price", setupMaximum: 40000,
+    maximum: { value: 0.55, unit: "usd_item" } } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const offer = (setUp: number) => publish(0.5, { terms: { sitePays: { kind: "per_item", low: 0.4, high: 0.5, setUp },
+    siteProvides: [], afterPilot: "per_task" } });
+  offer(40001);
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  offer(40000);
+  expect(await reviewChange(id, { offer: slug })).toBeTruthy();
 });
