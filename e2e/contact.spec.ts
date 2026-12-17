@@ -254,7 +254,7 @@ test("posting shows the v11 sharing line, the rest one tap away, no share box, a
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 
-// Bench's Get access to jobs (2026-12-11): the company application beside the intro, and "‹ Find jobs" back to its place on
+// Bench's access page (2026-12-11, "Request access" since 2026-12-17): the company application beside the intro, and "‹ Find jobs" back to its place on
 // Find jobs.
 test("robot teams get the application before approval, and the way back to it on Find jobs, without seeing private jobs", async ({ page }) => {
   await page.goto("/contact/robot-team");

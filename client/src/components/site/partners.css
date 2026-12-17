@@ -108,6 +108,8 @@
 .fj-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 20px 0 12px; }
 .find-jobs .fj-access { margin: 0; }
 .find-jobs .fj-access .fj-link { display: inline-flex; }
+/* The small print under the two actions: the caption size, muted, as the other notes on the page. */
+.find-jobs .fj-small-print { color: var(--site-muted); font-size: var(--b-caption); line-height: 1.5; }
 
 /* The open jobs: between two rules, the heading with its count, then one row a job. */
 .find-jobs .open-jobs-section { padding: 36px 0 40px; border-block: 1px solid var(--site-line); scroll-margin-top: 16px; }
@@ -158,6 +160,12 @@
 .fj-steps li > span { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .fj-steps p { margin-top: 8px; color: var(--site-muted); }
 .fj-more { padding-top: 0; }
+/* What an approved company gets (site audit, 2026-12-17): one rule-separated row each, as the steps beside the form, the
+   title in the ink and its line muted after it. */
+.fj-benefit-list li { padding: 18px 0; border-bottom: 1px solid var(--site-line); color: var(--site-muted); }
+.fj-benefit-list li:first-child { padding-top: 0; }
+.fj-benefit-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+.fj-benefit-list strong { display: block; margin-bottom: 4px; color: var(--site-ink); }
 .find-jobs .fj-more p + .pp-button { margin-top: 14px; }
 
 /* The example jobs: the heading and its line, the tabs, then the clip on the left and the job on the right. */

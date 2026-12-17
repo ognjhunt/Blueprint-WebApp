@@ -267,8 +267,8 @@ describe("links to the list", () => {
     render(<Home />);
     expect(screen.queryByRole("link", { name: "Browse deployment companies" })).toBeNull();
     for (const signedIn of [true, false]) {
-      expect(footerLinks(signedIn)).toContainEqual({ href: "/companies", label: "Deployment companies" });
-      expect(headerLinks(signedIn, "/sign-in", false).main[0]).toEqual({ href: "/companies", label: "Companies" });
+      expect(footerLinks(signedIn)).toContainEqual({ href: "/companies", label: "Robot companies" });
+      expect(headerLinks(signedIn, "/sign-in", false).main[0]).toEqual({ href: "/companies", label: "Robot companies" });
     }
     expect(footerLinks(false, false).map(link => link.href)).not.toContain("/companies");
     // Find jobs keeps its own place; the list is not one of the account's own links.

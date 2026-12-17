@@ -319,7 +319,7 @@ export const COMPANIES_EMPTY = "No approved company is listed for this yet.";
  * companies (owner, 2026-12-16: "can we also make it more obvious 'access to jobs' is for deployment companies? like
  * Deploy robots? ________ or something"). */
 export const COMPANIES_APPLY_LEAD = "Deploy robots?";
-export const COMPANIES_APPLY_LINK = "Get access to jobs";
+export const COMPANIES_APPLY_LINK = "Request access";
 export const COMPANIES_APPLY_HREF = "/jobs#partner-application";
 export const COMPANIES_NONE_MATCH = "No company matches these filters.";
 export const COMPANIES_CLEAR_FILTERS = "Clear filters";

@@ -6,7 +6,7 @@ import { COMPANY_START_LABELS, COMPANY_START_WINDOWS, type CompanyStartWindow } 
 import { KG_PER_LB } from "@/lib/jobFacts";
 import {
   JOB_PREFERENCES_ALL_STATES, JOB_PREFERENCES_ANY, JOB_PREFERENCES_CLEAR, JOB_PREFERENCES_HEADING, JOB_PREFERENCES_HOURS_LABEL,
-  JOB_PREFERENCES_LEAD, JOB_PREFERENCES_MAX_HOURS, JOB_PREFERENCES_PATH, JOB_PREFERENCES_ROWS, JOB_PREFERENCES_SAVE,
+  JOB_PREFERENCES_LEAD, JOB_PREFERENCES_MAX_HOURS, JOB_PREFERENCES_PATH, JOB_PREFERENCES_ROWS,
   JOB_PREFERENCES_SAVED, JOB_PREFERENCES_SETTINGS_HEADING, JOB_PREFERENCES_SKIP, JOB_PREFERENCES_WEIGHT_LABEL,
   jobPreferencesInputSchema, type JobPreferences, type JobPreferencesInput,
 } from "@/lib/jobPreferences";
@@ -56,11 +56,23 @@ export function inputOf(draft: JobPreferencesDraft): { input: JobPreferencesInpu
   return { input };
 }
 
+/**
+ * The card's save button and the line before its buttons (site audit, 2026-12-17): what each press does, as the server
+ * does it (`PUT /job-preferences` from "find_jobs" also chooses "Only jobs that match my job preferences" for new-job
+ * emails; `POST /job-preferences/skip` only closes the card). With no choice saved in Settings a company is emailed about
+ * every new job (`companyJobEmailChoice`), so the Skip sentence names that default.
+ */
+export const JOB_PREFERENCES_ASK_SAVE = "Save and email me matching jobs";
+export const JOB_PREFERENCES_ASK_CONSEQUENCES = "Save: new-job emails cover only jobs that match. Skip: your emails stay as they are. Change either in Settings.";
+/** Settings' rows: a save there leaves the email choice alone (`from: "settings"`). */
+export const JOB_PREFERENCES_SETTINGS_EMAIL_NOTE = "Saving here doesn't change which emails you get.";
+export const JOB_PREFERENCES_SETTINGS_EMAIL_LINK = "Choose them in Emails";
+
 const toggled = <T,>(list: readonly T[], item: T) => list.includes(item) ? list.filter(value => value !== item) : [...list, item];
 
-/** The form: the five rows, a line for what to fix, then the owner's buttons. */
-export function JobPreferencesForm({ initial, label, onSave, children }: { initial: JobPreferencesInput | null | undefined;
-  label: string; onSave: (input: JobPreferencesInput) => void; children: ReactNode }) {
+/** The form: the five rows, a line for what to fix, the owner's note on what saving does, then the owner's buttons. */
+export function JobPreferencesForm({ initial, label, onSave, note, children }: { initial: JobPreferencesInput | null | undefined;
+  label: string; onSave: (input: JobPreferencesInput) => void; note?: ReactNode; children: ReactNode }) {
   const [draft, setDraft] = useState<JobPreferencesDraft>(() => draftOf(initial));
   const [error, setError] = useState("");
   const set = (change: Partial<JobPreferencesDraft>) => { setDraft(current => ({ ...current, ...change })); setError(""); };
@@ -107,6 +119,7 @@ export function JobPreferencesForm({ initial, label, onSave, children }: { initi
       </select></label>
     </fieldset>
     {error && <p className="ws-note" role="alert">{error}</p>}
+    {note && <p className="ws-muted">{note}</p>}
     <div className="cw-actions">{children}</div>
   </form>;
 }
@@ -137,8 +150,8 @@ export function JobPreferencesAsk({ user }: { user: FirebaseUser }) {
     <h2 id="job-preferences-ask">{JOB_PREFERENCES_HEADING}</h2>
     <p>{JOB_PREFERENCES_LEAD}</p>
     {error && <p className="ws-note" role="alert">{error}</p>}
-    <JobPreferencesForm initial={null} label={JOB_PREFERENCES_HEADING} onSave={save}>
-      <button className="cw-btn" disabled={state === "saving"}>{state === "saving" ? "Saving…" : JOB_PREFERENCES_SAVE}</button>
+    <JobPreferencesForm initial={null} label={JOB_PREFERENCES_HEADING} onSave={save} note={JOB_PREFERENCES_ASK_CONSEQUENCES}>
+      <button className="cw-btn" disabled={state === "saving"}>{state === "saving" ? "Saving…" : JOB_PREFERENCES_ASK_SAVE}</button>
       <button type="button" className="cw-btn cw-btn-alt" onClick={skip} disabled={state === "saving"}>{JOB_PREFERENCES_SKIP}</button>
     </JobPreferencesForm>
   </section>;
@@ -151,7 +164,8 @@ export function JobPreferencesSettings({ saved, pending, save }: { saved: JobPre
     <h2 id="job-preferences-heading">{JOB_PREFERENCES_SETTINGS_HEADING}</h2>
     <p className="ws-muted">{JOB_PREFERENCES_LEAD}</p>
     {/* A save read back starts the rows again from it. */}
-    <JobPreferencesForm key={saved?.updatedAtIso ?? "none"} initial={saved} label={JOB_PREFERENCES_SETTINGS_HEADING} onSave={save}>
+    <JobPreferencesForm key={saved?.updatedAtIso ?? "none"} initial={saved} label={JOB_PREFERENCES_SETTINGS_HEADING} onSave={save}
+      note={<>{JOB_PREFERENCES_SETTINGS_EMAIL_NOTE} <a className="ws-link" href="#ws-emails-heading">{JOB_PREFERENCES_SETTINGS_EMAIL_LINK}</a></>}>
       <button className="ws-primary cw-btn-wide" disabled={pending}>{pending ? "Saving…" : "Save job preferences"}</button>
       {saved && <button type="button" className="cw-btn cw-btn-alt" disabled={pending} onClick={() => save(null)}>{JOB_PREFERENCES_CLEAR}</button>}
     </JobPreferencesForm>

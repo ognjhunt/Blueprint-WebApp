@@ -1,0 +1,127 @@
+name: Capability watch
+
+# Weekly read of the public company pages Fullshift already cites (the sources in
+# client/src/data/jobKindToday.ts and companiesNotJoined.ts, from
+# docs/reference/ai-robot-deployment-companies.md). It tells staff which pages
+# changed and which saved private requests to look at in Admin. It sends no
+# customer email, reads no request and touches no database: the script only
+# fetches public pages and writes a report and a hash-only snapshot.
+# See docs/runbooks/capability-research.md.
+#
+# Each run starts from the previous run's snapshot artifact (best effort; the
+# committed seed, docs/reference/capability-watch.json, otherwise) and uploads
+# the new snapshot and the report for 90 days. The report goes to this run's
+# summary.
+#
+# Notify by failure, as uptime.yml does: when a source changed (the script exits
+# 2) the run posts one line to Slack if the SLACK_WEBHOOK_URL repository secret
+# is set, then ends failed, because GitHub emails the repo owner when a
+# scheduled run fails. A failed run here means "read the report", not "broken".
+#
+# The repository is public: the summary and artifacts hold only public page text
+# and our own labels. Never add anything from the database to this workflow.
+
+on:
+  schedule:
+    # Mondays, 06:17 UTC.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # To download the previous run's snapshot artifact.
+  actions: read
+
+concurrency:
+  group: capability-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WATCH_DIR: output/capability-watch
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch the previous snapshot (best effort)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$WATCH_DIR/previous"
+          artifact_run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=capability-watch-snapshot&per_page=1" \
+            --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' 2>/dev/null || true)
+          if [ -n "$artifact_run" ] && gh run download "$artifact_run" -R "$GITHUB_REPOSITORY" \
+              -n capability-watch-snapshot -D "$WATCH_DIR/previous" 2>/dev/null \
+              && [ -f "$WATCH_DIR/previous/snapshot.json" ]; then
+            cp "$WATCH_DIR/previous/snapshot.json" "$WATCH_DIR/snapshot.json"
+            echo "Starting from the snapshot of run $artifact_run."
+          else
+            cp docs/reference/capability-watch.json "$WATCH_DIR/snapshot.json"
+            echo "No earlier snapshot found; starting from the committed seed."
+          fi
+
+      - name: Read the cited pages
+        id: watch
+        run: |
+          set +e
+          npm run research:watch -- --snapshot "$WATCH_DIR/snapshot.json" --write --report "$WATCH_DIR/report.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the snapshot
+        if: always() && hashFiles('output/capability-watch/snapshot.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: capability-watch-snapshot
+          path: output/capability-watch/snapshot.json
+          retention-days: 90
+
+      - name: Upload the report
+        if: always() && hashFiles('output/capability-watch/report.md') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: capability-watch-report
+          path: output/capability-watch/report.md
+          retention-days: 90
+
+      - name: Add the report to the run summary
+        if: always()
+        run: |
+          if [ -f "$WATCH_DIR/report.md" ]; then cat "$WATCH_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Tell Slack that sources changed
+        if: steps.watch.outputs.code == '2'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL is not set; the failed run is the alert."
+            exit 0
+          fi
+          payload=$(node -e 'console.log(JSON.stringify({ text: `:mag: Capability watch: sources changed. Read the report: ${process.env.RUN_URL}` }))')
+          curl -sS --max-time 15 -X POST -H 'content-type: application/json' --data "$payload" "$SLACK_WEBHOOK_URL" \
+            || echo "Slack post failed."
+
+      - name: Result
+        env:
+          CODE: ${{ steps.watch.outputs.code }}
+        run: |
+          case "$CODE" in
+            0) echo "No source changed." ;;
+            2) echo "::error::Sources changed: read the report in this run's summary"; exit 1 ;;
+            *) echo "::error::The capability watch could not run (exit ${CODE:-none}); see the log above."; exit 1 ;;
+          esac

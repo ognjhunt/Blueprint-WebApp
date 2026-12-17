@@ -73,7 +73,7 @@ describe("the site page", () => {
 describe("the robot page", () => {
   const APPLY = "/jobs#partner-application";
 
-  // Bench's Get access to jobs (2026-12-11): the application itself beside the intro, and "‹ Find jobs" back to its place
+  // Bench's access page (2026-12-11, "Request access" since 2026-12-17): the application itself beside the intro, and "‹ Find jobs" back to its place
   // on Find jobs.
   it("gives a visitor the application, and the way back to it on Find jobs, while access is loading", async () => {
     mockLocation = "/contact/robot-team";
@@ -103,7 +103,7 @@ describe("the robot page", () => {
     render(<Contact />);
     expect(await screen.findByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
-    expect(screen.getByRole("heading", { level: 1, name: "Get access to jobs" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Request access" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Find jobs" })).toBeNull();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute(
       "href",
@@ -129,7 +129,7 @@ describe("the robot page", () => {
     // The page's own heading follows the list's answer one render later (TaskBrowse tells Contact in an effect),
     // so it is awaited, not read at once.
     expect(await screen.findByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Get access to jobs" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Request access" })).toBeNull();
   });
 
   it("shows an approved team the job library", async () => {
@@ -145,7 +145,7 @@ describe("the robot page", () => {
     expect(screen.queryByRole("link", { name: /Request access|Get access/ })).toBeNull();
     // An approved company is not asked to apply (journey audit, 2026-11-20), and the page says nothing of money.
     expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Get access to jobs" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Request access" })).toBeNull();
     expect(screen.queryByText(/Nothing is charged today\./)).toBeNull();
   });
 
@@ -208,7 +208,7 @@ describe("the robot page", () => {
       render(<Contact />);
       expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
-      expect(screen.getByRole("heading", { level: 1, name: "Get access to jobs" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Request access" })).toBeInTheDocument();
       expect(document.querySelector(".rt-board-page")).toBeNull();
     });
 
@@ -217,7 +217,7 @@ describe("the robot page", () => {
     it("draws the board as new elements when the prerendered visitor's page finds a saved session", () => {
       vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
       const view = render(<Contact />);
-      const visitorTitle = screen.getByRole("heading", { level: 1, name: "Get access to jobs" });
+      const visitorTitle = screen.getByRole("heading", { level: 1, name: "Request access" });
       auth.sessionHeld = true;
       view.rerender(<Contact />);
       expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
@@ -255,7 +255,7 @@ describe("the robot page", () => {
       const boardTitle = screen.getByRole("heading", { level: 1, name: "Find jobs" });
       auth.loading = false;
       view.rerender(<Contact />);
-      expect(screen.getByRole("heading", { level: 1, name: "Get access to jobs" })).not.toBe(boardTitle);
+      expect(screen.getByRole("heading", { level: 1, name: "Request access" })).not.toBe(boardTitle);
       expect(boardTitle).not.toBeInTheDocument();
       expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
       expect(document.querySelector(".rt-board-page")).toBeNull();
@@ -272,7 +272,7 @@ describe("the robot page", () => {
       auth.currentUser = { uid: "site-1", email: "ops@site.example.test" };
       auth.loading = false;
       view.rerender(<Contact />);
-      expect(await screen.findByRole("heading", { level: 1, name: "Get access to jobs" })).toBe(title);
+      expect(await screen.findByRole("heading", { level: 1, name: "Request access" })).toBe(title);
       expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
       expect(document.querySelector(".rt-board-page")).toBeNull();
     });

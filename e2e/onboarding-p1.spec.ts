@@ -166,8 +166,8 @@ test("an approved company's empty library says there are no jobs yet; an outage 
 test("a robot team outside early access applies, on the one application form, instead of browsing", async ({ page }) => {
   const mutations = await fixtures(page, { gated: true }); await page.goto("/contact/robot-team");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "Get access to jobs", exact: true })).toBeVisible();
-  // Bench's Get access to jobs (2026-12-11): the application is on this page; "‹ Find jobs" leads to its place on Find jobs.
+  await expect(page.getByRole("heading", { level: 1, name: "Request access", exact: true })).toBeVisible();
+  // Bench's access page (2026-12-11, "Request access" since 2026-12-17): the application is on this page; "‹ Find jobs" leads to its place on Find jobs.
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   const form = page.getByRole("form", { name: "Deployment company access request" });
   await expect(form).toBeVisible();

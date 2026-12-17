@@ -198,13 +198,22 @@ test("a manual kind change clears the review and the stop code stays out of the 
   await expect(page.getByLabel("What would make")).toHaveValue("");
   await page.getByRole("button", { name: "Ask to meet Fixture Stacking" }).click();
   await expect(page.getByRole("button", { name: "Post my job and ask to meet" })).toBeVisible();
+  await page.route("**/api/task-updates/saved", route => {
+    writes.push({ path: "/api/task-updates/saved", body: route.request().postDataJSON() });
+    return route.fulfill({ json: { kind: "palletizing", task: "Stack cases on a pallet", state: "TX",
+      criterion: { barrier: "step", step: "Seal the mailer" }, verified: true, until: Date.now() + 300 * 86400000 } });
+  });
   await page.goto("/post#stop-updates");
   const token = "a".repeat(40) + "." + "b".repeat(64);
   await page.getByLabel("Stop code from your email").fill(token);
+  await page.getByRole("button", { name: "Show my saved request" }).click();
+  await expect(page.getByText("Stack cases on a pallet")).toBeVisible();
+  await expect(page.getByText(/^Saved until /)).toBeVisible();
+  expect(writes).toEqual([{ path: "/api/task-updates/saved", body: { token } }]);
   await page.getByRole("button", { name: "Stop updates and delete my request" }).click();
   await expect(page.getByText("Updates stopped and request deleted.")).toBeVisible();
   expect(page.url()).not.toContain(token);
-  expect(writes).toEqual([{ path: "/api/task-updates/stop", body: { token } }]);
+  expect(writes).toEqual([{ path: "/api/task-updates/saved", body: { token } }, { path: "/api/task-updates/stop", body: { token } }]);
 });
 
 for (const width of [390, 1440]) test(`assess the steps and explain minimum billing at ${width}px`, async ({ page, baseURL }, info) => {

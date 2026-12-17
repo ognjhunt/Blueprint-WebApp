@@ -70,6 +70,12 @@ export function CookieConsent() {
           choose. Read our{" "}
           <a href="/privacy">Privacy Policy</a>.
         </p>
+        {/* The Privacy Policy (byte-pinned) still describes optional analytics and marketing cookies; none is loaded in the
+            client (no Google Analytics, PostHog or own analytics events anywhere), so this says so (site audit, 2026-12-17). */}
+        <p>
+          Our Privacy Policy describes optional analytics and marketing cookies; none are in use, and we would ask here
+          before turning any on.
+        </p>
         <button type="button" className="site-button-alt" onClick={close}>Close</button>
       </div>
     </dialog>

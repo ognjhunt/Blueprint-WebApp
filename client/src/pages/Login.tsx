@@ -7,6 +7,7 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { authReturnPath } from "@/lib/authReturnPath";
 import { applicationHref, currentClaimKey } from "@/lib/claimListing";
+import { REQUEST_ACCESS } from "@/lib/publicCopy";
 import { friendlyAuthError } from "@/lib/siteClaim";
 import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
@@ -50,7 +51,7 @@ export default function Login() {
   // A deployment company's emailed sign-in link, read once and kept until the company presses to spend it.
   const [pendingLink, setPendingLink] = useState<string | null>(readSignInLinkFromAddress);
   const { signIn, signInWithGoogle, completeGoogleRedirect, prepareGoogleSignIn, currentUser, loading: authLoading } = useAuth();
-  // A listing's claim key inside `next` (`claimListing.ts`) goes with "Get access to jobs"; read once drawn.
+  // A listing's claim key inside `next` (`claimListing.ts`) goes with "Request access"; read once drawn.
   const [claimKey, setClaimKey] = useState<string | null>(null);
   useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   const browserLocation = typeof window === "undefined" ? null : window.location;
@@ -283,9 +284,11 @@ export default function Login() {
         </form>
       </details>
       {isCompanyJob
-        ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>Get access to jobs</a></p>
+        ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a></p>
         : <>
-          <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Post a job</a></p>
+          {/* Both sides start here (site audit, 2026-12-17): a site checks a job, a company requests access. */}
+          <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Check a job</a> or{" "}
+            <a href={applicationHref(claimKey)}>request company access</a>.</p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
           <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
             emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>

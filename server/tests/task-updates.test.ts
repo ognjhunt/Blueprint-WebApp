@@ -444,3 +444,72 @@ it.each([
   expect((await post("staff/send-test", signoff, "ops")).status).toBe(409);
   expect(sendEmail).not.toHaveBeenCalled();
 });
+
+async function savedAndVerified(r: UpdateRequest) {
+  const before = new Set(state.docs.keys());
+  await requestUpdate(r, "local");
+  const key = [...state.docs.keys()].find(k => k.startsWith("privateTaskUpdateTestMail/") && !before.has(k))!;
+  const text = String(state.docs.get(key).text);
+  expect(await verifyUpdate(r, text.match(/Enter (\d{6})/)![1])).toBe(true);
+  return { id: key.split("/")[1], stop: text.split("\n").at(-1)! };
+}
+
+it("finds the requests one published offer fits, read-only and without any email", async () => {
+  const at = (n: number) => `request${n}@example.test`;
+  const fits = await savedAndVerified({ ...request, email: at(1) });
+  const wrongKind = await savedAndVerified({ ...request, email: at(2), kind: "sorting" });
+  const wrongState = await savedAndVerified({ ...request, email: at(3), state: "CA" });
+  const pace = await savedAndVerified({ ...request, email: at(4), criterion: { barrier: "pace", minimum: { value: 200, unit: "good_units_hour" } } });
+  const sent = await savedAndVerified({ ...request, email: at(5) });
+  const queued = await savedAndVerified({ ...request, email: at(6) });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish();
+  const first = await reviewChange(sent.id, { offer: slug });
+  expect(await reviewChange(sent.id, { offer: slug }, first!.preview, "ops")).toBeTruthy();
+  const path = "privateTaskUpdates/" + queued.id;
+  state.docs.set(path, { ...state.docs.get(path), delivery: { key: "k", sealed: {}, until: Date.now() + 60_000, attempts: 0 }, deliverAt: Date.now() + 60_000 });
+
+  expect((await post("staff/candidates", { change: { offer: slug } })).status).toBe(401);
+  expect((await post("staff/candidates", { change: { offer: slug } }, "company")).status).toBe(403);
+  expect((await post("staff/candidates", { change: { offer: slug }, email: at(1) }, "reviewer")).status).toBe(400);
+  const snapshot = JSON.stringify([...state.docs.entries()]);
+  const found = await post("staff/candidates", { change: { offer: slug } }, "reviewer");
+  expect(found.status, found.raw).toBe(200);
+  expect(found.body).toEqual({ rows: [expect.objectContaining({ id: fits.id, task: request.task, kind: request.kind, state: "TX" })], cursor: null });
+  for (const other of [wrongKind, wrongState, pace, sent, queued]) expect(found.raw).not.toContain(other.id);
+  expect(found.raw).not.toMatch(/@example\.test|subject|preview|Unsubscribe|Example Robotics/);
+  const measured = await post("staff/candidates", { change: { offer: slug, proof: { source: "https://fixture.example/run", goodUnitsPerHour: 220 } } }, "reviewer");
+  expect(measured.body.rows.map((row: { id: string }) => row.id)).toEqual([pace.id]);
+  expect(JSON.stringify([...state.docs.entries()])).toBe(snapshot);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("shows the customer their saved request for the right stop code only, without the email", async () => {
+  const { stop } = await savedAndVerified(request);
+  const snapshot = JSON.stringify([...state.docs.entries()]);
+  const saved = await post("saved", { token: stop });
+  expect(saved.status).toBe(200);
+  expect(saved.body).toEqual({ kind: request.kind, task: request.task, state: "TX", criterion: request.criterion,
+    verified: true, until: record()[1].verifiedAt + 365 * 86400000 });
+  expect(saved.raw).not.toMatch(/private@|nonce|example\.test/);
+  const wrong = stop.slice(0, -1) + (stop.endsWith("0") ? "1" : "0");
+  for (const token of [wrong, "a".repeat(40) + "." + "b".repeat(64)]) {
+    const refused = await post("saved", { token });
+    expect(refused.status).toBe(404);
+    expect(refused.raw).not.toMatch(/Stack|palletizing|TX/);
+  }
+  expect((await post("saved", { token: stop, extra: 1 })).status).toBe(400);
+  expect(JSON.stringify([...state.docs.entries()])).toBe(snapshot);
+  expect((await post("stop", { token: stop })).status).toBe(200);
+  expect((await post("saved", { token: stop })).status).toBe(404);
+});
+
+it("shows an unverified saved request as not verified, then verified with its lapse date", async () => {
+  await requestUpdate(request, "local");
+  const stop = mail().split("\n").at(-1)!;
+  expect((await post("saved", { token: stop })).body).toEqual({ kind: request.kind, task: request.task, state: "TX",
+    criterion: request.criterion, verified: false });
+  expect(await verifyUpdate(request, code())).toBe(true);
+  const saved = await post("saved", { token: stop });
+  expect(saved.body).toEqual(expect.objectContaining({ verified: true, until: expect.any(Number) }));
+});

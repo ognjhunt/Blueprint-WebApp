@@ -39,8 +39,11 @@ describe("Find jobs asks which jobs to send", () => {
     expect(card.compareDocumentPosition(screen.getByRole("list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(Array.from(card.querySelectorAll("fieldset > legend"), legend => legend.textContent))
       .toEqual(["Jobs you take", "Where you deploy", "Minimum workload", "Item limits", "When you can start"]);
-    expect(within(card).getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Save and email me matching jobs" })).toBeEnabled();
     expect(within(card).getByRole("button", { name: "Skip" })).toBeEnabled();
+    // What each press does, before the buttons (site audit, 2026-12-17): the server's save from Find jobs also chooses
+    // matching jobs for new-job emails; Skip only closes the card, and the default is an email about every new job.
+    expect(within(card).getByText("Save: new-job emails cover only jobs that match. Skip: your emails stay as they are. Change either in Settings.")).toBeVisible();
     // The list below works while the card is open.
     fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), { target: { value: "Job B" } });
     expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job B"]);
@@ -65,7 +68,7 @@ describe("Find jobs asks which jobs to send", () => {
     fireEvent.change(within(card).getByRole("spinbutton", { name: "Hours a week, at least" }), { target: { value: "20" } });
     fireEvent.change(within(card).getByRole("textbox", { name: "Heaviest item you handle" }), { target: { value: "50" } });
     fireEvent.change(within(card).getByRole("combobox", { name: "Earliest start" }), { target: { value: "over_three_months" } });
-    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Save and email me matching jobs" }));
     expect(requests.send).toHaveBeenCalledWith(auth.currentUser, "/job-preferences", "PUT", { from: "find_jobs", preferences: {
       kinds: ["palletizing", "unloading"], states: ["TX"], minHoursPerWeek: 20, maxKg: 22.68, earliestStart: "over_three_months" } });
     expect(await screen.findByText(/Saved\. New-job emails now follow your job preferences\./)).toBeVisible();
@@ -77,7 +80,7 @@ describe("Find jobs asks which jobs to send", () => {
     requests.send.mockResolvedValueOnce({ ok: true });
     list({ jobPreferencesAsk: true });
     render(<TaskBrowse />);
-    fireEvent.click(within(await screen.findByRole("region", { name: "What jobs should we send you?" })).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(await screen.findByRole("region", { name: "What jobs should we send you?" })).getByRole("button", { name: "Save and email me matching jobs" }));
     expect(requests.send).toHaveBeenCalledWith(auth.currentUser, "/job-preferences", "PUT", { from: "find_jobs", preferences: {} });
   });
 
@@ -86,7 +89,7 @@ describe("Find jobs asks which jobs to send", () => {
     render(<TaskBrowse />);
     const card = await screen.findByRole("region", { name: "What jobs should we send you?" });
     fireEvent.change(within(card).getByRole("spinbutton", { name: "Hours a week, at least" }), { target: { value: "7.5" } });
-    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Save and email me matching jobs" }));
     expect(within(card).getByRole("alert")).toHaveTextContent("Enter whole hours a week, from 1 to 168, or leave it empty.");
     expect(requests.send).not.toHaveBeenCalled();
   });
@@ -111,6 +114,9 @@ describe("job preferences in Settings", () => {
     render(<JobPreferencesSettings saved={saved} pending={false} save={save} />);
     const section = screen.getByRole("region", { name: "Job preferences" });
     expect(section).toHaveAttribute("id", "job-preferences");
+    // A save here leaves the email choice alone (`from: "settings"`), and says so with the way to the Emails section.
+    expect(within(section).getByText(/^Saving here doesn't change which emails you get\./)).toBeVisible();
+    expect(within(section).getByRole("link", { name: "Choose them in Emails" })).toHaveAttribute("href", "#ws-emails-heading");
     expect(within(section).getByRole("checkbox", { name: "Cleaning" })).toBeChecked();
     expect(within(section).getByRole("checkbox", { name: "All U.S. states" })).toBeChecked();
     expect(within(section).getByRole("textbox", { name: "Heaviest item you handle" })).toHaveValue("20");

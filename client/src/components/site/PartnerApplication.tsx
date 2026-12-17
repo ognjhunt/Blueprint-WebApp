@@ -20,6 +20,21 @@ function websiteOf(address: string): string {
   try { return new URL(address).hostname; } catch { return ""; }
 }
 
+/**
+ * Above the fields when the request starts from a job (site audit, 2026-12-17): the saved request's email links to follow
+ * it (`APPLICATION_SAVED_LINES`), and an approved company's sign-in link and invitation return it to the job it came from
+ * (`returnToJob`, read by `companySignInLink.ts` and `accountInvitations.ts`).
+ */
+export const FROM_JOB_NOTE = "You're requesting access to see this job. We'll email you a link to follow your request, and bring you back "
+  + "to the job once you're approved.";
+/**
+ * Above the fields when the request claims a listed company (`?claim=`, `claimListing.ts`): the request is reviewed like any
+ * other, whose check ties the work email to the company's website (`companyCheck.ts`). Approval changes nothing on the
+ * listing itself (the list is our own, `companiesNotJoined.ts`), so the line says how to correct it.
+ */
+export const claimNote = (company: string) => `You're claiming ${company}'s listing. We check that your work email matches the `
+  + "company's website before we approve your request. To correct the listing, email hello@tryblueprint.io.";
+
 /** What the form starts with: a declined company's own application, on its page, to apply again. */
 export type PartnerApplicationInitial = Partial<{ name: string; email: string; company: string; website: string }>;
 
@@ -28,7 +43,7 @@ export type PartnerApplicationInitial = Partial<{ name: string; email: string; c
  * fields: your name, work email, company and company website. Nothing is agreed here; the signed-in agreement before
  * the first job is what counts (`companyTerms.ts`).
  */
-export function PartnerApplication({ returnToJob: forJob, heading = "Get access to jobs", headingAs: Heading = "h2", initial, submitLabel = "Request access" }: {
+export function PartnerApplication({ returnToJob: forJob, heading = "Request access", headingAs: Heading = "h2", initial, submitLabel = "Request access" }: {
   /** The job the application was started from (a job's gated page): the approval email brings the company back to it. */
   returnToJob?: string; heading?: string; headingAs?: "h2" | "h3"; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
   const [interactive, setInteractive] = useState(false);
@@ -41,12 +56,17 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Get access 
   // The listing a "Request access" link under "Not on Fullshift yet" named (owner, 2026-12-16): only a key found in our
   // own list (`notJoinedByClaimKey`), read once drawn so the first draw matches the prerendered page.
   const claimed = useRef<string | null>(null);
+  // What the request is for, said above the fields: a job it started from, or a listing it claims. Read once drawn.
+  const [fromJob, setFromJob] = useState(false);
+  const [claimedName, setClaimedName] = useState<string | null>(null);
   useEffect(() => {
     setInteractive(true);
+    setFromJob(Boolean(companyJobReturnPath(forJob ?? new URLSearchParams(window.location.search).get("next"))));
     const key = currentClaimKey();
     const listing = notJoinedByClaimKey(key);
     if (!key || !listing) return;
     claimed.current = key;
+    setClaimedName(listing.name);
     // Only an empty field: never what the person typed or what the form started with.
     if (companyField.current && !companyField.current.value.trim()) companyField.current.value = listing.name;
     if (websiteField.current && !websiteField.current.value.trim()) websiteField.current.value = websiteOf(listing.website);
@@ -94,6 +114,7 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Get access 
   return (
     <form className="ms-form ms-partner-form b-form" onSubmit={submit} method="post" aria-label="Deployment company access request">
       <Heading className="ms-partner-form-title">{heading}</Heading>
+      {fromJob ? <p className="ms-form-note">{FROM_JOB_NOTE}</p> : claimedName && <p className="ms-form-note">{claimNote(claimedName)}</p>}
       <fieldset disabled={!interactive || state === "sending"}>
         <legend className="sr-only">Your company</legend>
         <div className="ms-form-row">

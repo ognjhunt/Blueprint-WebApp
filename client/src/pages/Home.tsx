@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
@@ -27,13 +28,15 @@ function Broken({ text, before }: { text: string; before: string }) {
 
 /**
  * The home page (2026-12-06 redesign, hero 2026-12-10, Bench look 2026-12-11): a two-sided job board in one look. The hero
- * says who it is for and holds the "Describe the job" box, six example buttons (each with its drawn task) that fill it,
+ * says who it is for and holds the description box ("What do you do, and what would you like to improve?"), six example buttons (each with its drawn task) that fill it,
  * Continue and the company's way in; the example job card beside it plays six computer-made clips (owner, 2026-12-10)
  * and, under the pack-orders clip, the example estimate (owner, 2026-12-16), invented and saying so. Then the newest open job, How it works (the site's three steps or a
  * deployment company's three), three points on privacy, approval and cost, and the closing band with the two buttons again.
- * The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11).
+ * The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11). While the box has focus or holds
+ * words the card stands still (site audit, 2026-12-17: "Pause motion while the user types"); see `holdMotion`.
  */
 export default function Home() {
+  const [typing, setTyping] = useState(false);
   return (
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
@@ -50,9 +53,9 @@ export default function Home() {
                 <h1 id="home-title"><Broken text={HOME_TITLE} before="do your" /></h1>
                 <p className="pp-hero-sub">{HOME_SUB_LINE}</p>
               </div>
-              <HeroJobBox />
+              <HeroJobBox onTypingChange={setTyping} />
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers={false} estimates={HOME_CLIP_ESTIMATES} />
+            <ExampleClipCard clips={HOME_CLIPS} showAnswers={false} estimates={HOME_CLIP_ESTIMATES} holdMotion={typing} />
           </div>
         </section>
 

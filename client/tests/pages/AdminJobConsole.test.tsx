@@ -396,7 +396,8 @@ it("reviews one private criterion and clears approval when the company changes",
   });
   renderPage();
   fireEvent.click(await screen.findByText("Review private requests"));
-  const fill = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  // The row's own form comes after "Start from a change", which has a company link field too.
+  const fill = async (label: string, value: string) => fireEvent.change((await screen.findAllByLabelText(label)).at(-1)!, { target: { value } });
   await fill("Area", "TX");
   expect(actions).toEqual([]);
   fireEvent.click(screen.getByText("Review requests"));
@@ -414,4 +415,60 @@ it("reviews one private criterion and clears approval when the company changes",
   fireEvent.click(await screen.findByText(/Confirm comparable/));
   await screen.findByText(/One email queued/);
   expect(actions).toEqual(["review", "preview", "preview", "send"]);
+});
+
+it("starts from a change, lists only the requests it fits, and prefills that link to preview one email", async () => {
+  const slug = "c-" + "b".repeat(20);
+  const bodies: [string, unknown][] = [];
+  const row = { id: "fits", task: "Stack sealed cases", kind: "palletizing", state: "TX", verifiedAt: 1, alerts: 0, failed: 0, queued: false,
+    criterion: { barrier: "price" } };
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    if (input === "/api/admin/jobs") return json({ jobs: [], nextCursor: null });
+    if (!input.startsWith("/api/task-updates/staff/")) return json({}, 500);
+    expect(init?.headers).toMatchObject({ Authorization: "Bearer token", "X-CSRF-Token": "csrf" });
+    const action = input.split("/").at(-1)!, body = JSON.parse(String(init?.body));
+    bodies.push([action, body]);
+    if (action === "candidates") return json(body.cursor ? { rows: [], cursor: null } : { rows: [row], cursor: "f".repeat(40) });
+    if (action === "preview") return json({ subject: "An update", text: "New terms", preview: "digest" });
+    return new Response(null, { status: 202 });
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText("Review private requests"));
+  const start = await screen.findByRole("form", { name: "Start from a change" });
+  fireEvent.change(within(start).getByLabelText("Fullshift company link"), { target: { value: "https://tryblueprint.io/companies/" + slug + "/" } });
+  fireEvent.click(within(start).getByRole("button", { name: "Find matching requests" }));
+  expect(await screen.findByText("1 requests this change fits on this page.")).toBeInTheDocument();
+  expect(screen.getByText(/^A company link alone fits requests waiting on price, area or no stated condition\. .*use the Condition filter above\.$/)).toBeInTheDocument();
+  expect(screen.getByText("Stack sealed cases")).toBeInTheDocument();
+  expect(bodies).toEqual([["candidates", { change: { offer: slug } }]]);
+  fireEvent.click(screen.getByText("Check a company"));
+  const links = screen.getAllByLabelText("Fullshift company link");
+  expect(links.at(-1)).toHaveValue("https://tryblueprint.io/companies/" + slug + "/");
+  fireEvent.click(screen.getByText("Preview email"));
+  fireEvent.click(await screen.findByText(/Confirm comparable/));
+  await screen.findByText(/One email queued/);
+  expect(bodies.slice(1)).toEqual([["preview", { id: "fits", change: { offer: slug } }],
+    ["send", { id: "fits", change: { offer: slug }, preview: "digest", comparableWork: true }]]);
+  expect(window.location.search + window.location.hash).toBe("");
+});
+
+it("searches by a reviewed evidence key and pages with the same change", async () => {
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    if (input === "/api/admin/jobs") return json({ jobs: [], nextCursor: null });
+    const body = JSON.parse(String(init?.body));
+    bodies.push(body);
+    return json({ rows: [{ id: "r" + bodies.length, task: "Pack bottles", kind: "packing_kitting", verifiedAt: 1, alerts: 0, failed: 0, queued: false,
+      criterion: { barrier: "pace" } }], cursor: body.cursor ? null : "e".repeat(40) });
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText("Review private requests"));
+  const start = await screen.findByRole("form", { name: "Start from a change" });
+  fireEvent.click(within(start).getByLabelText("Use a reviewed source instead"));
+  fireEvent.change(within(start).getByLabelText("Reviewed evidence key"), { target: { value: "fixture-run" } });
+  fireEvent.click(within(start).getByRole("button", { name: "Find matching requests" }));
+  fireEvent.click(await screen.findByText("Next page"));
+  await waitFor(() => expect(bodies).toEqual([{ change: { evidence: "fixture-run" } }, { change: { evidence: "fixture-run" }, cursor: "e".repeat(40) }]));
+  fireEvent.click(await screen.findByText("Check a company"));
+  expect(screen.getAllByLabelText("Reviewed evidence key").at(-1)).toHaveValue("fixture-run");
 });

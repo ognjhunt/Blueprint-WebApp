@@ -75,7 +75,7 @@ export function accessApprovedEmail(record: RobotTeamAccessRecord) {
       VISIT_WORTH_IT_LINE,
       "",
       "Find jobs:",
-      // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Get access to jobs".
+      // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Request access".
       `${base}/sign-in?next=%2Fcontact%2Frobot-team`,
       "",
       EMAIL_SIGN_OFF,
@@ -340,7 +340,7 @@ export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them
 export function openJobsEmail(params: { to: string; findJobsUrl?: string }) {
   return {
     subject: OPEN_JOBS_EMAIL_SUBJECT,
-    // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Get access to jobs".
+    // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Request access".
     body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:",
       params.findJobsUrl ?? `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
       NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),

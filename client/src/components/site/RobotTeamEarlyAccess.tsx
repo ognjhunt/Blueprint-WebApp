@@ -11,6 +11,7 @@ import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { currentAuthUser, sendAccountVerification } from "@/lib/accountAuth";
 import { DEPLOYMENT_COMPANIES_ONLY_LINE, jobLibrarySignInHref, requestInvitationLink, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { applicationHref, currentClaimKey } from "@/lib/claimListing";
+import { REQUEST_ACCESS } from "@/lib/publicCopy";
 
 /**
  * An approved team creates its account only from its emailed invitation link;
@@ -139,7 +140,7 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
 
   // The intro under the page's title, and the application beside it ("Your company").
   return (
-    <section aria-label="Get access to jobs" className="ms-early-access rt-apply-section">
+    <section aria-label={REQUEST_ACCESS} className="ms-early-access rt-apply-section">
       <div className="rt-apply-intro">
         <p className="b-lead">Approved deployment companies can see jobs and respond.</p>
         {!access?.signedIn && <ApprovedTeamAccess />}

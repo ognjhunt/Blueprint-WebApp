@@ -43,8 +43,11 @@ describe("Minimal sign in", () => {
   it("retains the essential account and recovery links", async () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    // In the page itself: the public header around it has its own "Post a job" (Bench, 2026-12-11).
-    expect(within(screen.getByRole("main")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=sign-in");
+    // In the page itself (site audit, 2026-12-17): both sides' way in, a site's "Check a job" and a company's access request.
+    const main = within(screen.getByRole("main"));
+    expect(main.getByRole("link", { name: "Check a job" })).toHaveAttribute("href", "/post?source=sign-in");
+    expect(main.getByRole("link", { name: "request company access" })).toHaveAttribute("href", "/jobs#partner-application");
+    expect(main.getByRole("link", { name: "Check a job" }).closest("p")).toHaveTextContent("New to Fullshift? Check a job or request company access.");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
     // A site that lost its link types its address in the one box at the top (S-3, S2-4, X2-5): no second box further down,
     // only a quiet line that points at the one box.
@@ -119,14 +122,14 @@ describe("Minimal sign in", () => {
     window.history.replaceState({}, "", `/sign-in?next=${encodeURIComponent("/contact/robot-team?claim=ultra")}`);
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs?claim=ultra#partner-application");
+    expect(screen.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs?claim=ultra#partner-application");
   });
   it("offers a company the application instead of a site's start link", async () => {
     window.history.replaceState({}, "", "/sign-in?next=%2Fjobs%2Fjob-1");
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs#partner-application");
-    expect(within(screen.getByRole("main")).queryByRole("link", { name: "Post a job" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs#partner-application");
+    expect(within(screen.getByRole("main")).queryByRole("link", { name: "Check a job" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Lost your job link/)).not.toBeInTheDocument();
   });
   it("offers a copyable link when a browser blocks the popup", async () => {
@@ -356,7 +359,7 @@ describe("Minimal sign in", () => {
     const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
     window.history.replaceState({}, "", "/sign-in?next=%2Fcontact%2Frobot-team");
     const signedOut = render(<Login />);
-    expect(screen.getByRole("link", { name: "Get access to jobs" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Request access" })).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     signedOut.unmount();
     account.currentUser = { uid: "u1" };

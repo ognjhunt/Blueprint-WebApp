@@ -130,6 +130,15 @@ describe("the application from a listing's claim link", () => {
     { fallbackRef: "companies-claim-collaborative-robotics-cobot" }));
   });
 
+  // Site audit, 2026-12-17: what claiming does, said above the fields; approval changes nothing on the listing itself.
+  it("says what claiming the listing does, above the fields", async () => {
+    window.history.replaceState(null, "", "/jobs?claim=collaborative-robotics-cobot");
+    render(<PartnerApplication />);
+    expect(await screen.findByText("You're claiming Collaborative Robotics (Cobot)'s listing. We check that your work email matches the "
+      + "company's website before we approve your request. To correct the listing, email hello@tryblueprint.io.")).toBeVisible();
+    expect([...screen.getByRole("form", { name: "Deployment company access request" }).querySelectorAll("input")]).toHaveLength(4);
+  });
+
   it("never overwrites what the form started with", async () => {
     window.history.replaceState(null, "", "/jobs?claim=ultra");
     render(<PartnerApplication initial={{ company: "Ultra Robotics Inc", website: "" }} />);
@@ -148,5 +157,29 @@ describe("the application from a listing's claim link", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request access" }));
     await waitFor(() => expect(application.save).toHaveBeenCalledTimes(1));
     expect(application.save.mock.calls[0]).toHaveLength(1);
+  });
+});
+
+// Site audit, 2026-12-17: a request started from a job says so above the fields; the approved company's sign-in link and
+// invitation bring it back to that job (`returnToJob`).
+describe("the application from a job", () => {
+  afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
+  const FROM_JOB = "You're requesting access to see this job. We'll email you a link to follow your request, and bring you back to the job once you're approved.";
+
+  it("says so when the form is given the job", async () => {
+    render(<PartnerApplication returnToJob="/jobs/job-1" />);
+    expect(await screen.findByText(FROM_JOB)).toBeVisible();
+  });
+
+  it("says so when the address carries the job in next", async () => {
+    window.history.replaceState(null, "", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
+    render(<PartnerApplication />);
+    expect(await screen.findByText(FROM_JOB)).toBeVisible();
+  });
+
+  it("says nothing of a job without one", async () => {
+    render(<PartnerApplication />);
+    await Promise.resolve();
+    expect(screen.queryByText(FROM_JOB)).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
-import { ClipEstimateRows } from "@/components/site/ExampleClips";
+import { ClipEstimateRows, ExampleClipCard } from "@/components/site/ExampleClips";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATES } from "@/lib/exampleClips";
 import { EXAMPLE_PAY_BY_KIND } from "@/lib/jobEstimate";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
@@ -18,8 +18,8 @@ describe("Site-led homepage", () => {
   it("says the outcome and offers the site's button and the company's way in", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot do your job?");
-    // The line under the headline (owner, 2026-12-16): describe, estimate, find companies.
-    expect(HOME_SUB_LINE).toBe("Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.");
+    // The line under the headline (site audit, 2026-12-17): describe, see what has been tried, tested and offered.
+    expect(HOME_SUB_LINE).toBe("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
     expect(screen.getByRole("button", { name: "Check my job" }).closest(".pp-hero")).not.toBeNull();
@@ -31,7 +31,7 @@ describe("Site-led homepage", () => {
     expect(deploys).toHaveLength(2);
     for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
     expect(deploys[0].closest(".pp-hero")).not.toBeNull();
-    expect(screen.getByText("Free. No email required. Get a private update when a company could help.").closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByText("Free. No email needed to check. Nothing gets posted.").closest(".pp-hero")).not.toBeNull();
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
@@ -44,14 +44,14 @@ describe("Site-led homepage", () => {
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
 
-  // The description search engines read keeps its sentence (first-yes design, 13, agent's call): it names "companies
-  // that deploy AI robots", which the new line under the headline does not. `client/index.html` says the same.
-  it("keeps the search description's sentence as it was", () => {
-    expect(HOME_SEO_DESCRIPTION).toBe("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer. "
-      + "See responses and choose who to meet. Free for everyone.");
+  // The description search engines read (site audit, 2026-12-17): the private check, and what posting adds.
+  // `client/index.html` says the same.
+  it("says the home page's promise in the search description", () => {
+    expect(HOME_SEO_DESCRIPTION).toBe("Describe a repetitive job and check privately whether a robot could do it. "
+      + "If you later post it, companies that deploy robots can respond. Free for everyone.");
   });
 
-  const box = () => screen.getByRole("textbox", { name: "Describe the job" }) as HTMLTextAreaElement;
+  const box = () => screen.getByRole("textbox", { name: "What do you do, and what would you like to improve?" }) as HTMLTextAreaElement;
   const goTo = (to: string) => { window.history.replaceState(null, "", to); };
   afterEach(() => { window.history.replaceState(null, "", "/"); });
 
@@ -399,7 +399,7 @@ describe("Site-led homepage", () => {
     render(<Home />);
     const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
     expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your identity stays private", "Every company is approved", "Free for sites and for deployment companies."]);
+      .toEqual(["Your identity stays private", "Only approved companies see your job", "Free for sites and for deployment companies."]);
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies
@@ -697,6 +697,95 @@ describe("Site-led homepage", () => {
       act(() => { vi.advanceTimersByTime(11000); });
       expect(within(card()).getByText("2 of 6")).toBeVisible();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Site audit, 2026-12-17: "Pause motion while the user types." The card stands still while the hero box has focus or
+  // holds words, and goes back to the visitor's own play or pause choice once it has neither.
+  it("holds the card still while the hero box has focus or holds words, then moves on again", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Home />);
+      act(() => box().focus());
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("1 of 6")).toBeVisible();
+      // The visitor's control still says what the visitor chose.
+      expect(screen.getByRole("button", { name: "Pause examples" })).toBeInTheDocument();
+      fireEvent.change(box(), { target: { value: "We pack orders" } });
+      act(() => box().blur());
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("1 of 6")).toBeVisible();
+      fireEvent.change(box(), { target: { value: "" } });
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pauses the shown clip while the visitor types and plays it again afterwards", () => {
+    inView();
+    const { container } = render(<Home />);
+    const all = videos(container);
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { return Promise.resolve(); });
+    const pause = vi.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    try {
+      play.mockClear();
+      act(() => box().focus());
+      expect(play).not.toHaveBeenCalled();
+      expect(pause.mock.instances).toContain(all[0]);
+      act(() => box().blur());
+      expect(play.mock.instances.at(-1)).toBe(all[0]);
+    } finally {
+      play.mockRestore();
+      pause.mockRestore();
+    }
+  });
+});
+
+describe("ExampleClipCard holdMotion", () => {
+  const card = () => screen.getByRole("region", { name: "Example job" });
+
+  it("stops moving on while held, and does not change the visitor's own pause or play", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<ExampleClipCard clips={HOME_CLIPS} showAnswers={false} holdMotion />);
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("1 of 6")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Pause examples" })).toBeInTheDocument();
+      // Stepping by hand still works while held.
+      fireEvent.click(within(card()).getByRole("button", { name: "Next example" }));
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
+      // The visitor pauses during the hold: when the hold ends the card stays paused.
+      fireEvent.click(screen.getByRole("button", { name: "Pause examples" }));
+      rerender(<ExampleClipCard clips={HOME_CLIPS} showAnswers={false} holdMotion={false} />);
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Play examples" })).toBeInTheDocument();
+      // Played again, it moves on after the clip's own length.
+      fireEvent.click(screen.getByRole("button", { name: "Play examples" }));
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      expect(within(card()).getByText("3 of 6")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("under reduced motion stays paused after a hold ends", () => {
+    vi.useFakeTimers();
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+    }) as MediaQueryList);
+    try {
+      const { rerender } = render(<ExampleClipCard clips={HOME_CLIPS} showAnswers={false} holdMotion />);
+      rerender(<ExampleClipCard clips={HOME_CLIPS} showAnswers={false} holdMotion={false} />);
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("1 of 6")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Play examples" })).toBeInTheDocument();
+    } finally {
+      matchMedia.mockRestore();
       vi.useRealTimers();
     }
   });

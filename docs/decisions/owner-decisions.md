@@ -9,6 +9,59 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-17: the site audit's wording, the company pitch, the saved-request page and weekly research (owner)
+
+The owner attached the 17 December live-site audit and asked to implement its
+recommendations with the fewest steps: "best practices best UX possible - MAKE
+IT SUPER SIMPLE/EASY". Later the same day the owner said another tool is
+fixing "the ai aspect" and, offered three ways to split the work, chose "Only
+what Codex isn't doing". So this change leaves alone how a job is read (pay,
+targets, schedule, budget), what a private request stores, the cost comparison
+and the AI check. The answer-first results layout and the company list's
+filters wait for that branch.
+
+What changed here:
+
+- **Home.** The headline stays "Could a robot do your job?" with "Check my
+  job". The audit's "Could a robot help with this task?" was built first; shown
+  three headlines side by side, the owner chose "Original", then said "i like
+  'job' more than task", so today's new wording says "job". New under it: a
+  line saying what the check shows, the box label "What do you do, and what
+  would you like to improve?" and "Free. No email needed to check. Nothing gets
+  posted." The moving example holds still while the visitor types. The example
+  figures stay as decided on 2026-12-16.
+- **Names.** Signed out, the header says "Robot companies" and "For robot
+  providers"; a signed-in company keeps "Find jobs". A company's first step is
+  "Request access" everywhere, and it "responds to" a job. The trust card says
+  "Only approved companies see your full posted job.", because the company
+  list also shows researched companies that have not joined.
+- **Find jobs.** "Find work your robots can do." and a block, "What you get
+  once approved", naming five things the code already does: job preferences,
+  emails for matching jobs, three ways to respond, a standing offer, a page
+  with past deployments. The access form says what happens next when it is
+  reached from a job or a claim. The job-preferences card says what saving and
+  skipping each do to emails.
+- **Help.** A first Questions group, "Checking a job". The cookie dialog says
+  no optional analytics run today (none exist in the code); the Privacy Policy
+  is unchanged.
+- **A saved request.** `/post#stop-updates` now shows the saved request before
+  anything is deleted: enter the stop code, see the task, state and condition,
+  then delete or keep. The code is still typed, never in the address.
+- **Staff.** "Start from a change" lists the requests a company link or a
+  reviewed evidence key fits. It reads only. Each email is still previewed and
+  approved one at a time, so the 2026-12-16 entry below stands: this prepares
+  candidates for staff, it does not match or send.
+- **Weekly research.** `npm run research:watch` and a Monday workflow read the
+  public pages the site already cites and report which changed and where staff
+  should look. No model call, no private request, no database. The snapshot
+  holds hashes only. A run that finds a change ends failed so GitHub emails
+  the owner, the way the uptime probe does. See
+  [the runbook](../runbooks/capability-research.md).
+
+Left as they were, by rule: the "Blueprint news and updates" opt-in label (a
+recorded statement; a new wording needs a new version and the owner's yes) and
+the Privacy and Terms pages.
+
 ## 2026-12-16 — Check the job first and request private updates
 
 The owner asked to lead with evaluation, preserve the marketplace and give a

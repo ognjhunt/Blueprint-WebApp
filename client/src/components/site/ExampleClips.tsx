@@ -13,7 +13,7 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  *
  * A clip is a muted loop of about 11 seconds. It plays only while in view and, under "reduce motion", starts paused on its
  * poster with a Play button. The card moves to the next clip after the current clip's own length (`clipSeconds`), unless
- * paused, held by keyboard focus, or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
+ * paused, held by keyboard focus or by the page (`holdMotion`, while the visitor types beside it), or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
  *
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
  * children once, when the first is inserted into it with no `src`; changing them afterwards does nothing. So each video is
@@ -222,15 +222,20 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
  * its tag, title and line. `estimates` (the home page, owner, 2026-12-16: one for each of its six clips) shows each clip's
  * example estimate under its title instead (`ClipEstimateRows`); a clip with no estimate shows its title and line alone. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
  * the previous and next buttons with "1 of 6", and the pause button.
+ *
+ * `holdMotion` (site audit, 2026-12-17: "Pause motion while the user types"; the home page sets it while its hero box has
+ * focus or holds words) stops the card moving on and pauses the clip while it is true. It is not the visitor's own pause:
+ * the button keeps showing the visitor's choice (or the reduced-motion start), and when the hold ends the card goes back
+ * to exactly that, playing only if the visitor has not paused it.
  */
-export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange }: { clips: readonly ExampleClip[]; showAnswers: boolean;
-  estimates?: readonly ClipEstimate[]; onClipChange?: (slug: string) => void }) {
+export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, holdMotion = false }: { clips: readonly ExampleClip[]; showAnswers: boolean;
+  estimates?: readonly ClipEstimate[]; onClipChange?: (slug: string) => void; holdMotion?: boolean }) {
   const labelId = useId();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(reducedMotion);
   const [held, setHeld] = useState(false);
   const root = useRef<HTMLElement>(null);
-  useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held, key: active,
+  useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held || holdMotion, key: active,
     onAdvance: () => setActive(i => (i + 1) % clips.length) });
   const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
   const changed = useRef(onClipChange);
@@ -257,7 +262,7 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange }:
             </button>
           </div>
         </div>
-        <ClipStack clips={clips} active={active} paused={paused} />
+        <ClipStack clips={clips} active={active} paused={paused || holdMotion} />
       </div>
       <div className="bare-example-content">
         {/* All the panels share one grid cell, so the card keeps the height of the tallest and nothing moves as it rotates. */}

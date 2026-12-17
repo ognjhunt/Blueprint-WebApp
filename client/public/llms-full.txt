@@ -12,10 +12,10 @@ Fullshift sends each job automatically to the deployment companies it has approv
 - [How it works](https://tryblueprint.io/how-it-works)
 - [Questions: cost, what deployment companies see, privacy, who we are](https://tryblueprint.io/questions)
 - [Post a job (sites)](https://tryblueprint.io/post)
-- [Find jobs (deployment companies): get access to jobs](https://tryblueprint.io/jobs)
+- [For robot providers (deployment companies): request access to jobs](https://tryblueprint.io/jobs)
 - [Open jobs: public pages for jobs sites have listed, newest first, with no site name, address or contact details](https://tryblueprint.io/jobs#open-jobs)
 - [Open jobs as JSON: the same public list for programs](https://tryblueprint.io/jobs.json)
-- [Deployment companies: what each approved company takes and where it works](https://tryblueprint.io/companies)
+- [Robot companies: what each approved company takes and where it works](https://tryblueprint.io/companies)
 - [Privacy](https://tryblueprint.io/privacy)
 - [Terms](https://tryblueprint.io/terms)
 

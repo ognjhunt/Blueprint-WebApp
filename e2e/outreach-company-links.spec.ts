@@ -116,7 +116,7 @@ test("1. a stranger applies on /jobs; the application is saved with one receipt 
 test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Accept and see jobs lands on Find jobs with zero jobs", async ({ request, browser }) => {
   const body = (await outboxTo(request, C.email)).find(row => row.kind === "robot_team_access_approved")!.body;
   const invitation = urlIn(body, /\/signup\/business\?invitation=/);
-  // "Find jobs" goes through sign-in (2026-11-27): read signed out, Find jobs itself leads with "Get access to jobs".
+  // "Find jobs" goes through sign-in (2026-11-27): read signed out, Find jobs itself leads with "Request access".
   const findJobs = urlIn(body, /\/sign-in\?next=%2Fcontact%2Frobot-team$/);
   expect(invitation.startsWith(ORIGIN)).toBe(true);
 

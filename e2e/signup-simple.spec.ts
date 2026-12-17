@@ -14,7 +14,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
     // In the page itself: the public header around it has its own "Post a job" (Bench, 2026-12-11).
     await expect(page.getByRole('main').getByRole('link', { name: 'Post a job' })).toHaveAttribute('href', '/post');
-    await expect(page.getByRole('link', { name: 'Get access to jobs' })).toHaveAttribute('href', '/jobs#partner-application');
+    await expect(page.getByRole('link', { name: 'Request access' })).toHaveAttribute('href', '/jobs#partner-application');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

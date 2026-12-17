@@ -7,7 +7,8 @@ import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, stateCode, stopUpdate, verifyUpdate } from "../utils/taskUpdates";
+import { candidatesFor, readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopUpdate,
+  verifyUpdate } from "../utils/taskUpdates";
 
 const router = Router();
 
@@ -49,8 +50,14 @@ router.post("/match", handle(async (req, res) => {
   const match = await readMatch(token);
   res.status(match ? 200 : 404).json(match);
 }));
+const stopToken = z.object({ token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/) }).strict();
+router.post("/saved", handle(async (req, res) => {
+  const { token } = stopToken.parse(req.body);
+  const saved = await savedUpdate(token);
+  res.status(saved ? 200 : 404).json(saved);
+}));
 router.post("/stop", handle(async (req, res) => {
-  const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/) }).strict().parse(req.body);
+  const { token } = stopToken.parse(req.body);
   const ok = await stopUpdate(token);
   res.status(ok ? 200 : 400).json({ ok });
 }));
@@ -68,6 +75,12 @@ const filters = z.object({
 }).strict();
 router.post("/staff/review", handle(async (req, res) => {
   res.json(await reviewUpdates(filters.parse(req.body)));
+}));
+// Finds requests one change fits. No email, preview text or subject; each email is still previewed and approved alone.
+const fits = z.object({ change: changeSchema, cursor: id.optional() }).strict();
+router.post("/staff/candidates", handle(async (req, res) => {
+  const { change, cursor } = fits.parse(req.body);
+  res.json(await candidatesFor(change, cursor));
 }));
 const candidate = z.object({ id, change: changeSchema }).strict();
 router.post("/staff/preview", handle(async (req, res) => {

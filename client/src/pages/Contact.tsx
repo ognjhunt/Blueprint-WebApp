@@ -10,13 +10,13 @@ import { SEO } from "@/components/SEO";
 import { LineIcon } from "@/components/site/BenchArt";
 import { TaskBrowse } from "@/components/site/TaskBrowse";
 import { CompanyAsideNav } from "@/components/workspace/CompanyAsideNav";
-import { COMPANY_APPLICATION_PATH, FIND_JOBS, POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { COMPANY_APPLICATION_PATH, FIND_JOBS, POST_JOB, POST_PATH, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH, BROWSE_JOBS_TITLE } from "@/lib/robotTeamAccess";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import "@/components/workspace/workspaceStyles";
 
 /** What the page is, for a visitor who may apply, and for an approved company (or staff) the library is shown to. */
-const ROBOT_TEAM_INTRO = { apply: "Get access to jobs", library: BROWSE_JOBS_TITLE } as const;
+const ROBOT_TEAM_INTRO = { apply: REQUEST_ACCESS, library: BROWSE_JOBS_TITLE } as const;
 
 export default function Contact() {
   // The heading follows the library: an approved, signed-in company is not asked to apply.
@@ -50,7 +50,7 @@ export default function Contact() {
   return (
     <>
       <SEO title={`${intro} | Fullshift`} description={ROBOT_TEAM_SEO_DESCRIPTION} canonical={BROWSE_JOBS_PATH} />
-      {/* Before the library: Bench's Get access to jobs (2026-12-11), the way back, then the title and the intro on the left
+      {/* Before the library: Bench's access page (2026-12-11; "Request access" since 2026-12-17), the way back, then the title and the intro on the left
           beside the application on the right (`partners.css`). The same elements stay mounted when one becomes the other.
           The library is Bench's workspace (2026-12-11, `company-workspace.css`): the title and Overview, the company's links
           on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted.

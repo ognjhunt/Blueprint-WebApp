@@ -17,6 +17,7 @@
     "rules:storage-parity": "bash scripts/check-storage-rules-parity.sh",
     "rules:parity": "npm run rules:firestore-parity && npm run rules:storage-parity",
     "perf:pages": "tsx scripts/measure-page-load-performance.ts",
+    "research:watch": "tsx scripts/research/capability-watch.ts",
     "pipeline:forwarding:preflight": "tsx scripts/pipeline/audit-robot-eval-forwarding-readiness.ts",
     "pipeline:robot-spec-catalog:verify": "tsx scripts/pipeline/verify-robot-spec-catalog.ts",
     "pipeline:website-job-spend-cap:verify": "tsx scripts/pipeline/verify-website-job-spend-cap.ts",

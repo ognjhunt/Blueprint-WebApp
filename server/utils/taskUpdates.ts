@@ -214,6 +214,27 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   return { rows, cursor: docs.length === 50 ? docs[49].id : null };
 }
 
+// Helps staff find requests one change fits. Read-only: each row is the same preview check as
+// /staff/preview without approval, so nothing is queued, sent or written. Staff still preview
+// and approve each email one at a time.
+export async function candidatesFor(change: Change, cursor?: string) {
+  const page = await reviewUpdates({ cursor });
+  const rows: typeof page.rows = [];
+  for (const row of page.rows) if (!row.queued && await reviewChange(row.id, change)) rows.push(row);
+  return { rows, cursor: page.cursor };
+}
+
+// The customer sees what they saved before deleting it. Read-only, and never the email or nonce.
+export async function savedUpdate(token: string) {
+  const id = token.split(".")[0];
+  const row = (await database().collection(collection).doc(id).get()).data() as RecordData | undefined;
+  if (!row || !same(stopCode(id, row.nonce), token)) return null;
+  const { kind, task, state, criterion } = await unseal(id, row);
+  const verified = active(row);
+  return { kind, task, ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
+    verified, ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
+}
+
 const subjectFor = (request: UpdateRequest) => `Fullshift update · ${jobKindLabel(request.kind)}`;
 
 // No open event. The capability reads only the short task and the still-current public match.
