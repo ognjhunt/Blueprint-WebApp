@@ -120,15 +120,17 @@ for (const width of [1440, 390]) {
     await expect(page.getByText("Email verified")).toBeVisible();
     await expect(page.locator("#start-email")).toBeHidden();
     await page.goto(example("pack"));
-    await expect(box).toHaveValue(JOB_EXAMPLES[0].starter);
-    // Owner, 2026-12-17: the link names the earlier draft and how it starts (it was "Resume previous job").
-    const earlier = page.getByRole("button", { name: "Go back to your earlier draft: “Unload trucks”", exact: true });
-    await expect(earlier).toBeVisible();
+    // Owner, 2026-12-17 ("Remove the link"): an example link never replaces the visitor's own words and makes no copy
+    // of its own; it is offered above the box, and the draft keeps its words and numbers across a reload.
+    const offer = page.getByRole("button", { name: "Use this example", exact: true });
+    await expect(offer).toBeVisible();
+    await expect(box).toHaveValue("Unload trucks");
+    await expect(page.getByText(/earlier draft|previous job/i)).toHaveCount(0);
     await page.reload();
-    await expect(box).toHaveValue(JOB_EXAMPLES[0].starter);
-    await earlier.click();
+    await expect(offer).toBeVisible();
     await expect(box).toHaveValue("Unload trucks");
     await expect(page.locator("#start-pay")).toHaveValue("25");
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(key => /^bp-site-capture:.*:[0-9a-f-]{36}$/.test(key)))).toEqual([]);
     expect(writes.map(w => w.path)).toEqual(["/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/verify"]);
     expect(writes[0].body).toEqual({ kind: "unloading", task: "Unload trucks", source: "edited", email: "updates@example.test",
       state: "TX", consent: UPDATE_VERSION, criterion: { barrier: "price", maximum: { value: 19.73, unit: "usd_robot_hour" } } });

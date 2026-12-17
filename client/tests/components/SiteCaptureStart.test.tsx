@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, RESTORED_DRAFT_LINE, RESTORED_DRAFT_START_OVER, SiteCaptureStart, earlierDraftLink } from "@/components/site/SiteCaptureStart";
+import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, RESTORED_DRAFT_LINE, RESTORED_DRAFT_START_OVER, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE, fullerTypedExample } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
@@ -2010,19 +2010,131 @@ describe("a link that carries the job", () => {
       await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
     });
 
-    it("opens the new home check and leaves the prior draft available", async () => {
-      seedDraft(null, { task: "My own words for the job", location: "Austin, TX" });
+    // Owner, 2026-12-17: "but the user never wrote anything earlier so why are they seeing that button...like its a new tab
+    // and incognito - that shouldnt be showing - why is this even a feature", then "Remove the link". The browser keeps one
+    // unposted draft, the last thing checked: a new home check replaces an unposted draft with other words.
+    const everyField = () => Array.from(document.querySelectorAll<HTMLInputElement>("form input, form textarea, form select"))
+      .map(field => [field.id || field.name, field.value, field.type === "checkbox" || field.type === "radio" ? field.checked : null]);
+    const stored = () => JSON.stringify([Object.entries(window.localStorage), Object.entries(window.sessionStorage), [...durability.rows.entries()]]);
+
+    it("replaces an unposted draft with other words, from both stores, and opens as a first-ever check would", async () => {
+      // A first-ever check with the same words, for comparison.
+      handOver("Words from the home page");
+      const first = await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Words from the home page"));
+      await waitFor(() => expect(JSON.parse(window.localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft.task).toBe("Words from the home page"));
+      const firstEver = everyField();
+      first.unmount();
+      window.localStorage.clear(); window.sessionStorage.clear(); durability.rows.clear();
+
+      const key = seedDraft(null, { task: "My own words for the job", location: "Austin, TX", email: "earlier@example.test",
+        kind: "sorting", kindByHand: true, details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" }, startDate: "2027-01-04" });
+      const earlier = JSON.parse(window.localStorage.getItem(key)!);
+      writeDescribedJob({ draftId: earlier.requestId, kind: "sorting", numbers: { people: 3, weekHours: 60, payAnHour: 31, perHour: 90 },
+        touched: { people: true, weekHours: true, payAnHour: true, perHour: true }, atIso: new Date().toISOString() });
+      expect(stored()).toContain("My own words");
       handOver("Words from the home page");
       await renderReady(<SiteCaptureStart />);
-      // Owner, 2026-12-17: "why do i see previous job when i didnt have any previous job??" The link names the earlier
-      // draft and shows how it starts, in the page only.
-      await screen.findByRole("button", { name: "Go back to your earlier draft: “My own words for the job”" });
-      expect(earlierDraftLink("My own words for the job")).toBe("Go back to your earlier draft: “My own words for the job”");
-      // The words just brought are this visit's: no "You wrote this here earlier" beside the link.
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Words from the home page"));
+      await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Words from the home page"));
+      expect(everyField()).toEqual(firstEver);
+      expect(screen.queryByText(/earlier draft|previous job/i)).toBeNull();
       expect(screen.queryByText(RESTORED_DRAFT_LINE)).toBeNull();
-      expect(document.querySelector("#start-task")).toHaveValue("Words from the home page");
       expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
-      expect(JSON.parse(localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft.task).toBe("My own words for the job");
+      expect(screen.queryByRole("button", { name: "Use these words" })).toBeNull();
+      expect(window.history.state?.bpCheck).toBeUndefined();
+      // Gone from this browser's copy, its durable mirror and the estimate's numbers; no other slot holds them.
+      await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Words from the home page"));
+      await waitFor(() => expect(durability.rows.get(key)!.value.draft.task).toBe("Words from the home page"));
+      expect(stored()).not.toMatch(/My own words|About 200|earlier@example|Austin|2027-01-04/);
+      expect(stored()).not.toContain(earlier.requestId);
+      expect(Object.keys(window.localStorage).filter(name => name.startsWith(`${key}:`))).toEqual([]);
+      expect([...durability.rows.keys()]).toEqual([key]);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps the draft, and its details, when the same words are handed over again", async () => {
+      const key = seedDraft(null, { task: "Move totes to the cart", location: "Austin, TX", details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" } });
+      const earlier = JSON.parse(window.localStorage.getItem(key)!);
+      handOver("Move totes to the cart");
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move totes to the cart"));
+      expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
+      const now = JSON.parse(window.localStorage.getItem(key)!);
+      expect(now.requestId).toBe(earlier.requestId);
+      expect(now.draft.details[JOB_DETAIL_FIELDS[0].key]).toBe("About 200 a day");
+    });
+
+    it("leaves a saved job untouched", async () => {
+      const key = siteCaptureDraftKey(null, "default");
+      const fresh = newSiteCaptureRecovery();
+      const draft = { ...fresh.draft, task: "Move totes to the cart", location: "Austin, TX", region: "us" as const };
+      const body = JSON.stringify({ requestId: fresh.requestId, retryToken: fresh.retryToken, buyerType: "site_operator",
+        taskStatement: composeJobDescription(draft.task, null), siteLocation: draft.location, captureRegion: draft.region });
+      const saved = { ...fresh, draft, pending: { body, endpoint: "/api/inbound-request", acknowledged: true } };
+      window.localStorage.setItem(key, JSON.stringify(saved));
+      durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(saved)) });
+      handOver("Words from the home page");
+      await renderReady(<SiteCaptureStart />);
+      await screen.findByRole("button", { name: "Return to saved job" });
+      expect(JSON.parse(window.localStorage.getItem(key)!)).toMatchObject({ requestId: fresh.requestId, pending: { body, acknowledged: true }, draft: { task: "Move totes to the cart" } });
+      expect(durability.rows.get(key)!.value).toMatchObject({ requestId: fresh.requestId, pending: { body } });
+      expect(window.history.state?.bpCheck).toBeUndefined();
+      expect([...durability.rows.keys()]).toEqual([key]);
+    });
+
+    // The owner's first screenshot: each check used to go to its own slot, so the plain check screen kept the oldest words.
+    it("shows the last thing checked when the check screen is opened plainly afterwards", async () => {
+      const key = siteCaptureDraftKey(null, "default");
+      for (const words of ["Fold cless asnd linens from a laundry cart.", "Pick items for each order and pack them into mailer bags."]) {
+        handOver(words);
+        const view = await renderReady(<SiteCaptureStart />);
+        await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(words));
+        await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe(words));
+        view.unmount();
+      }
+      window.history.replaceState(null, "", "/post");
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Pick items for each order and pack them into mailer bags."));
+      expect(screen.queryByText(/earlier draft|previous job/i)).toBeNull();
+      expect(JSON.stringify([Object.entries(window.localStorage), [...durability.rows.entries()]])).not.toContain("Fold cless");
+    });
+
+    // Before 2026-12-17 each check had its own copy (`<key>:<id>`, the id in the tab's history as `bpCheck`).
+    it("clears an old check's copy from both stores, keeps one holding a saved job, and an old tab still shows its words", async () => {
+      const key = seedDraft(null, { task: "My own words for the job", location: "Austin, TX" });
+      const slot = (id: string, task: string, pending = false) => {
+        const fresh = newSiteCaptureRecovery();
+        const draft = { ...fresh.draft, task, location: "Austin, TX", region: "us" as const };
+        const body = JSON.stringify({ requestId: fresh.requestId, retryToken: fresh.retryToken, buyerType: "site_operator",
+          taskStatement: composeJobDescription(task, null), siteLocation: draft.location, captureRegion: draft.region });
+        const value = { ...fresh, draft, pending: pending ? { body, endpoint: "/api/inbound-request", acknowledged: true } : null };
+        window.localStorage.setItem(`${key}:${id}`, JSON.stringify(value));
+        durability.rows.set(`${key}:${id}`, { retired: false, value: JSON.parse(JSON.stringify(value)) });
+        return value;
+      };
+      const oldId = "11111111-1111-4111-8111-111111111111", postedId = "22222222-2222-4222-8222-222222222222";
+      slot(oldId, "Words of an old check, edited");
+      const posted = slot(postedId, "A job posted from an old check", true);
+      const view = await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("My own words for the job"));
+      await waitFor(() => expect(window.localStorage.getItem(`${key}:${oldId}`)).toBeNull());
+      expect(durability.rows.get(`${key}:${oldId}`)).toEqual({ value: null, retired: true });
+      expect(JSON.parse(window.localStorage.getItem(`${key}:${postedId}`)!).requestId).toBe(posted.requestId);
+      expect(durability.rows.get(`${key}:${postedId}`)!.value.requestId).toBe(posted.requestId);
+      view.unmount();
+
+      // A tab left open on an old check, reloaded: its words become the one draft, and the old copy goes.
+      const tabId = "33333333-3333-4333-8333-333333333333";
+      const tab = slot(tabId, "Words of the open tab, edited");
+      window.history.replaceState({ bpJob: "Words of the open tab", bpCheck: tabId, bpExploring: true }, "", "/post");
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Words of the open tab, edited"));
+      await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!)).toMatchObject({ requestId: tab.requestId, draft: { task: "Words of the open tab, edited" } }));
+      expect(window.localStorage.getItem(`${key}:${tabId}`)).toBeNull();
+      expect(durability.rows.get(`${key}:${tabId}`)).toEqual({ value: null, retired: true });
+      expect(window.history.state?.bpCheck).toBeUndefined();
+      expect(JSON.stringify([Object.entries(window.localStorage), [...durability.rows.entries()]])).not.toContain("My own words");
     });
 
     it("ignores an empty, spaces-only, over-long or non-text hand-over", async () => {
@@ -2077,9 +2189,11 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: pack.starter, example: "pack", kind: "sorting", kindByHand: true });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: earlierDraftLink(pack.starter) });
-      expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
+      // Offered above the box, never put in without a press (no slot of its own since 2026-12-17, "Remove the link").
+      await screen.findByRole("button", { name: "Use this example" });
+      expect(document.querySelector("#start-task")).toHaveValue(pack.starter);
       expect(savedDraft()).toMatchObject({ task: pack.starter, kind: "sorting", kindByHand: true });
+      expect(window.history.state?.bpCheck).toBeUndefined();
     });
 
     it("replaces a draft that holds an example's untouched starter, keeping place and email", async () => {
@@ -2108,8 +2222,9 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: own, location: "Austin, TX", email: "keep@example.test" });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: earlierDraftLink(own) });
-      expect(document.querySelector("#start-email")).toHaveValue("");
+      await screen.findByRole("button", { name: "Use this example" });
+      expect(document.querySelector("#start-task")).toHaveValue(own);
+      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
       expect(savedDraft()).toMatchObject({ task: own, email: "keep@example.test" });
     });
 
@@ -2120,24 +2235,30 @@ describe("a link that carries the job", () => {
       await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion }));
     });
 
-    it("shows a new example without copying the original task or contact information", async () => {
+    it("offers a new example over the visitor's own words, replacing nothing until it is pressed", async () => {
       const previous = { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test" };
-      seedDraft(null, previous);
+      const key = seedDraft(null, previous);
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: earlierDraftLink(previous.task) });
-      expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
-      expect(document.querySelector("#start-location")).toHaveValue("");
-      expect(document.querySelector("#start-email")).toHaveValue("");
+      const offer = await screen.findByRole("button", { name: "Use this example" });
+      expect(document.querySelector("#start-task")).toHaveValue(previous.task);
       expect(savedDraft()).toMatchObject(previous);
+      expect(durability.rows.get(key)!.value.draft).toMatchObject(previous);
+      expect(Object.keys(window.localStorage).filter(name => name.startsWith(`${key}:`))).toEqual([]);
+      expect(window.history.state?.bpCheck).toBeUndefined();
+      // The press puts the example in; the place and email stay as typed.
+      fireEvent.click(offer);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
+      expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
+      await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", location: "Austin, TX", email: "keep@example.test" }));
     });
 
     it("keeps a starter that has details typed under it", async () => {
       seedDraft(null, { task: pack.starter, example: "pack", kind: "pick_place", details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" } });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: earlierDraftLink(pack.starter) });
-      expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
+      await screen.findByRole("button", { name: "Use this example" });
+      expect(document.querySelector("#start-task")).toHaveValue(pack.starter);
       expect(savedDraft().details[JOB_DETAIL_FIELDS[0].key]).toBe("About 200 a day");
     });
 
@@ -2151,10 +2272,10 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test" });
       openLink("?job=Wrap+pallets+in+film");
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: earlierDraftLink("Load boxes onto our own cart") });
-      expect(document.querySelector("#start-task")).toHaveValue("Wrap pallets in film");
-      expect(document.querySelector("#start-email")).toHaveValue("");
-      expect(savedDraft().email).toBe("keep@example.test");
+      await screen.findByRole("button", { name: "Use these words" });
+      expect(document.querySelector("#start-task")).toHaveValue("Load boxes onto our own cart");
+      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
+      expect(savedDraft()).toMatchObject({ task: "Load boxes onto our own cart", email: "keep@example.test" });
     });
   });
 
@@ -2164,50 +2285,6 @@ describe("a link that carries the job", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
     expect(document.querySelector("#start-task")).toHaveValue("");
     expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
-  });
-});
-
-// Owner, 2026-12-17: "and why do i see previous job when i didnt have any previous job??", "but this is an incognito new
-// window...", then "Build all three". The earlier-draft link shows how the earlier draft starts, in the page only.
-describe("the earlier-draft link's words", () => {
-  it("takes about the first 40 characters, cut at a word, line breaks as spaces, with … only when cut", () => {
-    expect(earlierDraftLink("Fold cless asnd linens from a laundry cart and stack them by size."))
-      .toBe("Go back to your earlier draft: “Fold cless asnd linens from a laundry…”");
-    expect(earlierDraftLink("Move totes\nto the cart")).toBe("Go back to your earlier draft: “Move totes to the cart”");
-    expect(earlierDraftLink("  Pack orders.  ")).toBe("Go back to your earlier draft: “Pack orders.”");
-    // Exactly 40 is not cut; one past is, at the word before.
-    const forty = "Stack cases on the pallet by the dock ok";
-    expect(forty).toHaveLength(40);
-    expect(earlierDraftLink(forty)).toBe(`Go back to your earlier draft: “${forty}”`);
-    expect(earlierDraftLink(`${forty}!`)).toBe("Go back to your earlier draft: “Stack cases on the pallet by the dock…”");
-    // One long word is cut at 40.
-    expect(earlierDraftLink("x".repeat(60))).toBe(`Go back to your earlier draft: “${"x".repeat(40)}…”`);
-    for (const none of ["", "   ", null, undefined]) expect(earlierDraftLink(none)).toBe("Go back to your earlier draft");
-  });
-
-  it("names the main draft and still brings it back on a press", async () => {
-    const key = seedDraft(null, { task: "Fold cless asnd linens from a laundry cart and stack them by size.", location: "Austin, TX" });
-    window.history.replaceState({ bpJob: "Words from the home page" }, "", "/post");
-    try {
-      const view = await renderReady(<SiteCaptureStart />);
-      const link = await screen.findByRole("button", { name: "Go back to your earlier draft: “Fold cless asnd linens from a laundry…”" });
-      expect(document.querySelector("#start-task")).toHaveValue("Words from the home page");
-      // Never in the address.
-      expect(decodeURIComponent(window.location.href)).not.toContain("Fold");
-      const reload = vi.fn();
-      vi.stubGlobal("location", { ...window.location, reload, pathname: "/post", search: "", href: window.location.href });
-      fireEvent.click(link);
-      expect(reload).toHaveBeenCalledTimes(1);
-      expect(window.history.state).toBeNull();
-      vi.unstubAllGlobals();
-      vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: { request: async (_key: string, action: () => unknown) => action() } });
-      vi.stubGlobal("fetch", (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init));
-      vi.stubGlobal("FormData", window.FormData);
-      view.unmount();
-      await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Fold cless asnd linens from a laundry cart and stack them by size."));
-      expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Fold cless asnd linens from a laundry cart and stack them by size.");
-    } finally { window.history.replaceState(null, "", "/"); }
   });
 });
 
@@ -2307,11 +2384,11 @@ describe("a draft written here earlier", () => {
   it("is not said for words this visit brought: the home page's, a link's, an example link's, or with a saved job", async () => {
     const visits: Array<[string, () => void, () => Promise<unknown>]> = [
       ["home words over a draft", () => window.history.replaceState({ bpJob: "Words from the home page" }, "", "/post"),
-        () => screen.findByRole("button", { name: earlierDraftLink("Move totes to the cart") })],
+        () => waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Words from the home page"))],
       ["a link's words over a draft", () => window.history.replaceState(null, "", "/post?job=Words+from+the+link"),
         () => screen.findByRole("button", { name: "Use these words" })],
       ["an example link over a draft", () => window.history.replaceState(null, "", "/post?job=x&example=portion"),
-        () => screen.findByRole("button", { name: earlierDraftLink("Move totes to the cart") })],
+        () => screen.findByRole("button", { name: "Use this example" })],
       ["the same words handed over again", () => window.history.replaceState({ bpJob: "Move totes to the cart" }, "", "/post"),
         () => waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move totes to the cart"))],
     ];
