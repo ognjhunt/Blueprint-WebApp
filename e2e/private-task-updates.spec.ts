@@ -60,7 +60,7 @@ for (const width of [1440, 390]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath(key + ".png"), fullPage: true });
     }
-    await expect(evidence).toContainText("presented item");
+    await expect(evidence).toContainText("set out");
     await expect(page.getByText("Enter your pace to compare costs.")).toBeVisible();
     await page.getByLabel("Pay an hour ($)").fill("25");
     await page.getByLabel("Orders an hour").fill("50");
@@ -75,7 +75,7 @@ for (const width of [1440, 390]) {
     await expect(box).toBeFocused();
     await box.fill("Build mixed kits");
     await expect(evidence).toContainText("mixed kits");
-    await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue to post", exact: true })).toBeVisible();
     await open.click();
     await page.getByText("Add a condition or state (optional)").click();
     await page.getByLabel("What would make").selectOption("pace");
@@ -140,7 +140,7 @@ for (const meet of [false, true]) test(`posting with meet=${meet} never subscrib
   if (meet) await page.getByRole("button", { name: "Ask to meet Fixture Packing" }).click();
   else {
     await expect(page.locator("#start-email")).toBeHidden();
-    await page.getByRole("button", { name: "Post my job", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to post", exact: true }).click();
     await expect(page.locator("#start-post-heading")).toBeFocused();
   }
   await pickSitePlace(page, "Austin, TX");
@@ -238,7 +238,7 @@ for (const width of [390, 1440]) test(`assess the steps and explain minimum bill
   await page.screenshot({ path: info.outputPath("minimum.png"), fullPage: true });
   const task = page.locator("#start-task"), report = page.locator(".dj-evidence");
   await task.fill("Pack one presorted T-shirt into a plastic mailer and seal the bag.");
-  await expect(report).toContainText("presented shirt");
+  await expect(report).toContainText("one shirt laid flat");
   await page.locator("#start-per-hour").fill("40");
   await expect(report).toContainText("sustain 40");
   await task.fill("One to four glass bottles in a cardboard carton. Check order, insert slip, tape and label.");
@@ -318,7 +318,7 @@ test("a plain outreach link opens results, and new explicit hours and pace repla
   const { writes } = await fixtures(page, baseURL!);
   await page.goto("/post?job=Pack+a+single+pre-sorted+T-shirt+into+a+poly+mailer+and+seal+it.");
   await expect(page.locator("#start-kind-read")).toContainText("Packing and kitting");
-  await expect(page.locator(".dj-evidence")).toContainText("presented shirt");
+  await expect(page.locator(".dj-evidence")).toContainText("one shirt laid flat");
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await expect(page.locator("#start-location")).toBeHidden();
   await page.locator("#start-week-hours").fill("10");

@@ -200,7 +200,8 @@ test("the posting form and Questions answer at their new and old addresses, and 
   for (const path of ["/post", "/contact/site-operator"]) {
     await page.goto(`${path}${query}`);
     await expect(page).toHaveURL(url => url.pathname === path && url.search === "" && url.hash === "");
-    await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+    // A suggested job arrives in the box, so the page checks it first ("Check the job first", owner, 2026-12-16).
+    await expect(page.getByRole("heading", { level: 1, name: "Check your job" })).toBeVisible();
     await expect(page.locator("#start-task")).toHaveValue("Fold towels");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/post");
   }

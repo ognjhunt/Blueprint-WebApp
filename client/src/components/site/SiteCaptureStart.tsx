@@ -275,7 +275,9 @@ function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
 }
 
-export function SiteCaptureStart({ onSavedChange, reviewed }: { reviewed?: ReviewedTask; onSavedChange?: (saved: boolean) => void } = {}) {
+export function SiteCaptureStart({ onSavedChange, onHeadingChange, reviewed }: { reviewed?: ReviewedTask; onSavedChange?: (saved: boolean) => void;
+  /** The form's heading as it changes, for the page's title (`PostJob.tsx`). */
+  onHeadingChange?: (heading: string) => void } = {}) {
   const { currentUser, loading } = useAuth();
   const authoring = typeof window === "undefined" ? "default"
     : new URLSearchParams(window.location.search).get("authoring") || "default";
@@ -323,7 +325,7 @@ export function SiteCaptureStart({ onSavedChange, reviewed }: { reviewed?: Revie
   const [form, setForm] = useState<{ generation: number; scope: string | null }>({ generation: 0, scope: null });
   if (form.scope !== null && form.scope !== selectedKey) setForm({ generation: form.generation + 1, scope: null });
   else if (form.scope === null && checked !== null) setForm({ generation: form.generation, scope: checked });
-  return <SiteCaptureStartForm key={form.generation} reviewed={form.generation === 0 ? reviewed : undefined} storageKey={form.scope} onSavedChange={onSavedChange} />;
+  return <SiteCaptureStartForm key={form.generation} reviewed={form.generation === 0 ? reviewed : undefined} storageKey={form.scope} onSavedChange={onSavedChange} onHeadingChange={onHeadingChange} />;
 }
 
 /** The fields a person types or picks in, read from the form as it stands: whether any holds something. */
@@ -355,7 +357,8 @@ const draftHasMore = (draft: SiteCaptureDraft) => hasJobDetails(draft.details) |
  * in the prerendered page and the browser's first draw (a fresh draft), so it can be typed in before the page's script
  * runs.
  */
-function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewed?: ReviewedTask; storageKey: string | null; onSavedChange?: (saved: boolean) => void }) {
+function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, reviewed }: { reviewed?: ReviewedTask; storageKey: string | null;
+  onSavedChange?: (saved: boolean) => void; onHeadingChange?: (heading: string) => void }) {
   const { currentUser, loading } = useAuth();
   const [initial] = useState(() => (storageKey ? readSiteCaptureRecovery(storageKey) : null) ?? newSiteCaptureRecovery());
   const recovery = useRef<SiteCaptureRecovery>(initial);
@@ -916,6 +919,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const needsProof = kind === "packing_kitting" && (choice === "Sealing and labeling" || /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps));
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
+  // The heading names what the visitor is doing ("Check the job first", owner, 2026-12-16); the form's name and the tab's
+  // title follow it.
+  const heading = !pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job";
+  useEffect(() => onHeadingChange?.(heading), [heading, onHeadingChange]);
   const suggested = suggestion.current;
   const updateTask: UpdateTask = {
     kind: kind ?? "other", task: privateWords,
@@ -1629,7 +1636,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
         <div className="dj-post-side">
           <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          <h1>{!pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job"}</h1>
+          <h1>{heading}</h1>
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
           {!showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
@@ -1641,7 +1648,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>
         </div>
         <div className="dj-post-form">
-        <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Post a job">
+        <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label={heading}>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -1917,7 +1924,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
             // Move focus in this press. A delayed focus can close a new address lookup.
             flushSync(() => setExploring(false));
             document.getElementById("start-post-heading")?.focus();
-          }}>Post my job</button>}
+          }}>Continue to post</button>}
         {update && !pending && <TaskUpdates initialState={assessment.state} task={updateTask} suggested={suggestedCondition} close={() => {
           flushSync(() => setUpdate(false));
           document.getElementById("request-updates")?.focus();

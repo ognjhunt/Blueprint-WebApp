@@ -247,10 +247,11 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto("/contact/site-operator");
-  const form = page.getByRole("form", { name: "Post a job" });
+  // The form is named for its heading: "Post a job" while empty, "Check your job" once a job is typed (site audit, 2026-12-17).
+  const form = page.getByRole("form", { name: /^(Post a job|Check your job)$/ });
   // The page heading is shared by the two independent forms.
   await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
-  await expect(form).toBeVisible();
+  await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
   await expect(form.locator("#start-task")).toHaveValue("");
   await expect(form.locator("#start-task")).toBeAttached();
   await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");

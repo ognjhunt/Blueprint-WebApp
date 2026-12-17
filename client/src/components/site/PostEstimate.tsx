@@ -141,7 +141,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
   const showsExample = showsExampleNumbers(touched);
   return (
     <section className="dj-section dj-estimate" aria-labelledby="start-estimate-heading">
-      <PostSectionHeading n={2} id="start-estimate-heading">{limitedHours ? "Compare costs" : "Estimate your savings"}</PostSectionHeading>
+      <PostSectionHeading n={2} id="start-estimate-heading">{/* Always "Compare costs" (site audit, 2026-12-17): there may be no savings. */}Compare costs</PostSectionHeading>
       <div className="dj-number-boxes">
         {NUMBER_BOXES.map(box => (
           <div className="dj-number-box" key={box.key}>

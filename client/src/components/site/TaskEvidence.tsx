@@ -32,9 +32,11 @@ function packingCheck(has: (step: keyof typeof stepsByName) => boolean, bottlene
     return "We have no comparable example for this whole order. Can it place " + item +
       (has("carton") ? " in the carton" : "") + (has("fragile") ? " without breakage?" : " in the right count?") + extra;
   }
-  if (has("ready") || has("shirt")) return "Try a presented " + (has("shirt") ? "shirt" : "item") +
-    " first. Does it go into your mailer without catching in the opening?" + extra;
-  return "Putting a presented item in a mailer is one step. Can it also pick assorted items, check the order and seal the bag?" + extra;
+  // Plain words (site audit, 2026-12-17): "presented" is robotics jargon. The `ready` pattern above still reads it in the
+  // site's own words.
+  if (has("ready") || has("shirt")) return "Start with one " + (has("shirt") ? "shirt laid flat, ready" : "item set out ready") +
+    " to pick up. Does it go into your mailer without catching in the opening?" + extra;
+  return "Putting an item that is already set out into a mailer is one step. Can it also pick assorted items, check the order and seal the bag?" + extra;
 }
 
 const questions: Partial<Record<OfferJobType, string>> = {

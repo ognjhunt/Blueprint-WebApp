@@ -88,7 +88,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.locator("#start-task")).toHaveValue("Pick the items for each order from bins and pack them into a box or mailer bag.");
       expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
-      await page.getByRole("button", { name: "Post my job", exact: true }).click();
+      await page.getByRole("button", { name: "Continue to post", exact: true }).click();
       await expect(page.locator("#start-post-heading")).toBeFocused();
       // This scenario checks attribution. Use a complete typed address so it does not
       // depend on an open suggestion list during navigation. Both providers are exercised below.

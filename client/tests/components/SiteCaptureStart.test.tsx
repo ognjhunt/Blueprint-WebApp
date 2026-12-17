@@ -1980,7 +1980,8 @@ describe("a link that carries the job", () => {
     await renderReady(<SiteCaptureStart />);
     await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Deburr machined aluminum parts by hand, two shifts"));
     expect(screen.getByText(JOB_FROM_LINK_LINE)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    // A job from a link is checked first: the quiet "Continue to post" opens the posting section.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue to post" })).toBeEnabled());
     // Kept as this browser's draft, like typed words; nothing is sent until the person presses the button.
     const key = siteCaptureDraftKey(null, "default");
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Deburr machined aluminum parts by hand, two shifts"));
