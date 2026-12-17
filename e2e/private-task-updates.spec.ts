@@ -267,8 +267,13 @@ test("one email field is enough to confirm a suggested job and request a match",
   await expect(page.locator("#start-location")).toBeHidden();
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   const form = page.locator("form.dj-updates");
-  await expect(form.locator("input:visible, textarea:visible, select:visible")).toHaveCount(1);
+  await expect(form.locator("input:visible, textarea:visible, select:visible")).toHaveCount(2);
+  const state = form.getByLabel("Job state (optional)");
+  await expect(state).toBeVisible();
+  await expect(state).toHaveValue("");
+  await expect(state).toHaveJSProperty("required", false);
   const email = form.getByLabel("Email for updates");
+  await expect(email).toHaveAttribute("required", "");
   await expect(email).not.toBeFocused();
   await email.fill("fold@example.test");
   expect(writes).toEqual([]);
@@ -439,7 +444,7 @@ test("exceptions stay in the alert and minor edits keep the unsent email and pri
   await form.getByLabel("What would make").selectOption("price");
   await form.getByLabel("Maximum service price").fill("0.085");
   await form.getByLabel("Price unit").selectOption("usd_item");
-  await form.getByLabel("US state").selectOption("TX");
+  await form.getByLabel("Job state").selectOption("TX");
   await page.getByText("Add more about the job", { exact: true }).click();
   await page.locator("#start-detail-unusual").fill("Reject stained towels. Stack clean towels in piles of ten.");
   await page.locator("#start-task").fill("Fold clean bath towels.");

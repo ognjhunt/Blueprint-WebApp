@@ -585,7 +585,7 @@
 .dj-result-updates[open] .dj-expanded-label { display: inline; }
 .dj-result-updates[open] > summary::after { content: "−"; margin-left: auto; font-size: 22px; }
 .dj-result-updates[open] .dj-updates { margin-block: 10px; padding: 0; border: 0; background: transparent; gap: 0; }
-.dj-result-updates[open] .dj-updates > :not(fieldset, .sr-only) { margin-bottom: 12px; }
+.dj-result-updates[open] .dj-updates > :not(fieldset, h3:has(+ fieldset)) { margin-bottom: 12px; }
 .dj-result-updates[open] .dj-updates summary { font-size: 15px; min-height: 24px; }
 .dj-result-updates[open] .dj-consent p { margin-top: 10px; }
 .dj-result .dj-describe-more > summary, .dj-result .dj-post-choice { min-height: 56px; font-size: 16px; }

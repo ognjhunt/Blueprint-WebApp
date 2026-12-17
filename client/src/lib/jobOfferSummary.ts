@@ -42,7 +42,7 @@ export function jobOfferSummary(rows: JobOfferRow[], state: string, maximum?: Ma
   if (maximum) {
     const priced = within.filter(({ offer }) => publishedRate(offer.terms)?.unit === maximum.unit).length;
     notes.push(priced === count ? "Listed rates are within your limit before setup."
-      : priced ? `${priced} of ${count} list rates within your limit before setup.` : "Pricing can’t be compared with your limit yet.");
+      : priced ? `${priced} of ${count} list rates within your limit before setup.` : "The listed terms can’t be compared with your limit yet.");
   }
   if (target) {
     const fast = within.filter(({ offer }) => (offer.terms.itemsPerHour ?? 0) >= target).length;
