@@ -1672,7 +1672,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
-        <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
+        {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}
+        <EstimateSection disabled={!ready} kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
         <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
           needsProof={needsProof}
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>

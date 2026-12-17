@@ -112,7 +112,8 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
 
 /** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
  * line shows only once a pace is typed. */
-export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
+export function EstimateSection({ kind, numbers, touched, onNumber, best, disabled = false }: {
+  disabled?: boolean;
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
   touched: Record<keyof EstimateNumbers, boolean>;
@@ -144,7 +145,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
         {NUMBER_BOXES.map(box => (
           <div className="dj-number-box" key={box.key}>
             <label className="bare-label" htmlFor={box.id}>{box.label(kind)}</label>
-            <input id={box.id} className="bare-input" type="number" min="0" step={box.step} inputMode="decimal" value={texts[box.key]}
+            <input id={box.id} disabled={disabled} className="bare-input" type="number" min="0" step={box.step} inputMode="decimal" value={texts[box.key]}
               placeholder={"placeholder" in box ? box.placeholder : undefined}
               aria-describedby="start-estimate-note"
               onChange={event => {
