@@ -1,4 +1,5 @@
-import { hasMoney, shortTask } from "@/lib/jobCheck";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
+import { hasMoney } from "@/lib/jobCheck";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -37,11 +38,18 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
 }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
-  const brief = edited?.original === task.task ? edited.text : shortTask(task.task);
+  const brief = edited?.original === task.task ? edited.text : task.task;
   const [opened, setEditing] = useState(false);
   const editing = opened || long || !brief;
   const source = task.source === "accepted" && brief.trim() !== task.task ? "edited" : task.source;
-  const [area, setArea] = useState(initialState);
+  const [selectedArea, setArea] = useState<string>();
+  const area = selectedArea ?? initialState;
+  const maximum = suggested?.barrier === "price" ? suggested.maximum : undefined;
+  const priceKey = JSON.stringify(maximum);
+  const [editPrice, setPrice] = useState<{ key?: string; value: string; unit: string }>();
+  const price = editPrice && editPrice.key === priceKey ? editPrice : {
+    key: priceKey, value: String(maximum?.value ?? ""), unit: maximum?.unit ?? "usd_robot_hour",
+  };
   const preferences = useRef<HTMLDetailsElement>(null);
   const [selected, choose] = useState<Barrier | "">();
   const barrier = selected ?? suggested?.barrier ?? "";
@@ -87,7 +95,7 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
       const checked = checkEmail(email);
       if (!checked.ok) return setError(EMAIL_REFUSAL_SENTENCES[checked.reason]);
       if (barrier === "coverage" && !area) return setError("Choose a US state for local availability.");
-      if (!brief.trim() || brief.length > 240) return setError("Describe this task in 240 characters or fewer.");
+      if (!brief.trim() || brief.length > JOB_DESCRIPTION_MAX_LENGTH) return setError(`Describe this task in ${JOB_DESCRIPTION_MAX_LENGTH} characters or fewer.`);
       if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
         return setError("Leave pay out of the task and step. Add a service price under Lower price.");
       const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
@@ -115,9 +123,9 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
         <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
-        {long && <p>We shortened this for updates. Check that it includes every requirement and exception.</p>}
-        {editing ? <label>Short version for updates only (240 characters or fewer)
-          <textarea className="bare-input" required name="brief" rows={4} maxLength={240}
+        {brief.length > JOB_DESCRIPTION_MAX_LENGTH && <p role="alert">Remove {brief.length - JOB_DESCRIPTION_MAX_LENGTH} characters before requesting updates.</p>}
+        {editing ? <label>Description for private updates
+          <textarea className="bare-input" required name="brief" rows={6}
             value={brief} onChange={event => setEdited({ original: task.task, text: event.target.value })} />
         </label> : <button type="button" className="bare-inline-link" onClick={event => {
           const form = event.currentTarget.form;
@@ -126,7 +134,10 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
         }}>Edit update description</button>}
         <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
         <details ref={preferences} className="dj-preferences">
-          <summary>{barrier === "pace" && pace ? `At least ${pace} good units an hour${area ? " in " + area : ""} · Edit` : area ? `US state: ${area} · Edit state or condition` : barrier ? `${BARRIERS[barrier]} · Edit condition or state` : "Add a condition or state (optional)"}</summary>
+          <summary>{barrier === "pace" && pace ? `At least ${pace} good units an hour`
+            : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
+            : barrier ? BARRIERS[barrier] : area ? "Coverage" : "Add a condition or state (optional)"}
+            {area && ` in ${area}`}{(barrier || area) && " · Edit condition or state"}</summary>
           <div className="dj-preferences-fields">
             <label>What would make this worth another look?
               <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
@@ -138,9 +149,10 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
               <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
                 <input name="answer" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
                   {...(barrier === "pace" ? { value: pace, onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-                    setChanged({ original: suggestedPace, text: event.target.value }) } : {})} inputMode="decimal" placeholder="Unknown" />
+                    setChanged({ original: suggestedPace, text: event.target.value }) } : {
+                      value: price.value, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPrice({ ...price, value: event.target.value }) })} inputMode="decimal" placeholder="Unknown" />
               </label>
-              {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit">
+              {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit" value={price.unit} onChange={event => setPrice({ ...price, unit: event.target.value })}>
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
               </select>}
             </div>}

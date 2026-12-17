@@ -521,3 +521,18 @@
 .dj-advice p { margin: .5rem 0; }
 .dj-advice #ai-notice { font-size: .875rem; color: #585b56; }
 .dj-advice button { margin-top: .25rem; }
+.dj-advice button[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .dj-advice button[aria-busy="true"]::before {
+    content: "";
+    flex: none;
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: dj-advice-spin .85s linear infinite;
+  }
+}
+@keyframes dj-advice-spin { to { transform: rotate(1turn); } }

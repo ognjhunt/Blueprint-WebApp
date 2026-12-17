@@ -62,6 +62,9 @@ for (const device of ["desktop", "mobile"] as const) {
         const request = route.request(), url = new URL(request.url());
         const send = (json: object, status = 200) => route.fulfill({ status, json });
         if (url.origin !== new URL(baseURL!).origin) return send({});
+        if (url.pathname === "/api/location-autocomplete") return send({ suggestions: [
+          { label: "12 Main St, Austin, TX 78701, USA", placeId: "synthetic-site-place", mainText: "12 Main St", secondaryText: "Austin, TX 78701, USA" },
+        ] });
         if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
         if (url.pathname === "/api/inbound-request" && request.method() === "POST") {
           bodies.push(request.postDataJSON());
@@ -87,11 +90,16 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await expect(page.locator("#start-post-heading")).toBeFocused();
-      await pickSitePlace(page, "Austin");
+      // This scenario checks attribution. Use a complete typed address so it does not
+      // depend on an open suggestion list during navigation. Both providers are exercised below.
+      const address = "12 Main St, Austin, TX 78701";
+      await page.locator("#start-location").fill(address);
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0].siteLocation).toBe(address);
+      expect(bodies[0].captureRegion).toBe("us");
       expect(bodies[0].context.arrivalSource).toEqual({ ref: "robot-week", utmSource: "newsletter", utmMedium: "email", utmCampaign: "dec" });
       expect(JSON.stringify(bodies[0].context.arrivalSource)).not.toMatch(/private-value|some\/path|id=9/);
     });

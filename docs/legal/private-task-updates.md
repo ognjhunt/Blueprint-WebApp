@@ -14,9 +14,12 @@ new version. Existing accounts, jobs, test records and marketing choices grant n
 
 This notice supplements the existing Privacy Policy for a new, voluntary service.
 The acceptance pair for accounts and the job posting statement stay unchanged.
-Only the email, short task, kind, suggestion source, optional state and optional
+Only the email, reviewed task, kind, suggestion source, optional state and optional
 condition go to the service, with consent, verification, abuse limits and delivery
-metadata. Calculator pay and derived amounts stay in the browser.
+metadata. The editable update description keeps up to 5,000 characters. Longer
+requests must be edited before sending. The optional state and service price
+can be filled from the description and are shown for review before submission.
+Calculator pay and derived amounts stay in the browser.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
 
 ## Review a single request
@@ -67,7 +70,7 @@ Use generic example links. Keep personal data out of links, logs and external AI
 ### Returning from a match
 
 The default offer email includes a private review link valid for up to seven days.
-Anyone with the link can read the short task and company terms. Do not forward it.
+Anyone with the link can read the reviewed task and company terms. Do not forward it.
 The browser removes the random secret from the fragment before loading the app.
 The server accepts it only in a POST body, stores a digest for lookup and checks
 delivery, current consent, suppression and the unchanged listing on each read.
@@ -142,7 +145,7 @@ it. Never ask for a password or a verification code.
 
 Read all review pages until the cursor is null and count distinct request IDs by
 kind, state and barrier (use `unspecified` when absent). Each ID represents one
-normalized mailbox, kind and short task. Case, extra whitespace and trailing
+normalized mailbox, kind and reviewed task. Case, extra whitespace and trailing
 sentence punctuation do not distinguish tasks. A repeat save, suggestion, click
 or pending challenge adds zero. For the primary qualified count, count an ID once
 if it has a state or a specific barrier (price, minimum, pace, step, reliability,

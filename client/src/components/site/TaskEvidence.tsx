@@ -18,7 +18,9 @@ export function workSteps(task: string, details?: Record<string, string>) {
   return Object.entries(stepsByName).filter(([, pattern]) => pattern.test(words)).map(([name]) => name).join(" ");
 }
 
-function packingCheck(has: (step: keyof typeof stepsByName) => boolean) {
+function packingCheck(has: (step: keyof typeof stepsByName) => boolean, bottleneck?: string) {
+  if (bottleneck === "Sealing and labeling") return "Can it close each package securely and match the right label to each order, even after a stop?";
+  if (bottleneck === "Getting items ready") return "Can it pick the right items from your usual mix without someone sorting or positioning them first?";
   const checks = [
     has("check") && "check the order", has("slip") && "insert the slip",
     has("tape") && "tape the carton", has("sealFirst") && "seal the package", has("label") && "apply the right label", has("seal") && !has("sealFirst") && "seal the package",
@@ -48,7 +50,7 @@ const questions: Partial<Record<OfferJobType, string>> = {
 
 // The public directory is the authority for which outside sources may be named here.
 // The private job page retains its separate count-only rule.
-export function TaskEvidence({ kind, steps, pace }: { kind: OfferJobType | null; steps: string; pace: number | null }) {
+export function TaskEvidence({ kind, steps, pace, bottleneck }: { bottleneck?: string; kind: OfferJobType | null; steps: string; pace: number | null }) {
   const entry = jobKindTodayOf(kind);
   const example = entry?.state === "at_sites_today" && entry.examples.find(item =>
     item.basis === "own_site" && notJoinedForKind(kind).some(company => company.name === item.company));
@@ -56,7 +58,7 @@ export function TaskEvidence({ kind, steps, pace }: { kind: OfferJobType | null;
   const age = Date.now() - Date.parse(checked);
   const current = age >= 0 && age <= 180 * 86400000;
   const has = (step: keyof typeof stepsByName) => steps.split(" ").includes(step);
-  const question = kind === "packing_kitting" ? packingCheck(has)
+  const question = kind === "packing_kitting" ? packingCheck(has, bottleneck)
     : kind === "palletizing" && has("mixed") ? "Ask to see mixed case sizes stacked in your pattern without crushing the lower layers."
     : kind === "palletizing" && has("wrap") ? "Who wraps the load and moves the finished pallet away?"
     : kind === "food_portioning" && has("diet") ? "Check how restricted trays are identified and how the line prevents the wrong ingredient being added."

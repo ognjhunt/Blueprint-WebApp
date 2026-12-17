@@ -14,34 +14,69 @@ function unique(values: number[]) {
 }
 const wage = /\b(?:we\s+)?(?:pay(?:ing)?|paid|earn(?:s|ing)?|wages?|hourly pay|salary)\s*(?:(?:is|of|at|them|about|each|us)\s+)*\$?\s*(\d+(?:\.\d{1,2})?)\s*(?:dollars?\s*)?(?:(?:per|an?|\/)\s*(?:hour|hr|h)\b|hourly\b)/gi;
 
-// Currency and wage phrases stay out of both outgoing descriptions, including
-// the optional details. Never convert a service budget into a wage or vice versa.
+// Resolve an amount in its own clause. A later business objective must never
+// change a wage. Require explicit service context and units for an alert cap.
+type Price = NonNullable<Extract<Criterion, { barrier: "price" }>["maximum"]>;
+function money(text: string) {
+  const wages: number[] = [];
+  const prices: Price[] = [];
+  const amounts = /\$\s*(\d+(?:\.\d+)?)\s*(?:per|an?|\/)\s*(?:completed |finished )?(robot[- ]?hour|hour|hr|h|item|order|unit|piece)\b/g;
+  for (const m of text.matchAll(amounts)) {
+    const before = text.slice(Math.max(0, m.index - 90), m.index).split(/[.!?;\n]|\b(?:but|and)\b/).pop()!;
+    const after = text.slice(m.index + m[0].length).split(/[.!?;,\n]|\b(?:but|and)\b/)[0];
+    const value = Number(m[1]);
+    const service = /\b(?:robots?|robotic|service|vendor|automation)\b/.test(before) ||
+      /^\s*(?:(?:at most|maximum|max) )?(?:for (?:the |a )?|per )?(?:robot|service|automation)\b/.test(after) || m[2].startsWith("robot");
+    const cap = /\b(?:max(?:imum)?|at most|up to|no more than|budget|limit|cap|under)\b/.test(before + " " + after);
+    const possible = /\b(?:would|could|can|willing to|might|offer|price|quote|rate card|contract|costs?)\b|['’]d\b/.test(before);
+    const item = /^(?:item|order|unit|piece)$/.test(m[2]);
+    if (service || cap || possible) {
+      if (service && cap && value >= 0.0001 && value <= 1_000_000)
+        prices.push({ value, unit: item ? "usd_item" : "usd_robot_hour" });
+      continue;
+    }
+    if (!item) wages.push(value);
+  }
+  for (const m of text.matchAll(wage)) {
+    if (!m[0].includes("$") && !/(?:would|could|willing to|['’]d|can|max(?:imum)?|robot|service)\s*$/.test(text.slice(0, m.index).trim()))
+      wages.push(+m[1]);
+  }
+  const range = /(?:\$|pay\s+)\s*\d+(?:\.\d+)?\s*(?:-|to|or)\s*\$?\d/.test(text);
+  const pay = range ? undefined : unique(wages);
+  return { pay: pay && pay <= 10000 ? pay : undefined,
+    maximum: !range && prices.length === 1 ? prices[0] : undefined,
+    ambiguous: range || prices.length > 1 || (!!wages.length && !pay) };
+}
+
+// Remove financial clauses without swallowing a schedule or a restriction
+// later in the sentence. The service maximum travels only as a reviewed field.
 export function withoutPay(text: string) {
   if (!hasMoney(text)) return text.trim();
-  return text.replace(wage, "").replace(/[$€£]\s*[\d,.]+(?:\s*(?:per|an?|\/)\s*(?:hour|hr|h|item|order)\b)?/gi, "")
+  return text.replace(/\b(?:we\s+(?:would|could|can|are willing to)|we['’]d)\s+pay\s*(?:up to|at most|no more than)?\s*(?=[$€£])/gi, "")
+    .replace(wage, "")
+    .replace(/\b(?:we\s+(?:would|could|can)|we['’]d)\s*(?=[.,!?]|$)/gi, "")
+    .replace(/\b(?:(?:our|the) )?(?:(?:maximum|max|robot|service|employee|hourly) )+(?:budget|price|pay|wage|cap|limit)\s*(?:(?:is|of|at)\s*)?(?=[$€£])/gi, "")
+    .replace(/[$€£]\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:per|an?|\/)\s*(?:(?:completed|finished) )?(?:robot[- ]?hour|hour|hr|h|item|order|piece|unit)\b)?(?:\s+(?:at most|maximum|max))?(?:\s+for (?:a |the )?(?:robot service|robot|service|automation)\b)?/gi, "")
     .replace(/\b\d+(?:\.\d+)?\s*(?:dollars?|usd)\b(?:\s*(?:per|an?|\/)\s*(?:hour|hr|h))?/gi, "")
-    .replace(/\b(?:we(?:['’]d)?\s+)?(?:pay(?:ing)?|paid|earns?|wages?|salary)\b(?:\d+\.\d+|[^.!?\n])*/gi, "")
+    .replace(/\b(?:we(?:['’]d)?\s+)?(?:pay(?:ing)?|paid|earns?|wages?|salary)\b(?:\d+\.\d+|[^.!?,;\n])*/gi, "")
     .replace(/\s+([.,!?])/g, "$1").replace(/\b(?:and|at|for|with)\s*([.,!?]|$)/gi, "$1")
     .replace(/^[\s,.]+|\s+(?=[,.])|[,.](?=\.)/g, "").replace(/[ \t]+/g, " ").trim();
 }
 export const hasMoney = (s: string) => /[$€£]|\b(?:pay(?:ing)?|paid|earns?|salary|wages?|dollars?|usd)\b/i.test(s) && /\d|[$€£]/.test(s);
 
-const targetPattern = /\b(?:get to|up to|to reach|reach|target(?:ing)?(?: is| of)?|goal(?: is| of)?|increase (?:\w+ ){0,3}to|need(?: to (?:pack|make|process|hit|do))?|want(?: to (?:pack|make|process|hit|do))?)\s+([\d,]+(?:\.\d+)?)\s*(?:(?:good|finished|completed)\s+)?(?:(orders?|shirts?|items?|units?|trays?|cases?|boxes|towels?)\s*)?(?:(?:per|an?|each|\/)\s*(shift|hour|hr|day|week))?\b/gi;
+const targetPattern = /\b(?:get to|up to|to reach|reach|target(?:ing)?(?: is| of)?|goal(?: is| of)?|increase (?:\w+ ){0,3}to|need(?: to (?:get|finish|complete|pack|make|process|hit|do))?|want(?: to (?:get|finish|complete|pack|make|process|hit|do))?)\s+([\d,]+(?:\.\d+)?)\s*(?:(?:good|finished|completed)\s+)?(?:(orders?|shirts?|meals?|items?|units?|trays?|cases?|boxes|towels?)\s*)?(?:done\s+)?(?:(?:per|an?|each|\/)\s*(shift|hour|hr|day|week))?\b/gi;
 const restriction = /\b(?:no|not|never|except\w*|reject\w*|stain\w*|chipp\w*|vegetarian|without|exclude\w*|must|only|avoid|damaged|unless|piles?|stacks?|allerg\w*)\b/i;
 
 export function jobCheck(raw: string) {
   const text = raw.toLowerCase().replace(/[‐‑–]/g, "-");
   const matches = (pattern: RegExp) => [...text.matchAll(pattern)];
   const lengths = matches(/\b(\w+(?:\.\d+)?)\s*[- ]\s*(?:hours?|hrs?)\s+shifts?\b/g).map(m => count(m[1])).filter(v => v > 0 && v <= 24);
-  const hours = unique(lengths);
   const runs = matches(/\b(\w+)\s+shifts?\s*(?:per|a|each|every|\/)\s*week\b/g).map(m => count(m[1])).filter(v => v > 0);
   const shifts = unique(runs);
-  const hourly = matches(wage).filter(m => !/(?:would|could|willing to|['’]d|can|max(?:imum)?|robot|service)\s*$/.test(text.slice(0, m.index).trim())).map(m => +m[1]);
-  // A bare hourly amount is usable only outside a price/budget discussion.
-  if (!hourly.length && !/\b(?:offer|robot|budget|would|service|price|willing|maximum|costs?)\b|['’]d\s+pay/.test(text))
-    hourly.push(...matches(/\$\s*(\d+(?:\.\d+)?)\s*(?:per|an?|\/)\s*(?:hour|hr|h)\b/g).map(m => +m[1]));
-  const range = /(?:\$|pay\s+)\s*\d+(?:\.\d+)?\s*(?:-|to|or)\s*\$?\d/.test(text);
-  const pay = range ? undefined : unique(hourly);
+  const days = matches(/\b(\w+(?:\.\d+)?)\s*[- ]\s*(?:hours?|hrs?)\s+(?:a |per |each |every )?day\b/g)
+    .map(m => count(m[1])).filter(v => v > 0 && v <= 24);
+  const dailyHours = unique(days);
+  const { pay, maximum, ambiguous } = money(text);
   let current = text;
   const targets: { value: number; unit: string; noun?: string }[] = [];
   for (const m of matches(targetPattern)) {
@@ -52,16 +87,23 @@ export function jobCheck(raw: string) {
     current = current.replace(m[0], " ");
   }
   const explicit = numbersFromWords([current]);
-  const volumeMatches = [...current.matchAll(/\b(\d[\d,]*)\s+(?:(?:pre[- ]?sorted|clean|finished|good|completed)\s+)?((?:t-?)?shirts?|orders?|items?|units?|cases?|trays?|boxes|towels?|pieces?|kits?)\b([^.!?\n]{0,90})/g)]
+  // A team total over an elapsed interval is one rate, regardless of crew size.
+  // Never multiply it by the number of people or assume a weekly schedule.
+  const intervals = [...current.matchAll(/\b(\d[\d,]*)\s+(orders?|shirts?|meals?|items?|units?|cases?|trays?|boxes|towels?|pieces?|kits?)\s+(?:together |in total |as a team )?(?:in|over|during)\s+(\w+(?:\.\d+)?)\s+(?:hours?|hrs?)\b/g)]
+    .filter(m => !/\b(?:each|per person|per worker)\b/.test(current.slice(Math.max(0, m.index - 36), m.index) + " " + current.slice(m.index + m[0].length, m.index + m[0].length + 10)));
+  const elapsed = unique(intervals.map(m => count(m[3])).filter(n => n > 0 && n <= 24));
+  const hours = unique(lengths);
+  const duration = hours ?? elapsed;
+  const volumeMatches = [...current.matchAll(/\b(\d[\d,]*)\s+(?:(?:pre[- ]?sorted|clean|finished|good|completed)\s+)?((?:t-?)?shirts?|orders?|meals?|items?|units?|cases?|trays?|boxes|towels?|pieces?|kits?)\b([^.!?\n]{0,90})/g)]
     .filter(m => /\b(?:per|each|every|an?|in|during)\s+(?:(?:\w+)[ -]hours? )?shift\b/.test(m[3]) && !/\b(?:hour|day|week)\b/.test(m[3].split("shift")[0].replace(/\w+[ -]hour /, "")));
-  const volumes = volumeMatches.map(m => +m[1].replace(/,/g, ""));
+  const volumes = [...volumeMatches, ...intervals].map(m => +m[1].replace(/,/g, ""));
   const unit = (noun: string) => noun.replace(/^t-?shirt/, "shirt").replace(/s$/, "");
-  const units = new Set(volumeMatches.map(m => unit(m[2])));
+  const units = new Set([...volumeMatches, ...intervals].map(m => unit(m[2])));
   const volume = unique(volumes);
   const schedule = hours && shifts ? hours * shifts : undefined;
-  const inferred = hours && volume ? volume / hours : undefined;
+  const inferred = duration && volume ? volume / duration : undefined;
   if (volume && targets[0]?.noun) units.add(unit(targets[0].noun));
-  const conflict = units.size > 1 || (schedule && explicit.weekHours && schedule !== explicit.weekHours)
+  const conflict = (days.length && !dailyHours) || (intervals.length && (!elapsed || (hours && elapsed !== hours))) || units.size > 1 || (schedule && explicit.weekHours && schedule !== explicit.weekHours)
     || (inferred && explicit.perHour && inferred !== explicit.perHour)
     || !!schedule && !parseJobNumbers({ weekHours: schedule }).ok || lengths.length && !hours || volumes.length && !volume || runs.length && !shifts;
   const figures = { ...explicit };
@@ -71,32 +113,21 @@ export function jobCheck(raw: string) {
   }
   const goalCount = targets.length === 1 ? targets[0] : null;
   const target = goalCount && goalCount.value > 0 && goalCount.value <= 1_000_000 ? goalCount.value : undefined;
-  const perShift = goalCount?.unit === "shift" || (!goalCount?.unit && !!volume);
+  const perShift = goalCount?.unit === "shift" || (!goalCount?.unit && !!volumeMatches.length);
   const required = !conflict && target ? perShift && hours ? target / hours
+    : goalCount?.unit === "day" && dailyHours ? target / dailyHours
+    : goalCount?.unit === "week" && figures.weekHours ? target / figures.weekHours
     : /^h(?:our|r)$/.test(goalCount?.unit ?? "") ? target : undefined : undefined;
   const workflow = inferWorkflow(text);
   const nights = /\b(?:overnight|nights?|graveyard)\b/.test(text);
-  const goal: Goal | null = target ? "output" : nights ? "nights" : inferGoal(text);
-  return { figures, hours, shifts, volume, pay: pay && pay <= 10000 ? pay : undefined, target, required,
-    perShift, workflow, goal, conflict: !!conflict || targets.length > 1 || range || (!!hourly.length && !pay),
+  const cost = /\b(?:spend less|save money|(?:lower|cut|reduce) (?:our |the )?(?:labor |staffing |operating )?costs?)\b/.test(text);
+  const goal: Goal | null = target ? "output" : nights ? "nights" : cost ? "cost" : inferGoal(text);
+  return { figures, hours, dailyHours, shifts, volume, pay, maximum, target, targetPeriod: goalCount?.unit, targetNoun: goalCount?.noun, required,
+    perShift, workflow, goal, conflict: !!conflict || targets.length > 1 || ambiguous,
     noHiring: /\b(?:without (?:adding|hiring)|no (?:extra|additional|new) (?:workers|staff|people|hires))\b/.test(text),
     restrictions: raw.split(/[.!?\n]+/).filter(s => restriction.test(s)).map(s => s.trim()) };
 }
 export type Check = ReturnType<typeof jobCheck>;
-
-// Keep exceptions and supplied detail fields ahead of background. Long previews
-// are always shown in an editable field for review.
-export function shortTask(words: string) {
-  if (words.length <= 240) return words;
-  const pieces = words.split(/[.!?]\s+|\n+/).map(s => s.trim()).filter(Boolean);
-  const important = pieces.filter(s => restriction.test(s) || /\b(?:goal|target|per shift)\b/i.test(s));
-  const tail = (important.length ? important : pieces.slice(-1)).filter(s => s !== pieces[0]).join(". ");
-  if (tail && tail.length <= 185) {
-    const start = pieces[0].slice(0, 237 - tail.length);
-    return (start.length === pieces[0].length ? start : start.replace(/\s+\S*$/, "")) + ". " + tail;
-  }
-  return words.slice(0, 118).replace(/\s+\S*$/, "") + " … " + words.slice(-118).replace(/^\S*\s+/, "");
-}
 
 export function suggestedCriterion(goal: Goal | null, pace?: number): Criterion | undefined {
   if (goal === "output" && pace && pace <= 1_000_000) return { barrier: "pace", minimum: { value: Math.ceil(pace * 1000) / 1000, unit: "good_units_hour" } };

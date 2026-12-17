@@ -5,6 +5,7 @@ import { containsContactDetails, identifyingDetailsRemoved } from "../../client/
 import { checkEmail } from "../../client/src/lib/emailAddress";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
@@ -25,7 +26,7 @@ const amount = z.number().finite().positive().max(1_000_000);
 export const stateCode = z.string().refine(code => US_STATE_CODES.includes(code));
 const storedRequest = z.object({
   email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/") && checkEmail(s).ok),
-  task: brief(240), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
+  task: brief(JOB_DESCRIPTION_MAX_LENGTH), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
   source: z.enum(["accepted", "edited", "self"]), consent: z.literal(UPDATE_VERSION),
   criterion: z.discriminatedUnion("barrier", [
     z.object({ barrier: z.literal("price"), maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
@@ -237,7 +238,7 @@ export async function savedUpdate(token: string) {
 
 const subjectFor = (request: UpdateRequest) => `Fullshift update · ${jobKindLabel(request.kind)}`;
 
-// No open event. The capability reads only the short task and the still-current public match.
+// No open event. The capability reads only the reviewed task and the still-current public match.
 export async function readMatch(token: string) {
   const hash = digest(token), store = database();
   const [doc] = (await store.collection(collection).where("reviewKeys", "array-contains", hash).limit(1).get()).docs;
