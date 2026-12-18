@@ -1,4 +1,5 @@
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
+import { createHash } from "node:crypto";
 import { capacitySchema, readCapacity } from "./jobCapacity";
 import { amount, basisSchema, readBasis } from "./jobEconomics";
 import { currentDemos, jobDemos } from "../../client/src/data/jobDemos";
@@ -175,7 +176,23 @@ async function callApi(path: "responses", body: object, signal: AbortSignal) {
 export type ReviewFlag = "baseline" | "target" | "capacity" | "metric" | "state" | "basis"
   | "wage" | "service_limit" | "setup_limit" | "weekly_hours" | "approach" | "limitation" | "match";
 
-export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>): Promise<JobAdvice> {
+export const reviewModel = { model: "gpt-6.2-sol", reasoning: { effort: "low" } } as const;
+export type ReviewTelemetry = {
+  promptHash?: string;
+  inputTokens?: number;
+  cachedTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+};
+// Whitelist counts only. A provider envelope can contain private text even on errors.
+const tokens = z.number().int().nonnegative().safe();
+const usageSchema = z.object({ usage: z.object({
+  input_tokens: tokens, output_tokens: tokens,
+  input_tokens_details: z.object({ cached_tokens: tokens }).nullish(),
+  output_tokens_details: z.object({ reasoning_tokens: tokens }).nullish(),
+}) });
+
+export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>, telemetry?: ReviewTelemetry): Promise<JobAdvice> {
   if (!screened(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
@@ -183,12 +200,23 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const stop = AbortSignal.timeout(reviewBudgetMs(task));
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
+  const instructions = jobAdviceInstructions(demos, evidence, answered);
+  if (telemetry) telemetry.promptHash = createHash("sha256").update(JSON.stringify([instructions, schema])).digest("hex");
   const raw = await call("responses", {
-    model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, max_output_tokens: detailedJob(task) ? 2400 : 1500,
+    ...reviewModel, store: false, max_output_tokens: detailedJob(task) ? 2400 : 1500,
     text: { format: { type: "json_schema", name: "job_review", strict: true, schema } },
-    instructions: jobAdviceInstructions(demos, evidence, answered),
+    instructions,
     input: "Return JSON. Task: " + JSON.stringify({ task }),
   }, budget);
+  if (telemetry) {
+    const usage = usageSchema.safeParse(raw).data?.usage;
+    if (usage) {
+      telemetry.inputTokens = usage.input_tokens;
+      telemetry.outputTokens = usage.output_tokens;
+      if (usage.input_tokens_details) telemetry.cachedTokens = usage.input_tokens_details.cached_tokens;
+      if (usage.output_tokens_details) telemetry.reasoningTokens = usage.output_tokens_details.reasoning_tokens;
+    }
+  }
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;

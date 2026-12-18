@@ -13,6 +13,7 @@ import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
+import { purgeJobChecks } from "./jobCheckArchive";
 import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
 
 import { requestSchema, storedRequest } from "./taskUpdateInput";
@@ -449,7 +450,8 @@ export async function deliverOne(id: string) {
   if (!result.sent) reportFailure();
 }
 
-// Recover one already-authorized message. Never search for or create matches.
+// Recover one already-authorized message and clean up expired private data.
+// Never search for or create matches.
 export function startTaskUpdateRecovery() {
   if (!productionUpdatesEnabled()) return () => undefined;
   let running: Promise<void> | undefined;
@@ -466,7 +468,8 @@ export function startTaskUpdateRecovery() {
     }
   }
   const timer = setInterval(() => {
-    if (!running) running = recover().catch(reportFailure).finally(() => { running = undefined; });
+    if (!running) running = Promise.all([recover().catch(reportFailure), purgeJobChecks()])
+      .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();
   return () => { clearInterval(timer); return running; };

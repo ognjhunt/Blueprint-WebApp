@@ -74,6 +74,37 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("the job list", () => {
+  it("loads check summaries on demand and opens only the chosen private record", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByText("Review job checks"));
+    const load = await screen.findByRole("button", { name: "Load checks" });
+    expect(fetchMock.mock.calls.some(([path]) => String(path).includes("/staff/check"))).toBe(false);
+    const row = { id: "43ae6783-bfe8-4dc6-bc3b-5cb9210163ab", source: "home", status: "completed",
+      kind: "packing_kitting", characters: 42, startedAt: Date.now() };
+    const cursor = { id: row.id, startedAt: row.startedAt };
+    fetchMock.mockResolvedValueOnce(json({ rows: [row], next: cursor }));
+    fireEvent.click(load);
+    const check = await screen.findByRole("button", { name: /completed.*home/ });
+    const task = "Pack fragile glass ornaments.";
+    expect(screen.queryByText(task)).toBeNull();
+    fetchMock.mockResolvedValueOnce(json({ id: row.id, task, advice: { approach: "Try a padded tray." }, metadata: row }));
+    fireEvent.click(check);
+    expect(await screen.findByText(task)).toBeInTheDocument();
+    expect(screen.getByText("Try a padded tray.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/check", expect.objectContaining({
+      cache: "no-store", body: JSON.stringify({ id: row.id }),
+      headers: expect.objectContaining({ Authorization: "Bearer token", "X-CSRF-Token": "csrf" }),
+    }));
+    expect(JSON.stringify([window.sessionStorage, window.localStorage, window.location.href])).not.toContain(task);
+    fetchMock.mockResolvedValueOnce(json({ rows: [], next: null }));
+    fireEvent.click(screen.getByText("Show older checks"));
+    expect(await screen.findByText("No checks found.")).toBeInTheDocument();
+    expect(screen.queryByText(task)).toBeNull();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/checks", expect.objectContaining({
+      body: JSON.stringify({ cursor }),
+    }));
+  });
+
   it("shows one row per job: the site's sentence or the test's label, where it stands, and when it was received", async () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeInTheDocument();

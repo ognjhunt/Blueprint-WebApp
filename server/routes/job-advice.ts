@@ -2,7 +2,8 @@ import { logger } from "../logger";
 import { Router } from "express";
 import { productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { getUsableOpenAiApiKey } from "../utils/openaiApiHost";
-import { adviceRequest, getJobAdvice, reviewFailure, type ReviewFlag } from "../utils/jobAdvice";
+import { adviceRequest, getJobAdvice, reviewFailure } from "../utils/jobAdvice";
+import { beginJobCheck } from "../utils/jobCheckArchive";
 
 export { adviceRequest, getJobAdvice };
 const router = Router();
@@ -12,27 +13,33 @@ router.post("/", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const input = adviceRequest.safeParse(req.body);
   if (!input.success || Object.keys(req.query).length) return res.sendStatus(400);
-  if (!productionUpdatesEnabled() || !getUsableOpenAiApiKey()) {
+  if (!productionUpdatesEnabled()) return res.sendStatus(503);
+  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"));
+  if (!getUsableOpenAiApiKey()) {
+    void check.finish({ failure: { reason: "disabled" } });
     logger.warn({ event: "job_review_failed", reason: "disabled" }, "Job review unavailable");
     return res.sendStatus(503);
   }
   const controller = new AbortController();
   res.once("close", () => controller.abort());
+  const { flags, telemetry } = check;
+  const start = performance.now();
+  let advice;
   try {
-    const flags = new Set<ReviewFlag>();
-    const start = performance.now();
-    const advice = await getJobAdvice(input.data.task, controller.signal, undefined, flags);
-    if (controller.signal.aborted) return;
-    logger.info({ event: "job_review_completed", flags: [...flags], clarification: !!advice.uncertain,
-      overTenSeconds: performance.now() - start >= 10_000 }, "Job review completed");
-    res.json(advice);
+    advice = await getJobAdvice(input.data.task, controller.signal, undefined, flags, telemetry);
   } catch (error) {
-    if (controller.signal.aborted) return;
     // Only a coarse failure class. Never log the provider response or task.
-    const failure = reviewFailure(error);
+    const failure = controller.signal.aborted ? { reason: "disconnected" } : reviewFailure(error);
+    void check.finish({ failure });
+    if (controller.signal.aborted) return;
     const timeout = failure.reason === "timeout";
     logger.warn({ event: "job_review_failed", timeout, ...failure }, "Job review unavailable");
-    res.sendStatus(timeout ? 504 : 503);
+    return res.sendStatus(timeout ? 504 : 503);
   }
+  void check.finish({ advice });
+  if (controller.signal.aborted) return;
+  logger.info({ event: "job_review_completed", flags: [...flags], clarification: !!advice.uncertain,
+    overTenSeconds: performance.now() - start >= 10_000 }, "Job review completed");
+  res.json(advice);
 });
 export default router;

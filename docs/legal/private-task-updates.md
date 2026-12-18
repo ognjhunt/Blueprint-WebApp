@@ -1,5 +1,44 @@
 # Private task updates
 
+## Private job checks
+
+Checking a job is a separate action from posting it, asking for email updates or
+joining the roundup. Starting with notice `job-advice-2026-12-18.1`, Fullshift
+shows this text before a check or recheck.
+
+> We save your description and results privately for one year to improve job checks.
+
+Each accepted `POST /api/job-check` gets a random ID in `privateJobChecks`. Staff
+can use these records to understand demand and evaluate job checks. A retry
+or a submitted clarification creates a new attempt. Counts measure attempts,
+which can include several checks of the same job. The archive receives no
+draft keystrokes, rejected submissions, account IDs, email form fields, IP
+addresses or browser identifiers. There is no permission to contact anyone
+or to share the records with a deployment company.
+
+The server encrypts the complete screened task (including figures or follow-up
+answers in that text) and the validated assessment separately, binding each
+field to its record. A failed check retains the task and a failure category.
+Raw provider responses stay out of the archive. Summary fields include the
+entry point, timestamps, notice version, model and prompt version, token
+counts when available, job category, state, goal, completeness indicators
+and validation flags. The entry point is reported by the client.
+
+Verified staff can open **Jobs → Review job checks → Load checks** to see
+summaries. Opening a single row decrypts that record. Direct client access
+to Firestore is denied. Keep the contents out of logs, external prompts and
+test fixtures. Use invented examples to reproduce issues.
+
+Access expires 365 days after each check. The production recovery worker deletes
+expired records in batches every minute. An interrupted write can leave a pending
+check. Monitor `job_check_archive_failed` by phase for storage or cleanup failures.
+Storage runs alongside the review so a storage outage can leave gaps.
+Stopping email updates deletes the corresponding request independently. For
+a privacy request, use the approximate submission time and work description to
+identify the relevant checks. Follow the existing identity and legal hold
+procedure before an authorized administrator deletes the matching Firestore
+documents. Never infer ownership from similar work alone.
+
 ## Voluntary notice, effective with release
 
 Permission `task-updates-2026-12-16.v1` covers alerts for the selected job. For a job without a match, **Improve your match** holds the optional questions. **What we save** contains the private update notice and explains retention and recovery.

@@ -28,6 +28,7 @@ const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, ver
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { publicJobOffers } = await import("../utils/publicJobOffers");
+const { beginJobCheck } = await import("../utils/jobCheckArchive");
 
 let network = 0;
 let server: Server, base: string;
@@ -104,6 +105,36 @@ it("refuses extra data, mixed units, tracking, addresses, overlong tasks and mis
   expect(demoUpdatesEnabled({ ...process.env, FIRESTORE_EMULATOR_HOST: "" })).toBe(false);
   for (const path of ["/post", "/contact/site-operator", "/api/task-updates/request"])
     expect(privateWorkLogPath(path + "?job=private")).toBe(path);
+});
+
+it("keeps anonymous checks separate from leads and private until staff open a specific unexpired record", async () => {
+  const task = "We pack fragile ornaments in Ohio. ".repeat(270) + "Final batch uses unusual inserts.";
+  const advice = { kind: "packing_kitting", goal: "quality", siteState: "OH", question: null,
+    approach: "Feed inserts in batches.", basis: { pay: 20.75, payroll: "unchanged" } } as const;
+  const check = beginJobCheck(task, "spoofed@example.test");
+  await check.finish({ advice });
+  expect(state.docs.size).toBe(1);
+  const [path, row] = [...state.docs][0];
+  const id = path.split("/")[1];
+  expect(path).toMatch(/^privateJobChecks\//);
+  expect(row).toMatchObject({ source: "unknown", hasWage: true, status: "completed", characters: task.length });
+  expect(JSON.stringify(row)).not.toMatch(/ornaments|inserts|20\.75|spoofed/);
+  for (const endpoint of ["staff/check", "staff/checks"]) {
+    expect((await post(endpoint, {})).status).toBe(401);
+    expect((await post(endpoint, { id }, "company")).status).toBe(403);
+  }
+  expect((await post("staff/checks", { email: request.email }, "reviewer")).status).toBe(400);
+  const result = await post("staff/checks", {}, "reviewer");
+  expect(result.body.rows).toMatchObject([{ id, kind: "packing_kitting", goal: "quality", state: "OH" }]);
+  expect(result.raw).not.toMatch(/ornaments|inserts|sealed|20\.75/);
+  expect((await post("staff/check", { id }, "reviewer")).body).toMatchObject({ task, advice });
+  expect((await post("staff/review", {}, "reviewer")).body.rows).toEqual([]);
+  expect((await post("staff/roundup-count", {}, "reviewer")).body.count).toBe(0);
+  expect(await (await fetch(base + "/jobs.json")).text()).not.toContain("ornaments");
+  const expired = Number(row.startedAt) - 366 * 86400_000;
+  state.docs.set(path, { ...row, startedAt: expired });
+  expect((await post("staff/check", { id }, "reviewer")).status).toBe(404);
+  expect((await post("staff/checks", {}, "reviewer")).body.rows).toEqual([]);
 });
 
 it("keeps one encrypted request, verifies only the submitted answers, excludes jobs.json and gates staff access", async () => {

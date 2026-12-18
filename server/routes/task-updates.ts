@@ -10,6 +10,7 @@ import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch } from "../utils/taskUpdates";
 import { editSchema } from "../utils/taskUpdateInput";
+import { listJobChecks, readJobCheck } from "../utils/jobCheckArchive";
 
 const router = Router();
 
@@ -79,6 +80,18 @@ router.use("/staff", verifyFirebaseToken, requireExecutionRole, (_req, res, next
   if (!user?.uid || user.localRouteProof || !user.email_verified) return res.sendStatus(403);
   next();
 });
+const checkId = z.string().uuid();
+router.post("/staff/checks", handle(async (req, res) => {
+  const { cursor } = z.strictObject({
+    cursor: z.strictObject({ id: checkId, startedAt: z.number().int().positive().safe() }).optional(),
+  }).parse(req.body);
+  res.json(await listJobChecks(cursor));
+}));
+router.post("/staff/check", handle(async (req, res) => {
+  const { id } = z.strictObject({ id: checkId }).parse(req.body);
+  const check = await readJobCheck(id);
+  res.status(check ? 200 : 404).json(check);
+}));
 const id = z.string().regex(/^[a-f0-9]{40}$/);
 const filters = z.object({
   kind: z.enum(PILOT_OFFER_JOB_TYPES).optional(), state: stateCode.optional(), cursor: id.optional(),

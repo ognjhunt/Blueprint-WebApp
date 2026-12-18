@@ -278,7 +278,7 @@ export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
  * from an earlier visit (owner, 2026-12-17: "why do i see previous job when i didnt have any previous job??", "but this is
  * an incognito new window...", then "Build all three"). "Start over" clears it from both of this browser's stores.
  */
-export const RESTORED_DRAFT_LINE = "You wrote this here earlier. It is saved only in this browser.";
+export const RESTORED_DRAFT_LINE = "You wrote this here earlier. This browser saved a draft.";
 export const RESTORED_DRAFT_START_OVER = "Start over";
 /** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
 function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
@@ -996,7 +996,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, run } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
+  const { status, checking, exampleOnly, run, recheck } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
   const [editingJob, setEditingJob] = useState(false);
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
@@ -1030,7 +1030,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   useLayoutEffect(() => {
     if (!clarifyNow.current) return;
     clarifyNow.current = false;
-    if (canCheck) run();
+    if (canCheck) recheck();
   }, [revision]);
   function clarify(answerText: string) {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");

@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { doc, setDoc, updateDoc, deleteField } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteField } from "firebase/firestore";
 import { beforeAll, afterAll, beforeEach, describe, it } from "vitest";
 
 let environment: RulesTestEnvironment;
@@ -22,6 +22,23 @@ beforeEach(async () => {
 afterAll(async () => {
   await environment.cleanup();
 });
+it("keeps all job checks behind the server even for staff clients", async () => {
+  const path = "privateJobChecks/example";
+  await environment.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), path), { status: "completed" });
+  });
+  for (const context of [
+    environment.unauthenticatedContext(),
+    environment.authenticatedContext("company"),
+    environment.authenticatedContext("staff", { admin: true, email_verified: true }),
+  ]) {
+    const db = context.firestore();
+    await assertFails(getDocs(collection(db, "privateJobChecks")));
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(setDoc(doc(db, path), { status: "forged" }));
+  }
+});
+
 describe("owner profile writes cannot grant paid execution authority", () => {
   it("preserves onboarding and ordinary profile edits", async () => {
     const ref = doc(
