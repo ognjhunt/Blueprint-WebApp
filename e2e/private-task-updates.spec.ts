@@ -1084,6 +1084,11 @@ test("a daily workload needs no invented shift or wage, and one optional answer 
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.locator(".dj-watch-updates .dj-update-address button")).toBeVisible();
   await expect(page.getByText("Compare costs")).toHaveCount(0);
+  const related = page.getByText("Related companies · fit unconfirmed");
+  await related.click();
+  await expect(page.getByRole("link", { name: "Fixture Packing" })).toBeVisible();
+  await expect(page.locator(".dj-company-rate, .dj-company-result")).toHaveCount(0);
+  await related.click();
   await expect(page.locator('[name="people"]')).toHaveValue("1");
   for (const name of ["pay", "teamHours", "minimum"]) await expect(page.locator('[name="' + name + '"]')).toHaveValue("");
   await expect(page.getByLabel(question)).toBeHidden();

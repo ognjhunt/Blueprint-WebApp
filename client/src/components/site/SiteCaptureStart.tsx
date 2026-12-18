@@ -28,7 +28,7 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
-import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
+import { COMPANIES_PATH, CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
 import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, numbersWithExample, paceMeaning, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
@@ -2125,7 +2125,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <details className="dj-describe-more"><summary>Compare costs</summary>{estimate}</details>
             </>}
             {broadOnly && offerCount > 0 && <details className="dj-describe-more">
-              <summary>Related offers · fit unconfirmed</summary>{companies}
+              <summary>Related companies · fit unconfirmed</summary>
+              <p>These companies work in the same category. We haven’t confirmed they can handle your job.</p>
+              {offers.rows.map(row => <p key={row.slug}>
+                <a href={`${COMPANIES_PATH}/${row.slug}`} target="_blank" rel="noreferrer">{row.name}</a>
+              </p>)}
             </details>}
             {relevant && report.current && report.example && <details className="dj-describe-more">
               <summary>See the research</summary>{evidence}
