@@ -1,3 +1,4 @@
+import { axes, businessScore, type BusinessReview } from "./job-business-value";
 import { createHash } from "node:crypto";
 import type { JobAdvice } from "../../client/src/lib/jobAdvice";
 import { criteria, type Dimension } from "./job-advice-rubric";
@@ -9,7 +10,7 @@ export type Attempt = { runId?: string; candidate?: string; id: string; scenario
   calls: { usd: number | null; status?: number }[]; advice?: JobAdvice; error?: string };
 export type Replay = { path?: string; id: string; suite: string; mode: string; missed: string[]; calculator?: Calculator;
   visible?: { answer: string; diagram: object | null }; attempt: string };
-export type Verdict = { id: string; replay: string; grades: Record<Dimension, "pass" | "fail" | "absent"> | null; usd?: number | null };
+export type Verdict = { business?: BusinessReview; id: string; replay: string; grades: Record<Dimension, "pass" | "fail" | "absent"> | null; usd?: number | null };
 
 export function scorecard(cases: Scenario[], run: Attempt[], pages: Replay[], grades: Verdict[]) {
   const { model, group, suite, runId, candidate } = run[0] ?? {};
@@ -67,8 +68,10 @@ export function scorecard(cases: Scenario[], run: Attempt[], pages: Replay[], gr
       advice?.metrics?.map(m => [m.goal, m.current, m.target, m.bound, m.unit]).sort(),
       advice?.capacity && [advice.capacity.mode, advice.capacity.parallel, advice.capacity.batch, advice.capacity.seconds],
       page.calculator?.pace, page.calculator?.payroll, page.calculator?.examples]);
-    const score = (intelligence + record + (accuracy ?? 0)) / (accuracy === null ? 2 : 3);
-    return { id: s.id, recordHash, tier: tier(s), kind: s.kind, score, intelligence, accuracy, record,
+    // An intentional clarification is tracked separately, never as a perfect consultation.
+    const business = s.clarification && complete ? null : businessScore(judge.business, [...issues], complete);
+    const score = business?.score ?? null;
+    return { id: s.id, recordHash, tier: tier(s), kind: s.kind, payrollCheck: s.ledger?.payroll !== undefined, business, score, intelligence, accuracy, record,
       missed: [...issues], failed, ms: a.ms };
   });
   const costs = [...run.flatMap(r => r.calls.map(c => c.usd)), ...grades.filter(g => g.grades).map(g => g.usd)];
@@ -77,30 +80,37 @@ export function scorecard(cases: Scenario[], run: Attempt[], pages: Replay[], gr
     ...summarizeResults(rows) };
 }
 
-type Results = { id: string; tier: string; kind: string; score: number; intelligence: number; accuracy: number | null;
+type Results = { id: string; tier: string; kind: string; payrollCheck: boolean; business: ReturnType<typeof businessScore> | null; score: number | null; intelligence: number; accuracy: number | null;
   record: number; missed: string[]; failed: string[]; ms: number }[];
 function summarizeResults(rows: Results) {
   const mean = (values: number[]) => values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : null;
   function summarize(subset: Results) {
     const money = subset.flatMap(r => r.accuracy === null ? [] : [r.accuracy]);
     const intelligence = mean(subset.map(r => r.intelligence)), financial = mean(money), record = mean(subset.map(r => r.record));
-    const average = mean([intelligence, financial, record].filter((n): n is number => n !== null));
-    return { jobs: subset.length, pricedOrAmbiguous: money.length, intelligence, financial, record, average,
-      meansPass: [intelligence, financial, record].every(n => n !== null && n >= 9) };
+    const diagnosticAverage = mean([intelligence, financial, record].filter((n): n is number => n !== null));
+    const scores = subset.flatMap(r => r.score === null ? [] : [r.score]);
+    const average = mean(scores);
+    return { jobs: subset.length, assessments: scores.length, average, belowTarget: scores.filter(v => v < 9).length,
+      payrollChecks: subset.filter(r => r.payrollCheck).length, pricedOrAmbiguous: money.length, intelligence, financial, record, diagnosticAverage,
+      meansPass: [average, intelligence, financial, record].every(n => n !== null && n >= 9) };
   }
   const total = summarize(rows);
   const tiers = ["simple", "complex", "detailed", "long"].map(name => ({ name, ...summarize(rows.filter(r => r.tier === name)) }));
   const categories = [...new Set(rows.map(r => r.kind))].sort().map(kind => {
     return { kind, ...summarize(rows.filter(r => r.kind === kind)) };
   });
-  const weak = rows.filter(r => r.missed.length || r.failed.length || r.score < 9);
+  const weak = rows.filter(r => r.missed.length || r.failed.length || (r.score !== null && r.score < 9));
   const times = rows.map(r => r.ms).sort((a,b) => a-b);
   return { total, tiers, categories, weak,
+    businessDimensions: Object.fromEntries(axes.map(axis => [axis, mean(rows.flatMap(r =>
+      r.business?.points ? [r.business.points[axis]] : []))])),
+    strongReturnReason: rows.filter(r => r.business?.points?.next === 2).length,
+    materialRisks: rows.filter(r => r.business?.flags.includes("misleading")).length,
     belowNine: rows.filter(r => r.intelligence < 9).length,
     financialErrors: rows.filter(r => r.accuracy === 0).length,
     recordErrors: rows.filter(r => r.record === 0).length,
     minimumIntelligence: Math.min(...rows.map(r => r.intelligence)),
-    passes: total.meansPass && tiers.every(t => !t.jobs || t.meansPass) && rows.every(r => !r.missed.length && r.intelligence >= 9),
+    passes: total.meansPass && tiers.every(t => !t.jobs || t.meansPass) && rows.every(r => !r.missed.length && r.intelligence >= 9 && (r.score === null || r.score >= 9)),
     p50ms: times[Math.ceil(times.length * .5)-1], p95ms: times[Math.ceil(times.length * .95)-1] };
 }
 
@@ -129,7 +139,7 @@ export function repeatScore(runs: ReturnType<typeof scorecard>[]) {
   const rows = runs.flatMap(r => r.rows);
   const changes = first.rows.flatMap((row, i) =>
     runs.some(r => r.rows[i].recordHash !== row.recordHash) ? [row.id] : []);
-  const failed = [...new Set(rows.filter(r => r.missed.length || r.intelligence < 9).map(r => r.id))];
+  const failed = [...new Set(rows.filter(r => r.missed.length || r.intelligence < 9 || (r.score !== null && r.score < 9)).map(r => r.id))];
   const summary = summarizeResults(rows);
   return { ...summary, suite: first.suite, path: first.path, candidate: first.candidate,
     dataset: first.dataset, model: first.model, group: first.group, distinctJobs: first.rows.length,

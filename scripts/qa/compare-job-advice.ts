@@ -21,14 +21,15 @@ const candidate = digest([
   "client/src/lib/jobAssessment.ts", "client/src/lib/jobCheck.ts", "client/src/lib/jobEstimate.ts",
   "client/src/components/site/JobAdvicePanel.tsx", "client/src/lib/jobMoney.ts", "client/src/components/site/PostEstimate.tsx",
   "client/src/components/site/JobVisual.tsx", "client/src/components/site/TaskEvidence.tsx",
-  "client/src/components/site/SiteCaptureStart.tsx", "scripts/qa/job-advice-rubric.ts",
+  "client/src/lib/taskUpdates.ts", "client/src/components/site/TaskUpdates.tsx", "server/utils/taskUpdateInput.ts",
+  "client/src/components/site/SiteCaptureStart.tsx", "scripts/qa/job-advice-rubric.ts", "scripts/qa/job-business-value.ts",
   "scripts/qa/assess-job-record.ts", "scripts/qa/replay-job-advice.ts", "scripts/qa/job-advice-scorecard.ts",
 ].map(path => readFileSync(path, "utf8")));
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
 const suite = process.argv[4]?.slice(2) ?? "full";
 if (process.argv.length > 5 || (process.argv[4] && ![...[...bankSuites,...outreachSuites].map(s => "--" + s),"--diagnostic","--reasoning","--transfer", "--holdout", "--practice", "--long", "--validation", "--stress", "--goals", "--demos"].includes(process.argv[4])))
-  throw new Error("Expected optional --outreach, --outreach-new, --diagnostic, --reasoning, --transfer, --holdout, --practice, --long, --validation, --goals, --demos or --stress");
+  throw new Error("Expected optional --business, --business-new, --outreach, --outreach-new, --diagnostic, --reasoning, --transfer, --holdout, --practice, --long, --validation, --goals, --demos or --stress");
 const prepared = casesFor(suite).map(s => ({ ...prepare(s), scenario: digest(s) }));
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");

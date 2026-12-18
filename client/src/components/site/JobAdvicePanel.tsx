@@ -109,12 +109,9 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
     <JobSnapshot check={check} />
   </div>;
   if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;
-  if (advice) return <div className="dj-advice" aria-live="polite">
-    {advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
-      advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
-    {advice.question && clarify && <div className="dj-clarify">
-      <label>{advice.question}
-        <input className="bare-input" placeholder={advice.uncertain ? undefined : "Optional"} value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
+  const clarification = advice?.question && clarify && <div className="dj-clarify">
+      <label>{advice.uncertain && advice.question}
+        <input aria-label={advice.question} className="bare-input" placeholder={advice.uncertain ? undefined : "Optional"} value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -127,7 +124,14 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
         <button type="button" className="dj-chip" onClick={submitAnswer}>Update answer</button>
         <small>{ADVICE_NOTICE}</small>
       </>}
-    </div>}
+    </div>;
+  if (advice) return <div className="dj-advice" aria-live="polite">
+    {advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
+      advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
+    {clarification && (advice.uncertain ? clarification : <details className="dj-refine">
+      <summary>{advice.question}</summary>
+      {clarification}
+    </details>)}
     {advice.kind && advice.kind !== kind && advice.kind !== "other" &&
       <button type="button" className="dj-skip" onClick={() => onKind(advice.kind!)}>
         Check as {jobKindLabel(advice.kind)}

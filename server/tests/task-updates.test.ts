@@ -5,7 +5,7 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
-import { UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_CONSENT, ROUNDUP_VERSION, updateReason, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_5_VERSION } from "../../client/src/lib/pilotOffers";
 import { csrfProtection } from "../middleware/csrf";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
@@ -24,7 +24,7 @@ vi.mock("../utils/email", async importOriginal => ({
 const { sendEmail } = await import("../utils/email");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
-const { reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate } = await import("../utils/taskUpdates");
+const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate } = await import("../utils/taskUpdates");
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { publicJobOffers } = await import("../utils/publicJobOffers");
@@ -265,6 +265,8 @@ it("requires a matching hourly unit and a new preview if terms change under the 
 });
 
 it("ties the private opt-in words to the approved standalone permission", () => {
+  expect(ROUNDUP_VERSION).toBe("robotics-monthly-2026-12-18.v1");
+  expect(ROUNDUP_CONSENT).toBe("Monthly roundup of new robot demos");
   expect(UPDATE_VERSION).toBe("task-updates-2026-12-16.v1");
   expect(UPDATE_BUTTON).toBe("Get updates");
   expect(UPDATE_CONSENT).toBe("We’ll save this privately. Once you verify your email, Fullshift staff can review your request and email you about matches. Companies won’t see it. Stop and delete anytime.");
@@ -582,4 +584,103 @@ it("does not propose a reviewed price match above the one-time installation limi
   expect(await reviewChange(id, { offer: slug })).toBeNull();
   offer(40000);
   expect(await reviewChange(id, { offer: slug })).toBeTruthy();
+});
+
+async function readers() {
+  const rows: string[] = [];
+  for await (const row of monthlyRoboticsReaders()) rows.push(row.email);
+  return rows;
+}
+
+it("binds the optional monthly roundup to the verified request and never enrolls an address by default", async () => {
+  expect(requestSchema.safeParse({ ...request, roundup: true }).success).toBe(false);
+  await requestUpdate(request, "default");
+  expect(await verifyUpdate({ ...request, roundup: ROUNDUP_VERSION }, code())).toBe(false);
+  expect(await verifyUpdate(request, code())).toBe(true);
+  expect(await readers()).toEqual([]);
+  expect(await post("stop-roundup", {token: mail().split("\n").at(-1)})).toMatchObject({status:400});
+});
+
+it("counts one verified reader across jobs and stops the roundup separately from either job", async () => {
+  const first: UpdateRequest = { ...request, roundup: ROUNDUP_VERSION };
+  await requestUpdate(first, "monthly");
+  const token = mail().split("\n").at(-1)!;
+  expect(mail()).toContain("monthly robotics roundup");
+  expect(await readers()).toEqual([]);
+  expect(await verifyUpdate(request, code())).toBe(false);
+  expect(await verifyUpdate(first, code())).toBe(true);
+  expect(await readers()).toEqual([request.email]);
+  expect((await post("saved", {token})).body.roundup).toBe(ROUNDUP_VERSION);
+  const second: UpdateRequest = { ...first, kind:"sorting", task:"Sort boxes by size." };
+  await requestUpdate(second, "monthly-two");
+  const other = [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdateTestMail/")).at(-1)![1];
+  expect(await verifyUpdate(second, String(other.text).match(/Enter (\d{6})/)![1])).toBe(true);
+  expect(await readers()).toEqual([first.email]);
+  expect((await post("staff/roundup-count", {})).status).toBe(401);
+  expect((await post("staff/roundup-count", {}, "company")).status).toBe(403);
+  expect((await post("staff/roundup-count", {}, "reviewer")).body).toEqual({ count:1 });
+  const bad = token.slice(0,-1) + (token.endsWith("0") ? "1" : "0");
+  expect((await post("stop-roundup", { token:bad })).status).toBe(400);
+  expect(await readers()).toEqual([first.email]);
+  expect((await post("stop-roundup", {token})).status).toBe(200);
+  expect(await readers()).toEqual([]);
+  expect((await post("saved", {token})).body).not.toHaveProperty("roundup");
+  expect((await reviewUpdates({})).rows).toHaveLength(2);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("withdraws outstanding roundup codes across new and verified jobs without breaking job-only codes", async () => {
+  const subscribed: UpdateRequest = { ...request, roundup: ROUNDUP_VERSION };
+  await requestUpdate(subscribed, "subscribed");
+  const token = mail().split("\n").at(-1)!;
+  expect(await verifyUpdate(subscribed, code())).toBe(true);
+
+  async function challenge(job: UpdateRequest) {
+    // Leave only the latest simulated email so we read the code for this job.
+    for (const key of state.docs.keys()) if (key.startsWith("privateTaskUpdateTestMail/")) state.docs.delete(key);
+    await requestUpdate(job, "other-jobs");
+    return code();
+  }
+  const existing: UpdateRequest = { ...request, kind: "sorting", task: "Sort totes." };
+  expect(await verifyUpdate(existing, await challenge(existing))).toBe(true);
+  const addition: UpdateRequest = { ...existing, roundup: ROUNDUP_VERSION };
+  const addCode = await challenge(addition);
+  const pending = { ...subscribed, task: "Stack cartons." };
+  const pendingCode = await challenge(pending);
+  const jobOnly = { ...request, task: "Stack plastic bins." };
+  const jobCode = await challenge(jobOnly);
+
+  expect((await post("stop-roundup", { token })).status).toBe(200);
+  expect(await verifyUpdate(addition, addCode)).toBe(false);
+  expect(await verifyUpdate(pending, pendingCode)).toBe(false);
+  expect(await verifyUpdate(jobOnly, jobCode)).toBe(true);
+  expect(await readers()).toEqual([]);
+  expect((await reviewUpdates({})).rows).toHaveLength(3);
+});
+
+it("rechecks suppressions, expiry and deletion when building a monthly audience", async () => {
+  const r: UpdateRequest = { ...request, roundup: ROUNDUP_VERSION };
+  await requestUpdate(r, "monthly");
+  expect(await verifyUpdate(r, code())).toBe(true);
+  for (const scope of ["optional_updates", "growth_campaign"]) {
+    state.docs.set("email_suppressions/" + request.email, { suppressed_scopes: [scope] });
+    expect(await readers()).toEqual([]);
+  }
+  state.docs.delete("email_suppressions/" + request.email);
+  const [key,row] = record();
+  state.docs.set(key, { ...row, verifiedAt: 0 });
+  expect(await readers()).toEqual([]);
+  state.docs.set(key, row);
+  expect(await readers()).toEqual([r.email]);
+  expect(await stopUpdate(mail().split("\n").at(-1)!)).toBe(true);
+  expect(await readers()).toEqual([]);
+});
+
+it("describes the useful change without inventing a budget or promising availability", () => {
+  const example = updateReason("cut down on rework");
+  expect(example).toContain("could change in a few months");
+  expect(example).toContain("if a new demo or offer shows how to cut down on rework");
+  const limits = updateReason("recover paid hours", { barrier:"price" });
+  expect(limits).toContain("if a new offer");
+  expect(limits).not.toMatch(/budget|demo/);
 });

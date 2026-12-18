@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { calculatorMisses, tier } from "../../scripts/qa/job-advice-quality";
+import { businessQuestions, businessScore, readBusiness } from "../../scripts/qa/job-business-value";
 import { combinedScore, digest, scorecard, repeatScore, releaseScore, type Attempt, type Replay, type Verdict } from "../../scripts/qa/job-advice-scorecard";
 import { dimensions } from "../../scripts/qa/job-advice-rubric";
 import { casesFor, scenarios } from "../../scripts/qa/job-advice-cases";
@@ -252,10 +253,18 @@ it("rejects mismatched runs, keeps outages in the mean and blocks a single mater
     mode: "reviewed", visible: { answer: "An assessment", diagram: null },
     calculator: { people: null, hours: null, wage: null, pace: null, payroll: "", examples: false, text: "" } }));
   const grades = (): Verdict[] => pages.map(r => ({ id: r.id, replay: digest(r),
+    business: { points: { decision:2, scope:2, tradeoff:2, value:2, next:2 }, misleading:false },
     grades: r.mode === "reviewed" ? Object.fromEntries(dimensions.map(d => [d,"pass"])) as Verdict["grades"] : null }));
   const judge = grades();
   const clean = scorecard(cases, calls, pages, judge);
   expect(clean.passes).toBe(true);
+  const emptyAdvice = grades();
+  for (const g of emptyAdvice) g.business!.points = { decision:0, scope:1, tradeoff:0, value:0, next:0 };
+  const unhelpful = scorecard(cases, calls, pages, emptyAdvice);
+  expect(unhelpful.total).toMatchObject({ average:1, diagnosticAverage:10 });
+  expect(unhelpful.passes).toBe(false);
+  expect(unhelpful.strongReturnReason).toBe(0);
+  expect(() => scorecard(cases,calls,pages,judge.map(g => ({ ...g, business:undefined })))).toThrow("Missing business");
   const first = { ...clean, runId: "a", candidate: "fixed" };
   const second = { ...clean, runId: "b", candidate: "fixed" };
   expect(repeatScore([first, second])).toMatchObject({ passes: true, distinctJobs: cases.length, changedRecords: [] });
@@ -350,4 +359,15 @@ it("penalizes invented anchors even when described as examples and the arithmeti
   expect(criteria(false, job.outreach)).toEqual(expect.arrayContaining(["workload", "economics", "followUp"]));
   expect(criteria(false, {})).not.toContain("workload");
   expect(criteria(false)).not.toContain("economics");
+});
+
+it("requires each business judgment once and prevents polished language hiding a material error", () => {
+  const answers = businessQuestions.map(q => ({ name:q.name, type:"choice", choice:q.choices.at(-1)!.value }));
+  const review = readBusiness(answers);
+  expect(() => readBusiness([...answers, answers[0]])).toThrow("Invalid business");
+  expect(() => readBusiness(answers.slice(1))).toThrow("Invalid business");
+  expect(businessScore(review, [], true).score).toBe(10);
+  expect(businessScore(review, ["calculator hours"], true).score).toBe(5);
+  expect(businessScore({ ...review, misleading:true }, [], true).score).toBe(0);
+  expect(businessScore(undefined, [], false).score).toBe(0);
 });

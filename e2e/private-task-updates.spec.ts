@@ -602,7 +602,6 @@ test("a later AI category correction preserves the exact request being verified"
   await expect(page.locator("#start-kind-read")).toContainText("Sorting");
   await expect(page.locator("#start-per-hour")).toHaveValue("62");
   await expect(page.locator(".dj-advice")).toContainText("sort returns by color");
-  await page.locator(".dj-result-updates > summary").click();
   await expect(form.getByLabel("Verification code")).toHaveValue("123456");
   await form.getByRole("button", { name: "Verify my email" }).click();
   await expect(form.getByText("Email verified")).toBeVisible();
@@ -677,13 +676,13 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByText("No offers for this work yet")).toBeVisible();
   await expect(page.getByText(/We haven’t confirmed whether a robot can spot torn towels/)).toBeVisible();
   await expect(page.getByText("What to test")).toHaveCount(0);
-  await expect(page.getByText(/We’ll look in Texas/)).toBeVisible();
-  await expect(page.getByLabel("Email for updates")).toBeHidden();
-  const action = page.locator(".dj-result-updates > summary");
+  await expect(page.locator(".dj-watch")).toContainText("new demo or offer");
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /monthly roundup/i })).not.toBeChecked();
+  const action = page.getByRole("button", { name: "Get updates" });
   await expect(action).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("no-offer.png"), fullPage: true });
-  await action.click();
-  await expect(page.getByLabel("Email for updates")).toBeFocused();
+  await expect(page.getByLabel("Email for updates")).not.toBeFocused();
   await expect(page.getByLabel("Job state")).toBeHidden();
   await expect(page.locator(".dj-preferences > summary")).toHaveText("Edit job details · Texas");
   const privacy = page.getByText(/We’ll save this privately/);
@@ -700,6 +699,15 @@ test("without an offer the result leads to a private email request, with details
   await page.getByRole("button", { name: "Get updates" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
   expect(writes[0].body).toMatchObject({ task, state: "TX", criterion: { barrier: "step", step: "Keep torn ones separate." } });
+  expect(writes[0].body.roundup).toBeUndefined();
+  await page.getByRole("checkbox", { name: /monthly roundup/i }).check();
+  await action.click();
+  await expect(page.getByLabel("Verification code")).toBeVisible();
+  expect(writes[1].body.roundup).toBe("robotics-monthly-2026-12-18.v1");
+  await page.getByLabel("Verification code").fill("123456");
+  await page.getByRole("button", { name: "Verify my email" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "monthly robotics list" })).toBeVisible();
+  expect(writes[2].body.request).toEqual(writes[1].body);
 });
 
 test("one clarification rechecks the complete job and carries the answer to updates", async ({ page, baseURL }) => {
@@ -731,7 +739,6 @@ test("one clarification rechecks the complete job and carries the answer to upda
   await expect(field).toBeHidden();
   const complete = [task, question, answer].join(" ");
   expect(requests).toEqual([task, complete]);
-  await page.locator(".dj-result-updates > summary").click();
   await page.getByLabel("Email for updates").fill("towels@example.test");
   await page.getByRole("button", { name: "Get updates" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
@@ -803,14 +810,13 @@ test("long inspection job stays intact through results, pricing, private request
   await expect(page.locator(".dj-goals-summary")).toContainText("200 → 300");
   await expect(page.locator(".dj-goals-summary")).toContainText("3% → <1%");
   await expect(page.locator("#start-task")).toBeHidden();
-  await expect(page.locator(".dj-result-updates > summary")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".dj-watch-updates .dj-update-address button")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("footwear.png"), fullPage: true });
   await page.locator("summary").filter({ hasText: "Compare costs" }).click();
   const costs = page.locator(".dj-estimate");
   for (const s of ["$14,907", "$5,547", "$40,000", "wage savings are $0"]) await expect(costs).toContainText(s);
   await expect(costs).not.toContainText("break even");
-  await page.locator(".dj-result-updates > summary").click();
   await expect(page.getByLabel("Job state")).toHaveValue("KY");
   await expect(page.getByLabel("Job state")).toBeHidden();
   await page.getByLabel("Email for updates").fill("returns@example.test");
@@ -892,12 +898,11 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await expect(page.locator(".dj-fork dt")).toHaveText(["Healthy", "Questionable"]);
   await expect(page.locator(".dj-fork dd")).toHaveText(["Plant in pot", "Leave for staff"]);
   await expect(page.getByText(/Basic estimate only|couldn’t finish|portioning food/)).toHaveCount(0);
-  await expect(page.locator(".dj-result-updates > summary")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".dj-watch-updates .dj-update-address button")).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("greenhouse.png"), fullPage: true });
   await page.locator("summary").filter({ hasText: "Compare costs" }).click();
   await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");
   await expect(page.locator(".dj-estimate")).not.toContainText("Break-even");
-  await page.locator(".dj-result-updates > summary").click();
   await page.getByLabel("Email for updates").fill("grower@example.test");
   const send = page.getByRole("button", { name: "Get updates" });
   await send.click();
@@ -980,7 +985,7 @@ test("a related step can link to a video without implying a match or loading out
   await expect(link.locator(".dj-demo-preview svg")).toBeVisible();
   await expect(page.locator(".dj-result h1")).toContainText("haven’t verified");
   await expect(page.locator(".dj-result-source")).toHaveCount(0);
-  await expect(page.locator(".dj-result-updates > summary")).toBeVisible();
+  await expect(page.locator(".dj-watch-updates .dj-update-address button")).toBeVisible();
   expect(external).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Edit job" }).click();
@@ -1021,7 +1026,6 @@ test("reviewed payroll and limits survive calculator corrections and email verif
   await page.locator("#start-week-hours").fill("36");
   await expect(costs).toContainText("$7,722");
   await expect(costs).toContainText("$4,992");
-  await page.locator(".dj-result-updates > summary").click();
   await page.getByLabel("Email for updates").fill("synthetic@example.test");
   const send = page.getByRole("button", { name: "Get updates" });
   await send.click();
@@ -1063,12 +1067,15 @@ test("a daily workload needs no invented shift or wage, and one optional answer 
   await page.locator(".hero-box textarea").fill(task);
   await page.getByRole("button", { name: "Check my job" }).click();
   const costs = page.locator(".dj-describe-more > summary").filter({ hasText: "Compare costs" }).first();
-  await expect(page.locator(".dj-result-updates > summary")).toBeVisible();
+  await expect(page.locator(".dj-watch-updates .dj-update-address button")).toBeVisible();
   await costs.click();
   await expect(page.locator("#start-people")).toHaveValue("1");
   for (const id of ["pay", "week-hours", "per-hour"]) await expect(page.locator("#start-" + id)).toHaveValue("");
   await expect(page.locator(".dj-estimate")).not.toContainText(/Example numbers|break.even|\$\d/i);
   await costs.click();
+  await expect(page.getByLabel(question)).toBeHidden();
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
+  await page.locator(".dj-refine > summary").click();
   await page.getByLabel(question).fill("3 hours");
   expect(calls).toEqual([task]);
   await page.getByRole("button", { name: "Update answer" }).click();
@@ -1078,7 +1085,6 @@ test("a daily workload needs no invented shift or wage, and one optional answer 
   await expect(page.locator("#start-pay")).toHaveValue("");
   const complete = [task, question, "3 hours"].join(" ");
   expect(calls).toEqual([task, complete]);
-  await page.locator(".dj-result-updates > summary").click();
   await page.getByLabel("Email for updates").fill("kits@example.test");
   await page.getByRole("button", { name: "Get updates" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");

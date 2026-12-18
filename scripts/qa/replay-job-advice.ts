@@ -96,7 +96,9 @@ async function replay(s: Scenario) {
       finish("clarification");
       return;
     }
-    const cta = page.locator(".dj-result-updates > summary");
+    await expect(page.locator(".dj-watch-updates .dj-update-address button, .dj-result-updates > summary")).toBeVisible();
+    const direct = await page.locator(".dj-watch-updates").isVisible();
+    const cta = page.locator(direct ? ".dj-update-address button" : ".dj-result-updates > summary");
     await expect(cta).toBeVisible();
     if (advice?.match && !advice.uncertain) await expect(page.locator(".dj-result-private")).toContainText(advice.match);
     if (advice?.split && !advice.illustration) {
@@ -120,13 +122,15 @@ async function replay(s: Scenario) {
         when: div.querySelector("dt")?.textContent, action: div.querySelector("dd")?.textContent,
       }));
       return {
-        answer: Array.from(node.querySelectorAll<HTMLElement>("h1, .dj-result-source, .dj-advice, .dj-demo, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-result-private"))
+        answer: Array.from(node.querySelectorAll<HTMLElement>("h1, .dj-result-source, .dj-advice, .dj-demo, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-update-address button, .dj-roundup, .dj-watch-privacy, .dj-check-extras > .dj-result-private"))
           .filter(el => el.getClientRects().length).map(el => el.innerText).join("\n"),
         diagram: paths.length ? { check: node.querySelector(".dj-fork-check")?.textContent, alternatives: paths }
           : diagram?.querySelector("ol") ? { sequence: Array.from(diagram.querySelectorAll("li"), step => step.textContent) }
           : diagram ? { image: diagram.querySelector("img")?.alt, caption: diagram.querySelector("figcaption")?.textContent } : null,
       };
     });
+    const captures = process.env.JOB_REPLAY_SCREENSHOTS;
+    if (captures) await page.screenshot({ path: resolve(captures, s.id + ".png"), fullPage: true });
     if (s.ledger) {
       const toggle = page.locator(".dj-describe-more > summary").filter({ hasText: "Compare costs" }).first();
       await toggle.click();
@@ -139,25 +143,34 @@ async function replay(s: Scenario) {
       calculator = { people: await read("people"), hours: await read("week-hours"), wage: await read("pay"),
         pace: await read("per-hour"), examples: (await section.locator("#start-estimate-note").innerText()).includes("Example numbers"),
         payroll: (await section.locator(".dj-band-figure strong").allInnerTexts())[0] ?? "", text: await section.innerText() };
+      if (captures) await page.screenshot({ path: resolve(captures, s.id + "-costs.png"), fullPage: true });
       missed.push(...calculatorMisses(s, calculator));
       if (s.expected?.perHour && advice?.baseline?.unit && !(await section.locator('label[for="start-per-hour"]').innerText())
         .toLowerCase().startsWith(advice.baseline.unit.toLowerCase() + " ")) missed.push("calculator output unit");
       await toggle.click();
     }
-    await cta.click();
+    if (!direct) await cta.click();
+    else {
+      await expect(page.getByLabel("Email for updates")).toBeVisible();
+      await expect(page.locator('input[name="roundup"]')).not.toBeChecked();
+    }
     if (s.siteState !== undefined && advice) {
       // reviewMisses already counted a missing extraction. Still exercise
       // the customer's recovery path and verify the actual saved state.
       const field = page.getByLabel("Job state");
-      if (advice.siteState) await expect(field).toBeHidden();
+      if (advice.siteState || direct) await expect(field).toBeHidden();
       else await expect(field).toBeVisible();
       await expect(field).toHaveValue(advice.siteState ?? "");
-      if (!advice.siteState && s.siteState) await field.selectOption(s.siteState);
+      if (!advice.siteState && s.siteState) {
+        if (direct) await page.locator(".dj-preferences > summary").click();
+        await field.selectOption(s.siteState);
+      }
     }
     await page.getByLabel("Email for updates").fill("updates@example.test");
     await page.getByRole("button", { name: "Get updates" }).click();
     await page.getByLabel("Verification code").fill("123456");
     const saved = requestSchema.parse(writes[checks.length].body);
+    expect(saved.roundup).toBeUndefined();
     expect([saved.task, saved.context].filter(Boolean).join(" ")).toBe(matchingTask);
     if (advice?.facts && !advice.uncertain) {
       expect(saved.kind).toBe(advice.kind);

@@ -7,7 +7,7 @@ import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { candidatesFor, readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopUpdate,
+import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyUpdate } from "../utils/taskUpdates";
 
 const router = Router();
@@ -56,6 +56,11 @@ router.post("/saved", handle(async (req, res) => {
   const saved = await savedUpdate(token);
   res.status(saved ? 200 : 404).json(saved);
 }));
+router.post("/stop-roundup", handle(async (req, res) => {
+  const { token } = stopToken.parse(req.body);
+  const ok = await stopRoundup(token);
+  res.status(ok ? 200 : 400).json({ ok });
+}));
 router.post("/stop", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
   const ok = await stopUpdate(token);
@@ -73,6 +78,12 @@ const filters = z.object({
   kind: z.enum(PILOT_OFFER_JOB_TYPES).optional(), state: stateCode.optional(), cursor: id.optional(),
   barrier: z.string().refine(b => b === "unspecified" || Object.keys(BARRIERS).includes(b)).optional(),
 }).strict();
+router.post("/staff/roundup-count", handle(async (req, res) => {
+  z.strictObject({}).parse(req.body);
+  let count = 0;
+  for await (const _reader of monthlyRoboticsReaders()) count++;
+  res.json({ count });
+}));
 router.post("/staff/review", handle(async (req, res) => {
   res.json(await reviewUpdates(filters.parse(req.body)));
 }));

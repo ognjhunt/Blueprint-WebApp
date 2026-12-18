@@ -34,7 +34,7 @@ export function PrivateRequestReview() {
   const [search, setSearch] = useState<{ evidence: boolean; value: string; change: object }>();
   const [searchEvidence, setSearchEvidence] = useState(false);
 
-  async function run(action: "review" | "candidates" | "preview" | "send", body: object) {
+  async function run(action: "roundup-count" | "review" | "candidates" | "preview" | "send", body: object) {
     if (busy || !currentUser) return;
     setBusy(true);
     say("");
@@ -51,7 +51,10 @@ export function PrivateRequestReview() {
           : response.status === 400 ? "Check the company link and any evidence." : "Couldn’t complete that request. Check your access and try again.");
         return;
       }
-      if (action === "review" || action === "candidates") {
+      if (action === "roundup-count") {
+        const { count } = await response.json();
+        say(`Monthly roundup · ${count} eligible ${count === 1 ? "subscriber" : "subscribers"} across all requests.`);
+      } else if (action === "review" || action === "candidates") {
         setPage(await response.json());
         select(undefined);
       } else if (action === "preview") {
@@ -83,6 +86,9 @@ export function PrivateRequestReview() {
   }
   return <div className="bare-group">
     <p>Verified requests only. Keep these details inside Fullshift.</p>
+    <button type="button" disabled={busy} className="bare-inline-link" onClick={() => void run("roundup-count", {})}>
+      Count monthly roundup subscribers
+    </button>
     <form onSubmit={event => {
       event.preventDefault();
       const next = Object.fromEntries(Array.from(new FormData(event.currentTarget)).filter(([, value]) => value));

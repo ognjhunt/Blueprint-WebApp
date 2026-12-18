@@ -30,9 +30,9 @@ export default function Beta() {
       { key: "ai", label: "What goes to AI?",
         value: "When you press “Check my job”, OpenAI reads your description, including any wages or budgets you write there. Pay entered only in the calculator stays in your browser. Leave out names, contact details and confidential information." },
       { key: "emails", label: "What will trigger an email?",
-        value: "A Fullshift staff member checks a newly published company offer or a reviewed public source against what you asked to hear about, and approves one email. No update is sent automatically." },
+        value: "Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
       { key: "stop", label: "How do I stop updates?",
-        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop and delete the request. Verified requests are kept for a year, unverified ones for a day.</> },
+        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop the monthly roundup or delete the request. Verified requests are kept for a year, unverified ones for a day.</> },
     ] },
     { id: "scope", title: "For sites", rows: [
       { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },

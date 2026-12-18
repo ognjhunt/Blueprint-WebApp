@@ -2,7 +2,7 @@
 
 ## Voluntary notice, effective with release
 
-Permission `task-updates-2026-12-16.v1` applies only to the new opt-in. The task and answers are available under **Edit job details** on the results page. **What we save** contains the private update notice and explains retention and recovery.
+Permission `task-updates-2026-12-16.v1` covers alerts for the selected job. The task and answers are available under **Edit job details** on the results page. **What we save** contains the private update notice and explains retention and recovery.
 The **Get updates** button requests private email updates for this work. The six-digit code proves
 control of the mailbox. The app pins the words and version together in
 `server/tests/task-updates.test.ts`. Changing what the permission covers requires a
@@ -15,15 +15,37 @@ This notice supplements the existing Privacy Policy for a new, voluntary service
 The acceptance pair for accounts and the job posting statement stay unchanged.
 The service receives the email, reviewed task and answers, kind, suggestion source,
 optional state and optional matching conditions, with consent, verification,
-abuse limits and delivery metadata. The editable description keeps up to 5,000
+abuse limits and delivery metadata. The editable description keeps up to 10,000
 characters. Up to 512 additional characters carry reviewed answers and
 corrections when they would overflow the description. After checking the job,
 the customer can include or remove extracted requirements and priorities.
 Quoted requirements must occur in the screened description or answers.
-The customer sees the suggested state, service ceiling and minimum pace before
-submission. If both price and pace are requested, staff must verify both.
+The customer can review the suggested state, service ceiling and minimum pace under **Edit job details** before submission. If both price and pace are requested, staff must verify both.
 Calculator wages and financial projections stay in the browser.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
+
+## Monthly roundup
+
+**Monthly roundup of new robot demos** is a separate, initially unchecked choice on
+the results form. The single code verifies both choices when selected. Permission
+`robotics-monthly-2026-12-18.v1` travels inside the encrypted request and is bound
+to the code. Existing requests receive no new permission. Re-verifying the same
+job replaces its selections. The roundup covers an editorial email about robotics,
+separate from a staff-reviewed change for the specific job.
+
+Under **Review private requests**, **Count monthly roundup subscribers** returns
+the eligible mailbox count across jobs without exposing addresses. The server
+resolves the list via `monthlyRoboticsReaders()` with the latest expiry, deletion
+and suppression checks. A mailbox with several active opt-ins appears once. Each
+request lasts one year from verification. A stop code for a participating job
+can stop the roundup across verified jobs for that address while retaining job
+alerts. Older codes cannot restore the roundup, even for a different job at
+the same address. Codes for job alerts alone still work. Deleting a job alone
+removes that job’s permission.
+
+This feature collects and counts subscriptions. It does not schedule, compose or
+send issues. When preparing an issue, use the reviewed editorial content, the
+current audience and an unsubscribe option. Keep job details out of the roundup.
 
 ## Review a single request
 

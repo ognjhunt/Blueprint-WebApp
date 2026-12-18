@@ -7,7 +7,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
-import { BARRIERS, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
+import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
 async function api(action: "request" | "verify" | "stop" | "match", body: object) {
@@ -43,8 +43,8 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, compact, close, initialState = "", suggested }: {
-  compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
+export function TaskUpdates({ task, compact, direct, close, initialState = "", suggested }: {
+  direct?: boolean; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
 }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
@@ -120,7 +120,7 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
         return setError("Leave pay out of the task and step. Add a service price under Lower price.");
       const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
         ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
-        email, ...(area ? { state: area } : {}),
+        email, ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
         criterion: answer(barrier, fields), consent: UPDATE_VERSION };
       const requested = await send("request", request);
       if (revision !== current.current) return;
@@ -170,20 +170,27 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
     <h3 id="updates-title" className={compact && !done && !pending ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : compact ? "Private updates" : "Email me when there’s a match"}</h3>
     {!compact && <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
       {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>}
-    {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
+    {done ? <p role="status">We’ll email you about relevant changes. {pending?.roundup && "You’re also on the monthly robotics list. "}No job was posted. Keep the stop code in your email.</p>
       : <>
       {pending && <>
-        <p id="how-to-verify">Enter the latest six-digit code for this task. If it hasn’t arrived, check spam or retry after a minute.</p>
+        <p id="how-to-verify">Enter the latest six-digit code for this task.{pending.roundup && " This also confirms the monthly roundup."} If it hasn’t arrived, check spam or retry after a minute.</p>
         <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
         <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
         <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
         {!compact && taskFields}
-        <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
-        {!knownState && stateField}
+        <div className="dj-update-address">
+          <label><span className={direct ? "sr-only" : undefined}>Email for updates</span>
+            <input ref={emailField} className="bare-input" placeholder={direct ? "Your email" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
+          </label>
+          {direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{busy ? "Sending…" : UPDATE_BUTTON}</button>}
+        </div>
+        {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
+        {direct && <p className="dj-watch-privacy">Private. Nothing gets posted.</p>}
+        {!knownState && !direct && stateField}
         <details ref={preferences} className="dj-preferences">
-          <summary>{compact ? <>Edit job details{knownState && area && ` · ${US_STATE_NAMES[area]}`}</> : <>
+          <summary>{compact ? <>Edit job details{area ? ` · ${US_STATE_NAMES[area]}` : direct ? " or add a state" : ""}</> : <>
             {barrier === "pace" && pace ? `At least ${pace} good units an hour`
               : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
               : barrier ? BARRIERS[barrier] : knownState && area ? "Coverage" : "Add a condition (optional)"}
@@ -218,12 +225,13 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
               </select>}
             </div>}
-            {knownState && stateField}
+            {(knownState || direct) && stateField}
           </div>
         </details>
         <div className="dj-consent">
           <details><summary>What we save</summary>
             <p>{UPDATE_CONSENT}</p>
+            {compact && <p>The monthly roundup is optional. You can stop it separately with your stop code.</p>}
             {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
             <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
               Verifying the same task again replaces its optional answers. A different task gets its own updates.
@@ -232,7 +240,7 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
               We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
           </details>
         </div>
-        <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
+        {!direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>}
       </fieldset></>}
     {error && <p role="alert" className="bare-field-error">{error}</p>}
     {close && <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>}

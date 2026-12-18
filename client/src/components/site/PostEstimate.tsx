@@ -156,6 +156,8 @@ export function EstimateSection({ kind, outputUnit, numbers: inputs, reviewedGoa
   const today = todayAMonth(numbers);
   const anHour = breakEvenAnHour(numbers);
   const anItem = breakEvenAnItem(numbers);
+  const teamHours = personal && limitedHours === "None" && reviewedGoal === "staffing" &&
+    numbers.people && numbers.weekHours ? numbers.people * numbers.weekHours : null;
   const paceLabel = outputUnit ? outputUnit[0].toUpperCase() + outputUnit.slice(1) + " an hour" : perHourLabel(kind);
   const noun = outputUnit && paceLabel !== perHourLabel(kind) ? "completed unit" : itemNoun(kind);
   const showsExample = !personal && showsExampleNumbers(touched);
@@ -204,6 +206,12 @@ export function EstimateSection({ kind, outputUnit, numbers: inputs, reviewedGoa
         </div>
         {fullReplacement && anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
       </div>}
+      {personal && anItem !== null && outputUnit && <p className="bare-helper">
+        Current labor cost per completed unit · <strong>{anItem < 0.01 ? limitText(anItem) : usdCents(anItem)}</strong>
+      </p>}
+      {teamHours && <p className="dj-time-value">This work takes <strong>{teamHours.toLocaleString("en-US")} staff hours a week</strong>
+        {" "}(about {Math.round(hoursAMonth(teamHours)).toLocaleString("en-US")} a month). Subtract time for setup and exceptions.
+        Would the remaining time be worth more elsewhere than the cost of automation?</p>}
       {total !== null && today !== null && <div className="dj-cost-comparison">
         <span>Current wages · {usd(today)} a month</span>
         <div className="dj-cost-row"><div style={{ width: wageShare }} /></div>

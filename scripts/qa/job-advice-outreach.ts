@@ -119,7 +119,7 @@ const fresh: Row[] = [
 ];
 
 
-export const outreachSuites = ["outreach", "outreach-new"];
+export const outreachSuites = ["outreach", "outreach-new", "business", "business-new"];
 export function outreach(suite: string): Scenario[] {
   return (suite === "outreach" ? practice : fresh).map(([id, kind, goal, words, key = {}]) => {
     const { state, also, current, ask, pace, target, ceiling, ...ledger } = key;

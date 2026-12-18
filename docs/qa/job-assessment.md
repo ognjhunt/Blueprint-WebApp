@@ -73,6 +73,76 @@ For a model comparison, hold the fixtures and screening rules constant. Include 
 
 For outreach, count distinct contacted businesses that verify a request with specific work, an actionable condition and enough coverage information for staff to assess a match. Divide by distinct businesses contacted in the same cohort and multiply by 100. Record public posts separately. Never use raw job descriptions or addresses as analytics identifiers.
 
+## Evaluate the decision a manager can make
+
+The primary score is now business usefulness. A correct record alone earns
+no points. A separate model reads the original synthetic description, the
+visible result, the calculator and the scope of any referenced evidence.
+It grades five questions from 0 (missing) through 1 (partial) to 2 (strong).
+
+1. Does the manager know where to start, when to wait and why?
+2. Is the proposed work concrete, with a realistic boundary between staff and automation?
+3. Which failure or constraint could defeat the benefit, and how?
+4. What would make the investment worthwhile given the available figures and unknowns?
+5. What new capability or evidence would make it worth hearing from Fullshift again? Any diagram or question should clarify the decision.
+
+The sum is the per-answer score. An undelivered or materially misleading answer
+gets zero. Missing or unsupported economics or throughput cap the score at 5.
+Losing a key requirement can cap it at 7. A valid request for clarification
+is recorded separately and earns no assessment score. Inspect the flags and
+actual pages, including false positives from the automated judge. The
+`businessDimensions` values are out of 2 before caps. `strongReturnReason`
+counts strong answers on the last question. It cannot predict conversions.
+
+Use the 12 short and mixed-detail `business` cases for development and the
+12 separate `business-new` cases for validation. These synthetic cases have
+now been inspected. For fresh independent validation, add new descriptions.
+They include partial days, shifts that contain unrelated work, a mix of routine
+and difficult items, reassignments, tasks with no figures, and operations where
+the bottleneck is elsewhere. Reference decisions and expected figures go only
+to the benchmark. The customer journey uses the same model call as before.
+
+```sh
+npx tsx scripts/qa/repeat-job-journey.ts --estimate business
+# Paid calls. Use new directories each time.
+npx tsx scripts/qa/run-job-journey.ts --live business /tmp/business-practice
+npx tsx scripts/qa/run-job-journey.ts --live business-new /tmp/business-validation
+```
+
+Set `JOB_REPLAY_SCREENSHOTS` to a private output directory to inspect each
+synthetic mobile result and calculator. The browser replay intercepts network
+requests and verifies what the form submits with a simulated code. The default
+choice must leave the general roundup off. The private task suite also tests
+opting in and withdrawing that permission. Verify production delivery separately.
+
+Regrade old synthetic replays before comparing rubric versions. A repeated
+evaluation of 120 archived answers (60 descriptions, two runs) scored 6.39
+for business usefulness and 9.76 for the diagnostic average. Only five of those
+60 descriptions supplied enough figures to verify monthly payroll. These
+figures describe a benchmark, not real manager satisfaction.
+
+### First business assessment run
+
+| Synthetic jobs | Answers | Usefulness | At least 9 | Financial checks passed | Record checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prior version on development examples | 12 | 6.17 | 1 | 7 | 7 |
+| Updated development examples | 12 | 7.92 | 3 | 12 | 12 |
+| Separate validation examples | 12 | 7.58 | 4 | 12 | 12 |
+
+The updated runs used Sol low for each answer and Luna Decisions to judge the
+mobile page. After a wording change, the final page replay reused the same
+answers. The 24 browser journeys simulated verification, including what the
+server input schema accepts. Twelve cases had enough information to calculate
+monthly payroll. The other twelve tested missing inputs. The tests neither sent
+mail nor measured conversion. The release target remains unmet.
+
+The judge rated seven of the 24 invitations strong on the combined question
+about returning for updates. That dimension includes follow-ups and diagrams.
+In a separate diagnostic on the development set, replacing the personalized
+invitation with a generic one changed the average for that question only
+slightly. Review actual invitations and measure verified requests per 100
+outreach contacts. Count monthly subscriptions separately from job requests.
+
 ## Evaluate operational reasoning and financial accuracy
 
 The general benchmark has 500 development descriptions, 100 reserved descriptions, 100 paired rewordings of development tasks and eight hand-written operational checks. Each original describes a different synthetic workflow. The business figures come from a smaller set of independent schedules and cost situations. The 100 rewordings change how the facts are expressed and do not increase the count of independent businesses. The 50-job pilot is a subset of development.
@@ -211,7 +281,7 @@ Read `results.report` even on nonzero exit. The runner preserves failures. Missi
 - **Financial accuracy** requires all applicable reference inputs, correctly assigned limits, direct wages, costs, and treatment of retained employees to agree. A missing wage must stay unknown in both the record and the reviewed calculator. Count only cases with an independent financial reference. A failed journey scores zero.
 - **Record consistency** checks the expected job facts and the submitted request through simulated verification. Wrong work, lost requirements, incorrect rates or status, and failed journeys score zero. A display-only calculator error affects finance separately.
 
-Report the mean of the three scores overall and by length. Simple covers up to 180 characters, complex 181–999, detailed 1,000–5,000, and long over 5,000. Require each score to reach 9 in each band and overall. Any deterministic miss or individual intelligence score below 9 also blocks the candidate. The original experiments below used 7 as the individual floor. Show job category counts separately because many samples are small. The results describe these cases only.
+Report business usefulness and the three diagnostics separately, overall and by length. The former three-way mean is retained as `diagnosticAverage` for comparisons with older reports. Simple covers up to 180 characters, complex 181–999, detailed 1,000–5,000, and long over 5,000. Require each score to reach 9 in each band and overall. Any deterministic miss, individual usefulness score below 9 or individual intelligence score below 9 also blocks the candidate. The original experiments below used 7 as the individual floor. Show job category counts separately because many samples are small. The results describe these cases only.
 
 ### How the calculation works
 

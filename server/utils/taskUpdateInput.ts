@@ -5,7 +5,7 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilo
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_VERSION, UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
 
 const brief = (max: number) => z.string().trim().min(1).max(max).refine(s => /[a-z]/i.test(s)
   && !/[\x00-\x1f$]/.test(s) && !containsContactDetails(s)
@@ -24,6 +24,7 @@ export const storedRequest = z.object({
   task: brief(JOB_DESCRIPTION_MAX_LENGTH), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
   context: brief(512).optional(), requirements: requirements.optional(),
   source: z.enum(["accepted", "edited", "self"]), consent: z.literal(UPDATE_VERSION),
+  roundup: z.literal(ROUNDUP_VERSION).optional(),
   criterion: z.discriminatedUnion("barrier", [
     z.object({ barrier: z.literal("price"), setupMaximum: amount.optional(), minimum, maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
     z.object({ barrier: z.literal("pace"), minimum }).strict(),

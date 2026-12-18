@@ -57,7 +57,7 @@ import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import type { ReviewedTask } from "@/lib/taskUpdates";
+import { updateReason, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -1013,6 +1013,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const offerCount = showListings && offers.status === "ready" ? offers.rows.length : 0;
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
   const hasOffers = offerCount > 0 && !broadOnly;
+  const directUpdates = compact && !hasOffers && !fallback && !!review?.facts &&
+    (broadOnly || !showListings || offers.status === "ready");
   const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
 
   // Apply a clarification to the original draft, then check the new revision once.
@@ -2064,26 +2066,29 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {inlineTask && !needsTask && <div hidden={checking || editingJob} className="dj-check-extras">
-          {compact && <section className="dj-availability" aria-label="Availability">
+          {compact && <section className={"dj-availability" + (directUpdates ? " dj-watch" : "")} aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
+            {directUpdates && <div className="dj-result-private">
+              <p>{updateReason(match, suggestedCondition)}</p>
+            </div>}
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {hasOffers && <details className="dj-offer-view">
               <summary className="dj-result-button">{offerLabel}<LineIcon name="next" /></summary>
               {companies}
             </details>}
           </section>}
-          <details hidden={compact && !broadOnly && showListings && offers.status === "loading"} className={compact ? "dj-result-updates" : "dj-inline-updates"}
-            open={!compact || undefined} onToggle={event => {
-              if (compact && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
+          <details hidden={compact && !broadOnly && showListings && offers.status === "loading"} className={directUpdates ? "dj-watch-updates" : compact ? "dj-result-updates" : "dj-inline-updates"}
+            open={!compact || directUpdates || undefined} onToggle={event => {
+              if (compact && !directUpdates && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
             }}>
-            <summary className={hasOffers ? "dj-result-secondary" : "dj-result-button"}>
+            <summary hidden={directUpdates} className={hasOffers ? "dj-result-secondary" : "dj-result-button"}>
               <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
+            <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
           </details>
           {compact ? <>
-            {!hasOffers && <div className="dj-result-private">
+            {!directUpdates && !hasOffers && <div className="dj-result-private">
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private. Nothing gets posted.{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}

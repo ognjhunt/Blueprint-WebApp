@@ -11,8 +11,8 @@ import { prepare } from "./job-advice-benchmark";
 
 const [opt, suite, directory, prior, ...extra] = process.argv.slice(2);
 if (opt !== "--live" || ![...outreachSuites,...bankSuites,"reasoning","practice","holdout","transfer"].includes(suite) || !directory || extra.length ||
-    (["reserve","holdout","transfer","outreach-new"].includes(suite) && prior) || !getUsableOpenAiApiKey())
-  throw Error("Requires a key and --live outreach|outreach-new|practice|holdout|transfer|reasoning|development|reserve|paraphrases|pilot <new-directory> [prior-practice-directory]");
+    (["reserve","holdout","transfer","outreach-new","business-new"].includes(suite) && prior) || !getUsableOpenAiApiKey())
+  throw Error("Requires a key and --live business|business-new|outreach|outreach-new|practice|holdout|transfer|reasoning|development|reserve|paraphrases|pilot <new-directory> [prior-practice-directory]");
 const jobs = casesFor(suite);
 jobs.forEach(prepare);
 const prefix = resolve(directory, "results");

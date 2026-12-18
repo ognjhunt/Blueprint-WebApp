@@ -86,6 +86,11 @@ export function calculatorMisses(s: Scenario, view: Calculator) {
   // Check roles, including the absence of invented prices. A wage or another
   // number elsewhere on the page cannot stand in for a missing service price.
   const lines = view.text.replace(/\s+/g, " ");
+  if (s.business?.redeploy && l.people && l.hours) {
+    const hours = l.hours * l.people;
+    same("staff hours", Number(lines.match(/([\d.]+) staff hours? a week/)?.[1]), hours);
+    same("monthly staff hours", Number(lines.match(/about ([\d,]+) a month/)?.[1].replaceAll(",", "")), Math.round(hours * 52 / 12));
+  }
   const price = (pattern: RegExp) => amounts(lines.match(pattern)?.[0] ?? "")[0];
   same("rate", price(/(?:at your limit of|service limit is) \$[\d,.]+ (?:an hour|per robot hour)/), l.rate);
   same("item", price(/service limit is \$[\d,.]+ per completed item/), l.item);
