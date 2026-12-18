@@ -222,6 +222,38 @@ Still weak: value when no hours or pay are given (1.3 of 2), the three
 capped pages, wary readers, and length (the stand-in writes about 97 words
 where the production model writes about 60).
 
+## Experiment log, 2026-12-18, shorter email box
+
+The owner asked for less to read in the email box and for the timeframe to
+stand out. The timeframe sentence is now the only bold in the invitation,
+the line under the button is one short clause that does not repeat the bar,
+and the model-written outlook opens from "Why we expect this". Transcripts
+show the outlook as `[Why we expect this, opens on tap]`.
+
+Same 48 practice replies re-rendered, both readers, email intent: 9.45 with
+the shorter box against 9.72 with the longer one (8 better, 19 equal, 21
+worse); 100% would leave an email in both. A reader of a transcript reads
+every word and cannot see bold, so it registers what was removed and not
+the gain from a shorter box.
+
+What the answer paragraph adds to leaving an email, same pages with only
+the paragraph cut (offline edit, no new model replies):
+
+| Paragraph shown     | Words | Email intent | Would leave email | Trust (0-2) |
+| ------------------- | ----- | ------------ | ----------------- | ----------- |
+| All four sentences  | 98    | 9.45         | 100%              | 1.94        |
+| First two sentences | 47    | 9.50         | 100%              | 1.89        |
+| First sentence      | 22    | 9.18         | 98%               | 1.75        |
+| None                | 0     | 8.97         | 94%               | 1.57        |
+
+The paragraph earns trust and little else: payoff and expectation barely
+move. The first two sentences (the verdict, then what a machine would do
+and what stays with staff) carry all of it. Shown both versions side by
+side, readers still pick the longer page (two sentences against four: 98% /
+83%; one or none against four: 98% to 100%), which is what a reader who
+never tires of reading does. Not changed here: the page still shows all
+four sentences.
+
 ## Later production-model confirmation (not run)
 
 Run only on the owner's instruction, since it is billed.
