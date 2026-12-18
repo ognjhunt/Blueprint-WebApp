@@ -362,3 +362,28 @@ it("only links an active demo anchored in current work without changing the comm
     expect((await run(current)).demoId).toBeUndefined();
   } finally { clock.mockRestore(); }
 });
+
+it("separates provider failures from invalid answers without logging task text or upstream errors", async () => {
+  const { reviewFailure } = await import("../utils/jobAdvice");
+  const send = vi.fn();
+  vi.stubEnv("OPENAI_API_KEY", "test-only");
+  vi.stubEnv("OPENAI_BASE_URL", "");
+  vi.stubGlobal("fetch", send);
+  try {
+    for (const [status, code, reason] of [
+      [429, "credit_balance_exhausted", "credits"], [429, "insufficient_quota", "quota"],
+      [429, "project_spend_limit_exceeded", "quota"], [429, task, "rate_limit"],
+      [400, "credit_balance_exhausted", "provider_http"], [503, task, "provider_http"],
+    ] as const) {
+      send.mockResolvedValueOnce(Response.json({ error: { message: task, code } }, { status }));
+      expect(await getJobAdvice(task, signal).catch(reviewFailure)).toEqual({ providerStatus: status, reason });
+    }
+    send.mockResolvedValueOnce(Response.json({ output: task }));
+    expect(await getJobAdvice(task, signal).catch(reviewFailure)).toEqual({ reason: "invalid_answer" });
+    expect(reviewFailure(new Error(task))).toEqual({ reason: "unavailable" });
+    expect(reviewFailure(new DOMException(task, "TimeoutError"))).toEqual({ reason: "timeout" });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});

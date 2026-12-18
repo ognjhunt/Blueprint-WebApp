@@ -1,7 +1,7 @@
 // Paid, synthetic only. Preflight the entire set before contacting the provider.
 // One review per cell. No retries or production writes.
 import { ZodError } from "zod";
-import { getJobAdvice } from "../../server/utils/jobAdvice";
+import { getJobAdvice, reviewThrottle } from "../../server/utils/jobAdvice";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "../../server/utils/openaiApiHost";
 import { casesFor } from "./job-advice-cases";
 import { comparison, type Candidate, costUsd, prepare } from "./job-advice-benchmark";
@@ -36,8 +36,7 @@ async function run(item: typeof prepared[number], model: Candidate) {
         call.status = response.status;
         if (response.status === 429) {
           const error = (await response.json().catch(() => null))?.error;
-          quotaExhausted = error?.type === "insufficient_quota" || error?.code === "insufficient_quota" ||
-            error?.code === "credit_balance_exhausted";
+          quotaExhausted = reviewThrottle(error) !== "rate_limit";
           const retry = response.headers.get("retry-after");
           const delay = Number(retry) * 1000 || Date.parse(retry ?? "") - Date.now();
           resumeAt = Math.max(resumeAt, Date.now() + (delay > 0 ? delay : 60000));
