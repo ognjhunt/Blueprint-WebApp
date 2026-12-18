@@ -40,7 +40,7 @@ function evaluate(s: Scenario, row: Attempt) {
   const numbers = { people: people ?? defaults.people, weekHours: weekHours ?? defaults.weekHours,
     payAnHour: check.pay ?? defaults.payAnHour, perHour: perHour ?? null };
   const touched = { people: people != null, weekHours: weekHours != null, payAnHour: check.pay != null, perHour: perHour != null };
-  const text = render(React.createElement(EstimateSection, { kind: a.kind, outputUnit: assessment.outputUnit, numbers, touched, best: null,
+  const text = render(React.createElement(EstimateSection, { kind: a.kind, reviewedGoal: goal, outputUnit: assessment.outputUnit, numbers, touched, best: null,
     serviceLimit: check.maximum, setupMaximum: check.setupMaximum, capacity: comparison, onNumber() {},
     limitedHours: limitedSavings ? partialSavings ? "Some of the shift" : "None" : undefined }));
   const read = (id: string) => {

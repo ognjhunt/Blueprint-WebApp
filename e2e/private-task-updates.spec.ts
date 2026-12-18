@@ -1038,3 +1038,52 @@ test("reviewed payroll and limits survive calculator corrections and email verif
   expect(JSON.stringify(saved)).not.toMatch(/22\.5|24\.75|payAnHour/);
   expect(writes[2].body.request).toEqual(writes[1].body);
 });
+
+test("a daily workload needs no invented shift or wage, and one optional answer supplies pace", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  const task = "One person packs 270 kits a day. We'd like to avoid hiring.";
+  const question = "How long does a typical day's packing take?";
+  const baseline = { quote: "270 kits a day", value: 270, unit: "kits", period: "day" };
+  const calls: string[] = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/job-check", route => {
+    calls.push(route.request().postDataJSON().task);
+    const answered = calls.length > 1;
+    return route.fulfill({ json: {
+      kind: "packing_kitting", focus: "packing kits", goal: "staffing", related: false, uncertain: false,
+      siteState: null, question: answered ? null : question, baseline,
+      approach: "A feeder could present the parts for each kit.", limitation: "Refills still take staff time at 270 kits per day.",
+      match: "pack kits without needing extra staff for refills",
+      basis: { people: 1, payroll: "unknown", ...(answered ? { dailyHours: 3 } : {}) },
+      facts: { steps: ["packs"], constraints: ["avoid hiring"], quantities: [baseline.quote, ...(answered ? ["3 hours"] : [])],
+        exceptions: [], bottlenecks: [], secondary: [], future: [], retained: null },
+    } });
+  });
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(task);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  const costs = page.locator(".dj-describe-more > summary").filter({ hasText: "Compare costs" }).first();
+  await expect(page.locator(".dj-result-updates > summary")).toBeVisible();
+  await costs.click();
+  await expect(page.locator("#start-people")).toHaveValue("1");
+  for (const id of ["pay", "week-hours", "per-hour"]) await expect(page.locator("#start-" + id)).toHaveValue("");
+  await expect(page.locator(".dj-estimate")).not.toContainText(/Example numbers|break.even|\$\d/i);
+  await costs.click();
+  await page.getByLabel(question).fill("3 hours");
+  expect(calls).toEqual([task]);
+  await page.getByRole("button", { name: "Update answer" }).click();
+  await expect(page.locator(".dj-goals-summary")).toContainText("90 kits per hour");
+  await expect(page.locator("#start-per-hour")).toHaveValue("90");
+  await expect(page.locator("#start-week-hours")).toHaveValue("");
+  await expect(page.locator("#start-pay")).toHaveValue("");
+  const complete = [task, question, "3 hours"].join(" ");
+  expect(calls).toEqual([task, complete]);
+  await page.locator(".dj-result-updates > summary").click();
+  await page.getByLabel("Email for updates").fill("kits@example.test");
+  await page.getByRole("button", { name: "Get updates" }).click();
+  await expect(page.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body).toMatchObject({ task: complete, requirements: {
+    primary: "staffing", quantities: [baseline.quote, "3 hours"],
+  } });
+  expect(writes[0].body.criterion?.minimum).toBeUndefined();
+});

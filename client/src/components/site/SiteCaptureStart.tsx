@@ -30,7 +30,7 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
-import { showsExampleNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
+import { showsExampleNumbers, customerNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
@@ -926,7 +926,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   }
   const { check, goal, follow, choice, task: privateWords, limitedSavings } = assessment;
   const wordsReading = readingKey(check.figures);
-  const comparisonNumbers = limitedSavings ? { ...numbers, payAnHour: null } : numbers;
+  // A paid helper, a future hire or unknown duties cannot establish savings
+  // from replacing an entire crew. Offers may still show their own rates.
+  const comparisonNumbers = review?.facts ? { ...customerNumbers(numbers, touched), payAnHour: null }
+    : limitedSavings ? { ...numbers, payAnHour: null } : numbers;
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
     writeDescribedJob({ draftId, payFromText: check.pay, kind: kindNow.current, numbers: { ...numbers, [key]: value },
       fromText: JSON.parse(wordsReading), touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
@@ -1738,6 +1741,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const estimate = <EstimateSection outputUnit={assessment.outputUnit}
+    reviewedGoal={review?.facts || (compact && fallback) ? goal : undefined}
     limitedHours={limitedSavings ? assessment.partialSavings ? "Some of the shift" : "None" : undefined}
     serviceLimit={check.maximum}
     setupMaximum={check.setupMaximum} capacity={assessment.comparison} disabled={!ready} kind={kind}

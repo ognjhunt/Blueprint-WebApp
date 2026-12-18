@@ -424,3 +424,33 @@ it("checks the full quantity even when the model quotes just the end of a larger
   expect((await read("50 cartons per hour", 50)).baseline).toBeUndefined();
   expect((await read("1,250 cartons per hour", 1250)).baseline?.value).toBe(1250);
 });
+
+it("references verified workload in advice and uses a daily duration answer without inventing a workweek", async () => {
+  const { assessJob, updateFor } = await import("../../client/src/lib/jobAssessment");
+  const words = "We pack 480 parcels per day. We can't hire more people.";
+  const q = "How much time does packing take on a typical day?";
+  const details = {
+    goal: "staffing", approach: "At {volume}, a feeder could save handling time.",
+    limitation, question: q, baseline: { quote: "480 parcels per day", value: 480, period: "day", unit: "parcels" },
+    basis: { crewNow: null, crewAfter: null, hourlyWage: null, hourlyLimit: null, itemLimit: null,
+      installationLimit: null, payroll: "unknown", shiftHours: null, shiftsPerWeek: null, weeklyHours: null, dailyHours: null },
+  };
+  const ask = async (text: string, change: object) => getJobAdvice(text, signal,
+    vi.fn().mockResolvedValue(answer({ ...details, ...change })));
+  const first = await ask(words, {});
+  expect(first.approach).toContain("480 parcels per day");
+  expect(assessJob(words, first.kind!, { priority: null, answer: "" }, {}, undefined, undefined, first).check.figures.perHour).toBeUndefined();
+  const replied = words + " " + q + " 4 hours";
+  const next = await ask(replied, { basis: { ...details.basis, dailyHours: "4 hours" }, question: null });
+  const a = assessJob(replied, next.kind!, { priority: null, answer: "" }, {}, undefined, undefined, next);
+  expect(a.check.figures.perHour).toBe(120);
+  expect(a.check.figures.weekHours).toBeUndefined();
+  expect(a.check.pay).toBeUndefined();
+  expect(a.targetPace).toBeUndefined();
+  const saved = updateFor(a, next.kind!, "self");
+  expect(saved.requirements?.quantities).toEqual(expect.arrayContaining(["480 parcels per day", "4 hours"]));
+  expect(saved.task).toContain("4 hours");
+  const unsafe = await ask(words, { baseline: { ...details.baseline, value: 800 } });
+  expect(unsafe.approach).not.toMatch(/[0-9{}]/);
+  expect(unsafe.baseline).toBeUndefined();
+});

@@ -151,3 +151,16 @@ it("quantifies the shortfall separately from the requested rate and quality", ()
   expect(view.container).toHaveTextContent("95 books per hour");
   expect(view.container).toHaveTextContent("25 short of your goal");
 });
+
+it("shows the change in daily workload without inventing hours, then computes pace when a duration is known", () => {
+  const baseline = { value: 300, quote: "300 boxes a day", period: "day" as const, unit: "boxes" };
+  const target = { ...baseline, value: 450, quote: "450 boxes a day" };
+  const check = { ...jobCheck("Pack boxes"), target: 450, targetNoun: "boxes", targetPeriod: target.period };
+  const view = render(<JobGoals review={{ baseline, target, question: null }} check={check} pace={null} />);
+  expect(view.container.textContent).toContain("50.0% more");
+  expect(view.container.textContent).not.toContain("per hour");
+  view.rerender(<JobGoals review={{ baseline, question: null }} check={{
+    ...check, target: undefined, dailyHours: 4, figures: { perHour: 75 } }} pace={75} />);
+  expect(view.container.textContent).toContain("75 boxes per hour");
+  expect(view.container.textContent).not.toContain("Your goal");
+});

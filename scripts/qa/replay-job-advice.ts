@@ -138,7 +138,7 @@ async function replay(s: Scenario) {
       };
       calculator = { people: await read("people"), hours: await read("week-hours"), wage: await read("pay"),
         pace: await read("per-hour"), examples: (await section.locator("#start-estimate-note").innerText()).includes("Example numbers"),
-        payroll: await section.locator(".dj-band-figure strong").first().innerText(), text: await section.innerText() };
+        payroll: (await section.locator(".dj-band-figure strong").allInnerTexts())[0] ?? "", text: await section.innerText() };
       missed.push(...calculatorMisses(s, calculator));
       if (s.expected?.perHour && advice?.baseline?.unit && !(await section.locator('label[for="start-per-hour"]').innerText())
         .toLowerCase().startsWith(advice.baseline.unit.toLowerCase() + " ")) missed.push("calculator output unit");

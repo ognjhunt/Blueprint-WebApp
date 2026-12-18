@@ -1,3 +1,4 @@
+import { outreachSuites } from "./job-advice-outreach";
 import { bankSuites } from "./job-advice-bank";
 // One bounded experiment. No background spend, automatic retries, production
 // traffic or self-editing of benchmarks. The parent supplies a fresh directory.
@@ -9,9 +10,9 @@ import { casesFor } from "./job-advice-cases";
 import { prepare } from "./job-advice-benchmark";
 
 const [opt, suite, directory, prior, ...extra] = process.argv.slice(2);
-if (opt !== "--live" || ![...bankSuites,"reasoning","practice","holdout","transfer"].includes(suite) || !directory || extra.length ||
-    (["reserve","holdout","transfer"].includes(suite) && prior) || !getUsableOpenAiApiKey())
-  throw Error("Requires a key and --live practice|holdout|transfer|reasoning|development|reserve|paraphrases|pilot <new-directory> [prior-practice-directory]");
+if (opt !== "--live" || ![...outreachSuites,...bankSuites,"reasoning","practice","holdout","transfer"].includes(suite) || !directory || extra.length ||
+    (["reserve","holdout","transfer","outreach-new"].includes(suite) && prior) || !getUsableOpenAiApiKey())
+  throw Error("Requires a key and --live outreach|outreach-new|practice|holdout|transfer|reasoning|development|reserve|paraphrases|pilot <new-directory> [prior-practice-directory]");
 const jobs = casesFor(suite);
 jobs.forEach(prepare);
 const prefix = resolve(directory, "results");

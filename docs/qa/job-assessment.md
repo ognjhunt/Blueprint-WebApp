@@ -79,6 +79,22 @@ The general benchmark has 500 development descriptions, 100 reserved description
 
 Use the same Sol low call and deadlines as the application. Luna Decisions grades the explanation separately. The fast runner uses the reviewed job, production React cost and goal components, workflow data and the private request validator. The Chromium runner exercises the homepage, result, calculator, opt-in and simulated verification. Neither runner creates production requests or sends email. Keep the paths separate in reports. Timing measures the assessment call with validation and excludes browser rendering and the offline judge.
 
+### Short first contacts
+
+The outreach suites use 100 handwritten synthetic messages in the style of an initial enquiry from a manager. The 40 development cases include partial wages, rushed descriptions, exceptions and ambiguous goals. We reserved 60 different cases for two passes of the same candidate. Once inspected, both sets are regression data. Use fresh messages for a new blind evaluation.
+
+These checks grade whether the answer uses a known workload, offers practical advice beyond restating the task, separates plausible approaches from reviewed evidence and asks a useful question only when it would change the advice. A separate check compares the record and visible calculator against the message. Unknown pay and hours stay blank. A daily count alone cannot establish an hourly pace. Avoiding a hire does not imply any current payroll can be removed.
+
+Run the estimate offline. The next two commands are paid browser runs and require Chromium and new output directories. The judge sees the synthetic answer and calculator. The private request is simulated.
+
+```sh
+npx tsx scripts/qa/repeat-job-journey.ts --estimate outreach-new
+npx tsx scripts/qa/run-job-journey.ts --live outreach /tmp/outreach-development
+npx tsx scripts/qa/run-job-journey.ts --live outreach-new /tmp/outreach-validation
+```
+
+For a second browser pass, repeat the last command with another fresh directory. Compare both with `npx tsx scripts/qa/score-job-journey.ts --repeat /tmp/outreach-validation/results /tmp/outreach-validation-2/results`. Count unique messages and attempts separately. Report mean reasoning, financial errors, lost or changed facts and individual low scores together. A high mean can still fail the stricter individual thresholds below. The outreach suites are separate from the four-group release benchmark.
+
 ### Running a candidate
 
 Before spending, run `npx tsx scripts/qa/repeat-job-journey.ts --estimate` offline. Add a group name such as `pilot` for a smaller estimate. The full two-pass plan excludes the overlapping pilot. With the costs of the first development run it would cost about $17.77. Set `JOB_EVAL_PLAN_USD` to reject a paired run projected to exceed that amount, with a second check after the first pass. This applies to one invocation of the paired runner. Actual billing varies with usage and caching.
@@ -192,7 +208,7 @@ npx tsx scripts/qa/score-job-journey.ts --combined /tmp/jobs-after/results /tmp/
 Read `results.report` even on nonzero exit. The runner preserves failures. Missing or duplicate rows, mismatched responses or missing judgments invalidate the run. A completed run outside the target returns a failing status. The result compares fixed and new failures, elapsed time, and estimated spend. Inspect the weak cases before retaining a change. Keep the model and prompt fixed for calculator experiments. To isolate a browser change, replay the original responses and repeat grading on the new visible results. Never count replayed generation twice in spend or sample size.
 
 - **Intelligence** counts the fraction of applicable independent judgments passed per answer on a ten-point scale. A wrong category or priority, missing required answer, unsupported evidence or failed journey scores zero. The judge is a second model used offline. A reviewer should check flags, especially brief answers, and audit samples of passes.
-- **Financial accuracy** requires all applicable reference inputs, correctly assigned limits, direct wages, costs, and treatment of retained employees to agree. A missing wage must stay unknown in the record even with labeled calculator examples. Count only cases with an independent financial reference. A failed journey scores zero.
+- **Financial accuracy** requires all applicable reference inputs, correctly assigned limits, direct wages, costs, and treatment of retained employees to agree. A missing wage must stay unknown in both the record and the reviewed calculator. Count only cases with an independent financial reference. A failed journey scores zero.
 - **Record consistency** checks the expected job facts and the submitted request through simulated verification. Wrong work, lost requirements, incorrect rates or status, and failed journeys score zero. A display-only calculator error affects finance separately.
 
 Report the mean of the three scores overall and by length. Simple covers up to 180 characters, complex 181–999, detailed 1,000–5,000, and long over 5,000. Require each score to reach 9 in each band and overall. Any deterministic miss or individual intelligence score below 9 also blocks the candidate. The original experiments below used 7 as the individual floor. Show job category counts separately because many samples are small. The results describe these cases only.

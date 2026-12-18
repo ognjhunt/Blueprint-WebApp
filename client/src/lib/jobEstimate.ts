@@ -66,6 +66,12 @@ export function numbersWithExample(numbers: EstimateNumbers | null | undefined,
   return { people: pick("people"), weekHours: pick("weekHours"), payAnHour: pick("payAnHour"), perHour: pick("perHour") };
 }
 
+/** Only stated figures and deliberate edits belong in a customer's comparison. */
+export function customerNumbers(n: EstimateNumbers, touched: Readonly<Record<keyof EstimateNumbers, boolean>>): EstimateNumbers {
+  return { people: touched.people ? n.people : null, weekHours: touched.weekHours ? n.weekHours : null,
+    payAnHour: touched.payAnHour ? n.payAnHour : null, perHour: touched.perHour ? n.perHour : null };
+}
+
 /** True while a shown number is still the example's: people, hours a week or pay. An empty pace is no example. */
 export const showsExampleNumbers = (touched: Readonly<Record<keyof EstimateNumbers, boolean>>): boolean =>
   !touched.people || !touched.weekHours || !touched.payAnHour;

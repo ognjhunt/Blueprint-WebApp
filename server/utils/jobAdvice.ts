@@ -48,7 +48,7 @@ const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.
 // use the same goal, staffing, limits and exceptions for each recommendation.
 const extraction = job.extend({ target: output, ...assessment.shape });
 const schema = z.toJSONSchema(job.extend({
-  priorityQuote: z.string().nullable(), basis: basisSchema, baseline: output, target: output,
+  priorityQuote: z.string().nullable(), basis: basisSchema.required(), baseline: output, target: output,
   capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...assessment.shape,
 }));
 
@@ -237,22 +237,29 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     shareable.includes(priority) && parsed.goal !== "unknown" ? priority : undefined;
   if (priorityQuote) facts.constraints = [...new Set([priorityQuote, ...facts.constraints])].slice(0, 12);
   const inputs = basisSchema.safeParse(rawBasis).data;
-  const staffing = [basis?.people ? inputs?.crewNow?.quote : null, basis?.after ? inputs?.crewAfter?.quote : null, inputs?.weeklyHours, inputs?.shiftHours, inputs?.shiftsPerWeek]
+  const staffing = [basis?.people ? inputs?.crewNow?.quote : null, basis?.after ? inputs?.crewAfter?.quote : null, inputs?.weeklyHours, inputs?.dailyHours, inputs?.shiftHours, inputs?.shiftsPerWeek]
     .filter((q): q is string => !!q && q.length <= 150 && /[a-z]/i.test(q) && !hasMoney(q));
   const quantities = [baseline?.quote, target?.quote, ...(capacity?.quotes ?? []), ...quotes, ...staffing, ...facts.quantities]
     .filter((s): s is string => !!s && s.length >= 2 && shareable.includes(s));
   facts.quantities = [...new Set(quantities)].slice(0, 12);
   // Isolate optional prose. An unsafe sentence cannot erase a sound assessment.
   const focus = readFocus(task, rawFocus);
-  const approach = line.safeParse(parsed.approach).data;
-  const limitation = line.safeParse(parsed.limitation).data;
+  // Prose cannot supply quantities. A single slot can reference the same
+  // sourced throughput that drives the calculator and private requirements.
+  const volume = baseline?.unit
+    ? baseline.value.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " " + baseline.unit + " per " + baseline.period
+    : "your current volume";
+  const explain = (text: string | null) => line.safeParse(text).data?.replaceAll("{volume}", volume);
+  const approach = explain(parsed.approach);
+  const limitation = explain(parsed.limitation);
   // A proposed notification sentence may include an amount or contact.
   // Preserve the sourced constraint without exposing the rejected sentence.
   const limit = basis?.maximum && basis.setupMaximum ? "service and installation limits"
     : basis?.maximum ? "service limit" : basis?.setupMaximum ? "installation limit" : null;
-  const match = line.safeParse(parsed.match).data?.replace(/^we[’']ll look for a provider that can\s+/i, "").replace(/[.?!]+$/, "") ||
+  const match = explain(parsed.match)?.replace(/^we[’']ll look for a provider that can\s+/i, "").replace(/[.?!]+$/, "")
+    .replace(/^[A-Z](?=[a-z])/, first => first.toLowerCase()) ||
     (focus && limit && !parsed.uncertain ? `help with ${focus} within your ${limit}` : undefined);
-  const result = { focus, approach, limitation, match, question: line.safeParse(parsed.question).data ?? null };
+  const result = { focus, approach, limitation, match, question: explain(parsed.question) ?? null };
   if (!focus && !approach && !limitation && !facts.steps.length && !parsed.uncertain)
     throw new Error("Missing assessment");
   if (answered && (!parsed.uncertain || result.question?.toLowerCase() === answered.follow.question.toLowerCase()))

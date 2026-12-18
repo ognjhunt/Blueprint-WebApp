@@ -1,10 +1,10 @@
-import type { JobBasis } from "@/lib/jobAdvice";
+import type { JobAdvice, JobBasis } from "@/lib/jobAdvice";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import {
-  breakEvenAnHour, breakEvenAnItem, hoursAMonth, itemNoun, perHourLabel, savingInWords, showsExampleNumbers, todayAMonth,
+  breakEvenAnHour, breakEvenAnItem, customerNumbers, hoursAMonth, itemNoun, perHourLabel, savingInWords, showsExampleNumbers, todayAMonth,
   usd, usdCents,
   type EstimateNumbers, type MonthlyFigure, type Saving,
 } from "@/lib/jobEstimate";
@@ -116,10 +116,18 @@ const limitText = (value: number) => value.toLocaleString("en-US", {
   style: "currency", currency: "USD", maximumFractionDigits: 8,
 });
 
-/** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
- * line shows only once a pace is typed. */
-export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, serviceLimit, disabled = false }: {
-  outputUnit?: string;
+const costAdvice = {
+  staffing: "Compare the cost of extra help with the cost of automation, including the time someone would still spend on the job.",
+  nights: "Compare the cost of covering the shift with automation, including any help needed overnight.",
+  quality: "Compare the cost of mistakes and rework you could avoid with the cost of automation.",
+  output: "Compare what you earn on extra completed work with the cost of automation.",
+  cost: "Only paid hours you can remove count toward wage savings. Allow for any work people would still do.",
+};
+
+/** Reviewed results use the customer's figures only. Standalone examples can
+ * still illustrate the full-replacement calculation. */
+export function EstimateSection({ kind, outputUnit, numbers: inputs, reviewedGoal, touched, onNumber, best, limitedHours, capacity, setupMaximum, serviceLimit, disabled = false }: {
+  outputUnit?: string; reviewedGoal?: JobAdvice["goal"] | null;
   serviceLimit?: JobBasis["maximum"]; setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target?: number; unit?: string; exceeds?: boolean; output?: boolean };
   disabled?: boolean;
   kind: OfferJobType | null;
@@ -129,6 +137,10 @@ export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, 
   /** `bestYear` of the company rows below; null leaves the third figure out. */
   best: number | null;
 }) {
+  // null means a reviewed job with no stated objective.
+  const personal = reviewedGoal !== undefined;
+  const numbers = personal ? customerNumbers(inputs, touched) : inputs;
+  const fullReplacement = !personal && !limitedHours;
   // The boxes' own text, so a box can be blank or half typed; the number read from it goes up at once.
   const [texts, setTexts] = useState<Record<keyof EstimateNumbers, string>>(() => ({
     people: textOf(numbers.people), weekHours: textOf(numbers.weekHours), payAnHour: textOf(numbers.payAnHour), perHour: textOf(numbers.perHour),
@@ -146,9 +158,9 @@ export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, 
   const anItem = breakEvenAnItem(numbers);
   const paceLabel = outputUnit ? outputUnit[0].toUpperCase() + outputUnit.slice(1) + " an hour" : perHourLabel(kind);
   const noun = outputUnit && paceLabel !== perHourLabel(kind) ? "completed unit" : itemNoun(kind);
-  const showsExample = showsExampleNumbers(touched);
+  const showsExample = !personal && showsExampleNumbers(touched);
   const extra = capacity?.target && numbers.perHour ? capacity.target - numbers.perHour : 0;
-  const service = capacity && numbers.weekHours && !showsExample
+  const service = capacity && numbers.weekHours && today !== null && !showsExample
     ? capacity.rate * hoursAMonth(numbers.weekHours) : null;
   const perExtra = capacity && !capacity.exceeds && extra > 0 ? capacity.rate / extra : 0;
   const incremental = perExtra < 0.01 ? limitText(perExtra) : usdCents(perExtra);
@@ -162,7 +174,7 @@ export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, 
           <div className="dj-number-box" key={box.key}>
             <label className="bare-label" htmlFor={box.id}>{box.key === "perHour" ? paceLabel : box.label()}</label>
             <input id={box.id} disabled={disabled} className="bare-input" type="number" min="0" step={box.step} inputMode="decimal" value={texts[box.key]}
-              placeholder={"placeholder" in box ? box.placeholder : undefined}
+              placeholder={!personal && "placeholder" in box ? box.placeholder : undefined}
               aria-describedby="start-estimate-note"
               onChange={event => {
                 const text = event.currentTarget.value;
@@ -172,26 +184,26 @@ export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, 
           </div>
         ))}
       </div>
-      {/* owner, 2026-12-16: the boxes start with example numbers, labelled as examples; once people, hours and pay are the
-          person's own, the example sentence goes (the pace starts empty, so it is never an example). */}
       <p className="bare-helper" id="start-estimate-note">{showsExample ? `${ESTIMATE_EXAMPLE_NOTE} ${ESTIMATE_PRIVATE_NOTE}` : ESTIMATE_PRIVATE_NOTE}</p>
-      <div className="dj-band" aria-live="polite" data-estimate-band="">
+      {personal && today === null
+        ? <p className="bare-helper" role="status">Fill in people, weekly hours and hourly pay to see monthly wages.</p>
+        : <div className="dj-band" aria-live="polite" data-estimate-band="">
         <div className="dj-band-figures">
           <div className="dj-band-figure">
             <strong>{today === null ? DASH : usd(today)}</strong>
             <span>{showsExample ? "a month using example inputs" : "a month in direct wages"}</span>
           </div>
-          {!limitedHours && <div className="dj-band-figure">
+          {fullReplacement && <div className="dj-band-figure">
             <strong>{anHour === null ? DASH : usdCents(anHour)}</strong>
             <span>an hour to break even at the same output</span>
           </div>}
-          {!limitedHours && best !== null && <div className="dj-band-figure">
+          {fullReplacement && best !== null && <div className="dj-band-figure">
             <strong>{usd(best)}</strong>
             <span>{best > 0 ? "a year in possible savings at the stated pace" : "a year in estimated savings at the stated pace"}</span>
           </div>}
         </div>
-        {!limitedHours && anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
-      </div>
+        {fullReplacement && anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
+      </div>}
       {total !== null && today !== null && <div className="dj-cost-comparison">
         <span>Current wages · {usd(today)} a month</span>
         <div className="dj-cost-row"><div style={{ width: wageShare }} /></div>
@@ -214,6 +226,7 @@ export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, 
       {limitedHours ? <p className="bare-helper">{limitedHours === "None"
         ? `Your wage savings are ${usd(0)}. Robot service and setup would be additional costs.`
         : "Only part of the shift can be removed. Compare the cost of those hours with service and setup."}</p>
+        : personal ? reviewedGoal && <p className="bare-helper">{costAdvice[reviewedGoal]}</p>
         : <p className="bare-helper">{best === null && "Break-even is the most you could spend to match today’s labor cost. "}{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>}
     </section>
   );

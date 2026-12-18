@@ -48,10 +48,10 @@ export function productionLimit(review: JobAdvice | undefined, current?: number,
   const stage = review?.capacity, target = review?.target;
   if (!stage || !target || !target.unit) return;
   const hours = target.period === "hour" ? 1 : target.period === "shift" ? review.basis?.shiftHours :
-    target.period === "week" ? weekHours : undefined;
+    target.period === "week" ? weekHours : review.basis?.dailyHours;
   if (!hours) return;
   const cycles = hours * 3600 / stage.seconds;
-  const batches = target.period === "shift" && stage.mode === "fixed_cycle" ? Math.floor(cycles) : cycles;
+  const batches = (target.period === "shift" || target.period === "day") && stage.mode === "fixed_cycle" ? Math.floor(cycles) : cycles;
   const maximum = batches * stage.parallel * stage.batch;
   if (maximum < 0 || !Number.isFinite(maximum) || (current && current * hours > maximum + 1e-8)) return;
   return { maximum, hours, requested: target.value, period: target.period, unit: target.unit,
@@ -80,7 +80,7 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     // two different rates. Replace it as a whole, including explicit unknowns.
     check = { ...check, pay: basis.pay, maximum: basis.maximum, setupMaximum: basis.setupMaximum,
       figures: { people: basis.people, weekHours: basis.weekHours },
-      hours: basis.shiftHours, shifts: undefined, retainCrew: basis.payroll === "unchanged",
+      hours: basis.shiftHours, dailyHours: basis.dailyHours, shifts: undefined, retainCrew: basis.payroll === "unchanged",
       target: target?.value, targetPeriod: target?.period, targetNoun: target?.unit,
       perShift: target?.period === "shift", volume: baseline?.period === "shift" ? baseline.value : undefined,
       required: undefined, conflict: false };

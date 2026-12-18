@@ -274,3 +274,17 @@ it("uses the reviewed output unit rather than changing what an hourly count mean
   expect(screen.getByLabelText("Trays an hour")).toHaveValue(80);
   expect(view.container).not.toHaveTextContent(/Orders an hour|Per order/);
 });
+
+it("keeps partial reviewed inputs editable without an example payroll or a full-replacement price", () => {
+  const props = { kind: "packing_kitting" as const, reviewedGoal: "staffing" as const, best: 5000,
+    numbers: WORKED, touched: { ...UNTOUCHED, people: true }, onNumber() {} };
+  const view = render(<EstimateSection {...props} />);
+  expect(screen.getByLabelText("People on the job")).toHaveValue(1);
+  expect(screen.getByLabelText("Hours a week")).toHaveValue(null);
+  expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(null);
+  expect(view.container.textContent).toContain("cost of extra help");
+  expect(view.container.textContent).not.toMatch(/\$\d|break.even|Example numbers|possible savings/i);
+  view.rerender(<EstimateSection {...props} touched={{ ...props.touched, weekHours: true, payAnHour: true }} />);
+  expect(view.container.textContent).toContain("$4,333");
+  expect(view.container.textContent).not.toMatch(/break.even|possible savings/i);
+});
