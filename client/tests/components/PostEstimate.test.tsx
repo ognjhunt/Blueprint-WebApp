@@ -227,3 +227,18 @@ it("does not count an unknown pace, unmet volume or hidden staffing as a saving"
   expect(bestYear(results)).toBeNull();
   expect(companyFigures(ROWS, { ...WORKED, perHour: null }).every(r => !r.saving && !r.figure)).toBe(true);
 });
+
+it("keeps fractional ceilings separate from example payroll and rounds only the resulting monthly totals", () => {
+  const numbers = { weekHours: 30, payAnHour: 17.5, people: 2, perHour: 1200 };
+  const props = { kind: "packing_kitting" as const, numbers, best: null, onNumber: () => {}, limitedHours: "None" as const,
+    setupMaximum: 3295.5, capacity: { rate: 12.125, target: 3700 }, serviceLimit: { unit: "usd_robot_hour" as const, value: 12.125 } };
+  const view = render(<EstimateSection {...props} touched={UNTOUCHED} />);
+  expect(view.container).toHaveTextContent("$12.125 per robot hour");
+  expect(view.container).toHaveTextContent("$3,295.50");
+  expect(view.container).not.toHaveTextContent("service would add");
+  view.rerender(<EstimateSection {...props} touched={{ weekHours: true, payAnHour: true, people: true, perHour: true }} />);
+  expect(view.container).toHaveTextContent("limit of $12.125 an hour");
+  expect(view.container).toHaveTextContent("service would add $1,576 a month");
+  expect(view.container).toHaveTextContent("$0.00485 per additional");
+  expect(view.container).not.toHaveTextContent("break even");
+});

@@ -63,10 +63,12 @@ it("backs a positive headline with a current source and never borrows it for unr
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date("2026-12-17"));
-    const view = render(<ResultHeading kind="packing_kitting" related focus="bagging items" />);
+    const view = render(<ResultHeading kind="packing_kitting" related focus="bagging items" targetPace={150} />);
+    expect(screen.getByText(/24 seconds per unit/)).toHaveTextContent("We haven’t verified that pace for your job.");
     expect(screen.getByRole("heading")).toHaveTextContent("A robot could help with packing.");
     expect(screen.getByRole("link", { name: "Ultra" })).toHaveAttribute("href", "https://ultra.tech/");
-    view.rerender(<ResultHeading kind="packing_kitting" related={false} focus="banding paper bundles" />);
+    view.rerender(<ResultHeading kind="packing_kitting" related={false} focus="banding paper bundles" targetPace={150} />);
+    expect(screen.queryByText(/seconds per unit/)).toBeNull();
     expect(screen.getByRole("heading")).toHaveTextContent("We haven’t verified a robot for banding paper bundles yet.");
     expect(screen.queryByRole("link")).toBeNull();
     vi.setSystemTime(new Date("2027-12-17"));

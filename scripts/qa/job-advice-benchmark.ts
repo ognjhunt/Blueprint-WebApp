@@ -74,9 +74,17 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
   const e = s.expected;
   if (e?.related !== undefined && advice.related !== e.related) missed.push("supplier evidence");
   if (e?.demo !== undefined && (advice.demoId ?? null) !== e.demo) missed.push("demo relevance");
-  if (!e) return missed;
+  if (!e && !s.ledger) return missed;
   const a = assessJob(s.words, advice.kind ?? null, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" },
     s.overrides, undefined, undefined, advice);
+  // Record these checks during replay. Comparing two archives later must
+  // never run yesterday's assessment through today's interpretation code.
+  if (s.ledger) {
+    if (a.check.pay !== s.ledger.wage) missed.push("record wage");
+    if (a.check.figures.people !== s.ledger.people) missed.push("record crew");
+    if (a.check.figures.weekHours !== s.ledger.hours) missed.push("record hours");
+  }
+  if (!e) return missed;
   if (e.pay !== undefined && a.check.pay !== e.pay) missed.push("local wage");
   if (e.ranked && (!advice.priorityQuote || !a.requirements?.constraints.includes(advice.priorityQuote))) missed.push("priority evidence");
   if (e.secondary && !a.requirements?.secondary.includes(e.secondary)) missed.push("secondary priority");

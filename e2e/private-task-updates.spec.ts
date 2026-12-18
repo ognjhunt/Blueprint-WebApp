@@ -986,3 +986,55 @@ test("a related step can link to a video without implying a match or loading out
   await page.getByRole("button", { name: "Edit job" }).click();
   await expect(link).toHaveCount(0);
 });
+
+test("reviewed payroll and limits survive calculator corrections and email verification", async ({ page, baseURL }) => {
+  const { readFileSync } = await import("node:fs");
+  const { requestSchema } = await import("../server/utils/taskUpdateInput");
+  const words = readFileSync("scripts/qa/fixtures/candles.txt", "utf8").trim();
+  const { writes } = await fixtures(page, baseURL!);
+  const checks: string[] = [];
+  await page.route("**/api/job-check", async route => {
+    checks.push(route.request().postDataJSON().task);
+    await route.fulfill({ json: {
+      kind: "palletizing", goal: "output", uncertain: false, related: false, siteState: "OH",
+      focus: "stacking boxes on pallets", approach: "A gripper could turn each layer.",
+      limitation: "Damaged cartons can slip.", question: null, match: "continue while the operator moves pallets",
+      basis: { people: 2, after: 1, shiftHours: 8, weekHours: 40, pay: 22.5, payroll: "unchanged",
+        maximum: { unit: "usd_robot_hour", value: 32 }, setupMaximum: 18000 },
+      baseline: { quote: "800 boxes per eight-hour shift", value: 800, period: "shift", unit: "boxes" },
+      target: { quote: "1,200 boxes per shift", value: 1200, period: "shift", unit: "boxes" },
+      facts: { steps: ["stack them onto wooden pallets"], constraints: ["12 feet by 15 feet"], exceptions: ["shipping label missing"],
+        quantities: ["two employees"], secondary: [], bottlenecks: [], future: ["moving pallets into the warehouse"],
+        retained: "The other employee would move to a different department" },
+    } });
+  });
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(words);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.locator(".dj-goals-summary")).toContainText("100 → 150");
+  await page.locator("summary").filter({ hasText: "Compare costs" }).click();
+  const costs = page.locator(".dj-estimate");
+  for (const value of ["$7,800", "$13,347", "$5,547", "$0.64", "$18,000", "wage savings are $0"])
+    await expect(costs).toContainText(value);
+  await expect(costs).not.toContainText("Example numbers");
+  await page.locator("#start-pay").fill("24.75");
+  await page.locator("#start-week-hours").fill("36");
+  await expect(costs).toContainText("$7,722");
+  await expect(costs).toContainText("$4,992");
+  await page.locator(".dj-result-updates > summary").click();
+  await page.getByLabel("Email for updates").fill("synthetic@example.test");
+  const send = page.getByRole("button", { name: "Get updates" });
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText("Email verification is temporarily unavailable");
+  await send.click();
+  await page.getByLabel("Verification code").fill("123456");
+  await page.getByRole("button", { name: "Verify my email" }).click();
+  await expect(page.getByText("Email verified")).toBeVisible();
+  expect(checks).toEqual([words.replace(/[\r\n\t]+/g, " ")]);
+  const saved = requestSchema.parse(writes[1].body);
+  expect(saved).toMatchObject({ kind: "palletizing", state: "OH", requirements: { primary: "output" },
+    criterion: { barrier: "price", maximum: { value: 32, unit: "usd_robot_hour" }, minimum: { value: 150 }, setupMaximum: 18000 } });
+  expect(saved.task).toContain("36 hours per week");
+  expect(JSON.stringify(saved)).not.toMatch(/22\.5|24\.75|payAnHour/);
+  expect(writes[2].body.request).toEqual(writes[1].body);
+});

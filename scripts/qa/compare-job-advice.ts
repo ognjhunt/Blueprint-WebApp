@@ -1,5 +1,6 @@
 // Paid, synthetic only. Preflight the entire set before contacting the provider.
 // One review per cell. No retries or production writes.
+import { digest } from "./job-advice-scorecard";
 import { ZodError } from "zod";
 import { getJobAdvice, reviewThrottle } from "../../server/utils/jobAdvice";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "../../server/utils/openaiApiHost";
@@ -9,9 +10,9 @@ import { comparison, type Candidate, costUsd, prepare } from "./job-advice-bench
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
 const suite = process.argv[4]?.slice(2) ?? "full";
-if (process.argv.length > 5 || (process.argv[4] && !["--long", "--validation", "--stress", "--goals", "--demos"].includes(process.argv[4])))
-  throw new Error("Expected optional --long, --validation, --goals, --demos or --stress");
-const prepared = casesFor(suite).map(prepare);
+if (process.argv.length > 5 || (process.argv[4] && !["--transfer", "--holdout", "--practice", "--long", "--validation", "--stress", "--goals", "--demos"].includes(process.argv[4])))
+  throw new Error("Expected optional --transfer, --holdout, --practice, --long, --validation, --goals, --demos or --stress");
+const prepared = casesFor(suite).map(s => ({ ...prepare(s), scenario: digest(s) }));
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");
 
@@ -55,7 +56,7 @@ async function run(item: typeof prepared[number], model: Candidate) {
       err.message === "HTTP" ? err.message :
       err instanceof Error && err.name === "TimeoutError" ? "timeout" : "invalid or unavailable" };
   }
-  console.log(JSON.stringify({ id: item.id, suite, group, model, ms: Math.round(performance.now() - started), calls, ...outcome }));
+  console.log(JSON.stringify({ id: item.id, scenario: item.scenario, suite, group, model, ms: Math.round(performance.now() - started), calls, ...outcome }));
   if (quotaExhausted) throw new Error("Evaluation stopped because the provider quota is exhausted. The run is incomplete.");
   if (calls.some(c => c.status === 401 || c.status === 403)) throw new Error("Check model access.");
 }

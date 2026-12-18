@@ -1,3 +1,4 @@
+import type { JobBasis } from "@/lib/jobAdvice";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
@@ -110,10 +111,15 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
   });
 }
 
+// Display the owner's limit at the precision used in the comparison.
+const limitText = (value: number) => value.toLocaleString("en-US", {
+  style: "currency", currency: "USD", maximumFractionDigits: 8,
+});
+
 /** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
  * line shows only once a pace is typed. */
-export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, disabled = false }: {
-  setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target: number; unit?: string };
+export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, serviceLimit, disabled = false }: {
+  serviceLimit?: JobBasis["maximum"]; setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target: number; unit?: string };
   disabled?: boolean;
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
@@ -142,6 +148,8 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
   const extra = capacity && numbers.perHour ? capacity.target - numbers.perHour : 0;
   const service = capacity && extra > 0 && numbers.weekHours && !showsExample
     ? capacity.rate * hoursAMonth(numbers.weekHours) : null;
+  const perExtra = capacity && extra > 0 ? capacity.rate / extra : 0;
+  const incremental = perExtra < 0.01 ? limitText(perExtra) : usdCents(perExtra);
   const total = service !== null && today !== null ? today + service : null;
   const wageShare = total && today !== null ? (today / total) * 100 + "%" : "0%";
   return (
@@ -189,13 +197,14 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
         <div className="dj-cost-row dj-cost-total"><div style={{ width: wageShare }} /></div>
       </div>}
       {capacity && service !== null && <p>
-        If one robot runs {numbers.weekHours} hours a week at your limit of {usdCents(capacity.rate)} an hour,
+        If one robot runs {numbers.weekHours} hours a week at your limit of {limitText(capacity.rate)} an hour,
         service would add {usd(service)} a month.{" "}
-        {capacity.unit ? <>At {capacity.target.toLocaleString("en-US")} {capacity.unit} an hour, that’s {usdCents(capacity.rate / extra)} for each extra unit produced.</>
-          : <>At the target pace that’s {usdCents(capacity.rate / extra)} per additional {noun}.</>}
+        {capacity.unit ? <>At {capacity.target.toLocaleString("en-US")} {capacity.unit} an hour, that’s {incremental} for each extra unit produced.</>
+          : <>At the target pace that’s {incremental} per additional {noun}.</>}
         {" "}With payroll unchanged, the extra output or less rework would need to cover service, setup and other expenses.
       </p>}
-      {setupMaximum && <p>Your separate installation limit is {usd(setupMaximum)}.</p>}
+      {serviceLimit && service === null && <p>Your robot service limit is {limitText(serviceLimit.value)} {serviceLimit.unit === "usd_item" ? "per completed item" : "per robot hour"}.</p>}
+      {setupMaximum && <p>Your separate installation limit is {Number.isInteger(setupMaximum) ? usd(setupMaximum) : limitText(setupMaximum)}.</p>}
       {limitedHours ? <p className="bare-helper">{limitedHours === "None"
         ? `Your wage savings are ${usd(0)}. Robot service and setup would be additional costs.`
         : "Only part of the shift can be removed. Compare the cost of those hours with service and setup."}</p>
