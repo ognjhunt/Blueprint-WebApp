@@ -20,7 +20,7 @@ export const adviceRequest = z.object({
 // generated display text independently of the user's original quotes.
 const line = z.string().trim().max(600).refine(s => screened(s) && !hasMoney(s) &&
   !/\b(?:Ultra|Tutor|Weave|Chef|Cobot)\b/.test(s) &&
-  !/[0-9<>]|\b(?:quote|contact (?:us|them|the company)|email|phone number|your phone|by phone|(?:your|street|mailing|physical|site) address|click|buy|guarantee\w*|(?:company|supplier|provider|robot) (?:is available|will|can do)|(?:ultra|tutor|weave|chef|cobot) (?:robotics|intelligence|offers|reports|can|will)|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
+  !/[0-9<>]|\b(?:quote|contact (?:us|them|the company)|email|phone number|your phone|by phone|(?:your|street|mailing|physical|site) address|click|buy|guarantee\w*|(?:company|supplier|provider) (?:is available|will|can do)|(?:ultra|tutor|weave|chef|cobot) (?:robotics|intelligence|offers|reports|can|will)|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
 const snippets = z.array(z.string());
 const output = z.strictObject({ quote: z.string(), value: z.number(), period: z.enum(["hour", "shift", "day", "week"]), unit: z.string().nullable() }).nullable();
 const job = z.strictObject({
@@ -34,6 +34,7 @@ const job = z.strictObject({
 const assessment = z.strictObject({
   related: z.boolean(),
   approach: z.string().nullable(), limitation: z.string().nullable(), match: z.string().nullable(), question: z.string().nullable(),
+  outlook: z.string().nullable(),
 });
 // Sol selects illustration content during the same reading. It never supplies
 // markup, image URLs, numbers for the graphic, or supplier endorsements.
@@ -46,7 +47,8 @@ const focus = z.strictObject({ label: z.string(), quote: z.string() }).nullable(
 const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.string() }).nullable();
 // Generate the sourced record before the advice. This lets a single response
 // use the same goal, staffing, limits and exceptions for each recommendation.
-const extraction = job.extend({ target: output, ...assessment.shape });
+// A reply recorded before the outlook existed still reads.
+const extraction = job.extend({ target: output, ...assessment.shape, outlook: assessment.shape.outlook.optional() });
 const schema = z.toJSONSchema(job.extend({
   priorityQuote: z.string().nullable(), basis: basisSchema.required(), baseline: output, target: output,
   capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...assessment.shape,
@@ -74,7 +76,8 @@ function readFocus(task: string, raw: unknown) {
   const value = focus.safeParse(raw).data;
   if (!value || value.quote.trim().length < 4 || value.quote.length > 240 ||
     !task.toLowerCase().includes(value.quote.trim().toLowerCase())) return;
-  const label = value.label.trim().replace(/[.!?]+$/, "");
+  // The heading supplies "a robot for". A label that repeats it would double it.
+  const label = value.label.trim().replace(/[.!?]+$/, "").replace(/^(?:an?\s+|the\s+)?robots?\s+for\s+/i, "");
   if (line.safeParse("Task is " + label).success && label) return label;
 }
 
@@ -202,11 +205,22 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     ? selected.id : undefined;
   // A rate needs both a literal quantity and a supported period.
   // The model never computes a rate, extrapolates a shift or sets a price.
-  const period = { shift: /\bshifts?\b/i, hour: /\b(?:hours?|hrs?|hourly)\b/i, day: /\b(?:days?|daily)\b/i, week: /\b(?:weeks?|weekly)\b/i };
+  // Work done once each night or morning recurs daily, so those words name a day.
+  const period = { shift: /\bshifts?\b/i, hour: /\b(?:hours?|hrs?|hourly)\b/i, day: /\b(?:days?|daily|nights?|nightly|mornings?|evenings?)\b/i, week: /\b(?:weeks?|weekly)\b/i };
+  // The count noun is the owner's own word: inside the quote, or in the same
+  // sentence when the quote holds only the number and its period.
+  const sentenceOf = (quote: string) => {
+    const at = shareable.indexOf(quote);
+    const before = Math.max(shareable.lastIndexOf(".", at), shareable.lastIndexOf("?", at), shareable.lastIndexOf("!", at), shareable.lastIndexOf("\n", at));
+    const after = shareable.slice(at + quote.length).search(/[.?!\n]/);
+    return shareable.slice(before + 1, after < 0 ? undefined : at + quote.length + after);
+  };
+  const named = (unit: string, quote: string) => quote.includes(unit) ||
+    new RegExp("\\b" + unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(sentenceOf(quote));
   const readOutput = (t: z.infer<typeof output> | undefined) => t && period[t.period].test(t.quote) &&
     shareable.includes(t.quote) && hasOutputValue(task, t.quote, t.value)
     ? { quote: t.quote, value: t.value, period: t.period,
-      ...(t.unit && t.quote.includes(t.unit) && /^[a-z -]{1,32}$/i.test(t.unit) ? { unit: t.unit } : {}) } : undefined;
+      ...(t.unit && /^[a-z -]{1,32}$/i.test(t.unit) && named(t.unit, t.quote) ? { unit: t.unit } : {}) } : undefined;
   const current = output.safeParse(rawBaseline).data;
   const baseline = readOutput(current);
   // A target can refer back to the preceding team total. Only inherit
@@ -246,29 +260,41 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const focus = readFocus(task, rawFocus);
   // Prose cannot supply quantities. A single slot can reference the same
   // sourced throughput that drives the calculator and private requirements.
-  const volume = baseline?.unit
-    ? baseline.value.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " " + baseline.unit + " per " + baseline.period
+  // A verified count without a noun still shows the owner's number.
+  const volume = baseline
+    ? baseline.value.toLocaleString("en-US", { maximumFractionDigits: 3 }) + (baseline.unit ? " " + baseline.unit : "") + " per " + baseline.period
     : "your current volume";
   // The model is told to write no figures. When it repeats one of the owner's
   // own plain numbers, such as a start time, keep the sentence: check the text
   // with those tokens masked. Invented numbers and any amount of money still
   // remove the field.
-  const plain = (token: string) => new RegExp("(?<![\\d.,$])" + token + "(?![\\d%]|[.,]\\d)").test(shareable);
+  // A grouped number or a percentage counts whole: 1,800 is never 1 or 800, and
+  // 60% is never a plain 60.
+  const plain = (token: string) => token.endsWith("%")
+    ? new RegExp("(?<![\\d.,$])" + token.replace(/[.,]/g, "\\$&")).test(shareable)
+    : new RegExp("(?<![\\d.,$])" + token.replace(/[.,]/g, "\\$&") + "(?![\\d%]|[.,]\\d)").test(shareable);
   // Money and contact screening read the original words. Masking applies
   // to the digit rule alone, so a repeated number can never carry a price.
-  const explain = (text: string | null) => typeof text === "string" && screened(text) && !hasMoney(text) &&
-    line.safeParse(text.replace(/\d+/g, token => plain(token) ? "N" : token)).success
-    ? text.trim().replaceAll("{volume}", volume) : undefined;
+  const sound = (text: string) => screened(text) && !hasMoney(text) &&
+    line.safeParse(text.replace(/\d+(?:,\d{3})*(?:\.\d+)?%?/g, token => plain(token) ? "N" : token)).success;
+  // One unsafe sentence costs that sentence, not the paragraph around it.
+  const explain = (text: string | null) => {
+    if (typeof text !== "string") return undefined;
+    const kept = sound(text) ? text : text.split(/(?<=[.!?])\s+/).filter(s => s.trim() && sound(s)).join(" ");
+    return kept ? kept.trim().replaceAll("{volume}", volume) : undefined;
+  };
   const approach = explain(parsed.approach);
   const limitation = explain(parsed.limitation);
   // A proposed notification sentence may include an amount or contact.
   // Preserve the sourced constraint without exposing the rejected sentence.
   const limit = basis?.maximum && basis.setupMaximum ? "service and installation limits"
     : basis?.maximum ? "service limit" : basis?.setupMaximum ? "installation limit" : null;
-  const match = explain(parsed.match)?.replace(/^we[’']ll look for a provider that can\s+/i, "").replace(/[.?!]+$/, "")
+  const match = explain(parsed.match)?.replace(/^(?:we[’']ll look for a provider that can|(?:your bar:\s*)?a robot that can)\s+/i, "").replace(/[.?!]+$/, "")
     .replace(/^[A-Z](?=[a-z])/, first => first.toLowerCase()) ||
     (focus && limit && !parsed.uncertain ? `help with ${focus} within your ${limit}` : undefined);
-  const result = { focus, approach, limitation, match, question: explain(parsed.question) ?? null };
+  // Where this job is heading. Shown above the email box, and only with a bar.
+  const outlook = match && !parsed.uncertain ? explain(parsed.outlook ?? null) : undefined;
+  const result = { focus, approach, limitation, match, ...(outlook ? { outlook } : {}), question: explain(parsed.question) ?? null };
   if (!focus && !approach && !limitation && !facts.steps.length && !parsed.uncertain)
     throw new Error("Missing assessment");
   if (answered && (!parsed.uncertain || result.question?.toLowerCase() === answered.follow.question.toLowerCase()))
@@ -277,7 +303,9 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   // screened description. A null selection must override any local keyword guess.
   const quoted = parsed.siteState?.trim();
   const code = usStateCodeOf(quoted);
-  const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b").test(task)
+  // People type a state name in any case. A two-letter code keeps its case,
+  // since "in", "or" and "me" are also words.
+  const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b", quoted.length > 2 ? "i" : "").test(task)
     && (quoted.length > 2 || quoted === code) ? code : null;
   if (flags) {
     if (rawBaseline && !baseline) flags.add("baseline");

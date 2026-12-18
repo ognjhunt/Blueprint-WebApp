@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { assessJob, updateFor } from "../../client/src/lib/jobAssessment";
 import * as estimate from "../../client/src/lib/jobEstimate";
 const { exampleNumbersFor } = estimate;
-import { UPDATE_VERSION, ROUNDUP_CONSENT, updateReason } from "../../client/src/lib/taskUpdates";
+import { UPDATE_BUTTON, UPDATE_PRIVACY, UPDATE_VERSION, ROUNDUP_CONSENT, updateDetail, updateReason } from "../../client/src/lib/taskUpdates";
 import { EstimateSection } from "../../client/src/components/site/PostEstimate";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { currentDemos } from "../../client/src/data/jobDemos";
@@ -178,8 +178,11 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
   }
   const answer = [heading, [a.approach, a.limitation].filter(Boolean).join(" "), a.question, demo, goals,
     related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet",
-    updateReason(!a.uncertain && a.match, assessment.suggested),
-    "Get updates", ROUNDUP_CONSENT, "Private. Nothing gets posted.", stakes].filter(Boolean).join("\n");
+    // In page order: the bar, the email box, what the email holds and the outlook under it.
+    updateReason(!a.uncertain && a.match), "[Your email] [" + UPDATE_BUTTON + "]",
+    updateDetail(!a.uncertain && a.match, assessment.suggested), !a.uncertain && a.match && a.outlook,
+    // The roundup is a separate box that starts unticked. Say so, or a reader takes it for the signup.
+    "[ ] " + ROUNDUP_CONSENT + " (optional box, unticked)", UPDATE_PRIVACY, stakes].filter(Boolean).join("\n");
   if (s.outreach?.current && !answer.replaceAll(",", "").includes(String(s.outreach.current[0]))) missed.push("displayed workload");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram }, saved };
 }

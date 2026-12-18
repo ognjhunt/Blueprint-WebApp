@@ -102,9 +102,16 @@ export function jobStakes(o: { people?: number | null; after?: number | null; we
   if (!usable(o.people)) return null;
   if (!usable(o.weekHours)) {
     // A daily duration without a weekly schedule bounds each day only.
-    return usable(o.dailyHours)
-      ? `This job takes up to ${hours(o.people * o.dailyHours)} on each day it runs. That is the most time a robot could free on those days, before setup and exceptions.`
-      : null;
+    if (usable(o.dailyHours))
+      return `This job takes up to ${hours(o.people * o.dailyHours)} on each day it runs. That is the most time a robot could free on those days, before setup and exceptions.`;
+    // A crew and a wage without hours still give a rate for each hour the job
+    // runs. Never a total, and nothing at all from a crew alone.
+    if (!usable(o.pay) || o.weekHours != null) return null;
+    const crew = o.people === 1 ? "one person" : count(o.people) + " people";
+    const lead = `You have ${crew} on this job. At your pay that is ${o.people * o.pay % 1 ? usdCents(o.people * o.pay) : usd(o.people * o.pay)} in wages for each hour it runs.`;
+    if (o.payroll === "unchanged") return `${lead} Pay stays the same, so wage savings are ${usd(0)}.`;
+    if (o.gainGoal) return `${lead} That is the labor on the job today, not a saving.`;
+    return `${lead} That is the most a robot could save in an hour, and less if someone still has to load, check or clear jams. Add the weekly hours under Compare costs to see a month.`;
   }
   const week = o.people * o.weekHours;
   const wages = todayAMonth({ people: o.people, weekHours: o.weekHours, payAnHour: o.pay ?? null, perHour: null });

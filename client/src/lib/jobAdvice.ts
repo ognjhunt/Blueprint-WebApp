@@ -57,6 +57,8 @@ export type JobAdvice = {
   approach?: string;
   limitation?: string;
   match?: string;
+  /** What robots already do on this job and the gap that is left. Shown above the email box. */
+  outlook?: string;
   /** When present the last two steps are alternatives after the first. */
   split?: { normal: string; exception: string };
   workflow?: WorkflowStep[];

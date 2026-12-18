@@ -4,7 +4,7 @@
 // worked out here by hand, never with the code under test.
 import { afterEach, expect, it, vi } from "vitest";
 import { jobStakes, paceMeaning } from "../../client/src/lib/jobEstimate";
-import { updateReason } from "../../client/src/lib/taskUpdates";
+import { UPDATE_PRIVACY, updateDetail, updateReason } from "../../client/src/lib/taskUpdates";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { getJobAdvice } from "../utils/jobAdvice";
 import { planGate } from "../../scripts/qa/claude-plan";
@@ -54,9 +54,16 @@ it("bounds labor time and wages from the manager's own figures without assuming 
   const irregular = jobStakes({ people: 1, dailyHours: 2, pay: 23, payroll: "unknown", costGoal: true })!;
   expect(irregular).toContain("up to 2 staff hours on each day it runs");
   expect(irregular).not.toMatch(/\$|week|month/);
-  // No headcount, no hours, zero and negative inputs all stay unknown.
-  for (const missing of [{}, { weekHours: 40, pay: 20 }, { people: 2, pay: 20 }, { people: 0, weekHours: 10 }, { people: 1, weekHours: -4 }])
+  // No headcount, a crew alone, zero and negative inputs all stay unknown.
+  for (const missing of [{}, { weekHours: 40, pay: 20 }, { people: 2 }, { people: 0, weekHours: 10 }, { people: 1, weekHours: -4 }, { people: 2, pay: 20, weekHours: 0 }])
     expect(jobStakes({ ...missing, payroll: "unknown" })).toBeNull();
+  // A crew and a wage without hours give a rate for each hour the job runs, never a total. 3 × 19 = 57.
+  const hourly = jobStakes({ people: 3, pay: 19, payroll: "unknown" })!;
+  expect(hourly).toContain("You have 3 people on this job. At your pay that is $57 in wages for each hour it runs.");
+  expect(hourly).toContain("Add the weekly hours under Compare costs");
+  // Janitorial: 30 × 18.50 = 555 an hour, and nobody leaves the payroll.
+  expect(jobStakes({ people: 30, pay: 18.5, payroll: "unchanged" })).toBe("You have 30 people on this job. At your pay that is $555 in wages for each hour it runs. Pay stays the same, so wage savings are $0.");
+  expect(jobStakes({ people: 1, pay: 18.5, payroll: "unknown", gainGoal: true })).toBe("You have one person on this job. At your pay that is $18.50 in wages for each hour it runs. That is the labor on the job today, not a saving.");
   expect(jobStakes({ people: 1, weekHours: 15, payroll: "unknown" })).not.toMatch(/\$/);
   // More output or better quality: hours on the job are scale, never the benefit.
   const press = jobStakes({ people: 1, weekHours: 40, pay: 24, payroll: "unknown", gainGoal: true })!;
@@ -87,11 +94,48 @@ it("keeps advice that repeats the owner's own plain number and drops invented or
     expect(await run(unsafe), unsafe).toEqual({ approach: undefined, flags: expect.arrayContaining(["approach"]) });
 });
 
-it("asks for the invitation in the sentence the page actually shows, with no timeline", () => {
-  const shown = updateReason("stack mixed cases without crushing the bottom layer");
-  expect(shown).toBe("What robots can do keeps changing. We’ll email you if a new demo or offer shows how to stack mixed cases without crushing the bottom layer.");
-  expect(updateReason(null)).not.toMatch(/month|week|soon|searching|looking/i);
-  expect(jobAdviceInstructions([], {}, undefined)).toContain("We’ll email you if a new demo or offer shows how to …");
+it("shows the manager's own bar, when we expect it to be met and what the email will hold", () => {
+  // Above the email box: short, so the button stays on the first phone screen.
+  expect(updateReason("stack mixed cases without crushing the bottom layer")).toBe("Your bar: a robot that can stack mixed cases without crushing the bottom layer. " +
+    "We expect one to clear it in the next 6 to 18 months. We’ll email you when one does.");
+  expect(updateReason(null)).toBe("We expect robots to take on work like this in the next 6 to 18 months. We’ll email you when one can.");
+  // Under the button: what the email will hold.
+  expect(updateDetail("stack mixed cases")).toBe("You’ll get the first demo or offer that clears your bar, with what it handled and what it left to staff.");
+  expect(updateDetail(null)).toBe("You’ll get the first demo or offer that fits this job, with what it handled and what it left to staff.");
+  // A spending limit the manager gave travels with the bar. A cost goal alone does not invent one.
+  expect(updateDetail("fold towels", { barrier: "price", setupMaximum: 40000 })).toContain("the first offer that clears your bar within the limit you gave, with what it handled");
+  expect(updateDetail("fold towels", { barrier: "price" })).toContain("the first offer that clears your bar, with what it handled");
+  // The model completes the sentence the page shows and writes the line above it.
+  const prompt = jobAdviceInstructions([], {}, undefined);
+  expect(prompt).toContain("Complete “Your bar: a robot that can …”");
+  expect(prompt).toContain("- outlook:");
+  // What the company believes is background for the model, never a line to show.
+  expect(prompt).toContain("Never state it as a company view, pitch it or give a date.");
+});
+
+it("reads everyday volume wording and keeps a paragraph when one sentence in it is unsafe", async () => {
+  // Bakery: a nightly count named once, a unit in the same sentence, a grouped number.
+  const task = "We bag sliced loaves by hand, about 900 a night. They come in two shapes. Our best week was 1,800 on Friday alone.";
+  const flags = new Set<never>();
+  const advice = await getJobAdvice(task, signal, async () => envelope(reply({
+    focus: { label: "a robot for bagging sliced loaves", quote: "bag sliced loaves by hand" },
+    baseline: { quote: "900 a night", value: 900, period: "day", unit: "loaves" },
+    approach: "Start with the plain loaves. Bagging {volume} is the steady part.",
+    limitation: "A Friday of 1,800 would still need both of you. A machine clears 2,000 an hour. A robot can do the plain shape first.",
+    match: "bag both loaf shapes", outlook: "Robots already bag plain loaves. It costs about $9 an hour.", question: null })), flags);
+  expect(advice.focus).toBe("bagging sliced loaves");
+  expect(advice.baseline).toMatchObject({ value: 900, period: "day", unit: "loaves" });
+  expect(advice.approach).toBe("Start with the plain loaves. Bagging 900 loaves per day is the steady part.");
+  // The owner's own grouped number stays, the invented rate goes, and "a robot can do" is ordinary speech.
+  expect(advice.limitation).toBe("A Friday of 1,800 would still need both of you. A robot can do the plain shape first.");
+  // Money never reaches the line above the email box.
+  expect(advice.outlook).toBe("Robots already bag plain loaves.");
+  expect([...flags]).toEqual([]);
+  // A state typed in lowercase still counts. A two-letter word never becomes one.
+  const where = async (words: string, siteState: string) =>
+    (await getJobAdvice(words, signal, async () => envelope(reply({ siteState, approach: "Hold off for now.", limitation: "Sanding stays with staff." })))).siteState;
+  expect(await where("auto body shop in ohio. sanding panels eats 2 guys all day.", "Ohio")).toBe("OH");
+  expect(await where("we sand panels in the shop or me and one guy do it by hand.", "OR")).toBeNull();
 });
 
 const job: Scenario = { id: "case-x7", kind: "other", goal: null, focus: "Glaze drips.",
@@ -123,13 +167,18 @@ it("renders the page and the private request from a valid reply, with pay kept o
     facts: { ...facts, steps: ["wipe glaze drips off kiln shelves"] },
     basis: { ...basis, crewNow: { quote: "One person", count: 1 }, weeklyHours: "6 hours a week", hourlyWage: "$20 an hour" },
     approach: "Hold off for now. A scraper could clear flat shelves while staff handle warped ones.",
-    limitation: "If most shelves are warped, someone stays at the bench.", match: "clear baked glaze from warped shelves without gouging them" }));
+    limitation: "If most shelves are warped, someone stays at the bench.", match: "clear baked glaze from warped shelves without gouging them",
+    outlook: "Robots already scrape flat surfaces clean. Warped shelves are the gap that is left." }));
   const attempt = await ingestReply(job, request, { id: job.id, fingerprint: request.fingerprint, outcome: "ok", text });
   const page = renderPage(job, attempt);
   expect(page.mode).toBe("reviewed");
   // 6 × 20 × 52 / 12 = 520.
   expect(page.visible!.answer).toContain("This job takes 6 staff hours a week ($520 a month in wages today).");
-  expect(page.visible!.answer).toContain("shows how to clear baked glaze from warped shelves without gouging them.");
+  // In page order: the bar, the email box, what the email holds, the outlook. The roundup reads as the unticked box it is.
+  expect(page.visible!.answer).toContain("Your bar: a robot that can clear baked glaze from warped shelves without gouging them. We expect one to clear it in the next 6 to 18 months. We’ll email you when one does.\n" +
+    "[Your email] [Get updates]\nYou’ll get the first demo or offer that clears your bar, with what it handled and what it left to staff.\n" +
+    "Robots already scrape flat surfaces clean. Warped shelves are the gap that is left.\n[ ] Monthly roundup");
+  expect(page.visible!.answer).toContain("[ ] Monthly roundup of new robot demos (optional box, unticked)\n" + UPDATE_PRIVACY);
   expect(page.calculator).toMatchObject({ people: 1, hours: 6, wage: 20, payroll: "$520" });
   expect(JSON.stringify(page.saved)).not.toMatch(/\$|20 an hour|eval@example/);
   expect(page.missed).toEqual([]);

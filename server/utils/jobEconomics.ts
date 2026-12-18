@@ -13,15 +13,18 @@ export const basisSchema = z.strictObject({
 });
 
 const spelled = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+// "Forty hours a week" is as common as "40". A ten followed by a unit ("forty-five") is not read.
+const worded = new Map([...spelled.map((word, i) => [word, i] as const),
+  ...["thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].map((word, i) => [word, 30 + 10 * i] as const)]);
 export function amount(task: string, source: string | null, role?: "hour" | "item" | "setup") {
   const quote = source?.trim().toLowerCase() ?? "";
   if (!quote || quote.length > 150) return;
   const tokens = [...quote.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?|\.\d+|[a-z]+/g)];
-  const numbers = tokens.filter(m => /^[.\d]/.test(m[0]) || (!role && spelled.includes(m[0])));
+  const numbers = tokens.filter(m => /^[.\d]/.test(m[0]) || (!role && worded.has(m[0])));
   if (numbers.length !== 1) return;
   const [token] = numbers;
   const literal = token[0];
-  const value = spelled.includes(literal) ? spelled.indexOf(literal) : Number(literal.replace(/,/g, ""));
+  const value = worded.get(literal) ?? Number(literal.replace(/,/g, ""));
   if (!(value > 0 && value <= 1_000_000)) return;
   // A short excerpt must not turn $120 into 20, 1,500 into 1 or 0.45 into 45.
   for (let at = task.indexOf(quote); at >= 0; at = task.indexOf(quote, at + 1)) {
@@ -29,7 +32,7 @@ export function amount(task: string, source: string | null, role?: "hour" | "ite
     const before = task.slice(Math.max(0, start - 24), start);
     const after = task.slice(start + literal.length, start + literal.length + 28);
     if (/(?:[\d.]|\d,|[-−]\s*\$?|\d\s*[-–]\s*\$?)$/.test(before) || /^(?:\d|[.,]\d|%|\s*[-–]\s*\$?\d)/.test(after)) continue;
-    if (spelled.includes(literal) && (/[a-z-]$/.test(before) || /^[a-z]/.test(after))) continue;
+    if (worded.has(literal) && (/[a-z-]$/.test(before) || /^(?:[a-z]|[- ](?:one|two|three|four|five|six|seven|eight|nine)\b)/.test(after))) continue;
     const dollars = /(?:\$|\busd)\s*$/.test(before);
     const thousands = /^k\b/.test(after);
     const cents = /^\s*(?:cents?\b|¢)/.test(after);
@@ -37,8 +40,8 @@ export function amount(task: string, source: string | null, role?: "hour" | "ite
     if (thousands && (role !== "setup" || !dollars || !quote.includes(literal + "k"))) continue;
     if (cents && (dollars || !role || !/(?:cents?\b|¢)/.test(quote))) continue;
     if (/^(?:m\b|\s*(?:million|thousand)\b)/.test(after)) continue;
-    const currency = dollars || cents || /^\s*(?:dollars?|usd)\b/.test(after);
-    const suffix = after.replace(/^(?:k\b|\s*(?:dollars?\b|usd\b|cents?\b|¢))/, "");
+    const currency = dollars || cents || /^\s*(?:dollars?|bucks?|usd)\b/.test(after);
+    const suffix = after.replace(/^(?:k\b|\s*(?:dollars?\b|bucks?\b|usd\b|cents?\b|¢))/, "");
     // Reject conflicting units even if the model selected the right digits.
     if (role && /^\s*(?:\/|per |an? |each )\s*(?:shift|day|week|month|year)\b/i.test(suffix)) continue;
     if (role === "hour" && /^\s*(?:\/|per |an? |each )\s*(?:item|unit|piece)\b/.test(suffix)) continue;

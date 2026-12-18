@@ -135,6 +135,93 @@ Still weak: value when the manager gives no figures (1.31 of 2), detailed
 jobs, staggered shifts with no stated hours, and length. The stand-in wrote
 about 110 words where the production model writes 46 to 60.
 
+## Would the manager leave an email
+
+`scripts/qa/job-signup.ts` asks a second blind question of the same rendered
+pages: would the manager who wrote this job leave their email. Four reasons
+score 0 to 2 (what they would get, when to expect it, trust, ease) plus the
+decision itself, for 10. `versus` shows a reader two versions of one page in
+random order and records which they would sign up on. `--reader wary` tells
+the reader that big promises lower trust; the default reader gets no such
+steer. These are simulated readers, not managers.
+
+```bash
+node --import tsx scripts/qa/job-signup.ts judge <dir> --mode claude-plan --max-calls 3 --model claude-sonnet-5-5 --effort medium --pass signup
+```
+
+```bash
+node --import tsx scripts/qa/job-signup.ts report <dir> --panel signup,signup-fable --against <baseline-dir>
+```
+
+```bash
+node --import tsx scripts/qa/job-signup.ts versus <dir> --against <other-dir> --mode claude-plan --max-calls 3 --model claude-sonnet-5-5 --effort medium --pass versus-a
+```
+
+## Experiment log, 2026-12-18, second session
+
+Same generator and reviewers as above, every call served by the model
+requested, the production model never called. Baseline `65c9df0` (prompt
+`e3ee7e02`). Frozen candidate `b17b5b7` (prompt `5311d4aa`). Practice set
+`scripts/qa/fixtures/typical-jobs.jsonl`, 48 short jobs written the way
+managers type them (dataset `c939c310`). Unseen set: 100 jobs written by a
+separate agent, never opened here, dataset `3f2135ab`; 6 of them are too
+vague to review and get a clarifying question in both arms.
+
+Two things changed how pages are graded, so earlier rows are not comparable.
+The roundup box was transcribed as a bare line and readers took it for the
+signup itself; it now reads as an optional unticked box. On the owner's
+direction the usefulness reviewer is told that the 6 to 18 month outlook is
+the company's founding belief and is not to be marked misleading. Today's
+page regraded this way is the baseline below (8.24 before, 8.66 after).
+
+| Run | Cases | Usefulness | Email intent | Would leave email |
+| --- | --- | --- | --- | --- |
+| Practice, today's page | 48, tuned on | 8.66 | 7.49 | 79% |
+| Practice, final layout | 48, tuned on | 8.88 | 9.72 | 100% |
+| Unseen, today's page | 94 pages | 8.63 | 7.43 | 74% |
+| Unseen, frozen candidate | 94 pages | 8.71 | 9.75 | 99% |
+
+- Unseen usefulness: +0.07, 95% interval -0.13 to 0.30, 31 better, 33
+  equal, 30 worse. Not distinguishable from no change. Sonnet 8.19 to 8.34,
+  Fable 9.07 to 9.07. Value stays at 1.31 of 2.
+- Unseen email intent: +2.32, higher on all 94 pages. Expectation 0.98 to
+  1.86. Side by side (60 of the 94 pairs), readers chose the candidate 92%
+  (Sonnet) and 97% (Fable).
+- Three unseen pages are capped at 5 in both arms because the calculator
+  did not record crew or hours the manager gave.
+- The unseen run was made on `b17b5b7`. The two commits after it were not
+  rerun on unseen jobs. `7f5f4b5` moves the same sentences around the email
+  box (below); on the practice set readers rate it level with the measured
+  order. `5fe72db` changes no practice or unseen page.
+
+Wording of the invitation, same answers, default reader, Sonnet / Fable
+share preferring the first: "in the next 6 to 18 months" over "months, not
+years" 94 / 100; a range over no timeframe 100 / 100; "months, not years"
+over "soon" 75 / 98; the outlook line over none 94 / 88; "within the next
+year or so" over "months, not years" 33 / 19. Told that big promises lower
+trust, the Sonnet reader chose the range over no timeframe on 31% of pages.
+
+Kept: the manager's own bar and the 6 to 18 month range above the email
+box; what the email will hold and the model-written outlook line under the
+button; a privacy line beside the box; the founding belief as background in
+the prompt, never as page copy; a direct question answered in plain words;
+a four-sentence answer; sentence-level salvage in the prose screen; spelled
+tens and "bucks" read as figures. Rejected: "soon", "proof", a heading that
+looks forward (readers split 85 / 31), a labor line from crew size alone,
+and the whole invitation above the box (it put the button below the first
+phone screen; the browser spec caught it). Not done: weekly hours from clock
+times such as "10pm to 4am". A clock range is often opening hours or a rush
+window, so it stays blank rather than risk wrong wages.
+
+`scripts/qa/fixtures/everyday-figures.jsonl` holds 12 jobs that state crew,
+hours and pay in everyday wording. On the same model replies the calculator
+recorded every figure in 7 before `5fe72db` and in 10 after. The two left
+use clock times. The fix did not change the three capped unseen pages.
+
+Still weak: value when no hours or pay are given (1.3 of 2), the three
+capped pages, wary readers, and length (the stand-in writes about 97 words
+where the production model writes about 60).
+
 ## Later production-model confirmation (not run)
 
 Run only on the owner's instruction, since it is billed.
@@ -147,6 +234,8 @@ Run only on the owner's instruction, since it is billed.
    calls), graded by the historical judge and one blind second reviewer.
    Accept if the paired mean rises by at least 0.4 with an interval above
    zero, no page is marked misleading, and no money or consent check fails.
+   The same pages go through `job-signup.ts`; accept if email intent does
+   not fall and no outlook line names a product, a company, a date or money.
 3. Stop at 104 calls. No retries beyond one per transport failure. Price the
    run beforehand from the provider's current rates and the token counts in
    the smoke step; the figures here are call counts, not a bill.
@@ -159,6 +248,9 @@ details or email opens.
 - Verified actionable private requests per 100 businesses contacted: saved
   requests with a verified email and a screened task, over businesses
   messaged.
+- Email left: requests started over result pages shown with no confirmed
+  match. Compare the 6 to 18 month invitation with the previous wording on
+  live traffic before treating the simulated lift as real.
 - Verification completion: verified requests over requests started.
 - Relevance: share of sent updates the recipient marks useful, plus
   matches that led to a press.
