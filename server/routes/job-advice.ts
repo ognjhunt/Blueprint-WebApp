@@ -4,7 +4,7 @@ import rateLimit from "express-rate-limit";
 import { consumeDailyCaps } from "../utils/durableDailyCaps";
 import { productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { getUsableOpenAiApiKey } from "../utils/openaiApiHost";
-import { adviceRequest, getJobAdvice } from "../utils/jobAdvice";
+import { adviceRequest, getJobAdvice, reviewFailure } from "../utils/jobAdvice";
 
 export { adviceRequest, getJobAdvice };
 const router = Router();
@@ -26,8 +26,9 @@ router.post("/", rateLimit({ windowMs: 60000, limit: 5, legacyHeaders: false }),
   } catch (error) {
     if (controller.signal.aborted) return;
     // Only a coarse failure class. Never log the provider response or task.
-    const timeout = error instanceof Error && error.name === "TimeoutError";
-    logger.warn({ event: "job_review_failed", timeout }, "Job review unavailable");
+    const failure = reviewFailure(error);
+    const timeout = failure.reason === "timeout";
+    logger.warn({ event: "job_review_failed", timeout, ...failure }, "Job review unavailable");
     res.sendStatus(timeout ? 504 : 503);
   }
 });

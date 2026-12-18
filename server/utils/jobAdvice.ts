@@ -98,6 +98,30 @@ const answer = z.object({ status: z.literal("completed"), output: z.array(z.obje
   type: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
 })) });
 
+// Keep only a closed failure category. Provider messages, unknown error
+// codes and validation details may repeat the customer's description.
+export function reviewThrottle(error: unknown) {
+  const fields = z.object({ type: z.unknown(), code: z.unknown() }).partial().safeParse(error).data;
+  if (fields?.code === "credit_balance_exhausted") return "credits";
+  if (fields?.type === "insufficient_quota" || fields?.code === "insufficient_quota" ||
+    fields?.code === "organization_spend_limit_exceeded" || fields?.code === "project_spend_limit_exceeded" ||
+    fields?.code === "organization_usage_limit_exceeded") return "quota";
+  return "rate_limit";
+}
+
+class ReviewProviderError extends Error {
+  constructor(readonly status: number, readonly reason: ReturnType<typeof reviewThrottle> | "provider_http") {
+    super("Unavailable");
+  }
+}
+
+export function reviewFailure(error: unknown) {
+  if (error instanceof ReviewProviderError) return { reason: error.reason, providerStatus: error.status };
+  if (error instanceof z.ZodError || error instanceof SyntaxError) return { reason: "invalid_answer" };
+  if (error instanceof Error && error.name === "TimeoutError") return { reason: "timeout" };
+  return { reason: "unavailable" };
+}
+
 async function callApi(path: "responses", body: object, signal: AbortSignal) {
   const key = getUsableOpenAiApiKey();
   if (!key) throw new Error("Unavailable");
@@ -105,7 +129,11 @@ async function callApi(path: "responses", body: object, signal: AbortSignal) {
     method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     redirect: "error", signal, body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error("Unavailable");
+  if (!res.ok) {
+    const reason = res.status === 429
+      ? reviewThrottle((await res.json().catch(() => null))?.error) : "provider_http";
+    throw new ReviewProviderError(res.status, reason);
+  }
   return res.json() as Promise<unknown>;
 }
 
