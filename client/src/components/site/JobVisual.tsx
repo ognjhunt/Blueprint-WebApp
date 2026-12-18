@@ -97,10 +97,8 @@ const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 
 const suffix = { percent: "%", minutes: " min", seconds: " s", hours: " h", count: "" };
 const first = { quality: "Quality first", output: "Output first", staffing: "Staffing first", nights: "Night coverage first", cost: "Cost first" };
 
-export function JobGoals({ review, limit, check, pace, target, goal = review?.goal, stakes }: {
+export function JobGoals({ review, limit, check, pace, target, goal = review?.goal }: {
   limit?: ReturnType<typeof productionLimit>; review?: JobAdvice; check: Check; pace: number | null; target?: number; goal?: JobAdvice["goal"] | null;
-  /** One sentence on what the manager's own figures bound. See jobStakes. */
-  stakes?: string | null;
 }) {
   const unit = check.targetNoun || review?.baseline?.unit || "units";
   const noun = unit[0].toUpperCase() + unit.slice(1);
@@ -130,12 +128,10 @@ export function JobGoals({ review, limit, check, pace, target, goal = review?.go
   if (!values.length) {
     // A manager may know the workload without having a growth target.
     const base = review?.baseline;
-    const keepUp = !(!base?.unit || base.period === "hour" || !pace || pace !== check.figures.perHour || check.conflict);
-    if (!keepUp && !stakes) return null;
-    return <section className="dj-goals-summary" aria-label="What your numbers mean">
-      {stakes && <p className="dj-stakes">{stakes}</p>}
-      {keepUp && <p>To keep up with {fmt(base!.value)} {base!.unit} per {base!.period}, the team needs to average{" "}
-        <strong>{fmt(pace!)} {base!.unit} per hour</strong>, including stops.</p>}
+    if (!base?.unit || base.period === "hour" || !pace || pace !== check.figures.perHour || check.conflict) return null;
+    return <section className="dj-goals-summary" aria-label="Current pace">
+      <p>To keep up with {fmt(base.value)} {base.unit} per {base.period}, the team needs to average{" "}
+        <strong>{fmt(pace)} {base.unit} per hour</strong>, including stops.</p>
     </section>;
   }
   values.sort((a, b) => Number(b.priority === goal) - Number(a.priority === goal));
@@ -151,7 +147,6 @@ export function JobGoals({ review, limit, check, pace, target, goal = review?.go
   return <section className="dj-goals-summary" aria-label="Performance goals">
     <h2>{values.some(v => v.now) ? "Today → Your goal" : "Your goal"}
       {detail && <small> · {detail}</small>}</h2>
-    {stakes && <p className="dj-stakes">{stakes}</p>}
     <dl>{values.map(({ label, now, goal }, i) => <div key={i}>
       <dt>{label}</dt><dd>{now && <>{now} <span>→</span> </>}{goal}</dd>
     </div>)}</dl>

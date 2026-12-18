@@ -145,10 +145,10 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
   const heading = Array.from(root.children, n => n.textContent).join("\n");
   // An older checkout has no stakes sentence. The same harness renders both.
   const shown = "supportedHeading" in evidence && evidence.supportedHeading(a.kind, related, a.uncertain);
-  const stakes = "jobStakes" in estimate ? [estimate.jobStakes({ people, weekHours, pay: check.pay, dailyHours: check.dailyHours, after: a.basis?.after,
+  const stakes = "jobStakes" in estimate ? [estimate.jobStakes({ people, weekHours, pay: check.pay, dailyHours: check.dailyHours, after: a.basis?.after, serviceAnHour: check.maximum?.unit === "usd_robot_hour" ? check.maximum.value : null,
     costGoal: goal === "cost", payroll: limitedSavings ? partialSavings ? "partial" : "unchanged" : "unknown" }),
     !shown && !limit && a.target ? estimate.paceMeaning(targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null;
-  render(React.createElement(JobGoals, { review: a, limit, check, pace: numbers.perHour, target: targetPace, goal, stakes } as never));
+  render(React.createElement(JobGoals, { review: a, limit, check, pace: numbers.perHour, target: targetPace, goal }));
   const goals = Array.from(root.querySelectorAll("h2, dt, dd, p"), n => n.textContent).join("\n");
   let saved: unknown;
   const parsed = requestSchema.safeParse({ ...updateFor(assessment, a.kind, "self"), criterion: assessment.suggested,
@@ -179,7 +179,7 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
   const answer = [heading, [a.approach, a.limitation].filter(Boolean).join(" "), a.question, demo, goals,
     related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet",
     updateReason(!a.uncertain && a.match, assessment.suggested),
-    "Get updates", ROUNDUP_CONSENT, "Private. Nothing gets posted."].filter(Boolean).join("\n");
+    "Get updates", ROUNDUP_CONSENT, "Private. Nothing gets posted.", stakes].filter(Boolean).join("\n");
   if (s.outreach?.current && !answer.replaceAll(",", "").includes(String(s.outreach.current[0]))) missed.push("displayed workload");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram }, saved };
 }

@@ -1742,6 +1742,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
 
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
+  const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
+              pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", after: review.basis?.after, serviceAnHour: check.maximum?.unit === "usd_robot_hour" ? check.maximum.value : null,
+              payroll: limitedSavings ? assessment.partialSavings ? "partial" : "unchanged" : "unknown" }),
+              // The heading already says this under a related report.
+              !supportedHeading(kind, relevant, !kindByHand && review.uncertain) && !assessment.limit && review.target ? paceMeaning(assessment.targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null;
   const estimate = <EstimateSection outputUnit={assessment.outputUnit}
     reviewedGoal={review?.facts || (compact && fallback) ? goal : undefined}
     limitedHours={limitedSavings ? assessment.partialSavings ? "Some of the shift" : "None" : undefined}
@@ -1938,12 +1943,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {panel}
           {compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
             <RelatedDemo review={review} />}
-          {compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace}
-            stakes={review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
-              pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", after: review.basis?.after,
-              payroll: limitedSavings ? assessment.partialSavings ? "partial" : "unchanged" : "unknown" }),
-              // The heading already says this under a related report.
-              !supportedHeading(kind, relevant, !kindByHand && review.uncertain) && !assessment.limit && review.target ? paceMeaning(assessment.targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null} />}
+          {compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
@@ -2097,6 +2097,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private. Nothing gets posted.{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
+            {/* What the manager's own figures bound. Below the email action so that stays on the first screen. */}
+            {stakes && <p className="dj-stakes">{stakes}</p>}
             <details className="dj-describe-more">
               <summary>Compare costs</summary>{estimate}
               {broadOnly && offerCount > 0 && <details className="dj-describe-more">
