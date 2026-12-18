@@ -691,23 +691,13 @@
 .dj-watch-updates .dj-updates fieldset:not([hidden]) { grid-template-columns: minmax(0,1fr) auto; gap: 10px 12px; align-items: baseline; }
 .dj-watch-updates fieldset > :not(details, .dj-consent), .dj-watch-updates .dj-preferences[open],
 .dj-watch-updates .dj-consent:has(details[open]) { grid-column: 1 / -1; }
-.dj-watch-updates .dj-update-address { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
-.dj-watch-updates .dj-update-address .bare-input { margin: 0; min-width: 0; background: var(--site-sheet); }
-.dj-watch-updates .dj-update-address .dj-chip { min-width: 0; font-size: 15px; margin: 0; padding: 10px 14px; }
-.dj-updates label.dj-roundup { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 450; line-height: 1.4; cursor: pointer; }
-.dj-roundup input { margin: 2px 0 0; width: 17px; height: 17px; flex: none; accent-color: var(--site-action); }
-.dj-watch-updates .dj-updates summary, .dj-watch-updates .dj-updates .dj-preferences summary, .dj-watch-privacy {
+.dj-watch-updates .dj-updates summary, .dj-watch-updates .dj-updates .dj-preferences summary {
   min-height: 0; font-size: 13px; font-weight: 450; margin: 0; line-height: 1.45; color: var(--site-muted);
 }
 .dj-watch-updates .dj-consent details[open] summary { margin-bottom: 8px; }
-.dj-watch-updates .dj-updates h3.sr-only { position: absolute; }
 .dj-result .dj-goals-summary > p { margin: 16px 0 0; }
 @media (max-width: 480px) {
   .dj-result .dj-watch, .dj-result .dj-watch-updates { padding-inline: 14px; }
-  .dj-watch-updates .dj-update-address .dj-chip { padding-inline: 11px; }
-}
-@media (max-width: 355px) {
-  .dj-watch-updates .dj-update-address { grid-template-columns: minmax(0,1fr); }
 }
 
 /* Keep the email field primary. An optional answer expands in place. */

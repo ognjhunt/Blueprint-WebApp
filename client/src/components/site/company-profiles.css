@@ -298,3 +298,15 @@
 .cd-empty .dj-updates .dj-chip-solid { padding: 12px; border: 0; color: var(--site-sheet); background: var(--site-action); border-radius: var(--site-radius); font-weight: 700; }
 .cd-empty .dj-updates .dj-skip { text-decoration: underline; min-height: 44px; }
 .dj-updates .bare-inline-link { justify-self: start; }
+.dj-watch-updates .dj-update-address { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+.dj-watch-updates .dj-update-address .bare-input { margin: 0; min-width: 0; background: var(--site-sheet); }
+.dj-watch-updates .dj-update-address .dj-chip { min-width: 0; font-size: 15px; margin: 0; padding: 10px 14px; }
+.dj-updates label.dj-roundup { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 450; line-height: 1.4; cursor: pointer; }
+.dj-roundup input { margin: 2px 0 0; width: 17px; height: 17px; flex: none; accent-color: var(--site-action); }
+.dj-watch-privacy { margin: 0; font-size: 13px; font-weight: 450; line-height: 1.45; color: var(--site-muted); }
+@media (max-width: 480px) {
+  .dj-watch-updates .dj-update-address .dj-chip { padding-inline: 11px; }
+}
+@media (max-width: 355px) {
+  .dj-watch-updates .dj-update-address { grid-template-columns: minmax(0,1fr); }
+}
