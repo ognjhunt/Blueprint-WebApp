@@ -8,34 +8,42 @@ export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your
 // This permission is independent of the existing job alerts.
 export const ROUNDUP_VERSION = "robotics-monthly-2026-12-18.v1";
 export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
-// The manager's own bar, when we expect it to be met and that we will write. It
-// sits above the email box and stays short, so the button is on the first phone
-// screen. A plain range reads as an honest estimate where "soon" reads as a pitch.
-// The middle part is the one sentence a skimming reader must not miss; the page
-// sets it in bold.
+// The manager's own bar, when we expect it to be met and that we will write. A
+// plain range reads as an honest estimate where "soon" reads as a pitch. The page
+// gives each part its own place: the bar as a line, the middle part large and bold
+// right above the email box, because it is the one sentence a skimming reader must
+// not miss, and the last part as the small print under the box.
 export function updateParts(match: string | false | null | undefined): [string, string, string] {
   return match
     ? ["Your bar: a robot that can " + match + ". ", "We expect one to clear it in the next 6 to 18 months.", " We’ll email you when one does."]
     : ["", "We expect robots to take on work like this in the next 6 to 18 months.", " We’ll email you when one can."];
 }
 export const updateReason = (match: string | false | null | undefined) => updateParts(match).join("");
-// What the email will hold, in small print under the button. A spending limit they gave travels with it.
-export function updateDetail(condition?: Criterion) {
-  const price = condition?.barrier === "price";
-  const limit = price && (condition.maximum || condition.setupMaximum) ? " within the limit you gave" : "";
-  return "You’ll get the first " + (price ? "offer" : "demo or offer") + limit + ", and what it still left to staff.";
-}
 // The model-written outlook opens from this label, so the box stays short.
 export const OUTLOOK_LABEL = "Why we expect this";
 
 export const UPDATE_BUTTON = "Get updates";
-// Who sees it, how often we write and how to leave, beside the email box.
-export const UPDATE_PRIVACY = "Private. Companies never see your details. We write only when something fits this job, and you can stop anytime.";
+// Who sees it and how to leave. It follows the sentence that says when we write, in one line of small print.
+export const UPDATE_PRIVACY = "Companies never see your details, and you can stop anytime.";
+export const updateNote = (match: string | false | null | undefined) => updateParts(match)[2].trim() + " " + UPDATE_PRIVACY;
 export const BARRIERS = {
   price: "Lower price", pace: "Faster pace", step: "Proof it handles a specific step",
   minimum: "Fewer minimum hours", coverage: "Local availability", reliability: "Reliability", timing: "Timing", other: "Other", exploring: "Just exploring",
 } as const;
 export type Barrier = keyof typeof BARRIERS;
+// With no offer on the page there is nothing to look at again, so the details under the email box
+// ask when to write. The choices come from what this job said: its hard part always, a pace when its
+// words gave one, a limit when it set one. The reasons a site turns an offer down stay with offers.
+export const WATCH_QUESTION = "When should we email you?";
+// The part the page fills in is the manager's own exception or bottleneck, which is not always a step.
+export const WATCH_PART = "Which part?";
+export function watchChoices(current: Barrier | "", known: { pace?: boolean; limit?: boolean }): [Barrier | "", string][] {
+  const rows: [Barrier | "", string][] = [["", "Any progress on this job"], ["step", "A robot handles the hard part"]];
+  if (known.pace || current === "pace") rows.push(["pace", "A robot keeps up with my pace"]);
+  if (known.limit || current === "price") rows.push(["price", "A robot fits my spending limit"]);
+  if (current && !rows.some(([key]) => key === current)) rows.push([current, BARRIERS[current]]);
+  return rows;
+}
 export const TASK_SOURCE = {
   accepted: "Suggested task", edited: "Edited suggestion", self: "Your own description",
 } as const;

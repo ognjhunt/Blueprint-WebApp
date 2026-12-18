@@ -103,7 +103,7 @@ export function jobStakes(o: { people?: number | null; after?: number | null; we
   if (!usable(o.weekHours)) {
     // A daily duration without a weekly schedule bounds each day only.
     if (usable(o.dailyHours))
-      return `This job takes up to ${hours(o.people * o.dailyHours)} on each day it runs. That is the most time a robot could free on those days, before setup and exceptions.`;
+      return `This job takes up to ${hours(o.people * o.dailyHours)} on each day it runs.`;
     // A crew and a wage without hours still give a rate for each hour the job
     // runs. Never a total, and nothing at all from a crew alone.
     if (!usable(o.pay) || o.weekHours != null) return null;
@@ -130,7 +130,8 @@ export function jobStakes(o: { people?: number | null; after?: number | null; we
   if (o.gainGoal) return `This job takes ${hours(week)} a week${cost}. That is the labor on the job today, not a saving.`;
   return o.costGoal && wages !== null
     ? `This job takes ${hours(week)} a week${cost}. That is the most a robot could save, and only if those paid hours actually go away.`
-    : `This job takes ${hours(week)} a week${cost}. That is the most time a robot could free, before setup and exceptions.`;
+    // No goal about cost and no word on pay: the figure stands alone. Every line that could read as a saving keeps its bound above.
+    : `This job takes ${hours(week)} a week${cost}.`;
 }
 
 /** A team target as an average interval per finished unit. Never a robot cycle time. */

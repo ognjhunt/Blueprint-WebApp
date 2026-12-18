@@ -126,13 +126,9 @@ export function JobGoals({ review, limit, check, pace, target, goal = review?.go
     values.push({ priority: "output", label: noun + " per " + period, now: current ? fmt(current) : undefined, goal: fmt(check.target) });
   }
   if (!values.length) {
-    // A manager may know the workload without having a growth target.
-    const base = review?.baseline;
-    if (!base?.unit || base.period === "hour" || !pace || pace !== check.figures.perHour || check.conflict) return null;
-    return <section className="dj-goals-summary" aria-label="Current pace">
-      <p>To keep up with {fmt(base.value)} {base.unit} per {base.period}, the team needs to average{" "}
-        <strong>{fmt(pace)} {base.unit} per hour</strong>, including stops.</p>
-    </section>;
+    // A workload without a growth target is the manager's own figure. The page does not divide it back to them;
+    // the pace it gives waits in the details under the email box.
+    return null;
   }
   values.sort((a, b) => Number(b.priority === goal) - Number(a.priority === goal));
   // If both columns describe the same output, show the size of the change.

@@ -7,7 +7,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
-import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION,
+import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION, WATCH_PART, WATCH_QUESTION, watchChoices,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
 async function api(action: "request" | "verify" | "stop" | "match", body: object) {
@@ -43,9 +43,13 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, compact, direct, close, initialState = "", suggested, children }: {
+export function TaskUpdates({ task, compact, direct, close, initialState = "", suggested, today, note, children }: {
   direct?: boolean; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
-  // What the email will hold. It reads under the button so the button stays on the first phone screen.
+  // What the job counts and the pace its own words give, for the details of a job with no offer.
+  today?: { pace?: number; unit?: string };
+  // The one line of small print under the email box: when we write, who sees it and how to leave.
+  note?: string;
+  // One more thing to open, such as why we expect a robot soon. It joins the row of quiet links that closes the box.
   children?: ReactNode;
 }) {
   const long = task.task.length > 240;
@@ -71,7 +75,9 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
   const suggestedStep = brief === task.task && suggested?.barrier === "step" ? suggested.step : undefined;
   const [editStep, setStep] = useState<{ original?: string; text: string }>();
   const step = editStep && editStep.original === suggestedStep ? editStep.text : suggestedStep ?? "";
-  const suggestedPace = suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum?.value : undefined;
+  const targetPace = suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum?.value : undefined;
+  // Today's pace fills the field only once the manager asks to be held to a pace. It never rides along with a spending limit.
+  const suggestedPace = targetPace ?? (direct && barrier === "pace" ? today?.pace : undefined);
   const [changed, setChanged] = useState<{ original?: number; text: string }>();
   const pace = barrier === "pace" || barrier === "price" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
   const [pending, setPending] = useState<UpdateRequest | null>(null);
@@ -166,6 +172,62 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
           <button type="button" className="bare-inline-link" onClick={() => setOmit(true)}>Use just my description</button>
         </details>}
   </>;
+  // The condition and state, and what we save. On a job with no offer they close the box as one row of quiet links.
+  const details = <>
+    <details ref={preferences} className="dj-preferences">
+      <summary>{compact ? <>Edit job details{area ? ` · ${US_STATE_NAMES[area]}` : direct ? " or add a state" : ""}</> : <>
+        {barrier === "pace" && pace ? `At least ${pace} good units an hour`
+          : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
+          : barrier ? BARRIERS[barrier] : knownState && area ? "Coverage" : "Add a condition (optional)"}
+        {barrier === "price" && pace && ` · At least ${pace} good units an hour`}
+        {knownState && area && ` in ${area}`}
+        {(barrier || (knownState && area)) && " · Edit condition or state"}
+      </>}</summary>
+      <div className="dj-preferences-fields">
+        <label>{direct ? WATCH_QUESTION : "What would make this worth another look?"}
+          <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
+            {(direct ? watchChoices(barrier, { pace: targetPace !== undefined || today?.pace !== undefined, limit: suggested?.barrier === "price" })
+              : [["", "Optional"], ...Object.entries(BARRIERS)]).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+          </select>
+        </label>
+        {barrier === "step" && <label>{direct ? WATCH_PART : "Which step?"} (optional)<input name="answer" className="bare-input" maxLength={100}
+          value={step} onChange={e => setStep({ original: suggestedStep, text: e.target.value })} /></label>}
+        {(barrier === "price" || barrier === "pace") && <div key={barrier}>
+          <label>{barrier === "price" ? "Maximum service price in dollars" : direct && today?.unit ? `At least how many ${today.unit} an hour?` : "Minimum good units per hour"} (optional)
+            <input name="answer" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
+              {...(barrier === "pace" ? { value: pace, onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+                setChanged({ original: suggestedPace, text: event.target.value }) } : {
+                  value: price.value, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPrice({ ...price, value: event.target.value }) })} inputMode="decimal" placeholder="Unknown" />
+          </label>
+          {barrier === "price" && <label>Minimum good units per hour (optional)
+            <input name="minimum" type="number" className="bare-input" min="0.0001" max="1000000" step="any" value={pace}
+              onChange={event => setChanged({ original: suggestedPace, text: event.target.value })} />
+          </label>}
+          {barrier === "price" && suggested?.barrier === "price" && suggested.setupMaximum && <label>Maximum installation cost in dollars (optional)
+            <input name="setupMaximum" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
+              key={suggested.setupMaximum} defaultValue={suggested.setupMaximum} inputMode="decimal" />
+          </label>}
+          {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit" value={price.unit} onChange={event => setPrice({ ...price, unit: event.target.value })}>
+            <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
+          </select>}
+        </div>}
+        {(knownState || direct) && stateField}
+      </div>
+    </details>
+    <div className="dj-consent">
+      <details><summary>What we save</summary>
+        <p>{UPDATE_CONSENT}</p>
+        {compact && <p>The monthly roundup is optional. You can stop it separately with your stop code.</p>}
+        {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
+        <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
+          Verifying the same task again replaces its optional answers. A different task gets its own updates.
+          Match emails may include a private link. Anyone with it can see your task for seven days.
+          We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
+          We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
+      </details>
+    </div>
+  </>;
+  const more = direct ? <div className="dj-watch-more">{children}{details}</div> : details;
   return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onInvalid={event => {
     if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
   }} autoComplete="off" method="post">
@@ -188,61 +250,11 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
           </label>
           {direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{busy ? "Sending…" : UPDATE_BUTTON}</button>}
         </div>
-        {children}
+        {direct && <p className="dj-watch-privacy">{note ?? UPDATE_PRIVACY}</p>}
         {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
-        {direct && <p className="dj-watch-privacy">{UPDATE_PRIVACY}</p>}
         {!knownState && !direct && stateField}
-        <details ref={preferences} className="dj-preferences">
-          <summary>{compact ? <>Edit job details{area ? ` · ${US_STATE_NAMES[area]}` : direct ? " or add a state" : ""}</> : <>
-            {barrier === "pace" && pace ? `At least ${pace} good units an hour`
-              : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
-              : barrier ? BARRIERS[barrier] : knownState && area ? "Coverage" : "Add a condition (optional)"}
-            {barrier === "price" && pace && ` · At least ${pace} good units an hour`}
-            {knownState && area && ` in ${area}`}
-            {(barrier || (knownState && area)) && " · Edit condition or state"}
-          </>}</summary>
-          <div className="dj-preferences-fields">
-            <label>What would make this worth another look?
-              <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
-                <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-              </select>
-            </label>
-            {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100}
-              value={step} onChange={e => setStep({ original: suggestedStep, text: e.target.value })} /></label>}
-            {(barrier === "price" || barrier === "pace") && <div key={barrier}>
-              <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
-                <input name="answer" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
-                  {...(barrier === "pace" ? { value: pace, onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-                    setChanged({ original: suggestedPace, text: event.target.value }) } : {
-                      value: price.value, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPrice({ ...price, value: event.target.value }) })} inputMode="decimal" placeholder="Unknown" />
-              </label>
-              {barrier === "price" && <label>Minimum good units per hour (optional)
-                <input name="minimum" type="number" className="bare-input" min="0.0001" max="1000000" step="any" value={pace}
-                  onChange={event => setChanged({ original: suggestedPace, text: event.target.value })} />
-              </label>}
-              {barrier === "price" && suggested?.barrier === "price" && suggested.setupMaximum && <label>Maximum installation cost in dollars (optional)
-                <input name="setupMaximum" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
-                  key={suggested.setupMaximum} defaultValue={suggested.setupMaximum} inputMode="decimal" />
-              </label>}
-              {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit" value={price.unit} onChange={event => setPrice({ ...price, unit: event.target.value })}>
-                <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
-              </select>}
-            </div>}
-            {(knownState || direct) && stateField}
-          </div>
-        </details>
-        <div className="dj-consent">
-          <details><summary>What we save</summary>
-            <p>{UPDATE_CONSENT}</p>
-            {compact && <p>The monthly roundup is optional. You can stop it separately with your stop code.</p>}
-            {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
-            <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
-              Verifying the same task again replaces its optional answers. A different task gets its own updates.
-              Match emails may include a private link. Anyone with it can see your task for seven days.
-              We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
-              We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
-          </details>
-        </div>
+        {!direct && children}
+        {more}
         {!direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>}
       </fieldset></>}
     {error && <p role="alert" className="bare-field-error">{error}</p>}

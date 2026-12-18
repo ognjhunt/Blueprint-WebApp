@@ -303,13 +303,18 @@
 .dj-watch-updates .dj-update-address .dj-chip { min-width: 0; font-size: 15px; margin: 0; padding: 10px 14px; }
 .dj-updates label.dj-roundup { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 450; line-height: 1.4; cursor: pointer; }
 .dj-roundup input { margin: 2px 0 0; width: 17px; height: 17px; flex: none; accent-color: var(--site-action); }
-/* Small print under the button, so the bar and the bold sentence above it carry the box. */
-.dj-watch-detail { display: grid; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--site-muted); }
-.dj-watch-detail p { margin: 0; text-wrap: pretty; }
-.dj-watch-detail details { font-size: inherit; }
-.dj-watch-detail summary { min-height: 24px; }
-.dj-watch-detail details p { margin-top: 2px; }
+/* One line of small print under the address: when we write, who sees it and how to leave. */
 .dj-watch-privacy { margin: 0; font-size: 13px; font-weight: 450; line-height: 1.45; color: var(--site-muted); }
+/* Why we expect it, the job's details and what we save: one row while closed, and the open one takes the full width.
+   The form names this row, and the directory page loads the form too, so the row is styled here with the rest of the form. */
+.dj-watch-more { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--site-line); }
+.dj-watch-more > details[open], .dj-watch-more > .dj-consent:has(details[open]) { flex-basis: 100%; }
+.dj-watch-updates .dj-watch-more details[open] > summary { margin-bottom: 10px; color: var(--site-ink); }
+.dj-watch-more .dj-watch-why { font-size: 14px; line-height: 1.45; }
+.dj-watch-more .dj-watch-why p { margin: 0; color: var(--site-ink); text-wrap: pretty; }
+.dj-watch-more .dj-preferences-fields { gap: 12px; margin: 0 0 6px; }
+.dj-watch-more .dj-preferences-fields label { font-size: 13px; font-weight: 600; }
+.dj-watch-more .dj-preferences-fields .bare-select, .dj-watch-more .dj-preferences-fields .bare-input { min-height: 44px; margin-top: 4px; }
 @media (max-width: 480px) {
   .dj-watch-updates .dj-update-address .dj-chip { padding-inline: 11px; }
 }
