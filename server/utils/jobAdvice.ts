@@ -249,7 +249,14 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const volume = baseline?.unit
     ? baseline.value.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " " + baseline.unit + " per " + baseline.period
     : "your current volume";
-  const explain = (text: string | null) => line.safeParse(text).data?.replaceAll("{volume}", volume);
+  // The model is told to write no figures. When it repeats one of the owner's
+  // own plain numbers, such as a start time, keep the sentence: check the text
+  // with those tokens masked. Invented numbers and any amount of money still
+  // remove the field.
+  const plain = (token: string) => new RegExp("(?<![\\d.,$])" + token + "(?![\\d%]|[.,]\\d)").test(shareable);
+  const explain = (text: string | null) => typeof text === "string" &&
+    line.safeParse(text.replace(/\d+/g, token => plain(token) ? "N" : token)).success
+    ? text.trim().replaceAll("{volume}", volume) : undefined;
   const approach = explain(parsed.approach);
   const limitation = explain(parsed.limitation);
   // A proposed notification sentence may include an amount or contact.

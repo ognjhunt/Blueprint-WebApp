@@ -30,7 +30,7 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
-import { showsExampleNumbers, customerNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
+import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, numbersWithExample, paceMeaning, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
@@ -55,7 +55,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
-import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
+import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
 import { updateReason, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
@@ -1938,7 +1938,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {panel}
           {compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
             <RelatedDemo review={review} />}
-          {compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
+          {compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace}
+            stakes={review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
+              pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", after: review.basis?.after,
+              payroll: limitedSavings ? assessment.partialSavings ? "partial" : "unchanged" : "unknown" }),
+              // The heading already says this under a related report.
+              !supportedHeading(kind, relevant, !kindByHand && review.uncertain) && !assessment.limit && review.target ? paceMeaning(assessment.targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null} />}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>

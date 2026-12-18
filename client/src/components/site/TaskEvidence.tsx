@@ -56,6 +56,12 @@ const work: Partial<Record<OfferJobType, string>> = {
   transport: "moving materials", cleaning: "cleaning", food_portioning: "portioning food",
 };
 
+/** Whether the heading is the supported one, which carries the source line and any required pace. */
+export function supportedHeading(kind: OfferJobType | null, related?: boolean, uncertain?: boolean) {
+  const { example, current } = relatedExample(kind);
+  return !uncertain && !!(kind && work[kind]) && !!example && current && related !== false;
+}
+
 export function ResultHeading({ kind, uncertain, related, focus, targetPace }: { targetPace?: number; focus?: string; kind: OfferJobType | null; uncertain?: boolean; related?: boolean }) {
   const { example, current } = relatedExample(kind);
   const operation = kind && work[kind];
@@ -63,7 +69,7 @@ export function ResultHeading({ kind, uncertain, related, focus, targetPace }: {
   const seconds = targetPace && targetPace > 0 && Number.isFinite(targetPace)
     ? (3600 / targetPace).toLocaleString("en-US", { maximumSignificantDigits: 3 }) : null;
   if (uncertain) return <h1>This job needs a closer look.</h1>;
-  if (!operation || !example || !current || related === false)
+  if (!operation || !example || !current || !supportedHeading(kind, related))
     return <h1>We haven’t verified a robot for {focus || "this work"} yet.</h1>;
   return <>
     <h1>A robot could help with {operation}.</h1>

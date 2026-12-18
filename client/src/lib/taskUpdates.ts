@@ -10,7 +10,8 @@ export const ROUNDUP_VERSION = "robotics-monthly-2026-12-18.v1";
 export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
 export function updateReason(match: string | false | null | undefined, condition?: Criterion) {
   const change = condition?.barrier === "price" ? "a new offer" : "a new demo or offer";
-  const progress = "This could change in a few months.";
+  // No timeline and no implied search. Capabilities change. We write when they do.
+  const progress = "What robots can do keeps changing.";
   return match
     ? progress + " We’ll email you if " + change + " shows how to " + match + "."
     : progress + " We’ll email you if we find " + change + " for this job.";

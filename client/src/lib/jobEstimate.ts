@@ -87,6 +87,51 @@ export function todayAMonth(n: EstimateNumbers): number | null {
   return usable(n.people) && usable(n.weekHours) && usable(n.payAnHour) ? n.people * hoursAMonth(n.weekHours) * n.payAnHour : null;
 }
 
+/**
+ * What the manager's own figures bound, in one visible sentence. Staff hours are
+ * people × weekly hours each. Monthly wages use the same 52/12 factor as the
+ * calculator. Nothing is assumed: a missing figure removes its clause, and
+ * unknown retention never becomes savings or zero.
+ */
+export function jobStakes(o: { people?: number | null; after?: number | null; weekHours?: number | null; dailyHours?: number | null; pay?: number | null;
+  payroll: "unchanged" | "partial" | "unknown"; costGoal?: boolean }): string | null {
+  const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const hours = (n: number) => count(n) + (n === 1 ? " staff hour" : " staff hours");
+  if (!usable(o.people)) return null;
+  if (!usable(o.weekHours)) {
+    // A daily duration without a weekly schedule bounds each day only.
+    return usable(o.dailyHours)
+      ? `This job takes up to ${hours(o.people * o.dailyHours)} on each day it runs. That is the most time a robot could free on those days, before setup and exceptions.`
+      : null;
+  }
+  const week = o.people * o.weekHours;
+  const wages = todayAMonth({ people: o.people, weekHours: o.weekHours, payAnHour: o.pay ?? null, perHour: null });
+  const cost = wages === null ? "" : ` (${usd(wages)} a month in wages today)`;
+  if (o.payroll === "unchanged") {
+    // People who stay at the station keep their hours there. An unstated
+    // later crew is never assumed to be zero.
+    const staying = usable(o.after) && o.after < o.people ? o.after : 0;
+    const moved = staying
+      ? ` With ${staying} staying at the station, at most ${hours((o.people - staying) * o.weekHours)} a week could move to other work, before setup and exceptions.`
+      : ` That is the most time that could move to other work, before setup and exceptions${o.people > 1 ? ", and less if someone stays at the station" : ""}.`;
+    return `This job takes ${hours(week)} a week${cost}.${moved} Pay stays the same, so wage savings are ${usd(0)}.`;
+  }
+  if (o.payroll === "partial")
+    return `This job takes ${hours(week)} a week${cost}. Only the paid hours that actually go away count as savings.`;
+  return o.costGoal && wages !== null
+    ? `This job takes ${hours(week)} a week${cost}. That is the most a robot could save, and only if those paid hours actually go away.`
+    : `This job takes ${hours(week)} a week${cost}. That is the most time a robot could free, before setup and exceptions.`;
+}
+
+/** A team target as an average interval per finished unit. Never a robot cycle time. */
+export function paceMeaning(perHour: number | null | undefined, unit?: string): string | null {
+  if (!usable(perHour)) return null;
+  const seconds = 3600 / perHour;
+  const every = seconds >= 120 ? (seconds / 60).toLocaleString("en-US", { maximumSignificantDigits: 3 }) + " minutes"
+    : seconds.toLocaleString("en-US", { maximumSignificantDigits: 3 }) + (seconds === 1 ? " second" : " seconds");
+  return `Your goal of ${perHour.toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit ?? "units"} an hour means one finished every ${every} on average, including stops.`;
+}
+
 /** What a robot would have to cost an hour to cost the same as the people doing the job: people × pay an hour. */
 export function breakEvenAnHour(n: EstimateNumbers): number | null {
   return usable(n.people) && usable(n.payAnHour) ? n.people * n.payAnHour : null;
