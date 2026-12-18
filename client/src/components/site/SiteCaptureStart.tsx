@@ -406,8 +406,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // The description box holds the words of a shared `?job=` link the person opened (`fillFromLink`): said under the box.
   // Words our own home page's box handed over are the person's own, and nothing is said (first-yes design, 3 and 11).
   const [fromLink, setFromLink] = useState(false);
-  // A suggested example or a home check starts in exploration. Leave ordinary posts and recovered drafts alone.
-  const [exploring, setExploring] = useState(false);
+  // An invitation opens a check even if the visitor types before recovery finishes.
+  // In that case we keep their typing and deliberately skip fillFromLink.
+  const [exploring, setExploring] = useState(() => Boolean(currentEmailLink()));
   const [reviewWords, setReviewWords] = useState(initial.draft.task);
   const [priority, choosePriority] = useState<Goal | null>(null);
   const [answer, setAnswer] = useState("");
