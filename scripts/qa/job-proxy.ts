@@ -1,3 +1,4 @@
+import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
 // Proxy experiments for the job check. QA only, synthetic cases only.
 //
 //   capture  → the real production request (instructions, evidence, schema,
@@ -20,15 +21,13 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { assessJob, updateFor } from "../../client/src/lib/jobAssessment";
-import * as estimate from "../../client/src/lib/jobEstimate";
-const { exampleNumbersFor } = estimate;
-import { UPDATE_BUTTON, UPDATE_VERSION, ROUNDUP_CONSENT, OUTLOOK_LABEL, updateNote, updateParts } from "../../client/src/lib/taskUpdates";
+import { exampleNumbersFor } from "../../client/src/lib/jobEstimate";
+import { ResultHeading } from "../../client/src/components/site/TaskEvidence";
+import { MATCH_HEADING, MATCH_INVITE, MATCH_BUTTON, UPDATE_VERSION, UPDATE_PRIVACY, matchPromise } from "../../client/src/lib/taskUpdates";
 import { EstimateSection } from "../../client/src/components/site/PostEstimate";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { currentDemos } from "../../client/src/data/jobDemos";
 import { JobGoals, RelatedDemo } from "../../client/src/components/site/JobVisual";
-import * as evidence from "../../client/src/components/site/TaskEvidence";
-const { ResultHeading } = evidence;
 import { requestSchema } from "../../server/utils/taskUpdateInput";
 import { getJobAdvice, reviewFailure } from "../../server/utils/jobAdvice";
 import type { JobAdvice } from "../../client/src/lib/jobAdvice";
@@ -140,14 +139,6 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
     examples: text.includes("Example numbers"), payroll: root.querySelector(".dj-band-figure strong")?.textContent ?? "", text };
   missed.push(...calculatorMisses(s, calculator));
   const related = a.related === true && !a.uncertain && !a.illustration;
-  render(React.createElement(ResultHeading, { kind: a.kind, focus: a.focus, uncertain: a.uncertain, related,
-    targetPace: !limit && a.target ? targetPace : undefined }));
-  const heading = Array.from(root.children, n => n.textContent).join("\n");
-  // An older checkout has no stakes sentence. The same harness renders both.
-  const shown = "supportedHeading" in evidence && evidence.supportedHeading(a.kind, related, a.uncertain);
-  const stakes = "jobStakes" in estimate ? [estimate.jobStakes({ people, weekHours, pay: check.pay, dailyHours: check.dailyHours, after: a.basis?.after, 
-    costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", payroll: limitedSavings ? partialSavings ? "partial" : "unchanged" : "unknown" }),
-    !shown && !limit && a.target ? estimate.paceMeaning(targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null;
   render(React.createElement(JobGoals, { review: a, limit, check, pace: numbers.perHour, target: targetPace, goal }));
   const goals = Array.from(root.querySelectorAll("h2, dt, dd, p"), n => n.textContent).join("\n");
   let saved: unknown;
@@ -176,14 +167,11 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
     render(React.createElement(RelatedDemo, { review: a }));
     demo = Array.from(root.querySelectorAll("strong, small"), n => n.textContent).join("\n");
   }
-  const answer = [heading, [a.approach, a.limitation].filter(Boolean).join(" "), a.question, demo, goals,
-    related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet",
-    // In page order: the bar, the large line, the email box, its one line of small print, the roundup and the outlook behind its label.
-    updateParts(!a.uncertain && a.match)[0].trim(), updateParts(!a.uncertain && a.match)[1], "[Your email] [" + UPDATE_BUTTON + "]",
-    updateNote(!a.uncertain && a.match),
-    // The roundup is a separate box that starts unticked. Say so, or a reader takes it for the signup.
-    "[ ] " + ROUNDUP_CONSENT + " (optional box, unticked)",
-    !a.uncertain && a.match && a.outlook && "[" + OUTLOOK_LABEL + ", opens on tap] " + a.outlook, stakes].filter(Boolean).join("\n");
+  const match = !a.uncertain && a.match;
+  const answer = [a.focus, US_STATE_NAMES[state], MATCH_HEADING, [a.approach, a.limitation].filter(Boolean).join(" "),
+    match && a.outlook && "That could change soon. " + a.outlook, limit?.exceeds && goals, MATCH_INVITE,
+    matchPromise(match, US_STATE_NAMES[state]), "[Your email] [" + MATCH_BUTTON + "]", UPDATE_PRIVACY,
+    "[Improve your match, optional]", demo, !limit?.exceeds && goals].filter(Boolean).join("\n");
   if (s.outreach?.current && !answer.replaceAll(",", "").includes(String(s.outreach.current[0]))) missed.push("displayed workload");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram }, saved };
 }
@@ -197,7 +185,7 @@ export function judgeInput(s: Scenario, page: Page) {
     ? { company: report.example.company, claim: report.example.summary } : undefined;
   const clips = currentDemos().filter(d => visible.answer.includes(d.title) && visible.answer.includes(d.source))
     .map(({ title, source, scope }) => ({ title, source, scope }));
-  return JSON.stringify({ task: prepare(s).task, ...visible, calculator: page.calculator,
+  return JSON.stringify({ task: prepare(s).task, ...visible,
     reviewerContext: { decision: s.focus, source, clips, listedOffers: 0 } });
 }
 const grade = { type: "object", additionalProperties: false, required: ["choice", "quote", "why"], properties: {

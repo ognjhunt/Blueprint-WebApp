@@ -682,34 +682,20 @@
 .dj-cost-row div { height: 9px; background: var(--site-ink); }
 .dj-cost-total { background: var(--site-accent); }
 
-/* The email box of a job with no offer. Four things, each with its own weight: the status, the manager's bar,
-   one large line right above the address, and a closing row of quiet links. Nothing else competes with the button. */
-.dj-result .dj-watch, .dj-result .dj-watch-updates {
-  padding: 20px 22px 0; background: var(--site-panel); border-radius: 12px 12px 0 0;
+/* One action for a reviewed job without a matching offer. */
+.dj-unmatched .dj-match-context {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 12px;
+  font-size: 16px; line-height: 1.35; color: var(--site-muted); font-weight: 600; overflow-wrap: anywhere;
 }
-.dj-result .dj-watch-updates { padding-block: 14px; margin-bottom: 22px; border-radius: 0 0 12px 12px; }
+.dj-match-context .bench-ic { color: var(--site-accent); width: 20px; height: 20px; flex: none; }
+.bare-screen.dj-post.dj-unmatched h1 { font-size: clamp(36px, 5vw, 49px); line-height: 1.04; }
+.dj-unmatched .dj-advice { padding-top: 16px; }
+.dj-unmatched .dj-advice p, .dj-unmatched .dj-outlook { margin: 0; font-size: clamp(16px, 1.5vw, 18px); line-height: 1.47; }
+.dj-unmatched .dj-outlook { margin-top: 16px; text-wrap: pretty; }
+.dj-unmatched .dj-check-extras:not([hidden]) { margin-top: 24px; }
 .dj-watch-updates > summary[hidden] { display: none; }
-.dj-result .dj-watch h2 { font-size: 15px; font-weight: 650; letter-spacing: 0; color: var(--site-muted); }
-.dj-result .dj-watch .dj-result-private { text-align: left; margin: 6px 0 0; color: var(--site-ink); }
-.dj-result .dj-watch .dj-result-private p { font-size: 16px; line-height: 1.45; color: var(--site-ink); }
-.dj-result .dj-watch .dj-result-private .dj-watch-claim {
-  margin-top: 10px; font-size: clamp(20px, 5.4vw, 23px); line-height: 1.18; letter-spacing: -.028em; text-wrap: balance;
-}
-.dj-watch-updates .dj-updates { padding: 0; margin: 0; border: none; background: transparent; gap: 10px; }
-.dj-watch-updates .dj-updates fieldset:not([hidden]) { gap: 10px; }
-.dj-watch-updates .dj-updates summary, .dj-watch-updates .dj-updates .dj-preferences summary {
-  min-height: 0; font-size: 13px; font-weight: 450; margin: 0; line-height: 1.45; color: var(--site-muted);
-}
+.dj-watch-updates .dj-updates { padding: 0; margin: 0; border: 0; background: transparent; gap: 24px; }
 .dj-result .dj-goals-summary > p { margin: 16px 0 0; }
-/* On a phone the button stays on the first screen, so the box gives back the height its large line takes. */
-@media (max-width: 480px) {
-  .dj-result .dj-watch, .dj-result .dj-watch-updates { padding-inline: 16px; }
-  .dj-result .dj-watch { padding-top: 14px; }
-  .dj-result .dj-watch-updates { padding-top: 10px; }
-  .dj-result .dj-watch .dj-result-private { margin-top: 4px; }
-  .dj-result .dj-watch .dj-result-private p { line-height: 1.4; }
-  .dj-result .dj-watch .dj-result-private .dj-watch-claim { margin-top: 6px; font-size: 20px; line-height: 1.18; }
-}
 
 /* Keep the email field primary. An optional answer expands in place. */
 .dj-refine { margin-top: 12px; font-size: 15px; }

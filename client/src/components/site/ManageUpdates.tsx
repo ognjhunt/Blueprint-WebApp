@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
-import { usd, usdCents } from "@/lib/jobEstimate";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
+import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Saved = { roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number };
+type Saved = { details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number };
 
 // The stop code is typed or pasted and kept in memory only: never read from or written to the address.
 async function api(action: "saved" | "stop" | "stop-roundup", token: string) {
@@ -19,9 +19,12 @@ async function api(action: "saved" | "stop" | "stop-roundup", token: string) {
 
 /** What the customer asked to hear about, in their words. */
 export function savedCondition(c: Criterion): string {
-  if (c.barrier === "price" && c.maximum) {
-    const amount = c.maximum.value < 10 ? usdCents(c.maximum.value) : usd(c.maximum.value);
-    return `${BARRIERS.price} · up to ${amount} ${c.maximum.unit === "usd_item" ? "a completed item" : "a robot-hour"}`;
+  if (c.barrier === "price") {
+    return [
+      c.maximum && `${BARRIERS.price} · up to ${formatLimit(c.maximum.value)} ${c.maximum.unit === "usd_item" ? "a completed item" : "a robot-hour"}`,
+      c.minimum && `At least ${c.minimum.value} good units an hour`,
+      c.setupMaximum && `Setup up to ${formatLimit(c.setupMaximum)}`,
+    ].filter(Boolean).join(" · ") || BARRIERS.price;
   }
   if (c.barrier === "pace" && c.minimum) return `At least ${c.minimum.value} good units an hour`;
   if (c.barrier === "step" && c.step) return `Proof it handles this step · ${c.step}`;
@@ -92,6 +95,10 @@ export function ManageUpdates() {
     <p style={{ whiteSpace: "pre-wrap" }}>{saved.task}</p>
     {saved.state && <p>Where · {US_STATE_NAMES[saved.state] ?? saved.state}</p>}
     {saved.criterion && <p>{savedCondition(saved.criterion)}</p>}
+    {saved.details && <details>
+      <summary>Matching details</summary>
+      {detailLines(saved.details).map(([label, answer]) => <p key={label}>{label} · {answer}</p>)}
+    </details>}
     <p>{saved.verified && saved.until ? `Saved until ${day(saved.until)}` : "Not verified yet"}</p>
     {saved.roundup && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(true)}>Stop the monthly roundup</button>}
     <p>A review link in one of our emails works for seven days. After that, check your job again. Your saved request stays until you delete it.</p>

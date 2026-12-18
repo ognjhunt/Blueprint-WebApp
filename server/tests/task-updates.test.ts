@@ -5,7 +5,7 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
-import { ROUNDUP_CONSENT, ROUNDUP_VERSION, updateNote, updateReason, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_CONSENT, ROUNDUP_VERSION, matchPromise, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_5_VERSION } from "../../client/src/lib/pilotOffers";
 import { csrfProtection } from "../middleware/csrf";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
@@ -677,8 +677,57 @@ it("rechecks suppressions, expiry and deletion when building a monthly audience"
 });
 
 it("describes the useful change without inventing a budget or promising availability", () => {
-  const example = updateReason("cut down on rework") + " " + updateNote("cut down on rework");
-  expect(example).toContain("Your bar: a robot that can cut down on rework.");
-  expect(example).toContain("Companies never see your details, and you can stop anytime.");
+  const example = matchPromise("cut down on rework");
+  expect(example).toContain("when we find a team that can cut down on rework.");
   expect(example).not.toMatch(/guarantee|available now|in stock|budget/i);
+});
+
+it("requires explicit pay permission and binds private details to verification", async () => {
+  const details = { people: 2, teamHours: 50, priority: "quality", notes: "Two sizes", timeline: "quarter",
+    volume: { value: 700, unit: "boxes", period: "day" }, followUp: { question: "Do sizes vary?", answer: "Yes" } };
+  const wage = { hourly: 19.73, permission: "private-matching-wage-v1" };
+  for (const invalid of [{ wage: { hourly: 21 } }, { people: 1, teamHours: 250 }, { notes: "owner@example.test" },
+    { notes: "pay $23/hr" }, { wage, email: "other@example.test" }, { timeline: "bad" }])
+    expect(requestSchema.safeParse({ ...request, details: invalid }).success).toBe(false);
+  const r = { ...request, details };
+  await post("request", r);
+  const proof = code();
+  expect((await post("verify", { request: { ...r, details: { ...details, wage } }, code: proof })).status).toBe(400);
+  const result = await post("verify", { request: r, code: proof });
+  expect(result.status).toBe(200);
+  const token = result.body.editToken;
+  const update = { token, details: { ...details, wage }, state: "OH", criterion: request.criterion };
+  expect((await post("details", { ...update, email: "different@example.test" })).status).toBe(400);
+  expect((await post("details", { ...update, roundup: ROUNDUP_VERSION })).status).toBe(400);
+  expect((await post("details", { ...update, token: token.split(".")[0] + "." + "0".repeat(64) })).status).toBe(409);
+  expect((await post("details", update)).status).toBe(200);
+  expect(JSON.stringify(record()[1])).not.toContain("19.73");
+  expect(JSON.stringify(record()[1])).not.toContain(token);
+  const row = (await reviewUpdates({ state: "OH" })).rows[0];
+  expect(row).toMatchObject({ task: request.task, details: update.details, criterion: request.criterion });
+  expect(row).not.toHaveProperty("email");
+  expect((await post("saved", { token: mail().split("\n").at(-1) })).body.details).toEqual(update.details);
+  const [id, data] = record();
+  state.docs.set(id, { ...data, edit: { ...data.edit, until: 0 } });
+  expect((await post("details", update)).status).toBe(409);
+});
+
+it("invalidates stale staff approval and prior edit access when matching details change or the job is deleted", async () => {
+  const { verifyForEditing, editMatch } = await import("../utils/taskUpdates");
+  await requestUpdate(request, "local");
+  const stop = mail().split("\n").at(-1)!;
+  const token = await verifyForEditing(request, code());
+  if (!token) throw Error("Expected a verified tab");
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish();
+  const id = token.split(".")[0];
+  const change = { offer: slug };
+  const preview = await reviewChange(id, change);
+  expect(preview).toBeTruthy();
+  const changes = { state: "TX", criterion: request.criterion, details: { notes: "Fits through narrow doors" } };
+  expect(await editMatch(token, changes)).toBe(true);
+  expect(await reviewChange(id, change, preview!.preview, "ops")).toBeNull();
+  expect(await stopUpdate(stop)).toBe(true);
+  expect(await editMatch(token, changes)).toBe(false);
+  expect(record()).toBeUndefined();
 });

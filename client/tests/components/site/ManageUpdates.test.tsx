@@ -70,3 +70,12 @@ it("says when a request is not verified yet, and words a ceiling with the money 
   expect(savedCondition({ barrier: "price", maximum: { value: 19, unit: "usd_robot_hour" } })).toBe("Lower price · up to $19 a robot-hour");
   expect(savedCondition({ barrier: "step", step: "Seal the mailer" })).toBe("Proof it handles this step · Seal the mailer");
 });
+
+it("keeps every limit visible without rounding a service or setup ceiling", () => {
+  expect(savedCondition({ barrier: "price", maximum: { value: 19.75, unit: "usd_robot_hour" },
+    minimum: { value: 120, unit: "good_units_hour" }, setupMaximum: 9750.5 }))
+    .toBe("Lower price · up to $19.75 a robot-hour · At least 120 good units an hour · Setup up to $9,750.50");
+  expect(savedCondition({ barrier: "price", maximum: { value: 0.0055, unit: "usd_item" } }))
+    .toBe("Lower price · up to $0.0055 a completed item");
+  expect(savedCondition({ barrier: "price", setupMaximum: 8000 })).toBe("Setup up to $8,000");
+});
