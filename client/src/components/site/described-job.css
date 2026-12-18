@@ -700,15 +700,6 @@
 .dj-watch-updates .dj-updates summary, .dj-watch-updates .dj-updates .dj-preferences summary {
   min-height: 0; font-size: 13px; font-weight: 450; margin: 0; line-height: 1.45; color: var(--site-muted);
 }
-/* Why we expect it, the job's details and what we save: one row while closed, and the open one takes the full width. */
-.dj-watch-more { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--site-line); }
-.dj-watch-more > details[open], .dj-watch-more > .dj-consent:has(details[open]) { flex-basis: 100%; }
-.dj-watch-updates .dj-watch-more details[open] > summary { margin-bottom: 10px; color: var(--site-ink); }
-.dj-watch-more .dj-watch-why { font-size: 14px; line-height: 1.45; }
-.dj-watch-more .dj-watch-why p { margin: 0; color: var(--site-ink); text-wrap: pretty; }
-.dj-watch-more .dj-preferences-fields { gap: 12px; margin: 0 0 6px; }
-.dj-watch-more .dj-preferences-fields label { font-size: 13px; font-weight: 600; }
-.dj-watch-more .dj-preferences-fields .bare-select, .dj-watch-more .dj-preferences-fields .bare-input { min-height: 44px; margin-top: 4px; }
 .dj-result .dj-goals-summary > p { margin: 16px 0 0; }
 /* On a phone the button stays on the first screen, so the box gives back the height its large line takes. */
 @media (max-width: 480px) {
