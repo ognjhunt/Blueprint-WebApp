@@ -11,18 +11,22 @@ export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
 // The manager's own bar, when we expect it to be met and that we will write. It
 // sits above the email box and stays short, so the button is on the first phone
 // screen. A plain range reads as an honest estimate where "soon" reads as a pitch.
-export function updateReason(match: string | false | null | undefined) {
+// The middle part is the one sentence a skimming reader must not miss; the page
+// sets it in bold.
+export function updateParts(match: string | false | null | undefined): [string, string, string] {
   return match
-    ? "Your bar: a robot that can " + match + ". We expect one to clear it in the next 6 to 18 months. We’ll email you when one does."
-    : "We expect robots to take on work like this in the next 6 to 18 months. We’ll email you when one can.";
+    ? ["Your bar: a robot that can " + match + ". ", "We expect one to clear it in the next 6 to 18 months.", " We’ll email you when one does."]
+    : ["", "We expect robots to take on work like this in the next 6 to 18 months.", " We’ll email you when one can."];
 }
-// What the email will hold, under the button. A spending limit they gave travels with the bar.
-export function updateDetail(match: string | false | null | undefined, condition?: Criterion) {
+export const updateReason = (match: string | false | null | undefined) => updateParts(match).join("");
+// What the email will hold, in small print under the button. A spending limit they gave travels with it.
+export function updateDetail(condition?: Criterion) {
   const price = condition?.barrier === "price";
   const limit = price && (condition.maximum || condition.setupMaximum) ? " within the limit you gave" : "";
-  return "You’ll get the first " + (price ? "offer" : "demo or offer") + " that " + (match ? "clears your bar" : "fits this job") + limit
-    + ", with what it handled and what it left to staff.";
+  return "You’ll get the first " + (price ? "offer" : "demo or offer") + limit + ", and what it still left to staff.";
 }
+// The model-written outlook opens from this label, so the box stays short.
+export const OUTLOOK_LABEL = "Why we expect this";
 
 export const UPDATE_BUTTON = "Get updates";
 // Who sees it, how often we write and how to leave, beside the email box.

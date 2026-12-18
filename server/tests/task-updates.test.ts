@@ -677,11 +677,11 @@ it("rechecks suppressions, expiry and deletion when building a monthly audience"
 });
 
 it("describes the useful change without inventing a budget or promising availability", () => {
-  const example = updateReason("cut down on rework") + " " + updateDetail("cut down on rework");
+  const example = updateReason("cut down on rework") + " " + updateDetail();
   expect(example).toContain("Your bar: a robot that can cut down on rework.");
-  expect(example).toContain("the first demo or offer that clears your bar, with what it handled and what it left to staff.");
+  expect(example).toContain("the first demo or offer, and what it still left to staff.");
   expect(example).not.toMatch(/guarantee|available now|in stock/i);
-  const limits = updateDetail("recover paid hours", { barrier:"price" });
-  expect(limits).toContain("the first offer that clears your bar, with what it handled");
+  const limits = updateDetail({ barrier:"price" });
+  expect(limits).toContain("the first offer, and what it still left to staff.");
   expect(limits).not.toMatch(/budget|demo|limit you gave/);
 });

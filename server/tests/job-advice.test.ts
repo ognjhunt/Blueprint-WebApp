@@ -33,7 +33,9 @@ it("uses a single low-effort review and no stored response", async () => {
     expect(order.indexOf(field)).toBeLessThan(order.indexOf("approach"));
   }
   expect(order.indexOf("baseline")).toBeLessThan(order.indexOf("target"));
-  expect(schema).toMatchObject({ approach: {}, limitation: {}, match: {}, visual: { properties: { split: {} } } });
+  expect(schema).toMatchObject({ approach: {}, match: {}, visual: { properties: { split: {} } } });
+  // The answer is two sentences. The model has no field for a second pair, though an older recorded reply with one still reads.
+  expect(schema).not.toHaveProperty("limitation");
   expect(call.mock.calls[0][1].instructions).toContain("packing_kitting");
   expect(call.mock.calls[0][1].instructions).not.toContain(task);
   expect(call.mock.calls[0][1].instructions).toContain("Never propose a test");

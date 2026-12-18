@@ -4,7 +4,7 @@
 // worked out here by hand, never with the code under test.
 import { afterEach, expect, it, vi } from "vitest";
 import { jobStakes, paceMeaning } from "../../client/src/lib/jobEstimate";
-import { UPDATE_PRIVACY, updateDetail, updateReason } from "../../client/src/lib/taskUpdates";
+import { OUTLOOK_LABEL, UPDATE_PRIVACY, updateDetail, updateParts, updateReason } from "../../client/src/lib/taskUpdates";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { getJobAdvice } from "../utils/jobAdvice";
 import { planGate } from "../../scripts/qa/claude-plan";
@@ -99,18 +99,36 @@ it("shows the manager's own bar, when we expect it to be met and what the email 
   expect(updateReason("stack mixed cases without crushing the bottom layer")).toBe("Your bar: a robot that can stack mixed cases without crushing the bottom layer. " +
     "We expect one to clear it in the next 6 to 18 months. We’ll email you when one does.");
   expect(updateReason(null)).toBe("We expect robots to take on work like this in the next 6 to 18 months. We’ll email you when one can.");
-  // Under the button: what the email will hold.
-  expect(updateDetail("stack mixed cases")).toBe("You’ll get the first demo or offer that clears your bar, with what it handled and what it left to staff.");
-  expect(updateDetail(null)).toBe("You’ll get the first demo or offer that fits this job, with what it handled and what it left to staff.");
-  // A spending limit the manager gave travels with the bar. A cost goal alone does not invent one.
-  expect(updateDetail("fold towels", { barrier: "price", setupMaximum: 40000 })).toContain("the first offer that clears your bar within the limit you gave, with what it handled");
-  expect(updateDetail("fold towels", { barrier: "price" })).toContain("the first offer that clears your bar, with what it handled");
+  // The page sets the middle part in bold: the one sentence a skimming reader must not miss.
+  expect(updateParts("stack mixed cases")[1]).toBe("We expect one to clear it in the next 6 to 18 months.");
+  expect(updateParts(null)).toEqual(["", "We expect robots to take on work like this in the next 6 to 18 months.", " We’ll email you when one can."]);
+  // Under the button, in small print: what the email will hold. The bar is not said twice.
+  expect(updateDetail()).toBe("You’ll get the first demo or offer, and what it still left to staff.");
+  // A spending limit the manager gave travels with it. A cost goal alone does not invent one.
+  expect(updateDetail({ barrier: "price", setupMaximum: 40000 })).toBe("You’ll get the first offer within the limit you gave, and what it still left to staff.");
+  expect(updateDetail({ barrier: "price" })).toBe("You’ll get the first offer, and what it still left to staff.");
+  // The outlook opens from a short label, so the box stays short.
+  expect(OUTLOOK_LABEL).toBe("Why we expect this");
   // The model completes the sentence the page shows and writes the line above it.
   const prompt = jobAdviceInstructions([], {}, undefined);
   expect(prompt).toContain("Complete “Your bar: a robot that can …”");
   expect(prompt).toContain("- outlook:");
   // What the company believes is background for the model, never a line to show.
   expect(prompt).toContain("Never state it as a company view, pitch it or give a date.");
+  // The answer says whether a robot can do the job today, in two sentences. It is not advice on running the business.
+  expect(prompt).toContain("- approach: Two sentences.");
+  expect(prompt).toContain("The answer is those two sentences and no more");
+  expect(prompt).toContain("a third only when it answers their direct question");
+  expect(prompt).not.toContain("- limitation:");
+});
+
+it("reads a two-sentence answer without calling the missing second half a rejection", async () => {
+  const flags = new Set<never>();
+  const { limitation: _, ...body } = reply({ approach: "Hold off for now. Sanding stays with staff.", match: "sand curved edges", question: null }) as Record<string, unknown>;
+  const advice = await getJobAdvice("We sand cabinet doors by hand.", signal, async () => envelope(body), flags);
+  expect(advice.approach).toBe("Hold off for now. Sanding stays with staff.");
+  expect(advice.limitation).toBeUndefined();
+  expect([...flags]).toEqual([]);
 });
 
 it("reads everyday volume wording and keeps a paragraph when one sentence in it is unsafe", async () => {
@@ -174,10 +192,10 @@ it("renders the page and the private request from a valid reply, with pay kept o
   expect(page.mode).toBe("reviewed");
   // 6 × 20 × 52 / 12 = 520.
   expect(page.visible!.answer).toContain("This job takes 6 staff hours a week ($520 a month in wages today).");
-  // In page order: the bar, the email box, what the email holds, the outlook. The roundup reads as the unticked box it is.
+  // In page order: the bar, the email box, what the email holds, the outlook behind its label. The roundup reads as the unticked box it is.
   expect(page.visible!.answer).toContain("Your bar: a robot that can clear baked glaze from warped shelves without gouging them. We expect one to clear it in the next 6 to 18 months. We’ll email you when one does.\n" +
-    "[Your email] [Get updates]\nYou’ll get the first demo or offer that clears your bar, with what it handled and what it left to staff.\n" +
-    "Robots already scrape flat surfaces clean. Warped shelves are the gap that is left.\n[ ] Monthly roundup");
+    "[Your email] [Get updates]\nYou’ll get the first demo or offer, and what it still left to staff.\n" +
+    "[Why we expect this, opens on tap] Robots already scrape flat surfaces clean. Warped shelves are the gap that is left.\n[ ] Monthly roundup");
   expect(page.visible!.answer).toContain("[ ] Monthly roundup of new robot demos (optional box, unticked)\n" + UPDATE_PRIVACY);
   expect(page.calculator).toMatchObject({ people: 1, hours: 6, wage: 20, payroll: "$520" });
   expect(JSON.stringify(page.saved)).not.toMatch(/\$|20 an hour|eval@example/);

@@ -70,7 +70,6 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
   } else {
     if (!advice.focus) missed.push("missing job heading");
     if (!advice.approach) missed.push("missing approach");
-    if (!advice.limitation) missed.push("missing limitation");
     if (!advice.match) missed.push("missing match reason");
     if (s.expected?.split && (!advice.split || advice.workflow?.length !== 3)) missed.push("missing decision");
     if (s.expected?.complete && advice.question) missed.push("unnecessary question");

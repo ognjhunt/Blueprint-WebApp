@@ -191,7 +191,7 @@ it("scores the advice, evidence and decision separately from category accuracy",
   const s = casesFor("validation").find(s => s.id === "bench-parts")!;
   const review = { kind: s.kind, goal: s.goal!, siteState: s.siteState, related: true, question: null,
     facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [], quantities: [], retained: null, secondary: [] } };
-  expect(reviewMisses(s, review)).toEqual(["missing job heading", "missing approach", "missing limitation",
+  expect(reviewMisses(s, review)).toEqual(["missing job heading", "missing approach",
     "missing match reason", "missing decision", "supplier evidence"]);
 });
 
