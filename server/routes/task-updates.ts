@@ -8,7 +8,8 @@ import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
-  verifyUpdate } from "../utils/taskUpdates";
+  verifyForEditing, editMatch } from "../utils/taskUpdates";
+import { editSchema } from "../utils/taskUpdateInput";
 
 const router = Router();
 
@@ -42,8 +43,13 @@ router.post("/request", handle(async (req, res) => {
 const verify = z.object({ request: requestSchema, code: z.string().regex(/^\d{6}$/) }).strict();
 router.post("/verify", handle(async (req, res) => {
   const { request, code } = verify.parse(req.body);
-  const ok = await padded(verifyUpdate(request, code));
-  res.status(ok ? 200 : 400).json({ ok });
+  const editToken = await padded(verifyForEditing(request, code));
+  res.status(editToken ? 200 : 400).json(editToken ? { ok: true, editToken } : { ok: false });
+}));
+router.post("/details", handle(async (req, res) => {
+  const { token, ...changes } = editSchema.parse(req.body);
+  const ok = await editMatch(token, changes);
+  res.status(ok ? 200 : 409).json({ ok });
 }));
 router.post("/match", handle(async (req, res) => {
   const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);

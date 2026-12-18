@@ -1,16 +1,18 @@
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { factLabels } from "@/lib/jobAdvice";
 import { hasMoney } from "@/lib/jobCheck";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
-import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION, WATCH_PART, WATCH_QUESTION, watchChoices,
+import { LineIcon } from "./BenchArt";
+import { MatchFields, matchingFields, type Watch } from "./MatchFields";
+import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
-async function api(action: "request" | "verify" | "stop" | "match", body: object) {
+async function api(action: "request" | "verify" | "stop" | "match" | "details", body: object) {
   return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
     headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
@@ -43,15 +45,12 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, compact, direct, close, initialState = "", suggested, today, note, children }: {
-  direct?: boolean; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
-  // What the job counts and the pace its own words give, for the details of a job with no offer.
-  today?: { pace?: number; unit?: string };
-  // The one line of small print under the email box: when we write, who sees it and how to leave.
-  note?: string;
-  // One more thing to open, such as why we expect a robot soon. It joins the row of quiet links that closes the box.
-  children?: ReactNode;
+export function TaskUpdates({ task, compact, watch, close, initialState = "", suggested }: {
+  watch?: Watch; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
 }) {
+  const [editToken, setEditToken] = useState<string>();
+  const [saved, setSaved] = useState(false);
+  const [verifyAgain, setVerifyAgain] = useState(false);
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
@@ -69,15 +68,12 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
   const price = editPrice && editPrice.key === priceKey ? editPrice : {
     key: priceKey, value: String(maximum?.value ?? ""), unit: maximum?.unit ?? "usd_robot_hour",
   };
-  const preferences = useRef<HTMLDetailsElement>(null);
   const [selected, choose] = useState<Barrier | "">();
   const barrier = selected ?? suggested?.barrier ?? "";
   const suggestedStep = brief === task.task && suggested?.barrier === "step" ? suggested.step : undefined;
   const [editStep, setStep] = useState<{ original?: string; text: string }>();
   const step = editStep && editStep.original === suggestedStep ? editStep.text : suggestedStep ?? "";
-  const targetPace = suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum?.value : undefined;
-  // Today's pace fills the field only once the manager asks to be held to a pace. It never rides along with a spending limit.
-  const suggestedPace = targetPace ?? (direct && barrier === "pace" ? today?.pace : undefined);
+  const suggestedPace = suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum?.value : undefined;
   const [changed, setChanged] = useState<{ original?: number; text: string }>();
   const pace = barrier === "pace" || barrier === "price" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
   const [pending, setPending] = useState<UpdateRequest | null>(null);
@@ -93,12 +89,17 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
     setPending(null);
     setError("");
     setDone(false);
+    setVerifyAgain(false);
+    setEditToken(undefined);
+    setSaved(false);
   }, [revision]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const emailField = useRef<HTMLInputElement>(null);
+  const notice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) notice.current?.focus(); }, [error]);
   const codeField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (done) heading.current?.focus();
@@ -107,15 +108,35 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
   }, [pending, done]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || done) return;
+    if (busy || (done && !editToken)) return;
     setError("");
     const fields = new FormData(event.currentTarget);
     setBusy(true);
+    setSaved(false);
     try {
-      if (pending) {
-        const verified = await send("verify", { request: pending, code: fields.get("code") });
+      if (done && watch) {
+        const response = await api("details", { token: editToken, ...matchingFields(fields, watch, suggested) });
         if (revision !== current.current) return;
-        if (verified) setDone(true);
+        if (response.ok) {
+          setSaved(true);
+          setVerifyAgain(false);
+        } else if (response.status === 409) {
+          setVerifyAgain(true);
+          setError("Your changes aren’t saved. Verify your email again to update this request.");
+        } else if (response.status === 400) {
+          setError("Check your entries. Keep contact and pay details out of written answers.");
+        } else throw new UpdateFailure(response.status);
+        return;
+      }
+      if (pending) {
+        const response = await api("verify", { request: pending, code: fields.get("code") });
+        if (!response.ok && response.status !== 400) throw new UpdateFailure(response.status);
+        const result = await response.json();
+        if (revision !== current.current) return;
+        if (response.ok && result.ok) {
+          setEditToken(result.editToken);
+          setDone(true);
+        }
         else setError("Check the code and task. If your code expired, request another.");
         return;
       }
@@ -125,15 +146,15 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
       if (barrier === "coverage" && !area) return setError("Choose a US state for local availability.");
       if (!brief.trim() || brief.length > JOB_DESCRIPTION_MAX_LENGTH) return setError(`Describe this task in ${JOB_DESCRIPTION_MAX_LENGTH} characters or fewer.`);
       if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
-        return setError("Leave pay out of the task and step. Add a service price under Lower price.");
+        return setError("Leave pay out of written answers. Enter service prices in the budget fields.");
       const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
         ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
         email, ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
-        criterion: answer(barrier, fields), consent: UPDATE_VERSION };
+        ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields) }), consent: UPDATE_VERSION };
       const requested = await send("request", request);
       if (revision !== current.current) return;
       if (requested) setPending(request);
-      else setError("Check your answers. Leave addresses, contact details and pay out of the task and step.");
+      else setError("Check your answers. Leave addresses, contact details and pay out of written answers.");
     } catch (error) {
       if (revision !== current.current) return;
       const status = error instanceof UpdateFailure && error.status;
@@ -172,10 +193,10 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
           <button type="button" className="bare-inline-link" onClick={() => setOmit(true)}>Use just my description</button>
         </details>}
   </>;
-  // The condition and state, and what we save. On a job with no offer they close the box as one row of quiet links.
+
   const details = <>
-    <details ref={preferences} className="dj-preferences">
-      <summary>{compact ? <>Edit job details{area ? ` · ${US_STATE_NAMES[area]}` : direct ? " or add a state" : ""}</> : <>
+    <details className="dj-preferences">
+      <summary>{compact ? <>Edit job details{area ? ` · ${US_STATE_NAMES[area]}` : ""}</> : <>
         {barrier === "pace" && pace ? `At least ${pace} good units an hour`
           : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
           : barrier ? BARRIERS[barrier] : knownState && area ? "Coverage" : "Add a condition (optional)"}
@@ -184,16 +205,15 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
         {(barrier || (knownState && area)) && " · Edit condition or state"}
       </>}</summary>
       <div className="dj-preferences-fields">
-        <label>{direct ? WATCH_QUESTION : "What would make this worth another look?"}
+        <label>What would make this worth another look?
           <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
-            {(direct ? watchChoices(barrier, { pace: targetPace !== undefined || today?.pace !== undefined, limit: suggested?.barrier === "price" })
-              : [["", "Optional"], ...Object.entries(BARRIERS)]).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+            {[["", "Optional"], ...Object.entries(BARRIERS)].map(([key, title]) => <option key={key} value={key}>{title}</option>)}
           </select>
         </label>
-        {barrier === "step" && <label>{direct ? WATCH_PART : "Which step?"} (optional)<input name="answer" className="bare-input" maxLength={100}
+        {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100}
           value={step} onChange={e => setStep({ original: suggestedStep, text: e.target.value })} /></label>}
         {(barrier === "price" || barrier === "pace") && <div key={barrier}>
-          <label>{barrier === "price" ? "Maximum service price in dollars" : direct && today?.unit ? `At least how many ${today.unit} an hour?` : "Minimum good units per hour"} (optional)
+          <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
             <input name="answer" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
               {...(barrier === "pace" ? { value: pace, onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
                 setChanged({ original: suggestedPace, text: event.target.value }) } : {
@@ -211,32 +231,37 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
             <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
           </select>}
         </div>}
-        {(knownState || direct) && stateField}
+        {knownState && stateField}
       </div>
     </details>
-    <div className="dj-consent">
+  </>;
+  const consent = <div className="dj-consent">
       <details><summary>What we save</summary>
         <p>{UPDATE_CONSENT}</p>
         {compact && <p>The monthly roundup is optional. You can stop it separately with your stop code.</p>}
         {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
-        <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
+        <p>Leave names, addresses and pay out of written answers. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
           Verifying the same task again replaces its optional answers. A different task gets its own updates.
           Match emails may include a private link. Anyone with it can see your task for seven days.
           We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
           We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
       </details>
     </div>
-  </>;
-  const more = direct ? <div className="dj-watch-more">{children}{details}</div> : details;
-  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onInvalid={event => {
-    if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
-  }} autoComplete="off" method="post">
-    <h3 id="updates-title" className={compact && !done && !pending ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : compact ? "Private updates" : "Email me when there’s a match"}</h3>
-    {!compact && <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
-      {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>}
-    {done ? <p role="status">We’ll email you about relevant changes. {pending?.roundup && "You’re also on the monthly robotics list. "}No job was posted. Keep the stop code in your email.</p>
-      : <>
-      {pending && <>
+
+  const verifying = !!pending && !done;
+  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit}
+    onChange={() => setSaved(false)}
+    onInvalid={event => {
+      for (let section = (event.target as HTMLElement).closest("details"); section; section = section.parentElement?.closest("details") ?? null)
+        section.open = true;
+    }} autoComplete="off" method="post">
+    <div className={watch ? "dj-match-card" : "contents"}>
+      <h3 id="updates-title" className={compact && !watch && !done && !pending ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
+        {done ? "Email verified" : pending ? "Check your email" : watch ? MATCH_INVITE : compact ? "Private updates" : "Email me when there’s a match"}</h3>
+      {!compact && <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
+        {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>}
+      {done && <p role="status">We’ll email you about relevant changes. {pending?.roundup && "You’re also on the monthly robotics list. "}No job was posted. Keep the stop code in your email.{watch && editToken && " You can edit matching details here for 30 minutes."}</p>}
+      {verifying && pending && <>
         <p id="how-to-verify">Enter the latest six-digit code for this task.{pending.roundup && " This also confirms the monthly roundup."} If it hasn’t arrived, check spam or retry after a minute.</p>
         <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
         <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
@@ -244,20 +269,36 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
         {!compact && taskFields}
+        {watch && <p>{matchPromise(watch.match, US_STATE_NAMES[area])}</p>}
         <div className="dj-update-address">
-          <label><span className={direct ? "sr-only" : undefined}>Email for updates</span>
-            <input ref={emailField} className="bare-input" placeholder={direct ? "Your email" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
+          <label>Email for updates
+            <input ref={emailField} className="bare-input" placeholder={watch ? "you@company.com" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
           </label>
-          {direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{busy ? "Sending…" : UPDATE_BUTTON}</button>}
+          {watch && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid"><LineIcon name="mail" />{busy ? "Sending…" : MATCH_BUTTON}</button>}
         </div>
-        {direct && <p className="dj-watch-privacy">{note ?? UPDATE_PRIVACY}</p>}
-        {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
-        {!knownState && !direct && stateField}
-        {!direct && children}
-        {more}
-        {!direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>}
-      </fieldset></>}
-    {error && <p role="alert" className="bare-field-error">{error}</p>}
+        {watch ? <p className="dj-watch-privacy">{UPDATE_PRIVACY}</p> : <>
+          {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
+          {!knownState && stateField}
+          {details}{consent}
+          <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
+        </>}
+      </fieldset>
+      {error && !done && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
+    </div>
+    {watch && (!done || editToken) && <fieldset hidden={verifying} disabled={verifying || busy}>
+      <MatchFields key={revision} watch={watch} suggested={suggested} stateField={stateField}
+        consent={consent} busy={busy} verified={done} roundup={!!pending?.roundup} />
+      {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
+      {done && verifyAgain && <button type="button" className="dj-skip" disabled={busy} onClick={() => {
+        setPending(null);
+        setDone(false);
+        setEditToken(undefined);
+        setVerifyAgain(false);
+        setError("");
+        requestAnimationFrame(() => emailField.current?.focus());
+      }}>Review and verify again</button>}
+      {saved && <p role="status">Your matching details are saved.</p>}
+    </fieldset>}
     {close && <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>}
   </form>;
 }

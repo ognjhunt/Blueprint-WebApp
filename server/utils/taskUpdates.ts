@@ -15,7 +15,7 @@ import { privateEmailAvailable, sendEmail } from "./email";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
 import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
 
-import { storedRequest } from "./taskUpdateInput";
+import { requestSchema, storedRequest } from "./taskUpdateInput";
 export { requestSchema, stateCode } from "./taskUpdateInput";
 
 const collection = "privateTaskUpdates";
@@ -51,6 +51,8 @@ type ReviewLink = {
 type Challenge = { code: string; tries: number; consentAt: number; jobOnly?: boolean };
 type RecordData = {
   lookupKey?: string;
+  edit?: { hash: string; until: number };
+  matchRevision?: string;
   reviewKeys?: string[];
   reviews?: ReviewLink[];
   sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
@@ -134,6 +136,12 @@ function canVerify(row: RecordData, challenge = challengeOf(row)) {
 }
 
 export async function verifyUpdate(r: UpdateRequest, code: string) {
+  return !!await verifyForEditing(r, code);
+}
+
+// The verified tab gets a write-only capability for this job. No personal
+// information in the token. A fresh verification invalidates older tabs.
+export async function verifyForEditing(r: UpdateRequest, code: string) {
   return database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     if (!row) return false;
@@ -148,20 +156,38 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return false;
     const now = Date.now();
     const { nonce, version } = row;
+    const token = ref.id + "." + randomBytes(32).toString("hex");
+    const edit = { hash: digest(token), until: now + 30 * 60_000 };
     if (row.status === "verified") {
       const { recheck, ...existing } = row;
       const previous = await unseal(ref.id, row);
-      if (digest([previous.state, previous.criterion, previous.requirements, previous.context, previous.roundup]) === digest([r.state, r.criterion, r.requirements, r.context, r.roundup])) {
-        tx.set(ref, existing);
+      if (digest(previous) === digest(storedRequest.parse(r))) {
+        tx.set(ref, { ...existing, edit });
       } else {
         const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
-        tx.set(ref, { ...existing, lookupKey: lookupKey(r), sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
+        tx.set(ref, { ...existing, edit, matchRevision: randomBytes(16).toString("hex"), lookupKey: lookupKey(r), sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
       }
     } else {
-      const verified: RecordData = { sealed: row.sealed, lookupKey: lookupKey(r), nonce, consentAt: challenge.consentAt, version,
+      const verified: RecordData = { edit, sealed: row.sealed, lookupKey: lookupKey(r), nonce, consentAt: challenge.consentAt, version,
         status: "verified", verifiedAt: now, expires_at: new Date(now + YEAR), sent: [] };
       tx.set(ref, verified);
     }
+    return token;
+  });
+}
+
+export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state">) {
+  const ref = database().collection(collection).doc(token.split(".")[0]);
+  return database().runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!active(row) || !row.edit || row.edit.until <= Date.now() || !same(row.edit.hash, digest(token))) return false;
+    if (row.delivery || row.recheck && canVerify(row)) return false;
+    const { details, criterion, state, ...original } = await unseal(ref.id, row);
+    const next = requestSchema.parse({ ...original, ...changes });
+    if (await isEmailSuppressed(next.email, "optional_updates", tx)) return false;
+    const sealed = await encryptBoundFieldValue(JSON.stringify(next), collection + "/" + ref.id);
+    // Invalidate staff previews made before the manager changed the criteria.
+    tx.update(ref, { sealed, matchRevision: randomBytes(16).toString("hex") });
     return true;
   });
 }
@@ -248,11 +274,11 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
-    const { kind, state, criterion, task, source, email, requirements, context } = await unseal(doc.id, row);
+    const { kind, state, criterion, task, source, email, requirements, context, details } = await unseal(doc.id, row);
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, kind, task, state, criterion, source, requirements, context, verifiedAt: row.verifiedAt,
+      rows.push({ id: doc.id, kind, task, state, criterion, source, requirements, context, details, verifiedAt: row.verifiedAt,
         alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
     }
   }
@@ -274,10 +300,10 @@ export async function savedUpdate(token: string) {
   const id = token.split(".")[0];
   const row = (await database().collection(collection).doc(id).get()).data() as RecordData | undefined;
   if (!row || !same(stopCode(id, row.nonce), token)) return null;
-  const { kind, task, state, criterion, requirements, context, roundup } = await unseal(id, row);
+  const { kind, task, state, criterion, requirements, context, roundup, details } = await unseal(id, row);
   const verified = active(row);
   return { kind, task, ...(requirements ? { requirements } : {}), ...(context ? { context } : {}), ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
-    verified, ...(verified && roundup ? { roundup } : {}), ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
+    verified, ...(verified && details ? { details } : {}), ...(verified && roundup ? { roundup } : {}), ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
 }
 
 const subjectFor = (request: UpdateRequest) => `Fullshift update · ${jobKindLabel(request.kind)}`;
@@ -298,7 +324,7 @@ export async function readMatch(token: string) {
     if (await isEmailSuppressed(request.email, "optional_updates", tx)) return null;
     const update = await readChange(tx, request, row.verifiedAt, change);
     if (!update || !("company" in update) || !row.sent.includes(update.key) ||
-      digest([doc.id, row.nonce, update, subjectFor(request)]) !== preview) return null;
+      digest([doc.id, row.nonce, update, subjectFor(request), ...(row.matchRevision ? [row.matchRevision] : [])]) !== preview) return null;
     return { task: request.task, kind: request.kind, company: update.company, slug: change.offer, summary: update.summary };
   });
 }
@@ -314,7 +340,7 @@ async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: Re
   const update = await readChange(tx, request, row.verifiedAt, change);
   if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
   const subject = subjectFor(request);
-  return { subject, text: update.text, key: update.key, preview: digest([id, row.nonce, update, subject]) };
+  return { subject, text: update.text, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
 }
 
 export async function reviewChange(id: string, change: Change, approval?: string, reviewer?: string) {

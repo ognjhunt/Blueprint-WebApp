@@ -8,11 +8,10 @@ import { readFileSync } from "node:fs";
 import { assessJob, updateFor } from "../../client/src/lib/jobAssessment";
 import { exampleNumbersFor } from "../../client/src/lib/jobEstimate";
 import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
-import { UPDATE_BUTTON, UPDATE_VERSION, ROUNDUP_CONSENT, updateNote, updateParts } from "../../client/src/lib/taskUpdates";
+import { MATCH_HEADING, MATCH_INVITE, MATCH_BUTTON, UPDATE_VERSION, UPDATE_PRIVACY, matchPromise } from "../../client/src/lib/taskUpdates";
 import { EstimateSection } from "../../client/src/components/site/PostEstimate";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { JobGoals, RelatedDemo } from "../../client/src/components/site/JobVisual";
-import { ResultHeading } from "../../client/src/components/site/TaskEvidence";
 import { requestSchema } from "../../server/utils/taskUpdateInput";
 import { digest, type Attempt } from "./job-advice-scorecard";
 import { casesFor, type Scenario } from "./job-advice-cases";
@@ -53,9 +52,6 @@ function evaluate(s: Scenario, row: Attempt) {
   if (a.baseline?.unit && !check.conflict && !root.querySelector('label[for="start-per-hour"]')?.textContent
     ?.toLowerCase().startsWith(a.baseline.unit.toLowerCase() + " ")) missed.push("calculator output unit");
   const related = a.related === true && !a.uncertain && !a.illustration;
-  render(React.createElement(ResultHeading, { kind: a.kind, focus: a.focus, uncertain: a.uncertain, related,
-    targetPace: !limit && a.target ? targetPace : undefined }));
-  const heading = Array.from(root.children, n => n.textContent).join("\n");
   render(React.createElement(JobGoals, { review: a, limit, check, pace: numbers.perHour, target: targetPace, goal }));
   const goals = Array.from(root.querySelectorAll("h2, dt, dd, p"), n => n.textContent).join("\n");
   const e = s.expected, l = s.ledger;
@@ -95,10 +91,11 @@ function evaluate(s: Scenario, row: Attempt) {
     render(React.createElement(RelatedDemo, { review: a }));
     demo = Array.from(root.querySelectorAll("strong, small"), n => n.textContent).join("\n");
   }
-  const answer = [heading, [a.approach, a.limitation].filter(Boolean).join(" "), a.question, demo, goals,
-    related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet",
-    updateParts(!a.uncertain && a.match)[0].trim(), updateParts(!a.uncertain && a.match)[1], "[Your email] [" + UPDATE_BUTTON + "]",
-    updateNote(!a.uncertain && a.match), "[ ] " + ROUNDUP_CONSENT + " (optional box, unticked)"].filter(Boolean).join("\n");
+  const match = !a.uncertain && a.match;
+  const answer = [a.focus, US_STATE_NAMES[state], MATCH_HEADING, [a.approach, a.limitation].filter(Boolean).join(" "),
+    match && a.outlook && "That could change soon. " + a.outlook, limit?.exceeds && goals, MATCH_INVITE,
+    matchPromise(match, US_STATE_NAMES[state]), "[Your email] [" + MATCH_BUTTON + "]", UPDATE_PRIVACY,
+    "[Improve your match, optional]", demo, !limit?.exceeds && goals].filter(Boolean).join("\n");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram } };
 }
 

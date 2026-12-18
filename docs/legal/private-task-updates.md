@@ -2,8 +2,8 @@
 
 ## Voluntary notice, effective with release
 
-Permission `task-updates-2026-12-16.v1` covers alerts for the selected job. The task and answers are available under **Edit job details** on the results page. **What we save** contains the private update notice and explains retention and recovery.
-The **Get updates** button requests private email updates for this work. The six-digit code proves
+Permission `task-updates-2026-12-16.v1` covers alerts for the selected job. For a job without a match, **Improve your match** holds the optional questions. **What we save** contains the private update notice and explains retention and recovery.
+The **Email me when there’s a match**, **Get email updates** and **Get updates** buttons request private email updates for this work. The six-digit code proves
 control of the mailbox. The app pins the words and version together in
 `server/tests/task-updates.test.ts`. Changing what the permission covers requires a
 new version. Existing accounts, jobs, test records and marketing choices grant no permission.
@@ -17,11 +17,15 @@ The service receives the email, reviewed task and answers, kind, suggestion sour
 optional state and optional matching conditions, with consent, verification,
 abuse limits and delivery metadata. The editable description keeps up to 10,000
 characters. Up to 512 additional characters carry reviewed answers and
-corrections when they would overflow the description. After checking the job,
-the customer can include or remove extracted requirements and priorities.
-Quoted requirements must occur in the screened description or answers.
-The customer can review the suggested state, service ceiling and minimum pace under **Edit job details** before submission. If both price and pace are requested, staff must verify both.
-Calculator wages and financial projections stay in the browser.
+corrections when they would overflow the description. Quoted requirements must occur in the screened description or answers.
+Managers can review or correct optional location, work volume, follow-up, staffing, priorities, timing, limits and notes.
+Use the latest matching details when they correct the original description. If both price and pace are requested, staff must verify both.
+Current monthly wages are calculated locally from combined weekly hours and average hourly pay. The numeric wage field
+is included in the encrypted private request only if the manager selects the separate, initially unchecked
+`private-matching-wage-v1` permission. Fullshift staff may use it to assess affordability. It stays out of public jobs and provider emails.
+The original AI job check is separate and may already have processed pay included in the description.
+After verification, a write-only token held in that tab lets the manager replace optional details for 30 minutes.
+A new verification revokes the old token. Editing cannot change the mailbox, original task, roundup permission or expiration.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
 
 ## Monthly roundup

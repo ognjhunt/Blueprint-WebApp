@@ -11,7 +11,7 @@ import { requestSchema } from "../../server/utils/taskUpdateInput";
 import { casesFor, type Scenario } from "./job-advice-cases";
 import { prepare, reviewMisses } from "./job-advice-benchmark";
 
-const root = resolve("dist/public");
+const root = resolve(process.env.JOB_REPLAY_BUILD || "dist/public");
 const origin = "http://127.0.0.1:4173";
 type Row = { scenario?: string; suite?: string; model?: string; group?: string; id: string; advice?: JobAdvice; error?: string };
 const rows: Row[] = readFileSync(process.argv[2], "utf8").trim().split("\n").map(x => JSON.parse(x));
@@ -81,10 +81,6 @@ async function replay(s: Scenario) {
     }
     if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
     else await expect(page.locator(".dj-advice")).toContainText("Try again");
-    if (advice?.related && !advice.uncertain && !advice.illustration) {
-      await expect(page.locator(".dj-result h1")).toContainText("A robot could help with");
-      await expect(page.locator(".dj-result-source a")).toBeVisible();
-    } else if (advice?.focus && !advice.uncertain) await expect(page.locator(".dj-result h1")).toContainText(advice.focus);
     if (advice?.approach) await expect(page.locator(".dj-advice")).toContainText(advice.approach);
     if (advice?.limitation) await expect(page.locator(".dj-advice")).toContainText(advice.limitation);
     const checks = edited ? [check(original), check(task)] : [check(task)];
@@ -100,7 +96,12 @@ async function replay(s: Scenario) {
     const direct = await page.locator(".dj-watch-updates").isVisible();
     const cta = page.locator(direct ? ".dj-update-address button" : ".dj-result-updates > summary");
     await expect(cta).toBeVisible();
-    if (advice?.match && !advice.uncertain) await expect(page.locator(".dj-result-private")).toContainText(advice.match);
+    if (direct) {
+      await expect(page.locator(".dj-result h1")).toHaveText("No match on Fullshift yet.");
+      if (advice?.focus) await expect(page.locator(".dj-match-context")).toContainText(advice.focus, { ignoreCase: true });
+      if (advice?.match && !advice.uncertain) await expect(page.locator(".dj-match-card")).toContainText(advice.match);
+      await expect(page.getByText("Compare costs")).toHaveCount(0);
+    }
     if (advice?.split && !advice.illustration) {
       await expect(page.locator(".dj-fork dt")).toHaveText([advice.split.normal, advice.split.exception]);
       await expect(page.locator(".dj-fork dd")).toHaveText(advice.workflow!.slice(1).map(x => x.label));
@@ -122,7 +123,7 @@ async function replay(s: Scenario) {
         when: div.querySelector("dt")?.textContent, action: div.querySelector("dd")?.textContent,
       }));
       return {
-        answer: Array.from(node.querySelectorAll<HTMLElement>("h1, .dj-result-source, .dj-advice, .dj-demo, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-update-address button, .dj-roundup, .dj-watch-privacy, .dj-check-extras > .dj-result-private"))
+        answer: Array.from(node.querySelectorAll<HTMLElement>(".dj-match-context, h1, .dj-result-source, .dj-advice, .dj-outlook, .dj-match-card h3, .dj-match-card fieldset > p:first-child, .dj-match-fields > summary, .dj-demo, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-update-address button, .dj-roundup, .dj-watch-privacy, .dj-check-extras > .dj-result-private"))
           .filter(el => el.getClientRects().length).map(el => el.innerText).join("\n"),
         diagram: paths.length ? { check: node.querySelector(".dj-fork-check")?.textContent, alternatives: paths }
           : diagram?.querySelector("ol") ? { sequence: Array.from(diagram.querySelectorAll("li"), step => step.textContent) }
@@ -131,7 +132,24 @@ async function replay(s: Scenario) {
     });
     const captures = process.env.JOB_REPLAY_SCREENSHOTS;
     if (captures) await page.screenshot({ path: resolve(captures, s.id + ".png"), fullPage: true });
-    if (s.ledger) {
+    if (direct && s.ledger) {
+      const l = s.ledger;
+      const toggle = page.locator(".dj-match-fields > summary");
+      await toggle.click();
+      const section = page.locator(".dj-match-groups details").filter({ hasText: "Staffing and pay" });
+      await section.locator("summary").click();
+      for (const [name, expected] of [
+        ["people", l.people], ["teamHours", l.hours && l.people ? l.people * l.hours : undefined], ["pay", l.wage],
+      ] as const) {
+        if (expected === undefined && l.examples) continue;
+        const value = await section.locator('input[name="' + name + '"]').inputValue();
+        if ((value ? Number(value) : undefined) !== expected) missed.push("calculator " + name);
+      }
+      const payroll = (await section.locator("p[aria-live] strong").allInnerTexts())[0];
+      if (payroll !== (l.payroll == null ? undefined : "$" + l.payroll.toLocaleString("en-US"))) missed.push("calculator payroll");
+      if (captures) await page.screenshot({ path: resolve(captures, s.id + "-staffing.png"), fullPage: true });
+      await toggle.click();
+    } else if (s.ledger && await page.getByText("Compare costs").isVisible()) {
       const toggle = page.locator(".dj-describe-more > summary").filter({ hasText: "Compare costs" }).first();
       await toggle.click();
       const section = page.locator(".dj-estimate");
@@ -162,15 +180,20 @@ async function replay(s: Scenario) {
       else await expect(field).toBeVisible();
       await expect(field).toHaveValue(advice.siteState ?? "");
       if (!advice.siteState && s.siteState) {
-        if (direct) await page.locator(".dj-preferences > summary").click();
+        if (direct) {
+          await page.locator(".dj-match-fields > summary").click();
+          await page.getByText("Location and output", { exact: true }).click();
+        }
         await field.selectOption(s.siteState);
       }
     }
     await page.getByLabel("Email for updates").fill("updates@example.test");
-    await page.getByRole("button", { name: "Get updates" }).click();
+    if (direct) await cta.click();
+    else await page.getByRole("button", { name: "Get updates" }).click();
     await page.getByLabel("Verification code").fill("123456");
     const saved = requestSchema.parse(writes[checks.length].body);
     expect(saved.roundup).toBeUndefined();
+    expect(saved.details?.wage).toBeUndefined();
     expect([saved.task, saved.context].filter(Boolean).join(" ")).toBe(matchingTask);
     if (advice?.facts && !advice.uncertain) {
       expect(saved.kind).toBe(advice.kind);
@@ -232,20 +255,20 @@ async function replay(s: Scenario) {
         if (!advice.target || !saved.requirements?.quantities.includes(advice.target.quote)) missed.push("saved goal");
       }
       if (e.pay) {
-        await expect(page.locator("#start-pay")).toHaveValue(String(e.pay));
+        await expect(page.locator(direct ? '[name="pay"]' : "#start-pay")).toHaveValue(String(e.pay));
         expect(task).toContain(String(e.pay));
         expect(JSON.stringify(saved)).not.toContain(String(e.pay));
       }
       if (e.errors) await expect(page.locator(".dj-goals-summary")).toContainText(e.errors[0] + "% → <" + e.errors[1] + "%");
       if (e.maximum) expect(c).toMatchObject({ maximum: { value: e.maximum, unit: "usd_robot_hour" } });
       if (e.setupMaximum) expect(c).toMatchObject({ setupMaximum: e.setupMaximum });
-      if (e.retained) await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");
+      if (e.retained) expect(saved.requirements?.retained).toBeTruthy();
     }
     if (s.id === "dallas") {
       expect(saved.state).toBe("TX");
       expect(saved.criterion).toMatchObject({ barrier: "price", maximum: { value: 35 }, minimum: { value: 112.5 } });
       await expect(page.locator(".dj-goals-summary")).toContainText("50.0%");
-      await expect(page.locator("#start-pay")).toHaveValue("22");
+      await expect(page.locator(direct ? '[name="pay"]' : "#start-pay")).toHaveValue("22");
     }
     await page.getByRole("button", { name: "Verify my email" }).click();
     await expect(page.getByText("Email verified")).toBeVisible();

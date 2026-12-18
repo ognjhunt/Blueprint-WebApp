@@ -34,7 +34,7 @@ import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, num
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
-import { jobOfferSummary } from "@/lib/jobOfferSummary";
+import { jobOfferSummary, publishedRate } from "@/lib/jobOfferSummary";
 import { rememberCheck } from "@/lib/checkedDraft";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { assessJob, updateFor } from "@/lib/jobAssessment";
@@ -57,7 +57,7 @@ import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import { OUTLOOK_LABEL, updateNote, updateParts, type ReviewedTask } from "@/lib/taskUpdates";
+import { MATCH_HEADING, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -991,9 +991,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   pickedCompanyNow.current = pickedShown;
   const gap = !limitedSavings && offers.status === "ready" && !offers.rows.length && (!goal || goal === "cost") ? minimumGap(kind, numbers) : undefined;
   const suggestedCondition = gap && !check.maximum && !check.setupMaximum && !review?.facts ? { barrier: "minimum" as const } : assessment.suggested;
-  // What the job counts and the pace the manager's own words give, for the details under the email box. Never an example number.
-  const counted = assessment.outputUnit ?? check.targetNoun;
-  const today = { unit: counted, pace: !check.conflict && numbers.perHour && numbers.perHour === check.figures.perHour ? numbers.perHour : undefined };
   const best = bestYear(companyFigures(offers.rows, comparisonNumbers));
   const needsProof = kind === "packing_kitting" && (choice === "Sealing and labeling" || /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps));
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
@@ -1016,10 +1013,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const offerCount = showListings && offers.status === "ready" ? offers.rows.length : 0;
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
   const hasOffers = offerCount > 0 && !broadOnly;
-  const directUpdates = compact && !hasOffers && !fallback && !!review?.facts &&
+  const directUpdates = compact && !needsTask && !hasOffers && !fallback && !!review?.facts &&
     (broadOnly || !showListings || offers.status === "ready");
   const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
-  const reason = updateParts(match);
+  const comparable = hasOffers && offers.rows.some(row => publishedRate(row.offer.terms));
+  // Use the review immediately, before the calculator's local draft catches up.
+  // Only deliberate edits and current facts, never placeholder inputs.
+  const staff = overrides.people ?? check.figures.people;
+  const hours = overrides.weekHours ?? check.figures.weekHours;
+  const work = review?.focus?.trim();
+  const matchContext = [work && work[0].toUpperCase() + work.slice(1), place].filter(Boolean).join(" · ");
 
   // Apply a clarification to the original draft, then check the new revision once.
   // The same length and privacy checks apply to answers and descriptions.
@@ -1744,7 +1747,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
+    <RelatedDemo review={review} />;
+  const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={directUpdates ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
@@ -1774,7 +1780,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       {waiting && <div className="bare-screen dj-advice" role="status"><strong className="dj-thinking">Checking your job…</strong></div>}
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
-      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
+      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? directUpdates ? "dj-post dj-result dj-unmatched" : "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
         {/* Bench (2026-12-11): the page's side column, Back, the heading, the three steps, the United States line and who
             sees the site's details; the form beside it. On a phone the column comes first and the details panel after the
             form, so "Post my job" stays on the first screen (e2e/site-journey-fold-390.spec.ts). */}
@@ -1788,10 +1794,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           {hideEditor ? compact && <>
-            {fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
+            {directUpdates ? <>
+              {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
+              <h1>{MATCH_HEADING}</h1>
+            </> : fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
               <ResultHeading kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
             {exampleOnly && <StarterVisual kind={kind} />}
-            {review && <JobVisual review={review} example={report.current && report.example || undefined} />}
+            {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
           {!showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
@@ -1945,9 +1954,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>
           </div>
           {panel}
-          {compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
-            <RelatedDemo review={review} />}
-          {compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
+          {directUpdates && match && review?.outlook &&
+            <p className="dj-outlook"><strong>That could change soon.</strong> {review.outlook}</p>}
+          {!directUpdates && relatedDemo}
+          {(!directUpdates || assessment.limit?.exceeds) && goals}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
@@ -2075,12 +2085,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {inlineTask && !needsTask && <div hidden={checking || editingJob} className="dj-check-extras">
-          {compact && <section className={"dj-availability" + (directUpdates ? " dj-watch" : "")} aria-label="Availability">
+          {compact && !directUpdates && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
-            {directUpdates && <div className="dj-result-private">
-              {reason[0] && <p>{reason[0].trim()}</p>}
-              <p className="dj-watch-claim"><strong>{reason[1]}</strong></p>
-            </div>}
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {hasOffers && <details className="dj-offer-view">
               <summary className="dj-result-button">{offerLabel}<LineIcon name="next" /></summary>
@@ -2095,24 +2101,32 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} today={today}
-              note={directUpdates ? updateNote(match) : undefined}>
-              {directUpdates && match && review?.outlook && <details className="dj-watch-why"><summary>{OUTLOOK_LABEL}</summary><p>{review.outlook}</p></details>}
-            </TaskUpdates>
+            <TaskUpdates compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}
+              watch={directUpdates ? {
+                match, goal, question: review?.question, clarify,
+                baseline: check.conflict ? undefined : review?.baseline,
+                currentPace: check.conflict ? undefined : overrides.perHour ?? check.figures.perHour,
+                people: staff, teamHours: staff && hours ? staff * hours : undefined,
+                pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
+              } : undefined} />
           </details>
           {compact ? <>
             {!directUpdates && !hasOffers && <div className="dj-result-private">
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private. Nothing gets posted.{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
-            {/* What the manager's own figures bound. Below the email action so that stays on the first screen. */}
-            {stakes && <p className="dj-stakes">{stakes}</p>}
-            <details className="dj-describe-more">
-              <summary>Compare costs</summary>{estimate}
-              {broadOnly && offerCount > 0 && <details className="dj-describe-more">
-                <summary>Related offers · fit unconfirmed</summary>{companies}
-              </details>}
-            </details>
+            {directUpdates && review && <>
+              <JobVisual review={review} example={report.current && report.example || undefined} />
+              {relatedDemo}
+              {!assessment.limit?.exceeds && goals}
+            </>}
+            {comparable && <>
+              {stakes && <p className="dj-stakes">{stakes}</p>}
+              <details className="dj-describe-more"><summary>Compare costs</summary>{estimate}</details>
+            </>}
+            {broadOnly && offerCount > 0 && <details className="dj-describe-more">
+              <summary>Related offers · fit unconfirmed</summary>{companies}
+            </details>}
             {relevant && report.current && report.example && <details className="dj-describe-more">
               <summary>See the research</summary>{evidence}
             </details>}

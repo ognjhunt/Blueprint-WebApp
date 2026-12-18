@@ -6,8 +6,9 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
+import { detailLines, type MatchDetails } from "@/lib/matchDetails";
 
-type Row = UpdateTask & { id: string; state?: string; criterion?: Criterion; verifiedAt: number; alerts: number; queued: boolean; failed: number };
+type Row = UpdateTask & { details?: MatchDetails; id: string; state?: string; criterion?: Criterion; verifiedAt: number; alerts: number; queued: boolean; failed: number };
 type Page = { rows: Row[]; cursor: string | null };
 type Preview = { subject: string; text: string; preview: string; change: object };
 
@@ -132,6 +133,12 @@ export function PrivateRequestReview() {
         <p><strong>{jobKindLabel(row.kind)} · {row.state ?? "State unspecified"}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
         <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
         {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}
+        {row.criterion?.barrier === "price" && row.criterion.setupMaximum &&
+          <p>Setup up to ${row.criterion.setupMaximum.toLocaleString("en-US")}.</p>}
+        {row.details && <div><strong>Manager’s matching preferences</strong>
+          {detailLines(row.details).map(([label, answer]) => <p key={label}>{label} · {answer}</p>)}
+          <p>Use these preferences to check fit. Keep staffing and pay private.</p>
+        </div>}
         {row.requirements && <details><summary>Review against the original task</summary>
           {Object.entries(row.requirements).map(([name, value]) => value?.length ?
             <p key={name}>{name} · {Array.isArray(value) ? value.join(" · ") : value}</p> : null)}
