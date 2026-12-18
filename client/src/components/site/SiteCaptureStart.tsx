@@ -2074,6 +2074,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {compact && <section className={"dj-availability" + (directUpdates ? " dj-watch" : "")} aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {directUpdates && <div className="dj-result-private">
+              {match && review?.outlook && <p>{review.outlook}</p>}
               <p>{updateReason(match, suggestedCondition)}</p>
             </div>}
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}

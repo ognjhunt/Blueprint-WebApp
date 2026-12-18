@@ -7,7 +7,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
-import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
+import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
 async function api(action: "request" | "verify" | "stop" | "match", body: object) {
@@ -187,7 +187,7 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
           {direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{busy ? "Sending…" : UPDATE_BUTTON}</button>}
         </div>
         {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
-        {direct && <p className="dj-watch-privacy">Private. Nothing gets posted.</p>}
+        {direct && <p className="dj-watch-privacy">{UPDATE_PRIVACY}</p>}
         {!knownState && !direct && stateField}
         <details ref={preferences} className="dj-preferences">
           <summary>{compact ? <>Edit job details{area ? ` · ${US_STATE_NAMES[area]}` : direct ? " or add a state" : ""}</> : <>

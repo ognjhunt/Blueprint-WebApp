@@ -8,16 +8,22 @@ export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your
 // This permission is independent of the existing job alerts.
 export const ROUNDUP_VERSION = "robotics-monthly-2026-12-18.v1";
 export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
+// The manager's own bar, when we expect it to be met, and what the email will
+// hold. A plain range reads as an honest estimate where "soon" reads as a pitch.
+// A spending limit they gave travels with the bar.
 export function updateReason(match: string | false | null | undefined, condition?: Criterion) {
-  const change = condition?.barrier === "price" ? "a new offer" : "a new demo or offer";
-  // No timeline and no implied search. Capabilities change. We write when they do.
-  const progress = "What robots can do keeps changing.";
+  const price = condition?.barrier === "price";
+  const change = price ? "offer" : "demo or offer";
+  const limit = price && (condition.maximum || condition.setupMaximum) ? " within the limit you gave" : "";
+  const email = ", with what it handled and what it left to staff.";
   return match
-    ? progress + " We’ll email you if " + change + " shows how to " + match + "."
-    : progress + " We’ll email you if we find " + change + " for this job.";
+    ? "Your bar: a robot that can " + match + ". We expect one to clear it in the next 6 to 18 months. Leave your email and we’ll send you the first " + change + " that does" + limit + email
+    : "We expect robots to take on work like this in the next 6 to 18 months. Leave your email and we’ll send you the first " + change + " that fits this job" + limit + email;
 }
 
 export const UPDATE_BUTTON = "Get updates";
+// Who sees it, how often we write and how to leave, beside the email box.
+export const UPDATE_PRIVACY = "Private. Companies never see your details. We write only when something fits this job, and you can stop anytime.";
 export const BARRIERS = {
   price: "Lower price", pace: "Faster pace", step: "Proof it handles a specific step",
   minimum: "Fewer minimum hours", coverage: "Local availability", reliability: "Reliability", timing: "Timing", other: "Other", exploring: "Just exploring",
