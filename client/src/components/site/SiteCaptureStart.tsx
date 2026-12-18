@@ -57,7 +57,7 @@ import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import { updateReason, type ReviewedTask } from "@/lib/taskUpdates";
+import { updateDetail, updateReason, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -2074,8 +2074,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {compact && <section className={"dj-availability" + (directUpdates ? " dj-watch" : "")} aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {directUpdates && <div className="dj-result-private">
-              {match && review?.outlook && <p>{review.outlook}</p>}
-              <p>{updateReason(match, suggestedCondition)}</p>
+              <p>{updateReason(match)}</p>
             </div>}
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {hasOffers && <details className="dj-offer-view">
@@ -2091,7 +2090,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
+            <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}>
+              {directUpdates && <div className="dj-watch-detail">
+                <p>{updateDetail(match, suggestedCondition)}</p>
+                {match && review?.outlook && <p>{review.outlook}</p>}
+              </div>}
+            </TaskUpdates>
           </details>
           {compact ? <>
             {!directUpdates && !hasOffers && <div className="dj-result-private">

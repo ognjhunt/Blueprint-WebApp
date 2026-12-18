@@ -5,7 +5,7 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
-import { ROUNDUP_CONSENT, ROUNDUP_VERSION, updateReason, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_CONSENT, ROUNDUP_VERSION, updateDetail, updateReason, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_5_VERSION } from "../../client/src/lib/pilotOffers";
 import { csrfProtection } from "../middleware/csrf";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
@@ -677,11 +677,11 @@ it("rechecks suppressions, expiry and deletion when building a monthly audience"
 });
 
 it("describes the useful change without inventing a budget or promising availability", () => {
-  const example = updateReason("cut down on rework");
+  const example = updateReason("cut down on rework") + " " + updateDetail("cut down on rework");
   expect(example).toContain("Your bar: a robot that can cut down on rework.");
-  expect(example).toContain("the first demo or offer that does, with what it handled and what it left to staff.");
+  expect(example).toContain("the first demo or offer that clears your bar, with what it handled and what it left to staff.");
   expect(example).not.toMatch(/guarantee|available now|in stock/i);
-  const limits = updateReason("recover paid hours", { barrier:"price" });
-  expect(limits).toContain("the first offer that does, with what it handled");
+  const limits = updateDetail("recover paid hours", { barrier:"price" });
+  expect(limits).toContain("the first offer that clears your bar, with what it handled");
   expect(limits).not.toMatch(/budget|demo|limit you gave/);
 });

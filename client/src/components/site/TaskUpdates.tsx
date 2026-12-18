@@ -1,7 +1,7 @@
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { factLabels } from "@/lib/jobAdvice";
 import { hasMoney } from "@/lib/jobCheck";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
@@ -43,8 +43,10 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, compact, direct, close, initialState = "", suggested }: {
+export function TaskUpdates({ task, compact, direct, close, initialState = "", suggested, children }: {
   direct?: boolean; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
+  // What the email will hold. It reads under the button so the button stays on the first phone screen.
+  children?: ReactNode;
 }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
@@ -186,6 +188,7 @@ export function TaskUpdates({ task, compact, direct, close, initialState = "", s
           </label>
           {direct && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{busy ? "Sending…" : UPDATE_BUTTON}</button>}
         </div>
+        {children}
         {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
         {direct && <p className="dj-watch-privacy">{UPDATE_PRIVACY}</p>}
         {!knownState && !direct && stateField}

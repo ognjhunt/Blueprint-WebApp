@@ -676,7 +676,8 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByText("No offers for this work yet")).toBeVisible();
   await expect(page.getByText(/We haven’t confirmed whether a robot can spot torn towels/)).toBeVisible();
   await expect(page.getByText("What to test")).toHaveCount(0);
-  await expect(page.locator(".dj-watch")).toContainText("new demo or offer");
+  await expect(page.locator(".dj-watch")).toContainText("in the next 6 to 18 months. We’ll email you when one can.");
+  await expect(page.locator(".dj-watch-updates")).toContainText("the first demo or offer that fits this job");
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /monthly roundup/i })).not.toBeChecked();
   const action = page.getByRole("button", { name: "Get updates" });
