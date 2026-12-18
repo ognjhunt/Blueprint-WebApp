@@ -33,7 +33,7 @@ const job = z.strictObject({
 });
 const assessment = z.strictObject({
   related: z.boolean(),
-  approach: z.string().nullable(), limitation: z.string().nullable(), match: z.string().nullable(), question: z.string().nullable(),
+  approach: z.string().nullable(), match: z.string().nullable(), question: z.string().nullable(),
   outlook: z.string().nullable(),
 });
 // Sol selects illustration content during the same reading. It never supplies
@@ -47,8 +47,10 @@ const focus = z.strictObject({ label: z.string(), quote: z.string() }).nullable(
 const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.string() }).nullable();
 // Generate the sourced record before the advice. This lets a single response
 // use the same goal, staffing, limits and exceptions for each recommendation.
-// A reply recorded before the outlook existed still reads.
-const extraction = job.extend({ target: output, ...assessment.shape, outlook: assessment.shape.outlook.optional() });
+// A reply recorded before the outlook existed still reads. So does one from when the
+// answer ran to a second pair of sentences (limitation), which the model no longer writes.
+const extraction = job.extend({ target: output, ...assessment.shape, outlook: assessment.shape.outlook.optional(),
+  limitation: z.string().nullable().optional() });
 const schema = z.toJSONSchema(job.extend({
   priorityQuote: z.string().nullable(), basis: basisSchema.required(), baseline: output, target: output,
   capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...assessment.shape,
@@ -284,7 +286,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     return kept ? kept.trim().replaceAll("{volume}", volume) : undefined;
   };
   const approach = explain(parsed.approach);
-  const limitation = explain(parsed.limitation);
+  const limitation = explain(parsed.limitation ?? null);
   // A proposed notification sentence may include an amount or contact.
   // Preserve the sourced constraint without exposing the rejected sentence.
   const limit = basis?.maximum && basis.setupMaximum ? "service and installation limits"
@@ -321,7 +323,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
       flags.add("weekly_hours");
     if (!parsed.uncertain) {
       if (!approach) flags.add("approach");
-      if (!limitation) flags.add("limitation");
+      if (parsed.limitation && !limitation) flags.add("limitation");
       if (!match) flags.add("match");
     }
   }

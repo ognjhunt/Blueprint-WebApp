@@ -32,7 +32,7 @@ if (process.argv[3] === "--metrics") {
     const times = arm.map(r => r.ms).sort((a, b) => a - b);
     const calls = arm.flatMap(r => r.calls);
     console.log(JSON.stringify({ suite, model, effort, attempts: arm.length,
-      delivered: arm.filter(r => r.advice).length, consultations: arm.filter(r => r.advice?.focus && r.advice.approach && r.advice.limitation && r.advice.match).length,
+      delivered: arm.filter(r => r.advice).length, consultations: arm.filter(r => r.advice?.focus && r.advice.approach && r.advice.match).length,
       rateLimited: arm.filter(r => r.calls.some(c => c.status === 429)).length,
       timeouts: arm.filter(r => r.error === "timeout").length,
       deliveredUnder10s: arm.filter(r => r.advice && r.ms < 10000).length,

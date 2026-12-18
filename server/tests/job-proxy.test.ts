@@ -115,6 +115,20 @@ it("shows the manager's own bar, when we expect it to be met and what the email 
   expect(prompt).toContain("- outlook:");
   // What the company believes is background for the model, never a line to show.
   expect(prompt).toContain("Never state it as a company view, pitch it or give a date.");
+  // The answer says whether a robot can do the job today, in two sentences. It is not advice on running the business.
+  expect(prompt).toContain("- approach: Two sentences.");
+  expect(prompt).toContain("The answer is those two sentences and no more");
+  expect(prompt).toContain("a third only when it answers their direct question");
+  expect(prompt).not.toContain("- limitation:");
+});
+
+it("reads a two-sentence answer without calling the missing second half a rejection", async () => {
+  const flags = new Set<never>();
+  const { limitation: _, ...body } = reply({ approach: "Hold off for now. Sanding stays with staff.", match: "sand curved edges", question: null }) as Record<string, unknown>;
+  const advice = await getJobAdvice("We sand cabinet doors by hand.", signal, async () => envelope(body), flags);
+  expect(advice.approach).toBe("Hold off for now. Sanding stays with staff.");
+  expect(advice.limitation).toBeUndefined();
+  expect([...flags]).toEqual([]);
 });
 
 it("reads everyday volume wording and keeps a paragraph when one sentence in it is unsafe", async () => {

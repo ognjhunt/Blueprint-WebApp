@@ -251,8 +251,39 @@ move. The first two sentences (the verdict, then what a machine would do
 and what stays with staff) carry all of it. Shown both versions side by
 side, readers still pick the longer page (two sentences against four: 98% /
 83%; one or none against four: 98% to 100%), which is what a reader who
-never tires of reading does. Not changed here: the page still shows all
-four sentences.
+never tires of reading does.
+
+## Experiment log, 2026-12-18, two-sentence answer
+
+Owner's direction: the page answers the question the manager came with and
+asks for an email; it is not advice on running their business. The model
+now writes two sentences (the verdict and why, then what a machine would do
+and what stays with staff) and a third only for a direct question. The
+second pair of sentences (the tradeoff and what would make it worth it) is
+gone from the instructions and the schema; an older recorded reply that has
+one still reads.
+
+Same 48 practice jobs, stand-in model, same email box, against the
+four-sentence answer:
+
+| Measure                        | Four sentences | Two sentences |
+| ------------------------------ | -------------- | ------------- |
+| Words in the answer (mean)     | 98             | 52            |
+| Email intent (of 10)           | 9.45           | 9.43          |
+| Would leave email              | 100%           | 100%          |
+| Trust (0-2)                    | 1.94           | 1.91          |
+| Historical usefulness (of 10)  | 8.80           | 7.68          |
+| tradeoff / value (0-2)         | 1.84 / 1.28    | 1.14 / 1.02   |
+| decision / scope / next (0-2)  | 1.88 / 1.92 / 1.89 | 1.83 / 1.88 / 1.81 |
+
+Email intent paired: 13 better, 21 equal, 14 worse. Usefulness paired:
+-1.13 (interval -1.31 to -0.94), all of it on the two dimensions that paid
+for the removed sentences. No page marked misleading, none scored zero, no
+new deterministic miss. 36 answers ran to two sentences and 12 to three or
+four; 11 of those 12 answered a direct question. The historical rubric
+grades a consultation, so the 9 of 10 target does not apply to this page
+any more; email intent with the hard checks (money, provider claims,
+consent, lost requirements) is the measure.
 
 ## Later production-model confirmation (not run)
 
@@ -261,13 +292,14 @@ Run only on the owner's instruction, since it is billed.
 1. Smoke: the 12 current business cases, baseline and candidate prompt, one
    call each (24 calls). Stop if any call is not served by the production
    model at low effort, if any answer fails validation that passed before,
-   or if median advice length exceeds 70 words.
+   or if median advice length exceeds 40 words.
 2. Confirmation: 40 sealed cases drawn evenly by length, both prompts (80
    calls), graded by the historical judge and one blind second reviewer.
-   Accept if the paired mean rises by at least 0.4 with an interval above
-   zero, no page is marked misleading, and no money or consent check fails.
-   The same pages go through `job-signup.ts`; accept if email intent does
-   not fall and no outlook line names a product, a company, a date or money.
+   Accept if no page is marked misleading, no money or consent check fails,
+   and decision, scope and next do not fall. Tradeoff and value are expected
+   to fall with the two-sentence answer. The same pages go through
+   `job-signup.ts`; accept if email intent does not fall and no outlook line
+   names a product, a company, a date or money.
 3. Stop at 104 calls. No retries beyond one per transport failure. Price the
    run beforehand from the provider's current rates and the token counts in
    the smoke step; the figures here are call counts, not a bill.
