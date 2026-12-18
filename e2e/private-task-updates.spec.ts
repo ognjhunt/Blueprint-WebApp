@@ -677,7 +677,9 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByText(/We haven’t confirmed whether a robot can spot torn towels/)).toBeVisible();
   await expect(page.getByText("What to test")).toHaveCount(0);
   await expect(page.locator(".dj-watch")).toContainText("in the next 6 to 18 months. We’ll email you when one can.");
-  await expect(page.locator(".dj-watch-updates")).toContainText("the first demo or offer that fits this job");
+  // The one sentence a skimming reader must not miss is the only bold in the invitation.
+  await expect(page.locator(".dj-result-private strong")).toHaveText("We expect robots to take on work like this in the next 6 to 18 months.");
+  await expect(page.locator(".dj-watch-detail")).toHaveText("You’ll get the first demo or offer, and what it still left to staff.");
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /monthly roundup/i })).not.toBeChecked();
   const action = page.getByRole("button", { name: "Get updates" });
@@ -863,6 +865,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
         approach: "A robot could support the plug from below.",
         limitation: "Trying to lift tangled seedlings can tear their roots.", question: null,
         match: "transplant seedlings gently at your target pace",
+        outlook: "Robots already move whole trays between benches. Lifting one tangled seedling without tearing it is the gap that is left.",
         baseline: { quote: "3,200 successfully transplanted plants per shift", value: 3200, unit: "plants", period: "shift" },
         target: { quote: "4,800 finished plants through this station during the same eight-hour shift", value: 4800, unit: "plants", period: "shift" },
         facts: { steps: ["remove each individual plant", "inspect it briefly", "transplant it into a larger pot"],
@@ -890,6 +893,14 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await expect(page.locator(".dj-result-source")).toHaveCount(0);
   await expect(page.locator(".dj-advice")).toContainText("support the plug from below");
   await expect(page.locator(".dj-result-private")).toContainText("transplant seedlings gently at your target pace");
+  await expect(page.locator(".dj-result-private strong")).toHaveText("We expect one to clear it in the next 6 to 18 months.");
+  // The outlook waits behind a short label, so the box stays short until the manager asks why.
+  const why = page.locator(".dj-watch-detail details");
+  await expect(why.locator("summary")).toHaveText("Why we expect this");
+  await expect(why.getByText(/Robots already move whole trays/)).toBeHidden();
+  await why.locator("summary").click();
+  await expect(why.getByText(/Lifting one tangled seedling without tearing it is the gap that is left\./)).toBeVisible();
+  await why.locator("summary").click();
   expect(checks[0]).toContain(words.slice(-150).replace(/\s+/g, " "));
   expect(checks[0]).toBe(words.replace(/[\r\n\t]+/g, " "));
   await expect(page.locator(".dj-goals-summary")).toContainText("400 → 600");

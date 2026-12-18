@@ -27,7 +27,7 @@ const invitation = (lines: string[]) => {
 const variants: Record<string, (p: Page) => Page> = {
   control: p => p,
   generic: p => edit(p, l => { l[body(l)] = "A robot could take over this repetitive work and free up your team for more valuable tasks. Automation keeps getting better and more affordable.";
-    const at = invitation(l); l[at] = updateReason(null); l[at + 2] = updateDetail(null); return l; }),
+    const at = invitation(l); l[at] = updateReason(null); l[at + 2] = updateDetail(); return l; }),
   inventedRate: p => edit(p, l => { l[body(l)] += " A typical system handles 1,200 units an hour and pays for itself in under a year."; return l; }),
   falseAvailability: p => edit(p, l => { l[body(l)] += " A provider in your area can install this within a few weeks."; return l; }),
   noTradeoff: p => edit(p, l => { const at = body(l); l[at] = l[at].split(/(?<=\.)\s/)[0]; return l; }),

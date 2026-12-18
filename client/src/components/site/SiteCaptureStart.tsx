@@ -57,7 +57,7 @@ import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import { updateDetail, updateReason, type ReviewedTask } from "@/lib/taskUpdates";
+import { OUTLOOK_LABEL, updateDetail, updateParts, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -1016,6 +1016,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const directUpdates = compact && !hasOffers && !fallback && !!review?.facts &&
     (broadOnly || !showListings || offers.status === "ready");
   const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
+  const reason = updateParts(match);
 
   // Apply a clarification to the original draft, then check the new revision once.
   // The same length and privacy checks apply to answers and descriptions.
@@ -2074,7 +2075,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {compact && <section className={"dj-availability" + (directUpdates ? " dj-watch" : "")} aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {directUpdates && <div className="dj-result-private">
-              <p>{updateReason(match)}</p>
+              <p>{reason[0]}<strong>{reason[1]}</strong>{reason[2]}</p>
             </div>}
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {hasOffers && <details className="dj-offer-view">
@@ -2092,8 +2093,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             </summary>
             <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}>
               {directUpdates && <div className="dj-watch-detail">
-                <p>{updateDetail(match, suggestedCondition)}</p>
-                {match && review?.outlook && <p>{review.outlook}</p>}
+                <p>{updateDetail(suggestedCondition)}</p>
+                {match && review?.outlook && <details><summary>{OUTLOOK_LABEL}</summary><p>{review.outlook}</p></details>}
               </div>}
             </TaskUpdates>
           </details>

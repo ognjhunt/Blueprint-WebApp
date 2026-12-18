@@ -97,7 +97,7 @@ function evaluate(s: Scenario, row: Attempt) {
   }
   const answer = [heading, [a.approach, a.limitation].filter(Boolean).join(" "), a.question, demo, goals,
     related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet",
-    updateReason(!a.uncertain && a.match), "[Your email] [" + UPDATE_BUTTON + "]", updateDetail(!a.uncertain && a.match, assessment.suggested),
+    updateReason(!a.uncertain && a.match), "[Your email] [" + UPDATE_BUTTON + "]", updateDetail(assessment.suggested),
     "[ ] " + ROUNDUP_CONSENT + " (optional box, unticked)", UPDATE_PRIVACY].filter(Boolean).join("\n");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram } };
 }
