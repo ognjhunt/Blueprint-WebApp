@@ -57,7 +57,7 @@ import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import { OUTLOOK_LABEL, updateDetail, updateParts, type ReviewedTask } from "@/lib/taskUpdates";
+import { OUTLOOK_LABEL, updateNote, updateParts, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -991,6 +991,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   pickedCompanyNow.current = pickedShown;
   const gap = !limitedSavings && offers.status === "ready" && !offers.rows.length && (!goal || goal === "cost") ? minimumGap(kind, numbers) : undefined;
   const suggestedCondition = gap && !check.maximum && !check.setupMaximum && !review?.facts ? { barrier: "minimum" as const } : assessment.suggested;
+  // What the job counts and the pace the manager's own words give, for the details under the email box. Never an example number.
+  const counted = assessment.outputUnit ?? check.targetNoun;
+  const today = { unit: counted, pace: !check.conflict && numbers.perHour && numbers.perHour === check.figures.perHour ? numbers.perHour : undefined };
   const best = bestYear(companyFigures(offers.rows, comparisonNumbers));
   const needsProof = kind === "packing_kitting" && (choice === "Sealing and labeling" || /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps));
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
@@ -2075,7 +2078,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {compact && <section className={"dj-availability" + (directUpdates ? " dj-watch" : "")} aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {directUpdates && <div className="dj-result-private">
-              <p>{reason[0]}<strong>{reason[1]}</strong>{reason[2]}</p>
+              {reason[0] && <p>{reason[0].trim()}</p>}
+              <p className="dj-watch-claim"><strong>{reason[1]}</strong></p>
             </div>}
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {hasOffers && <details className="dj-offer-view">
@@ -2091,11 +2095,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}>
-              {directUpdates && <div className="dj-watch-detail">
-                <p>{updateDetail(suggestedCondition)}</p>
-                {match && review?.outlook && <details><summary>{OUTLOOK_LABEL}</summary><p>{review.outlook}</p></details>}
-              </div>}
+            <TaskUpdates compact={compact} direct={directUpdates} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} today={today}
+              note={directUpdates ? updateNote(match) : undefined}>
+              {directUpdates && match && review?.outlook && <details className="dj-watch-why"><summary>{OUTLOOK_LABEL}</summary><p>{review.outlook}</p></details>}
             </TaskUpdates>
           </details>
           {compact ? <>

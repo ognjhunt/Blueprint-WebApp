@@ -285,6 +285,37 @@ grades a consultation, so the 9 of 10 target does not apply to this page
 any more; email intent with the hard checks (money, provider claims,
 consent, lost requirements) is the measure.
 
+## Experiment log, 2026-12-18, box layout
+
+Owner's direction: still too much text, and the lines run together. This
+round changes the layout of the no-offer result page, which the stand-in
+readers cannot see: they read a plain-text transcript, so they do not feel
+length, grouping or type size. Nothing here was scored. The checks are the
+pinned tests and screenshots at phone and desktop width.
+
+What the page does now:
+
+- The box has four parts with their own weight: the status ("No confirmed
+  match yet", small), the manager's bar, the 6 to 18 months sentence large
+  and bold right above the address, and one closing row of links (why we
+  expect this, the job's details, what we save).
+- One line of small print under the address replaces three. "What the
+  email will hold" is gone; the earlier ablation found the first two
+  sentences of the box carried the email intent (9.50 against 9.45 for all
+  four).
+- The details under the box ask "When should we email you?" with choices
+  built from the job: its own hard part always, a pace only when its words
+  gave one (in its own unit), a spending limit only when it set one. The
+  reasons a site turns an offer down stay on pages that have an offer.
+- The pace line under the answer is gone: it divided the manager's own
+  workload back to them. The wages line keeps its figures and its money
+  caveats and reads quieter than the cost row under it.
+
+The transcript follows the page: the bar and the large line are separate
+lines, the small print follows the box, and the line about what the email
+holds is gone. Scores from before this entry were read against the older
+transcript.
+
 ## Later production-model confirmation (not run)
 
 Run only on the owner's instruction, since it is billed.

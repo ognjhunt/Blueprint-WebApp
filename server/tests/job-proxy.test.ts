@@ -4,7 +4,7 @@
 // worked out here by hand, never with the code under test.
 import { afterEach, expect, it, vi } from "vitest";
 import { jobStakes, paceMeaning } from "../../client/src/lib/jobEstimate";
-import { OUTLOOK_LABEL, UPDATE_PRIVACY, updateDetail, updateParts, updateReason } from "../../client/src/lib/taskUpdates";
+import { OUTLOOK_LABEL, UPDATE_PRIVACY, WATCH_PART, WATCH_QUESTION, updateNote, updateParts, updateReason, watchChoices } from "../../client/src/lib/taskUpdates";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { getJobAdvice } from "../utils/jobAdvice";
 import { planGate } from "../../scripts/qa/claude-plan";
@@ -94,19 +94,34 @@ it("keeps advice that repeats the owner's own plain number and drops invented or
     expect(await run(unsafe), unsafe).toEqual({ approach: undefined, flags: expect.arrayContaining(["approach"]) });
 });
 
-it("shows the manager's own bar, when we expect it to be met and what the email will hold", () => {
-  // Above the email box: short, so the button stays on the first phone screen.
+it("asks when to email in the job's own terms, never with the reasons a site turns an offer down", () => {
+  // With no offer on the page there is nothing to look at again, so the question is when to write.
+  expect(WATCH_QUESTION).toBe("When should we email you?");
+  // The part the page fills in is the manager's own exception or bottleneck, which is not always a step.
+  expect(WATCH_PART).toBe("Which part?");
+  // A job that gave neither a pace nor a limit is offered neither.
+  expect(watchChoices("step", {})).toEqual([["", "Any progress on this job"], ["step", "A robot handles the hard part"]]);
+  // A pace or a limit appears only when the job's own words gave one.
+  expect(watchChoices("", { pace: true }).map(([key]) => key)).toEqual(["", "step", "pace"]);
+  expect(watchChoices("price", { pace: true, limit: true }).map(([, title]) => title)).toEqual([
+    "Any progress on this job", "A robot handles the hard part", "A robot keeps up with my pace", "A robot fits my spending limit"]);
+  // A condition saved before this list existed still shows, so it is never silently replaced.
+  expect(watchChoices("coverage", {})).toContainEqual(["coverage", "Local availability"]);
+  for (const [, title] of watchChoices("", { pace: true, limit: true })) expect(title).not.toMatch(/offer|too high|exploring|other/i);
+});
+
+it("shows the manager's own bar, when we expect it to be met and one line of small print", () => {
+  // The three parts in reading order. The page gives each its own place.
   expect(updateReason("stack mixed cases without crushing the bottom layer")).toBe("Your bar: a robot that can stack mixed cases without crushing the bottom layer. " +
     "We expect one to clear it in the next 6 to 18 months. We’ll email you when one does.");
   expect(updateReason(null)).toBe("We expect robots to take on work like this in the next 6 to 18 months. We’ll email you when one can.");
-  // The page sets the middle part in bold: the one sentence a skimming reader must not miss.
+  // The page sets the middle part large and bold right above the email box: the one sentence a skimming reader must not miss.
   expect(updateParts("stack mixed cases")[1]).toBe("We expect one to clear it in the next 6 to 18 months.");
   expect(updateParts(null)).toEqual(["", "We expect robots to take on work like this in the next 6 to 18 months.", " We’ll email you when one can."]);
-  // Under the button, in small print: what the email will hold. The bar is not said twice.
-  expect(updateDetail()).toBe("You’ll get the first demo or offer, and what it still left to staff.");
-  // A spending limit the manager gave travels with it. A cost goal alone does not invent one.
-  expect(updateDetail({ barrier: "price", setupMaximum: 40000 })).toBe("You’ll get the first offer within the limit you gave, and what it still left to staff.");
-  expect(updateDetail({ barrier: "price" })).toBe("You’ll get the first offer, and what it still left to staff.");
+  // Under the box, one line of small print: when we write, who sees it and how to leave. Nothing reads like an internal note.
+  expect(updateNote("stack mixed cases")).toBe("We’ll email you when one does. Companies never see your details, and you can stop anytime.");
+  expect(updateNote(null)).toBe("We’ll email you when one can. " + UPDATE_PRIVACY);
+  expect(UPDATE_PRIVACY).not.toMatch(/^Private\b/);
   // The outlook opens from a short label, so the box stays short.
   expect(OUTLOOK_LABEL).toBe("Why we expect this");
   // The model completes the sentence the page shows and writes the line above it.
@@ -192,11 +207,13 @@ it("renders the page and the private request from a valid reply, with pay kept o
   expect(page.mode).toBe("reviewed");
   // 6 × 20 × 52 / 12 = 520.
   expect(page.visible!.answer).toContain("This job takes 6 staff hours a week ($520 a month in wages today).");
-  // In page order: the bar, the email box, what the email holds, the outlook behind its label. The roundup reads as the unticked box it is.
-  expect(page.visible!.answer).toContain("Your bar: a robot that can clear baked glaze from warped shelves without gouging them. We expect one to clear it in the next 6 to 18 months. We’ll email you when one does.\n" +
-    "[Your email] [Get updates]\nYou’ll get the first demo or offer, and what it still left to staff.\n" +
-    "[Why we expect this, opens on tap] Robots already scrape flat surfaces clean. Warped shelves are the gap that is left.\n[ ] Monthly roundup");
-  expect(page.visible!.answer).toContain("[ ] Monthly roundup of new robot demos (optional box, unticked)\n" + UPDATE_PRIVACY);
+  // In page order: the bar, the large line, the email box, one line of small print, the roundup as the unticked box it is, the outlook behind its label.
+  expect(page.visible!.answer).toContain("No confirmed match yet\nYour bar: a robot that can clear baked glaze from warped shelves without gouging them.\n" +
+    "We expect one to clear it in the next 6 to 18 months.\n[Your email] [Get updates]\n" +
+    "We’ll email you when one does. Companies never see your details, and you can stop anytime.\n" +
+    "[ ] Monthly roundup of new robot demos (optional box, unticked)\n" +
+    "[Why we expect this, opens on tap] Robots already scrape flat surfaces clean. Warped shelves are the gap that is left.\n");
+  expect(page.visible!.answer).not.toContain("still left to staff");
   expect(page.calculator).toMatchObject({ people: 1, hours: 6, wage: 20, payroll: "$520" });
   expect(JSON.stringify(page.saved)).not.toMatch(/\$|20 an hour|eval@example/);
   expect(page.missed).toEqual([]);

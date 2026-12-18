@@ -152,7 +152,7 @@ it("quantifies the shortfall separately from the requested rate and quality", ()
   expect(view.container).toHaveTextContent("25 short of your goal");
 });
 
-it("shows the change in daily workload without inventing hours, then computes pace when a duration is known", () => {
+it("shows the change in daily workload without inventing hours, and never divides a workload with no target back to the manager", () => {
   const baseline = { value: 300, quote: "300 boxes a day", period: "day" as const, unit: "boxes" };
   const target = { ...baseline, value: 450, quote: "450 boxes a day" };
   const check = { ...jobCheck("Pack boxes"), target: 450, targetNoun: "boxes", targetPeriod: target.period };
@@ -161,6 +161,6 @@ it("shows the change in daily workload without inventing hours, then computes pa
   expect(view.container.textContent).not.toContain("per hour");
   view.rerender(<JobGoals review={{ baseline, question: null }} check={{
     ...check, target: undefined, dailyHours: 4, figures: { perHour: 75 } }} pace={75} />);
-  expect(view.container.textContent).toContain("75 boxes per hour");
-  expect(view.container.textContent).not.toContain("Your goal");
+  // The workload is the manager's own figure. The pace it gives waits in the details under the email box.
+  expect(view.container.textContent).toBe("");
 });

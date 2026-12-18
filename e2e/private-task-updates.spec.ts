@@ -676,10 +676,14 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByText("No offers for this work yet")).toBeVisible();
   await expect(page.getByText(/We haven’t confirmed whether a robot can spot torn towels/)).toBeVisible();
   await expect(page.getByText("What to test")).toHaveCount(0);
-  await expect(page.locator(".dj-watch")).toContainText("in the next 6 to 18 months. We’ll email you when one can.");
-  // The one sentence a skimming reader must not miss is the only bold in the invitation.
+  // The one sentence a skimming reader must not miss has its own large line right above the email box.
   await expect(page.locator(".dj-result-private strong")).toHaveText("We expect robots to take on work like this in the next 6 to 18 months.");
-  await expect(page.locator(".dj-watch-detail")).toHaveText("You’ll get the first demo or offer, and what it still left to staff.");
+  await expect(page.locator(".dj-result-private p")).toHaveCount(1);
+  // One line of small print under the box, and nothing that reads like an internal note.
+  await expect(page.locator(".dj-watch-privacy")).toHaveText("We’ll email you when one can. Companies never see your details, and you can stop anytime.");
+  await expect(page.locator(".dj-watch-updates")).not.toContainText(/Private\.|still left to staff/);
+  // No outlook was written for this job, so the closing row holds the job's details and what we save.
+  await expect(page.locator(".dj-watch-more > *")).toHaveCount(2);
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /monthly roundup/i })).not.toBeChecked();
   const action = page.getByRole("button", { name: "Get updates" });
@@ -696,7 +700,11 @@ test("without an offer the result leads to a private email request, with details
   await page.locator(".dj-preferences > summary").click();
   await expect(page.locator(".dj-saved-preview")).toHaveText(task);
   await expect(page.getByLabel("Job state")).toHaveValue("TX");
-  await expect(page.getByLabel("Which step?")).toHaveValue("Keep torn ones separate.");
+  // The details ask when to write, in this job's terms: its own hard part, and no pace or limit it never gave.
+  const when = page.getByLabel("When should we email you?");
+  await expect(when).toHaveValue("step");
+  await expect(when.locator("option")).toHaveText(["Any progress on this job", "A robot handles the hard part"]);
+  await expect(page.getByLabel("Which part?")).toHaveValue("Keep torn ones separate.");
   expect(writes).toEqual([]);
   await page.getByLabel("Email for updates").fill("example@example.test");
   await page.getByRole("button", { name: "Get updates" }).click();
@@ -895,7 +903,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await expect(page.locator(".dj-result-private")).toContainText("transplant seedlings gently at your target pace");
   await expect(page.locator(".dj-result-private strong")).toHaveText("We expect one to clear it in the next 6 to 18 months.");
   // The outlook waits behind a short label, so the box stays short until the manager asks why.
-  const why = page.locator(".dj-watch-detail details");
+  const why = page.locator(".dj-watch-more .dj-watch-why");
   await expect(why.locator("summary")).toHaveText("Why we expect this");
   await expect(why.getByText(/Robots already move whole trays/)).toBeHidden();
   await why.locator("summary").click();
@@ -1098,7 +1106,16 @@ test("a daily workload needs no invented shift or wage, and one optional answer 
   await page.getByLabel(question).fill("3 hours");
   expect(calls).toEqual([task]);
   await page.getByRole("button", { name: "Update answer" }).click();
-  await expect(page.locator(".dj-goals-summary")).toContainText("90 kits per hour");
+  // The page does not divide the manager's own workload back to them. The pace waits in the details, offered in the job's own unit.
+  await expect(page.locator(".dj-goals-summary")).toHaveCount(0);
+  await page.locator(".dj-preferences > summary").click();
+  const when = page.getByLabel("When should we email you?");
+  const chosen = await when.inputValue();
+  await expect(when.locator("option")).toHaveText(["Any progress on this job", "A robot handles the hard part", "A robot keeps up with my pace"]);
+  await when.selectOption("pace");
+  await expect(page.getByLabel("At least how many kits an hour?")).toHaveValue("90");
+  await when.selectOption(chosen);
+  await page.locator(".dj-preferences > summary").click();
   await expect(page.locator("#start-per-hour")).toHaveValue("90");
   await expect(page.locator("#start-week-hours")).toHaveValue("");
   await expect(page.locator("#start-pay")).toHaveValue("");

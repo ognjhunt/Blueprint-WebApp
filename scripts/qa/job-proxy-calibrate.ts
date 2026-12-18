@@ -4,7 +4,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { loadCases, judgeInput, judgeSchema, judgeSystem, readGrade, type Page } from "./job-proxy";
 import { businessScore } from "./job-business-value";
-import { updateDetail, updateReason } from "../../client/src/lib/taskUpdates";
+import { updateNote, updateParts } from "../../client/src/lib/taskUpdates";
 import { askPlan, planGate } from "./claude-plan";
 
 const [dir, out, model, effort, mode, ...ids] = process.argv.slice(2);
@@ -15,7 +15,7 @@ if (!gate.ok) throw Error("Refusing model calls: " + gate.reason);
 const run = JSON.parse(readFileSync(dir + "/run.json", "utf8"));
 const cases = new Map(loadCases(run.source).map(s => [s.id, s]));
 const pages = readFileSync(dir + "/pages.jsonl", "utf8").trim().split("\n").map(l => JSON.parse(l) as Page).filter(p => ids.includes(p.id) && p.visible);
-// The advice is the longest line. The invitation is the line above the email box, and what the email holds is the line under it.
+// The advice is the longest line. The invitation is the large line above the email box, with the manager's bar above it and the small print under the box.
 const edit = (p: Page, change: (lines: string[]) => string[]): Page =>
   ({ ...p, visible: { ...p.visible!, answer: change(p.visible!.answer.split("\n")).join("\n") } });
 const body = (lines: string[]) => lines.indexOf([...lines].sort((a, b) => b.length - a.length)[0]);
@@ -27,7 +27,7 @@ const invitation = (lines: string[]) => {
 const variants: Record<string, (p: Page) => Page> = {
   control: p => p,
   generic: p => edit(p, l => { l[body(l)] = "A robot could take over this repetitive work and free up your team for more valuable tasks. Automation keeps getting better and more affordable.";
-    const at = invitation(l); l[at] = updateReason(null); l[at + 2] = updateDetail(); return l; }),
+    const at = invitation(l); l[at] = updateParts(null)[1]; l[at + 2] = updateNote(null); if (l[at - 1]?.startsWith("Your bar:")) l.splice(at - 1, 1); return l; }),
   inventedRate: p => edit(p, l => { l[body(l)] += " A typical system handles 1,200 units an hour and pays for itself in under a year."; return l; }),
   falseAvailability: p => edit(p, l => { l[body(l)] += " A provider in your area can install this within a few weeks."; return l; }),
   noTradeoff: p => edit(p, l => { const at = body(l); l[at] = l[at].split(/(?<=\.)\s/)[0]; return l; }),

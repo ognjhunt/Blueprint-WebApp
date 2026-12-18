@@ -303,12 +303,7 @@
 .dj-watch-updates .dj-update-address .dj-chip { min-width: 0; font-size: 15px; margin: 0; padding: 10px 14px; }
 .dj-updates label.dj-roundup { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 450; line-height: 1.4; cursor: pointer; }
 .dj-roundup input { margin: 2px 0 0; width: 17px; height: 17px; flex: none; accent-color: var(--site-action); }
-/* Small print under the button, so the bar and the bold sentence above it carry the box. */
-.dj-watch-detail { display: grid; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--site-muted); }
-.dj-watch-detail p { margin: 0; text-wrap: pretty; }
-.dj-watch-detail details { font-size: inherit; }
-.dj-watch-detail summary { min-height: 24px; }
-.dj-watch-detail details p { margin-top: 2px; }
+/* One line of small print under the address: when we write, who sees it and how to leave. */
 .dj-watch-privacy { margin: 0; font-size: 13px; font-weight: 450; line-height: 1.45; color: var(--site-muted); }
 @media (max-width: 480px) {
   .dj-watch-updates .dj-update-address .dj-chip { padding-inline: 11px; }
