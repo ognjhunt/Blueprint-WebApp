@@ -242,3 +242,35 @@ it("keeps fractional ceilings separate from example payroll and rounds only the 
   expect(view.container).toHaveTextContent("$0.00485 per additional");
   expect(view.container).not.toHaveTextContent("break even");
 });
+
+it("keeps a known service cost independent of a missing or impossible target", () => {
+  const props = { kind: "machine_tending" as const, numbers: { weekHours: 40, payAnHour: 26.5, people: 1, perHour: 7.5 },
+    best: null, onNumber: () => {}, limitedHours: "None",
+    touched: { people: true, perHour: true, weekHours: true, payAnHour: true } };
+  const view = render(<EstimateSection {...props} capacity={{ rate: 24 }} />);
+  expect(view.container).toHaveTextContent("service would add $4,160 a month");
+  expect(view.container).toHaveTextContent("With one robot at your limit · $8,753 a month");
+  expect(view.container).not.toHaveTextContent("per additional");
+  view.rerender(<EstimateSection {...props} capacity={{ rate: 24, exceeds: true, target: 11.25, unit: "parts" }} />);
+  expect(view.container).toHaveTextContent("service would add $4,160 a month");
+  expect(view.container).toHaveTextContent("cannot reach the requested output");
+  expect(view.container).not.toHaveTextContent("for each extra");
+  expect(view.container).not.toHaveTextContent("break even");
+});
+
+it("compares a retained crew's service cost on a quality project without asking for speed", () => {
+  const view = render(<EstimateSection kind="sorting" numbers={{ weekHours: 40, payAnHour: 20, people: 2, perHour: null }}
+    best={null} onNumber={() => {}} limitedHours="None" capacity={{ rate: 18, output: false }}
+    touched={{ people: true, perHour: false, weekHours: true, payAnHour: true }} />);
+  expect(view.container).toHaveTextContent("service would add $3,120 a month");
+  expect(view.container).toHaveTextContent("With one robot at your limit · $10,053 a month");
+  expect(view.container).not.toHaveTextContent(/break even|target rates|per additional|extra unit/);
+});
+
+it("uses the reviewed output unit rather than changing what an hourly count means", () => {
+  const view = render(<EstimateSection kind="packing_kitting" outputUnit="trays"
+    numbers={{ weekHours: 40, payAnHour: 20, people: 2, perHour: 80 }}
+    best={null} onNumber={() => {}} touched={{ people: true, perHour: true, weekHours: true, payAnHour: true }} />);
+  expect(screen.getByLabelText("Trays an hour")).toHaveValue(80);
+  expect(view.container).not.toHaveTextContent(/Orders an hour|Per order/);
+});

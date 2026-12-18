@@ -13,7 +13,7 @@ export const basisSchema = z.strictObject({
 });
 
 const spelled = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
-function amount(task: string, source: string | null, role?: "hour" | "item" | "setup") {
+export function amount(task: string, source: string | null, role?: "hour" | "item" | "setup") {
   const quote = source?.trim().toLowerCase() ?? "";
   if (!quote || quote.length > 150) return;
   const tokens = [...quote.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?|\.\d+|[a-z]+/g)];
@@ -28,16 +28,45 @@ function amount(task: string, source: string | null, role?: "hour" | "item" | "s
     const start = at + token.index!;
     const before = task.slice(Math.max(0, start - 24), start);
     const after = task.slice(start + literal.length, start + literal.length + 28);
-    if (/(?:[\d.]|\d,|[-−]\s*\$?|\d\s*[-–]\s*\$?)$/.test(before) || /^(?:\d|[.,]\d|[km]\b|%|\s*[-–]\s*\$?\d)/.test(after)) continue;
+    if (/(?:[\d.]|\d,|[-−]\s*\$?|\d\s*[-–]\s*\$?)$/.test(before) || /^(?:\d|[.,]\d|%|\s*[-–]\s*\$?\d)/.test(after)) continue;
     if (spelled.includes(literal) && (/[a-z-]$/.test(before) || /^[a-z]/.test(after))) continue;
-    const currency = /(?:\$|\busd)\s*$/.test(before) || /^\s*(?:dollars?|usd)\b/.test(after);
+    const dollars = /(?:\$|\busd)\s*$/.test(before);
+    const thousands = /^k\b/.test(after);
+    const cents = /^\s*(?:cents?\b|¢)/.test(after);
+    // Never let a truncated excerpt change the scale or turn money into output.
+    if (thousands && (role !== "setup" || !dollars || !quote.includes(literal + "k"))) continue;
+    if (cents && (dollars || !role || !/(?:cents?\b|¢)/.test(quote))) continue;
+    if (/^(?:m\b|\s*(?:million|thousand)\b)/.test(after)) continue;
+    const currency = dollars || cents || /^\s*(?:dollars?|usd)\b/.test(after);
+    const suffix = after.replace(/^(?:k\b|\s*(?:dollars?\b|usd\b|cents?\b|¢))/, "");
     // Reject conflicting units even if the model selected the right digits.
-    if (role && /^\s*(?:\/|per |an? |each )\s*(?:shift|day|week|month|year)\b/i.test(after)) continue;
-    if (role === "hour" && /^\s*(?:\/|per |an? |each )\s*(?:item|unit|piece)\b/.test(after)) continue;
-    if (role && role !== "hour" && /^\s*(?:\/|per |an? |each )\s*(?:robot )?(?:h|hr|hour)\b/.test(after)) continue;
-    if (role ? !currency && !/^\s*(?:\/|per |an? )\s*(?:h|hr|hour|item|unit)\b/.test(after) : currency) continue;
-    return value;
+    if (role && /^\s*(?:\/|per |an? |each )\s*(?:shift|day|week|month|year)\b/i.test(suffix)) continue;
+    if (role === "hour" && /^\s*(?:\/|per |an? |each )\s*(?:item|unit|piece)\b/.test(suffix)) continue;
+    if (role && role !== "hour" && /^\s*(?:\/|per |an? |each )\s*(?:robot )?(?:h|hr|hour)\b/.test(suffix)) continue;
+    if (role ? !currency && !/^\s*(?:\/|per |an? )\s*(?:h|hr|hour|item|unit)\b/.test(suffix) : currency) continue;
+    const normalized = thousands ? value * 1000 : cents ? value / 100 : value;
+    if (normalized <= 1_000_000) return normalized;
   }
+}
+
+// Interpret a quoted set of workdays as a calendar, including ranges
+// that cross the end of the week. Do not fill gaps in a variable schedule.
+export function calendarDays(task: string, excerpt: string | null) {
+  const line = excerpt?.trim().toLowerCase();
+  if (!line || !task.includes(line)) return;
+  const days = ["sun","mon","tue","wed","thu","fri","sat"];
+  const parts = line.replace(/\b(sun(?:day)?|mon(?:day)?|tue(?:sday|s)?|wed(?:nesday)?|thu(?:rsday|r|rs)?|fri(?:day)?|sat(?:urday)?)s?\b\.?/g,
+    day => String(days.indexOf(day.slice(0, 3))))
+    .replace(/\b(?:to|through|thru)\b|[–—]/g, "-").replace(/\s*-\s*/g, "-")
+    .split(/(?:\s+|,|&|\band\b)+/).filter(Boolean);
+  if (!parts.length || /\d/.test(line)) return;
+  const found = new Set<number>();
+  for (const part of parts) {
+    if (!/^[0-6](-[0-6])?$/.test(part)) return;
+    const [start, end = start] = part.split("-").map(Number);
+    for (let i = 0; i <= (end - start + 7) % 7; i++) found.add((i + start) % 7);
+  }
+  return found.size;
 }
 
 export function readBasis(task: string, raw: unknown, retained: string | null): JobBasis | undefined {
@@ -55,7 +84,7 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     if (!/\d/.test(quote) && /[a-z]/.test(quote)) return entry.count;
   };
   const hours = amount(text, b.shiftHours);
-  const shifts = amount(text, b.shiftsPerWeek);
+  const shifts = amount(text, b.shiftsPerWeek) ?? calendarDays(text, b.shiftsPerWeek);
   const shiftHours = hours && hours <= 24 ? hours : undefined;
   const schedule = shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts : undefined;
   const explicit = amount(text, b.weeklyHours);

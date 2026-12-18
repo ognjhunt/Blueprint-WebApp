@@ -47,7 +47,80 @@ For a model comparison, hold the fixtures and screening rules constant. Include 
 
 For outreach, count distinct contacted businesses that verify a request with specific work, an actionable condition and enough coverage information for staff to assess a match. Divide by distinct businesses contacted in the same cohort and multiply by 100. Record public posts separately. Never use raw job descriptions or addresses as analytics identifiers.
 
-## Evaluate a customer journey
+## Evaluate operational reasoning and financial accuracy
+
+The general benchmark has 500 development descriptions, 100 reserved descriptions, 100 paired rewordings of development tasks and eight hand-written operational checks. Each original describes a different synthetic workflow. The business figures come from a smaller set of independent schedules and cost situations. The 100 rewordings change how the facts are expressed and do not increase the count of independent businesses. The 50-job pilot is a subset of development.
+
+Use the same Sol low call and deadlines as the application. Luna Decisions grades the explanation separately. The fast runner uses the reviewed job, production React cost and goal components, workflow data and the private request validator. The Chromium runner exercises the homepage, result, calculator, opt-in and simulated verification. Neither runner creates production requests or sends email. Keep the paths separate in reports. Timing measures the assessment call with validation and excludes browser rendering and the offline judge.
+
+### Running a candidate
+
+Before spending, run `npx tsx scripts/qa/repeat-job-journey.ts --estimate` offline. Add a group name such as `pilot` for a smaller estimate. The full two-pass plan excludes the overlapping pilot. With the costs of the first development run it would cost about $17.77. Set `JOB_EVAL_PLAN_USD` to reject a paired run projected to exceed that amount, with a second check after the first pass. This applies to one invocation of the paired runner. Actual billing varies with usage and caching.
+
+To check saved answers without a key or any charges, run `NODE_ENV=production npx tsx scripts/qa/assess-job-record.ts /path/to/first.jsonl > /tmp/replay.ui`. Use a fresh output file. For interrupted runs append `--partial` before the redirection. Partial replays always return a failing status and cannot be scored as complete. These checks test calculations, rendering and private request data without regenerating or grading the answers.
+
+These commands make paid API calls. Use fresh output paths outside the repository. With the installed dependency versions, each paired command can make two assessment calls and two independent judgments per case. A complete paired run across the four groups has 1,416 assessment attempts. A provider balance failure stops the run. Individual timeouts count as failures.
+
+```sh
+mkdir /tmp/job-candidate
+npx tsx scripts/qa/repeat-job-journey.ts --live reasoning /tmp/job-candidate/reasoning
+npx tsx scripts/qa/repeat-job-journey.ts --live development /tmp/job-candidate/development
+npx tsx scripts/qa/repeat-job-journey.ts --live paraphrases /tmp/job-candidate/paraphrases
+```
+
+Keep the candidate fixed across all groups. Inspect the failures, generalize one change and start another candidate in a new directory. Confirm the rendering and the form through Chromium with a browser installed. For a system Chromium, set PLAYWRIGHT_CHROMIUM_EXECUTABLE to its path. Test a frozen candidate on the reserve only after development passes.
+
+```sh
+npx tsx scripts/qa/run-job-journey.ts --live pilot /tmp/job-browser
+npx tsx scripts/qa/repeat-job-journey.ts --live reserve /tmp/job-candidate/reserve
+npx tsx scripts/qa/score-job-journey.ts --release /tmp/job-candidate
+```
+
+The last command is offline. It rejects missing or mixed results, duplicate generations and changed test data. Any individual intelligence score below 9, incorrect checked financial result, lost fact or difference in the compared record fields blocks the release score. The judgment rubric currently has seven or eight binary questions. One failed question puts an answer below 9. Audit weak judgments against the actual answers, especially before attributing a low score to a model or treating a category label as unambiguous. A review model can disagree with itself. Browser and component checks complement these judgments.
+
+To prepare another reserve after a previous set has been used for tuning, run `npx tsx scripts/qa/generate-job-bank.ts --live reserve /tmp/new-reserve.jsonl`. This paid generation step uses Luna to draft new task narratives and alternate wording without customer data. Inspect the staging file for duplicates, ambiguous task labels, contradictions and inappropriate units before copying it to `scripts/qa/fixtures/reserve.jsonl`. Freeze the file and independent answer keys before evaluating. Keep previously used cases as regression data.
+
+### Reading a production constraint
+
+A target can inherit the unit and time period of a stated baseline. A shift calendar can supply the number of workdays, including nonconsecutive days. The model selects excerpts for the number of parallel stations, output per cycle and fixed duration, or one aggregate line limit. The app computes theoretical throughput from those inputs. A finite shift starting empty counts whole completed cycles. An hourly pace represents an average. Variable work times, overlapping dwell, unsupported counts and conflicting observations do not justify a ceiling.
+
+The customer still sees a goal above that ceiling. The private record retains the requested output and the evidence for the ceiling. An impossible rate does not become an automatic minimum for matching. When the crew stays and the schedule and price are known, an output project can show monthly service cost without an achievable target. Cost per additional unit requires comparable rates and a positive, physically plausible increase.
+
+### First expanded experiment
+
+These are development results for an intermediate candidate. The 500-job run used the component path. The initial version of this path omitted the related video title and source from the reviewer's text. The current version includes them. These figures have not been regenerated using the latest prompt.
+
+| Description length | Cases | Intelligence | Finance | Record | Intelligence below 9 |
+|---|---:|---:|---:|---:|---:|
+| Up to 180 characters | 100 | 9.28 | 10 | 9.80 | 35 |
+| 181–999 | 200 | 9.73 | 9.95 | 9.85 | 20 |
+| 1,000–5,000 | 150 | 9.72 | 10 | 10 | 31 |
+| Over 5,000 | 50 | 9.15 | 10 | 10 | 24 |
+| Total | 500 | 9.58 | 9.98 | 9.90 | 110 |
+
+The run failed. All 500 model requests returned an answer. Median assessment latency was 7.50 seconds and p95 was 8.60 seconds. Estimated generation and judgment charges for this run were $6.28. The five deterministic failures included three category disagreements, a missing limitation and one lost target that also suppressed a monthly cost. Some synthetic category keys are debatable. One stacking operation never specified a pallet. The original scores retain all these failures.
+
+Of 500 references, 383 supplied enough inputs for payroll, 300 specified a monthly service comparison, 250 allowed a cost per extra unit and 100 supplied an aggregate capacity limit. Replaying the same responses after decoupling service cost from throughput cleared the financial miss. That replay does not establish a new model score. Across two live 50-job Chromium pilots, intelligence averaged 9.76 then 9.81. Eight and six answers respectively fell below 9. The second full run stopped on exhausted credits. No complete repeated release score exists and the reserved jobs have not been run against Sol.
+
+### Targeted development follow-up
+
+The service now asks Sol to return the sourced facts, wage and service roles, baseline, goal and physical capacity before writing its proposed approach. The same response supplies the exception and the condition for an update. The calculator uses the reviewed unit, can price an hourly service with unchanged payroll on a quality project and shows a shortfall when a fixed stage cannot support the requested pace.
+
+These paid development runs used Sol low for the answer and Luna Decisions for the independent review. Each row represents a separate revision and two generations per job. The reported record score uses the reference checks for each response. Repeat drift is a separate comparison of the selected fields, including units and secondary objectives.
+
+| Group | Answers | Intelligence | Finance | Record | Below 9 | Jobs with repeat drift | Median / p95 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Operational checks | 16 | 9.58 | 10 | 10 | 3 | 0 | 6.76 s / 9.62 s |
+| Pilot | 100 | 9.77 | 10 | 10 | 15 | 1 | 7.54 s / 8.58 s |
+| Targeted retest | 32 | 9.55 | 10 | 10 | 10 | 0 | 7.65 s / 8.83 s |
+
+The diagnostic group contains every previously flagged job and the job with a changed secondary goal. It has four jobs from each length band. On those same 16 jobs the earlier revisions averaged 9.06 for intelligence, with 18 of 32 answers below 9. The retest put more emphasis on concrete actions under uncertainty, preserving required handoffs and separating workmanship requirements from additional business objectives. Five answers still missed the opportunity criterion, four missed the reason for updates, one missed an operational constraint and one was judged implausible. One answer failed two criteria. The weakest answer scored 7.5. Some sparse requests support several interpretations. Review these flags with the original descriptions before changing the rubric.
+
+Estimated charges for all three groups plus a repeat grade of 50 archived answers were $1.85. Regrading those archived answers changed no verdicts. The browser replay of the first operational pass and the second diagnostic pass completed all 24 simulated email verification flows. Their visible answers and diagrams agreed with the component path after whitespace normalization. The later change to recognize singular and plural count nouns was checked offline.
+
+The targeted retest is selected from failures and includes no new independent businesses. It does not establish the effect across the full dataset. The stricter release standard remains unmet. Run `npx tsx scripts/qa/repeat-job-journey.ts --estimate diagnostic` to forecast the cost of repeating just these cases. They are excluded from the release total.
+
+## Earlier customer journey benchmark
 
 Use synthetic descriptions only. The 21 practice cases cover all ten job categories. The first 12 independent cases are in `holdout` and the next 12 in `transfer`. Once a failure informs a change, keep that case as a regression and reserve a new set for independent evaluation. Do not change the answer key to make a candidate pass. The original 135-case suite remains available separately and overlaps the practice set.
 
@@ -70,7 +143,7 @@ Read `results.report` even on nonzero exit. The runner preserves failures. Missi
 - **Financial accuracy** requires all applicable reference inputs, correctly assigned limits, direct wages, costs, and treatment of retained employees to agree. A missing wage must stay unknown in the record even with labeled calculator examples. Count only cases with an independent financial reference. A failed journey scores zero.
 - **Record consistency** checks the expected job facts and the submitted request through simulated verification. Wrong work, lost requirements, incorrect rates or status, and failed journeys score zero. A display-only calculator error affects finance separately.
 
-Report the mean of the three scores overall and by length. Simple covers up to 180 characters, complex 181–999, detailed 1,000–5,000, and long over 5,000. Require each score to reach 9 in each band and overall. Any deterministic miss or individual intelligence score below 7 also blocks the candidate. Show job category counts separately because many samples are small. The results describe these cases only.
+Report the mean of the three scores overall and by length. Simple covers up to 180 characters, complex 181–999, detailed 1,000–5,000, and long over 5,000. Require each score to reach 9 in each band and overall. Any deterministic miss or individual intelligence score below 9 also blocks the candidate. The original experiments below used 7 as the individual floor. Show job category counts separately because many samples are small. The results describe these cases only.
 
 ### How the calculation works
 
@@ -97,7 +170,7 @@ Sol low generated the assessments. Luna Decisions independently judged the displ
 
 The first set's missing limitation was a structural failure. The explanation already mentioned a possible jam. The earlier version could also discard useful headings containing commercial vocabulary. We did not record the discarded wording, so the exact cause of that missing heading is unknown. The second set exposed an example payroll when the owner had supplied the complete crew, hours and wage. After the change, the same description showed one employee, 25 hours per week, $24 per hour and $2,600 per month. A test ID shared with an unrelated older fixture was renamed between runs. The customer text and expected results stayed the same.
 
-### Final run on known cases
+### Historical run on known cases with the earlier floor
 
 Each of the three suites passed separately. Practice scored 9.87, the first independent set scored 9.85 on its final rerun and the second scored 9.97. The combined figures below pool individual cases, with 38 independent financial references. Seven cases contribute to intelligence and record checks only. All jobs were synthetic and had been seen by this point. This measures regression performance. Future changes need new independent samples.
 

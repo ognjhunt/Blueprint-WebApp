@@ -1,14 +1,24 @@
 // Offline. One directory per experiment. Never fill missing scores with a pass.
 import { readFileSync } from "node:fs";
 import { casesFor } from "./job-advice-cases";
-import { combinedScore, scorecard, type Attempt } from "./job-advice-scorecard";
+import { combinedScore, repeatScore, releaseScore, scorecard, type Attempt } from "./job-advice-scorecard";
 
 function score(prefix: string) {
   const read = (ext: string) => readFileSync(prefix + ext, "utf8").trim().split("\n").map(x => JSON.parse(x));
   const attempts: Attempt[] = read(".jsonl");
   return scorecard(casesFor(attempts[0].suite), attempts, read(".ui"), read(".grades"));
 }
-if (process.argv[2] === "--combined") {
+if (process.argv[2] === "--release") {
+  const suites = ["development", "paraphrases", "reasoning", "reserve"];
+  if (process.argv.length !== 4) throw Error("Expected --release <parent-directory>");
+  const report = releaseScore(suites.map(s => ["first", "second"].map(run => score(process.argv[3] + "/" + s + "/" + run))));
+  console.log(JSON.stringify(report, null, 2));
+  if (!report.passes) process.exitCode = 1;
+} else if (process.argv[2] === "--repeat") {
+  const report = repeatScore(process.argv.slice(3).map(score));
+  console.log(JSON.stringify(report, null, 2));
+  if (!report.passes) process.exitCode = 1;
+} else if (process.argv[2] === "--combined") {
   const report = combinedScore(process.argv.slice(3).map(score));
   console.log(JSON.stringify(report, null, 2));
   if (!report.passes) process.exitCode = 1;

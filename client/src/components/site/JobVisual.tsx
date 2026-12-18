@@ -1,3 +1,4 @@
+import type { productionLimit } from "../../lib/jobAssessment";
 import { currentDemos } from "@/data/jobDemos";
 import { ArrowUpRight, Play, AlignCenter, Combine, ListOrdered, Pause, Paperclip, Ruler, Scale, Scissors, Tags, ArrowRight, Boxes, Cog, Forklift, Hand, HandHelping, Layers, PackageOpen,
   ScanBarcode, ScanSearch, Shirt, Soup, Sparkles, UserRoundCheck, type LucideIcon } from "lucide-react";
@@ -96,8 +97,8 @@ const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 
 const suffix = { percent: "%", minutes: " min", seconds: " s", hours: " h", count: "" };
 const first = { quality: "Quality first", output: "Output first", staffing: "Staffing first", nights: "Night coverage first", cost: "Cost first" };
 
-export function JobGoals({ review, check, pace, target, goal = review?.goal }: {
-  review?: JobAdvice; check: Check; pace: number | null; target?: number; goal?: JobAdvice["goal"] | null;
+export function JobGoals({ review, limit, check, pace, target, goal = review?.goal }: {
+  limit?: ReturnType<typeof productionLimit>; review?: JobAdvice; check: Check; pace: number | null; target?: number; goal?: JobAdvice["goal"] | null;
 }) {
   const unit = check.targetNoun || review?.baseline?.unit || "units";
   const noun = unit[0].toUpperCase() + unit.slice(1);
@@ -112,9 +113,9 @@ export function JobGoals({ review, check, pace, target, goal = review?.goal }: {
     now: fmt(errors.current) + "%", goal: (errors.below ? "<" : "") + fmt(errors.target) + "%" });
   const hasMeasures = values.length > 0;
   if (target && pace && !check.conflict) {
-    if (!hasMeasures && check.hours && check.perShift && check.target)
-      values.push({ priority: "output", label: "Per shift (" + check.hours + " h)", now: fmt(pace * check.hours), goal: fmt(check.target) });
-    values.push({ priority: "output", label: noun + " per hour", now: fmt(pace), goal: fmt(target) });
+    if ((!hasMeasures || limit) && check.hours && check.perShift && check.target)
+      values.push({ priority: "output", label: limit ? noun + " per shift" : "Per shift (" + check.hours + " h)", now: fmt(pace * check.hours), goal: fmt(check.target) });
+    if (!limit || limit.period !== "shift" || !hasMeasures) values.push({ priority: "output", label: noun + " per hour", now: fmt(pace), goal: fmt(target) });
   } else if (!check.conflict && check.target && check.targetPeriod && (target || goal === "output" || review?.target)) {
     // Comparable per-period totals are useful even without operating hours.
     const period = check.targetPeriod;
@@ -135,5 +136,16 @@ export function JobGoals({ review, check, pace, target, goal = review?.goal }: {
     <dl>{values.map(({ label, now, goal }, i) => <div key={i}>
       <dt>{label}</dt><dd>{now && <>{now} <span>→</span> </>}{goal}</dd>
     </div>)}</dl>
+    {limit && <p className="dj-capacity">
+      {limit.stage.mode === "fixed_cycle" ? <>
+        With {limit.stage.parallel} {limit.stage.parallel === 1 ? "station" : "stations"} completing {limit.stage.batch} {limit.stage.batch === 1 ? "unit" : "units"} each
+        every {limit.stage.seconds === 1 ? "second" : limit.stage.seconds === 60 ? "minute" :
+          limit.stage.seconds % 60 ? fmt(limit.stage.seconds) + " seconds" : fmt(limit.stage.seconds / 60) + " minutes"},
+        the theoretical limit{limit.period === "shift" ? " starting empty" : ""} is{" "}
+      </> : <>The line can handle at most </>}
+      <strong>{fmt(limit.maximum)} {limit.unit} per {limit.period}</strong>.
+      {limit.exceeds ? <> Even with no delays, that’s {fmt(limit.gap)} short of your goal. Faster handling alone can’t close the gap.</>
+        : <> Stops and rejects can reduce actual output.</>}
+    </p>}
   </section>;
 }

@@ -3,7 +3,7 @@ import { US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
 import type { JobAdvice, OutputTarget } from "./jobAdvice";
 import type { Goal } from "./checkModel";
 import { parseJobNumbers, type JobNumbers } from "./jobNumbers";
-import { followUps, reviewedAnswer } from "./jobAdvice";
+import { followUps, reviewedAnswer, sameOutputUnit } from "./jobAdvice";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Criterion, UpdateTask } from "./taskUpdates";
 
@@ -41,6 +41,23 @@ export function statedState(words: string) {
 }
 
 export type Selection = { priority: Goal | null; answer: string };
+// This is a bound on physical throughput, not a provider performance claim.
+// Whole batches count only for a finite shift starting empty. Hourly pace
+// represents a sustained average, so long cycles can yield fractional rates.
+export function productionLimit(review: JobAdvice | undefined, current?: number, weekHours = review?.basis?.weekHours) {
+  const stage = review?.capacity, target = review?.target;
+  if (!stage || !target || !target.unit) return;
+  const hours = target.period === "hour" ? 1 : target.period === "shift" ? review.basis?.shiftHours :
+    target.period === "week" ? weekHours : undefined;
+  if (!hours) return;
+  const cycles = hours * 3600 / stage.seconds;
+  const batches = target.period === "shift" && stage.mode === "fixed_cycle" ? Math.floor(cycles) : cycles;
+  const maximum = batches * stage.parallel * stage.batch;
+  if (maximum < 0 || !Number.isFinite(maximum) || (current && current * hours > maximum + 1e-8)) return;
+  return { maximum, hours, requested: target.value, period: target.period, unit: target.unit,
+    exceeds: target.value > maximum + 1e-8, gap: Math.max(0, target.value - maximum), stage };
+}
+
 export function assessJob(words: string, kind: OfferJobType | null, selection: Selection,
   overrides: JobNumbers = {}, check = jobCheck(words), deviceGoal?: Goal, review?: JobAdvice) {
   const { priority, answer } = selection;
@@ -72,9 +89,8 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     : period === "day" ? check.dailyHours : overrides.weekHours ?? check.figures.weekHours;
   if (baseline && !check.conflict) {
     const hours = hoursFor(baseline.period);
-    const unit = (s: string) => s.toLowerCase().replace(/s$/, "");
     const targetUnit = check.targetNoun ?? target?.unit;
-    if ((targetUnit && baseline.unit && unit(targetUnit) !== unit(baseline.unit)) ||
+    if ((targetUnit && baseline.unit && !sameOutputUnit(targetUnit, baseline.unit)) ||
         (hours && check.figures.perHour && Math.abs(check.figures.perHour - baseline.value / hours) > 0.001)) {
       check = { ...check, conflict: true };
     } else if (hours && !check.figures.perHour && baseline.unit && parseJobNumbers({ perHour: baseline.value / hours }).ok) {
@@ -98,7 +114,10 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
       perShift: target.period === "shift", required: hours ? target.value / hours : undefined };
   }
   const targetPace = wantsOutput && !check.conflict ? check.required : undefined;
-  const pace = suggestedCriterion(targetPace ? "output" : goal, targetPace);
+  const limit = target && !check.conflict ? productionLimit(review, overrides.perHour ?? check.figures.perHour, overrides.weekHours) : undefined;
+  // Preserve the aspiration as a sourced requirement for staff, but never
+  // filter out every provider with a physically impossible hard minimum.
+  const pace = limit?.exceeds ? undefined : suggestedCriterion(targetPace ? "output" : goal, targetPace);
   // Prefer the customer's actual exception or bottleneck. The staff review
   // already receives all constraints, even when price or pace takes priority.
   const step = review?.kind === kind && review?.facts &&
@@ -109,8 +128,17 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   const requirements = review?.facts && review.kind === kind
     ? { ...review.facts, ...(goal ? { primary: goal } : {}) } : undefined;
   const partialSavings = choice === "Some of the shift" || (!choice && basis?.payroll === "partial");
-  return { check, goal, targetPace, partialSavings, follow, choice, reviewDescription, reviewTask, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
-    limitedSavings: partialSavings || (!basis && !!review?.facts?.retained) || check.retainCrew || choice === "None" };
+  const limitedSavings = partialSavings || (!basis && !!review?.facts?.retained) || check.retainCrew || choice === "None";
+  // The hourly service bill for an output project depends on operating
+  // hours, not on the existence or feasibility of an output target.
+  const comparison = limitedSavings && !partialSavings &&
+    check.maximum?.unit === "usd_robot_hour" && (wantsOutput || basis?.payroll === "unchanged")
+      ? { rate: check.maximum.value, target: targetPace, unit: check.targetNoun, exceeds: limit?.exceeds, output: wantsOutput } : undefined;
+  // Display the same counted object in the result and calculator. A broad
+  // category can cover many different units of finished work.
+  const outputUnit = check.conflict ? undefined : baseline?.unit ?? target?.unit;
+  return { check, goal, targetPace, outputUnit, limit, comparison, partialSavings, follow, choice, reviewDescription, reviewTask, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
+    limitedSavings };
 }
 
 export function updateFor(assessment: ReturnType<typeof assessJob>, kind: OfferJobType | null, source: UpdateTask["source"]): UpdateTask {

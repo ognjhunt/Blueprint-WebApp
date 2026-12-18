@@ -1,5 +1,6 @@
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
-import { basisSchema, readBasis } from "./jobEconomics";
+import { capacitySchema, readCapacity } from "./jobCapacity";
+import { amount, basisSchema, readBasis } from "./jobEconomics";
 import { currentDemos, jobDemos } from "../../client/src/data/jobDemos";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
@@ -18,17 +19,20 @@ export const adviceRequest = z.object({
 // Suppliers, figures and actions stay under application control. Screen all
 // generated display text independently of the user's original quotes.
 const line = z.string().trim().max(600).refine(s => screened(s) && !hasMoney(s) &&
-  !/[0-9<>]|\b(?:quote|contact (?:us|them|the company)|email|phone number|your phone|by phone|(?:your|street|mailing|physical|site) address|click|buy|guarantee\w*|(?:company|supplier|provider|robot) (?:is available|will|can do)|Ultra|Tutor|Weave|Chef|Cobot|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
+  !/\b(?:Ultra|Tutor|Weave|Chef|Cobot)\b/.test(s) &&
+  !/[0-9<>]|\b(?:quote|contact (?:us|them|the company)|email|phone number|your phone|by phone|(?:your|street|mailing|physical|site) address|click|buy|guarantee\w*|(?:company|supplier|provider|robot) (?:is available|will|can do)|(?:ultra|tutor|weave|chef|cobot) (?:robotics|intelligence|offers|reports|can|will)|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
 const snippets = z.array(z.string());
 const output = z.strictObject({ quote: z.string(), value: z.number(), period: z.enum(["hour", "shift", "day", "week"]), unit: z.string().nullable() }).nullable();
-const extraction = z.strictObject({
+const job = z.strictObject({
   kind: z.enum(PILOT_OFFER_JOB_TYPES), uncertain: z.boolean(), goal: z.enum([...goalValues, "unknown"]),
   facts: z.strictObject({
     steps: snippets, constraints: snippets, bottlenecks: snippets, exceptions: snippets,
     quantities: snippets, future: snippets, secondary: z.array(z.enum(goalValues)), retained: z.string().nullable(),
   }),
-  target: output,
-  siteState: z.string().nullable(), related: z.boolean(),
+  siteState: z.string().nullable(),
+});
+const assessment = z.strictObject({
+  related: z.boolean(),
   approach: z.string().nullable(), limitation: z.string().nullable(), match: z.string().nullable(), question: z.string().nullable(),
 });
 // Sol selects illustration content during the same reading. It never supplies
@@ -40,7 +44,29 @@ const visual = z.strictObject({
 });
 const focus = z.strictObject({ label: z.string(), quote: z.string() }).nullable();
 const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.string() }).nullable();
-const schema = z.toJSONSchema(extraction.extend({ basis: basisSchema, demo, visual, baseline: output, metrics: z.array(measure), priorityQuote: z.string().nullable(), focus }));
+// Generate the sourced record before the advice. This lets a single response
+// use the same goal, staffing, limits and exceptions for each recommendation.
+const extraction = job.extend({ target: output, ...assessment.shape });
+const schema = z.toJSONSchema(job.extend({
+  priorityQuote: z.string().nullable(), basis: basisSchema, baseline: output, target: output,
+  capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...assessment.shape,
+}));
+
+// A short quote may also occur inside a larger amount. Verify each
+// occurrence in the source, including the digits outside the quote.
+function hasOutputValue(text: string, quote: string, value: number, from = 0) {
+  if (!quote.length || quote.length > 240 || value <= 0 || value > 1_000_000) return false;
+  for (const token of quote.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?|\.\d+/g)) {
+    if (Number(token[0].replaceAll(",", "")) !== value) continue;
+    for (let at = text.indexOf(quote, from); at >= 0; at = text.indexOf(quote, at + 1)) {
+      const start = at + token.index!;
+      const left = text.slice(Math.max(0, start - 2), start);
+      const right = text.slice(start + token[0].length, start + token[0].length + 3);
+      if (!/(?:[\d.$]|\d,)$/.test(left) && !/^(?:\d|[.,]\d|%|[km]\b)/i.test(right)) return true;
+    }
+  }
+  return false;
+}
 
 // The quote anchors the opportunity to this job. A heading can use ordinary
 // sentence structure, including punctuation. It never supplies evidence.
@@ -156,7 +182,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
-  const { basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
+  const { capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
   // Quotes can travel to a match request. Keep only excerpts that also
   // exist in its wage-free copy, even if the model repeats a price.
@@ -169,22 +195,37 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const demoId = selected && step && !parsed.uncertain && demos.some(d => d.id === selected.id)
     && facts.steps.some(s => s.toLowerCase() === step) && !facts.future.some(s => s.toLowerCase().includes(step))
     ? selected.id : undefined;
-  // An extracted rate needs a literal amount and period in the same clause.
+  // A rate needs both a literal quantity and a supported period.
   // The model never computes a rate, extrapolates a shift or sets a price.
   const period = { shift: /\bshifts?\b/i, hour: /\b(?:hours?|hrs?|hourly)\b/i, day: /\b(?:days?|daily)\b/i, week: /\b(?:weeks?|weekly)\b/i };
-  const readOutput = (t: z.infer<typeof output> | undefined) => t && t.quote.length <= 240 && task.includes(t.quote) && shareable.includes(t.quote) && t.value > 0 && t.value <= 1_000_000 &&
-    period[t.period].test(t.quote) && t.quote.match(/\d[\d,]*(?:\.\d+)?/g)?.some(n => Number(n.replace(/,/g, "")) === t.value)
+  const readOutput = (t: z.infer<typeof output> | undefined) => t && period[t.period].test(t.quote) &&
+    shareable.includes(t.quote) && hasOutputValue(task, t.quote, t.value)
     ? { quote: t.quote, value: t.value, period: t.period,
       ...(t.unit && t.quote.includes(t.unit) && /^[a-z -]{1,32}$/i.test(t.unit) ? { unit: t.unit } : {}) } : undefined;
-  const target = readOutput(parsed.target);
   const current = output.safeParse(rawBaseline).data;
   const baseline = readOutput(current);
+  // A target can refer back to the preceding team total. Only inherit
+  // its period when the two readings agree, the number is sourced and
+  // the short target clause does not introduce a different time unit.
+  const next = parsed.target;
+  let target = readOutput(next);
+  if (!target && baseline?.unit && next && next.period === baseline.period &&
+      (!next.unit || next.unit === baseline.unit) && next.quote.length <= 240 &&
+      !Object.values(period).some(p => p.test(next.quote)) && next.value > 0 && next.value <= 1_000_000 &&
+      !/[$%]/.test(next.quote) && shareable.includes(next.quote) &&
+      amount(task.toLowerCase(), next.quote) === next.value) {
+    const start = task.indexOf(baseline.quote) + baseline.quote.length;
+    if (hasOutputValue(task, next.quote, next.value, start) ||
+        (!/\d/.test(next.quote) && task.indexOf(next.quote, start) >= start))
+      target = { ...next, unit: baseline.unit };
+  }
   // The same count can have different names in two clauses. Only share a
   // noun when both readings agree and at least one source uses it literally.
   if (baseline && target && current?.unit && current.unit === parsed.target?.unit) {
     const shared = baseline.unit ?? target.unit;
     if (shared) baseline.unit = target.unit = shared;
   }
+  const capacity = readCapacity(shareable, rawCapacity, target);
   const { metrics, quotes } = readMeasures(shareable, rawMetrics, label => line.safeParse("Measure is " + label).success);
   // Share only the owner's excerpts, never generated descriptions or wages.
   const priorityQuote = typeof priority === "string" && priority.length >= 4 && priority.length <= 240 &&
@@ -193,7 +234,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const inputs = basisSchema.safeParse(rawBasis).data;
   const staffing = [basis?.people ? inputs?.crewNow?.quote : null, basis?.after ? inputs?.crewAfter?.quote : null, inputs?.weeklyHours, inputs?.shiftHours, inputs?.shiftsPerWeek]
     .filter((q): q is string => !!q && q.length <= 150 && /[a-z]/i.test(q) && !hasMoney(q));
-  const quantities = [baseline?.quote, target?.quote, ...quotes, ...staffing, ...facts.quantities]
+  const quantities = [baseline?.quote, target?.quote, ...(capacity?.quotes ?? []), ...quotes, ...staffing, ...facts.quantities]
     .filter((s): s is string => !!s && s.length >= 2 && shareable.includes(s));
   facts.quantities = [...new Set(quantities)].slice(0, 12);
   // Isolate optional prose. An unsafe sentence cannot erase a sound assessment.
@@ -217,6 +258,6 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const code = usStateCodeOf(quoted);
   const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b").test(task)
     && (quoted.length > 2 || quoted === code) ? code : null;
-  return { ...result, ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
+  return { ...result, ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain };
 }

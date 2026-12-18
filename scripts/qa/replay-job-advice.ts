@@ -28,6 +28,10 @@ for (const scenario of scenarios) {
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 async function replay(s: Scenario) {
   const { task, matchingTask } = prepare(s);
+  const ceiling = s.expected?.ceiling;
+  const requested = s.expected?.targetPace;
+  const beyond = ceiling && requested && ceiling < requested * (s.expected?.periodHours ?? 1);
+  const required = beyond ? undefined : requested;
   const edited = !!(s.answer || s.selectedPriority || s.overrides);
   const original = edited ? prepare({ ...s, answer: undefined, selectedPriority: undefined, overrides: undefined }).task : task;
   const { advice } = responses.get(s.id)!;
@@ -60,7 +64,7 @@ async function replay(s: Scenario) {
       if (!file.startsWith(root + sep)) return route.abort();
       return route.fulfill({ path: file });
     });
-    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.goto(origin, { waitUntil: "load" });
     await page.locator(".pp-hero textarea").fill(s.words);
     expect(writes).toHaveLength(0);
     await page.getByRole("button", { name: "Check my job", exact: true }).click();
@@ -136,6 +140,8 @@ async function replay(s: Scenario) {
         pace: await read("per-hour"), examples: (await section.locator("#start-estimate-note").innerText()).includes("Example numbers"),
         payroll: await section.locator(".dj-band-figure strong").first().innerText(), text: await section.innerText() };
       missed.push(...calculatorMisses(s, calculator));
+      if (s.expected?.perHour && advice?.baseline?.unit && !(await section.locator('label[for="start-per-hour"]').innerText())
+        .toLowerCase().startsWith(advice.baseline.unit.toLowerCase() + " ")) missed.push("calculator output unit");
       await toggle.click();
     }
     await cta.click();
@@ -165,7 +171,7 @@ async function replay(s: Scenario) {
         missed.push("saved service limit");
       if (price?.setupMaximum !== setup) missed.push("saved setup limit");
       if (unchanged && !saved.requirements?.retained) missed.push("saved retention");
-      if (s.expected?.targetPace && !(c && "minimum" in c && c.minimum?.value === s.expected.targetPace))
+      if (requested && (c && "minimum" in c ? c.minimum?.value : undefined) !== required)
         missed.push("saved minimum");
     }
     const e = s.expected;
@@ -195,8 +201,19 @@ async function replay(s: Scenario) {
       }
       if (e.perHour && e.targetPace) {
         const fmt = (n: number) => n.toLocaleString("en-US");
-        await expect(page.locator(".dj-goals-summary")).toContainText(fmt(e.perHour) + " → " + fmt(e.targetPace));
-        expect(c && "minimum" in c && c.minimum?.value).toBe(e.targetPace);
+        const hours = e.ceiling != null && e.errors ? e.periodHours ?? 1 : 1;
+        await expect(goals).toContainText(fmt(e.perHour * hours) + " → " + fmt(e.targetPace * hours));
+        expect(c && "minimum" in c ? c.minimum?.value : undefined).toBe(required);
+      }
+      if (ceiling != null) {
+        const bound = goals.locator(".dj-capacity");
+        await expect(bound.locator("strong")).toContainText(ceiling.toLocaleString("en-US") + " ");
+        if (beyond && requested) {
+          const shortfall = requested * (e.periodHours ?? 1) - ceiling;
+          await expect(bound).toContainText(shortfall.toLocaleString("en-US") + " short of your goal");
+        }
+        for (const quote of advice.capacity?.quotes ?? []) if (!saved.requirements?.quantities.includes(quote)) missed.push("saved capacity");
+        if (!advice.target || !saved.requirements?.quantities.includes(advice.target.quote)) missed.push("saved goal");
       }
       if (e.pay) {
         await expect(page.locator("#start-pay")).toHaveValue(String(e.pay));
@@ -231,7 +248,7 @@ async function replay(s: Scenario) {
 try {
   const queue = scenarios.filter(s => !process.argv[3] || process.argv.slice(3).includes(s.id));
   if (!queue.length) throw Error("No matching scenarios");
-  await Promise.all([0, 1].map(async () => {
+  await Promise.all([0, 1, 2, 3].map(async () => {
     for (let item = queue.shift(); item; item = queue.shift()) await replay(item);
   }));
 } finally { await browser.close(); }
