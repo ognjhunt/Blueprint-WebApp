@@ -39,7 +39,9 @@ resolves the list via `monthlyRoboticsReaders()` with the latest expiry, deletio
 and suppression checks. A mailbox with several active opt-ins appears once. Each
 request lasts one year from verification. A stop code for a participating job
 can stop the roundup across verified jobs for that address while retaining job
-alerts. Deleting a job alone removes that job’s permission.
+alerts. Older codes cannot restore the roundup, even for a different job at
+the same address. Codes for job alerts alone still work. Deleting a job alone
+removes that job’s permission.
 
 This feature collects and counts subscriptions. It does not schedule, compose or
 send issues. When preparing an issue, use the reviewed editorial content, the

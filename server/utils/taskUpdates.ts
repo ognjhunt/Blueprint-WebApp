@@ -48,7 +48,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 type ReviewLink = {
   hash: string; until: number; sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
 };
-type Challenge = { code: string; tries: number; consentAt: number };
+type Challenge = { code: string; tries: number; consentAt: number; jobOnly?: boolean };
 type RecordData = {
   lookupKey?: string;
   reviewKeys?: string[];
@@ -139,6 +139,7 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
     if (!row) return false;
     const challenge = challengeOf(row);
     if (!challenge || !canVerify(row, challenge)) return false;
+    if (r.roundup && row.status === "verified" && row.recheck?.jobOnly) return false;
     if (!same(challenge.code, codeHash(r, code))) {
       const tries = challenge.tries + 1;
       tx.update(ref, row.status === "verified" ? { recheck: { ...challenge, tries } } : { tries });
@@ -215,12 +216,25 @@ export async function stopRoundup(token: string) {
     const jobs = await tx.get(store.collection(collection).where("lookupKey", "in", keys));
     for (const job of jobs.docs) {
       const record = job.data() as RecordData;
-      if (!active(record)) continue;
+      if (record.version !== UPDATE_VERSION) continue;
       const { roundup, ...request } = await unseal(job.id, record);
-      if (!roundup || request.email !== original.email) continue;
-      const { recheck, ...keep } = record;
-      const sealed = await encryptBoundFieldValue(JSON.stringify(request), collection + "/" + job.id);
-      tx.set(job.ref, { ...keep, sealed });
+      if (request.email !== original.email) continue;
+      if (record.status === "pending") {
+        // A combined code is bound to both choices. A fresh request is needed.
+        if (roundup) {
+          tx.delete(job.ref);
+          if (demoUpdatesEnabled()) tx.delete(store.collection(mailbox).doc(job.id));
+        }
+        continue;
+      }
+      if (!active(record) || (!roundup && !record.recheck)) continue;
+      // A recheck can add permission even if the saved job never had it.
+      // The hash still binds the code to its original choices, so a code for
+      // job alerts alone remains usable and a combined code cannot be reused.
+      const next = { ...record };
+      if (record.recheck) next.recheck = { ...record.recheck, jobOnly: true };
+      if (roundup) next.sealed = await encryptBoundFieldValue(JSON.stringify(request), collection + "/" + job.id);
+      tx.set(job.ref, next);
     }
     return true;
   });

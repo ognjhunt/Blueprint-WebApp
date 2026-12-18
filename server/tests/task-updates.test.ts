@@ -629,6 +629,35 @@ it("counts one verified reader across jobs and stops the roundup separately from
   expect(sendEmail).not.toHaveBeenCalled();
 });
 
+it("withdraws outstanding roundup codes across new and verified jobs without breaking job-only codes", async () => {
+  const subscribed: UpdateRequest = { ...request, roundup: ROUNDUP_VERSION };
+  await requestUpdate(subscribed, "subscribed");
+  const token = mail().split("\n").at(-1)!;
+  expect(await verifyUpdate(subscribed, code())).toBe(true);
+
+  async function challenge(job: UpdateRequest) {
+    // Leave only the latest simulated email so we read the code for this job.
+    for (const key of state.docs.keys()) if (key.startsWith("privateTaskUpdateTestMail/")) state.docs.delete(key);
+    await requestUpdate(job, "other-jobs");
+    return code();
+  }
+  const existing: UpdateRequest = { ...request, kind: "sorting", task: "Sort totes." };
+  expect(await verifyUpdate(existing, await challenge(existing))).toBe(true);
+  const addition: UpdateRequest = { ...existing, roundup: ROUNDUP_VERSION };
+  const addCode = await challenge(addition);
+  const pending = { ...subscribed, task: "Stack cartons." };
+  const pendingCode = await challenge(pending);
+  const jobOnly = { ...request, task: "Stack plastic bins." };
+  const jobCode = await challenge(jobOnly);
+
+  expect((await post("stop-roundup", { token })).status).toBe(200);
+  expect(await verifyUpdate(addition, addCode)).toBe(false);
+  expect(await verifyUpdate(pending, pendingCode)).toBe(false);
+  expect(await verifyUpdate(jobOnly, jobCode)).toBe(true);
+  expect(await readers()).toEqual([]);
+  expect((await reviewUpdates({})).rows).toHaveLength(3);
+});
+
 it("rechecks suppressions, expiry and deletion when building a monthly audience", async () => {
   const r: UpdateRequest = { ...request, roundup: ROUNDUP_VERSION };
   await requestUpdate(r, "monthly");
