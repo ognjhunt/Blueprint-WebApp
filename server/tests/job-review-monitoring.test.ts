@@ -8,7 +8,6 @@ import router from "../routes/job-advice";
 
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true }));
-vi.mock("../utils/durableDailyCaps", () => ({ consumeDailyCaps: async () => ({ allowed: true }) }));
 
 // A provider credit failure was observed in production. Recreate the failure
 // class only, using invented inputs. A retry must be a fresh customer action.
