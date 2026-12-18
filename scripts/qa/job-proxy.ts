@@ -146,7 +146,7 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
   // An older checkout has no stakes sentence. The same harness renders both.
   const shown = "supportedHeading" in evidence && evidence.supportedHeading(a.kind, related, a.uncertain);
   const stakes = "jobStakes" in estimate ? [estimate.jobStakes({ people, weekHours, pay: check.pay, dailyHours: check.dailyHours, after: a.basis?.after, serviceAnHour: check.maximum?.unit === "usd_robot_hour" ? check.maximum.value : null,
-    costGoal: goal === "cost", payroll: limitedSavings ? partialSavings ? "partial" : "unchanged" : "unknown" }),
+    costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", payroll: limitedSavings ? partialSavings ? "partial" : "unchanged" : "unknown" }),
     !shown && !limit && a.target ? estimate.paceMeaning(targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null;
   render(React.createElement(JobGoals, { review: a, limit, check, pace: numbers.perHour, target: targetPace, goal }));
   const goals = Array.from(root.querySelectorAll("h2, dt, dd, p"), n => n.textContent).join("\n");

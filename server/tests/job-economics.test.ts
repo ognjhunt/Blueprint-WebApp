@@ -133,6 +133,23 @@ it("prices a quality project with retained payroll without assuming a throughput
 });
 
 it.each([
+  ["5 hours", "every day of the week", 35], ["5 hours", "every Tuesday and every Friday", 10],
+  ["5 hours", "every other Tuesday", undefined], ["5 hours", "most days of the week", undefined],
+] as const)("reads plainly stated days for %s on %s", (dailyHours, daysPerWeek, total) => {
+  const task = `One person spends ${dailyHours} on this ${daysPerWeek}.`;
+  expect(readBasis(task, { ...empty, dailyHours, daysPerWeek }, null)?.weekHours).toBe(total);
+});
+
+it("uses one ordinary shift on each stated day only when no count of shifts is given", () => {
+  const task = "Each works 8 hours a day, five days a week. We run 10 shifts a week.";
+  const inputs = { ...empty, shiftHours: "8 hours a day", daysPerWeek: "five days a week" };
+  expect(readBasis(task, inputs, null)?.weekHours).toBe(40);
+  expect(readBasis(task, { ...inputs, shiftsPerWeek: "10 shifts" }, null)?.weekHours).toBe(80);
+  expect(readBasis(task, { ...inputs, shiftsPerWeek: "several shifts" }, null)?.weekHours).toBeUndefined();
+  expect(readBasis(task, { ...inputs, daysPerWeek: "most days" }, null)?.weekHours).toBeUndefined();
+});
+
+it.each([
   ["90 minutes", "every weekday", 7.5], ["3 hours","Monday through Friday",15],
   ["3 hours","Saturday to Tuesday",12], ["2 hours","four days a week",8],
   ["3 hours","weekends",undefined], ["2 hours","most weekdays",undefined],

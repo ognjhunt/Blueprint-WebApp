@@ -67,6 +67,10 @@ it("bounds labor time and wages from the manager's own figures without assuming 
   for (const missing of [{}, { weekHours: 40, pay: 20 }, { people: 2, pay: 20 }, { people: 0, weekHours: 10 }, { people: 1, weekHours: -4 }])
     expect(jobStakes({ ...missing, payroll: "unknown" })).toBeNull();
   expect(jobStakes({ people: 1, weekHours: 15, payroll: "unknown" })).not.toMatch(/\$/);
+  // More output or better quality: hours on the job are scale, never the benefit.
+  const press = jobStakes({ people: 1, weekHours: 40, pay: 24, payroll: "unknown", gainGoal: true })!;
+  expect(press).toBe("This job takes 40 staff hours a week ($4,160 a month in wages today). That is the labor on the job today, not a saving.");
+  expect(jobStakes({ people: 1, weekHours: 40, pay: 24, payroll: "unchanged", gainGoal: true })).toContain("wage savings are $0");
 });
 
 it("states a team target as an average interval and never as a robot cycle", () => {

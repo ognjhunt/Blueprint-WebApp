@@ -1017,6 +1017,13 @@ test("reviewed payroll and limits survive calculator corrections and email verif
   await page.locator(".hero-box textarea").fill(words);
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.locator(".dj-goals-summary")).toContainText("100 → 150");
+  // The manager's own figures bound the result: 2 people × 40 hours × $22.50 × 52 / 12.
+  const stakes = page.locator(".dj-stakes");
+  for (const value of ["80 staff hours a week", "$7,800 a month", "at most 40 staff hours", "wage savings are $0"])
+    await expect(stakes).toContainText(value);
+  const top = async (part: import("@playwright/test").Locator) => (await part.boundingBox())!.y;
+  expect(await top(page.locator(".dj-watch-updates .dj-update-address button"))).toBeLessThan(await top(stakes));
+  expect(await top(stakes)).toBeLessThan(await top(page.locator("summary").filter({ hasText: "Compare costs" })));
   await page.locator("summary").filter({ hasText: "Compare costs" }).click();
   const costs = page.locator(".dj-estimate");
   for (const value of ["$7,800", "$13,347", "$5,547", "$0.64", "$18,000", "wage savings are $0"])
