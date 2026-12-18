@@ -70,6 +70,19 @@ it("accepts sourced language for headcount and never overrides explicit digits w
   }
 });
 
+it("reads hours and pay the way a manager types them, and never part of a longer number", () => {
+  const job = "One person, forty hours a week, I pay him 14 bucks an hour.";
+  expect(readBasis(job, { ...empty, weeklyHours: "forty hours a week", hourlyWage: "14 bucks an hour" }, null)).toMatchObject({ weekHours: 40, pay: 14 });
+  // A ten followed by a unit is a different number. A truncated quote must not shorten it.
+  expect(readBasis("About forty-five hours a week.", { ...empty, weeklyHours: "forty" }, null)?.weekHours).toBeUndefined();
+  expect(readBasis("About twenty five hours a week.", { ...empty, weeklyHours: "twenty" }, null)?.weekHours).toBeUndefined();
+  // Money in words is never a count of hours, and pay is never read from a spelled number.
+  expect(readBasis("It costs us forty bucks a week.", { ...empty, weeklyHours: "forty bucks a week" }, null)?.weekHours).toBeUndefined();
+  expect(readBasis("I pay forty an hour.", { ...empty, hourlyWage: "forty an hour" }, null)?.pay).toBeUndefined();
+  // Minutes a day make a week when the total is a whole half hour.
+  expect(readBasis("30 minutes a day, 6 days a week", { ...empty, dailyHours: "30 minutes", daysPerWeek: "6 days a week" }, null)?.weekHours).toBe(3);
+});
+
 it.each([
   ["Mon–Fri", 40], ["Tuesday through Saturday", 40], ["Fri to Mon", 32],
   ["Monday, Wednesday and Friday", 24], ["Mon & Thu", 16], ["Tue, Tue and Thu", 16],
