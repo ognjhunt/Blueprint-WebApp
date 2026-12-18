@@ -30,7 +30,7 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
-import { showsExampleNumbers, customerNumbers, exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
+import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, numbersWithExample, paceMeaning, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
@@ -55,7 +55,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
-import { ResultHeading, TaskEvidence, workSteps } from "./TaskEvidence";
+import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
 import { updateReason, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
@@ -1742,6 +1742,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
 
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
+  const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
+              pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
+              payroll: limitedSavings ? assessment.partialSavings ? "partial" : "unchanged" : "unknown" }),
+              // The heading already says this under a related report.
+              !supportedHeading(kind, relevant, !kindByHand && review.uncertain) && !assessment.limit && review.target ? paceMeaning(assessment.targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null;
   const estimate = <EstimateSection outputUnit={assessment.outputUnit}
     reviewedGoal={review?.facts || (compact && fallback) ? goal : undefined}
     limitedHours={limitedSavings ? assessment.partialSavings ? "Some of the shift" : "None" : undefined}
@@ -2092,6 +2097,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private. Nothing gets posted.{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
+            {/* What the manager's own figures bound. Below the email action so that stays on the first screen. */}
+            {stakes && <p className="dj-stakes">{stakes}</p>}
             <details className="dj-describe-more">
               <summary>Compare costs</summary>{estimate}
               {broadOnly && offerCount > 0 && <details className="dj-describe-more">

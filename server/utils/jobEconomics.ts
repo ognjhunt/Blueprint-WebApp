@@ -55,9 +55,9 @@ export function calendarDays(task: string, excerpt: string | null) {
   const line = excerpt?.trim().toLowerCase();
   if (!line || !task.includes(line)) return;
   if (/^(?:every |each )?weekday(s)?$/.test(line)) return 5;
-  if (line === "every day") return 7;
+  if (/^(?:every day|every day of the week|seven days a week|7 days a week)$/.test(line)) return 7;
   const days = ["sun","mon","tue","wed","thu","fri","sat"];
-  const parts = line.replace(/\b(sun(?:day)?|mon(?:day)?|tue(?:sday|s)?|wed(?:nesday)?|thu(?:rsday|r|rs)?|fri(?:day)?|sat(?:urday)?)s?\b\.?/g,
+  const parts = line.replace(/\b(?:every|each)\s+/g, "").replace(/\b(sun(?:day)?|mon(?:day)?|tue(?:sday|s)?|wed(?:nesday)?|thu(?:rsday|r|rs)?|fri(?:day)?|sat(?:urday)?)s?\b\.?/g,
     day => String(days.indexOf(day.slice(0, 3))))
     .replace(/\b(?:to|through|thru)\b|[–—]/g, "-").replace(/\s*-\s*/g, "-")
     .split(/(?:\s+|,|&|\band\b)+/).filter(Boolean);
@@ -99,7 +99,9 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
   // shifts cannot supply the number of days that a daily workload repeats.
   const schedule = b.dailyHours
     ? daily && days && Number.isInteger(days) && days <= 7 ? daily * days : undefined
-    : shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts : undefined;
+    : shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts
+    // With no count of shifts, a person works one ordinary shift on each day stated.
+    : shiftHours && !b.shiftsPerWeek && days && Number.isInteger(days) && days <= 7 ? shiftHours * days : undefined;
   const explicit = amount(text, b.weeklyHours);
   const weekHours = explicit && schedule && explicit !== schedule ? undefined : explicit ?? schedule;
   const wage = amount(text, b.hourlyWage, "hour");
