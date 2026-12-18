@@ -27,6 +27,12 @@ it("uses a single low-effort review and no stored response", async () => {
   expect(call.mock.calls.map(c => c[0])).toEqual(["responses"]);
   expect(call.mock.calls[0][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
   const schema = call.mock.calls[0][1].text.format.schema.properties;
+  const order = Object.keys(schema);
+  for (const field of ["facts", "basis", "baseline", "target", "capacity", "metrics"]) {
+    expect(order).toContain(field);
+    expect(order.indexOf(field)).toBeLessThan(order.indexOf("approach"));
+  }
+  expect(order.indexOf("baseline")).toBeLessThan(order.indexOf("target"));
   expect(schema).toMatchObject({ approach: {}, limitation: {}, match: {}, visual: { properties: { split: {} } } });
   expect(call.mock.calls[0][1].instructions).toContain("packing_kitting");
   expect(call.mock.calls[0][1].instructions).not.toContain(task);
@@ -397,4 +403,24 @@ it("allows commercial vocabulary as work objects while still rejecting generated
   expect(reply.focus).toBe(focus.label);
   expect(reply.approach).toBe("A feeder could position price labels.");
   expect(reply.limitation).toBeUndefined();
+});
+
+it("allows common nouns in ordinary job language while rejecting supplier commitments", async () => {
+  const review = (limitation: string) => getJobAdvice(task, signal, vi.fn().mockResolvedValueOnce(answer({
+    approach: "A camera could look for damage.", limitation, question: null })));
+  const description = "The weave could hide stray fibers even in good light.";
+  expect((await review(description)).limitation).toBe(description);
+  for (const claim of ["Weave can handle this job.", "weave robotics offers this service.", "ultra reports doing this."])
+    expect((await review(claim)).limitation).toBeUndefined();
+});
+
+it("checks the full quantity even when the model quotes just the end of a larger number", async () => {
+  const words = "Count 1,250 cartons per hour. We'd like 1,500 cartons per hour.";
+  const read = (quote: string, value: number) => getJobAdvice(words, signal,
+    vi.fn().mockResolvedValue(answer({ limitation, question: null, baseline: {
+      quote, value, unit: "cartons", period: "hour",
+    } })));
+  expect((await read("250 cartons per hour", 250)).baseline).toBeUndefined();
+  expect((await read("50 cartons per hour", 50)).baseline).toBeUndefined();
+  expect((await read("1,250 cartons per hour", 1250)).baseline?.value).toBe(1250);
 });

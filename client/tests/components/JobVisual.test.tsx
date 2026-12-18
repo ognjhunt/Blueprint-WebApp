@@ -140,3 +140,14 @@ it("keeps a single related demo optional, attributed, local until clicked and in
     expect(view.container).toBeEmptyDOMElement();
   } finally { clock.mockRestore(); }
 });
+
+it("quantifies the shortfall separately from the requested rate and quality", () => {
+  const stage = { mode: "line_rate" as const, parallel: 1, batch: 95, seconds: 3600, quotes: [] };
+  const limit = { maximum: 95, hours: 1, requested: 120, period: "hour" as const, unit: "books", exceeds: true, gap: 25, stage };
+  const check = jobCheck("We sort 80 books per hour. We want 120 books per hour.");
+  const view = render(<JobGoals review={review} check={{ ...check, targetNoun: "books" }}
+    pace={80} target={120} goal="output" limit={limit} />);
+  expect(view.container).toHaveTextContent("80 → 120");
+  expect(view.container).toHaveTextContent("95 books per hour");
+  expect(view.container).toHaveTextContent("25 short of your goal");
+});

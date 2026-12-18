@@ -1,3 +1,5 @@
+import { bank, bankSuites } from "./job-advice-bank";
+import { reasoning } from "./job-advice-reasoning";
 import { transfer } from "./job-advice-transfer";
 import { holdout } from "./job-advice-holdout";
 import { practice, type Ledger } from "./job-advice-quality";
@@ -19,7 +21,7 @@ export type Scenario = {
   kind: OfferJobType;
   alternateKinds?: OfferJobType[];
   clarification?: boolean;
-  expected?: { demo?: string | null; ranked?: boolean; secondary?: Goal; perPeriod?: [number, number]; noPace?: boolean;
+  expected?: { periodHours?: number; ceiling?: number | null; demo?: string | null; ranked?: boolean; secondary?: Goal; perPeriod?: [number, number]; noPace?: boolean;
     metrics?: Omit<JobMeasure, "label" | "goal">[];
     split?: boolean; complete?: boolean; pay?: number; errors?: [number, number]; related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
   goal: Goal | null;
@@ -135,6 +137,22 @@ export const scenarios: Scenario[] = [
 // Tag each run so that an incomplete full evaluation cannot silently score as
 // a complete long-only run. Older untagged rows default to the full set.
 export function casesFor(suite = "full") {
+  // Every flagged job and changed record from the first paired pilot and
+  // reasoning runs. This is a development regression set, never a holdout.
+  if (suite === "diagnostic") {
+    const ids = new Set([
+      "machine_tending-0-original", "laundry_folding-2-original", "packing_kitting-5-original",
+      "transport-8-original", "packing_kitting-45-original", "transport-48-original",
+      "laundry_folding-32-original", "food_portioning-34-original", "cleaning-39-original",
+      "machine_tending-40-original", "sorting-46-original", "cleaning-49-original",
+      "laundry_folding-22-original", "tunnel", "drying", "rotating",
+    ]);
+    const result = [...bank("pilot"), ...reasoning].filter(s => ids.has(s.id));
+    if (result.length !== ids.size) throw Error("Incomplete diagnostic set");
+    return result;
+  }
+  if (bankSuites.includes(suite)) return bank(suite);
+  if (suite === "reasoning") return reasoning;
   if (suite === "practice") return practice;
   if (suite === "transfer") return transfer;
   if (suite === "holdout") return holdout;

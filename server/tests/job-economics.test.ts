@@ -69,3 +69,65 @@ it("accepts sourced language for headcount and never overrides explicit digits w
     expect(readBasis("2 workers at $20", { ...empty, crewNow: { quote, count: 1 } }, null)?.people).toBeUndefined();
   }
 });
+
+it.each([
+  ["Mon–Fri", 40], ["Tuesday through Saturday", 40], ["Fri to Mon", 32],
+  ["Monday, Wednesday and Friday", 24], ["Mon & Thu", 16], ["Tue, Tue and Thu", 16],
+  ["Monday or Friday", undefined], ["some Saturdays", undefined], ["every other Friday", undefined],
+  ["variable days", undefined],
+])("derives a working week from a sourced calendar: %s", (days, hours) => {
+  const role = { ...empty, shiftHours: "eight-hour shift", shiftsPerWeek: days };
+  expect(readBasis("One eight-hour shift " + days, role, null)?.weekHours).toBe(hours);
+  expect(readBasis("One eight-hour shift on demand", role, null)?.weekHours).toBeUndefined();
+});
+
+it("preserves an aspirational goal without requiring impossible output for a private match", async () => {
+  const words = "Three parallel stations. Each station makes 6 tiles every 2 hours. " +
+    "We work an 8-hour shift Tuesday through Saturday. Our team finishes 48 tiles per shift. We'd like 80. " +
+    "One person earns $18 per hour. Nobody loses paid hours. Budget $22 per robot hour.";
+  const data = { kind: "machine_tending", uncertain: false, related: false, goal: "output", siteState: null,
+    approach: "An arm could shorten delays when moving tiles.", limitation: null, match: null, question: null,
+    facts: { steps: ["moving tiles"], constraints: [], quantities: [], secondary: [], bottlenecks: [], future: [],
+      exceptions: [], retained: "Nobody loses paid hours" },
+    basis: { ...empty, crewNow: { count: 1, quote: "One person" }, hourlyWage: "$18 per hour", payroll: "unchanged",
+      shiftHours: "8-hour shift", shiftsPerWeek: "Tuesday through Saturday", hourlyLimit: "$22 per robot hour" },
+    capacity: { mode: "fixed_cycle", period: "hour", duration: "2 hours", parallel: "Three parallel stations", batch: "6 tiles" },
+    baseline: { quote: "48 tiles per shift", period: "shift", value: 48, unit: "tiles" },
+    target: { quote: "We'd like 80", period: "shift", value: 80, unit: null } };
+  const run = (input: typeof data) => getJobAdvice(words, new AbortController().signal, async () => ({
+    status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(input) }] }] }));
+  const review = await run(data);
+  const result = assessJob(words, "machine_tending", { answer: "", priority: null }, {}, undefined, undefined, review);
+  expect(result).toMatchObject({ targetPace: 10, check: { figures: { perHour: 6, weekHours: 40 }, pay: 18 },
+    limit: { maximum: 72, exceeds: true }, comparison: { target: 10, rate: 22, exceeds: true } });
+  expect(result.suggested).toEqual({ barrier: "price", maximum: { unit: "usd_robot_hour", value: 22 } });
+  expect(result.requirements?.quantities).toEqual(expect.arrayContaining(["We'd like 80","6 tiles","2 hours","Three parallel stations"]));
+  expect(JSON.stringify(updateFor(result, "machine_tending", "self"))).not.toContain("$18");
+  for (const change of [{ value: 8 }, { period: "week" }, { quote: "18", value: 18 }, { quote: "80 widgets" }]) {
+    expect((await run({ ...data, target: { ...data.target, ...change } })).target).toBeUndefined();
+  }
+});
+
+it.each(["35 cents per item", "35¢ per item"])("normalizes a stated %s and setup shorthand without leaking pricing into the task", price => {
+  const task = "Pack cartons. We would pay " + price + " and up to $12.5K for setup.";
+  const basis = readBasis(task, { ...empty, itemLimit: price, installationLimit: "$12.5K" }, null);
+  expect(basis).toMatchObject({ maximum: { unit: "usd_item", value: 0.35 }, setupMaximum: 12500 });
+  const record = assessJob(task, "packing_kitting", { priority: null, answer: "" }, {}, undefined, undefined, { question: null, basis });
+  expect(record.suggested).toEqual({ barrier: "price", maximum: basis!.maximum, setupMaximum: 12500 });
+  expect(record.description).not.toMatch(/35|¢|12\.5/);
+  expect(record.reviewTask).toContain(price);
+});
+
+it("keeps the scale attached to a price and checks units after a currency word", () => {
+  const task = "Setup $12K. Limit 30 cents per item. We pay 850 dollars per week.";
+  expect(readBasis(task, { ...empty, itemLimit: "30", installationLimit: "$12", hourlyWage: "850 dollars" }, null))
+    .toMatchObject({ maximum: undefined, setupMaximum: undefined, pay: undefined });
+  expect(readBasis(task, { ...empty, hourlyLimit: "30 cents" }, null)?.maximum).toBeUndefined();
+});
+
+it("prices a quality project with retained payroll without assuming a throughput gain", () => {
+  const task = "Grade fruit. Staff stay on payroll. We can pay $18 per robot hour.";
+  const basis = readBasis(task, { ...empty, hourlyLimit: "$18 per robot hour", payroll: "unchanged" }, "Staff stay on payroll");
+  const a = assessJob(task, "sorting", { priority: "quality", answer: "" }, {}, undefined, undefined, { question: null, basis });
+  expect(a.comparison).toMatchObject({ output: false, rate: 18, target: undefined });
+});

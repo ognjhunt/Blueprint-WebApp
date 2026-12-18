@@ -25,7 +25,7 @@ function maskValues(sentence: string) {
   return sentence.replace(values, (value, at: number) => {
     const before = sentence.slice(Math.max(0, at - 80), at);
     const after = sentence.slice(at + value.length, at + value.length + 60);
-    if (currencyBefore.test(before) || currencyAfter.test(after)) return "…";
+    if (currencyBefore.test(before) || currencyAfter.test(after) || /^\s*¢/.test(after)) return "…";
     if (measurement.test(after)) return value;
     if (/^\s+(?:on|in|for|of)\s+(?:(?:our|the) )?(?:payroll|wages?|salary|compensation|fees?)\b/i.test(after)) return "…";
     if (!financial.test(before)) return value;
@@ -51,7 +51,7 @@ export function hasMoney(raw: string) {
 function redactAmounts(sentence: string) {
   const masked = maskValues(sentence);
   if (masked === sentence) return sentence;
-  const hidden = masked.replace(/(?:\p{Sc}|\b(?:usd|gbp))\s*…/giu, "…")
+  const hidden = masked.replace(/…\s*¢/gu, "…").replace(/(?:\p{Sc}|\b(?:usd|gbp))\s*…/giu, "…")
     .replace(new RegExp(String.raw`…\s*${unit}\b`, "gi"), "…");
   const remainder = hidden
     .replace(/…(?:\s*(?:per|an?|\/)\s*(?:(?:completed|finished|robot|operating) )*(?:hour|hr|h|item|order|piece|unit)\b)?/gi, "")

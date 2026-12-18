@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { calculatorMisses, tier } from "../../scripts/qa/job-advice-quality";
-import { combinedScore, digest, scorecard, type Attempt, type Replay, type Verdict } from "../../scripts/qa/job-advice-scorecard";
+import { combinedScore, digest, scorecard, repeatScore, releaseScore, type Attempt, type Replay, type Verdict } from "../../scripts/qa/job-advice-scorecard";
 import { dimensions } from "../../scripts/qa/job-advice-rubric";
 import { casesFor, scenarios } from "../../scripts/qa/job-advice-cases";
 import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
@@ -11,7 +11,14 @@ import { ADVICE_VERSION, safeAdviceText } from "../../client/src/lib/jobAdvice";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { assessJob } from "../../client/src/lib/jobAssessment";
 import { adviceRequest } from "../utils/jobAdvice";
-import { comparison, costUsd, prepare, reviewMisses } from "../../scripts/qa/job-advice-benchmark";
+import { comparison, costUsd, estimatedJourneyUsd, prepare, reviewMisses } from "../../scripts/qa/job-advice-benchmark";
+
+it("forecasts both generations and their judgments without counting the pilot twice", () => {
+  const jobs = ["development","paraphrases","reasoning","reserve"].reduce((n,s) => n + casesFor(s).length, 0);
+  expect(estimatedJourneyUsd(500)).toBeCloseTo(6.28, 2);
+  expect(estimatedJourneyUsd(2 * casesFor("pilot").length)).toBeCloseTo(1.26, 2);
+  expect(estimatedJourneyUsd(2 * jobs)).toBeCloseTo(17.77, 2);
+});
 
 it("covers every job type and keeps IDs and descriptions distinct", () => {
   expect(new Set(scenarios.map(s => s.words)).size).toBeGreaterThanOrEqual(100);
@@ -249,6 +256,27 @@ it("rejects mismatched runs, keeps outages in the mean and blocks a single mater
   const judge = grades();
   const clean = scorecard(cases, calls, pages, judge);
   expect(clean.passes).toBe(true);
+  const first = { ...clean, runId: "a", candidate: "fixed" };
+  const second = { ...clean, runId: "b", candidate: "fixed" };
+  expect(repeatScore([first, second])).toMatchObject({ passes: true, distinctJobs: cases.length, changedRecords: [] });
+  expect(() => repeatScore([first, first])).toThrow("independent");
+  expect(() => repeatScore([first, { ...second, candidate: "changed" }])).toThrow("independent");
+  const drift = { ...second, rows: second.rows.map((row, i) => i === 0 ? { ...row, recordHash: "other" } : row) };
+  expect(repeatScore([first, drift])).toMatchObject({ passes: false, changedRecords: [cases[0].id] });
+  const suites = ["development", "paraphrases", "reasoning", "reserve"].map(suite =>
+    [first, second].map(r => ({ ...r, runId: suite + r.runId, suite,
+      rows: r.rows.map(row => ({ ...row, id: row.id + (suite === "paraphrases" ? "-alternate" : "-original") })) })));
+  expect(releaseScore(suites).passes).toBe(true);
+  expect(() => releaseScore(suites.slice(0, 3))).toThrow("paired suites");
+  for (const run of suites[1]) run.rows[0].recordHash = "changed";
+  expect(releaseScore(suites)).toMatchObject({ passes: false, paraphraseChanges: [cases[0].id + "-original"] });
+  const oneWeak = grades();
+  oneWeak[0].grades!.opportunity = "fail";
+  const weak = scorecard(cases, calls, pages, oneWeak);
+  expect(weak.total.meansPass).toBe(true);
+  expect(weak.minimumIntelligence).toBeLessThan(9);
+  expect(weak.belowNine).toBe(1);
+  expect(weak.passes).toBe(false);
   expect(() => combinedScore([clean, clean, clean])).toThrow("three distinct");
   const cohort = (suite: string) => ({ ...clean, suite,
     rows: clean.rows.map(r => ({ ...r, id: suite + r.id })) });
@@ -266,4 +294,33 @@ it("rejects mismatched runs, keeps outages in the mean and blocks a single mater
   Object.assign(calls[0], { advice: undefined, error: "timeout" });
   Object.assign(pages[0], { attempt: digest(calls[0]), mode: "local fallback", missed: ["missing review"] });
   expect(scorecard(cases, calls, pages, grades()).weak[0].score).toBe(0);
+});
+
+it("keeps evaluation families and their generated paraphrases separate", () => {
+  const development = casesFor("development"), reserve = casesFor("reserve");
+  const reworded = casesFor("paraphrases");
+  expect([development.length, reserve.length, reworded.length]).toEqual([500, 100, 100]);
+  const all = [...development, ...reserve, ...reworded];
+  expect(new Set(all.map(s => s.words)).size).toBe(all.length);
+  expect(new Set(all.map(s => s.id)).size).toBe(all.length);
+  for (const cases of [development, reserve]) {
+    expect(new Set(cases.map(s => s.kind)).size).toBeGreaterThanOrEqual(10);
+    expect(cases.every(s => s.ledger && s.words.length <= JOB_DESCRIPTION_MAX_LENGTH)).toBe(true);
+    expect(new Set(cases.map(tier)).size).toBe(4);
+    expect(cases.some(s => s.expected?.ceiling != null)).toBe(true);
+    expect(cases.some(s => s.ledger?.incremental)).toBe(true);
+  }
+  for (const pair of reworded) {
+    const original = development.find(s => s.id === pair.id.replace("-alternate", "-original"))!;
+    expect(original).toBeDefined();
+    expect(pair.ledger).toEqual(original.ledger);
+    expect(pair.expected).toEqual(original.expected);
+  }
+});
+
+it("scores physical feasibility separately from a correctly copied goal", () => {
+  const s = casesFor("reasoning").find(x => x.id === "mills")!;
+  const misses = reviewMisses(s, { kind: "machine_tending", goal: "output", siteState: "WI", question: null,
+    facts: { steps: [], constraints: [], exceptions: [], quantities: [], bottlenecks: [], future: [], secondary: [], retained: null } });
+  expect(misses).toContain("physical capacity");
 });

@@ -1,0 +1,19 @@
+We run a small precision machining shop just outside Milwaukee, Wisconsin. We manufacture aluminum valve bodies for industrial equipment, and I'm trying to figure out whether a robot could help us get more production out of our existing machines.
+
+Right now, we have two identical CNC milling machines sitting next to each other. One employee looks after both machines during an eight-hour shift, Monday through Friday. We pay him $26.50 an hour.
+
+His job is to take a raw aluminum block from a cart, open the machine door, remove the finished part, blow any remaining metal chips out of the fixture, load the next block, close the door and start the machining cycle. He also checks certain dimensions on every fifth finished part and places completed parts into trays.
+
+Each machine takes exactly 12 minutes to machine one part once the cycle starts. That doesn't include loading or unloading. We currently finish about 60 good parts between the two machines during a normal shift. We'd really like to get closer to 90 without purchasing another machine or extending our operating hours.
+
+The blocks weigh between 4 and 12 pounds depending on the product. We run six different versions of essentially the same part, although we usually only change products once or twice a day.
+
+Sometimes metal chips get stuck underneath a block, which causes it to sit incorrectly in the fixture. If that happens, we can ruin the part or damage an expensive cutting tool. I'd rather have the robot stop and notify someone than risk damaging a machine.
+
+Our current scrap rate is around 3%, and we'd like to get that below 1%. At the same time, I don't want the entire operation shutting down every time one machine has a problem. Ideally, the robot could continue servicing the other machine while someone investigates.
+
+We're not looking to eliminate anyone's position. Our current operator would spend more time doing quality inspections, programming and setting up other equipment. We wouldn't actually be reducing his paid hours.
+
+I'd consider paying up to $24 an hour for one robot to service both machines, assuming it could deliver enough additional production. We could probably justify another $18,000 upfront for installation, safety equipment and modifications to the machine doors.
+
+Eventually, we'd love to run unattended for a few hours after everyone goes home, but that's a separate project. For now, I just want to understand what's realistically achievable during our existing staffed shift.

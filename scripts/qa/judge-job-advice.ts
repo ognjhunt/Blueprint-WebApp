@@ -27,10 +27,11 @@ const queue = fixtures.map(s => {
 const model = "gpt-6-luna";
 const count = Object.fromEntries(dimensions.map(d => [d, { passed: 0, graded: 0 }]));
 let graded = 0, failed = 0, usd = 0, missingUsage = 0;
-for (const { id, replay, mode, task, visible, missed } of queue) {
+let stopped = false;
+async function grade({ id, replay, mode, task, visible, missed }: typeof queue[number]) {
   if (mode !== "reviewed" || !visible) {
     console.log(JSON.stringify({ id, replay, mode, missed, grades: null }));
-    continue;
+    return;
   }
   const hasDiagram = !!visible.diagram;
   const start = Date.now();
@@ -58,7 +59,11 @@ for (const { id, replay, mode, task, visible, missed } of queue) {
     const error = err instanceof Error && err.message.startsWith("HTTP ") ? err.message : "unavailable or invalid grades";
     console.log(JSON.stringify({ id, replay, mode, missed, error }));
     process.exitCode = 1;
-    if (error.startsWith("HTTP ")) break;
+    if (error.startsWith("HTTP ")) stopped = true;
   }
 }
-console.error(JSON.stringify({ model, suite, total: queue.length, graded, failed, count, knownUsd: usd, missingUsage }));
+// No retries and no silently dropped rows. Keep the original small runs serial.
+await Promise.all(Array.from({ length: queue.length > 30 ? 6 : 1 }, async () => {
+  while (!stopped && queue.length) await grade(queue.shift()!);
+}));
+console.error(JSON.stringify({ model, suite, total: rows.length, graded, failed, count, knownUsd: usd, missingUsage }));

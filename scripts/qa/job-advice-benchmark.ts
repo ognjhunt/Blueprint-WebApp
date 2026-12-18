@@ -41,6 +41,10 @@ export function costUsd(model: Candidate, path: "decisions" | "responses", usage
     (path === "responses" ? usage.output_tokens * output : 0)) / 1e6;
 }
 
+// Measured on the first 500-job development pass, including Luna grading.
+// Planning only. Scorecards always use token usage for each actual call.
+export const estimatedJourneyUsd = (attempts: number) => attempts * (6.276133825 / 500);
+
 export function prepare(s: Scenario) {
   const kind = jobKindFromWords(s.words);
   if (s.answer && !assessJob(s.words, kind, { priority: s.selectedPriority ?? null, answer: "" }, s.overrides).follow?.options.includes(s.answer))
@@ -85,6 +89,7 @@ export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
     if (a.check.figures.weekHours !== s.ledger.hours) missed.push("record hours");
   }
   if (!e) return missed;
+  if (e.ceiling !== undefined && (a.limit?.maximum ?? null) !== e.ceiling) missed.push("physical capacity");
   if (e.pay !== undefined && a.check.pay !== e.pay) missed.push("local wage");
   if (e.ranked && (!advice.priorityQuote || !a.requirements?.constraints.includes(advice.priorityQuote))) missed.push("priority evidence");
   if (e.secondary && !a.requirements?.secondary.includes(e.secondary)) missed.push("secondary priority");

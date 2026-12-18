@@ -974,7 +974,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const listings = useJobOffers(kind);
   const summary = jobOfferSummary(listings.rows, assessment.state, check.maximum,
-    assessment.targetPace, check.setupMaximum);
+    assessment.limit?.exceeds ? undefined : assessment.targetPace, check.setupMaximum);
   const offers = review?.facts && exploring ? { ...listings, rows: summary.rows } : listings;
   const [picked, setPicked] = useState<PickedRow | null>(null);
   // A pick holds only while its company is among the rows shown for the kind.
@@ -1737,13 +1737,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
 
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
-  const capacity = limitedSavings && !assessment.partialSavings && !check.conflict &&
-    check.maximum?.unit === "usd_robot_hour" && assessment.targetPace
-      ? { rate: check.maximum.value, target: assessment.targetPace, unit: check.targetNoun } : undefined;
-  const estimate = <EstimateSection
+  const estimate = <EstimateSection outputUnit={assessment.outputUnit}
     limitedHours={limitedSavings ? assessment.partialSavings ? "Some of the shift" : "None" : undefined}
     serviceLimit={check.maximum}
-    setupMaximum={check.setupMaximum} capacity={capacity} disabled={!ready} kind={kind}
+    setupMaximum={check.setupMaximum} capacity={assessment.comparison} disabled={!ready} kind={kind}
     numbers={numbers} touched={touched} onNumber={setNumber} best={showListings && !broadOnly ? best : null} />;
   const companies = (
         <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={choice => { setUpdate(false); setPicked(choice); }}
@@ -1777,7 +1774,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           {hideEditor ? compact && <>
             {fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
-              <ResultHeading kind={kind} focus={review?.focus} related={relevant} targetPace={review?.target && assessment.targetPace} uncertain={!kindByHand && review?.uncertain} />}
+              <ResultHeading kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
             {exampleOnly && <StarterVisual kind={kind} />}
             {review && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
@@ -1935,7 +1932,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {panel}
           {compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
             <RelatedDemo review={review} />}
-          {compact && !needsTask && <JobGoals review={review} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
+          {compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>

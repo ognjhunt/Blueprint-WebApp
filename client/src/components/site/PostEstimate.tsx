@@ -118,8 +118,9 @@ const limitText = (value: number) => value.toLocaleString("en-US", {
 
 /** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
  * line shows only once a pace is typed. */
-export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, serviceLimit, disabled = false }: {
-  serviceLimit?: JobBasis["maximum"]; setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target: number; unit?: string };
+export function EstimateSection({ kind, outputUnit, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, serviceLimit, disabled = false }: {
+  outputUnit?: string;
+  serviceLimit?: JobBasis["maximum"]; setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target?: number; unit?: string; exceeds?: boolean; output?: boolean };
   disabled?: boolean;
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
@@ -143,12 +144,13 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
   const today = todayAMonth(numbers);
   const anHour = breakEvenAnHour(numbers);
   const anItem = breakEvenAnItem(numbers);
-  const noun = itemNoun(kind);
+  const paceLabel = outputUnit ? outputUnit[0].toUpperCase() + outputUnit.slice(1) + " an hour" : perHourLabel(kind);
+  const noun = outputUnit && paceLabel !== perHourLabel(kind) ? "completed unit" : itemNoun(kind);
   const showsExample = showsExampleNumbers(touched);
-  const extra = capacity && numbers.perHour ? capacity.target - numbers.perHour : 0;
-  const service = capacity && extra > 0 && numbers.weekHours && !showsExample
+  const extra = capacity?.target && numbers.perHour ? capacity.target - numbers.perHour : 0;
+  const service = capacity && numbers.weekHours && !showsExample
     ? capacity.rate * hoursAMonth(numbers.weekHours) : null;
-  const perExtra = capacity && extra > 0 ? capacity.rate / extra : 0;
+  const perExtra = capacity && !capacity.exceeds && extra > 0 ? capacity.rate / extra : 0;
   const incremental = perExtra < 0.01 ? limitText(perExtra) : usdCents(perExtra);
   const total = service !== null && today !== null ? today + service : null;
   const wageShare = total && today !== null ? (today / total) * 100 + "%" : "0%";
@@ -158,7 +160,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
       <div className="dj-number-boxes">
         {NUMBER_BOXES.map(box => (
           <div className="dj-number-box" key={box.key}>
-            <label className="bare-label" htmlFor={box.id}>{box.label(kind)}</label>
+            <label className="bare-label" htmlFor={box.id}>{box.key === "perHour" ? paceLabel : box.label()}</label>
             <input id={box.id} disabled={disabled} className="bare-input" type="number" min="0" step={box.step} inputMode="decimal" value={texts[box.key]}
               placeholder={"placeholder" in box ? box.placeholder : undefined}
               aria-describedby="start-estimate-note"
@@ -199,9 +201,13 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
       {capacity && service !== null && <p>
         If one robot runs {numbers.weekHours} hours a week at your limit of {limitText(capacity.rate)} an hour,
         service would add {usd(service)} a month.{" "}
-        {capacity.unit ? <>At {capacity.target.toLocaleString("en-US")} {capacity.unit} an hour, that’s {incremental} for each extra unit produced.</>
+        {capacity.output === false ? null : capacity.exceeds ? <>The current equipment cannot reach the requested output, so the cost per extra unit depends on the improvement you can actually achieve.</>
+          : !capacity.target || extra <= 0 ? <>We need comparable current and higher target rates to estimate the cost per extra unit.</>
+          : capacity.unit ? <>At {capacity.target.toLocaleString("en-US")} {capacity.unit} an hour, that’s {incremental} for each extra unit produced.</>
           : <>At the target pace that’s {incremental} per additional {noun}.</>}
-        {" "}With payroll unchanged, the extra output or less rework would need to cover service, setup and other expenses.
+        {" "}{capacity.output === false
+          ? <>With payroll unchanged, fewer errors or better coverage would need to justify the additional cost.</>
+          : <>With payroll unchanged, the extra output or less rework would need to cover service, setup and other expenses.</>}
       </p>}
       {serviceLimit && service === null && <p>Your robot service limit is {limitText(serviceLimit.value)} {serviceLimit.unit === "usd_item" ? "per completed item" : "per robot hour"}.</p>}
       {setupMaximum && <p>Your separate installation limit is {Number.isInteger(setupMaximum) ? usd(setupMaximum) : limitText(setupMaximum)}.</p>}

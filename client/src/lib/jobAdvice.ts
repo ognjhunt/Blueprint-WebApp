@@ -21,6 +21,16 @@ export type JobFacts = Record<keyof typeof factLabels, string[]> & {
   secondary: Goal[]; retained: string | null;
 };
 export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
+// A batch can finish one object while a goal counts several. Match ordinary
+// inflections only. Packaging conversions require an explicit ratio.
+export function sameOutputUnit(left: string, right: string) {
+  const [short, long] = [left, right].map(word => word.trim().toLowerCase()).sort((a, b) => a.length - b.length);
+  if (!short) return false;
+  if (short === long) return true;
+  if (/(?:s|x|z|ch|sh)$/.test(short)) return short + "es" === long;
+  if (/[^aeiou]y$/.test(short)) return short.slice(0, -1) + "ies" === long;
+  return short + "s" === long;
+}
 export const activities = [
   "receive", "pick", "place", "pack", "inspect", "scan", "sort", "move", "fold", "stack", "clean", "portion",
   "machine", "review", "count", "fasten", "label", "measure", "weigh", "cut", "assemble", "align", "wait", "other",
@@ -38,6 +48,7 @@ export type JobBasis = {
   payroll: "unchanged" | "partial" | "unknown";
 };
 export type JobAdvice = {
+  capacity?: { mode: "line_rate" | "fixed_cycle"; parallel: number; batch: number; seconds: number; quotes: string[] };
   basis?: JobBasis;
   demoId?: string;
   metrics?: JobMeasure[];
