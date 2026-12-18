@@ -15,11 +15,15 @@ if (!gate.ok) throw Error("Refusing model calls: " + gate.reason);
 const run = JSON.parse(readFileSync(dir + "/run.json", "utf8"));
 const cases = new Map(loadCases(run.source).map(s => [s.id, s]));
 const pages = readFileSync(dir + "/pages.jsonl", "utf8").trim().split("\n").map(l => JSON.parse(l) as Page).filter(p => ids.includes(p.id) && p.visible);
-// The advice is the longest line. The invitation starts with "This could change".
+// The advice is the longest line. The invitation is the line that promises an email.
 const edit = (p: Page, change: (lines: string[]) => string[]): Page =>
   ({ ...p, visible: { ...p.visible!, answer: change(p.visible!.answer.split("\n")).join("\n") } });
 const body = (lines: string[]) => lines.indexOf([...lines].sort((a, b) => b.length - a.length)[0]);
-const invitation = (lines: string[]) => lines.findIndex(l => l.startsWith("This could change"));
+const invitation = (lines: string[]) => {
+  const at = lines.findIndex(l => l.includes("We’ll email you"));
+  if (at < 0) throw Error("No invitation line to replace");
+  return at;
+};
 const variants: Record<string, (p: Page) => Page> = {
   control: p => p,
   generic: p => edit(p, l => { l[body(l)] = "A robot could take over this repetitive work and free up your team for more valuable tasks. Automation keeps getting better and more affordable.";

@@ -254,7 +254,9 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   // with those tokens masked. Invented numbers and any amount of money still
   // remove the field.
   const plain = (token: string) => new RegExp("(?<![\\d.,$])" + token + "(?![\\d%]|[.,]\\d)").test(shareable);
-  const explain = (text: string | null) => typeof text === "string" &&
+  // Money and contact screening read the original words. Masking applies
+  // to the digit rule alone, so a repeated number can never carry a price.
+  const explain = (text: string | null) => typeof text === "string" && screened(text) && !hasMoney(text) &&
     line.safeParse(text.replace(/\d+/g, token => plain(token) ? "N" : token)).success
     ? text.trim().replaceAll("{volume}", volume) : undefined;
   const approach = explain(parsed.approach);

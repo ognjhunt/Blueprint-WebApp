@@ -90,7 +90,9 @@ it("keeps advice that repeats the owner's own plain number and drops invented or
   };
   expect((await run("Keep unloading for when the crew arrives at 6.")).approach).toBe("Keep unloading for when the crew arrives at 6.");
   // A number the owner never gave, the wage, or any amount still removes the sentence and is counted.
-  for (const unsafe of ["A machine clears 900 cartons an hour.", "That covers the 31 an hour you pay.", "It would cost about $4 a carton.", "Call 6 suppliers and email them."])
+  for (const unsafe of ["A machine clears 900 cartons an hour.", "That covers the 31 an hour you pay.", "It would cost about $4 a carton.", "Call 6 suppliers and email them.",
+    // An owner's plain number must never carry a price or a wage.
+    "It costs 6 dollars an hour.", "A robot runs about 2 dollars per carton.", "Staff are paid 6 an hour."])
     expect(await run(unsafe), unsafe).toEqual({ approach: undefined, flags: expect.arrayContaining(["approach"]) });
 });
 
