@@ -22,7 +22,7 @@ if (flag === "--estimate" && !out && (!suite || groups.includes(suite))) {
   process.exit(0);
 }
 if (flag !== "--live" || !groups.includes(suite) || !out || extra.length || !getUsableOpenAiApiKey())
-  throw Error("Requires --live outreach|outreach-new|pilot|diagnostic|development|paraphrases|reasoning|reserve <new-directory> and a configured key");
+  throw Error("Requires --live business|business-new|outreach|outreach-new|pilot|diagnostic|development|paraphrases|reasoning|reserve <new-directory> and a configured key");
 const jobs = casesFor(suite);
 jobs.forEach(prepare);
 // Optional launch limit for expensive paired runs. Recheck using the first

@@ -1,7 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
+import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
-import { UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_VERSION, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
@@ -41,7 +42,7 @@ const codeHash = (r: UpdateRequest, code: string) =>
   posterEmailCodeHash("private-task-" + digest(r), posterEmailKey(r.email)!, code);
 const stopCode = (id: string, nonce: string) => id + "." + posterEmailCodeHash("private-stop", id, nonce);
 const stopLine = (id: string, nonce: string) =>
-  `Stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`;
+  `Manage updates or stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`;
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 type ReviewLink = {
@@ -109,7 +110,7 @@ export async function requestUpdate(r: UpdateRequest, ip: string) {
     const nonce = active(row) ? row.nonce : randomBytes(24).toString("hex");
     const queuedLetter = await enqueue(id, randomBytes(24).toString("hex"), {
       subject: "Verify your Fullshift update request",
-      text: `Enter ${code} in the form where you asked for updates about ${jobKindLabel(r.kind)}. If you didn’t ask, ignore this message.\n${stopLine(id, nonce)}`,
+      text: `Enter ${code} in the form where you asked for updates about ${jobKindLabel(r.kind)}. ${r.roundup ? "You also requested the monthly robotics roundup. " : ""}If you didn’t ask, ignore this message.\n${stopLine(id, nonce)}`,
     }, now);
     if (active(row)) {
       // A new challenge cannot change the verified answers or stop an existing subscription.
@@ -149,11 +150,11 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
     if (row.status === "verified") {
       const { recheck, ...existing } = row;
       const previous = await unseal(ref.id, row);
-      if (digest([previous.state, previous.criterion, previous.requirements, previous.context]) === digest([r.state, r.criterion, r.requirements, r.context])) {
+      if (digest([previous.state, previous.criterion, previous.requirements, previous.context, previous.roundup]) === digest([r.state, r.criterion, r.requirements, r.context, r.roundup])) {
         tx.set(ref, existing);
       } else {
         const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
-        tx.set(ref, { ...existing, sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
+        tx.set(ref, { ...existing, lookupKey: lookupKey(r), sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
       }
     } else {
       const verified: RecordData = { sealed: row.sealed, lookupKey: lookupKey(r), nonce, consentAt: challenge.consentAt, version,
@@ -172,6 +173,55 @@ export async function stopUpdate(token: string) {
     if (!row || !same(stopCode(id, row.nonce), token)) return false;
     tx.delete(ref);
     if (demoUpdatesEnabled()) tx.delete(store.collection(mailbox).doc(id));
+    return true;
+  });
+}
+
+// Server-only audience for an editorial issue. Resolve at send time instead
+// of copying addresses into a second list that could outlive a stop request.
+export async function* monthlyRoboticsReaders() {
+  const seen = new Set<string>();
+  const base = database().collection(collection).where("status", "==", "verified").orderBy("__name__").limit(50);
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await (cursor ? base.startAfter(cursor) : base).get();
+    for (const doc of page.docs) {
+      const row = doc.data() as RecordData;
+      if (!active(row)) continue;
+      const { email, roundup } = await unseal(doc.id, row);
+      if (roundup !== ROUNDUP_VERSION || seen.has(email)) continue;
+      if (await isEmailSuppressed(email, "optional_updates") || await isEmailSuppressed(email, "growth_campaign")) continue;
+      seen.add(email);
+      yield { email, stop: stopLine(doc.id, row.nonce) };
+    }
+    if (page.docs.length < 50) return;
+    cursor = page.docs[page.docs.length - 1].id;
+  }
+}
+
+// A stop code for a verified request can withdraw the extra permission.
+// Invalidate any older pending challenge so it cannot restore that permission.
+export async function stopRoundup(token: string) {
+  const id = token.split(".")[0], store = database();
+  const ref = store.collection(collection).doc(id);
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!active(row) || !same(stopCode(id, row.nonce), token)) return false;
+    const original = await unseal(id, row);
+    if (!original.roundup) return false;
+    // There is one monthly email per address. Withdraw across verified jobs
+    // without deleting their alert settings or exposing any other job.
+    const keys = PILOT_OFFER_JOB_TYPES.map(kind => lookupKey({ ...original, kind }));
+    const jobs = await tx.get(store.collection(collection).where("lookupKey", "in", keys));
+    for (const job of jobs.docs) {
+      const record = job.data() as RecordData;
+      if (!active(record)) continue;
+      const { roundup, ...request } = await unseal(job.id, record);
+      if (!roundup || request.email !== original.email) continue;
+      const { recheck, ...keep } = record;
+      const sealed = await encryptBoundFieldValue(JSON.stringify(request), collection + "/" + job.id);
+      tx.set(job.ref, { ...keep, sealed });
+    }
     return true;
   });
 }
@@ -210,10 +260,10 @@ export async function savedUpdate(token: string) {
   const id = token.split(".")[0];
   const row = (await database().collection(collection).doc(id).get()).data() as RecordData | undefined;
   if (!row || !same(stopCode(id, row.nonce), token)) return null;
-  const { kind, task, state, criterion, requirements, context } = await unseal(id, row);
+  const { kind, task, state, criterion, requirements, context, roundup } = await unseal(id, row);
   const verified = active(row);
   return { kind, task, ...(requirements ? { requirements } : {}), ...(context ? { context } : {}), ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
-    verified, ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
+    verified, ...(verified && roundup ? { roundup } : {}), ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
 }
 
 const subjectFor = (request: UpdateRequest) => `Fullshift update · ${jobKindLabel(request.kind)}`;

@@ -28,8 +28,8 @@ if (process.argv[2] === "--release") {
   if (before && before.dataset !== candidate.dataset) throw Error("Different test sets");
   const changes = before ? {
     average: candidate.total.average! - before.total.average!,
-    newFailures: candidate.weak.filter(r => r.missed.length && !before.weak.some(b => b.id === r.id && b.missed.length)).map(r => r.id),
-    fixed: before.weak.filter(r => r.missed.length && !candidate.weak.some(c => c.id === r.id && c.missed.length)).map(r => r.id),
+    newFailures: candidate.weak.filter(r => !before.weak.some(b => b.id === r.id)).map(r => r.id),
+    fixed: before.weak.filter(r => !candidate.weak.some(c => c.id === r.id)).map(r => r.id),
     p95ms: candidate.p95ms - before.p95ms, knownUsd: candidate.knownUsd - before.knownUsd,
   } : undefined;
   console.log(JSON.stringify({ ...candidate, changes }, null, 2));

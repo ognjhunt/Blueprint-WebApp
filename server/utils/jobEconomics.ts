@@ -7,7 +7,7 @@ import { parseJobNumbers } from "../../client/src/lib/jobNumbers";
 const excerpt = z.string().nullable();
 const workers = z.strictObject({ quote: z.string(), count: z.number().int() }).nullable();
 export const basisSchema = z.strictObject({
-  crewNow: workers, crewAfter: workers, weeklyHours: excerpt, dailyHours: excerpt.optional(), shiftHours: excerpt, shiftsPerWeek: excerpt,
+  crewNow: workers, crewAfter: workers, weeklyHours: excerpt, dailyHours: excerpt.optional(), daysPerWeek: excerpt.optional(), shiftHours: excerpt, shiftsPerWeek: excerpt,
   hourlyWage: excerpt, hourlyLimit: excerpt, itemLimit: excerpt, installationLimit: excerpt,
   payroll: z.enum(["unchanged", "partial", "unknown"]),
 });
@@ -54,6 +54,8 @@ export function amount(task: string, source: string | null, role?: "hour" | "ite
 export function calendarDays(task: string, excerpt: string | null) {
   const line = excerpt?.trim().toLowerCase();
   if (!line || !task.includes(line)) return;
+  if (/^(?:every |each )?weekday(s)?$/.test(line)) return 5;
+  if (line === "every day") return 7;
   const days = ["sun","mon","tue","wed","thu","fri","sat"];
   const parts = line.replace(/\b(sun(?:day)?|mon(?:day)?|tue(?:sday|s)?|wed(?:nesday)?|thu(?:rsday|r|rs)?|fri(?:day)?|sat(?:urday)?)s?\b\.?/g,
     day => String(days.indexOf(day.slice(0, 3))))
@@ -83,11 +85,21 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     if (literal !== undefined) return literal === entry.count ? literal : undefined;
     if (!/\d/.test(quote) && /[a-z]/.test(quote)) return entry.count;
   };
-  const daily = amount(text, b.dailyHours ?? null);
-  const hours = amount(text, b.shiftHours);
+  const duration = (quote: string | null | undefined) => {
+    const value = amount(text, quote ?? null);
+    if (!value || !quote) return;
+    const hours = /\b(?:min(?:ute)?s?)\b/i.test(quote) ? value / 60 : value;
+    return hours <= 24 ? hours : undefined;
+  };
+  const daily = duration(b.dailyHours);
+  const days = amount(text, b.daysPerWeek ?? null) ?? calendarDays(text, b.daysPerWeek ?? null);
+  const shiftHours = duration(b.shiftHours);
   const shifts = amount(text, b.shiftsPerWeek) ?? calendarDays(text, b.shiftsPerWeek);
-  const shiftHours = hours && hours <= 24 ? hours : undefined;
-  const schedule = shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts : undefined;
+  // Time on the job may occupy only part of a paid shift. A count of
+  // shifts cannot supply the number of days that a daily workload repeats.
+  const schedule = b.dailyHours
+    ? daily && days && Number.isInteger(days) && days <= 7 ? daily * days : undefined
+    : shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts : undefined;
   const explicit = amount(text, b.weeklyHours);
   const weekHours = explicit && schedule && explicit !== schedule ? undefined : explicit ?? schedule;
   const wage = amount(text, b.hourlyWage, "hour");
@@ -98,7 +110,7 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     ? { unit: hour ? "usd_robot_hour" as const : "usd_item" as const, value: limit } : undefined;
   const installation = amount(text, b.installationLimit, "setup");
   return { people: crew(b.crewNow), after: crew(b.crewAfter), shiftHours,
-    dailyHours: daily && daily <= 24 ? daily : undefined,
+    dailyHours: daily,
     weekHours: parseJobNumbers({ weekHours }).ok ? weekHours : undefined,
     pay: wage && wage <= 10_000 ? wage : undefined, maximum,
     setupMaximum: installation && installation >= 0.0001 ? installation : undefined,

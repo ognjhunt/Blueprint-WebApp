@@ -1,3 +1,6 @@
+import { currentDemos } from "../../client/src/data/jobDemos";
+import { relatedExample } from "../../client/src/data/companiesNotJoined";
+import { businessQuestions, readBusiness } from "./job-business-value";
 import { digest, type Replay } from "./job-advice-scorecard";
 // Paid opt-in evaluation of synthetic browser replays only. No site requests,
 // Firebase or real user traffic. One Decisions call per displayed assessment.
@@ -20,13 +23,21 @@ const queue = fixtures.map(s => {
     throw Error("Invalid replay");
   const visible = row.visible;
   if (row.mode === "reviewed" && (!visible?.answer || !("diagram" in visible))) throw Error("Missing displayed result");
-  return { ...row, outreach: s.outreach, replay: digest(row), task: prepare(s).task };
+  // The critic sees the evidence behind a displayed attribution. It must
+  // still decide whether that evidence actually applies to the customer's job.
+  const report = relatedExample(s.kind);
+  const source = report.current && report.example && visible?.answer.includes(report.example.company)
+    ? { company: report.example.company, claim: report.example.summary } : undefined;
+  const clips = currentDemos().filter(d => visible?.answer.includes(d.title) && visible.answer.includes(d.source))
+    .map(({ title, source, scope }) => ({ title, source, scope }));
+  const reviewerContext = { decision: s.focus, source, clips, listedOffers: 0 };
+  return { ...row, reviewerContext, outreach: s.outreach, replay: digest(row), task: prepare(s).task };
 });
 const model = "gpt-6-luna";
 const count = Object.fromEntries(dimensions.map(d => [d, { passed: 0, graded: 0 }]));
 let graded = 0, failed = 0, usd = 0, missingUsage = 0;
 let stopped = false;
-async function grade({ id, replay, mode, task, visible, missed, outreach, calculator }: typeof queue[number]) {
+async function grade({ id, replay, mode, task, visible, missed, outreach, calculator, reviewerContext }: typeof queue[number]) {
   if (mode !== "reviewed" || !visible) {
     console.log(JSON.stringify({ id, replay, mode, missed, grades: null }));
     return;
@@ -37,20 +48,22 @@ async function grade({ id, replay, mode, task, visible, missed, outreach, calcul
     const response = await fetch(OPENAI_API_BASE_URL + "/decisions", {
       method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       redirect: "error", signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({ model, input: JSON.stringify({ task, ...visible, calculator: outreach && calculator }), questions: questionsFor(hasDiagram, outreach) }),
+      body: JSON.stringify({ model, input: JSON.stringify({ task, ...visible, calculator, reviewerContext }),
+        questions: [...questionsFor(hasDiagram, outreach), ...businessQuestions] }),
     });
     if (!response.ok) throw Error("HTTP " + response.status);
     const data = await response.json();
     const cost = costUsd(model, "decisions", data.usage);
     if (cost === null) missingUsage++;
     else usd += cost;
-    const grades = readGrades(data.answers, hasDiagram, outreach);
+    const business = readBusiness(data.answers);
+    const grades = readGrades(data.answers.filter((a: { name: string }) => !a.name.startsWith("business_")), hasDiagram, outreach);
     for (const d of dimensions) {
       if (grades[d] === "absent") continue;
       count[d].graded++;
       if (grades[d] === "pass") count[d].passed++;
     }
-    console.log(JSON.stringify({ id, replay, mode, missed, grades, usd: cost, ms: Date.now() - start }));
+    console.log(JSON.stringify({ id, replay, mode, missed, grades, business, usd: cost, ms: Date.now() - start }));
     graded++;
   } catch (err) {
     failed++;

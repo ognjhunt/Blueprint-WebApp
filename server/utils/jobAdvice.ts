@@ -237,7 +237,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     shareable.includes(priority) && parsed.goal !== "unknown" ? priority : undefined;
   if (priorityQuote) facts.constraints = [...new Set([priorityQuote, ...facts.constraints])].slice(0, 12);
   const inputs = basisSchema.safeParse(rawBasis).data;
-  const staffing = [basis?.people ? inputs?.crewNow?.quote : null, basis?.after ? inputs?.crewAfter?.quote : null, inputs?.weeklyHours, inputs?.dailyHours, inputs?.shiftHours, inputs?.shiftsPerWeek]
+  const staffing = [basis?.people ? inputs?.crewNow?.quote : null, basis?.after ? inputs?.crewAfter?.quote : null, inputs?.weeklyHours, inputs?.dailyHours, inputs?.daysPerWeek, inputs?.shiftHours, inputs?.shiftsPerWeek]
     .filter((q): q is string => !!q && q.length <= 150 && /[a-z]/i.test(q) && !hasMoney(q));
   const quantities = [baseline?.quote, target?.quote, ...(capacity?.quotes ?? []), ...quotes, ...staffing, ...facts.quantities]
     .filter((s): s is string => !!s && s.length >= 2 && shareable.includes(s));
@@ -280,7 +280,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     if (inputs?.hourlyWage && !basis?.pay) flags.add("wage");
     if ((inputs?.hourlyLimit || inputs?.itemLimit) && !basis?.maximum) flags.add("service_limit");
     if (inputs?.installationLimit && !basis?.setupMaximum) flags.add("setup_limit");
-    if ((inputs?.weeklyHours || (inputs?.shiftHours && inputs.shiftsPerWeek)) && !basis?.weekHours)
+    if ((inputs?.weeklyHours || (inputs?.dailyHours ? inputs.daysPerWeek : inputs?.shiftHours && inputs.shiftsPerWeek)) && !basis?.weekHours)
       flags.add("weekly_hours");
     if (!parsed.uncertain) {
       if (!approach) flags.add("approach");

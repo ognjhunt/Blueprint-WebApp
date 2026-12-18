@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { assessJob, updateFor } from "../../client/src/lib/jobAssessment";
 import { exampleNumbersFor } from "../../client/src/lib/jobEstimate";
 import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, ROUNDUP_CONSENT, updateReason } from "../../client/src/lib/taskUpdates";
 import { EstimateSection } from "../../client/src/components/site/PostEstimate";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { JobGoals, RelatedDemo } from "../../client/src/components/site/JobVisual";
@@ -96,8 +96,9 @@ function evaluate(s: Scenario, row: Attempt) {
     demo = Array.from(root.querySelectorAll("strong, small"), n => n.textContent).join("\n");
   }
   const answer = [heading, [a.approach, a.limitation].filter(Boolean).join(" "), a.question, demo, goals,
-    related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet", "Email me when there’s a match",
-    a.match && "We’ll look" + (state ? " in " + US_STATE_NAMES[state] : "") + " for a provider that can " + a.match + ".", "Private. Nothing gets posted."].filter(Boolean).join("\n");
+    related && a.kind !== "other" ? "No offers for this work yet" : "No confirmed match yet",
+    updateReason(!a.uncertain && a.match, assessment.suggested),
+    "Get updates", ROUNDUP_CONSENT, "Private. Nothing gets posted."].filter(Boolean).join("\n");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram } };
 }
 

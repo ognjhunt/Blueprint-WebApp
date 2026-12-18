@@ -6,10 +6,10 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
 
-type Saved = { kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number };
+type Saved = { roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number };
 
 // The stop code is typed or pasted and kept in memory only: never read from or written to the address.
-async function api(action: "saved" | "stop", token: string) {
+async function api(action: "saved" | "stop" | "stop-roundup", token: string) {
   return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
     headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
@@ -53,14 +53,19 @@ export function ManageUpdates() {
     finally { setBusy(false); }
   }
 
-  async function remove() {
+  async function remove(onlyRoundup = false) {
     if (busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const response = await api("stop", token);
+      const response = await api(onlyRoundup ? "stop-roundup" : "stop", token);
       if (response.status === 400) return setMessage("Check the stop code in your email.");
       if (!response.ok) throw new Error();
+      if (onlyRoundup && saved) {
+        setSaved({ ...saved, roundup: undefined });
+        setMessage("Monthly roundup stopped for this email. Job alerts are still on.");
+        return;
+      }
       setDone(true);
       setSaved(undefined);
       setToken("");
@@ -88,6 +93,7 @@ export function ManageUpdates() {
     {saved.state && <p>Where · {US_STATE_NAMES[saved.state] ?? saved.state}</p>}
     {saved.criterion && <p>{savedCondition(saved.criterion)}</p>}
     <p>{saved.verified && saved.until ? `Saved until ${day(saved.until)}` : "Not verified yet"}</p>
+    {saved.roundup && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(true)}>Stop the monthly roundup</button>}
     <p>A review link in one of our emails works for seven days. After that, check your job again. Your saved request stays until you delete it.</p>
     <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void remove()}>Stop updates and delete my request</button>
     <a className="dj-skip" href="/post">Keep my request</a>

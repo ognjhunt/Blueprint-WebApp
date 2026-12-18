@@ -679,3 +679,38 @@
 .dj-cost-row { border-radius: 4px; overflow: hidden; background: var(--site-panel); margin-bottom: 6px; }
 .dj-cost-row div { height: 9px; background: var(--site-ink); }
 .dj-cost-total { background: var(--site-accent); }
+
+/* A useful reason to return and one address field, even with no local offer. */
+.dj-result .dj-watch, .dj-result .dj-watch-updates {
+  padding: 16px 20px 0; background: var(--site-panel); border-radius: 12px 12px 0 0;
+}
+.dj-result .dj-watch-updates { padding-block: 12px 16px; margin-bottom: 18px; border-radius: 0 0 12px 12px; }
+.dj-watch-updates > summary[hidden] { display: none; }
+.dj-result .dj-watch .dj-result-private { text-align: left; margin: 6px 0 0; color: var(--site-ink); }
+.dj-watch-updates .dj-updates { padding: 0; margin: 0; border: none; background: transparent; gap: 10px; }
+.dj-watch-updates .dj-updates fieldset:not([hidden]) { grid-template-columns: minmax(0,1fr) auto; gap: 10px 12px; align-items: baseline; }
+.dj-watch-updates fieldset > :not(details, .dj-consent), .dj-watch-updates .dj-preferences[open],
+.dj-watch-updates .dj-consent:has(details[open]) { grid-column: 1 / -1; }
+.dj-watch-updates .dj-update-address { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+.dj-watch-updates .dj-update-address .bare-input { margin: 0; min-width: 0; background: var(--site-sheet); }
+.dj-watch-updates .dj-update-address .dj-chip { min-width: 0; font-size: 15px; margin: 0; padding: 10px 14px; }
+.dj-updates label.dj-roundup { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 450; line-height: 1.4; cursor: pointer; }
+.dj-roundup input { margin: 2px 0 0; width: 17px; height: 17px; flex: none; accent-color: var(--site-action); }
+.dj-watch-updates .dj-updates summary, .dj-watch-updates .dj-updates .dj-preferences summary, .dj-watch-privacy {
+  min-height: 0; font-size: 13px; font-weight: 450; margin: 0; line-height: 1.45; color: var(--site-muted);
+}
+.dj-watch-updates .dj-consent details[open] summary { margin-bottom: 8px; }
+.dj-watch-updates .dj-updates h3.sr-only { position: absolute; }
+.dj-result .dj-goals-summary > p { margin: 16px 0 0; }
+@media (max-width: 480px) {
+  .dj-result .dj-watch, .dj-result .dj-watch-updates { padding-inline: 14px; }
+  .dj-watch-updates .dj-update-address .dj-chip { padding-inline: 11px; }
+}
+@media (max-width: 355px) {
+  .dj-watch-updates .dj-update-address { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Keep the email field primary. An optional answer expands in place. */
+.dj-refine { margin-top: 12px; font-size: 15px; }
+.dj-refine summary { cursor: pointer; font-weight: 600; line-height: 1.45; padding: 4px 0; }
+.dj-refine .dj-clarify { margin-top: 6px; }

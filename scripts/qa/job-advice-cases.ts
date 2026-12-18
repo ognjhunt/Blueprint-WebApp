@@ -1,3 +1,4 @@
+import { businessCases } from "./job-advice-business";
 import { outreach, outreachSuites, type Outreach } from "./job-advice-outreach";
 import { bank, bankSuites } from "./job-advice-bank";
 import { reasoning } from "./job-advice-reasoning";
@@ -17,6 +18,7 @@ import type { OfferJobType } from "../../client/src/lib/pilotOffers";
 import type { JobNumbers } from "../../client/src/lib/jobNumbers";
 
 export type Scenario = {
+  business?: { redeploy: boolean };
   outreach?: Outreach;
   ledger?: Ledger; preserve?: string[];
   id: string;
@@ -153,6 +155,7 @@ export function casesFor(suite = "full") {
     if (result.length !== ids.size) throw Error("Incomplete diagnostic set");
     return result;
   }
+  if (suite === "business" || suite === "business-new") return businessCases(suite === "business-new");
   if (outreachSuites.includes(suite)) return outreach(suite);
   if (bankSuites.includes(suite)) return bank(suite);
   if (suite === "reasoning") return reasoning;

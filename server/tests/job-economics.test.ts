@@ -131,3 +131,17 @@ it("prices a quality project with retained payroll without assuming a throughput
   const a = assessJob(task, "sorting", { priority: "quality", answer: "" }, {}, undefined, undefined, { question: null, basis });
   expect(a.comparison).toMatchObject({ output: false, rate: 18, target: undefined });
 });
+
+it.each([
+  ["90 minutes", "every weekday", 7.5], ["3 hours","Monday through Friday",15],
+  ["3 hours","Saturday to Tuesday",12], ["2 hours","four days a week",8],
+  ["3 hours","weekends",undefined], ["2 hours","most weekdays",undefined],
+  ["3 hours","daily", undefined], ["3 hours",null,undefined],
+] as const)("computes task time for %s on %s without borrowing the shift schedule", (dailyHours,daysPerWeek,total) => {
+  const task = `I spend ${dailyHours} on this ${daysPerWeek ?? ""}. We run 10 shifts a week, 8 hours each.`;
+  const inputs = { ...empty, dailyHours, daysPerWeek, shiftsPerWeek:"10 shifts", shiftHours:"8 hours" };
+  const read = readBasis(task, inputs, null);
+  expect(read?.weekHours).toBe(total);
+  expect(read?.shiftHours).toBe(8);
+  if (total) expect(readBasis(task + " 25 hours weekly", { ...inputs, weeklyHours:"25 hours weekly" }, null)?.weekHours).toBeUndefined();
+});
