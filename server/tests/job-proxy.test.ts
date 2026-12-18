@@ -7,7 +7,6 @@ import { jobStakes, paceMeaning } from "../../client/src/lib/jobEstimate";
 import { updateReason } from "../../client/src/lib/taskUpdates";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { getJobAdvice } from "../utils/jobAdvice";
-import { readCapacity } from "../utils/jobCapacity";
 import { planGate } from "../../scripts/qa/claude-plan";
 import { captureRequest, ingestReply, judgeSchema, paired, readGrade, renderPage, rowsFor, summarize } from "../../scripts/qa/job-proxy";
 import type { Scenario } from "../../scripts/qa/job-advice-cases";
@@ -55,14 +54,6 @@ it("bounds labor time and wages from the manager's own figures without assuming 
   const irregular = jobStakes({ people: 1, dailyHours: 2, pay: 23, payroll: "unknown", costGoal: true })!;
   expect(irregular).toContain("up to 2 staff hours on each day it runs");
   expect(irregular).not.toMatch(/\$|week|month/);
-  // Palletizing at $21 for 20 h with a $15 service ceiling: (21 − 15) × 20 × 52 / 12 = 520. Conditional on one robot and hours that end.
-  const capped = jobStakes({ people: 1, weekHours: 20, pay: 21, serviceAnHour: 15, payroll: "unknown", costGoal: true })!;
-  expect(capped).toContain("If one robot ran the same 20 hours at your limit of $15.00 an hour and all of those paid hours went away, the most left over would be $520 a month, before setup.");
-  // Cart moves at $25 with an $18 ceiling is a margin. A $30 ceiling is not a saving at all.
-  expect(jobStakes({ people: 1, weekHours: 10, pay: 25, serviceAnHour: 30, payroll: "unknown", costGoal: true })).toContain("would cost at least as much as the $25.00 an hour you pay now");
-  // A ceiling is never compared for a crew (robot count unknown), a non-cost goal, or retained staff.
-  for (const other of [{ people: 2 }, { costGoal: false }, { payroll: "unchanged" as const }])
-    expect(jobStakes({ people: 1, weekHours: 20, pay: 21, serviceAnHour: 15, payroll: "unknown", costGoal: true, ...other })).not.toMatch(/limit of/);
   // No headcount, no hours, zero and negative inputs all stay unknown.
   for (const missing of [{}, { weekHours: 40, pay: 20 }, { people: 2, pay: 20 }, { people: 0, weekHours: 10 }, { people: 1, weekHours: -4 }])
     expect(jobStakes({ ...missing, payroll: "unknown" })).toBeNull();
@@ -94,17 +85,6 @@ it("keeps advice that repeats the owner's own plain number and drops invented or
     // An owner's plain number must never carry a price or a wage.
     "It costs 6 dollars an hour.", "A robot runs about 2 dollars per carton.", "Staff are paid 6 an hour."])
     expect(await run(unsafe), unsafe).toEqual({ approach: undefined, flags: expect.arrayContaining(["approach"]) });
-});
-
-it("reads the cycle's time unit from its own quote", () => {
-  const source = "Two ovens bake side by side. Each oven finishes one tray every 12 minutes. We want 15 trays per hour.";
-  const target = { quote: "15 trays per hour", value: 15, period: "hour" as const, unit: "trays" };
-  const stage = { mode: "fixed_cycle", parallel: "Two ovens", duration: "12 minutes", batch: "one tray" };
-  // The goal's period in the unit field must not discard a sourced stage, or turn minutes into hours.
-  for (const period of ["minute", "hour", "second"])
-    expect(readCapacity(source, { ...stage, period }, target)).toMatchObject({ parallel: 2, batch: 1, seconds: 720 });
-  // An unsourced duration still yields nothing.
-  expect(readCapacity(source, { ...stage, period: "minute", duration: "10 minutes" }, target)).toBeUndefined();
 });
 
 it("asks for the invitation in the sentence the page actually shows, with no timeline", () => {

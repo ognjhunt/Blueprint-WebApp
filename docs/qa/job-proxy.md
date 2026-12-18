@@ -117,13 +117,19 @@ the app's own contact screen before any model call and is not scored.
   panel 7.83 to 8.13, interval -0.08 to 0.71. Not distinguishable from no
   change. The prompt changes have no production-model measurement.
 
-Kept: owner-sourced numbers allowed in advice prose; capacity period read
-from its own quote; the labor line built from the manager's figures; the
+Kept: owner-sourced numbers allowed in advice prose, with money and
+contact screening on the original words; the labor line built from the
+manager's figures; the
 prompt's lead-with-a-choice, deciding-fact and question test; the
 invitation's verb-led wording without a timeline; weekly hours from stated
 days. Rejected: the labor line inside the goals block (it pushed the email
 action off the first phone screen) and its first wording (it overstated the
-hours that could move when part of the crew stays).
+hours that could move when part of the crew stays). Also rejected after
+the full suite ran: reading a capacity period from its own quote (a pinned
+test requires a mismatched period to discard the stage) and a sentence
+comparing the manager's robot-hour limit with their wage (the price-copy
+guard forbids it). Both were in the measured runs, so the scores above
+slightly overstate what merged.
 
 Still weak: value when the manager gives no figures (1.31 of 2), detailed
 jobs, staggered shifts with no stated hours, and length. The stand-in wrote

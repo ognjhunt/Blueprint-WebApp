@@ -1743,7 +1743,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
-              pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, serviceAnHour: check.maximum?.unit === "usd_robot_hour" ? check.maximum.value : null,
+              pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
               payroll: limitedSavings ? assessment.partialSavings ? "partial" : "unchanged" : "unknown" }),
               // The heading already says this under a related report.
               !supportedHeading(kind, relevant, !kindByHand && review.uncertain) && !assessment.limit && review.target ? paceMeaning(assessment.targetPace, assessment.outputUnit) : null].filter(Boolean).join(" ") : null;

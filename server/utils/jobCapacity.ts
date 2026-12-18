@@ -20,13 +20,7 @@ export function readCapacity(source: string, raw: unknown, target?: OutputTarget
   const stage = capacitySchema.safeParse(raw).data;
   if (!stage || !target?.unit) return;
   const text = source.toLowerCase();
-  const { mode } = stage;
-  // The time unit belongs to the quoted cycle or rate. Read it from that
-  // excerpt when it names exactly one, so a reply that puts the goal's
-  // period in this field cannot discard a sound, fully sourced stage.
-  const timed = (mode === "line_rate" ? stage.batch : stage.duration ?? "").toLowerCase();
-  const named = (Object.keys(units) as (keyof typeof units)[]).filter(unit => units[unit].test(timed));
-  const period = named.length === 1 ? named[0] : stage.period;
+  const { period, mode } = stage;
   const batch = amount(text, stage.batch);
   if (!batch || !Number.isInteger(batch)) return;
   // Quantities with incompatible nouns (e.g. cases vs individual units)

@@ -96,9 +96,7 @@ export function todayAMonth(n: EstimateNumbers): number | null {
 export function jobStakes(o: { people?: number | null; after?: number | null; weekHours?: number | null; dailyHours?: number | null; pay?: number | null;
   payroll: "unchanged" | "partial" | "unknown"; costGoal?: boolean;
   /** The goal is more output or better quality, so hours on the job are scale, never the benefit. */
-  gainGoal?: boolean;
-  /** The manager's own ceiling for robot service, in dollars per robot hour. Never a quote. */
-  serviceAnHour?: number | null }): string | null {
+  gainGoal?: boolean }): string | null {
   const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
   const hours = (n: number) => count(n) + (n === 1 ? " staff hour" : " staff hours");
   if (!usable(o.people)) return null;
@@ -123,15 +121,8 @@ export function jobStakes(o: { people?: number | null; after?: number | null; we
   if (o.payroll === "partial")
     return `This job takes ${hours(week)} a week${cost}. Only the paid hours that actually go away count as savings.`;
   if (o.gainGoal) return `This job takes ${hours(week)} a week${cost}. That is the labor on the job today, not a saving.`;
-  // One person and one robot hour for each paid hour is the only comparison
-  // that needs no guess about robot count. Every other case stays open.
-  const margin = o.costGoal && wages !== null && o.people === 1 && usable(o.serviceAnHour) && usable(o.pay)
-    ? o.serviceAnHour >= o.pay
-      ? ` At your limit of ${usdCents(o.serviceAnHour)} a robot hour, one robot running the same hours would cost at least as much as the ${usdCents(o.pay)} an hour you pay now.`
-      : ` If one robot ran the same ${count(o.weekHours)} hours at your limit of ${usdCents(o.serviceAnHour)} an hour and all of those paid hours went away, the most left over would be ${usd((o.pay - o.serviceAnHour) * hoursAMonth(o.weekHours))} a month, before setup.`
-    : "";
   return o.costGoal && wages !== null
-    ? `This job takes ${hours(week)} a week${cost}. That is the most a robot could save, and only if those paid hours actually go away.${margin}`
+    ? `This job takes ${hours(week)} a week${cost}. That is the most a robot could save, and only if those paid hours actually go away.`
     : `This job takes ${hours(week)} a week${cost}. That is the most time a robot could free, before setup and exceptions.`;
 }
 
