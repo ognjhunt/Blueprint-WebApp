@@ -9,6 +9,7 @@ import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type 
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
 import { typedUsAddress } from "@/lib/typedUsAddress";
 import { currentArrivalSource } from "@/lib/arrivalSource";
+import { clearEmailLink, currentEmailLink } from "./JobCheckNotice";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
   captureRegionAheadLine,
@@ -439,6 +440,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
     if (!box) return;
     if (clear) {
+      clearEmailLink();
       suggestion.current = null;
       clearDescribedJob();
       setDetails({});
@@ -593,7 +595,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       return false;
     }
     if (!words) {
-      if (window.history.state?.bpExploring) {
+      if (window.history.state?.bpExploring || currentEmailLink()) {
         setReviewWords(base.draft.task.trim());
         setExploring(true);
       }
@@ -1194,6 +1196,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       typedBeforeSavedJob.current = null;
       setRestored(false);
       if (overRestored) refocus.current = "start-task";
+      clearEmailLink();
       clearDescribedJob();
       setExploring(false);
       choosePriority(null);

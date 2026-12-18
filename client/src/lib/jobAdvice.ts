@@ -3,7 +3,8 @@ import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Goal } from "./checkModel";
 
 // Independent of posting and email consent. A new purpose or provider needs a
-// new notice and version. Only the reviewed task is sent, never the form.
+// new notice and version. Only the reviewed task goes to the model. The
+// optional email link belongs to the private archive, never the model input.
 export const ADVICE_VERSION = "job-advice-2026-12-18.1";
 export const ADVICE_NOTICE = "We save your description and results privately for one year to improve job checks.";
 export const checkSources = ["home", "post", "retry", "clarification"] as const;

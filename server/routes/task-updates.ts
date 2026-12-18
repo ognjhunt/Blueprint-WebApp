@@ -11,6 +11,7 @@ import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, reques
   verifyForEditing, editMatch } from "../utils/taskUpdates";
 import { editSchema } from "../utils/taskUpdateInput";
 import { listJobChecks, readJobCheck } from "../utils/jobCheckArchive";
+import { createJobEmailLinks, linkRequest } from "../utils/jobEmailLinks";
 
 const router = Router();
 
@@ -81,6 +82,9 @@ router.use("/staff", verifyFirebaseToken, requireExecutionRole, (_req, res, next
   next();
 });
 const checkId = z.string().uuid();
+router.post("/staff/check-links", handle(async (req, res) => {
+  res.status(201).json(await createJobEmailLinks(linkRequest.parse(req.body)));
+}));
 router.post("/staff/checks", handle(async (req, res) => {
   const { cursor } = z.strictObject({
     cursor: z.strictObject({ id: checkId, startedAt: z.number().int().positive().safe() }).optional(),

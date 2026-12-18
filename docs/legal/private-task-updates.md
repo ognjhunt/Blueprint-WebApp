@@ -39,6 +39,41 @@ identify the relevant checks. Follow the existing identity and legal hold
 procedure before an authorized administrator deletes the matching Firestore
 documents. Never infer ownership from similar work alone.
 
+### Personalized outreach links
+
+In **Admin → Jobs → Review job checks → Create outreach links**, enter a
+message label and up to 25 distinct recipients, one per line. Choose the
+homepage or the job form. A suggested job is optional on the form. Use
+generic text suitable for sharing since anyone with the link can read it.
+Copy one link per recipient into the corresponding email. For a mail merge,
+**Copy links in recipient order** gives one URL per line. Keep the input
+order and confirm that the sender preserves URL fragments. Generate fresh
+links for later messages. No email is sent by this tool.
+
+The authenticated staff endpoint `POST /api/task-updates/staff/check-links`
+accepts `{ "label": "First invitation", "recipients": ["manager@example.test"], "destination": "post", "suggestion": "Pack cartons." }`.
+Use `"home"` without a suggestion for the homepage. The returned `links`
+array follows input order. Each random fragment maps to one encrypted
+recipient and message label in `privateJobEmailLinks`. The server stores a
+digest of the random value as the document key. Recipient addresses and
+message labels stay out of URLs, analytics, AI inputs and check documents.
+
+The page removes the fragment before the app boots and shows an invitation
+notice by the check button. The in-memory reference lasts up to 30 minutes
+in the loaded page, including the homepage handoff, retries and clarifications.
+Starting over or reloading the cleaned page drops it. No archive write occurs
+on a visit alone. A submitted check can reference a valid link via its digest.
+The staff list shows **Email link**. Opening that check resolves the original
+recipient, label and link reference. Forwarded links carry the same attribution.
+This indicates which link was used. It cannot establish delivery, identify
+the submitter, authorize outreach or verify a subscription. Ordinary links
+and existing mail remain unattributed.
+
+The mapping expires 365 days after creation, independently of any check. To
+remove it earlier for an approved privacy request, delete the corresponding
+`privateJobEmailLinks` document using the check's `emailRef`. This ends the
+lookup for all uses of that link. Handle requests to delete checks separately.
+
 ## Voluntary notice, effective with release
 
 Permission `task-updates-2026-12-16.v1` covers alerts for the selected job. For a job without a match, **Improve your match** holds the optional questions. **What we save** contains the private update notice and explains retention and recovery.

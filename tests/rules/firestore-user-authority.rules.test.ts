@@ -22,8 +22,8 @@ beforeEach(async () => {
 afterAll(async () => {
   await environment.cleanup();
 });
-it("keeps all job checks behind the server even for staff clients", async () => {
-  const path = "privateJobChecks/example";
+it.each(["privateJobChecks", "privateJobEmailLinks"])("keeps %s behind the server even for staff clients", async name => {
+  const path = name + "/example";
   await environment.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), path), { status: "completed" });
   });
@@ -33,7 +33,7 @@ it("keeps all job checks behind the server even for staff clients", async () => 
     environment.authenticatedContext("staff", { admin: true, email_verified: true }),
   ]) {
     const db = context.firestore();
-    await assertFails(getDocs(collection(db, "privateJobChecks")));
+    await assertFails(getDocs(collection(db, name)));
     await assertFails(getDoc(doc(db, path)));
     await assertFails(setDoc(doc(db, path), { status: "forged" }));
   }

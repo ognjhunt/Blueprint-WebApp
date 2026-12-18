@@ -46,6 +46,49 @@ async function fixtures(page: Page, origin: string) {
   return { writes, analytics, leaks };
 }
 
+for (const destination of ["home", "post", "suggestion"]) {
+  test(`an email link to ${destination} is private until a check and survives a retry`, async ({ page, baseURL }) => {
+    const { writes } = await fixtures(page, baseURL!);
+    const task = "Sort returned tools into bins and flag missing parts.";
+    const emailLink = "a1".repeat(24);
+    const fragment = new URLSearchParams({ "job-email": emailLink });
+    if (destination === "suggestion") fragment.set("job", task);
+    const escaped: string[] = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if ((url.pathname !== "/api/job-check" && request.postData()?.includes(emailLink)) ||
+          url.search.includes(emailLink) || request.headers().referer?.includes(emailLink)) escaped.push(url.pathname);
+    });
+    await page.goto((destination === "home" ? "/" : "/post") + "#" + fragment);
+    const box = page.locator(destination === "home" ? ".hero-box textarea" : "#start-task");
+    if (destination === "suggestion") await expect(box).toHaveValue(task);
+    else await box.fill(task);
+    await expect(page.locator(destination === "home" ? "#home-check" : "#ai-notice")).toContainText("original email invitation");
+    expect(writes).toEqual([]);
+    expect(new URL(page.url()).hash).toBe("");
+    await page.getByRole("button", { name: "Check my job" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => writes.length).toBe(2);
+    for (const entry of writes) expect(entry).toMatchObject({ path: "/api/job-check", body: { task, emailLink } });
+    expect(await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]))).not.toContain(emailLink);
+    expect(escaped).toEqual([]);
+    await page.reload();
+    await expect(page.locator("#start-task")).toBeAttached();
+    expect(await page.evaluate(() => window.__jobEmailLink)).toBeUndefined();
+  });
+}
+
+test("starting over drops an outreach link before a different job", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto("/post?job=Inspect+boxes+before+packing#job-email=" + "cd".repeat(24));
+  await page.getByRole("button", { name: "Start over", exact: true }).click();
+  await page.locator("#start-task").fill("Move small plastic trays from a rack into the washer.");
+  await expect(page.locator("#ai-notice")).not.toContainText("original email invitation");
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].body).not.toHaveProperty("emailLink");
+});
+
 for (const width of [1440, 390]) {
   test(`suggestions and private updates at ${width}px`, async ({ page, baseURL }, info) => {
     test.setTimeout(90000);

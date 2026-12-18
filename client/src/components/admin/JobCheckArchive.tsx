@@ -5,14 +5,18 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
+import { JobEmailLinks } from "./JobEmailLinks";
 
 type Cursor = { startedAt: number; id: string };
 type Row = Pick<JobAdvice, "kind" | "goal"> & {
   id: string; source: string; startedAt: number; durationMs?: number; characters: number;
-  status: string; state?: string; reason?: string; flags?: string[];
+  status: string; state?: string; reason?: string; flags?: string[]; viaEmail?: boolean;
 };
 type Page = { rows: Row[]; next: Cursor | null };
-type Check = { id: string; task: string; advice: JobAdvice | null; metadata: Record<string, unknown> };
+type Check = {
+  id: string; task: string; advice: JobAdvice | null; metadata: Record<string, unknown>;
+  outreach?: { recipient: string; label: string; createdAt: number; reference: string } | null;
+};
 
 export function JobCheckArchive() {
   const { currentUser } = useAuth();
@@ -21,6 +25,17 @@ export function JobCheckArchive() {
   const [page, setPage] = useState<Page>();
   const [selected, select] = useState<Check>();
   // No decrypted records in navigation state, persistent caches or URLs.
+  async function post(action: "check" | "checks" | "check-links", body: object) {
+    if (!currentUser) throw new Error("Sign in required");
+    const response = await fetch("/api/task-updates/staff/" + action, {
+      method: "POST", cache: "no-store", referrerPolicy: "no-referrer",
+      headers: await withAppCheckHeader(await withFirebaseAuthHeaders(currentUser,
+        await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }))),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error("Staff request failed");
+    return response.json();
+  }
   async function load(request: { id: string } | { cursor?: Cursor }) {
     if (busy || !currentUser) return;
     setBusy(true);
@@ -28,14 +43,7 @@ export function JobCheckArchive() {
     select(undefined);
     try {
       const detail = "id" in request;
-      const response = await fetch("/api/task-updates/staff/" + (detail ? "check" : "checks"), {
-        method: "POST", cache: "no-store", referrerPolicy: "no-referrer",
-        headers: await withAppCheckHeader(await withFirebaseAuthHeaders(currentUser,
-          await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }))),
-        body: JSON.stringify(request),
-      });
-      if (!response.ok) throw new Error();
-      const data = await response.json();
+      const data = await post(detail ? "check" : "checks", request);
       if (detail) select(data);
       else setPage(data);
     } catch {
@@ -44,6 +52,7 @@ export function JobCheckArchive() {
   }
   return <section className="ph-no-capture" data-sentry-block="">
     <p>Includes checks without an email or posted job. Use these private records to understand demand and improve assessments. Checking a job gives no permission to contact anyone.</p>
+    <JobEmailLinks create={input => post("check-links", input)} />
     <button type="button" className="bare-quiet-button" disabled={busy} onClick={() => void load({})}>
       {page ? "Show latest checks" : "Load checks"}
     </button>
@@ -58,12 +67,18 @@ export function JobCheckArchive() {
             onClick={() => open ? select(undefined) : void load({ id: row.id })}>
             <span className="admin-job-row">
               <strong>{[row.kind && jobKindLabel(row.kind), row.state, row.goal, row.status, row.reason].filter(Boolean).join(" · ")}</strong>
-              <span className="staff-row-meta">{new Date(row.startedAt).toLocaleString()} · {row.source} · {row.characters.toLocaleString()} characters
+              <span className="staff-row-meta">{new Date(row.startedAt).toLocaleString()} · {row.viaEmail && "Email link · "}{row.source} · {row.characters.toLocaleString()} characters
                 {row.durationMs != null && " · " + (row.durationMs / 1000).toFixed(1) + " s"}</span>
               {!!row.flags?.length && <span>Check flagged fields · {row.flags.join(", ")}</span>}
             </span>
           </button>
           {open && <div className="admin-job-row admin-job-row-job">
+            {selected.outreach ? <div style={{ overflowWrap: "anywhere" }}>
+              <strong>Original email recipient</strong>
+              <p>{selected.outreach.recipient}</p>
+              <p>{selected.outreach.label} · Link {selected.outreach.reference} · Created {new Date(selected.outreach.createdAt).toLocaleString()}</p>
+              <p>The link may have been forwarded. The submitter’s identity is unverified.</p>
+            </div> : row.viaEmail && <p>Original email details unavailable.</p>}
             <strong>Submitted description</strong>
             <p style={{ whiteSpace: "pre-wrap" }}>{selected.task}</p>
             {selected.advice && <>

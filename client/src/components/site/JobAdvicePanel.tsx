@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
-import { reviewBudgetMs, ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
+import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
+import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
 import { takeHomeCheck } from "@/lib/jobLink";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
@@ -62,7 +63,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (signal.aborted) return;
       const response = await fetch("/api/job-check", {
         method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal,
-        body: JSON.stringify({ consent: ADVICE_VERSION, task: input }),
+        body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink() }),
       });
       if (signal.aborted) return;
       if (response.status === 504) return setStatus("timeout");
@@ -126,7 +127,7 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
       {error && <p role="alert">{error}</p>}
       {answer.trim() && <>
         <button type="button" className="dj-chip" onClick={submitAnswer}>Update answer</button>
-        <small>{ADVICE_NOTICE}</small>
+        <small><JobCheckNotice /></small>
       </>}
     </div>;
   if (advice) return <div className="dj-advice" aria-live="polite">
@@ -147,6 +148,6 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
     <button className="dj-chip" type="button" aria-describedby="ai-notice" onClick={run}>
       {failed ? "Try again" : "Check my job"}
     </button>
-    <p id="ai-notice">{ADVICE_NOTICE}</p>
+    <p id="ai-notice"><JobCheckNotice /></p>
   </div>;
 }

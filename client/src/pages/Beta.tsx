@@ -31,6 +31,8 @@ export default function Beta() {
         value: "When you check a job, we send the description and any follow-up response to OpenAI. Pay entered only in the calculator stays in your browser unless you choose to save it for matching. Leave out names, contact details and confidential information." },
       { key: "check-storage", label: "What does Fullshift save when I check a job?",
         value: `Even without an account or email, we privately keep the submitted description, result and technical details for one year, including failed checks. Authorized staff use them to understand demand and improve job checks. Companies cannot see them. Deleting an email request leaves the check in place. For help deleting a check, contact ${COMPANY.emails.privacy} with the approximate time and a description of the work.` },
+      { key: "invitation", label: "What if I use an email invitation?",
+        value: "If you submit a check from a personalized link, authorized staff can see which message and original recipient it came from. This includes forwarded links. We keep the invitation details separately for one year. Opening a link alone creates no job check and signing up for updates is optional." },
       { key: "emails", label: "What will trigger an email?",
         value: "Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
       { key: "stop", label: "How do I stop updates?",

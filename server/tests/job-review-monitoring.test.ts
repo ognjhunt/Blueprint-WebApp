@@ -7,6 +7,7 @@ import { logger } from "../logger";
 import router from "../routes/job-advice";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { readJobCheck } from "../utils/jobCheckArchive";
+import { createJobEmailLinks } from "../utils/jobEmailLinks";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
@@ -21,6 +22,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 8).toString("base64"));
   vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
   const task = "We are based in Arizona. At a customer site we inspect ceramic tiles. Pay is $21 per hour.";
+  let emailLink: string | undefined;
   const post = globalThis.fetch;
   const app = express().use(express.json()).use("/api/job-check", router);
   const server = app.listen(0, "127.0.0.1");
@@ -30,7 +32,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     if (!address || typeof address === "string") throw Error("Missing test port");
     const check = (source = "home", consent = ADVICE_VERSION, description = task, signal?: AbortSignal) => post("http://127.0.0.1:" + address.port + "/api/job-check", {
       method: "POST", signal, headers: { "Content-Type": "application/json", "X-Job-Check-Source": source },
-      body: JSON.stringify({ consent, task: description }),
+      body: JSON.stringify({ consent, task: description, emailLink }),
     });
     const model = {
       kind: "other", goal: "quality", uncertain: false, siteState: null, related: false,
@@ -87,6 +89,8 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
           flags: ["target", "service_limit", "match"], promptHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
       }
     }
+    const { links } = await createJobEmailLinks({ destination: "home", recipients: ["recipient@example.test"], label: "Test outreach" });
+    emailLink = new URL(links[0]).hash.slice("#job-email=".length);
     // A closed tab must not discard an accepted check or trigger a second model call.
     const tab = new AbortController();
     provider.mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) =>
@@ -99,7 +103,10 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     await closed;
     await vi.waitFor(() => expect(lastRow()).toMatchObject({ status: "failed", reason: "disconnected" }));
     const key = [...state.docs.keys()].find(path => state.docs.get(path)?.source === "clarification")!;
-    expect(await readJobCheck(key.split("/")[1])).toMatchObject({ task, advice: null });
+    expect(await readJobCheck(key.split("/")[1])).toMatchObject({ task, advice: null,
+      outreach: { recipient: "recipient@example.test", label: "Test outreach" } });
+    expect(JSON.stringify(provider.mock.calls)).not.toContain(emailLink);
+    expect(JSON.stringify(provider.mock.calls)).not.toContain("recipient@example.test");
     expect(provider).toHaveBeenCalledTimes(3);
 
     vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", "");
@@ -109,7 +116,8 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(await (await check()).json()).toEqual(review);
     await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith(
       { event: "job_check_archive_failed", phase: "finish" }, expect.any(String)));
-    expect(state.docs.size).toBe(3);
+    expect(state.docs.size).toBe(4);
+    expect(JSON.stringify([vi.mocked(logger.warn).mock.calls, vi.mocked(logger.info).mock.calls])).not.toContain(emailLink);
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/tiles|\$21|Glare/);
   } finally {
     vi.unstubAllGlobals();

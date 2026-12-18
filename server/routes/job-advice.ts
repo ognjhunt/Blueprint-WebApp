@@ -14,7 +14,7 @@ router.post("/", async (req, res) => {
   const input = adviceRequest.safeParse(req.body);
   if (!input.success || Object.keys(req.query).length) return res.sendStatus(400);
   if (!productionUpdatesEnabled()) return res.sendStatus(503);
-  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"));
+  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink);
   if (!getUsableOpenAiApiKey()) {
     void check.finish({ failure: { reason: "disabled" } });
     logger.warn({ event: "job_review_failed", reason: "disabled" }, "Job review unavailable");

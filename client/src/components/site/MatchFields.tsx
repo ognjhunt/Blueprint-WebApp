@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus } from "lucide-react";
-import { ADVICE_NOTICE, type JobAdvice } from "@/lib/jobAdvice";
+import type { JobAdvice } from "@/lib/jobAdvice";
+import { JobCheckNotice } from "./JobCheckNotice";
 import { hoursAMonth, usd } from "@/lib/jobEstimate";
 import { PAY_NOTICE, PAY_PERMISSION, periods, priorities, timelines, type MatchDetails } from "@/lib/matchDetails";
 import { ROUNDUP_CONSENT, type Criterion } from "@/lib/taskUpdates";
@@ -80,7 +81,7 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
         </label>
         {reply.trim() && !verified && <div className="dj-recheck">
           <button className="bare-inline-link" type="button" onClick={() => setError(watch.clarify(reply.trim()) || "")}>Update answer</button>
-          <small>This adds your answer to the description. {ADVICE_NOTICE} Other unsaved fields will reset.</small>
+          <small>This adds your answer to the description. <JobCheckNotice /> Other unsaved fields will reset.</small>
         </div>}
         {error && <p role="alert">{error}</p>}
       </div>}

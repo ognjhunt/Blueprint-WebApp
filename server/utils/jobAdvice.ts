@@ -12,10 +12,11 @@ import { activities, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSI
 import { PILOT_OFFER_JOB_TYPES, usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "./openaiApiHost";
 
-const screened = (s: string) => safeAdviceText(s) && !containsContactDetails(s)
+export const screened = (s: string) => safeAdviceText(s) && !containsContactDetails(s)
   && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] });
 export const adviceRequest = z.object({
   consent: z.literal(ADVICE_VERSION), task: z.string().trim().max(REVIEW_LIMIT).refine(screened),
+  emailLink: z.string().regex(/^[a-f0-9]{48}$/).optional().catch(undefined),
 }).strict();
 // Suppliers, figures and actions stay under application control. Screen all
 // generated display text independently of the user's original quotes.

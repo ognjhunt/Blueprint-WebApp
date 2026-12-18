@@ -2,17 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- Move only the suggestion into this history entry before inline fonts, attribution and error reporting. -->
+    <!-- Strip email fragments before the app loads. Only a suggested job may enter history. -->
     <script>(function () {
-      if (!/^\/(post|contact\/site-operator)\/?$/i.test(location.pathname)) return;
+      var posting = /^\/(post|contact\/site-operator)\/?$/i.test(location.pathname);
+      if (!posting && location.pathname !== "/") return;
       try {
+        var suggestion;
+        if (/^#job-email=/.test(location.hash)) {
+          var mail = new URLSearchParams(location.hash.slice(1));
+          history.replaceState(history.state, "", location.pathname + location.search);
+          var token = mail.get("job-email");
+          if (mail.getAll("job-email").length === 1 && /^[a-f0-9]{48}$/.test(token)) {
+            window.__jobEmailLink = { token: token, until: Date.now() + 1800000 };
+            suggestion = mail.get("job");
+          }
+        }
+        if (!posting) return;
         if (/^#review-match=[a-f0-9]{64}$/.test(location.hash)) {
           window.__fullshiftReview = location.hash.split("=")[1];
           history.replaceState(history.state, "", location.pathname);
           return;
         }
         var query = new URLSearchParams(location.search);
-        var job = query.get("job");
+        var job = query.get("job") || suggestion;
         if (!job) return;
         var state = Object.assign({}, history.state);
         state.bpSuggestion = new URLSearchParams({ job: job, example: query.get("example") || "" }).toString();
