@@ -1,14 +1,14 @@
 import { logger } from "../logger";
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
-import { consumeDailyCaps } from "../utils/durableDailyCaps";
 import { productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { getUsableOpenAiApiKey } from "../utils/openaiApiHost";
 import { adviceRequest, getJobAdvice, reviewFailure, type ReviewFlag } from "../utils/jobAdvice";
 
 export { adviceRequest, getJobAdvice };
 const router = Router();
-router.post("/", rateLimit({ windowMs: 60000, limit: 5, legacyHeaders: false }), async (req, res) => {
+// No request or daily limits: owner decision, 2026-12-18. The OpenAI
+// project's own spend limit is the only cap on provider cost.
+router.post("/", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const input = adviceRequest.safeParse(req.body);
   if (!input.success || Object.keys(req.query).length) return res.sendStatus(400);
@@ -19,15 +19,6 @@ router.post("/", rateLimit({ windowMs: 60000, limit: 5, legacyHeaders: false }),
   const controller = new AbortController();
   res.once("close", () => controller.abort());
   try {
-    const cap = await consumeDailyCaps({ scope: "job_advice", failClosed: true, idempotencyKey: null, caps: [
-      { name: "job_advice_network", subject: req.ip || "unknown", limit: 25 },
-      { name: "job_advice_total", limit: 500 },
-    ] });
-    if (!cap.allowed) {
-      logger.warn({ event: "job_review_failed", reason: "daily_cap" }, "Job review unavailable");
-      return res.sendStatus(429);
-    }
-    if (controller.signal.aborted) return;
     const flags = new Set<ReviewFlag>();
     const start = performance.now();
     const advice = await getJobAdvice(input.data.task, controller.signal, undefined, flags);
