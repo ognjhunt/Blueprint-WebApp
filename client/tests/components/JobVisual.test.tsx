@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ResultHeading } from "@/components/site/TaskEvidence";
 import { JobVisual, JobGoals, RelatedDemo } from "@/components/site/JobVisual";
@@ -113,14 +113,24 @@ it("keeps a single related demo optional, attributed, local until clicked and in
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18"));
   try {
     const renderLink = (demoId: string) => <RelatedDemo review={{ ...review, related: false, demoId }} />;
-    const view = render(renderLink("speedfolding"));
-    const link = screen.getByRole("link", { name: /smooth a T-shirt/ });
-    expect(link).toHaveTextContent("UC Berkeley & KIT · Research demo");
-    expect(link).toHaveAttribute("href", "https://pantor.github.io/speedfolding/");
+    const view = render(renderLink("dyna-shirts"));
+    const link = screen.getByRole("link", { name: /Laying out shirts/ });
+    expect(link).toHaveTextContent("Dyna Robotics · Video");
+    expect(link).toHaveAttribute("href", expect.stringMatching(/^https:\/\/www\.dyna\.co\/videos\/.*\.mp4$/));
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    expect(view.container.querySelector("[src], iframe")).toBeNull();
+    expect(view.container.querySelector("video, iframe")).toBeNull();
+    const thumbnail = link.querySelector("img")!;
+    expect(thumbnail).toHaveAttribute("src", "/api/public/job-demo-preview/dyna-shirts");
+    expect(thumbnail).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(thumbnail);
+    expect(thumbnail.hidden).toBe(true);
+    expect(link).toBeVisible();
+    expect(link.querySelector(".dj-demo-preview svg")).toBeVisible();
+    view.rerender(renderLink("isaac"));
+    expect(link).toHaveTextContent("Weave Robotics · Video");
+    expect(link.querySelector("img")).toBeVisible();
     view.rerender(renderLink("cassie"));
-    expect(screen.getByRole("link")).toHaveTextContent("stack cases");
+    expect(screen.getByRole("link")).toHaveTextContent("Stacking cases");
     view.rerender(renderLink("https://example.test"));
     expect(view.container).toBeEmptyDOMElement();
     clock.mockReturnValue(Date.parse("2027-12-18"));

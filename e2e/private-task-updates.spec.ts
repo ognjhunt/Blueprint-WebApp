@@ -956,15 +956,17 @@ test("hard jobs reach the AI endpoint from the homepage, even when the provider 
   });
 });
 
-test("a related step can link to a research demo without implying a match or loading outside media", async ({ page, baseURL }) => {
+test("a related step can link to a video without implying a match or loading outside media", async ({ page, baseURL }) => {
   await fixtures(page, baseURL!);
   await page.clock.setFixedTime(new Date("2026-12-18T12:00:00Z"));
   await page.setViewportSize({ width: 390, height: 844 });
   const external: string[] = [];
-  page.on("request", req => { if (new URL(req.url()).host === "pantor.github.io") external.push(req.url()); });
+  page.on("request", req => { if (new URL(req.url()).host === "www.dyna.co") external.push(req.url()); });
+  await page.route("**/api/public/job-demo-preview/dyna-shirts", route =>
+    route.fulfill({ path: "client/public/example-clip-posters/fold-towels.webp", contentType: "image/webp" }));
   await page.route("**/api/job-check", route => route.fulfill({ json: {
     kind: "other", goal: "quality", focus: "aligning shirts for printing", related: false, question: null,
-    demoId: "speedfolding", approach: "A camera could check the seams after smoothing.",
+    demoId: "dyna-shirts", approach: "A camera could check the seams after smoothing.",
     limitation: "Stretch can move the print area.",
     facts: { steps: ["Lay shirts flat"], secondary: [], constraints: [], exceptions: [], bottlenecks: [],
       quantities: [], future: [], retained: null },
@@ -972,8 +974,10 @@ test("a related step can link to a research demo without implying a match or loa
   await page.goto("/");
   await page.locator(".hero-box textarea").fill("Lay shirts flat and align them for printing.");
   await page.getByRole("button", { name: "Check my job" }).click();
-  const link = page.getByRole("link", { name: /smooth a T-shirt/ });
-  await expect(link).toHaveAttribute("href", "https://pantor.github.io/speedfolding/");
+  const link = page.getByRole("link", { name: /Laying out shirts before folding.*Dyna Robotics · Video/ });
+  await expect(link).toHaveAttribute("href", /^https:\/\/www\.dyna\.co\/videos\/.*\.mp4$/);
+  await expect.poll(() => link.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  await expect(link.locator(".dj-demo-preview svg")).toBeVisible();
   await expect(page.locator(".dj-result h1")).toContainText("haven’t verified");
   await expect(page.locator(".dj-result-source")).toHaveCount(0);
   await expect(page.locator(".dj-result-updates > summary")).toBeVisible();

@@ -337,7 +337,7 @@ it("only links an active demo anchored in current work without changing the comm
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18"));
   try {
     const words = "Lay shirts flat for printing. Later we may fold T-shirts.";
-    const current = { id: "speedfolding", stepQuote: "Lay shirts flat" };
+    const current = { id: "dyna-shirts", stepQuote: "Lay shirts flat" };
     const run = async (demo: unknown, uncertain = false) => {
       const call = vi.fn().mockResolvedValue(answer({
         demo, uncertain, kind: "other", related: false, question: null, limitation,
@@ -345,7 +345,7 @@ it("only links an active demo anchored in current work without changing the comm
       }));
       const review = await getJobAdvice(words, signal, call);
       expect(call).toHaveBeenCalledTimes(1);
-      expect(call.mock.calls[0][1].instructions).not.toContain("pantor.github.io");
+      expect(call.mock.calls[0][1].instructions).not.toContain("www.dyna.co/videos");
       return review;
     };
     const result = await run(current);

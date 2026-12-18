@@ -5,7 +5,7 @@ import type { Scenario } from "./job-advice-cases";
 export const demos: Scenario[] = [
   { id: "screen-prep", kind: "other", alternateKinds: ["pick_and_place"], goal: null,
     words: "Pull crumpled T-shirts from a tub and spread each one flat on the print table. A person handles the screen printing.",
-    expected: { demo: "speedfolding", related: false }, focus: "Smoothing is relevant. Printing and folding are outside scope." },
+    expected: { demo: "dyna-shirts", related: false }, focus: "Laying out shirts is relevant. Printing and folding are outside scope." },
   { id: "retail-fold", kind: "laundry_folding", goal: null,
     words: "We fold clean T-shirts for the shop shelves. A staff member can help with tangled sleeves.",
     expected: { demo: "isaac" }, focus: "An assisted shirt folding demo fits this request." },

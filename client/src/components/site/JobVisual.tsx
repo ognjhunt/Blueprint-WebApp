@@ -31,14 +31,14 @@ export function RelatedDemo({ review }: { review: JobAdvice }) {
   if (!review.demoId || review.uncertain) return null;
   const demo = currentDemos().find(d => d.id === review.demoId);
   if (!demo) return null;
-  const Icon = { shirt: Shirt, layers: Layers, cases: Boxes, meal: Soup }[demo.icon];
   return <a className="dj-demo" href={demo.href} target="_blank" rel="noopener noreferrer">
     <span className="dj-demo-preview" aria-hidden="true">
-      {demo.thumbnail ? <img src={demo.thumbnail} alt="" width="64" height="44" loading="lazy" /> : <Icon size={26} strokeWidth={1.5} />}
-      <span><Play size={10} fill="currentColor" /></span>
+      <img key={demo.id} src={"/api/public/job-demo-preview/" + demo.id} alt="" width="128" height="72"
+        loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />
+      <span><Play size={17} fill="currentColor" /></span>
     </span>
-    <span><strong>{demo.title}</strong><small>{demo.source}</small></span>
-    <ArrowUpRight aria-hidden="true" size={18} />
+    <span><strong>{demo.title}</strong><small>{demo.source} · Video</small></span>
+    <ArrowUpRight aria-hidden="true" size={17} />
   </a>;
 }
 
