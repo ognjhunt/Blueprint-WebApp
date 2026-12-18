@@ -1,3 +1,4 @@
+import { digest } from "./job-advice-scorecard";
 // Paid opt-in evaluation of synthetic browser replays only. No site requests,
 // Firebase or real user traffic. One Decisions call per displayed assessment.
 import { readFileSync } from "node:fs";
@@ -17,18 +18,18 @@ const results = new Map(rows.map(row => [row.id, row]));
 if (rows.length !== fixtures.length || rows.some(row => row.suite !== suite)) throw Error("Expected one complete synthetic replay");
 const queue = fixtures.map(s => {
   const row = results.get(s.id);
-  if (!row || !Array.isArray(row.missed) || !["reviewed", "clarification", "local fallback"].includes(row.mode))
+  if (!row || !Array.isArray(row.missed) || !["reviewed", "clarification", "local fallback", "failed"].includes(row.mode))
     throw Error("Invalid replay");
   const visible = row.visible;
   if (row.mode === "reviewed" && (!visible?.answer || !("diagram" in visible))) throw Error("Missing displayed result");
-  return { ...row, task: prepare(s).task };
+  return { ...row, replay: digest(row), task: prepare(s).task };
 });
 const model = "gpt-6-luna";
 const count = Object.fromEntries(dimensions.map(d => [d, { passed: 0, graded: 0 }]));
 let graded = 0, failed = 0, usd = 0, missingUsage = 0;
-for (const { id, mode, task, visible, missed } of queue) {
+for (const { id, replay, mode, task, visible, missed } of queue) {
   if (mode !== "reviewed" || !visible) {
-    console.log(JSON.stringify({ id, mode, missed, grades: null }));
+    console.log(JSON.stringify({ id, replay, mode, missed, grades: null }));
     continue;
   }
   const hasDiagram = !!visible.diagram;
@@ -50,12 +51,12 @@ for (const { id, mode, task, visible, missed } of queue) {
       count[d].graded++;
       if (grades[d] === "pass") count[d].passed++;
     }
-    console.log(JSON.stringify({ id, mode, missed, grades, usd: cost, ms: Date.now() - start }));
+    console.log(JSON.stringify({ id, replay, mode, missed, grades, usd: cost, ms: Date.now() - start }));
     graded++;
   } catch (err) {
     failed++;
     const error = err instanceof Error && err.message.startsWith("HTTP ") ? err.message : "unavailable or invalid grades";
-    console.log(JSON.stringify({ id, mode, missed, error }));
+    console.log(JSON.stringify({ id, replay, mode, missed, error }));
     process.exitCode = 1;
     if (error.startsWith("HTTP ")) break;
   }

@@ -36,7 +36,9 @@ it("checks only the submitted description, shows progress, times out and retries
   expect(screen.queryByText(/Still checking/)).toBeNull();
   await advance(1);
   expect(screen.getByText(/Still checking/)).toBeVisible();
-  await advance(7000);
+  await advance(8999);
+  expect(screen.getByText(/Still checking/)).toBeVisible();
+  await advance(1);
   expect(screen.queryByText(/Still checking/)).toBeNull();
   expect(request.mock.calls[0][1].signal.aborted).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));

@@ -57,7 +57,17 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   // Resolve the role of each count before interpreting apparent conflicts.
   const baseline = review?.baseline && description.includes(review.baseline.quote) ? review.baseline : undefined;
   const target = review?.target && description.includes(review.target.quote) ? review.target : undefined;
-  if (target && !check.target) check = jobCheck(words, target);
+  const basis = review?.basis;
+  if (basis) {
+    // The local preview can combine a future crew with today's pay or confuse
+    // two different rates. Replace it as a whole, including explicit unknowns.
+    check = { ...check, pay: basis.pay, maximum: basis.maximum, setupMaximum: basis.setupMaximum,
+      figures: { people: basis.people, weekHours: basis.weekHours },
+      hours: basis.shiftHours, shifts: undefined, retainCrew: basis.payroll === "unchanged",
+      target: target?.value, targetPeriod: target?.period, targetNoun: target?.unit,
+      perShift: target?.period === "shift", volume: baseline?.period === "shift" ? baseline.value : undefined,
+      required: undefined, conflict: false };
+  } else if (target && !check.target) check = jobCheck(words, target);
   const hoursFor = (period: OutputTarget["period"]) => period === "hour" ? 1 : period === "shift" ? check.hours
     : period === "day" ? check.dailyHours : overrides.weekHours ?? check.figures.weekHours;
   if (baseline && !check.conflict) {
@@ -98,8 +108,9 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     ...(pace?.barrier === "pace" ? { minimum: pace.minimum } : {}) } : step && (!pace || pace.barrier === "step") ? { barrier: "step", step } : pace;
   const requirements = review?.facts && review.kind === kind
     ? { ...review.facts, ...(goal ? { primary: goal } : {}) } : undefined;
-  return { check, goal, targetPace, follow, choice, reviewDescription, reviewTask, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
-    limitedSavings: !!review?.facts?.retained || check.retainCrew || choice === "None" || choice === "Some of the shift" };
+  const partialSavings = choice === "Some of the shift" || (!choice && basis?.payroll === "partial");
+  return { check, goal, targetPace, partialSavings, follow, choice, reviewDescription, reviewTask, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
+    limitedSavings: partialSavings || (!basis && !!review?.facts?.retained) || check.retainCrew || choice === "None" };
 }
 
 export function updateFor(assessment: ReturnType<typeof assessJob>, kind: OfferJobType | null, source: UpdateTask["source"]): UpdateTask {

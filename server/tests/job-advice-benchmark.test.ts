@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
+import { calculatorMisses, tier } from "../../scripts/qa/job-advice-quality";
+import { combinedScore, digest, scorecard, type Attempt, type Replay, type Verdict } from "../../scripts/qa/job-advice-scorecard";
+import { dimensions } from "../../scripts/qa/job-advice-rubric";
 import { casesFor, scenarios } from "../../scripts/qa/job-advice-cases";
 import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
 import { requestSchema } from "../utils/taskUpdateInput";
@@ -25,12 +28,15 @@ it("includes independent long jobs at both sides of the old cutoff and the full 
   expect(casesFor("full").some(s => s.words.length === 5000)).toBe(true);
   expect(() => casesFor("incomplete")).toThrow();
 });
-it.each([...scenarios, ...casesFor("validation"), ...casesFor("demos")])("screens $id before calling a provider", s => {
+it.each([...scenarios, ...casesFor("practice"), ...casesFor("holdout"), ...casesFor("transfer"), ...casesFor("validation"), ...casesFor("demos")])("screens $id before calling a provider", s => {
   const { task, matchingTask } = prepare(s);
   expect(task).toContain(s.words.trim().replace(/[\r\n\t]+/g, " "));
   expect(task).not.toContain(s.focus);
   if (s.answer) expect(task).toContain(s.answer);
-  for (const [, amount] of s.words.matchAll(/\$(\d+)/g)) expect(matchingTask).not.toMatch(new RegExp("\\b" + amount + "\\b|\\$"));
+  expect(matchingTask).not.toContain("$");
+  // A weight of 18 lb may coexist with a setup cap of $18,000.
+  for (const [, amount] of s.words.matchAll(/\$(\d[\d,]*(?:\.\d+)?)/g))
+    expect(matchingTask).not.toMatch(new RegExp("\\b" + amount.replace(".", "\\.") + "\\b"));
   if (s.overrides) expect(task).toContain("60 completed per hour as a team");
   if (s.words.length > 5000) {
     const last = s.words.trim().split(/(?<=[.?!])\s+/).pop()!;
@@ -184,7 +190,7 @@ it("scores the advice, evidence and decision separately from category accuracy",
 it("requires a distinct grade per question and only scores diagrams the customer saw", async () => {
   const { questionsFor, readGrades } = await import("../../scripts/qa/job-advice-rubric");
   const questions = questionsFor(true);
-  expect(questions).toHaveLength(7);
+  expect(questions).toHaveLength(8);
   const answers = questions.map(({ type, name }) => ({ type, name, choice: "pass" }));
   expect(readGrades([...answers].reverse(), true).visual).toBe("pass");
   expect(readGrades(answers.filter(a => a.name !== "visual"), false).visual).toBe("absent");
@@ -200,4 +206,64 @@ it("fails a superficially plausible result if a ranked priority, measure or seco
     match: "reduce rework", facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [],
       quantities: [], retained: "Our two employees are staying", secondary: [] } });
   expect(misses).toEqual(expect.arrayContaining(["priority evidence", "performance measures", "secondary priority"]));
+});
+
+it("reserves distinct holdouts with independent financial checks at every length", () => {
+  const known = [...scenarios, ...casesFor("practice"), ...casesFor("validation"), ...casesFor("demos")];
+  const unseen = [...casesFor("holdout"), ...casesFor("transfer")];
+  expect(new Set(unseen.map(s => s.id)).size).toBe(unseen.length);
+  expect(new Set(unseen.map(s => s.words)).size).toBe(unseen.length);
+  for (const s of unseen) {
+    expect(known.some(x => x.id === s.id || x.words === s.words)).toBe(false);
+    expect(s.ledger).toBeDefined();
+  }
+  for (const set of [casesFor("practice"), casesFor("holdout"), casesFor("transfer")]) {
+    expect(new Set(set.map(s => s.id)).size).toBe(set.length);
+    expect(new Set(set.map(s => s.words)).size).toBe(set.length);
+    for (const bucket of ["simple", "complex", "detailed", "long"]) {
+      const jobs = set.filter(s => tier(s) === bucket);
+      expect(jobs.length).toBeGreaterThanOrEqual(3);
+      expect(jobs.some(s => s.ledger?.payroll)).toBe(true);
+    }
+  }
+});
+
+it("rejects correct dollar amounts displayed in the wrong roles", () => {
+  const job = casesFor("practice").find(s => s.id === "candles")!;
+  const missed = calculatorMisses(job, { people: 2, wage: 22.5, hours: 40, pace: 100, examples: false,
+    payroll: "$7,800", text: "Your robot service limit is $18,000 per robot hour. Your separate installation limit is $32." });
+  expect(missed).toEqual(expect.arrayContaining(["calculator rate", "calculator setup", "calculator monthlyService"]));
+});
+
+it("rejects mismatched runs, keeps outages in the mean and blocks a single material error", () => {
+  const s = casesFor("practice").find(x => x.id === "simple-night")!;
+  const cases = [100, 300, 1500, 6000].flatMap(length => Array.from({ length: 12 }, (_, i) =>
+    ({ ...s, id: length + "-" + i, words: s.words.padEnd(length, " ") })));
+  const calls: Attempt[] = cases.map(({ id }) => ({ id, model: "test", group: "low", suite: "practice", ms: 3000,
+    calls: [{ usd: 0.01 }], advice: { kind: "transport", goal: "nights", uncertain: false, related: false, question: null } }));
+  const pages: Replay[] = calls.map(a => ({ id: a.id, attempt: digest(a), suite: "practice", missed: [],
+    mode: "reviewed", visible: { answer: "An assessment", diagram: null },
+    calculator: { people: 1, hours: 40, wage: 17, pace: null, payroll: "$2,947", examples: true, text: "" } }));
+  const grades = (): Verdict[] => pages.map(r => ({ id: r.id, replay: digest(r),
+    grades: r.mode === "reviewed" ? Object.fromEntries(dimensions.map(d => [d,"pass"])) as Verdict["grades"] : null }));
+  const judge = grades();
+  const clean = scorecard(cases, calls, pages, judge);
+  expect(clean.passes).toBe(true);
+  expect(() => combinedScore([clean, clean, clean])).toThrow("three distinct");
+  const cohort = (suite: string) => ({ ...clean, suite,
+    rows: clean.rows.map(r => ({ ...r, id: suite + r.id })) });
+  const pooled = combinedScore([clean, cohort("holdout"), cohort("transfer")]);
+  expect(pooled.passes).toBe(true);
+  expect(pooled.total.jobs).toBe(3 * cases.length);
+  expect(() => scorecard(cases, calls, pages, judge.slice(1))).toThrow("Incomplete");
+  expect(() => scorecard(cases, calls, pages, judge.map(g => ({ ...g, grades: null })))).toThrow("Missing independent");
+  pages[0].missed.push("saved service limit");
+  expect(() => scorecard(cases, calls, pages, judge)).toThrow("Mismatched");
+  const broken = scorecard(cases, calls, pages, grades());
+  expect(broken.total.average).toBeGreaterThan(9);
+  expect(broken.passes).toBe(false);
+  expect(broken.weak[0].accuracy).toBe(0);
+  Object.assign(calls[0], { advice: undefined, error: "timeout" });
+  Object.assign(pages[0], { attempt: digest(calls[0]), mode: "local fallback", missed: ["missing review"] });
+  expect(scorecard(cases, calls, pages, grades()).weak[0].score).toBe(0);
 });

@@ -387,3 +387,14 @@ it("separates provider failures from invalid answers without logging task text o
     vi.unstubAllEnvs();
   }
 });
+
+it("allows commercial vocabulary as work objects while still rejecting generated amounts", async () => {
+  const words = "Put shelf price labels on the front of the bins.";
+  const focus = { label: "placing shelf price labels", quote: "shelf price labels" };
+  const reply = await getJobAdvice(words, signal, vi.fn().mockResolvedValue(answer({
+    focus, question: null, approach: "A feeder could position price labels.", limitation: "The price is $32 per hour.",
+  })));
+  expect(reply.focus).toBe(focus.label);
+  expect(reply.approach).toBe("A feeder could position price labels.");
+  expect(reply.limitation).toBeUndefined();
+});

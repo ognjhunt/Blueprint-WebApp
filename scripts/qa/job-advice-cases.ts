@@ -1,3 +1,6 @@
+import { transfer } from "./job-advice-transfer";
+import { holdout } from "./job-advice-holdout";
+import { practice, type Ledger } from "./job-advice-quality";
 import type { JobMeasure } from "../../client/src/lib/jobAdvice";
 import { demos } from "./job-advice-demos";
 import { goals } from "./job-advice-goals";
@@ -11,6 +14,7 @@ import type { OfferJobType } from "../../client/src/lib/pilotOffers";
 import type { JobNumbers } from "../../client/src/lib/jobNumbers";
 
 export type Scenario = {
+  ledger?: Ledger; preserve?: string[];
   id: string;
   kind: OfferJobType;
   alternateKinds?: OfferJobType[];
@@ -131,6 +135,9 @@ export const scenarios: Scenario[] = [
 // Tag each run so that an incomplete full evaluation cannot silently score as
 // a complete long-only run. Older untagged rows default to the full set.
 export function casesFor(suite = "full") {
+  if (suite === "practice") return practice;
+  if (suite === "transfer") return transfer;
+  if (suite === "holdout") return holdout;
   if (suite === "demos") return demos;
   if (suite === "goals") return goals;
   if (suite === "validation") return validation;

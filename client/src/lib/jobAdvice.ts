@@ -11,7 +11,7 @@ export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;
 // Long, multi-step descriptions need more generation time. Both sides cancel
 // abandoned work. The browser adds time for CSRF, attestation and transport.
 export const detailedJob = (task: string) => task.length >= 1200;
-export const reviewBudgetMs = (task: string) => detailedJob(task) ? 15000 : 8000;
+export const reviewBudgetMs = (task: string) => detailedJob(task) ? 15000 : 10000;
 export const goalValues = ["output", "cost", "nights", "staffing", "quality"] as const;
 export const factLabels = {
   steps: "Work in order", bottlenecks: "Where work slows down", constraints: "Requirements",
@@ -30,7 +30,15 @@ export type JobMeasure = {
   label: string; goal: Goal | "other"; unit: "percent" | "seconds" | "minutes" | "hours" | "count";
   current?: number; target: number; bound: "" | "<" | ">" | "≤" | "≥";
 };
+// A private calculation input. Only facts and the separate price criterion
+// can be submitted for matching. Pay never belongs in either of them.
+export type JobBasis = {
+  people?: number; after?: number; weekHours?: number; shiftHours?: number; pay?: number;
+  maximum?: { unit: "usd_item" | "usd_robot_hour"; value: number }; setupMaximum?: number;
+  payroll: "unchanged" | "partial" | "unknown";
+};
 export type JobAdvice = {
+  basis?: JobBasis;
   demoId?: string;
   metrics?: JobMeasure[];
   priorityQuote?: string;

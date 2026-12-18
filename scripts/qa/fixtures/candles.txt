@@ -1,0 +1,19 @@
+We manufacture scented candles at a small production facility in Columbus, Ohio. One of our biggest headaches is getting finished products stacked and ready for shipping at the end of the production line.
+
+The candles are already inside sealed cardboard boxes when they reach this station. Each box contains 12 glass candles and weighs between 18 and 26 pounds, depending on the product.
+
+Right now, two employees take boxes off a conveyor and stack them onto wooden pallets. We alternate the orientation of each layer to keep everything stable. Different retailers have different stacking requirements, and we occasionally switch between three different box sizes throughout the day.
+
+The biggest problem is that sometimes a box arrives slightly crushed, partially open or with a shipping label missing. Those boxes need to be set aside for an employee to inspect. We can't have the entire production line stopping every time something unusual happens.
+
+We're currently processing around 800 boxes per eight-hour shift, five days a week. We'd like to get that up to 1,200 boxes per shift before our holiday season.
+
+Both employees earn $22.50 an hour. We're planning to keep one employee at the station to handle exceptions and move completed pallets with a forklift. The other employee would move to a different department where we're currently short-staffed.
+
+Our main objective is increasing capacity without hiring additional people. Reducing repetitive lifting injuries is a close second.
+
+We could justify spending up to $32 an hour on a robotic service and potentially another $18,000 upfront for installation.
+
+We already have a machine that wraps completed pallets, so we don't need help with that. Eventually, we might want to automate moving pallets into the warehouse, but that's probably a year or two away.
+
+We have about 12 feet by 15 feet of available floor space at the end of the conveyor.

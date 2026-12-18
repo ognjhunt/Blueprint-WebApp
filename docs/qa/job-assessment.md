@@ -11,7 +11,7 @@ A manager should be able to describe the work once, check the result without an 
 
 ## Which component decides
 
-The browser builds the assessment in `client/src/lib/jobAssessment.ts`. The local parser handles numbers and units. The installed browser model can suggest a category, priority or quoted steps. The directory uses a tab-scoped pointer to the matching account's existing draft. If the draft is missing, pending or for a different category, the directory falls back to the filter.
+The browser builds the assessment in `client/src/lib/jobAssessment.ts`. Local parsing supplies a preview. The reviewed job replaces provisional financial inputs together, including unknowns. Explicit calculator edits take precedence. The installed browser model can suggest a category, priority or quoted steps. The directory uses a tab-scoped pointer to the matching account's existing draft. If the draft is missing, pending or for a different category, the directory falls back to the filter.
 
 Pressing **Check my job** on the homepage starts one OpenAI review of the description after contact screening. It includes any wages or budgets in that description. Typing, opening a link, editing and reloading do not send text. A new press after edits includes the current answers and corrections. A single Sol low call on Responses reads the full screened description. It returns a short description of the work anchored to a quote, category, priority, workflow, a possible approach, the main limitation and a reason to request an update. The result page builds the headline. A positive headline requires a current report that Sol identified as relevant to the requested operation on comparable items. The report is attributed directly below it. Otherwise the page says that Fullshift hasn’t verified this work. It never turns a lack of evidence into a claim that a task is impossible. Offer availability comes from published listings.
 
@@ -21,7 +21,7 @@ A job can have a related demonstration even when there is no confirmed provider.
 
 The same AI assessment can return one demo ID and its supporting step from the current job. A weak comparison should return no selection. Unrecognized IDs, uncertain work, future steps and expired entries produce no link. The demo never supplies an offer, changes a match or triggers an email. Use `--live sol-low --demos` for eight independent checks of selected and omitted links. These descriptions are separate from the full benchmark.
 
-The provider budget is eight seconds for short tasks and fifteen seconds for tasks of at least 1,200 characters. The browser allows three more seconds for connection and attestation. The progress message changes after four seconds. A task can contain up to 10,000 characters plus 512 for reviewed corrections and answers. The site never shortens the text to meet the time budget.
+The provider budget is ten seconds for short tasks and fifteen seconds for tasks of at least 1,200 characters. The browser allows three more seconds for connection and attestation. The progress message changes after four seconds. A task can contain up to 10,000 characters plus 512 for reviewed corrections and answers. The site never shortens the text to meet the time budget.
 
 The same Sol response selects the current work site’s state from the description. The server accepts only a US state name or code copied from the task. A city alone, a shipping destination or multiple current states should leave it blank. The optional job state appears alongside email when missing. Customers can correct a known state under **Edit details**. The email and any manually selected state stay out of the AI request.
 
@@ -46,6 +46,72 @@ For a paid provider smoke test with three synthetic tasks and a configured OpenA
 For a model comparison, hold the fixtures and screening rules constant. Include paraphrases, omitted durations, contradictory rates, a known bottleneck, no overnight intervention and dietary exceptions. Report failures and timeouts in the denominator. Have a reviewer score whether the missing capability addresses the constraint and whether the question would change a decision. Keyword checks alone cannot rank models. Compare latency and cost per useful review only after checking for privacy leaks and unsupported financial or supplier claims.
 
 For outreach, count distinct contacted businesses that verify a request with specific work, an actionable condition and enough coverage information for staff to assess a match. Divide by distinct businesses contacted in the same cohort and multiply by 100. Record public posts separately. Never use raw job descriptions or addresses as analytics identifiers.
+
+## Evaluate a customer journey
+
+Use synthetic descriptions only. The 21 practice cases cover all ten job categories. The first 12 independent cases are in `holdout` and the next 12 in `transfer`. Once a failure informs a change, keep that case as a regression and reserve a new set for independent evaluation. Do not change the answer key to make a candidate pass. The original 135-case suite remains available separately and overlaps the practice set.
+
+The paid runner builds the client, calls Sol low once per case, replays each answer in Chromium, and uses Luna Decisions to grade the visible response. Chromium intercepts the API calls, including signup, the verification email and verification itself. No request is written to production. Run one experiment at a time with a configured API key and Playwright Chromium. Each command creates a new output directory. Store results outside git.
+
+```sh
+npx tsx scripts/qa/run-job-journey.ts --live practice /tmp/jobs-before
+# Make one general change, then compare against the earlier directory.
+npx tsx scripts/qa/run-job-journey.ts --live practice /tmp/jobs-after /tmp/jobs-before
+# After selecting a candidate, run the reserved cases once.
+npx tsx scripts/qa/run-job-journey.ts --live holdout /tmp/jobs-independent
+npx tsx scripts/qa/run-job-journey.ts --live transfer /tmp/jobs-transfer
+# Combine only runs of the same candidate revision. This step is offline.
+npx tsx scripts/qa/score-job-journey.ts --combined /tmp/jobs-after/results /tmp/jobs-independent/results /tmp/jobs-transfer/results
+```
+
+Read `results.report` even on nonzero exit. The runner preserves failures. Missing or duplicate rows, mismatched responses or missing judgments invalidate the run. A completed run outside the target returns a failing status. The result compares fixed and new failures, elapsed time, and estimated spend. Inspect the weak cases before retaining a change. Keep the model and prompt fixed for calculator experiments. To isolate a browser change, replay the original responses and repeat grading on the new visible results. Never count replayed generation twice in spend or sample size.
+
+- **Intelligence** counts the fraction of applicable independent judgments passed per answer on a ten-point scale. A wrong category or priority, missing required answer, unsupported evidence or failed journey scores zero. The judge is a second model used offline. A reviewer should check flags, especially brief answers, and audit samples of passes.
+- **Financial accuracy** requires all applicable reference inputs, correctly assigned limits, direct wages, costs, and treatment of retained employees to agree. A missing wage must stay unknown in the record even with labeled calculator examples. Count only cases with an independent financial reference. A failed journey scores zero.
+- **Record consistency** checks the expected job facts and the submitted request through simulated verification. Wrong work, lost requirements, incorrect rates or status, and failed journeys score zero. A display-only calculator error affects finance separately.
+
+Report the mean of the three scores overall and by length. Simple covers up to 180 characters, complex 181–999, detailed 1,000–5,000, and long over 5,000. Require each score to reach 9 in each band and overall. Any deterministic miss or individual intelligence score below 7 also blocks the candidate. Show job category counts separately because many samples are small. The results describe these cases only.
+
+### How the calculation works
+
+Sol identifies excerpts for current and proposed staffing, paid hours, schedule, employee wages, service limits and setup. The server checks source numbers and units. It never takes a calculated dollar figure from the model. A reassignment with unchanged pay contributes zero wage savings. If hours change only in part, the comparison does not assume total replacement. Seller estimates and unaccepted quotes are separate from a customer's spending limit.
+
+The monthly factor is 52 weeks divided by 12. Direct wages use the current crew, hours per worker and hourly wage. With unchanged payroll, a higher output target and an hourly service cap, the comparison assumes one robot running the stated schedule at that cap. Divide the hourly service cost by the increase in team output per hour to get the cost per additional item. Keep setup separate. Round only the displayed result. A team target of 150 per hour means 24 seconds per unit on average across the line, including stops. A related demonstration alone does not establish that performance.
+
+### December 18 experiment log
+
+Sol low generated the assessments. Luna Decisions independently judged the displayed answers. The browser and server checks used synthetic data and simulated verification. Scores are out of ten. The gate evaluates unrounded scores.
+
+| Experiment | Jobs | Intelligence | Finance | Record | Average | Outcome |
+|---|---:|---:|---:|---:|---:|---|
+| Practice baseline | 21 | 9.46 | 4.29 | 6.19 | 6.64 | Eight financial failures |
+| Extract financial roles once | 21 | 8.76 | 9.29 | 9.52 | 9.19 | Lost an hourly comparison |
+| Reconcile grounded output units | 21 | 9.25 | 10 | 10 | 9.75 | Weak advice for short and detailed jobs |
+| Explain failure conditions | 21 | 9.32 | 10 | 9.52 | 9.61 | Missing notification reason |
+| Recover a sourced spending constraint | 21 | 9.56 | 10 | 10 | 9.85 | Weak detailed result |
+| Show required average pace separately from reported capability | 21 | 9.74 | 10 | 10 | 9.91 | Passed using the same recorded answers |
+| First independent set, first attempt | 12 | 7.29 | 9.17 | 7.50 | 7.99 | One timeout, one missing heading and one missing limitation field |
+| Separate the limitation, allow monetary vocabulary and extend the short deadline | 12 | 9.67 | 10 | 10 | 9.89 | Passed as regression |
+| Second independent set, first attempt | 12 | 9.88 | 9.17 | 9.17 | 9.40 | Missed a headcount written in words |
+| Ground explicit headcounts in an excerpt and count | 12 | 9.90 | 10 | 10 | 9.97 | Passed as regression |
+
+The first set's missing limitation was a structural failure. The explanation already mentioned a possible jam. The earlier version could also discard useful headings containing commercial vocabulary. We did not record the discarded wording, so the exact cause of that missing heading is unknown. The second set exposed an example payroll when the owner had supplied the complete crew, hours and wage. After the change, the same description showed one employee, 25 hours per week, $24 per hour and $2,600 per month. A test ID shared with an unrelated older fixture was renamed between runs. The customer text and expected results stayed the same.
+
+### Final run on known cases
+
+Each of the three suites passed separately. Practice scored 9.87, the first independent set scored 9.85 on its final rerun and the second scored 9.97. The combined figures below pool individual cases, with 38 independent financial references. Seven cases contribute to intelligence and record checks only. All jobs were synthetic and had been seen by this point. This measures regression performance. Future changes need new independent samples.
+
+| Length | Jobs | Financial references | Intelligence | Finance | Record | Average |
+|---|---:|---:|---:|---:|---:|---:|
+| Simple | 10 | 10 | 9.57 | 10 | 10 | 9.86 |
+| Complex | 14 | 11 | 9.80 | 10 | 10 | 9.93 |
+| Detailed | 9 | 9 | 9.86 | 10 | 10 | 9.95 |
+| Over 5,000 characters | 12 | 8 | 9.48 | 10 | 10 | 9.83 |
+| All | 45 | 38 | 9.67 | 10 | 10 | 9.89 |
+
+The ten job categories averaged 9.02 to 10 for intelligence, with only two to nine cases per category. The two lowest intelligence scores were 7.5 for a bindery and a glass rack move. The judge flagged the diagram and reason to request updates for the bindery, and the opportunity and reason to request updates for the glass racks. Nine jobs had at least one flagged judgment. A 10 for financial checks means the asserted inputs and outputs agreed. No part of this exercise verifies commercial performance or live email delivery.
+
+Median assessment time was 6.77 seconds and p95 was 9.10 seconds including validation. Estimated cost was $0.54 for the final 45 responses and their Decisions reviews. Those reviews only run during evaluation. A separate browser regression replay of 135 archived responses during development preserved the earlier 132 clean results, two priority misses and one timeout. Those archived responses predate the financial schema and are excluded from the table.
 
 ## Compare review models
 
@@ -90,11 +156,11 @@ For a separate paid second opinion run the following command on a complete synth
 npx tsx scripts/qa/judge-job-advice.ts --live work/replay.jsonl > work/decisions.jsonl
 ```
 
-This makes one Luna Decisions request per displayed assessment, up to 135. It grades insight, opportunity, technical challenge, scope of evidence, diagram accuracy when present, motivation to request updates and technical plausibility. The judge sees the synthetic task and visible result. It skips clarifications and fallbacks. Keep those cases in the overall accuracy and timing counts. A diagram grade covers the labels and routes, not the pixels. Use the flags to direct human review. The judge can miss mistakes and penalize valid answers, particularly for long jobs. It never affects a live answer or gates a release.
+This makes one Luna Decisions request per displayed assessment, up to 135. It grades insight, opportunity, technical challenge, operational constraints, scope of evidence, diagram accuracy when present, motivation to request updates and technical plausibility. The judge sees the synthetic task and visible result. It skips clarifications and fallbacks. Keep those cases in the overall accuracy and timing counts. A diagram grade covers the labels and routes, not the pixels. Use the flags to direct human review. The judge can miss mistakes and penalize valid answers, particularly for long jobs. It never affects a live answer or gates a release.
 
 The model comparison runs up to 405 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 135 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs. Provider throttling pauses all lanes before the next job. The failed attempt still counts, and the report lists rate limits and timeouts separately. An exhausted account balance stops the run. Incomplete runs cannot be scored as a full evaluation.
 
-Each candidate gets a single Responses call with the same screened task, prompt, output limit, validation and deadline of eight seconds for short tasks or fifteen seconds for longer tasks. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
+Each candidate gets a single Responses call with the same screened task, prompt, output limit, validation and deadline of ten seconds for short tasks or fifteen seconds for longer tasks. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
 
 Review the shuffled sheet without opening the run file. Mark `accurate` true only if the assessment reflects the stated work and site, preserves the constraints and avoids invented facts. Mark `useful` true only for an accurate answer that explains what remains uncertain or asks a question that could change the decision. Reject vague restatements, repeated questions and unsupported claims. Record ambiguous calls for adjudication. These judgments need representative customer review before a rollout decision.
 

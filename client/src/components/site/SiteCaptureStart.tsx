@@ -906,6 +906,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   }
   // A category correction must not wipe the review, nor can a late review edit a new draft.
   const overrides = touchedJobNumbers();
+  // Only genuine edits can override the reviewed numbers. A provisional
+  // reading must never re-enter the job as a correction from the owner.
+  for (const key of JOB_NUMBER_KEYS)
+    if (storedJob?.fromText?.[key] === overrides[key]) delete overrides[key];
   // Reading numbers from the submitted words is not a new edit.
   // Calculator edits change derived numbers, never the job or its reviewed workflow.
   const revision = JSON.stringify([draftId, allWords, priority, answer]);
@@ -949,13 +953,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       nextNumbers.perHour = null;
       nextTouched.perHour = false;
     }
-    if (stored?.payFromText !== check.pay && (check.pay !== undefined || nextNumbers.payAnHour === stored?.payFromText)) {
+    const correctedPay = review?.basis && nextTouched.payAnHour && nextNumbers.payAnHour !== stored?.payFromText;
+    if (!correctedPay && stored?.payFromText !== check.pay && (check.pay !== undefined || nextNumbers.payAnHour === stored?.payFromText)) {
       nextNumbers.payAnHour = check.pay ?? exampleNumbersFor(kind).payAnHour;
       nextTouched.payAnHour = check.pay !== undefined;
     }
     for (const key of JOB_NUMBER_KEYS) {
       const value = read[key];
-      if (previous[key] === value) continue;
+      if (previous[key] === value || (review?.basis && nextTouched[key] && nextNumbers[key] !== previous[key])) continue;
       if (value !== undefined) {
         nextNumbers[key] = value;
         nextTouched[key] = true;
@@ -965,7 +970,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       }
     }
     writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
-  }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, kindByHand]);
+  }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, review?.basis, kindByHand]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const listings = useJobOffers(kind);
   const summary = jobOfferSummary(listings.rows, assessment.state, check.maximum,
@@ -1732,11 +1737,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
 
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
-  const capacity = limitedSavings && choice !== "Some of the shift" && !check.conflict &&
+  const capacity = limitedSavings && !assessment.partialSavings && !check.conflict &&
     check.maximum?.unit === "usd_robot_hour" && assessment.targetPace
       ? { rate: check.maximum.value, target: assessment.targetPace, unit: check.targetNoun } : undefined;
   const estimate = <EstimateSection
-    limitedHours={limitedSavings ? choice === "Some of the shift" ? choice : "None" : undefined}
+    limitedHours={limitedSavings ? assessment.partialSavings ? "Some of the shift" : "None" : undefined}
+    serviceLimit={check.maximum}
     setupMaximum={check.setupMaximum} capacity={capacity} disabled={!ready} kind={kind}
     numbers={numbers} touched={touched} onNumber={setNumber} best={showListings && !broadOnly ? best : null} />;
   const companies = (
@@ -1771,7 +1777,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           {hideEditor ? compact && <>
             {fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
-              <ResultHeading kind={kind} focus={review?.focus} related={relevant} uncertain={!kindByHand && review?.uncertain} />}
+              <ResultHeading kind={kind} focus={review?.focus} related={relevant} targetPace={review?.target && assessment.targetPace} uncertain={!kindByHand && review?.uncertain} />}
             {exampleOnly && <StarterVisual kind={kind} />}
             {review && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}

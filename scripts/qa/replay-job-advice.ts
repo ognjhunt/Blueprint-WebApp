@@ -1,5 +1,7 @@
+import { digest } from "./job-advice-scorecard";
 // Replay a single synthetic benchmark arm against a local production build.
 // Chromium has no network access to the site, provider, database or email.
+import { calculatorMisses, type Calculator } from "./job-advice-quality";
 import { chromium, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
@@ -11,7 +13,7 @@ import { prepare, reviewMisses } from "./job-advice-benchmark";
 
 const root = resolve("dist/public");
 const origin = "http://127.0.0.1:4173";
-type Row = { suite?: string; model?: string; group?: string; id: string; advice?: JobAdvice; error?: string };
+type Row = { scenario?: string; suite?: string; model?: string; group?: string; id: string; advice?: JobAdvice; error?: string };
 const rows: Row[] = readFileSync(process.argv[2], "utf8").trim().split("\n").map(x => JSON.parse(x));
 const suite = rows[0].suite ?? "full";
 const scenarios = casesFor(suite);
@@ -19,6 +21,10 @@ if (rows.some(r => (r.suite ?? "full") !== suite || r.group !== rows[0].group ||
   throw Error("Mixed runs");
 const responses = new Map(rows.map(r => [r.id, r]));
 if (rows.length !== scenarios.length || scenarios.some(s => !responses.has(s.id))) throw Error("Expected one complete single-model run");
+for (const scenario of scenarios) {
+  const recorded = responses.get(scenario.id)?.scenario;
+  if (recorded && recorded !== digest(scenario)) throw Error("Changed scenario " + scenario.id);
+}
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 async function replay(s: Scenario) {
   const { task, matchingTask } = prepare(s);
@@ -27,8 +33,9 @@ async function replay(s: Scenario) {
   const { advice } = responses.get(s.id)!;
   const missed = reviewMisses(s, advice);
   let visible: { answer: string; diagram: unknown } | undefined;
+  let calculator: Calculator | undefined;
   function finish(mode: string) {
-    console.log(JSON.stringify({ suite, id: s.id, mode, missed, visible }));
+    console.log(JSON.stringify({ suite, id: s.id, mode, missed, visible, calculator, attempt: digest(responses.get(s.id)) }));
     if (missed.length) process.exitCode = 1;
   }
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 900 } });
@@ -116,6 +123,21 @@ async function replay(s: Scenario) {
           : diagram ? { image: diagram.querySelector("img")?.alt, caption: diagram.querySelector("figcaption")?.textContent } : null,
       };
     });
+    if (s.ledger) {
+      const toggle = page.locator(".dj-describe-more > summary").filter({ hasText: "Compare costs" }).first();
+      await toggle.click();
+      const section = page.locator(".dj-estimate");
+      await expect(section).toBeVisible();
+      const read = async (key: string) => {
+        const value = await section.locator("#start-" + key).inputValue();
+        return value === "" ? null : Number(value);
+      };
+      calculator = { people: await read("people"), hours: await read("week-hours"), wage: await read("pay"),
+        pace: await read("per-hour"), examples: (await section.locator("#start-estimate-note").innerText()).includes("Example numbers"),
+        payroll: await section.locator(".dj-band-figure strong").first().innerText(), text: await section.innerText() };
+      missed.push(...calculatorMisses(s, calculator));
+      await toggle.click();
+    }
     await cta.click();
     if (s.siteState !== undefined && advice) {
       expect(advice.siteState).toBe(s.siteState);
@@ -134,6 +156,18 @@ async function replay(s: Scenario) {
       expect(saved.requirements).toMatchObject(advice.facts);
     }
     if (s.siteState !== undefined && advice) expect(saved.state ?? null).toBe(s.siteState);
+    for (const excerpt of s.preserve ?? []) if (!saved.task.includes(excerpt)) missed.push("lost requirement: " + excerpt);
+    if (s.ledger) {
+      const c = saved.criterion;
+      const price = c?.barrier === "price" ? c : undefined;
+      const { rate, item, setup, unchanged } = s.ledger;
+      if (price?.maximum?.value !== (rate ?? item) || (price?.maximum && price.maximum.unit !== (item ? "usd_item" : "usd_robot_hour")))
+        missed.push("saved service limit");
+      if (price?.setupMaximum !== setup) missed.push("saved setup limit");
+      if (unchanged && !saved.requirements?.retained) missed.push("saved retention");
+      if (s.expected?.targetPace && !(c && "minimum" in c && c.minimum?.value === s.expected.targetPace))
+        missed.push("saved minimum");
+    }
     const e = s.expected;
     if (e && advice) {
       const c = saved.criterion;
@@ -188,6 +222,8 @@ async function replay(s: Scenario) {
     if (s.goal && saved.requirements?.primary !== s.goal) missed.push("saved priority");
     finish(advice ? "reviewed" : "local fallback");
   } catch (err) {
+    missed.push("failed journey");
+    finish("failed");
     console.error(s.id, String(err).slice(0, 500));
     process.exitCode = 1;
   } finally { await page.close(); }
