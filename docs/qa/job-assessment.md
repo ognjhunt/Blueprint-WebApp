@@ -31,6 +31,32 @@ A returned review applies to the same draft and answers only. The directory can 
 
 Malformed, unsafe or off-topic reviews leave the local assessment available. These checks are intentionally narrow and cannot establish factual correctness. The private request, the public post and the post-submission brief have separate permissions. No AI answer can change an offer, calculate savings, authorize a match or send email.
 
+## Monitor customer failures
+
+In the web service's application logs, count `job_review_failed` by reason and
+`job_review_completed` by flag for the same release and time window. The latter
+also counts slow reviews (ten seconds or longer) and requests needing clarification.
+Use the total of both events as the denominator for recorded review attempts.
+Requests rejected before this route, disconnected clients and problems later in
+the browser are outside that denominator.
+
+Each flag means a proposed value was discarded during validation or a non-clarifying
+answer lacked an approach, limitation or reason to request updates. A flag can
+reflect a correct rejection. An empty list cannot prove that the model noticed
+every input. The events omit task text, identifiers, model prose, locations and
+amounts. Never reconstruct an individual request from logs.
+
+1. Check credit, throttling and availability events against provider status before
+   changing the prompt. Recreate the failure and recovery with a mocked response.
+   See `server/tests/job-review-monitoring.test.ts` for the credit exhaustion case.
+2. For recurring flags or a customer-reported error, write a synthetic example
+   with new facts, amounts and wording. Reduce it to the constraint that failed.
+   Include a second case where a similar-looking value should stay unknown.
+3. Assert the intended business result in the affected layer and the saved
+   request when applicable. Reproduce the problem before the fix and keep the
+   regression in CI. Never add real descriptions or contact details to the bank.
+   Keep new examples out of the unseen benchmark.
+
 ## Repeatable checks
 
 Run the offline checks from the repository root.
@@ -79,6 +105,32 @@ npx tsx scripts/qa/score-job-journey.ts --release /tmp/job-candidate
 The last command is offline. It rejects missing or mixed results, duplicate generations and changed test data. Any individual intelligence score below 9, incorrect checked financial result, lost fact or difference in the compared record fields blocks the release score. The judgment rubric currently has seven or eight binary questions. One failed question puts an answer below 9. Audit weak judgments against the actual answers, especially before attributing a low score to a model or treating a category label as unambiguous. A review model can disagree with itself. Browser and component checks complement these judgments.
 
 To prepare another reserve after a previous set has been used for tuning, run `npx tsx scripts/qa/generate-job-bank.ts --live reserve /tmp/new-reserve.jsonl`. This paid generation step uses Luna to draft new task narratives and alternate wording without customer data. Inspect the staging file for duplicates, ambiguous task labels, contradictions and inappropriate units before copying it to `scripts/qa/fixtures/reserve.jsonl`. Freeze the file and independent answer keys before evaluating. Keep previously used cases as regression data.
+
+### December 18 monitored rollout
+
+The frozen assessment at `8b4cedd1b` returned 100 of 100 responses on a first
+pass through the reserved synthetic jobs. Sol low took 7.85 seconds at the
+median and 8.77 at p95, excluding browser time. Generation and independent
+Luna Decisions grading together cost an estimated $1.35. The scores below
+use the component replay. All 100 saved responses reached simulated email verification at a 390-pixel
+viewport in Chromium. The calculator matched the component replay in all
+100 cases. One state required manual selection and was saved correctly.
+The browser check still reports the original extraction miss and exits nonzero.
+
+| Measure | Result |
+| --- | --- |
+| Reasoning, mean | 9.68/10 |
+| Reasoning, lowest | 7.14/10 |
+| Reasoning below 9 | 22 of 100 |
+| Financial checks passed | 100 of 100 |
+| Job record checks passed | 99 of 100 |
+
+The strict per-answer benchmark failed. Eleven answers lacked a compelling
+reason to request updates. One task named a shop's home state without explicitly
+locating the customer's work site. The state remained blank and the original
+miss still counts. The owner approved a monitored rollout with those limitations.
+This single pass does not establish repeatability or performance on real traffic.
+The reserve has now been seen. Use fresh jobs for the next independent validation.
 
 ### Reading a production constraint
 

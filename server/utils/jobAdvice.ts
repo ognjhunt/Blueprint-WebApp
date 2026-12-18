@@ -165,7 +165,12 @@ async function callApi(path: "responses", body: object, signal: AbortSignal) {
   return res.json() as Promise<unknown>;
 }
 
-export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi): Promise<JobAdvice> {
+// Only the HTTP route collects these counters. No task text, extracted values
+// or model output are part of an event. A rejection may be correct.
+export type ReviewFlag = "baseline" | "target" | "capacity" | "metric" | "state" | "basis"
+  | "wage" | "service_limit" | "setup_limit" | "weekly_hours" | "approach" | "limitation" | "match";
+
+export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>): Promise<JobAdvice> {
   if (!screened(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
@@ -258,6 +263,24 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const code = usStateCodeOf(quoted);
   const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b").test(task)
     && (quoted.length > 2 || quoted === code) ? code : null;
+  if (flags) {
+    if (rawBaseline && !baseline) flags.add("baseline");
+    if (next && !target) flags.add("target");
+    if (rawCapacity && !capacity) flags.add("capacity");
+    if (Array.isArray(rawMetrics) && rawMetrics.length > metrics.length) flags.add("metric");
+    if (quoted && !siteState) flags.add("state");
+    if (rawBasis && !inputs) flags.add("basis");
+    if (inputs?.hourlyWage && !basis?.pay) flags.add("wage");
+    if ((inputs?.hourlyLimit || inputs?.itemLimit) && !basis?.maximum) flags.add("service_limit");
+    if (inputs?.installationLimit && !basis?.setupMaximum) flags.add("setup_limit");
+    if ((inputs?.weeklyHours || (inputs?.shiftHours && inputs.shiftsPerWeek)) && !basis?.weekHours)
+      flags.add("weekly_hours");
+    if (!parsed.uncertain) {
+      if (!approach) flags.add("approach");
+      if (!limitation) flags.add("limitation");
+      if (!match) flags.add("match");
+    }
+  }
   return { ...result, ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain };
 }
