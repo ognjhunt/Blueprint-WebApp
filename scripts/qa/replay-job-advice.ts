@@ -4,6 +4,7 @@ import { chromium, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { ADVICE_VERSION, type JobAdvice } from "../../client/src/lib/jobAdvice";
+import { currentDemos } from "../../client/src/data/jobDemos";
 import { requestSchema } from "../../server/utils/taskUpdateInput";
 import { casesFor, type Scenario } from "./job-advice-cases";
 import { prepare, reviewMisses } from "./job-advice-benchmark";
@@ -91,6 +92,13 @@ async function replay(s: Scenario) {
       await expect(page.locator(".dj-fork dt")).toHaveText([advice.split.normal, advice.split.exception]);
       await expect(page.locator(".dj-fork dd")).toHaveText(advice.workflow!.slice(1).map(x => x.label));
     }
+    const demo = currentDemos().find(d => d.id === advice?.demoId);
+    const link = page.locator(".dj-demo");
+    if (demo) {
+      await expect(link).toHaveAttribute("href", demo.href);
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(link).toContainText(demo.title);
+    } else await expect(link).toHaveCount(0);
     if (advice?.related === false) await expect(page.locator(".dj-result-source")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     // Grade the page as presented, before opening the form. Never send hidden
@@ -101,7 +109,7 @@ async function replay(s: Scenario) {
         when: div.querySelector("dt")?.textContent, action: div.querySelector("dd")?.textContent,
       }));
       return {
-        answer: Array.from(node.querySelectorAll<HTMLElement>("h1, .dj-result-source, .dj-advice, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-result-private"))
+        answer: Array.from(node.querySelectorAll<HTMLElement>("h1, .dj-result-source, .dj-advice, .dj-demo, .dj-goals-summary, .dj-target-only, .dj-availability, .dj-result-updates > summary, .dj-result-private"))
           .filter(el => el.getClientRects().length).map(el => el.innerText).join("\n"),
         diagram: paths.length ? { check: node.querySelector(".dj-fork-check")?.textContent, alternatives: paths }
           : diagram?.querySelector("ol") ? { sequence: Array.from(diagram.querySelectorAll("li"), step => step.textContent) }
@@ -129,6 +137,28 @@ async function replay(s: Scenario) {
     const e = s.expected;
     if (e && advice) {
       const c = saved.criterion;
+      const goals = page.locator(".dj-goals-summary");
+      if (e.ranked) {
+        await expect(goals.locator("h2")).toContainText(s.goal === "quality" ? "Quality first" : "Output first");
+        expect(saved.requirements?.constraints).toContain(advice.priorityQuote);
+        const lead = goals.locator("dd").first();
+        if (s.goal === "quality") await expect(lead).toContainText("%");
+        if (s.goal === "output") await expect(lead).not.toContainText("%");
+      }
+      if (e.secondary) expect(saved.requirements?.secondary).toContain(e.secondary);
+      if (e.perPeriod) await expect(goals).toContainText(e.perPeriod.join(" → "));
+      if (e.noPace || e.perPeriod) {
+        await expect(goals).not.toContainText("per hour");
+        expect(c && "minimum" in c && c.minimum).toBeFalsy();
+      }
+      for (const m of e.metrics ?? []) {
+        const unit = { percent: "%", seconds: " s", minutes: " min", hours: " h", count: "" }[m.unit];
+        const today = m.current === undefined ? "" : m.current + unit + " → ";
+        await expect(goals).toContainText(today + m.bound + m.target + unit);
+        const quantities = saved.requirements?.quantities.join(" ") ?? "";
+        expect(quantities).toContain(String(m.target));
+        if (m.current !== undefined) expect(quantities).toContain(String(m.current));
+      }
       if (e.perHour && e.targetPace) {
         const fmt = (n: number) => n.toLocaleString("en-US");
         await expect(page.locator(".dj-goals-summary")).toContainText(fmt(e.perHour) + " → " + fmt(e.targetPace));

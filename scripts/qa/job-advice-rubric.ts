@@ -1,9 +1,9 @@
 // Independent review of the *visible* result. These questions never reach
 // the generation prompt, production server or customer.
 const rubric = {
-  insight: ["Gives a specific mechanism, tradeoff or risk beyond the task description.", "Only repeats what the customer already knows."],
-  opportunity: ["Answers what could be automated today or what is still unverified and identifies a realistic step.", "Only states a goal, benefit or generic conclusion, or proposes the wrong work."],
-  challenge: ["Names a concrete obstacle and its effect on the job or goal.", "No meaningful obstacle, or contradicts the task constraints."],
+  insight: ["Explains how a concrete mechanism or check could improve the owner’s main outcome. Adds insight beyond the request.", "Only repeats what the customer already knows."],
+  opportunity: ["Identifies a realistic step addressing the top current priority, with a scope that fits the available staffing.", "Only states a goal, benefit or generic conclusion, or proposes the wrong work."],
+  challenge: ["Explains why a concrete obstacle affects the primary goal or limits what can be automated.", "No meaningful obstacle, or contradicts the task constraints."],
   scope: ["Distinguishes proposals from evidence. Explicitly saying a task is unverified counts.", "Implies confirmed capability, results or availability without support."],
   visual: ["The diagram shows a valid sequence or correct alternative outcomes. A partial workflow is fine.", "Wrong object or order, reversed outcomes, or an exception drawn as a required step."],
   motivation: ["Gives a specific reason to request updates, such as a provider meeting a named requirement.", "No reason to request updates beyond a generic invitation."],

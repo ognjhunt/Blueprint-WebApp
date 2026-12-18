@@ -5,7 +5,7 @@ import type { JobAdvice } from "../../client/src/lib/jobAdvice";
 import { comparison, type Candidate, prepare, reviewMisses } from "./job-advice-benchmark";
 import { casesFor } from "./job-advice-cases";
 
-type Row = { suite?: string; group: string; id: string; model: Candidate; ms: number; calls: { usd: number | null }[]; advice?: JobAdvice; error?: string };
+type Row = { suite?: string; group: string; id: string; model: Candidate; ms: number; calls: { usd: number | null; status?: number }[]; advice?: JobAdvice; error?: string };
 type Grade = { key: string; accurate: boolean | null; useful: boolean | null };
 const read = (path: string) => readFileSync(path, "utf8").trim().split("\n").map(line => JSON.parse(line));
 const rows: Row[] = read(process.argv[2]);
@@ -33,6 +33,8 @@ if (process.argv[3] === "--metrics") {
     const calls = arm.flatMap(r => r.calls);
     console.log(JSON.stringify({ suite, model, effort, attempts: arm.length,
       delivered: arm.filter(r => r.advice).length, consultations: arm.filter(r => r.advice?.focus && r.advice.approach && r.advice.limitation && r.advice.match).length,
+      rateLimited: arm.filter(r => r.calls.some(c => c.status === 429)).length,
+      timeouts: arm.filter(r => r.error === "timeout").length,
       deliveredUnder10s: arm.filter(r => r.advice && r.ms < 10000).length,
       longAttempts: long.length, longPassed: long.filter(r => !r.missed.length).length,
       passed: misses.filter(r => !r.missed.length).length, failures: misses.filter(r => r.missed.length),
@@ -50,7 +52,7 @@ if (process.argv[3] === "--metrics") {
     const s = scenarios.find(s => s.id === r.id)!;
     console.log(JSON.stringify({ key: key(r), id: r.id, task: prepare(s).task, focus: s.focus,
       heading: r.advice!.focus, approach: r.advice!.approach, limitation: r.advice!.limitation, match: r.advice!.match, split: r.advice!.split,
-      siteState: r.advice!.siteState, baseline: r.advice!.baseline, errors: r.advice!.errors, workflow: r.advice!.workflow, facts: r.advice!.facts, target: r.advice!.target, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
+      siteState: r.advice!.siteState, baseline: r.advice!.baseline, metrics: r.advice!.metrics, priorityQuote: r.advice!.priorityQuote, workflow: r.advice!.workflow, facts: r.advice!.facts, target: r.advice!.target, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
   }
 } else {
   const grades = new Map<string, Grade>();

@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import type { Scenario } from "./job-advice-cases";
+
+// Hold the targets fixed while changing the domain, the direction of
+// improvement, who does the work and whether the time basis is known.
+export const goals: Scenario[] = [
+  { id: "embroidery", words: readFileSync("scripts/qa/fixtures/embroidery.txt", "utf8").trim(),
+    kind: "other", goal: "quality", siteState: "IN",
+    expected: { related: false, ranked: true, secondary: "output", perHour: 30, targetPace: 45,
+      pay: 21.5, maximum: 27, setupMaximum: 12000, retained: true,
+      metrics: [{ current: 5, target: 1, bound: "<", unit: "percent" }] },
+    focus: "Alignment after hoop placement matters more than volume. Consider assisted positioning, fabric stretch, exceptions and future work." },
+  { id: "instrument", kind: "sorting", goal: "quality", siteState: "ID",
+    words: "Sort used brass valves by whether the stem moves freely at our Idaho repair shop. Our first-pass accuracy is 92%. We need at least 98% accuracy. Looks can fool you. A technician can handle the borderline ones.",
+    expected: { metrics: [{ current: 92, target: 98, bound: "≥", unit: "percent" }] },
+    focus: "Distinguish motion or force from appearance and route uncertain valves for help." },
+  { id: "mill-change", kind: "machine_tending", goal: "output",
+    words: "We need faster loading on an existing mill. Load the new blank into the chuck after each cycle. Right now the swap takes 55 seconds. We'd like to bring that down to under 35 seconds. Never open the door before the spindle stops.",
+    expected: { metrics: [{ current: 55, target: 35, bound: "<", unit: "seconds" }] },
+    focus: "Reduce idle time while preserving interlocks. Swap time alone is not a finished hourly rate." },
+  { id: "relabel", kind: "packing_kitting", alternateKinds: ["other"], goal: "output", siteState: "MD",
+    words: "Pack refills into pouches and label them in Maryland. We manage 400 pouches per shift now. Let's bring that up to 560 pouches per shift. Shifts last either six or nine hours. We reprint 7% of labels and want that below 2%. Output comes first.",
+    expected: { ranked: true, secondary: "quality", perPeriod: [400, 560], metrics: [{ current: 7, target: 2, bound: "<", unit: "percent" }] },
+    focus: "Preserve both totals per shift. Do not guess a shift duration or hourly rate." },
+  { id: "glazing", kind: "other", alternateKinds: ["pick_and_place"], goal: "quality",
+    words: "Dip handmade tiles in glaze and place them on racks. Currently 8% have runs. The limit is at most 3%. Pinholes affect 5% and should drop below 1%. More than half of the tiles come from one kiln. Next year's idea is to reach 600 tiles an hour.",
+    expected: { metrics: [{ current: 8, target: 3, bound: "≤", unit: "percent" }, { current: 5, target: 1, bound: "<", unit: "percent" }], noPace: true },
+    focus: "Keep distinct quality measures separate. No current output project." },
+  { id: "cart-stops", kind: "transport", goal: "staffing", siteState: "OR",
+    words: "Run empty carts to the kitchen in our Oregon resort. We want to free up the porter. He gets called over for 9 interventions per shift. We need fewer than 3 interventions per shift. Most happen when a cart rolls away from the hitch.",
+    expected: { metrics: [{ current: 9, target: 3, bound: "<", unit: "count" }], noPace: true },
+    focus: "Interventions are undesirable events, never a minimum production speed." },
+  { id: "waste", kind: "food_portioning", goal: "quality",
+    words: "Dispense diced fruit into cups. The order mix is 65% pineapple. Keeping wasted fruit under 2% is the only goal. We have never measured waste before.",
+    expected: { metrics: [{ target: 2, bound: "<", unit: "percent" }] },
+    focus: "No baseline is known. Fruit mix is not the current waste rate." },
+  { id: "refinishing", kind: "other", alternateKinds: ["cleaning"], goal: "quality",
+    words: "We sand unfinished panels together at one bench, 180 panels during each six-hour shift. We'd love to push that up to 240 panels per shift. Reducing the share we have to sand again from 12% to 4% is more important than output. Our two employees are staying.",
+    expected: { ranked: true, secondary: "output", perHour: 30, targetPace: 40, retained: true,
+      metrics: [{ current: 12, target: 4, bound: "", unit: "percent" }] },
+    focus: "Rework first, throughput second. A second pass on the same panel is not additional output." },
+];

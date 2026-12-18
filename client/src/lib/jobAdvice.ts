@@ -15,7 +15,7 @@ export const reviewBudgetMs = (task: string) => detailedJob(task) ? 15000 : 8000
 export const goalValues = ["output", "cost", "nights", "staffing", "quality"] as const;
 export const factLabels = {
   steps: "Work in order", bottlenecks: "Where work slows down", constraints: "Requirements",
-  exceptions: "Exceptions", quantities: "Staffing and output", future: "Later goals",
+  exceptions: "Exceptions", quantities: "Staffing and performance", future: "Later goals",
 };
 export type JobFacts = Record<keyof typeof factLabels, string[]> & {
   secondary: Goal[]; retained: string | null;
@@ -26,7 +26,14 @@ export const activities = [
   "machine", "review", "count", "fasten", "label", "measure", "weigh", "cut", "assemble", "align", "wait", "other",
 ] as const;
 export type WorkflowStep = { activity: typeof activities[number]; label: string };
+export type JobMeasure = {
+  label: string; goal: Goal | "other"; unit: "percent" | "seconds" | "minutes" | "hours" | "count";
+  current?: number; target: number; bound: "" | "<" | ">" | "≤" | "≥";
+};
 export type JobAdvice = {
+  demoId?: string;
+  metrics?: JobMeasure[];
+  priorityQuote?: string;
   focus?: string;
   approach?: string;
   limitation?: string;

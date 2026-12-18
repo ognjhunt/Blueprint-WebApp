@@ -25,7 +25,7 @@ it("includes independent long jobs at both sides of the old cutoff and the full 
   expect(casesFor("full").some(s => s.words.length === 5000)).toBe(true);
   expect(() => casesFor("incomplete")).toThrow();
 });
-it.each([...scenarios, ...casesFor("validation")])("screens $id before calling a provider", s => {
+it.each([...scenarios, ...casesFor("validation"), ...casesFor("demos")])("screens $id before calling a provider", s => {
   const { task, matchingTask } = prepare(s);
   expect(task).toContain(s.words.trim().replace(/[\r\n\t]+/g, " "));
   expect(task).not.toContain(s.focus);
@@ -191,4 +191,13 @@ it("requires a distinct grade per question and only scores diagrams the customer
   expect(() => readGrades([...answers.slice(1), answers[1]], true)).toThrow();
   expect(() => readGrades(answers.slice(1), true)).toThrow();
   expect(() => readGrades([{...answers[0], choice: "other"}, ...answers.slice(1)], true)).toThrow();
+});
+
+it("fails a superficially plausible result if a ranked priority, measure or secondary goal disappears", () => {
+  const s = casesFor("goals").find(s => s.id === "refinishing")!;
+  const misses = reviewMisses(s, { kind: s.kind, goal: "quality", question: null,
+    focus: "sanding panels", approach: "A robot could regulate pressure.", limitation: "Corners can round off.",
+    match: "reduce rework", facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [],
+      quantities: [], retained: "Our two employees are staying", secondary: [] } });
+  expect(misses).toEqual(expect.arrayContaining(["priority evidence", "performance measures", "secondary priority"]));
 });

@@ -24,6 +24,7 @@ import emailPreferencesRouter from "./routes/email-preferences";
 import inboundRequestRouter from "./routes/inbound-request";
 import taskUpdatesRouter from "./routes/task-updates";
 import jobAdviceRouter from "./routes/job-advice";
+import jobDemoPreviewRouter from "./routes/job-demo-preview";
 import adminRobotTeamsRouter from "./routes/admin-robot-teams";
 import { resendWebhookHandler } from "./routes/resend-webhook";
 import internalPipelineRouter from "./routes/internal-pipeline";
@@ -125,6 +126,7 @@ export function registerRoutes(app: Express) {
   app.use("/api/public/companies", publicCompaniesRouter);
   // A listed company's offer for a kind of job, once a person has described one (owner, 2026-12-16).
   app.use("/api/public/job-offers", publicJobOffersRouter);
+  app.use("/api/public/job-demo-preview", jobDemoPreviewRouter);
   app.use("/api/website-atlas-preview-downloads", websiteAtlasPreviewDownloadsRouter);
   app.use("/api/website-atlas-preview-views", websiteAtlasPreviewViewsRouter);
   app.use("/api/website-destination-pictures", websiteDestinationPicturesRouter);

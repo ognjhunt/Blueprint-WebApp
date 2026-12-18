@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ResultHeading } from "@/components/site/TaskEvidence";
-import { JobVisual, JobGoals } from "@/components/site/JobVisual";
+import { JobVisual, JobGoals, RelatedDemo } from "@/components/site/JobVisual";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { jobCheck } from "@/lib/jobCheck";
 import type { JobKindTodayExample } from "@/data/jobKindToday";
@@ -74,4 +74,67 @@ it("backs a positive headline with a current source and never borrows it for unr
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByRole("heading")).not.toHaveTextContent("could help");
   } finally { vi.useRealTimers(); }
+});
+
+it("leads with the owner's ranked measure and shows comparable totals without an invented hourly rate", () => {
+  const words = "The crew processes 400 pouches per shift. Need 560 pouches per shift. Output comes first.";
+  const check = jobCheck(words);
+  const goals: JobAdvice = { ...review, goal: "output", priorityQuote: "Output comes first",
+    target: { quote: "560 pouches per shift", value: 560, unit: "pouches", period: "shift" },
+    baseline: { quote: "400 pouches per shift", value: 400, unit: "pouches", period: "shift" },
+    metrics: [{ label: "Label reprints", unit: "percent", current: 7, target: 2, bound: "<", goal: "quality" }] };
+  const view = render(<JobGoals review={goals} check={check} pace={null} />);
+  expect(screen.getByRole("heading")).toHaveTextContent("Output first");
+  expect(screen.getAllByRole("term").map(x => x.textContent)).toEqual(["Pouches per shift", "Label reprints"]);
+  expect(view.container).toHaveTextContent("400 → 560");
+  expect(view.container).toHaveTextContent("7% → <2%");
+  expect(view.container).not.toHaveTextContent("per hour");
+  view.rerender(<JobGoals review={{ ...goals, goal: "quality" }} check={check} pace={null} />);
+  expect(screen.getAllByRole("term")[0]).toHaveTextContent("Label reprints");
+});
+
+it("does not invent a starting value for a standalone target", () => {
+  const goals: JobAdvice = { ...review, metrics: [{ label: "Waste", unit: "percent", target: 2, bound: "<", goal: "quality" }] };
+  const view = render(<JobGoals review={goals} check={jobCheck("Portion fresh fruit.")} pace={null} />);
+  expect(view.container).toHaveTextContent("Waste<2%");
+  expect(view.container).not.toHaveTextContent("→");
+});
+
+it("keeps the increase and known count unit when the owner prioritizes output and states only a target number", () => {
+  const check = jobCheck("600 parcels per shift. We need to get to 900 without new hires. Eight-hour shifts.");
+  const advice: JobAdvice = { ...review, goal: "output", priorityQuote: "Output comes first",
+    baseline: { value: 600, unit: "parcels", period: "shift", quote: "600 parcels per shift" } };
+  const view = render(<JobGoals review={advice} check={check} pace={75} target={112.5} />);
+  expect(view.container).toHaveTextContent("50.0% more");
+  expect(view.container).toHaveTextContent("Parcels per hour");
+});
+
+it("keeps a single related demo optional, attributed, local until clicked and independent of offer coverage", () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18"));
+  try {
+    const renderLink = (demoId: string) => <RelatedDemo review={{ ...review, related: false, demoId }} />;
+    const view = render(renderLink("dyna-shirts"));
+    const link = screen.getByRole("link", { name: /Laying out shirts/ });
+    expect(link).toHaveTextContent("Dyna Robotics · Video");
+    expect(link).toHaveAttribute("href", expect.stringMatching(/^https:\/\/www\.dyna\.co\/videos\/.*\.mp4$/));
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(view.container.querySelector("video, iframe")).toBeNull();
+    const thumbnail = link.querySelector("img")!;
+    expect(thumbnail).toHaveAttribute("src", "/api/public/job-demo-preview/dyna-shirts");
+    expect(thumbnail).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(thumbnail);
+    expect(thumbnail.hidden).toBe(true);
+    expect(link).toBeVisible();
+    expect(link.querySelector(".dj-demo-preview svg")).toBeVisible();
+    view.rerender(renderLink("isaac"));
+    expect(link).toHaveTextContent("Weave Robotics · Video");
+    expect(link.querySelector("img")).toBeVisible();
+    view.rerender(renderLink("cassie"));
+    expect(screen.getByRole("link")).toHaveTextContent("Stacking cases");
+    view.rerender(renderLink("https://example.test"));
+    expect(view.container).toBeEmptyDOMElement();
+    clock.mockReturnValue(Date.parse("2027-12-18"));
+    view.rerender(renderLink("cassie"));
+    expect(view.container).toBeEmptyDOMElement();
+  } finally { clock.mockRestore(); }
 });

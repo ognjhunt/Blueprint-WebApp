@@ -1,3 +1,6 @@
+import type { JobMeasure } from "../../client/src/lib/jobAdvice";
+import { demos } from "./job-advice-demos";
+import { goals } from "./job-advice-goals";
 import { validation } from "./job-advice-validation";
 import { stress } from "./job-advice-stress";
 import { challenges } from "./job-advice-challenges";
@@ -12,7 +15,9 @@ export type Scenario = {
   kind: OfferJobType;
   alternateKinds?: OfferJobType[];
   clarification?: boolean;
-  expected?: { split?: boolean; complete?: boolean; pay?: number; errors?: [number, number]; related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
+  expected?: { demo?: string | null; ranked?: boolean; secondary?: Goal; perPeriod?: [number, number]; noPace?: boolean;
+    metrics?: Omit<JobMeasure, "label" | "goal">[];
+    split?: boolean; complete?: boolean; pay?: number; errors?: [number, number]; related?: boolean; perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
   goal: Goal | null;
   words: string;
   siteState?: string | null;
@@ -25,6 +30,7 @@ export type Scenario = {
 
 const cases = "Take sealed cases from the end of our line and stack them on pallets. One person does it 10 hours a week at $17 an hour.";
 export const scenarios: Scenario[] = [
+  ...goals,
   ...stress,
   ...challenges,
   { id: "site-name", kind: "laundry_folding", goal: null, siteState: "TX",
@@ -125,6 +131,8 @@ export const scenarios: Scenario[] = [
 // Tag each run so that an incomplete full evaluation cannot silently score as
 // a complete long-only run. Older untagged rows default to the full set.
 export function casesFor(suite = "full") {
+  if (suite === "demos") return demos;
+  if (suite === "goals") return goals;
   if (suite === "validation") return validation;
   if (suite === "stress") return stress;
   if (suite === "long") return scenarios.filter(s => s.words.length > 5000);
