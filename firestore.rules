@@ -177,7 +177,9 @@ service cloud.firestore {
       allow delete: if isAdmin() || isSceneOwner();
     }
 
-    // Private requests and the synthetic mailbox never have client access, even for staff.
+    // Private checks, requests and the synthetic mailbox never have client access, even for staff.
+    match /privateJobChecks/{id} { allow read, write: if false; }
+    match /privateJobEmailLinks/{id} { allow read, write: if false; }
     match /privateTaskUpdates/{id} { allow read, write: if false; }
     match /privateTaskUpdateTestMail/{id} { allow read, write: if false; }
 

@@ -46,6 +46,49 @@ async function fixtures(page: Page, origin: string) {
   return { writes, analytics, leaks };
 }
 
+for (const destination of ["home", "post", "suggestion"]) {
+  test(`an email link to ${destination} is private until a check and survives a retry`, async ({ page, baseURL }) => {
+    const { writes } = await fixtures(page, baseURL!);
+    const task = "Sort returned tools into bins and flag missing parts.";
+    const emailLink = "a1".repeat(24);
+    const fragment = new URLSearchParams({ "job-email": emailLink });
+    if (destination === "suggestion") fragment.set("job", task);
+    const escaped: string[] = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if ((url.pathname !== "/api/job-check" && request.postData()?.includes(emailLink)) ||
+          url.search.includes(emailLink) || request.headers().referer?.includes(emailLink)) escaped.push(url.pathname);
+    });
+    await page.goto((destination === "home" ? "/" : "/post") + "#" + fragment);
+    const box = page.locator(destination === "home" ? ".hero-box textarea" : "#start-task");
+    if (destination === "suggestion") await expect(box).toHaveValue(task);
+    else await box.fill(task);
+    await expect(page.locator(destination === "home" ? "#home-check" : "#ai-notice")).toContainText("original email invitation");
+    expect(writes).toEqual([]);
+    expect(new URL(page.url()).hash).toBe("");
+    await page.getByRole("button", { name: "Check my job" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => writes.length).toBe(2);
+    for (const entry of writes) expect(entry).toMatchObject({ path: "/api/job-check", body: { task, emailLink } });
+    expect(await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]))).not.toContain(emailLink);
+    expect(escaped).toEqual([]);
+    await page.reload();
+    await expect(page.locator("#start-task")).toBeAttached();
+    expect(await page.evaluate(() => window.__jobEmailLink)).toBeUndefined();
+  });
+}
+
+test("starting over drops an outreach link before a different job", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await page.goto("/post?job=Inspect+boxes+before+packing#job-email=" + "cd".repeat(24));
+  await page.getByRole("button", { name: "Start over", exact: true }).click();
+  await page.locator("#start-task").fill("Move small plastic trays from a rack into the washer.");
+  await expect(page.locator("#ai-notice")).not.toContainText("original email invitation");
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].body).not.toHaveProperty("emailLink");
+});
+
 for (const width of [1440, 390]) {
   test(`suggestions and private updates at ${width}px`, async ({ page, baseURL }, info) => {
     test.setTimeout(90000);
@@ -464,7 +507,7 @@ test("a custom job check shares just the screened task after a press and stays s
   const requests: unknown[] = [];
   await page.route("**/api/job-check", async route => {
     const req = route.request();
-    requests.push({ body: req.postDataJSON(), referrer: req.headers().referer });
+    requests.push({ body: req.postDataJSON(), referrer: req.headers().referer, source: req.headers()["x-job-check-source"] });
     if (requests.length === 1) return route.fulfill({ status: 503 });
     return route.fulfill({ json: { capability: "detect stains in a mixed batch",
       question: "What stains should trigger rejection?", kind: "laundry_folding" } });
@@ -475,12 +518,14 @@ test("a custom job check shares just the screened task after a press and stays s
   await page.locator("#start-pay").fill("29.89");
   await page.getByLabel("Email for updates").fill("private@example.test");
   await expect(page.locator(".dj-advice")).not.toContainText(work);
+  await expect(page.locator("#ai-notice")).toContainText("privately for one year");
+  await expect(page.locator("#ai-notice")).not.toContainText("OpenAI");
   expect(requests).toEqual([]);
   await page.getByRole("button", { name: "Check my job" }).press("Enter");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".dj-advice")).toContainText("What stains");
-  const expected = { body: { consent: "job-advice-2026-12-17.2", task: work + " We pay $26.35 an hour." }, referrer: undefined };
-  expect(requests).toEqual([expected, expected]);
+  const expected = { body: { consent: "job-advice-2026-12-18.1", task: work + " We pay $26.35 an hour." }, referrer: undefined };
+  expect(requests).toEqual([{ ...expected, source: "post" }, { ...expected, source: "retry" }]);
   await expect(page.getByLabel("Email for updates")).toHaveValue("private@example.test");
   await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });
   await box.fill("Fold towels for private@example.test");
@@ -624,7 +669,8 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
   });
   await page.goto("/");
   const typed = task + " We pay $23.50 an hour.";
-  await expect(page.locator("#home-check")).toContainText("OpenAI checks your description");
+  await expect(page.locator("#home-check")).toContainText("privately for one year");
+  await expect(page.locator("#home-check")).not.toContainText("OpenAI");
   await page.locator(".hero-box textarea").fill(typed);
   expect(requests).toEqual([]);
   await page.getByRole("button", { name: "Check my job" }).click();

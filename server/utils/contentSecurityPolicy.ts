@@ -13,7 +13,7 @@
  */
 export const INLINE_SCRIPT_HASHES = [
   // Suggested job handoff before first paint (client/index.html).
-  "'sha256-yah4K3C3Mi3/PoV2/kyWExYaPZ6bLT3tWtYCn94I2yY='",
+  "'sha256-VcytnXPLXVkwwwimT2NRCxrCjuK6ciGgVp1+V+3qAG8='",
   "'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='",
   "'sha256-6no7hxXoaGJYS4yuatFPaN1o/Kr/HLN0Ec2Q2gp98lk='",
 ] as const;

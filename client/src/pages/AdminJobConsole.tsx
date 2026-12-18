@@ -14,6 +14,7 @@ import { BareBack, BareButton, BareLead, BareMenu, BareNotice, BareRows, BareScr
 import { JobCompaniesConsole } from "@/components/admin/JobCompaniesConsole";
 import { AccountDeletionQueue } from "@/components/admin/AccountDeletionQueue";
 import { PrivateRequestReview } from "@/components/admin/PrivateRequestReview";
+import { JobCheckArchive } from "@/components/admin/JobCheckArchive";
 import { HeadlineThree, useMarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
 import { StaffShell } from "@/components/admin/StaffShell";
 import { PACKAGE_URL_REVOKE_DELAY_MS, saveResponse, useAdminFetch } from "@/components/admin/adminFetch";
@@ -317,6 +318,9 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
         {jobs.isFetchingNextPage ? "Loading…" : "Show older jobs"}
       </button>
     </p> : null}
+    {settled && <BareRows title="Job checks">
+      <StaffTool id="job-checks" label="Review job checks">{() => <JobCheckArchive key={api.currentUser?.uid} />}</StaffTool>
+    </BareRows>}
     {settled && <BareRows title="Private task updates">
       <StaffTool id="private-task-updates" label="Review private requests">{() => <PrivateRequestReview key={api.currentUser?.uid} />}</StaffTool>
     </BareRows>}

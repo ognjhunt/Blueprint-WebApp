@@ -9,6 +9,7 @@ import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type 
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
 import { typedUsAddress } from "@/lib/typedUsAddress";
 import { currentArrivalSource } from "@/lib/arrivalSource";
+import { clearEmailLink, currentEmailLink } from "./JobCheckNotice";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
   captureRegionAheadLine,
@@ -278,7 +279,7 @@ export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
  * from an earlier visit (owner, 2026-12-17: "why do i see previous job when i didnt have any previous job??", "but this is
  * an incognito new window...", then "Build all three"). "Start over" clears it from both of this browser's stores.
  */
-export const RESTORED_DRAFT_LINE = "You wrote this here earlier. It is saved only in this browser.";
+export const RESTORED_DRAFT_LINE = "You wrote this here earlier. This browser saved a draft.";
 export const RESTORED_DRAFT_START_OVER = "Start over";
 /** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
 function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
@@ -405,8 +406,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // The description box holds the words of a shared `?job=` link the person opened (`fillFromLink`): said under the box.
   // Words our own home page's box handed over are the person's own, and nothing is said (first-yes design, 3 and 11).
   const [fromLink, setFromLink] = useState(false);
-  // A suggested example or a home check starts in exploration. Leave ordinary posts and recovered drafts alone.
-  const [exploring, setExploring] = useState(false);
+  // An invitation opens a check even if the visitor types before recovery finishes.
+  // In that case we keep their typing and deliberately skip fillFromLink.
+  const [exploring, setExploring] = useState(() => Boolean(currentEmailLink()));
   const [reviewWords, setReviewWords] = useState(initial.draft.task);
   const [priority, choosePriority] = useState<Goal | null>(null);
   const [answer, setAnswer] = useState("");
@@ -439,6 +441,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
     if (!box) return;
     if (clear) {
+      clearEmailLink();
       suggestion.current = null;
       clearDescribedJob();
       setDetails({});
@@ -593,7 +596,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       return false;
     }
     if (!words) {
-      if (window.history.state?.bpExploring) {
+      if (window.history.state?.bpExploring || currentEmailLink()) {
         setReviewWords(base.draft.task.trim());
         setExploring(true);
       }
@@ -996,7 +999,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, run } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
+  const { status, checking, exampleOnly, run, recheck } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
   const [editingJob, setEditingJob] = useState(false);
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
@@ -1030,7 +1033,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   useLayoutEffect(() => {
     if (!clarifyNow.current) return;
     clarifyNow.current = false;
-    if (canCheck) run();
+    if (canCheck) recheck();
   }, [revision]);
   function clarify(answerText: string) {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
@@ -1194,6 +1197,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       typedBeforeSavedJob.current = null;
       setRestored(false);
       if (overRestored) refocus.current = "start-task";
+      clearEmailLink();
       clearDescribedJob();
       setExploring(false);
       choosePriority(null);

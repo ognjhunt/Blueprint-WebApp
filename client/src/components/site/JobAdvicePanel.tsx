@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
-import { reviewBudgetMs, ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type JobAdvice } from "@/lib/jobAdvice";
+import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
+import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
 import { takeHomeCheck } from "@/lib/jobLink";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
@@ -28,7 +29,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   useLayoutEffect(() => {
     if (!ready) return;
     const home = takeHomeCheck();
-    if (enabled && home && home === words) void check(description);
+    if (enabled && home && home === words) void check(description, "home");
   }, [ready]);
   useEffect(() => {
     if (status !== "busy") return;
@@ -36,7 +37,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     return () => window.clearTimeout(delay);
   }, [status]);
 
-  async function check(input: string) {
+  async function check(input: string, source: CheckSource) {
     if (!enabled || exampleOnly || active.current) return;
     if (!safeAdviceText(input)) return setStatus("local");
     const controller = new AbortController();
@@ -56,11 +57,13 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
         setStatus("local");
         return;
       }
-      const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }));
+      const headers = await withAppCheckHeader(await withCsrfHeader({
+        "Content-Type": "application/json", "X-Job-Check-Source": source,
+      }, { refresh: true }));
       if (signal.aborted) return;
       const response = await fetch("/api/job-check", {
         method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal,
-        body: JSON.stringify({ consent: ADVICE_VERSION, task: input }),
+        body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink() }),
       });
       if (signal.aborted) return;
       if (response.status === 504) return setStatus("timeout");
@@ -78,7 +81,9 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, exampleOnly, run: () => void check(task) };
+  return { status, checking, exampleOnly,
+    run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
+    recheck: () => void check(task, "clarification") };
 }
 
 // Only show explicit figures from this job while the assessment is pending.
@@ -122,7 +127,7 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
       {error && <p role="alert">{error}</p>}
       {answer.trim() && <>
         <button type="button" className="dj-chip" onClick={submitAnswer}>Update answer</button>
-        <small>{ADVICE_NOTICE}</small>
+        <small><JobCheckNotice /></small>
       </>}
     </div>;
   if (advice) return <div className="dj-advice" aria-live="polite">
@@ -143,6 +148,6 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
     <button className="dj-chip" type="button" aria-describedby="ai-notice" onClick={run}>
       {failed ? "Try again" : "Check my job"}
     </button>
-    <p id="ai-notice">{ADVICE_NOTICE}</p>
+    <p id="ai-notice"><JobCheckNotice /></p>
   </div>;
 }

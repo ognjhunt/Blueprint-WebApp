@@ -5,14 +5,24 @@ import { expect, it, vi } from "vitest";
 import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
 import { logger } from "../logger";
 import router from "../routes/job-advice";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { readJobCheck } from "../utils/jobCheckArchive";
+import { createJobEmailLinks } from "../utils/jobEmailLinks";
 
+vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
+  dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
+}));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true }));
 
 // A provider credit failure was observed in production. Recreate the failure
 // class only, using invented inputs. A retry must be a fresh customer action.
 it("recovers after exhausted credits and logs only fixed labels for discarded inputs", async () => {
+  state.docs.clear();
+  vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 8).toString("base64"));
+  vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
   const task = "We are based in Arizona. At a customer site we inspect ceramic tiles. Pay is $21 per hour.";
+  let emailLink: string | undefined;
   const post = globalThis.fetch;
   const app = express().use(express.json()).use("/api/job-check", router);
   const server = app.listen(0, "127.0.0.1");
@@ -20,9 +30,9 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     await once(server, "listening");
     const address = server.address();
     if (!address || typeof address === "string") throw Error("Missing test port");
-    const check = () => post("http://127.0.0.1:" + address.port + "/api/job-check", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ consent: ADVICE_VERSION, task }),
+    const check = (source = "home", consent = ADVICE_VERSION, description = task, signal?: AbortSignal) => post("http://127.0.0.1:" + address.port + "/api/job-check", {
+      method: "POST", signal, headers: { "Content-Type": "application/json", "X-Job-Check-Source": source },
+      body: JSON.stringify({ consent, task: description, emailLink }),
     });
     const model = {
       kind: "other", goal: "quality", uncertain: false, siteState: null, related: false,
@@ -36,19 +46,23 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     };
     const provider = vi.fn()
       .mockResolvedValueOnce(Response.json({ error: { code: "credit_balance_exhausted", message: task } }, { status: 429 }))
-      .mockResolvedValueOnce(Response.json({ status: "completed", output: [
+      .mockResolvedValueOnce(Response.json({ status: "completed", usage: { input_tokens: 101, output_tokens: 42,
+        input_tokens_details: { cached_tokens: 33 }, output_tokens_details: { reasoning_tokens: 7 }, extra: "private raw response" }, output: [
         { type: "message", content: [{ type: "output_text", text: JSON.stringify(model) }] },
       ] }));
     vi.stubEnv("OPENAI_API_KEY", "test-only");
     vi.stubEnv("OPENAI_BASE_URL", "");
     vi.stubGlobal("fetch", provider);
 
+    expect((await check("home", "job-advice-2026-12-17.2")).status).toBe(400);
+    expect((await check("home", ADVICE_VERSION, task + " Visit me@example.test")).status).toBe(400);
+    expect(state.docs.size).toBe(0);
     expect((await check()).status).toBe(503);
     expect(provider).toHaveBeenCalledTimes(1);
     expect(vi.mocked(logger.warn).mock.calls).toEqual([[
       { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429 }, "Job review unavailable",
     ]]);
-    const response = await check();
+    const response = await check("retry");
     expect(response.status).toBe(200);
     const review = await response.json();
     expect(provider).toHaveBeenCalledTimes(2);
@@ -60,6 +74,51 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
       { event: "job_review_completed", flags: ["target", "service_limit", "match"], clarification: false,
         overTenSeconds: false }, "Job review completed",
     ]]);
+    await vi.waitFor(() => expect([...state.docs.values()].map(r => r.status).sort()).toEqual(["completed", "failed"]));
+    expect([...state.docs.keys()].every(path => path.startsWith("privateJobChecks/"))).toBe(true);
+    expect(JSON.stringify([...state.docs.values()])).not.toMatch(/tiles|\$21|Glare|private raw response|hourlyLimit/);
+    for (const [path, row] of state.docs) {
+      const record = await readJobCheck(path.split("/")[1]);
+      expect(record?.task).toBe(task);
+      if (row.status === "failed") {
+        expect(record).toMatchObject({ advice: null, metadata: { source: "home", reason: "credits", providerStatus: 429 } });
+      } else {
+        expect(record?.advice).toEqual(review);
+        expect(record?.metadata).toMatchObject({ source: "retry", notice: ADVICE_VERSION, model: "gpt-6.2-sol", effort: "low",
+          inputTokens: 101, outputTokens: 42, cachedTokens: 33, reasoningTokens: 7, hasWage: true,
+          flags: ["target", "service_limit", "match"], promptHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+      }
+    }
+    const { links } = await createJobEmailLinks({ destination: "home", recipients: ["recipient@example.test"], label: "Test outreach" });
+    emailLink = new URL(links[0]).hash.slice("#job-email=".length);
+    // A closed tab must not discard an accepted check or trigger a second model call.
+    const tab = new AbortController();
+    provider.mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))));
+    const inFlight = check("clarification", ADVICE_VERSION, task, tab.signal);
+    const lastRow = () => [...state.docs.values()].find(row => row.source === "clarification");
+    await vi.waitFor(() => expect(lastRow()?.status).toBe("pending"));
+    const closed = expect(inFlight).rejects.toMatchObject({ name: "AbortError" });
+    tab.abort();
+    await closed;
+    await vi.waitFor(() => expect(lastRow()).toMatchObject({ status: "failed", reason: "disconnected" }));
+    const key = [...state.docs.keys()].find(path => state.docs.get(path)?.source === "clarification")!;
+    expect(await readJobCheck(key.split("/")[1])).toMatchObject({ task, advice: null,
+      outreach: { recipient: "recipient@example.test", label: "Test outreach" } });
+    expect(JSON.stringify(provider.mock.calls)).not.toContain(emailLink);
+    expect(JSON.stringify(provider.mock.calls)).not.toContain("recipient@example.test");
+    expect(provider).toHaveBeenCalledTimes(3);
+
+    vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", "");
+    provider.mockResolvedValueOnce(Response.json({ status: "completed", output: [
+      { type: "message", content: [{ type: "output_text", text: JSON.stringify(model) }] },
+    ] }));
+    expect(await (await check()).json()).toEqual(review);
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith(
+      { event: "job_check_archive_failed", phase: "finish" }, expect.any(String)));
+    expect(state.docs.size).toBe(4);
+    expect(JSON.stringify([vi.mocked(logger.warn).mock.calls, vi.mocked(logger.info).mock.calls])).not.toContain(emailLink);
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/tiles|\$21|Glare/);
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

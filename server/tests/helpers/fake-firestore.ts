@@ -293,8 +293,9 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     return {
       where: (field: string, op: string, value: unknown) =>
         makeQuery(collectionName, [...filters, { field, op, value }], orders, limitCount, afterId),
-      orderBy: (field: string, direction: "asc" | "desc" = "asc") =>
-        makeQuery(collectionName, filters, [...orders, { field, direction }], limitCount, afterId),
+      // The Admin SDK also accepts FieldPath.documentId(), which stringifies to __name__.
+      orderBy: (field: string | { toString(): string }, direction: "asc" | "desc" = "asc") =>
+        makeQuery(collectionName, filters, [...orders, { field: String(field), direction }], limitCount, afterId),
       limit: (count: number) => makeQuery(collectionName, filters, orders, count, afterId),
       /** The projection is ignored: the full data comes back. */
       select: (..._fields: string[]) => makeQuery(collectionName, filters, orders, limitCount, afterId),

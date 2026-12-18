@@ -28,6 +28,7 @@ const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, ver
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { publicJobOffers } = await import("../utils/publicJobOffers");
+const { beginJobCheck } = await import("../utils/jobCheckArchive");
 
 let network = 0;
 let server: Server, base: string;
@@ -104,6 +105,86 @@ it("refuses extra data, mixed units, tracking, addresses, overlong tasks and mis
   expect(demoUpdatesEnabled({ ...process.env, FIRESTORE_EMULATOR_HOST: "" })).toBe(false);
   for (const path of ["/post", "/contact/site-operator", "/api/task-updates/request"])
     expect(privateWorkLogPath(path + "?job=private")).toBe(path);
+});
+
+it("issues one private link per email and associates only an accepted check with the intended recipient", async () => {
+  const endpoint = "staff/check-links";
+  const recipients = ["first@example.test", "second@example.test"];
+  const label = "Invitation A";
+  const suggestion = "Inspect cartons for missing labels.";
+  const body = { recipients, label, destination: "post", suggestion };
+  expect((await post(endpoint, body)).status).toBe(401);
+  expect((await post(endpoint, body, "company")).status).toBe(403);
+  for (const patch of [{ recipients: [] }, { recipients: ["bad"] }, { recipients: [recipients[0], recipients[0].toUpperCase()] },
+    { suggestion: "Write to " + recipients[0] }, { destination: "https://other.example.com" }, { label: "" }])
+    expect((await post(endpoint, { ...body, ...patch }, "reviewer")).status).toBe(400);
+  expect(state.docs.size).toBe(0);
+  const issued = await post(endpoint, body, "reviewer");
+  expect(issued.status).toBe(201);
+  const again = await post(endpoint, { recipients, label, destination: "home" }, "reviewer");
+  expect(new Set([...issued.body.links, ...again.body.links]).size).toBe(4);
+  expect(new URL(again.body.links[0]).pathname).toBe("/");
+  expect(issued.raw).not.toMatch(/example.test|Invitation/);
+  expect([...state.docs.keys()].every(path => path.startsWith("privateJobEmailLinks/"))).toBe(true);
+  expect(sendEmail).not.toHaveBeenCalled();
+  const url = new URL(issued.body.links[1]);
+  expect(url.pathname + url.search).toBe("/post");
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const token = fragment.get("job-email")!;
+  expect(token).toMatch(/^[a-f0-9]{48}$/);
+  expect(fragment.get("job")).toBe(suggestion);
+  const check = (link: string) => beginJobCheck(suggestion, "post", link).finish({ failure: { reason: "credits" } });
+  await check(token);
+  await check("0".repeat(48));
+  const rows = await post("staff/checks", {}, "reviewer");
+  expect(rows.body.rows).toHaveLength(2);
+  expect(rows.raw).not.toMatch(/example.test|Invitation|emailRef|sealed/);
+  const attributed = rows.body.rows.filter((row: { viaEmail?: boolean }) => row.viaEmail);
+  expect(attributed).toHaveLength(1);
+  const { id } = attributed[0];
+  expect((await post("staff/check", { id }, "company")).status).toBe(403);
+  const detail = await post("staff/check", { id }, "reviewer");
+  expect(detail.body.outreach).toMatchObject({ label, recipient: recipients[1], reference: expect.stringMatching(/^[a-f0-9]{12}$/) });
+  expect(detail.raw).not.toContain(token);
+  expect(detail.raw).not.toContain("emailRef");
+  expect(JSON.stringify([...state.docs])).not.toMatch(/example.test|Invitation|Inspect cartons/);
+  expect(JSON.stringify([...state.docs])).not.toContain(token);
+  const key = "privateJobEmailLinks/" + createHash("sha256").update(token).digest("hex");
+  state.docs.set(key, { ...state.docs.get(key), createdAt: Date.now() - 366 * 86400_000 });
+  expect((await post("staff/check", { id }, "reviewer")).body.outreach).toBeNull();
+  await check(token);
+  const recent = [...state.docs.values()].filter(row => row.viaEmail);
+  expect(recent).toHaveLength(1);
+});
+
+it("keeps anonymous checks separate from leads and private until staff open a specific unexpired record", async () => {
+  const task = "We pack fragile ornaments in Ohio. ".repeat(270) + "Final batch uses unusual inserts.";
+  const advice = { kind: "packing_kitting", goal: "quality", siteState: "OH", question: null,
+    approach: "Feed inserts in batches.", basis: { pay: 20.75, payroll: "unchanged" } } as const;
+  const check = beginJobCheck(task, "spoofed@example.test");
+  await check.finish({ advice });
+  expect(state.docs.size).toBe(1);
+  const [path, row] = [...state.docs][0];
+  const id = path.split("/")[1];
+  expect(path).toMatch(/^privateJobChecks\//);
+  expect(row).toMatchObject({ source: "unknown", hasWage: true, status: "completed", characters: task.length });
+  expect(JSON.stringify(row)).not.toMatch(/ornaments|inserts|20\.75|spoofed/);
+  for (const endpoint of ["staff/check", "staff/checks"]) {
+    expect((await post(endpoint, {})).status).toBe(401);
+    expect((await post(endpoint, { id }, "company")).status).toBe(403);
+  }
+  expect((await post("staff/checks", { email: request.email }, "reviewer")).status).toBe(400);
+  const result = await post("staff/checks", {}, "reviewer");
+  expect(result.body.rows).toMatchObject([{ id, kind: "packing_kitting", goal: "quality", state: "OH" }]);
+  expect(result.raw).not.toMatch(/ornaments|inserts|sealed|20\.75/);
+  expect((await post("staff/check", { id }, "reviewer")).body).toMatchObject({ task, advice });
+  expect((await post("staff/review", {}, "reviewer")).body.rows).toEqual([]);
+  expect((await post("staff/roundup-count", {}, "reviewer")).body.count).toBe(0);
+  expect(await (await fetch(base + "/jobs.json")).text()).not.toContain("ornaments");
+  const expired = Number(row.startedAt) - 366 * 86400_000;
+  state.docs.set(path, { ...row, startedAt: expired });
+  expect((await post("staff/check", { id }, "reviewer")).status).toBe(404);
+  expect((await post("staff/checks", {}, "reviewer")).body.rows).toEqual([]);
 });
 
 it("keeps one encrypted request, verifies only the submitted answers, excludes jobs.json and gates staff access", async () => {

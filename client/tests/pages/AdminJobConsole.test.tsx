@@ -74,6 +74,62 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("the job list", () => {
+  it("creates a private link per outreach message and clears stale results when the recipients change", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByText("Review job checks"));
+    fireEvent.click(await screen.findByText("Create outreach links"));
+    fireEvent.change(screen.getByLabelText("Message label"), { target: { value: "Message A" } });
+    const recipients = screen.getByLabelText(/Recipients \(one per/);
+    fireEvent.change(recipients, { target: { value: "one@example.test\ntwo@example.test" } });
+    fireEvent.change(screen.getByLabelText("Open on"), { target: { value: "post" } });
+    fireEvent.change(screen.getByLabelText(/Suggested job/), { target: { value: "Inspect cartons." } });
+    const links = ["a", "b"].map(c => "https://fixture.example/post#job-email=" + c.repeat(48));
+    fetchMock.mockResolvedValueOnce(json({ links }, 201));
+    fireEvent.click(screen.getByRole("button", { name: "Create links" }));
+    expect(await screen.findByLabelText("two@example.test")).toHaveValue(links[1]);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/check-links", expect.objectContaining({
+      method: "POST", cache: "no-store", body: JSON.stringify({ label: "Message A", recipients: ["one@example.test", "two@example.test"],
+        destination: "post", suggestion: "Inspect cartons." }),
+    }));
+    fireEvent.change(recipients, { target: { value: "new@example.test" } });
+    expect(screen.queryByDisplayValue(links[0])).toBeNull();
+    expect(JSON.stringify([window.localStorage, window.sessionStorage, window.location.href])).not.toContain("one@example.test");
+  });
+
+  it("loads check summaries on demand and opens only the chosen private record", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByText("Review job checks"));
+    const load = await screen.findByRole("button", { name: "Load checks" });
+    expect(fetchMock.mock.calls.some(([path]) => String(path).includes("/staff/check"))).toBe(false);
+    const row = { id: "43ae6783-bfe8-4dc6-bc3b-5cb9210163ab", source: "home", status: "completed",
+      kind: "packing_kitting", characters: 42, startedAt: Date.now(), viaEmail: true };
+    const cursor = { id: row.id, startedAt: row.startedAt };
+    fetchMock.mockResolvedValueOnce(json({ rows: [row], next: cursor }));
+    fireEvent.click(load);
+    const check = await screen.findByRole("button", { name: /completed.*home/ });
+    const task = "Pack fragile glass ornaments.";
+    expect(screen.queryByText(task)).toBeNull();
+    fetchMock.mockResolvedValueOnce(json({ id: row.id, task, advice: { approach: "Try a padded tray." }, metadata: row,
+      outreach: { recipient: "original@example.test", label: "Follow-up", reference: "0123456789ab", createdAt: Date.now() } }));
+    fireEvent.click(check);
+    expect(await screen.findByText(task)).toBeInTheDocument();
+    expect(screen.getByText("Try a padded tray.")).toBeInTheDocument();
+    expect(screen.getByText("original@example.test")).toBeInTheDocument();
+    expect(screen.getByText(/may have been forwarded/)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/check", expect.objectContaining({
+      cache: "no-store", body: JSON.stringify({ id: row.id }),
+      headers: expect.objectContaining({ Authorization: "Bearer token", "X-CSRF-Token": "csrf" }),
+    }));
+    expect(JSON.stringify([window.sessionStorage, window.localStorage, window.location.href])).not.toContain(task);
+    fetchMock.mockResolvedValueOnce(json({ rows: [], next: null }));
+    fireEvent.click(screen.getByText("Show older checks"));
+    expect(await screen.findByText("No checks found.")).toBeInTheDocument();
+    expect(screen.queryByText(task)).toBeNull();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/checks", expect.objectContaining({
+      body: JSON.stringify({ cursor }),
+    }));
+  });
+
   it("shows one row per job: the site's sentence or the test's label, where it stands, and when it was received", async () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeInTheDocument();

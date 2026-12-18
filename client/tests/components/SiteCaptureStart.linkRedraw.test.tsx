@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { JOB_EXAMPLES } from "@/lib/jobExamples";
@@ -34,10 +34,22 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  delete window.__jobEmailLink;
   actEnvironment.IS_REACT_ACT_ENVIRONMENT = wasActEnvironment;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
+});
+
+it("keeps an outreach check available when typing beats draft recovery", async () => {
+  window.history.replaceState(null, "", "/post");
+  window.__jobEmailLink = { token: "ab".repeat(24), until: Date.now() + 60000 };
+  const { container, findByRole } = render(<SiteCaptureStart />);
+  const words = "Inspect incoming boxes for damage before sorting.";
+  fireEvent.change(container.querySelector("#start-task")!, { target: { value: words } });
+  expect(await findByRole("button", { name: "Check my job" })).toBeEnabled();
+  expect(container.querySelector("#start-task")).toHaveValue(words);
+  expect(container.querySelector("#ai-notice")).toHaveTextContent("original email invitation");
 });
 
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));

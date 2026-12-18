@@ -13,9 +13,9 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, approach: null, match: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  const body = { task, consent: "job-advice-2026-12-17.2" };
+  const body = { task, consent: "job-advice-2026-12-18.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
-  for (const patch of [{ consent: "job-advice-2026-12-17.1" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
+  for (const patch of [{ consent: "job-advice-2026-12-17.2" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
     expect(adviceRequest.safeParse({ ...body, ...patch }).success).toBe(false);
   for (const term of ["owner@example.test", "555-222-9111", "12 Market Street", "https://site.test"])
     expect(safeAdviceText(task + " " + term), term).toBe(false);
@@ -109,7 +109,7 @@ it("isolates invented targets and unsafe follow-ups without losing a sound requi
 
 it("checks the entire preview including corrections after character five thousand", async () => {
   const words = "Pack cartons. ".repeat(358);
-  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-17.2" };
+  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-18.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   const call = vi.fn();
   for (const tail of ["person@example.test", "12 Market Street", "x".repeat(5512)]) {
