@@ -22,6 +22,12 @@ export type MatchDetails = {
   notes?: string;
 };
 
+// A ceiling may be a fraction of a cent per item. Rounding up could admit a more expensive offer.
+export function formatLimit(value: number) {
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD",
+    minimumFractionDigits: value >= 10 && Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 20 });
+}
+
 // Use the same summary for the manager and the staff member checking an offer.
 export function detailLines(d: MatchDetails) {
   return [

@@ -119,8 +119,8 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
           <label>Minimum {unit.trim() || "units"} per hour<input {...numeric} name="minimum" defaultValue={pace?.value} /></label>
           <div className="dj-match-pair">
             <label>Service limit ($)<input {...numeric} name="maximum" defaultValue={price?.maximum?.value} /></label>
-            <label>Price unit<select name="priceUnit" className="bare-select" defaultValue={price?.maximum?.unit}>
-              <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
+            <label>Limit per<select name="priceUnit" className="bare-select" defaultValue={price?.maximum?.unit}>
+              <option value="usd_robot_hour">Robot-hour</option><option value="usd_item">Completed item</option>
             </select></label>
           </div>
           <label>One-time setup limit ($)<input {...numeric} name="setupMaximum" defaultValue={price?.setupMaximum} /></label>

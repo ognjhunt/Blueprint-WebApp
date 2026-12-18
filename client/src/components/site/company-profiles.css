@@ -300,3 +300,46 @@
 .dj-updates .bare-inline-link { justify-self: start; }
 .dj-updates label.dj-roundup { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 450; line-height: 1.4; cursor: pointer; }
 .dj-roundup input { margin: 2px 0 0; width: 17px; height: 17px; flex: none; accent-color: var(--site-action); }
+
+/* Both the directory and the job result load the private update form. */
+.dj-match-card { padding: clamp(16px, 4vw, 26px); background: var(--site-panel); border-radius: 14px; display: grid; gap: 12px; }
+.dj-updates .dj-match-card h3 { font-size: clamp(22px, 3vw, 26px); letter-spacing: -.032em; line-height: 1.15; }
+.dj-match-card p, .dj-match-body p { margin: 0; line-height: 1.48; }
+.dj-match-card p { font-size: 16px; text-wrap: pretty; }
+.dj-match-card .dj-update-address { display: grid; gap: 12px; }
+.dj-watch-updates .dj-match-card .bare-input { background: var(--site-sheet); min-height: 48px; }
+.dj-match-card .dj-chip, .dj-match-body .dj-chip { gap: 9px; font-size: 16px; min-height: 50px; padding-inline: 10px; }
+.dj-match-card .bench-ic { width: 20px; height: 20px; flex: none; }
+.dj-match-card .dj-watch-privacy { text-align: center; font-size: 14px; color: var(--site-muted); }
+.dj-watch-updates .dj-match-fields { border-block: 1px solid var(--site-line); }
+.dj-watch-updates .dj-match-fields > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-block: 16px; font-weight: 700; font-size: 17px; color: var(--site-ink); text-decoration: none;
+}
+.dj-match-fields > summary::-webkit-details-marker, .dj-match-fields[open] > summary > svg:first-of-type,
+.dj-match-fields:not([open]) > summary > svg:last-of-type { display: none; }
+.dj-match-fields > summary > svg { width: 19px; flex: none; }
+.dj-match-fields small { color: var(--site-muted); font-size: 14px; font-weight: 400; line-height: 1.4; }
+.dj-match-fields summary small { display: block; margin-top: 4px; }
+.dj-match-body { display: grid; gap: 20px; padding-bottom: 22px; }
+.dj-match-groups { border-block: 1px solid var(--site-line); }
+.dj-match-groups details + details { border-top: 1px solid var(--site-line); }
+.dj-match-groups details > summary {
+  list-style: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 0; text-decoration: none; color: var(--site-ink); font-weight: 600;
+}
+.dj-match-groups summary::-webkit-details-marker { display: none; }
+.dj-match-groups summary svg { width: 18px; height: 18px; flex: none; }
+.dj-match-groups details[open] svg { transform: rotate(180deg); }
+.dj-match-groups details > div { display: grid; gap: 16px; padding-bottom: 20px; }
+.dj-match-body .dj-roundup { line-height: 1.4; }
+.dj-match-body .dj-consent summary { padding: 6px 0; }
+.dj-match-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.dj-match-body .bare-input, .dj-match-body .bare-select { min-width: 0; }
+.dj-match-body label + small, .dj-match-pair + small { margin-top: -10px; }
+.dj-recheck { display: grid; justify-items: start; gap: 6px; margin-top: 10px; }
+.dj-watch-updates :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+@media (max-width: 380px) {
+  .dj-match-pair { grid-template-columns: minmax(0, 1fr); }
+  .dj-match-card .dj-chip { font-size: 15px; }
+}

@@ -4,7 +4,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
-import { detailLines, type MatchDetails } from "@/lib/matchDetails";
+import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
 type Saved = { details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number };
 
@@ -20,10 +20,11 @@ async function api(action: "saved" | "stop" | "stop-roundup", token: string) {
 /** What the customer asked to hear about, in their words. */
 export function savedCondition(c: Criterion): string {
   if (c.barrier === "price") {
-    const service = c.maximum && "$" + c.maximum.value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })
-      + (c.maximum.unit === "usd_item" ? " a completed item" : " a robot-hour");
-    return [service ? "Up to " + service : "", c.minimum && "At least " + c.minimum.value + " good units an hour",
-      c.setupMaximum && "Setup up to $" + c.setupMaximum.toLocaleString("en-US")].filter(Boolean).join(" · ") || BARRIERS.price;
+    return [
+      c.maximum && `${BARRIERS.price} · up to ${formatLimit(c.maximum.value)} ${c.maximum.unit === "usd_item" ? "a completed item" : "a robot-hour"}`,
+      c.minimum && `At least ${c.minimum.value} good units an hour`,
+      c.setupMaximum && `Setup up to ${formatLimit(c.setupMaximum)}`,
+    ].filter(Boolean).join(" · ") || BARRIERS.price;
   }
   if (c.barrier === "pace" && c.minimum) return `At least ${c.minimum.value} good units an hour`;
   if (c.barrier === "step" && c.step) return `Proof it handles this step · ${c.step}`;
