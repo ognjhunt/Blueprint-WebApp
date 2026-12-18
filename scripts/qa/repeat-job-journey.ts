@@ -1,3 +1,4 @@
+import { outreachSuites } from "./job-advice-outreach";
 // Bounded paid experiment. Always collect two independent generations, even
 // when one complete run is below target. Stop immediately on incomplete data.
 import { spawnSync } from "node:child_process";
@@ -9,9 +10,9 @@ import { casesFor } from "./job-advice-cases";
 import { prepare, estimatedJourneyUsd } from "./job-advice-benchmark";
 
 const [flag, suite, out, ...extra] = process.argv.slice(2);
-const groups = [...bankSuites, "reasoning", "diagnostic"];
+const groups = [...bankSuites, ...outreachSuites, "reasoning", "diagnostic"];
 if (flag === "--estimate" && !out && (!suite || groups.includes(suite))) {
-  const plan = (suite ? [suite] : groups.filter(g => g !== "pilot" && g !== "diagnostic")).map(name => ({
+  const plan = (suite ? [suite] : groups.filter(g => g !== "pilot" && g !== "diagnostic" && !outreachSuites.includes(g))).map(name => ({
     suite: name, jobs: casesFor(name).length,
   }));
   const attempts = 2 * plan.reduce((n, item) => n + item.jobs, 0);
@@ -21,7 +22,7 @@ if (flag === "--estimate" && !out && (!suite || groups.includes(suite))) {
   process.exit(0);
 }
 if (flag !== "--live" || !groups.includes(suite) || !out || extra.length || !getUsableOpenAiApiKey())
-  throw Error("Requires --live pilot|diagnostic|development|paraphrases|reasoning|reserve <new-directory> and a configured key");
+  throw Error("Requires --live outreach|outreach-new|pilot|diagnostic|development|paraphrases|reasoning|reserve <new-directory> and a configured key");
 const jobs = casesFor(suite);
 jobs.forEach(prepare);
 // Optional launch limit for expensive paired runs. Recheck using the first

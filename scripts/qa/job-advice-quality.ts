@@ -28,9 +28,9 @@ export const practice: Scenario[] = [
     kind: "machine_tending", goal: null, ledger: { people: 3, hours: 30, wage: 20, payroll: 7800, examples: false, unchanged: true },
     focus: "Feeding blanks only. Retention isn't a savings goal." },
   { id: "short-cap", words: "Bag tea tins. Robot service can't exceed $0.25 per item. No installation budget yet.",
-    kind: "packing_kitting", goal: null, ledger: { examples: true, item: 0.25 }, focus: "A per-item budget is not a wage." },
+    kind: "packing_kitting", goal: null, ledger: { examples: false, item: 0.25 }, focus: "A per-item budget is not a wage." },
   { id: "simple-night", words: "Move carts between two buildings overnight. Nobody can come out to reset it until morning. Night coverage is the problem.",
-    kind: "transport", goal: "nights", ledger: { examples: true }, focus: "Explain the risk of an unattended stop." },
+    kind: "transport", goal: "nights", ledger: { examples: false }, focus: "Explain the risk of an unattended stop." },
   { id: "negotiation", kind: "cleaning", goal: "cost", siteState: "IA",
     words: "Scrub the aisle in our Iowa store. We want lower labor costs. One cleaner works 15 hours a week at $24 an hour. A sales rep quoted $39 an hour but we have not agreed to any service limit. The scrubber needs to get around displays.",
     ledger: { people: 1, hours: 15, wage: 24, payroll: 1560, examples: false }, focus: "Quoted price is not a cap." },
@@ -41,7 +41,7 @@ export const practice: Scenario[] = [
       unchanged: true, monthlyService: 3744, combined: 12870, incremental: 0.8 }, focus: "Do not count transfers as savings." },
   { id: "no-staff-facts", kind: "unloading", goal: "output",
     words: "Our old dock had six workers. At this dock we unload bags of pellets directly from a trailer. I don't have the staffing figures yet. We need to get to 180 bags per hour. The robot service would have to stay under $31 per hour. There's no budget for a second project.",
-    ledger: { examples: true, rate: 31 }, expected: { targetPace: 180 },
+    ledger: { examples: false, rate: 31 }, expected: { targetPace: 180 },
     focus: "Missing current crew. A cap is not evidence of a wage." },
   { id: "plating", kind: "food_portioning", goal: "output",
     words: "Portion roasted squash onto trays. Currently two cooks, $18.75 an hour each, work a six-hour shift four days a week. We do 900 trays per shift together. We need 1,200 trays per shift. Both cooks stay on our payroll. Cap the robot at $20 an hour plus a one-time setup ceiling of $6,400. Wet pieces stick to the spoon.",
@@ -50,7 +50,7 @@ export const practice: Scenario[] = [
     expected: { perHour: 150, targetPace: 200 }, focus: "Portion control with sticky food." },
   { id: "wage-range", kind: "laundry_folding", goal: "output",
     words: "Fold aprons. Two staff, each working 30 hours per week, earn between $16 and $24 per hour depending on grade. We do 40 aprons per hour. We'd like 60 aprons per hour. We won't cut their hours. Our maximum robot price is $15 per hour. Ties snag on the basket.",
-    ledger: { people: 2, hours: 30, examples: true, rate: 15, unchanged: true }, expected: { perHour: 40, targetPace: 60 },
+    ledger: { people: 2, hours: 30, examples: false, rate: 15, unchanged: true }, expected: { perHour: 40, targetPace: 60 },
     focus: "Don't pick a wage from a range. Avoid assuming payroll." },
   existing("relabel"), existing("night-porter"), existing("print-release"),
   { ...existing("embroidery"), ledger: { people: 2, hours: 40, wage: 21.5, examples: false, payroll: 7453, rate: 27, setup: 12000, unchanged: true, monthlyService: 4680, combined: 12133, incremental: 1.8 } },
@@ -74,6 +74,13 @@ export function calculatorMisses(s: Scenario, view: Calculator) {
   for (const key of ["people","hours","wage","examples"] as const)
     if (l[key] !== undefined) same(key, view[key], l[key]);
   if (s.expected?.perHour !== undefined) same("pace", view.pace, s.expected.perHour);
+  if (!l.examples) {
+    for (const key of ["people","hours","wage"] as const)
+      if (l[key] === undefined) same("invented " + key, view[key], null);
+    if (s.outreach && !s.expected?.perHour) same("invented hourly pace", view.pace, null);
+    if (l.payroll === undefined && /\$[0-9]/.test(view.payroll)) missed.push("calculator invented payroll");
+    if (/break.even|possible savings/i.test(view.text)) missed.push("calculator assumed replacement");
+  }
   const amounts = (str: string) => [...str.matchAll(/\$([\d,]+(?:\.\d+)?)/g)].map(m => Number(m[1].replaceAll(",", "")));
   if (l.payroll !== undefined) same("payroll", amounts(view.payroll)[0], l.payroll);
   // Check roles, including the absence of invented prices. A wage or another
@@ -88,6 +95,6 @@ export function calculatorMisses(s: Scenario, view: Calculator) {
   same("incremental", price(/\$[\d,.]+ (?:for each extra|per additional)/), l.incremental);
   if (l.unchanged && (!view.text.includes("wage savings are $0") || /break.even|possible savings/i.test(view.text)))
     missed.push("calculator retained payroll");
-  if (l.examples && /service would add|With one robot at your limit/.test(view.text)) missed.push("calculator invented total");
+  if (l.payroll === undefined && /service would add|With one robot at your limit/.test(view.text)) missed.push("calculator invented total");
   return missed;
 }

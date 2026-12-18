@@ -114,7 +114,7 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, che
       advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
     {advice.question && clarify && <div className="dj-clarify">
       <label>{advice.question}
-        <input className="bare-input" value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
+        <input className="bare-input" placeholder={advice.uncertain ? undefined : "Optional"} value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();

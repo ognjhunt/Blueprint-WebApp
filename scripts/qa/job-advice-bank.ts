@@ -51,11 +51,11 @@ function scenario({kind, i, words, rewrite, unit, length}: Story, alternate: boo
     if (n % 3 === 0) return { ...base, words: alternate
       ? "I need to reduce errors. " + task + " We could pay up to $" + rate + " per robot hour."
       : task + " Need fewer mistakes. Robot budget $" + rate + "/hr max.",
-      ledger: { rate, examples: true }, goal: "quality" };
+      ledger: { rate, examples: false }, goal: "quality" };
     if (n % 3 === 1) return { ...base, words: alternate
       ? "We can’t find enough people. " + task + " Robot service must stay below 0.35 dollars per item."
       : task + " We're short staffed. Our service limit is $0.35 per item.",
-      ledger: { item: 0.35, examples: true }, goal: "staffing" };
+      ledger: { item: 0.35, examples: false }, goal: "staffing" };
     return { ...base, words: alternate
       ? "We want to spend less. " + task + " We pay " + digits[people] + (people === 1 ? " person $" : " people $") + wage + " an hour each for " + hours + " hours a week."
       : task + " " + wages + hours + " hours a week. Want lower costs.",
@@ -87,7 +87,7 @@ function scenario({kind, i, words, rewrite, unit, length}: Story, alternate: boo
     return { ...base, siteState, goal: "nights",
       words: [...context, "Our problem is night coverage. Nobody can intervene until morning.",
         crew + " now. Shifts vary and wages range from $17 to $26 an hour.", terms].join("\n"),
-      ledger: { people, rate, setup, examples: true }, expected: { noPace: true, ceiling: null },
+      ledger: { people, rate, setup, examples: false }, expected: { noPace: true, ceiling: null },
       preserve: ["until morning"] };
   }
   // Counts are team totals. In the capped scenarios every unit has to go

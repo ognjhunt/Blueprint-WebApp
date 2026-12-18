@@ -27,7 +27,7 @@ export const reasoning: Scenario[] = [
     focus: "Overlapping dwell time does not determine cycle time." },
   { id: "rotating", kind: "transport", goal: "nights",
     words: "Move dough carts overnight between our proofing room and ovens. Two people, $21 each an hour. We run 8-hour shifts on different nights each week depending on orders. No one can get to a stuck cart after midnight. We need night coverage.",
-    ledger: { people: 2, wage: 21, examples: true }, focus: "Variable schedule. No invented weekly hours." },
+    ledger: { people: 2, wage: 21, examples: false }, focus: "Variable schedule. No invented weekly hours." },
   { id: "staggered", kind: "sorting", goal: "output",
     words: "Sort reusable lids by color. We finish 240 lids per shift. We'd like 320. Our two workers each earn $19 an hour. They work one eight-hour shift Monday, Wednesday and Friday. No hours will be cut. Our ceiling for robot service is $15 per hour. Dark blue and black look alike.",
     expected: { perHour: 30, targetPace: 40, ceiling: null },

@@ -250,7 +250,7 @@ it("rejects mismatched runs, keeps outages in the mean and blocks a single mater
     calls: [{ usd: 0.01 }], advice: { kind: "transport", goal: "nights", uncertain: false, related: false, question: null } }));
   const pages: Replay[] = calls.map(a => ({ id: a.id, attempt: digest(a), suite: "practice", missed: [],
     mode: "reviewed", visible: { answer: "An assessment", diagram: null },
-    calculator: { people: 1, hours: 40, wage: 17, pace: null, payroll: "$2,947", examples: true, text: "" } }));
+    calculator: { people: null, hours: null, wage: null, pace: null, payroll: "", examples: false, text: "" } }));
   const grades = (): Verdict[] => pages.map(r => ({ id: r.id, replay: digest(r),
     grades: r.mode === "reviewed" ? Object.fromEntries(dimensions.map(d => [d,"pass"])) as Verdict["grades"] : null }));
   const judge = grades();
@@ -323,4 +323,31 @@ it("scores physical feasibility separately from a correctly copied goal", () => 
   const misses = reviewMisses(s, { kind: "machine_tending", goal: "output", siteState: "WI", question: null,
     facts: { steps: [], constraints: [], exceptions: [], quantities: [], bottlenecks: [], future: [], secondary: [], retained: null } });
   expect(misses).toContain("physical capacity");
+});
+
+it("keeps distinct short first contacts and independently keys missing inputs across industries", () => {
+  const practice = casesFor("outreach"), fresh = casesFor("outreach-new");
+  expect([practice.length, fresh.length]).toEqual([40, 60]);
+  const all = [...practice, ...fresh];
+  expect(new Set(all.map(s => s.id)).size).toBe(all.length);
+  expect(new Set(all.map(s => s.words.toLowerCase())).size).toBe(all.length);
+  for (const rows of [practice, fresh]) {
+    expect(new Set(rows.map(s => s.kind))).toEqual(new Set(PILOT_OFFER_JOB_TYPES));
+    expect(rows.filter(s => s.words.length <= 180).length).toBeGreaterThan(rows.length * .8);
+    expect(rows.some(s => s.outreach?.ask)).toBe(true);
+    expect(rows.some(s => s.ledger?.payroll)).toBe(true);
+    for (const s of rows) expect(prepare(s).task, s.id).toEqual(s.words);
+  }
+});
+
+it("penalizes invented anchors even when described as examples and the arithmetic is right", async () => {
+  const job = casesFor("outreach")[0];
+  const missed = calculatorMisses(job, { people: 1, wage: 25, hours: 40, pace: 62.5, payroll: "$4,333",
+    examples: true, text: "Example numbers. An hour to break even at the same output." });
+  expect(missed).toEqual(expect.arrayContaining(["calculator invented wage", "calculator invented hours",
+    "calculator invented hourly pace", "calculator invented payroll", "calculator assumed replacement"]));
+  const { criteria } = await import("../../scripts/qa/job-advice-rubric");
+  expect(criteria(false, job.outreach)).toEqual(expect.arrayContaining(["workload", "economics", "followUp"]));
+  expect(criteria(false, {})).not.toContain("workload");
+  expect(criteria(false)).not.toContain("economics");
 });

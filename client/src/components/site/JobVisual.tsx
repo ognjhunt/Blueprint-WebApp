@@ -113,9 +113,11 @@ export function JobGoals({ review, limit, check, pace, target, goal = review?.go
     now: fmt(errors.current) + "%", goal: (errors.below ? "<" : "") + fmt(errors.target) + "%" });
   const hasMeasures = values.length > 0;
   if (target && pace && !check.conflict) {
-    if ((!hasMeasures || limit) && check.hours && check.perShift && check.target)
+    if ((!hasMeasures || limit) && check.targetPeriod === "day" && check.dailyHours && check.target)
+      values.push({ priority: "output", label: noun + " per day", now: fmt(pace * check.dailyHours), goal: fmt(check.target) });
+    else if ((!hasMeasures || limit) && check.hours && check.perShift && check.target)
       values.push({ priority: "output", label: limit ? noun + " per shift" : "Per shift (" + check.hours + " h)", now: fmt(pace * check.hours), goal: fmt(check.target) });
-    if (!limit || limit.period !== "shift" || !hasMeasures) values.push({ priority: "output", label: noun + " per hour", now: fmt(pace), goal: fmt(target) });
+    if (!limit || (limit.period !== "shift" && limit.period !== "day") || !hasMeasures) values.push({ priority: "output", label: noun + " per hour", now: fmt(pace), goal: fmt(target) });
   } else if (!check.conflict && check.target && check.targetPeriod && (target || goal === "output" || review?.target)) {
     // Comparable per-period totals are useful even without operating hours.
     const period = check.targetPeriod;
@@ -123,13 +125,25 @@ export function JobGoals({ review, limit, check, pace, target, goal = review?.go
     const current = base?.period === period ? base.value : period === "shift" ? check.volume : undefined;
     values.push({ priority: "output", label: noun + " per " + period, now: current ? fmt(current) : undefined, goal: fmt(check.target) });
   }
-  if (!values.length) return null;
+  if (!values.length) {
+    // A manager may know the workload without having a growth target.
+    const base = review?.baseline;
+    if (!base?.unit || base.period === "hour" || !pace || pace !== check.figures.perHour || check.conflict) return null;
+    return <section className="dj-goals-summary" aria-label="Current pace">
+      <p>To keep up with {fmt(base.value)} {base.unit} per {base.period}, the team needs to average{" "}
+        <strong>{fmt(pace)} {base.unit} per hour</strong>, including stops.</p>
+    </section>;
+  }
   values.sort((a, b) => Number(b.priority === goal) - Number(a.priority === goal));
   // If both columns describe the same output, show the size of the change.
   // With competing measures, name the owner's priority and put it first.
   const ranked = review?.priorityQuote && goal && goal === review.goal ? first[goal] : null;
-  const detail = !hasMeasures && target && pace && target > pace && (!ranked || goal === "output")
-    ? ((target / pace - 1) * 100).toFixed(1) + "% more" : ranked;
+  const base = review?.baseline;
+  const samePeriod = !check.conflict && base && base.period === check.targetPeriod;
+  const from = target ? pace : samePeriod ? base.value : undefined;
+  const to = target ?? (samePeriod ? check.target : undefined);
+  const detail = !hasMeasures && to && from && to > from && (!ranked || goal === "output")
+    ? ((to / from - 1) * 100).toFixed(1) + "% more" : ranked;
   return <section className="dj-goals-summary" aria-label="Performance goals">
     <h2>{values.some(v => v.now) ? "Today → Your goal" : "Your goal"}
       {detail && <small> · {detail}</small>}</h2>
@@ -141,7 +155,7 @@ export function JobGoals({ review, limit, check, pace, target, goal = review?.go
         With {limit.stage.parallel} {limit.stage.parallel === 1 ? "station" : "stations"} completing {limit.stage.batch} {limit.stage.batch === 1 ? "unit" : "units"} each
         every {limit.stage.seconds === 1 ? "second" : limit.stage.seconds === 60 ? "minute" :
           limit.stage.seconds % 60 ? fmt(limit.stage.seconds) + " seconds" : fmt(limit.stage.seconds / 60) + " minutes"},
-        the theoretical limit{limit.period === "shift" ? " starting empty" : ""} is{" "}
+        the theoretical limit{limit.period === "shift" || limit.period === "day" ? " starting empty" : ""} is{" "}
       </> : <>The line can handle at most </>}
       <strong>{fmt(limit.maximum)} {limit.unit} per {limit.period}</strong>.
       {limit.exceeds ? <> Even with no delays, that’s {fmt(limit.gap)} short of your goal. Faster handling alone can’t close the gap.</>

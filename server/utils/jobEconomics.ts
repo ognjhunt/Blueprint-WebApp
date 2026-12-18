@@ -7,7 +7,7 @@ import { parseJobNumbers } from "../../client/src/lib/jobNumbers";
 const excerpt = z.string().nullable();
 const workers = z.strictObject({ quote: z.string(), count: z.number().int() }).nullable();
 export const basisSchema = z.strictObject({
-  crewNow: workers, crewAfter: workers, weeklyHours: excerpt, shiftHours: excerpt, shiftsPerWeek: excerpt,
+  crewNow: workers, crewAfter: workers, weeklyHours: excerpt, dailyHours: excerpt.optional(), shiftHours: excerpt, shiftsPerWeek: excerpt,
   hourlyWage: excerpt, hourlyLimit: excerpt, itemLimit: excerpt, installationLimit: excerpt,
   payroll: z.enum(["unchanged", "partial", "unknown"]),
 });
@@ -83,6 +83,7 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     if (literal !== undefined) return literal === entry.count ? literal : undefined;
     if (!/\d/.test(quote) && /[a-z]/.test(quote)) return entry.count;
   };
+  const daily = amount(text, b.dailyHours ?? null);
   const hours = amount(text, b.shiftHours);
   const shifts = amount(text, b.shiftsPerWeek) ?? calendarDays(text, b.shiftsPerWeek);
   const shiftHours = hours && hours <= 24 ? hours : undefined;
@@ -97,6 +98,7 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     ? { unit: hour ? "usd_robot_hour" as const : "usd_item" as const, value: limit } : undefined;
   const installation = amount(text, b.installationLimit, "setup");
   return { people: crew(b.crewNow), after: crew(b.crewAfter), shiftHours,
+    dailyHours: daily && daily <= 24 ? daily : undefined,
     weekHours: parseJobNumbers({ weekHours }).ok ? weekHours : undefined,
     pay: wage && wage <= 10_000 ? wage : undefined, maximum,
     setupMaximum: installation && installation >= 0.0001 ? installation : undefined,

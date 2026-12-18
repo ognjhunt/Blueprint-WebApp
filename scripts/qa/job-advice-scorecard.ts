@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { JobAdvice } from "../../client/src/lib/jobAdvice";
-import { dimensions, type Dimension } from "./job-advice-rubric";
+import { criteria, type Dimension } from "./job-advice-rubric";
 import { calculatorMisses, tier, type Calculator } from "./job-advice-quality";
 import type { Scenario } from "./job-advice-cases";
 
@@ -29,7 +29,7 @@ export function scorecard(cases: Scenario[], run: Attempt[], pages: Replay[], gr
         page.attempt !== digest(a) || judge.replay !== digest(page)) throw Error("Mismatched run for " + s.id);
     const complete = !!a.advice && page.mode === (s.clarification ? "clarification" : "reviewed");
     const failed: string[] = [];
-    const checks = dimensions.filter(d => d !== "visual" || page.visible?.diagram);
+    const checks = criteria(!!page.visible?.diagram, s.outreach);
     if (complete && !s.clarification) {
       if (!page.visible?.answer || checks.some(d => !["pass", "fail"].includes(judge.grades?.[d] ?? "")))
         throw Error("Missing independent grades for " + s.id);
@@ -41,13 +41,23 @@ export function scorecard(cases: Scenario[], run: Attempt[], pages: Replay[], gr
       if (!page.calculator) issues.add("calculator missing");
       else for (const m of calculatorMisses(s, page.calculator)) issues.add(m);
     }
+    if (s.outreach && complete) {
+      const reading = a.advice?.baseline;
+      if (s.outreach.current) {
+        const [value, period] = s.outreach.current;
+        if (reading?.value !== value || reading?.period !== period) issues.add("current workload");
+        if (!page.visible?.answer.replaceAll(",", "").includes(String(value))) issues.add("displayed workload");
+      }
+      if (s.outreach.ask && !a.advice?.question) issues.add("missing useful follow-up");
+      if (s.outreach.ask === false && a.advice?.question) issues.add("unnecessary question");
+    }
     const finance = [...issues].filter(m => /^(calculator|record |local wage|staff retention|hourly ceiling|setup ceiling|saved (service|setup|retention))/.test(m));
     // A wrong total, lost constraint or failed check is a whole failed job for
     // that dimension. Easy inputs and prose quality cannot offset these failures.
     const intelligence = !complete || [...issues].some(m => /^(physical capacity|category|priority|missing |supplier evidence|demo relevance|clarification|unnecessary question)/.test(m))
       ? 0 : 10 * (1 - failed.length / checks.length);
     const accuracy = s.ledger ? (complete && !finance.length ? 10 : 0) : null;
-    const record = complete && ![...issues].some(m => !m.startsWith("calculator ")) ? 10 : 0;
+    const record = complete && ![...issues].some(m => !m.startsWith("calculator ") && m !== "displayed workload" && m !== "missing useful follow-up" && m !== "unnecessary question") ? 10 : 0;
     // A model may paraphrase and cite different source spans. Compare facts,
     // including missing values, not the exact words of the explanation.
     const advice = a.advice;

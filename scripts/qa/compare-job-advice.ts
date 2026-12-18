@@ -1,3 +1,4 @@
+import { outreachSuites } from "./job-advice-outreach";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { bankSuites } from "./job-advice-bank";
@@ -18,7 +19,7 @@ const candidate = digest([
   "client/src/data/jobDemos.ts", "client/src/data/companiesNotJoined.ts",
   "scripts/qa/job-advice-benchmark.ts", "scripts/qa/job-advice-quality.ts", "scripts/qa/judge-job-advice.ts",
   "client/src/lib/jobAssessment.ts", "client/src/lib/jobCheck.ts", "client/src/lib/jobEstimate.ts",
-  "client/src/lib/jobMoney.ts", "client/src/components/site/PostEstimate.tsx",
+  "client/src/components/site/JobAdvicePanel.tsx", "client/src/lib/jobMoney.ts", "client/src/components/site/PostEstimate.tsx",
   "client/src/components/site/JobVisual.tsx", "client/src/components/site/TaskEvidence.tsx",
   "client/src/components/site/SiteCaptureStart.tsx", "scripts/qa/job-advice-rubric.ts",
   "scripts/qa/assess-job-record.ts", "scripts/qa/replay-job-advice.ts", "scripts/qa/job-advice-scorecard.ts",
@@ -26,8 +27,8 @@ const candidate = digest([
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
 const suite = process.argv[4]?.slice(2) ?? "full";
-if (process.argv.length > 5 || (process.argv[4] && ![...bankSuites.map(s => "--" + s),"--diagnostic","--reasoning","--transfer", "--holdout", "--practice", "--long", "--validation", "--stress", "--goals", "--demos"].includes(process.argv[4])))
-  throw new Error("Expected optional --diagnostic, --reasoning, --transfer, --holdout, --practice, --long, --validation, --goals, --demos or --stress");
+if (process.argv.length > 5 || (process.argv[4] && ![...[...bankSuites,...outreachSuites].map(s => "--" + s),"--diagnostic","--reasoning","--transfer", "--holdout", "--practice", "--long", "--validation", "--stress", "--goals", "--demos"].includes(process.argv[4])))
+  throw new Error("Expected optional --outreach, --outreach-new, --diagnostic, --reasoning, --transfer, --holdout, --practice, --long, --validation, --goals, --demos or --stress");
 const prepared = casesFor(suite).map(s => ({ ...prepare(s), scenario: digest(s) }));
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");
@@ -87,5 +88,5 @@ async function batch(offset: number, stride: number) {
     await Promise.all(candidates.map((_, j) => run(item, candidates[(i + j) % candidates.length])));
   }
 }
-const lanes = bankSuites.includes(suite) ? 12 : candidates.length === 1 ? 3 : 1;
+const lanes = outreachSuites.includes(suite) ? 6 : bankSuites.includes(suite) ? 12 : candidates.length === 1 ? 3 : 1;
 await Promise.all(Array.from({ length: lanes }, (_, offset) => batch(offset, lanes)));

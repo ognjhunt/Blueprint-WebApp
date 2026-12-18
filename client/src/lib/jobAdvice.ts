@@ -43,7 +43,7 @@ export type JobMeasure = {
 // A private calculation input. Only facts and the separate price criterion
 // can be submitted for matching. Pay never belongs in either of them.
 export type JobBasis = {
-  people?: number; after?: number; weekHours?: number; shiftHours?: number; pay?: number;
+  people?: number; after?: number; weekHours?: number; shiftHours?: number; dailyHours?: number; pay?: number;
   maximum?: { unit: "usd_item" | "usd_robot_hour"; value: number }; setupMaximum?: number;
   payroll: "unchanged" | "partial" | "unknown";
 };
