@@ -223,3 +223,67 @@ it("says no pilot and no dollar sign, on either side", () => {
     cleanup();
   }
 });
+
+/**
+ * "Set up your station" (owner, 2026-12-20): the company's side only, above the shift summaries. Open until the robot is
+ * doing the job, folded while it works, gone once it has stopped. It holds the one sentence a company says to its own AI
+ * agent, and the guide for someone who has never used one.
+ */
+const STATION_SENTENCE = "Get the Fullshift Station folder from https://github.com/ognjhunt/fullshift-station, read its AGENTS.md, "
+  + "and walk me through setting up my station.";
+const TERMS_ONLY: DeploymentRecordView = { versions: [AGREED], marks: [] };
+const stationFold = () => screen.getByText("Set up your station").closest("details")!;
+
+it("a company with agreed terms reads how to set up its station, open, with the sentence for its own AI agent", () => {
+  setUp(TERMS_ONLY, "company");
+  const fold = stationFold();
+  expect(fold.open).toBe(true);
+  expect(within(fold).getByText(`“${STATION_SENTENCE}”`)).toBeTruthy();
+  expect(within(fold).getByRole("link", { name: "Fullshift Station folder" }).getAttribute("href")).toBe("https://github.com/ognjhunt/fullshift-station");
+  expect(within(fold).getByRole("link", { name: "Start here" }).getAttribute("href"))
+    .toBe("https://github.com/ognjhunt/fullshift-station/blob/main/START-HERE.md");
+  // It checks; it does not drive the robot. Said on the page, so nobody expects the folder to run the job.
+  expect(fold.textContent).toContain("It does not teach or drive your robot.");
+  // Still one primary button on the screen: the next mark.
+  expect(document.querySelectorAll("button.ms-button")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Robots on site" }).className).toContain("ms-button");
+  expect(document.body.textContent).not.toMatch(/undefined/);
+});
+
+it("keeps the station set-up open with the robots on site, folds it while the robot does the job, and drops it once stopped", () => {
+  setUp({ versions: [AGREED], marks: MARKS.slice(0, 1) }, "company");
+  expect(stationFold().open).toBe(true);
+  cleanup();
+  setUp(OLD, "company");
+  expect(stationFold().open).toBe(false);
+  cleanup();
+  setUp({ versions: [AGREED], marks: [...MARKS,
+    { by: "company" as const, state: "robot_stopped" as const, atIso: "2026-11-10T00:00:00.000Z", ending: "agreed_length" as const }] }, "company");
+  expect(screen.queryByText("Set up your station")).toBeNull();
+});
+
+it("never shows the station set-up on the site's side", () => {
+  setUp(TERMS_ONLY);
+  expect(screen.queryByText("Set up your station")).toBeNull();
+  expect(document.body.textContent).not.toContain("Fullshift Station folder");
+});
+
+it("copies the sentence for the agent, and says to select it when the browser refuses", async () => {
+  const writeText = vi.fn(async (_text: string) => undefined);
+  const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    setUp(TERMS_ONLY, "company");
+    const copy = within(stationFold()).getByRole("button", { name: "Copy the sentence" });
+    expect(copy.className).not.toContain("ms-button");
+    fireEvent.click(copy);
+    expect(await within(stationFold()).findByText("Copied.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(STATION_SENTENCE);
+    writeText.mockRejectedValueOnce(new Error("refused"));
+    fireEvent.click(copy);
+    expect(await within(stationFold()).findByText("Select the sentence and copy it.")).toBeTruthy();
+  } finally {
+    if (before) Object.defineProperty(navigator, "clipboard", before);
+    else delete (navigator as { clipboard?: unknown }).clipboard;
+  }
+});

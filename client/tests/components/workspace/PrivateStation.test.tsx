@@ -36,6 +36,15 @@ describe("private station", () => {
       config: { robot: "Arm 3", sdk: "2.0", wristCamera: "Depth 42" } }, expect.any(Object));
   });
 
+  it("says beside the import that the company's own AI agent can write the file", async () => {
+    send.mockResolvedValueOnce(current);
+    render(<PrivateStationSettings user={user} />);
+    fireEvent.click(screen.getByText("Private station"));
+    await screen.findByLabelText("Import setup (optional)");
+    expect(screen.getByRole("link", { name: "Fullshift Station folder" }).getAttribute("href")).toBe("https://github.com/ognjhunt/fullshift-station");
+    expect(screen.getByText(/Tell it: “Give me the station file for the Fullshift website\.”/)).toBeTruthy();
+  });
+
   it("requires confirmation to forget the saved station", async () => {
     send.mockResolvedValueOnce({ version: 2, config: { robot: "Model B" }, attachToReports: true })
       .mockResolvedValueOnce({ ...current, version: 3 });

@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/workspaceRequest";
 import { STATION_FIELD_LIMIT, STATION_FIELDS, STATION_IMPORT_LIMIT, STATION_KEYS, stationConfigSchema, stationImport,
   type PrivateStation, type StationConfig, type StationField } from "@/lib/companyStation";
+import { STATION_FOLDER_LABEL, STATION_FOLDER_URL } from "@/lib/stationFolder";
 import { Field } from "./WorkspaceUI";
 
 /** The station is optional. Nothing is fetched until its owner opens this section. */
@@ -78,6 +79,8 @@ export function PrivateStationSettings({ user }: { user: User }) {
               if (file) void importFile(file);
             }} />
         </Field>
+        <p className="ws-note">Your own AI agent can write this file with the{" "}
+          <a className="ws-link" href={STATION_FOLDER_URL} target="_blank" rel="noreferrer">{STATION_FOLDER_LABEL}</a>. Tell it: “Give me the station file for the Fullshift website.”</p>
         <details>
           <summary>JSON format</summary>
           <p>Use one object with a robot field. You can also include {STATION_KEYS.slice(1).join(", ")}. Use text for each value.</p>

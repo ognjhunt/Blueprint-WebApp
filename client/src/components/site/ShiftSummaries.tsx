@@ -6,6 +6,7 @@ import {
   type ShiftFacts, type ShiftPermissionPress, type ShiftPress, type ShiftRecord, type ShiftSharing,
 } from "@/lib/deploymentShifts";
 import { parseShiftImport, SHIFT_IMPORT_LIMIT } from "@/lib/shiftImport";
+import { STATION_FOLDER_LABEL, STATION_FOLDER_URL } from "@/lib/stationFolder";
 import { acceptedOutputComparison, workCriteriaOf, type WorkCriteria } from "@/lib/workCriteria";
 
 export type ShiftAction = ShiftPress | ShiftPermissionPress;
@@ -56,8 +57,8 @@ function ShiftCosts({ reader, count }: { reader: Side; count: number }) {
   </details>;
 }
 
-function ShiftEditor({ agreed, original, rows, submit, cancel, busy }: {
-  agreed: FinalTermsVersionView; original?: ShiftRecord; rows: ShiftRecord[]; submit: Send; cancel: () => void; busy: boolean;
+function ShiftEditor({ agreed, original, rows, reader, submit, cancel, busy }: {
+  agreed: FinalTermsVersionView; original?: ShiftRecord; rows: ShiftRecord[]; reader: Side; submit: Send; cancel: () => void; busy: boolean;
 }) {
   const endMs = agreedEndMs(agreed.terms);
   const end = Math.min(Date.parse(today()), endMs ?? Infinity);
@@ -124,6 +125,9 @@ function ShiftEditor({ agreed, original, rows, submit, cancel, busy }: {
     <p>Agreed rule · {agreed.terms.successRule}</p>
     {!review && !original && <>
       <p>Paste a report or choose a CSV, text or JSON file. The original stays on your device.</p>
+      {/* The company's side only: the Station folder sits on the computer beside its robot. */}
+      {reader === "company" && <p>Your own AI agent can write this report with the{" "}
+        <a href={STATION_FOLDER_URL} target="_blank" rel="noreferrer">{STATION_FOLDER_LABEL}</a>. Tell it: “Give me the shift line for today.”</p>}
       <textarea rows={2} aria-label="Paste a shift report" maxLength={SHIFT_IMPORT_LIMIT} placeholder={"Accepted orders: 720\nShift minutes: 480"}
         disabled={reading || busy} value="" spellCheck={false} autoComplete="off" onChange={e => { if (e.target.value.length > 1) read(e.target.value); }}
         onPaste={e => { e.preventDefault(); read(e.clipboardData.getData("text/plain")); }} />
@@ -228,7 +232,7 @@ export function ShiftSummaries({ agreed, reader, sharing, rows, press, onChanged
       {!sharing[reader] && <button type="button" disabled={busy} className={button} onClick={() => void permission("allow")}>Allow shift sharing</button>}
       {sharing[reader] && !ready && <p>The other side must also agree before you can share a report.</p>}
       {ready && <>
-        {editing ? <ShiftEditor original={editing === "new" ? undefined : editing} agreed={agreed}
+        {editing ? <ShiftEditor original={editing === "new" ? undefined : editing} agreed={agreed} reader={reader}
           rows={rows} submit={send} cancel={() => { setEditing(null); setError(""); }} busy={busy} />
         : <>
           <button type="button" className={button} disabled={busy} onClick={() => { setEditing("new"); setError(""); }}>Add a shift</button>
