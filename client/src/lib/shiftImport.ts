@@ -36,7 +36,7 @@ for (const unit of shiftFields.shape.unit.unwrap().options) {
   units.set(unit, unit);
   if (unit !== "other") units.set(unit + (unit === "box" ? "es" : "s"), unit);
 }
-const normalize = (value: string) => value.trim().replace(/([a-z])([A-Z])/g, "$1 $2")
+const normalize = (value: string) => value.trim().replace(/(?<=[a-z])(?=[A-Z])/g, " ")
   .toLowerCase().replace(/[()_\s-]+/g, " ").trim();
 
 // One physical row only. Reject broken quoting rather than shifting values between columns.

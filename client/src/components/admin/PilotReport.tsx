@@ -71,7 +71,7 @@ export function PilotFigures({ report }: { report: PilotEvidence }) {
       <p className="staff-muted">Time to mark a problem fixed can differ from actual downtime. Open reports have no end time.</p>
       <Figures rows={[
         ["Shifts awaiting review", s.pending], ["Disputed shifts", s.disputed], ["Confirmed shifts", s.confirmed],
-        ["Paid", s.paid], ["Unpaid", s.unpaid], ["Free trial", s.free], ["Payment unknown", s.confirmed - s.paid - s.unpaid - s.free],
+        ["Paid", s.paid], ["Payment outstanding", s.unpaid], ["No payment due", s.free], ["Payment unknown", s.confirmed - s.paid - s.unpaid - s.free],
       ]} />
       <p className="staff-muted">Only confirmed reports below. A dash means no observation. The setup figure counts reported durations,
         which may exclude failed attempts and off-site work.</p>

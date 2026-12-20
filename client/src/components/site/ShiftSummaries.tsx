@@ -24,7 +24,7 @@ const options = {
     towel: "Towels", tile: "Tiles", shipment: "Shipments", pick: "Picks", other: "Other units" },
   service: { none: "None", onsite: "On site", remote: "Remote" },
   proof: { manual: "Manual count", site_record: "Site report", operator_log: "Operator log", both_records: "Both records" },
-  paid: { yes: "Paid", no: "Unpaid", free: "Free trial" },
+  paid: { yes: "Paid", no: "Payment outstanding", free: "No payment due" },
   repeat: { yes: "Yes", no: "No" },
 } as const;
 type Choice = keyof typeof options;
@@ -49,7 +49,7 @@ function ShiftCosts({ reader, count }: { reader: Side; count: number }) {
     <p>Only on this device. Closing the calculator clears these amounts. Use the same currency and amount of work.</p>
     <div className="rb-shift-grid">
       <label>{site ? "Previous cost for this output" : "Revenue collected"}<input value={base} inputMode="decimal" autoComplete="off" onChange={e => setBase(e.target.value)} /></label>
-      <label>{site ? "New cost including fees and labor" : "Costs including equipment, labor, travel and service"}<input value={cost} inputMode="decimal" autoComplete="off" onChange={e => setCost(e.target.value)} /></label>
+      <label>{site ? "New cost including service and labor" : "Costs including equipment, labor, travel and service"}<input value={cost} inputMode="decimal" autoComplete="off" onChange={e => setCost(e.target.value)} /></label>
     </div>
     {valid(base) && valid(cost) && <p role="status">{site ? "Estimated savings" : "Estimated contribution"} {delta.toFixed(2)}
       {count > 0 && " · " + (Number(cost) / count).toFixed(2) + " per accepted unit"}</p>}

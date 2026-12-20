@@ -68,7 +68,7 @@ describe("optional shift evidence", () => {
     const { press } = setup();
     fireEvent.click(screen.getByText("Compare costs privately"));
     fireEvent.change(screen.getByLabelText("Previous cost for this output"), { target: { value: "449" } });
-    fireEvent.change(screen.getByLabelText("New cost including fees and labor"), { target: { value: "320" } });
+    fireEvent.change(screen.getByLabelText("New cost including service and labor"), { target: { value: "320" } });
     expect(screen.getByText(/Estimated savings/).textContent).toContain("129.00");
     click("Confirm shift");
     await waitFor(() => expect(press).toHaveBeenCalledWith({ action: "confirm", date: row.date, termsVersion: 4, shift: 1, revision: 3 }));

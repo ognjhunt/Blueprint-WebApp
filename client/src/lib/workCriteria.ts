@@ -81,8 +81,9 @@ export function statedWorkOf(description: unknown, successRule: unknown, structu
       }
       if (now) continue;
       // Normalize "Accuracy: 99%" and "Cycle time: 12s" without guessing what an unlabeled number means.
-      const labeled = line.replace(/\b(accuracy|success rate)(?::| of| is)? (?:at least )?(\d{1,3}(?:\.\d{1,3})? ?%)/g, "$2 $1")
-        .replace(/\bcycle time(?::| of| is)? (\d{1,5}(?:\.\d{1,3})? ?(?:seconds?|secs?|s))\b/g, "$1 per cycle");
+      const labeled = line.replace(/\b(accuracy|success rate)(?::| of| is)? (?:at least )?(\d{1,3}(?:\.\d{1,3})? ?%)/g,
+        (_, label, percentage) => percentage + " " + label)
+        .replace(/\bcycle time(?::| of| is)? (\d{1,5}(?:\.\d{1,3})? ?(?:seconds?|secs?|s))\b/g, (_, duration) => duration + " per cycle");
       for (const m of labeled.matchAll(PERCENT)) {
         const n = Number(m[1]);
         if (standalone(labeled, m.index) && n <= 100) (m[2].startsWith("success") ? success : accuracy).push(n);

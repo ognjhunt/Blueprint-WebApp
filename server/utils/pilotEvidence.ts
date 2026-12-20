@@ -15,8 +15,8 @@ import { jobBriefOfRecord } from "./jobBrief";
 import { jobReadingOf } from "./siteRobotFit";
 import { readSiteQuestionProgress } from "./siteQuestionProgress";
 import { agreedWorkEvidenceOf, workEvidenceOf } from "./workEvidence";
-import { hasInternalTestCompanyMarker, internalTestCompanyId } from "./internalTestCompany";
-import { isInternalTestJob } from "./internalTestJob";
+import { hasInternalTestCompanyMarker, internalTestCompanyId, INTERNAL_TEST_COMPANY_FIELD } from "./internalTestCompany";
+import { isInternalTestJob, INTERNAL_TEST_FIELD } from "./internalTestJob";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { describedJobShares } from "./describedJob";
 import { recordingStatementShares } from "./jobSharedListing";
@@ -222,14 +222,14 @@ export async function loadPilotEvidence(store = dbAdmin, now = Date.now()): Prom
   const db = store;
   async function read(query: FirebaseFirestore.Query, fields: string[]) {
     const page = await query.select(...fields).limit(2501).get();
-    if (page.size > 2500) throw new Error("pilot evidence read limit");
+    if (page.size > 2500) throw new Error("deployment report read limit");
     return page.docs;
   }
   const rights = ["consent_revoked", "consent_revoked_at", "consent_status", "future_processing_allowed"];
   const jobDocs = await read(db.collection("inboundRequests").where("request.buyerType", "==", "site_operator"),
     ["request.buyerType", "request.capture_region", "request.description_authority", "request.consent_attestation",
       "request.pilotOpportunity.requested", "request.pilotOpportunity.visibility", ...rights, ...rights.map(f => "request." + f), "capture_rights",
-      "capture_withdrawal", "internal_test", "workspace_evaluation", "debug.autoCreatedByPipeline", "operator_listing_hold.held",
+      "capture_withdrawal", INTERNAL_TEST_FIELD, "workspace_evaluation", "debug.autoCreatedByPipeline", "operator_listing_hold.held",
       "evaluation_readiness.rights_review_status", "pipeline.rights_review_status", "evidence_tier", "pipeline.evidence_tier",
       "website_run_closures", "site_question_saves", "open_to", "job_numbers", "job_facts", "job_brief",
       "walkthrough_job_estimates.job_estimates", "site_video_evidence"]);
@@ -249,7 +249,7 @@ export async function loadPilotEvidence(store = dbAdmin, now = Date.now()): Prom
     });
   }
   const [companies, answers, lessons, introductions] = await Promise.all([
-    read(db.collection("robotTeamAccess"), ["internal_test_company", "partnerRole", "status", "termsAcceptedByUid",
+    read(db.collection("robotTeamAccess"), [INTERNAL_TEST_COMPANY_FIELD, "partnerRole", "status", "termsAcceptedByUid",
       "termsAcceptance.accepted_terms", "termsAcceptance.terms_version", "termsAcceptance.privacy_version",
       "termsAcceptance.terms_url", "termsAcceptance.privacy_url", "termsAcceptance.accepted_at", "standsBehind.insurance.validTo"]),
     pairs("robotTeamInterest", ["state", "recordedBy", "decisionHistory", "updatedAtIso"]),
