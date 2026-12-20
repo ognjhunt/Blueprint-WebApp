@@ -74,6 +74,7 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
 import { siteSeenAtOf } from "./siteSawApplication";
 import { companyAnswerSpeed, type AnswerSpeed } from "./companyAnswerSpeed";
+import type { OfferDecisionSource } from "./companyDecisionHistory";
 import { companyStatementsOf } from "./companyStatements";
 import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
 import { sharedRead } from "./sharedRead";
@@ -1014,7 +1015,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
     const request = (await requestRef.get()).data();
     const answered = company && EMAIL.test(email) && accessRecordId(email) === input.companyId
       ? await applyFromOffer({ taskId: input.requestId, companyId: input.companyId, company, email, uid: input.uid,
-        statementVersion: input.statementVersion }, input.offer)
+        statementVersion: input.statementVersion }, input.offer, "auto")
       : { ok: false as const, error: "" };
     if (!answered.ok) refusal = "answer_refused";
     else {
@@ -1248,7 +1249,7 @@ export async function companyPilotRequestOf(jobId: string, companyId: string, an
  * only what it left out. The Apply emails the site as any application does (`company_answered`).
  */
 async function applyFromOffer(input: { taskId: string; companyId: string; company: Data; email: string; uid: string;
-  statementVersion: string }, snapshot: PilotOfferBody): Promise<{ ok: true } | { ok: false; error: string }> {
+  statementVersion: string }, snapshot: PilotOfferBody, offerSource: OfferDecisionSource): Promise<{ ok: true } | { ok: false; error: string }> {
   const store = requireDb();
   const { COMPANY_RESPONSES_COLLECTION } = await import("./jobCompanies");
   const prior = (await store.collection(JOBS).doc(input.taskId).collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data();
@@ -1261,7 +1262,7 @@ async function applyFromOffer(input: { taskId: string; companyId: string; compan
   const { recordCompanyAnswer } = await import("./companyAnswer");
   const answered = await recordCompanyAnswer({ taskId: input.taskId, companyId: input.companyId, company: input.company,
     email: input.email, submittedBy: input.uid, state: "interested", inputs: applied && typeof prior.inputs === "string" ? prior.inputs : "",
-    statementVersion: input.statementVersion, details, internalTestCompany: false, withOffer: true });
+    statementVersion: input.statementVersion, details, internalTestCompany: false, offerSource });
   return answered.ok ? { ok: true } : { ok: false, error: answered.error ?? "" };
 }
 
@@ -1298,7 +1299,7 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
     return outcome.kind === "cancelled" ? { ok: true, introduced: false, refusal: outcome.reason } : { ok: true, introduced: true };
   }
   // (1) The Apply.
-  const answered = await applyFromOffer(input, snapshot);
+  const answered = await applyFromOffer(input, snapshot, "asked");
   if (!answered.ok) return { ok: false, reason: "answer_refused", error: answered.error };
   // (2) The introduction for the site's earlier press, under the sentence it was shown and recorded with it.
   const [answer, job] = [(await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data(), (await jobRef.get()).data()];
@@ -1385,7 +1386,7 @@ export async function sendPilotOffer(input: { taskId: string; companyId: string;
   const checked = await store.runTransaction(tx => sentOfferCheck(tx, input.taskId, input.companyId));
   if (!checked.ok) return checked;
   // (1) The Apply, under the line the page showed beside the button.
-  const answered = await applyFromOffer(input, checked.offer);
+  const answered = await applyFromOffer(input, checked.offer, "sent");
   if (!answered.ok) return { ok: false, reason: "answer_refused", error: answered.error };
   // (2) The record of the offer as sent, after the whole rule is read again.
   const recorded = await store.runTransaction(async (tx): Promise<PilotSendResult | "site_asked"> => {

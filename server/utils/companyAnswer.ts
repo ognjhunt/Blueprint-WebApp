@@ -27,6 +27,7 @@ import { SITE_RESPONSES_SECTION, toSection } from "../../client/src/lib/jobPageS
 import { recordReplyWindow } from "./siteReplyReminders";
 import { recordApplicationWait } from "./siteApplicationReminders";
 import { questionOnReply } from "./jobClarifications";
+import { nextCompanyDecision, type OfferDecisionSource } from "./companyDecisionHistory";
 
 /** An answer's details, as the job page's form sends them. */
 export const companyAnswerDetailsSchema = z.object({
@@ -74,8 +75,8 @@ export interface CompanyAnswerInput {
   details?: Record<string, unknown>;
   /** The caller checked that this is Fullshift's internal test company (`isInternalTestCompanyRow`). */
   internalTestCompany: boolean;
-  /** The answer is the company's "Send my offer" (`sendPilotOffer`): the site's email names the offer's own press (M-02). */
-  withOffer?: boolean;
+  /** Set by the server's offer path only. The site's email names the offer's own press (M-02). */
+  offerSource?: OfferDecisionSource;
 }
 
 export type CompanyAnswerOutcome = { ok: true } | { ok: false; error: string };
@@ -96,10 +97,10 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
   // No company can give a tested answer now (owner, 2026-11-25): one stored before still reads and can be accepted, but
   // none is recorded anew, whichever route asks (stress test, 2026-11-27).
   if (TESTED_RESPONSE_STATES.includes(input.state)) return { ok: false, error: ANSWER_TESTED_RETIRED };
-  const row = { state: input.state, inputs: input.inputs, statementVersion: input.statementVersion,
+  const answer = { state: input.state, inputs: input.inputs, statementVersion: input.statementVersion,
     ...(input.details && input.state !== "declined" ? { details: applicationDetailsFor(input.state, input.details) } : {}),
     email: input.email.toLowerCase(), company: input.company.company, submittedBy: input.submittedBy,
-    recordedBy: "company" as const, updatedAtIso: new Date().toISOString() };
+    recordedBy: "company" as const };
   // The company's alias on this job (package C1), assigned with its first answer: the site is told "Company A",
   // never the name. The site's email is written in the same transaction as the answer.
   // The site's email links to Applicants (`#responses`), where the answer is (owner, 2026-11-30; X-8).
@@ -112,6 +113,7 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
       || !now.listed || !mayAnswer) throw new Error("job_changed");
     const interestRef = ref.collection("robotTeamInterest").doc(companyId);
     const prior = (await tx.get(interestRef)).data();
+    const row = { ...answer, updatedAtIso: new Date().toISOString() };
     const priorQuestion = questionOnReply(prior), question = questionOnReply(row);
     const sameQuestion = question && priorQuestion?.text === question.text;
     const applied = firstApplicationFields(prior, input.state, row.updatedAtIso);
@@ -123,13 +125,20 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
       ...(sameQuestion && prior?.siteClarification ? { siteClarification: prior.siteClarification } : {}),
       // Kept whatever the answer changes to: the site saw this company's application once (`siteSawApplication.ts`).
       ...(typeof prior?.siteSeenAtIso === "string" ? { siteSeenAtIso: prior.siteSeenAtIso } : {}) };
-    if (prior && humanDecisionDigest({ ...prior, firstAnsweredAtIso: next.firstAnsweredAtIso, firstAppliedAtIso: applied.firstAppliedAtIso,
+    const { decisionHistory, changed } = nextCompanyDecision(prior,
+      { state: input.state, source: input.offerSource ?? "company", atIso: row.updatedAtIso });
+    // A source change alone (e.g. Confirm by hand after an automatic attempt) is private. It does not change
+    // the answer's date, invalidate the version a site is reading, or trigger a second notice.
+    if (prior && humanDecisionDigest({ ...prior, decisionHistory: undefined, firstAnsweredAtIso: next.firstAnsweredAtIso, firstAppliedAtIso: applied.firstAppliedAtIso,
       appliedAtOrBeforeIso: applied.appliedAtOrBeforeIso, updatedAtIso: null })
-      === humanDecisionDigest({ ...next, updatedAtIso: null })) return;
+      === humanDecisionDigest({ ...next, updatedAtIso: null })) {
+      if (changed && !input.internalTestCompany) tx.update(interestRef, { decisionHistory });
+      return;
+    }
     const prepared = await prepareCompanyAnswerInTransaction(tx, ref, taskId, current, companyId, input.state, captureUrl,
-      { answer: next, company }, input.withOffer === true);
+      { answer: next, company }, input.offerSource !== undefined);
     prepared.write();
-    tx.set(interestRef, next);
+    tx.set(interestRef, input.internalTestCompany ? next : { ...next, decisionHistory });
     // A new application the site has not seen: its next read of its own job page records that it did (`siteSawApplication.ts`).
     const unseen = applicationUnseenWrite(prior, input.state, row.updatedAtIso);
     if (unseen) tx.set(ref, unseen, { merge: true });
@@ -151,7 +160,7 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
   // The site reads the answer's words only once names and contact details are out of them (`companyWordsForSite`):
   // their model pass starts now, without waiting.
   if (!described || describedJobModelScreening()) void import("./jobCompanies").then(({ screenCompanyWordsInBackground }) =>
-    screenCompanyWordsInBackground(taskId, companyId, row, input.company, row)).catch(() => undefined);
+    screenCompanyWordsInBackground(taskId, companyId, answer, input.company, answer)).catch(() => undefined);
   // A "Need more details" question or a "Not a fit" reason is a lesson for the next job of this kind
   // (`jobBriefLessons.ts`), learnt from the answer as stored, without waiting. Never from the internal test company.
   // Never from an older job listed as its card only (`olderJobCard.ts`): nothing is spent on a card but its name check.

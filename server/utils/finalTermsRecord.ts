@@ -9,6 +9,7 @@ import {
   type FinalTermsVersionView, type SiteFinalTerms,
 } from "../../client/src/lib/finalTerms";
 import { sanitizeProblems, type Problem, type ReviewView } from "../../client/src/lib/deploymentRecord";
+import { shiftSharingOf, shiftsOf } from "./deploymentShifts";
 import { reviewViewFor } from "./deploymentReviews";
 import { storedVersionsOf, type StoredFinalTermsVersion } from "./introductionRecord";
 
@@ -47,14 +48,16 @@ export function reviewShownOf(intro: Data | null | undefined, side: "site" | "co
  * `.1`, the id a page loaded before this release echoes under the `.1` words it shows; `statementVersionNow` is the one the
  * page shows and records: `statementVersionNow` when given, else the one that pairs with the open version's company statement.
  */
-export function siteFinalTermsOf(intro: Data | null | undefined, statementVersionNow?: string, nowMs = Date.now()): SiteFinalTerms | undefined {
+export function siteFinalTermsOf(intro: Data | null | undefined, statementVersionNow?: string, nowMs = Date.now(), job?: Data): SiteFinalTerms | undefined {
   const stored = storedVersionsOf(intro);
   const versions = stored.filter(version => version.status !== "withdrawn").map(viewOfVersion);
   const problems = problemsShownOf(intro);
   const review = reviewShownOf(intro, "site", nowMs);
+  const shiftSharing = shiftSharingOf(intro, nowMs, job);
   const open = [...stored].reverse().find(version => version.status === "open");
   return versions.length ? { versions, statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION,
     statementVersionNow: statementVersionNow ?? finalTermsSiteStatementVersionFor(open?.companyStatementVersion),
+    ...(shiftSharing ? { shiftSharing, ...(shiftSharing.site && shiftSharing.company ? { shifts: shiftsOf(intro, nowMs, job) } : {}) } : {}),
     showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}) } : undefined;
 }
 

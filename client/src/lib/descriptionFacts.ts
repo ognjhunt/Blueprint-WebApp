@@ -40,6 +40,7 @@ import {
   DESCRIPTION_QUOTE_MAX, DESCRIPTION_READ_KEYS, KG_PER_LB, isJobFactCode, sameFactKeys, sanitizeJobFacts, type DescriptionReadKey, type JobFactKey,
   type JobFacts,
 } from "./jobFacts";
+import { numericShiftLength, statedWorkOf } from "./workCriteria";
 
 /** The facts the brief may read from the description, by the names its answer uses. */
 export const DESCRIPTION_FACTS = ["weight", "size", "rate", "hours", "pickup", "timing", "funding", "decider", "people"] as const;
@@ -240,10 +241,19 @@ function perHour(unit: string): { low: number; high: number } {
   return { low: 1 / 24, high: 1 };
 }
 const RATE_BAND = (low: number, high: number) => high < 60 ? "under_60" : low >= 60 && high <= 300 ? "60_300" : low > 300 ? "over_300" : null;
+const PLANNED_RATE = /\b(?:target|goal|aim|want|need|require|must|plan|would|should|will|future|desired|expected|estimate|forecast|capacity|per (?:worker|robot|person|line))\b/i;
 
 /** The times-an-hour band the words settle, whatever the length of a shift or a day; null when they do not. */
 export function rateFromWords(words: string): string | null {
-  if (unsure(words, { figures: true }) || negatedIn(words, true)) return null;
+  if (unsure(words, { figures: true }) || negatedIn(words, true) || PLANNED_RATE.test(words)) return null;
+  // Use a shift length only when the same statement explicitly ties it to current output.
+  // Never assume eight hours, take the target as today's pace or use a video cycle.
+  if (/\b(?:per|each|every|an?|in an?) \d{1,2}(?:\.\d{1,2})?[ -]hour shift\b/i.test(numericShiftLength(words))) {
+    const { baseline, criteria } = statedWorkOf(words, "");
+    if (baseline?.period !== "shift" || !criteria.shiftHours || criteria.target) return null;
+    const hourly = baseline.count / criteria.shiftHours;
+    return RATE_BAND(hourly, hourly);
+  }
   const bands: Array<string | null> = [];
   for (const match of words.matchAll(RATE)) {
     if (NOT_A_COUNT.test(match[3] ?? "")) continue;
@@ -448,6 +458,7 @@ export function clauseGuards(fact: DescriptionFact, quote: string, description: 
       const before = clause.slice(0, quoteAt), after = clause.slice(quoteAt + needle.length);
       if (/\b(?:total|combined|altogether|overall|in all)\b[^,;.]{0,20}$/.test(before) || /^\s*(?:in total|total|combined|altogether|in all)\b/.test(after)) return true;
     }
+    if (fact === "rate" && PLANNED_RATE.test(clause)) return true;
     if (fact === "people" && (PEOPLE_ASIDE.test(clause))) return true;
   }
   return !found;

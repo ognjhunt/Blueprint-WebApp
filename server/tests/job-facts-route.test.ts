@@ -25,6 +25,9 @@ let baseUrl: string;
 const owner = (requestId = "req-1") => createCaptureUploadToken({ requestId, captureId: `walkthrough-${requestId}`, sceneId: `site-${requestId}` });
 const film = () => createCaptureUploadToken({ requestId: "req-1", captureId: "walkthrough-req-1", sceneId: "site-req-1", scope: "film" });
 const job = () => sharedFakeFirestoreState.docs.get("inboundRequests/req-1") as Record<string, any>;
+const posted = () => sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...job(), request: {
+  buyerType: "site_operator", capture_region: "us", description_authority: {
+    granted: true, statement_version: "2026-12-15.v11", recorded_at_iso: "2025-01-01T00:00:00.000Z" } } });
 
 async function tap(body: unknown, token = owner(), csrf = true) {
   const response = await fetch(`${baseUrl}/api/job-facts/${token}`, { method: "POST", body: JSON.stringify(body),
@@ -47,6 +50,49 @@ beforeEach(async () => {
 afterEach(async () => { await new Promise<void>(resolve => server.close(() => resolve())); });
 
 describe("POST /api/job-facts/:token", () => {
+  it("records the site save on a posted job in the same write, even when the band matches an estimate", async () => {
+    const { readSiteQuestionProgress } = await import("../utils/siteQuestionProgress");
+    posted();
+    Object.assign(job(), { job_numbers: { perHour: 120 }, job_facts: { perHour: "60_300" } });
+    expect(readSiteQuestionProgress(job())).toMatchObject({ estimate: ["perHour"], saved: [], lastSavedAtIso: null });
+    const body = { key: "perHour", code: "60_300" };
+    expect((await tap(body, film())).status).toBe(403);
+    expect((await tap(body, owner(), false)).status).toBe(403);
+    expect((await tap({ ...body, site_question_saves: {} })).status).toBe(400);
+    expect(job().site_question_saves).toBeUndefined();
+    const writes = sharedFakeFirestoreState.writes ?? 0;
+    const response = await tap(body);
+    expect(sharedFakeFirestoreState.writes).toBe(writes + 1);
+    expect(response.body).toEqual({ ok: true, jobFacts: { perHour: "60_300", updatedAtIso: expect.any(String) } });
+    const at = response.body.jobFacts.updatedAtIso;
+    expect(job().site_question_saves).toEqual({ version: 1, at: { perHour: at } });
+    expect(readSiteQuestionProgress(job())).toMatchObject({ estimate: [], confirmed: ["perHour"], lastSavedAtIso: at });
+    await tap({ key: "elsewhere", code: "both" });
+    await tap({ key: "elsewhereCount", code: "10" });
+    await tap({ key: "elsewhere", code: "unsure" });
+    await tap({ remove: "perHour" });
+    expect(job().site_question_saves.at).toEqual({ elsewhere: expect.any(String) });
+    expect(readSiteQuestionProgress(job())).toMatchObject({ unsure: ["elsewhere"], confirmed: [], saved: ["elsewhere"] });
+  });
+
+  it("records no progress for a job without posting authority, a withdrawn job or an internal test", async () => {
+    const { readSiteQuestionProgress } = await import("../utils/siteQuestionProgress");
+    const answer = { key: "hours", code: "one_shift" };
+    await tap(answer);
+    expect(job().site_question_saves).toBeUndefined();
+    expect(readSiteQuestionProgress(job())).toBeNull();
+    posted();
+    job().internal_test = { label: "Test" };
+    await tap(answer);
+    expect(job().site_question_saves).toBeUndefined();
+    expect(readSiteQuestionProgress(job())).toBeNull();
+    delete job().internal_test;
+    job().consent_revoked = true;
+    expect((await tap(answer)).status).toBe(409);
+    expect(job().site_question_saves).toBeUndefined();
+    expect(readSiteQuestionProgress(job())).toBeNull();
+  });
+
   it("saves one tap with updatedAtIso, and another tap changes it, leaving the job's other fields alone", async () => {
     const first = await tap({ key: "weight", code: "5_15kg" });
     expect(first.status).toBe(200);
@@ -273,6 +319,7 @@ describe("a tap on a question of the job's brief", () => {
   }
 
   it("saves the index of the choice tapped, or unsure, beside the catalog answers, and a catalog tap keeps it", async () => {
+    posted();
     await withBrief();
     const first = await tap({ custom: "how_often_moved", code: 1, version: shown() });
     expect(first.status).toBe(200);
@@ -281,6 +328,7 @@ describe("a tap on a question of the job's brief", () => {
     expect((await tap({ custom: "how_often_moved", code: "unsure", version: shown() })).body.jobFacts).toMatchObject({ hours: "two_shifts",
       custom: { how_often_moved: "unsure" } });
     expect(job().job_facts).toEqual({ hours: "two_shifts", custom: { how_often_moved: "unsure" }, updatedAtIso: expect.any(String) });
+    expect(job().site_question_saves.at).toEqual({ hours: expect.any(String), custom: expect.any(String) });
     expect(job().site).toEqual({ name: "Keep Me Site" });
   });
 
@@ -426,12 +474,15 @@ describe("POST /api/job-facts/:token/open-to", () => {
   }
 
   it("stores the answers in the form's order, each once, and an empty list takes the answer off; nothing else changes", async () => {
+    posted();
     expect(await save({ openTo: ["site_visit", "conversation"] })).toEqual({ status: 200, body: { ok: true, openTo: ["conversation", "site_visit"] } });
     expect(job().open_to).toEqual(["conversation", "site_visit"]);
+    expect(job().site_question_saves.at).toEqual({ openTo: expect.any(String) });
     expect(job().site).toEqual({ name: "Keep Me Site" });
     expect(job().job_facts).toBeUndefined();
     expect(await save({ openTo: [] })).toEqual({ status: 200, body: { ok: true, openTo: [] } });
     expect("open_to" in job()).toBe(false);
+    expect(job().site_question_saves.at).toEqual({});
   });
 
   it.each([

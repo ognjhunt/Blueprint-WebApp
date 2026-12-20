@@ -38,6 +38,7 @@ import {
 } from "../../client/src/lib/deploymentRecord";
 import type { CompanyRecord } from "../../client/src/lib/companyProfiles";
 import { earlierDue, OUTCOME_QUESTIONS_DUE_FIELD } from "./dueSweep";
+import { shiftSharingOf, shiftsOf } from "./deploymentShifts";
 import { latestOutcome } from "./jobOutcomes";
 import { publishedOffersOf } from "./companyOffers";
 
@@ -391,11 +392,13 @@ export async function companyFinalTermsFor(requestId: string, companyId: string,
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
   const problems = problemsShownOf(intro);
   const review = reviewShownOf(intro, "company", nowMs);
+  const shiftSharing = shiftSharingOf(intro, nowMs, job);
   // The company's own "If a robot stops" statement, for its form to start from (spec 2026-12-09; `companyStatements.ts`).
   const ifItStopsDefault = companyStatementsOf(company, nowMs).ifItStops;
   return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,
     // `statementVersion` stays at `.1` for a page loaded before this release, which shows the `.1` words and echoes it.
     statementVersionNow: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
+    ...(shiftSharing ? { shiftSharing, ...(shiftSharing.site && shiftSharing.company ? { shifts: shiftsOf(intro, nowMs, job) } : {}) } : {}),
     marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}),
     ...(ifItStopsDefault ? { ifItStopsDefault } : {}) },
     ...(siteAgreed > 0 ? { siteAgreed } : {}) };

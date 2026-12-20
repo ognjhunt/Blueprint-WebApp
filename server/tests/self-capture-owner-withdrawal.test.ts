@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
 vi.mock("../logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
+vi.mock("../utils/pipelineCompanyRecheck", () => ({ recheckCaptureInBackground: vi.fn() }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
   default: { firestore: { FieldValue: { serverTimestamp: () => "timestamp" } } }, storageAdmin: null,
@@ -18,6 +19,8 @@ import router from "../routes/self-capture-uploads";
 import { createCaptureUploadToken } from "../utils/captureUploadToken";
 import { RECORDING_CONSENT_VERSION } from "../utils/recordingConsent";
 import { OWNER_WITHDRAWAL_CONFIRMATION } from "../utils/websiteCaptureWithdrawal";
+// Compile the public page index before the HTTP deadline. Withdrawal still invalidates the real index.
+import "../utils/publicJobPages";
 
 const token = (scope: "owner" | "film" = "owner", ttlSeconds = 100, ids = { captureId: "walkthrough-fixture", sceneId: "site-fixture" }) =>
   createCaptureUploadToken({ requestId: "fixture", ...ids, scope, ttlSeconds });
@@ -46,6 +49,7 @@ const read = (link: string) => fetch(`${origin}/api/self-capture/uploads/${link}
 const stored = () => state.docs.get("inboundRequests/fixture") as any;
 
 it("withdraws through the shared effect and reports uploads stopped with deletion still pending", async () => {
+  stored().deployment_shift_due_at_ms = Date.now() + 1_000;
   const response = await post(token());
   expect(response.status).toBe(202);
   expect(response.headers.get("cache-control")).toBe("no-store");
@@ -54,6 +58,7 @@ it("withdraws through the shared effect and reports uploads stopped with deletio
     uploadsStopped: true, taskPaused: true, queuedRunsCancellationRequested: true, pipelineAcknowledged: false,
     deletionConfirmed: false, storageDeletion: { state: "pending", deletedObjectCount: 0 } } });
   expect(stored()).toMatchObject({ consent_revoked: true, future_processing_allowed: false, workspace_task: { paused: true },
+    deployment_shift_due_at_ms: 0,
     briefReviewPending: false, capture_coverage_pending: false, captureWithdrawalPending: true, captureDeletionPending: true,
     request: { consent_attestation: { granted: false } },
     capture_withdrawal: { requestedBy: "signed_owner_link", requestId: "fixture", sceneId: "site-fixture",

@@ -12,6 +12,8 @@ vi.mock("../utils/access-control", () => ({
   hasAnyRole: async (res: express.Response, roles: string[]) => roles.includes("admin") && res.locals.firebaseUser?.admin === true,
 }));
 const loader = vi.hoisted(() => ({ calls: [] as Array<Record<string, unknown>>, fail: false }));
+const pilot = vi.hoisted(() => vi.fn());
+vi.mock("../utils/pilotEvidence", () => ({ loadPilotEvidence: pilot }));
 vi.mock("../utils/marketplaceNumbers", () => ({
   loadMarketplaceNumbers: vi.fn(async (options: Record<string, unknown>) => {
     loader.calls.push(options);
@@ -51,6 +53,21 @@ describe("the marketplace numbers endpoint", () => {
     expect((await get("", null)).status).toBe(401);
     expect((await get("", "user")).status).toBe(403);
     expect(loader.calls).toEqual([]);
+  });
+
+  it("restricts the aggregate pilot report to staff, rejects overrides and fails closed on missing evidence", async () => {
+    base = base.replace("marketplace-numbers", "pilot-evidence");
+    expect((await get("", null)).status).toBe(401);
+    expect((await get("", "user")).status).toBe(403);
+    expect((await get("?includeTests=1")).status).toBe(400);
+    expect(pilot).not.toHaveBeenCalled();
+    pilot.mockResolvedValueOnce({ jobs: { eligible: 5 } }).mockRejectedValueOnce(new Error("private error"));
+    const response = await get();
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual({ jobs: { eligible: 5 } });
+    const failed = await get();
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).not.toContain("private error");
   });
 
   it("reads the last 7 days without internal test jobs by default, not cached", async () => {

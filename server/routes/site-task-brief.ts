@@ -579,6 +579,27 @@ router.post("/:token/final-terms/problem", csrfProtection, async (req, res) => {
   }
 });
 
+/** Sharing and reporting use the same owner link as deployment marks. The alias belongs to this job only. */
+router.post("/:token/final-terms/shift", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "final_terms_owner_required", error: "Open the owner's job link to share shifts." });
+  const parsed = z.object({ alias: z.string().trim().regex(/^(?:Company )?[A-Z]{1,3}$/) }).passthrough().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Choose the company you agreed to meet." });
+  const { alias: label, ...body } = parsed.data;
+  const alias = label.replace(/^Company /, "");
+  try {
+    const [{ companyIdForAlias }, { pressShift }] = await Promise.all([import("../utils/finalTerms"), import("../utils/deploymentShifts")]);
+    const companyId = await companyIdForAlias(verified.requestId, alias);
+    if (!companyId) return res.status(409).json({ ok: false, reason: "not_met", error: "Choose the company you agreed to meet." });
+    const result = await pressShift({ requestId: verified.requestId, companyId, side: "site", alias }, body);
+    return res.status(result.ok ? 200 : result.reason === "invalid" ? 400 : 409).json(result);
+  } catch {
+    return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
+  }
+});
+
 const SITE_REVIEW_REFUSALS: Readonly<Record<Exclude<ReviewRefusal, "invalid">, string>> = { ...REVIEW_REFUSED,
   not_met: "You can answer once you and this company have agreed to meet.", withdrawn: "This job was withdrawn." };
 /** The end questions, once the deployment stopped or its agreed end passed (`deploymentReviews.ts`); same owner-link rule. */

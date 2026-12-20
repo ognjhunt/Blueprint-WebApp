@@ -53,6 +53,18 @@ describe("a value, read only from the words that say it", () => {
     expect(["About 400 cartons a shift", "8 hours a day", "100-400 an hour", "Every night"].map(rateFromWords)).toEqual([null, null, null, null]);
   });
 
+  it("uses stated current output over a specific shift without asking the hourly question again", () => {
+    for (const [quote, code] of [["We pack 720 orders per 8-hour shift", "60_300"],
+      ["We pack 720 orders per eight-hour shift", "60_300"],
+      ["We pack 400 cartons in an 8-hour shift", "under_60"], ["We process 3,000 parts each 7.5-hour shift", "over_300"]]) {
+      expect(readDescriptionFacts([{ fact: "rate", quote }], quote + ".")).toEqual([{ key: "perHour", code, quote }]);
+    }
+    for (const words of ["Goal 720 orders per 8-hour shift", "We pack 720 orders per shift", "We pack 720 orders per 0-hour shift",
+      "We process 720 orders per 8-hour shift per worker", "We could pack 720 orders per 8-hour shift", "We want 720 orders an hour"])
+      expect(rateFromWords(words)).toBeNull();
+    expect(readDescriptionFacts([{ fact: "rate", quote: "720 orders an hour" }], "Our goal is 720 orders an hour.")).toEqual([]);
+  });
+
   it("reads the hours as one shift, two shifts or around the clock, said plainly", () => {
     expect(["24/7", "around the clock", "two shifts", "3 shifts", "one 10-hour shift", "an 8-hour shift", "8 hours a day"].map(hoursFromWords))
       .toEqual(["around_the_clock", "around_the_clock", "two_shifts", "around_the_clock", "one_shift", "one_shift", "one_shift"]);

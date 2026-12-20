@@ -2,6 +2,8 @@ import { taskListingSchema, listingConsentVersion } from "../utils/taskListingDe
 import { updatePreferencesInputSchema } from "../../client/src/types/updatePreferences";
 import { buildUpdatePreferences, savedUpdatePreferences, bindVerifiedPreferenceAccount, effectiveUpdatePreferences } from "../utils/updatePreferences";
 import { jobPreferencesInputSchema, savedJobPreferences } from "../../client/src/lib/jobPreferences";
+import { stationSaveSchema } from "../../client/src/lib/companyStation";
+import { companyStation } from "../utils/companyStation";
 import { JOB_PREFERENCES_ASK_CLOSED_FIELD, JOB_PREFERENCES_FIELD } from "../utils/jobPreferences";
 import { logger } from "../logger";
 import {
@@ -695,6 +697,17 @@ router.post(
     return submitInboundRequest(req, res);
   }),
 );
+router.get("/station", handle(async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  return res.json(await companyStation(identity(res)));
+}));
+router.put("/station", handle(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = stationSaveSchema.safeParse(req.body);
+  if (!input.success) refuse(400, "Check your robot model and software versions. Leave out identifiers and connection details.");
+  return res.json(await companyStation(identity(res), input.data));
+}));
+
 router.patch("/update-preferences", handle(async (req, res) => {
   const caller = identity(res);
   if (!caller.verified) refuse(403, "Verify your email first, then save your email choices.");

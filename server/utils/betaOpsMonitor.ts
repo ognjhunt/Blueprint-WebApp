@@ -438,6 +438,8 @@ export async function runBetaOpsMonitorPass() {
     import("./approvedCompanyLinks").then(({ remindApprovedCompanies }) => remindApprovedCompanies()),
     // 18. a confirmed site visit: one reminder to both sides the day before, one question the day after (owner, 2026-12-08).
     import("./siteVisit").then(({ sweepSiteVisitWaits }) => sweepSiteVisitWaits()),
+    // Only the optional shift summaries and their permissions, once due.
+    import("./deploymentShiftRetention").then(({ sweepShiftRetention }) => sweepShiftRetention()),
   ]);
   for (const [index, result] of results.entries()) {
     if (result.status === "rejected") {
@@ -446,7 +448,7 @@ export async function runBetaOpsMonitorPass() {
           "worker_heartbeat_check", "website_preparation_scan", "outbox_unknown_scan", "access_application_reminder",
           "company_check_sweep", "job_thumbnail_sweep", "company_recheck", "site_reply_reminder",
           "withdrawal_notice_scan", "account_deletion_age_scan", "site_application_reminder",
-          "pilot_request_waits", "site_company_research", "approved_company_reminder", "site_visit_waits"][index] },
+          "pilot_request_waits", "site_company_research", "approved_company_reminder", "site_visit_waits", "shift_retention"][index] },
         "Beta ops monitor step failed",
       );
     }

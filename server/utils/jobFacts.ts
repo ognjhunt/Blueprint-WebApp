@@ -12,6 +12,7 @@ import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfil
 import { ROBOT_PREFERENCE_FIELD } from "../../client/src/lib/robotPreference";
 import { OPEN_TO_FIELD, type OpenToCode } from "../../client/src/lib/openTo";
 import { retryOnContention } from "./contentionRetry";
+import { questionSaveFields } from "./siteQuestionSaves";
 import { JOB_END_DATE_FIELD, JOB_START_DATE_FIELD, type JobDates } from "../../client/src/lib/jobDates";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
@@ -129,9 +130,9 @@ async function writeJobFact(requestId: string, key: JobFactKey, code: string | n
     if (key === "elsewhereCount" && code !== null && !elsewhereCountAsked(current?.elsewhere)) throw new JobFactsRefused("unknown_question");
     // The answers to the job brief's own questions stay as they are.
     const stored = withAnswer(current, key, code, now);
-    // The whole map replaces the field's value (`mergeFields`), so nothing but known codes remains under it, and an
-    // answer or a marker taken off is gone; every other field on the job is untouched.
-    tx.set(ref, { [JOB_FACTS_FIELD]: stored }, { mergeFields: [JOB_FACTS_FIELD] });
+    // Replace both maps in full so removing an answer also removes its save time. No other fields change.
+    const fields = { [JOB_FACTS_FIELD]: stored, ...questionSaveFields(record, stored, key, now) };
+    tx.set(ref, fields, { mergeFields: Object.keys(fields) });
     return stored;
   }));
 }
@@ -160,7 +161,7 @@ export async function saveRobotPreference(requestId: string, kinds: readonly Rob
 /**
  * Write what the site would be open to (design 2026-12-14; `client/src/lib/openTo.ts`), already checked as a closed list,
  * each once, "Just exploring for now" alone, in one transaction that re-reads the job: a job whose site withdrew is refused
- * and nothing is written. An empty list takes the answer off. Every other field on the job is untouched. Returns what is stored.
+ * and nothing is written. An empty list takes the answer and its save time off. Returns the choices stored.
  */
 export async function saveOpenTo(requestId: string, openTo: readonly OpenToCode[]): Promise<OpenToCode[]> {
   if (!db) throw new JobFactsRefused("store_unavailable");
@@ -172,7 +173,9 @@ export async function saveOpenTo(requestId: string, openTo: readonly OpenToCode[
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
-    tx.update(ref, { [OPEN_TO_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
+    const fields = { [OPEN_TO_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete(),
+      ...questionSaveFields(record, readJobFacts(record), "openTo", new Date(), stored.length > 0) };
+    tx.set(ref, fields, { mergeFields: Object.keys(fields) });
     return stored;
   }));
 }
@@ -239,7 +242,8 @@ export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFact
       ...(current?.fromDescription ? { fromDescription: current.fromDescription } : {}),
       ...(current?.removedFromDescription ? { removedFromDescription: current.removedFromDescription } : {}),
       updatedAtIso: now.toISOString() } as JobFacts;
-    tx.update(ref, { [JOB_FACTS_FIELD]: stored });
+    const fields = { [JOB_FACTS_FIELD]: stored, ...questionSaveFields(record, stored, "custom", now) };
+    tx.set(ref, fields, { mergeFields: Object.keys(fields) });
     return stored;
   }));
 }

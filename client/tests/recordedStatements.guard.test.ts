@@ -29,6 +29,7 @@ import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTR
 import { FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, finalTermsSiteStatementFor } from "@/lib/finalTerms";
 import { REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION, reviewSiteStatement } from "@/lib/deploymentRecord";
+import { SHIFT_SHARING_STATEMENT, SHIFT_SHARING_STATEMENT_VERSION } from "@/lib/deploymentShifts";
 import { COMPANY_STATEMENTS_STATEMENT, COMPANY_STATEMENTS_STATEMENT_2026_12_09_1, COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION,
   COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_VERSIONS_IN_FORCE } from "@/lib/standsBehind";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
@@ -154,6 +155,8 @@ const CONSTANT_STATEMENTS = [
   // (`{company}` here), and under the company's one question, recorded with each answer.
   { name: "deployment review, site", version: "deployment-review-site-2026-12-09.1", actual: REVIEW_SITE_STATEMENT_VERSION === "deployment-review-site-2026-12-09.1" ? reviewSiteStatement("{company}") : "", text: "{company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. We do not show {company} your answer about working with it again on its own: its page shows only a count, such as \"4 of 6\", once three sites have answered." },
   { name: "deployment review, company", version: "deployment-review-company-2026-12-09.1", actual: REVIEW_COMPANY_STATEMENT_VERSION === "deployment-review-company-2026-12-09.1" ? REVIEW_COMPANY_STATEMENT : "", text: "We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you have answered, or after 14 days." },
+  { name: "optional shift sharing", version: "deployment_shifts.1", actual: SHIFT_SHARING_STATEMENT_VERSION === "deployment_shifts.1" ? SHIFT_SHARING_STATEMENT : "",
+    text: "I agree to share shift totals, setup, checks, service and payment status for these terms with the other party and Fullshift. Fullshift can use the totals in private reports to improve matching. No footage, costs or public listing. Either of us can turn sharing off and clear the summaries. Summaries expire 365 days after the job closes or the contract ends, whichever comes first, and within 730 days of the last shift update." },
   // A company's standing statements (spec 2026-12-09): beside Save in "Insurance, safety, repairs and cameras" on its offer
   // page, recorded with the statements it saves.
   { name: "company statements", version: "company-statements-2026-12-09.1", actual: COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION === "company-statements-2026-12-09.1" ? COMPANY_STATEMENTS_STATEMENT_2026_12_09_1 : "", text: "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them." },
