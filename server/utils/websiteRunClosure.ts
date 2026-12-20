@@ -4,6 +4,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { crossRuntimeDigest as digest } from "./crossRuntimeCanonical";
 import { websiteAtlasSourceVideoIdentity } from "./websiteAtlasAuthorization";
 import type { TaskOutcome } from "../../client/src/types/taskOutcome";
+import { shiftRetentionOnClose } from "./deploymentShiftRetention";
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/);
 const sha = z.string().regex(/^sha256:[a-f0-9]{64}$/);
@@ -62,7 +63,8 @@ export async function closeWebsiteRun(requestId: string, captureId: string): Pro
       source_identity_digest, closed_at_iso: new Date().toISOString(), new_execution_authorized: false as const,
       explicit_resume_required: true as const, physical_validation: false as const };
     const closure = { ...value, closure_digest: digest(value) };
-    tx.update(requestRef, { website_run_closures: { ...record.website_run_closures, [captureId]: closure } });
+    tx.update(requestRef, { website_run_closures: { ...record.website_run_closures, [captureId]: closure },
+      ...shiftRetentionOnClose(record) });
     return closure;
   });
 }

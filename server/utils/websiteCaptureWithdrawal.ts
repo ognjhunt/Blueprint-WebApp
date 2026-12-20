@@ -10,6 +10,7 @@ import { forgetWebsiteScenePreviews } from "./websiteScenePreview";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { resetPublicLiveJobsCache } from "./publicLiveJobsCache";
 import { resetOpenNowDemandCache } from "./openNowDemand";
+import { shiftRetentionOnClose } from "./deploymentShiftRetention";
 
 /** The explicit confirmation the signed owner link must send to withdraw. */
 export const OWNER_WITHDRAWAL_CONFIRMATION = "withdraw_recording_permission" as const;
@@ -105,7 +106,7 @@ export async function recordWebsiteCaptureWithdrawal(params: {
       deletionConfirmed: false, pipelineAcknowledged: false, localCleanupVerified: false,
       providerAcknowledgement: "unknown", retainedAuditRecords: true,
       webappDeletion: { phase: "pending", attempts: 0, nextAttemptAtMs: 0, leaseUntilMs: 0 } };
-    transaction.set(ref, { consent_revoked: true, future_processing_allowed: false,
+    transaction.set(ref, { consent_revoked: true, future_processing_allowed: false, ...shiftRetentionOnClose(record),
       request: { consent_attestation: { granted: false, revoked_at_iso: withdrawal.requestedAtIso } },
       workspace_task: { paused: true }, briefReviewPending: false,
       capture_coverage_pending: false, coverageReviewPending: false,

@@ -4,6 +4,8 @@ import { AlertTriangle } from "lucide-react";
 import { ActionCard, AlertPanel, RecordPanel, SectionHeading, StatusChip, TermsSheet } from "@/components/site/RecordBlocks";
 import { DeploymentMarks, FinalTermsFacts, postSiteFinalTerms, type StoppedMark } from "@/components/site/FinalTerms";
 import { postCompanyJob } from "@/components/site/FinalTermsCompany";
+import { ShiftSummaries, type ShiftAction } from "./ShiftSummaries";
+import type { ShiftRecord, ShiftSharing } from "@/lib/deploymentShifts";
 import {
   DEPLOYMENT_MARK_LABELS, agreedFinalTerms, finalTermsDate, markWords, type DeploymentMark, type DeploymentMarkState,
   type CompanyFinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
@@ -34,6 +36,8 @@ export interface DeploymentRecordView {
   showsEnding?: boolean;
   problems?: Problem[];
   review?: ReviewView;
+  shifts?: ShiftRecord[];
+  shiftSharing?: ShiftSharing;
 }
 /** A press on a problem, as both problem routes take it (the site's route adds its `alias`). */
 export type ProblemPress = { action: "report"; kind: ProblemKind; note?: string } | { action: "seen" | "fixed"; problemId: string };
@@ -80,7 +84,7 @@ export function timeAfter(fromIso: string, toIso: string): string {
 const inDateOrder = (marks: readonly DeploymentMark[]) => marks.map((mark, index) => ({ mark, index }))
   .sort((a, b) => timeOf(a.mark.atIso) - timeOf(b.mark.atIso) || a.index - b.index).map(item => item.mark);
 
-export function DeploymentRecord({ reader, other, view, pressMark, pressProblem, pressReview, onChanged, headingLevel = "h2" }: {
+export function DeploymentRecord({ reader, other, view, pressMark, pressProblem, pressReview, pressShift, onChanged, headingLevel = "h2" }: {
   reader: Side;
   /** The other side's name as this reader already sees it: the company's shown name for the site, "the site" for the company. */
   other: string;
@@ -88,6 +92,7 @@ export function DeploymentRecord({ reader, other, view, pressMark, pressProblem,
   pressMark: (state: DeploymentMarkState, date: string, stopped?: StoppedMark) => Promise<string | null>;
   pressProblem: Press<ProblemPress>;
   pressReview: Press<ReviewPress>;
+  pressShift?: Press<ShiftAction>;
   onChanged?: () => void;
   headingLevel?: "h2" | "h3" | "h4";
 }) {
@@ -176,6 +181,9 @@ export function DeploymentRecord({ reader, other, view, pressMark, pressProblem,
         showsEnding={view.showsEnding} press={pressMark} listed={false} primary={reviewPending || reporting ? null : next} />
       <ReportProblem other={other} open={reporting} setOpen={setReporting} primary={!reviewPending} press={pressProblem} onChanged={onChanged} />
     </ActionCard>
+
+    {view.shiftSharing && pressShift && <ShiftSummaries key={agreed.n} agreed={agreed} reader={reader}
+      sharing={view.shiftSharing} rows={view.shifts ?? []} press={pressShift} onChanged={onChanged} />}
 
     <section className="rb-deployment-block" aria-labelledby={`${id}-terms`}>
       <SectionHeading as={headingLevel} id={`${id}-terms`} title={WHAT_YOU_AGREED}
@@ -329,6 +337,7 @@ export function SiteDeploymentRecord({ token, alias, company, finalTerms, marks,
   return <DeploymentRecord reader="site" other={company} view={{ ...finalTerms, marks }} onChanged={onChanged} headingLevel={headingLevel}
     pressMark={(state, date, stopped) => postSiteFinalTerms(token, "mark", { alias, state, date, ...stopped })}
     pressProblem={body => postSiteFinalTerms(token, "problem", { alias, ...body })}
+    pressShift={body => postSiteFinalTerms(token, "shift", { alias, ...body })}
     pressReview={body => postSiteFinalTerms(token, "review", { alias, ...body })} />;
 }
 
@@ -338,6 +347,7 @@ export function CompanyDeploymentRecord({ user, jobId, data, onChanged }: { user
   return <DeploymentRecord reader="company" other="the site" view={data} onChanged={onChanged}
     pressMark={(state, date, stopped) => postCompanyJob(user, jobId, "deployment-mark", { state, date, ...stopped })}
     pressProblem={body => postCompanyJob(user, jobId, "deployment-problem", body)}
+    pressShift={body => postCompanyJob(user, jobId, "deployment-shift", body)}
     pressReview={body => postCompanyJob(user, jobId, "deployment-review", body)} />;
 }
 

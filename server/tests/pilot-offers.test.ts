@@ -693,6 +693,7 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
     expect(press.body, press.raw).toMatchObject({ ok: true, introduced: true });
     expect(Date.parse(press.body.introducedAtIso)).not.toBeNaN();
     expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
+      decisionHistory: [{ state: "interested", source: "auto", atIso: expect.any(String) }],
       recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, submittedBy: `uid-${NORTH.email}`,
       details: { startWindow: "within_month", chargeModel: "per_task" } });
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
@@ -764,9 +765,16 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
     expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "requested" });
     // Once the cause is gone, the company confirms by hand.
+    const key = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const automatic = state.docs.get(key)!;
     state.docs.delete(blocking);
     expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
+    // The same answer now also has a human confirmation. No new version of the public application.
+    expect(state.docs.get(key)).toEqual({ ...automatic, decisionHistory: [
+      { state: "interested", source: "auto", atIso: automatic.updatedAtIso },
+      { state: "interested", source: "asked", atIso: expect.any(String) },
+    ] });
   });
 
   it("falls back to waiting when the switch is off, the offer changed since it was turned on, or the line is not current", async () => {
@@ -801,6 +809,32 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
 describe("Ask to meet on a company that already applied", () => {
   const applies = (state: string) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state, inputs: "We do this every day.",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
+
+  it("retains only private decision changes through edits and retries, with no source or dates from the form", async () => {
+    const key = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const submit = (fields: Record<string, unknown>) => call("POST", `/api/site-worlds/tasks/${ID}/interest`,
+      { state: "declined", inputs: "", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, ...fields }, signIn(NORTH));
+    expect((await submit({ offerSource: "auto" })).status).toBe(400);
+    expect((await submit({ decisionHistory: [] })).status).toBe(400);
+    expect(state.docs.has(key)).toBe(false);
+    expect((await submit({})).status).toBe(200);
+    const first = structuredClone(state.docs.get(key)!);
+    expect((await submit({})).status).toBe(200);
+    expect(state.docs.get(key)).toEqual(first);
+    expect((await submit({ inputs: "Outside our service area." })).status).toBe(200);
+    expect((await submit({ state: "needs_something", inputs: "How often does the item change?" })).status).toBe(200);
+    const asked = state.docs.get(key)!;
+    expect((await applies("interested")).status).toBe(200);
+    const applied = state.docs.get(key)!;
+    expect(applied.firstAnsweredAtIso).toEqual(first.updatedAtIso);
+    expect(applied.firstAppliedAtIso).toEqual(applied.updatedAtIso);
+    expect(applied.decisionHistory).toEqual([
+      { state: "declined", source: "company", atIso: first.updatedAtIso },
+      { state: "needs_something", source: "company", atIso: asked.updatedAtIso },
+      { state: "interested", source: "company", atIso: applied.updatedAtIso },
+    ]);
+    expect(JSON.stringify([await companyPage(NORTH), (await siteStatus()).body, siteAnsweredEmails()])).not.toContain("decisionHistory");
+  });
 
   it("is the introduction: one introduction (as Accept makes it), one billable event, the introduction's two emails, no request email", async () => {
     await putOffer(NORTH);
@@ -1057,6 +1091,7 @@ describe("the company's Confirm", () => {
     const result = await confirm(NORTH);
     expect(result.body, result.raw).toMatchObject({ ok: true, introduced: true });
     expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
+      decisionHistory: [{ state: "interested", source: "asked", atIso: expect.any(String) }],
       recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION,
       details: { startWindow: "within_month", chargeModel: "per_task" } });
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
@@ -1167,6 +1202,7 @@ describe("the company's Send my offer", () => {
     expect(first.body).toMatchObject({ ok: true, offeredAtIso: expect.any(String) });
     // One press, no words (design 2026-12-14, "A proposed approach"): the offer is the proposal; only the form's Apply asks how.
     expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
+      decisionHistory: [{ state: "interested", source: "sent", atIso: expect.any(String) }],
       recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, inputs: "",
       details: { startWindow: "within_month", chargeModel: "per_task" } });
     expect(state.docs.get(requestKey(NORTH))).toMatchObject({ schemaVersion: 1, origin: "company", state: "offered",
@@ -1183,6 +1219,7 @@ describe("the company's Send my offer", () => {
     expect(docsUnder("billableEvents/")).toEqual([]);
     const page = await companyPage(NORTH);
     expect(page.pilotRequest).toMatchObject({ state: "offered", origin: "company", offeredAtIso: first.body.offeredAtIso, terms: OFFER.terms });
+    expect(JSON.stringify([page, (await siteStatus()).body, siteAnsweredEmails()])).not.toContain("decisionHistory");
     expect(page).not.toHaveProperty("pilotOfferFit");
     expect(JSON.stringify(page.pilotRequest)).not.toMatch(/Austin|QUOKKA|owner@/);
   });

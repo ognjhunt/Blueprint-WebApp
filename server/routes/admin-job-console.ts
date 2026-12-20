@@ -77,6 +77,18 @@ router.get("/totals", async (_req: Request, res: Response) => {
   }
 });
 
+router.get("/pilot-evidence", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (Object.keys(req.query).length) return res.status(400).json({ error: "This report takes no filters." });
+  try {
+    const { loadPilotEvidence } = await import("../utils/pilotEvidence");
+    return res.json(await loadPilotEvidence());
+  } catch {
+    logger.error("Pilot evidence read failed");
+    return res.status(503).json({ error: "The pilot report is unavailable. Try again." });
+  }
+});
+
 const numbersQuery = z.object({
   window: z.enum(["7", "30"]).default("7"),
   includeTests: z.enum(["0", "1"]).default("0"),

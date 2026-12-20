@@ -405,6 +405,17 @@ router.post("/jobs/:taskId/final-terms/withdraw", csrfProtection, verifyFirebase
     return res.json({ ok: true });
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
+router.post("/jobs/:taskId/deployment-shift", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { pressShift } = await import("../utils/deploymentShifts");
+    const result = await pressShift({ requestId: actor.taskId, companyId: actor.companyId, side: "company",
+      uid: res.locals.firebaseUser?.uid }, req.body);
+    return res.status(result.ok ? 200 : result.reason === "invalid" ? 400 : 409).json(result);
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+
 router.post("/jobs/:taskId/deployment-mark", csrfProtection, verifyFirebaseToken, async (req, res) => {
   const body = z.object({ state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional(),
     ending: z.enum(STOPPED_ENDING_CODES).optional(), stoppedReason: z.enum(STOPPED_EARLY_REASON_CODES).optional() }).strict().safeParse(req.body);

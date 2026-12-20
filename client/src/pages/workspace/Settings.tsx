@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { UpdatePreferencesForm } from "@/components/workspace/UpdatePreferencesForm";
 import { JobPreferencesSettings } from "@/components/workspace/JobPreferences";
+import { PrivateStationSettings } from "@/components/workspace/PrivateStation";
 import { jobPreferencesStated } from "@/lib/jobPreferences";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOffers";
@@ -111,6 +112,7 @@ function WorkspaceSettings() {
         {/* Optional texts (owner, 2026-11-28): renders nothing while the feature is off. */}
         <CompanyTextAlerts />
       </section>}
+      {robot && currentUser && <PrivateStationSettings key={currentUser.uid} user={currentUser} />}
       <section className="ws-section ws-settings-part">
         <h2>Security</h2>
         <dl className="ws-facts">

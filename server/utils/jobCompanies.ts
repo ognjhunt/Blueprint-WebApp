@@ -578,9 +578,11 @@ function progressOf(intro: Data): { visitAtIso?: string; pilotAtIso?: string } |
  * The final terms the site's entry carries: only on an introduction that stands, with the statement the press records (the
  * one that pairs with the open version's company statement, unless the caller names one; `siteFinalTermsOf`).
  */
-const finalTermsShown = (intro: Data, statementVersion: string | undefined) => siteFinalTermsOf(intro, statementVersion);
+const finalTermsShown = (intro: Data, statementVersion: string | undefined, job?: Data) => siteFinalTermsOf(intro, statementVersion, Date.now(), job);
 
 export function projectSiteCompanyActivity(input: {
+  /** Only used to enforce withdrawal and close dates on shift summaries. */
+  job?: Data;
   /** The site statement version a press on final terms shows and records (default: the one that pairs with the open version's). */
   finalTermsStatementVersion?: string; aliases: Record<string, string>;
   sends: ReadonlyArray<Data>; responses: ReadonlyArray<{ id: string; data: Data }>;
@@ -627,6 +629,7 @@ export function projectSiteCompanyActivity(input: {
     const recordedBy = response.data.recordedBy;
     if (!letter || !atIso || !isCompanyResponseState(state) || (recordedBy !== "company" && recordedBy !== "operator")) continue;
     const intro = introductions.get(response.id);
+    const finalTerms = intro && finalTermsShown(intro, input.finalTermsStatementVersion, input.job);
     // Introduced only once made: the company's email was sent (H2's commit point), which the loader reads from the
     // company's outbox row as `madeAtIso`. Until then the site is told the request is in progress, and no details.
     const introducedAtIso = intro ? instant(intro.madeAtIso) : null;
@@ -682,7 +685,7 @@ export function projectSiteCompanyActivity(input: {
       ...(intro && acceptedEstimateOf(intro, response.data) !== undefined ? { acceptedEstimate: acceptedEstimateOf(intro, response.data) } : {}),
       // What the site said happened after the introduction (`markIntroductionProgress`): a visit, a pilot.
       ...(intro && progressOf(intro) ? { progress: progressOf(intro)! } : {}),
-      ...(intro && finalTermsShown(intro, input.finalTermsStatementVersion) ? { finalTerms: finalTermsShown(intro, input.finalTermsStatementVersion)! } : {}),
+      ...(finalTerms ? { finalTerms } : {}),
       ...(intro && deploymentMarksOf(intro).length ? { deploymentMarks: deploymentMarksOf(intro) } : {}),
       ...(introducedAtIso && input.siteVisitContext ? { siteVisit: siteVisitForSite(intro!, input.siteVisitContext) } : {}),
       ...(intro && !introducedAtIso ? { introductionPending: true } : {}),
@@ -753,7 +756,7 @@ export async function loadSiteCompanyActivity(requestId: string,
   const approvedDeploymentCompanies = new Set(internalTest ? (internalTestCompany ? [internalTestCompany.id] : [])
     : [...companies].filter(([, company]) => companyMaySeeJobs(company)).map(([id]) => id));
   const siteVisitContext = { rules: visitRulesOf(record), zone: await jobVisitZone(record), nowMs: Date.now() };
-  const project = (results: Screenings) => projectSiteCompanyActivity({ siteVisitContext, aliases: storedAliases(record), sends: sends.map(row => row.data),
+  const project = (results: Screenings) => projectSiteCompanyActivity({ job: record, siteVisitContext, aliases: storedAliases(record), sends: sends.map(row => row.data),
     responses, introductions: opened, listed: access.listed, companies, approvedDeploymentCompanies,
     startedAtIso: jobStartTime(record.createdAt), views, screenings: results, siteIdentity,
     introductionStatementVersion });

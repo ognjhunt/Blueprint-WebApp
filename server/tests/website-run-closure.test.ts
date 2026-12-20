@@ -18,11 +18,13 @@ beforeEach(() => {
   } });
 });
 it("records an idempotent owner closure while retaining source, rights and accounting", async () => {
+  state.docs.get("inboundRequests/req1")!.deployment_shift_due_at_ms = Date.now() + 1_000;
   const before = structuredClone(state.docs.get("inboundRequests/req1"));
   const session = structuredClone(state.docs.get(`captureUploadSessions/${captureId}`));
   const closed = await closeWebsiteRun(requestId, captureId);
   expect(await closeWebsiteRun(requestId, captureId)).toEqual(closed);
   const record = state.docs.get("inboundRequests/req1")!;
+  expect(record.deployment_shift_due_at_ms).toBe(0);
   expect(record.request).toEqual(before!.request);
   expect(record.website_preparation_spend).toEqual(before!.website_preparation_spend);
   expect(state.docs.get(`captureUploadSessions/${captureId}`)).toEqual(session);

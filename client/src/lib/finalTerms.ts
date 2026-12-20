@@ -19,6 +19,7 @@ import {
   SITE_PROVIDES, SITE_PROVIDES_LABELS, fleetRatesInWords, isPilotSitePays, sanitizeFleet, sitePaysInWords, sitePaysMoreLines,
   PAYS_BY_ROBOT, type FleetRobot, type OfferJobType, type PilotSitePays, type SiteProvides,
 } from "./pilotOffers";
+import type { ShiftRecord, ShiftSharing } from "./deploymentShifts";
 import type { OutcomeState } from "./jobOutcomeStates";
 import type { Problem, ReviewView, StoppedEarlyReason, StoppedEnding } from "./deploymentRecord";
 import { IF_IT_STOPS_LABEL, ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
@@ -252,6 +253,9 @@ export interface SiteFinalTerms {
   problems?: Problem[];
   /** The end questions as this side's page reads them, once terms are agreed; never the `again` answer (`deploymentRecord.ts`). */
   review?: ReviewView;
+  /** Participant-only summaries on the current agreement. Each side opts in separately. */
+  shiftSharing?: ShiftSharing;
+  shifts?: ShiftRecord[];
 }
 /** What the company's job page carries. */
 export interface CompanyFinalTerms {
@@ -270,6 +274,9 @@ export interface CompanyFinalTerms {
   problems?: Problem[];
   /** The end questions as this side's page reads them, once terms are agreed; never the `again` answer (`deploymentRecord.ts`). */
   review?: ReviewView;
+  /** Participant-only summaries on the current agreement. Each side opts in separately. */
+  shiftSharing?: ShiftSharing;
+  shifts?: ShiftRecord[];
   /** The company's own "If a robot stops" statement (`standsBehind.ts`): where its form starts when no terms were sent yet. */
   ifItStopsDefault?: IfItStops;
 }

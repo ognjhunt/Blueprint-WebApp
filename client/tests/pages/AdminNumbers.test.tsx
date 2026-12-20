@@ -33,6 +33,44 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("the Numbers page", () => {
+  it("only reads the pilot report on demand and never substitutes zero for a failure", async () => {
+    renderPage();
+    const button = screen.getByRole("button", { name: "View pilot report" });
+    const requests = () => fetchMock.mock.calls.filter(([url]) => url === "/api/admin/jobs/pilot-evidence");
+    expect(requests()).toHaveLength(0);
+    fireEvent.click(button);
+    await screen.findByText("The pilot report is unavailable. Try again.");
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0][1].headers.Authorization).toBe("Bearer token");
+    expect(screen.queryByText("Confirmed shifts")).toBeNull();
+  });
+
+  it("shows comparable output separately from confirmed and paid, including measured zeros", async () => {
+    const jobs = { eligible: 1, assessed: 1, classified: 1, videoEstimates: 0, estimatedCycle: 0, fromDescription: 1, calculator: 0,
+      answered: 0, unsure: 0, draftRules: 0, baseline: 1, target: 1, shiftHours: 1, rateOrQuality: 1, siteConditions: 0 };
+    const shifts = { pending: 1, disputed: 0, confirmed: 3, paid: 1, unpaid: 0, free: 0, setup: 0, withinEightHours: 0,
+      assistance: 0, assistanceMinutes: 0, stops: 0, downtimeMinutes: 0, tests: 0, testPassed: 0, testUnits: 0,
+      withPrep: 0, prepMinutes: 0, withInterventions: 0, interventions: 0, withCrewTime: 0, crewMinutes: 0, withService: 0,
+      technician: 0, byUnit: [{ unit: "order", shifts: 2, accepted: 1440, minutes: 960, rejects: 0, withRejects: 1 }] };
+    const report = { asOf: "2026-12-20T00:00:00Z", jobs, shifts, operators: { active: 1, approved: 1, policyStatements: 0 },
+      agreements: { count: 1, measurable: 1, workingMark: 0, helpRequested: 0, sharing: 1 },
+      issues: { reported: 0, unresolved: 0, fixed: 0, safetyOrDamage: 0, medianMinutesToFix: null },
+      decisions: { responses: 1, human: 1, auto: 0, legacy: 0, changed: 0, passes: 0, questions: 0, reasons: [] },
+      tasks: [{ kind: "packing_kitting", jobs: 1, withBaseline: 1, withRule: 1, agreements: 1, confirmed: 3,
+        companiesWithConfirmedShifts: 1, comparable: 2, atOrAboveTarget: 1, paid: 1 }], repeat: [] };
+    fetchMock.mockImplementation(async (url: string) => url === "/api/admin/jobs/pilot-evidence" ? json(report) : json({}, 503));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "View pilot report" }));
+    const tasks = await screen.findByRole("table", { name: "Work by task" });
+    expect(within(tasks).getByText("1 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Deployment and shift results"));
+    const table = screen.getByRole("table", { name: "Confirmed output by unit" });
+    expect(within(table).getByText("90.0")).toBeInTheDocument();
+    expect(within(table).getByText("0 over 1 shift")).toBeInTheDocument();
+    expect(screen.getByText("Payment unknown").nextElementSibling).toHaveTextContent("2");
+    expect(screen.getByText("Downtime minutes").nextElementSibling).toHaveTextContent("—");
+  });
+
   it("shows the owner's totals as label and figure, with the billable events CSV fetched with the admin's sign-in", async () => {
     const totals = { siteJobs: 12, siteJobsThisWeek: 3, withVideo: 10, shownToCompanies: 8, answered: 5,
       introductionsAsked: 4, introductionsMade: null, outcomeAnswers: 1, billableEvents: 4, billableEventsNotMade: 2, approvedNotYetIn: 3 };

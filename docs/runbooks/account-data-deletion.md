@@ -46,6 +46,15 @@ claim an automated erasure system or a monitored response SLA.
    (`companyMarks/{companyId}`); inbound/site requests and captures; upload and
    Pipeline derivatives; result/contact/support/email records; payment/payout
    records, if any; configured analytics identifiers and external processors.
+   For a deployment company, find its private station in
+   `companyStations/{companyId}` and query `companyStations` by `ownerUid` for
+   earlier company IDs. Review every saved revision and the `attachToReports`
+   choice. Check `inboundRequests/{jobId}/introductions/{companyId}` for shift
+   permissions, summaries and private `deploymentShifts[].stationRevision`
+   references. Removing a station clears its configurations but leaves a
+   version counter, the account link and prior shift records. Account erasure
+   must also address those links, including historical shifts, before any
+   company ID is reused. Respect both parties’ rights in shared reports.
    Optional text alerts (2026-11-28), when the feature was ever on: the
    `text_alerts` field on `inboundRequests/{id}` and on `robotTeamAccess/{id}`
    (the encrypted phone number, its last two digits, its keyed hash, the

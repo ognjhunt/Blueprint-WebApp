@@ -265,3 +265,8 @@ ul.staff-steps, ol.staff-steps { list-style: none; padding-left: 0; }
 
 /* "All numbers" above the three numbers reads as the link it is. */
 .staff-headline a { text-decoration: underline; text-underline-offset: 3px; }
+
+.staff-pilot > details { border-top: 1px solid var(--site-line); }
+.staff-pilot summary { cursor: pointer; padding: 14px 0; font-weight: 700; }
+.staff-pilot details > * + * { margin-top: 12px; }
+.staff-pilot details .staff-totals dd { white-space: normal; text-align: right; }

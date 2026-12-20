@@ -257,3 +257,35 @@
 .rb-deployment .site-job-progress-mark:disabled { color: var(--site-muted); cursor: wait; }
 .rb-deployment .rb-alert .site-job-progress-mark, .rb-deployment .rb-action .site-job-progress-mark { background: var(--site-sheet); }
 .rb-deployment .rb-report-toggle { color: var(--site-link); }
+
+/* The shift report is optional. Keep it quiet beside the deployment's next action. */
+.rb-shifts {
+  min-width: 0; padding: 0 18px; border: 1px solid var(--site-line); border-radius: var(--site-radius);
+  color: var(--rb-ink); background: var(--site-paper); overflow-wrap: anywhere;
+}
+.rb-shifts summary { cursor: pointer; padding: 14px 0; min-height: 44px; font-weight: 600; }
+.rb-shifts summary span { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--rb-muted); }
+.rb-shift-body, .rb-shift-result, .rb-shift-editor, .rb-shift-editor fieldset {
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 14px;
+}
+.rb-shift-body { padding: 4px 0 16px; }
+.rb-shift-body :is(article, details, fieldset, textarea, .rb-shift-editor) { box-sizing: border-box; width: 100%; margin: 0; }
+.rb-shift-body fieldset { border: 0; padding: 0; }
+.rb-shift-result, .rb-shift-body details { border-top: 1px solid var(--site-line); }
+.rb-shift-result { padding-top: 18px; }
+.rb-shift-body p, .bare-screen .rb-shift-body p { margin: 0; font-size: 15px; line-height: 1.5; }
+.rb-shift-result strong, .rb-shift-editor strong { font-size: 20px; letter-spacing: -.025em; }
+.rb-shift-grid, .bare-screen dl.rb-shift-grid { width: 100%; margin: 0; display: grid; gap: 12px 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); }
+.rb-shift-grid label { display: flex; flex-direction: column; justify-content: end; gap: 6px; font-size: 14px; font-weight: 600; min-width: 0; }
+.rb-shift-grid dt { font-size: 14px; color: var(--rb-muted); }
+.rb-shift-grid dd { font-size: 16px; margin: 0; font-weight: 600; }
+.rb-shift-body :is(input:not([hidden]), select, textarea) {
+  box-sizing: border-box; width: 100%; min-height: 44px; min-width: 0; padding: 10px;
+  font: inherit; font-size: 16px; font-weight: 400; color: var(--rb-ink);
+  background: var(--site-paper); border: 1px solid var(--site-control); border-radius: var(--site-radius);
+}
+.rb-shift-body textarea { resize: vertical; }
+.rb-shift-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rb-shift-costs > .rb-shift-grid { margin-block: 14px; }
+.rb-shift-body [role="alert"], .rb-shift-body [role="status"] { background: var(--site-panel); padding: 10px; border-radius: var(--site-radius); }
+.rb-shift-body dl.rb-shift-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); }
