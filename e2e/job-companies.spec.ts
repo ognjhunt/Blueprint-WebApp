@@ -314,6 +314,8 @@ test.describe("the deployment record", () => {
       await expect(siteRecord.getByRole("region", { name: "Open problems" }).getByRole("button", { name: "We're on it" })).toBeVisible();
       await expect(siteRecord.getByText("Marked fixed by you, 22 hours later.")).toBeVisible();
       await checkRecord(page);
+      // "Set up your station" is the company's own: the site's record never shows it.
+      await expect(siteRecord.getByText("Set up your station")).toHaveCount(0);
       await siteRecord.scrollIntoViewIfNeeded();
       await captureRecord(page, "deployment-site", width);
 
@@ -325,6 +327,16 @@ test.describe("the deployment record", () => {
       await expect(companyRecord.getByText("You said it is on it, 40 minutes later.")).toBeVisible();
       await checkRecord(page);
       await captureRecord(page, "deployment-company", width);
+      // "Set up your station" (owner, 2026-12-20): folded while the robot does the job. Opened, the sentence for the company's
+      // own AI agent, with its long address, stays inside the page at both widths, and the record keeps its one primary button.
+      const station = companyRecord.locator("details", { hasText: "Set up your station" });
+      await expect(station).toHaveJSProperty("open", false);
+      await station.locator("summary").click();
+      await expect(station.getByText(/walk me through setting up my station/)).toBeVisible();
+      await expect(station.getByRole("link", { name: "Start here" })).toHaveAttribute("href", /fullshift-station\/blob\/main\/START-HERE\.md$/);
+      await expect(companyRecord.locator("button.ms-button")).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await captureRecord(page, "deployment-company-station", width);
       expect(errors).toEqual([]);
     });
   }

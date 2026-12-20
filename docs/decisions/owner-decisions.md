@@ -9,6 +9,42 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-20: the Station folder on the company's pages (owner)
+
+The owner made the Fullshift Station folder public
+(`github.com/ognjhunt/fullshift-station`): a small folder a deployment
+company's own AI agent reads, on the computer next to its robot, to get the
+station ready for a job, check each attempt from the cameras and keep the
+count. Told that the website did not mention it, the owner said "lets now fix
+these from first principles". Asked whether to add a "Set up your station"
+block, with the one sentence, to the company's job page, the owner answered
+"Add it".
+
+What changed here:
+
+- **The company's deployment record** has a fold, "Set up your station",
+  above the shift summaries. It says what the company's own AI agent can do
+  with the folder, gives the sentence to say to it (word for word as the
+  folder's front page has it), a Copy button that is never the primary
+  button, and a link to the folder's guide for someone who has never used an
+  AI agent.
+- **The shift report box**, on the company's side only, and **the private
+  station's import** each have one line saying the company's own AI agent can
+  write the report or the file, with the words to say.
+- The website does not run the folder and receives nothing from it. The
+  company pastes a shift report or chooses a station file itself, through the
+  same reviewed imports as before.
+
+Every new sentence of wording is the agent's draft, reported to the owner.
+
+- **The agent's calls, not the owner's:**
+  - The fold is open until the robot is doing the job, folded while it works
+    and gone once it has stopped. The site's side never shows it.
+  - It does not depend on shift sharing: the folder helps a company whether
+    or not it shares shift totals with the site.
+  - "Fullshift Station folder" is the link's name everywhere. The address and
+    the sentence live in one place, `client/src/lib/stationFolder.ts`.
+
 ## 2026-12-17: the site audit's wording, the company pitch, the saved-request page and weekly research (owner)
 
 The owner attached the 17 December live-site audit and asked to implement its

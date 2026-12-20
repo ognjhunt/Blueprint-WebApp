@@ -5,6 +5,7 @@ import { ActionCard, AlertPanel, RecordPanel, SectionHeading, StatusChip, TermsS
 import { DeploymentMarks, FinalTermsFacts, postSiteFinalTerms, type StoppedMark } from "@/components/site/FinalTerms";
 import { postCompanyJob } from "@/components/site/FinalTermsCompany";
 import { ShiftSummaries, type ShiftAction } from "./ShiftSummaries";
+import { StationSetup } from "./StationSetup";
 import type { ShiftRecord, ShiftSharing } from "@/lib/deploymentShifts";
 import {
   DEPLOYMENT_MARK_LABELS, agreedFinalTerms, finalTermsDate, markWords, type DeploymentMark, type DeploymentMarkState,
@@ -27,6 +28,7 @@ import "./jobListStyles";
  * optional and block nothing else.
  *
  * An older deployment (terms under `.1`, no problems, no review) shows the steps, the marks, the action and the terms only.
+ * The company's side adds "Set up your station" above the shift summaries until the robot has stopped (owner, 2026-12-20).
  */
 
 /** What both sides' final-terms views carry for a running deployment (the site's entry adds its `deploymentMarks`). */
@@ -181,6 +183,9 @@ export function DeploymentRecord({ reader, other, view, pressMark, pressProblem,
         showsEnding={view.showsEnding} press={pressMark} listed={false} primary={reviewPending || reporting ? null : next} />
       <ReportProblem other={other} open={reporting} setOpen={setReporting} primary={!reviewPending} press={pressProblem} onChanged={onChanged} />
     </ActionCard>
+
+    {/* The company's side only, until the robot has stopped: how its own AI agent gets the station ready (`StationSetup`). */}
+    {reader === "company" && !stopped && <StationSetup open={current !== "robot_working"} />}
 
     {view.shiftSharing && pressShift && <ShiftSummaries key={agreed.n} agreed={agreed} reader={reader}
       sharing={view.shiftSharing} rows={view.shifts ?? []} press={pressShift} onChanged={onChanged} />}

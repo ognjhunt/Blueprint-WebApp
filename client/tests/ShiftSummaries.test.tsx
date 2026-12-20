@@ -89,6 +89,18 @@ describe("optional shift evidence", () => {
     await waitFor(() => expect(other.onChanged).toHaveBeenCalledOnce());
   });
 
+  it("tells the company, and only the company, that its own AI agent can write the report", () => {
+    setup("company", []);
+    click("Add a shift");
+    expect(screen.getByRole("link", { name: "Fullshift Station folder" }).getAttribute("href")).toBe("https://github.com/ognjhunt/fullshift-station");
+    expect(screen.getByText(/Tell it: “Give me the shift line for today\.”/)).toBeTruthy();
+    cleanup();
+    setup("site", []);
+    click("Add a shift");
+    expect(screen.getByLabelText("Paste a shift report")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Fullshift Station folder");
+  });
+
   it("asks before revoking and never sends shift details on revoke", async () => {
     const { press } = setup();
     fireEvent.click(screen.getByText("Sharing settings"));

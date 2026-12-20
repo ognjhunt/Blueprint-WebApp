@@ -6,6 +6,7 @@ import {
   type ShiftFacts, type ShiftPermissionPress, type ShiftPress, type ShiftRecord, type ShiftSharing,
 } from "@/lib/deploymentShifts";
 import { parseShiftImport, SHIFT_IMPORT_LIMIT } from "@/lib/shiftImport";
+import { STATION_FOLDER_LABEL, STATION_FOLDER_URL } from "@/lib/stationFolder";
 import { acceptedOutputComparison, workCriteriaOf, type WorkCriteria } from "@/lib/workCriteria";
 
 export type ShiftAction = ShiftPress | ShiftPermissionPress;
@@ -126,7 +127,7 @@ function ShiftEditor({ agreed, original, rows, reader, submit, cancel, busy }: {
       <p>Paste a report or choose a CSV, text or JSON file. The original stays on your device.</p>
       {/* The company's side only: the Station folder sits on the computer beside its robot. */}
       {reader === "company" && <p>Your own AI agent can write this report with the{" "}
-        <a href="https://github.com/ognjhunt/fullshift-station" target="_blank" rel="noreferrer">Fullshift Station folder</a>. Tell it: “Give me the shift line for today.”</p>}
+        <a href={STATION_FOLDER_URL} target="_blank" rel="noreferrer">{STATION_FOLDER_LABEL}</a>. Tell it: “Give me the shift line for today.”</p>}
       <textarea rows={2} aria-label="Paste a shift report" maxLength={SHIFT_IMPORT_LIMIT} placeholder={"Accepted orders: 720\nShift minutes: 480"}
         disabled={reading || busy} value="" spellCheck={false} autoComplete="off" onChange={e => { if (e.target.value.length > 1) read(e.target.value); }}
         onPaste={e => { e.preventDefault(); read(e.clipboardData.getData("text/plain")); }} />
