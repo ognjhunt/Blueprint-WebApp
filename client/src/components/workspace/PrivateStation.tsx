@@ -78,6 +78,8 @@ export function PrivateStationSettings({ user }: { user: User }) {
               if (file) void importFile(file);
             }} />
         </Field>
+        <p className="ws-note">Your own AI agent can write this file with the{" "}
+          <a className="ws-link" href="https://github.com/ognjhunt/fullshift-station" target="_blank" rel="noreferrer">Fullshift Station folder</a>. Tell it: “Give me the station file for the Fullshift website.”</p>
         <details>
           <summary>JSON format</summary>
           <p>Use one object with a robot field. You can also include {STATION_KEYS.slice(1).join(", ")}. Use text for each value.</p>
