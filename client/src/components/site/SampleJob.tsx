@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ClipVideo, reducedMotion, useAutoAdvance } from "./ExampleClips";
+import { useReducedMotion } from "@/lib/useReducedMotion";
+import { ClipVideo, useAutoAdvance } from "./ExampleClips";
 import { LineIcon } from "./BenchArt";
 import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "@/lib/companyResponses";
@@ -99,8 +100,9 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
   const clip = EXAMPLE_CLIPS.find(c => c.slug === sample.slug)!;
   const last = SAMPLE_JOBS.length - 1;
   const root = useRef<HTMLElement>(null);
-  const [reduced] = useState(reducedMotion);
-  const [paused, setPaused] = useState(reduced);
+  const reduced = useReducedMotion();
+  const [choice, setPaused] = useState<boolean>();
+  const paused = choice ?? reduced;
   const [chosen, setChosen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [announced, setAnnounced] = useState("");
@@ -146,7 +148,7 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
           <span className="fj-count" aria-live="off">{`${index + 1} of ${SAMPLE_JOBS.length}`}</span>
           <button type="button" className="fj-iconbtn" disabled={index === last} onClick={() => select(index + 1)} aria-label="Next example">
             <LineIcon name="next" /></button>
-          <button type="button" className="fj-iconbtn fj-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
+          <button type="button" className="fj-iconbtn fj-pause" onClick={() => setPaused(!paused)} aria-label={paused ? "Play examples" : "Pause examples"}>
             <LineIcon name={paused ? "play" : "pause"} /></button>
         </div>
         {/* Only the visitor's own moves are spoken; the counter changes silently when the examples move on by themselves. */}

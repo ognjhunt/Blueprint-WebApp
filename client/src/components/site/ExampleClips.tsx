@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { LineIcon } from "@/components/site/BenchArt";
 import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
@@ -26,8 +27,6 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * 1000 px. On a phone it is nearly three screens below the fold, and a poster in the page would download at once, sharing
  * the link with the scripts the page needs to show its open jobs.
  */
-
-export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObserverInit): boolean {
   const [seen, setSeen] = useState(false);
@@ -232,7 +231,10 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
   estimates?: readonly ClipEstimate[]; onClipChange?: (slug: string) => void; holdMotion?: boolean }) {
   const labelId = useId();
   const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(reducedMotion);
+  // Until the visitor presses, the card starts as their motion setting asks.
+  const reduced = useReducedMotion();
+  const [choice, setPaused] = useState<boolean>();
+  const paused = choice ?? reduced;
   const [held, setHeld] = useState(false);
   const root = useRef<HTMLElement>(null);
   useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held || holdMotion, key: active,
@@ -257,7 +259,7 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
               <p aria-live="off">{active + 1} of {clips.length}</p>
               <button type="button" onClick={() => step(1)} aria-label="Next example"><LineIcon name="next" /></button>
             </div>
-            <button type="button" className="bare-example-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
+            <button type="button" className="bare-example-pause" onClick={() => setPaused(!paused)} aria-label={paused ? "Play examples" : "Pause examples"}>
               <LineIcon name={paused ? "play" : "pause"} />
             </button>
           </div>
