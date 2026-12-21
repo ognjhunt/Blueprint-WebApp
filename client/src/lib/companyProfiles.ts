@@ -25,6 +25,7 @@ import { OFFER_STATES_NOT_STATED, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LA
   type PilotOfferStates } from "./pilotOffers";
 import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
+import { POSTING_OPEN } from "./client-env";
 import { ROBOT_COMPANIES_LABEL } from "./publicCopy";
 
 /* ------------------------------------------------------------------ what a company adds */
@@ -412,7 +413,8 @@ export function onBlueprintLines(counts: OnBlueprintCounts): string[] {
 export const BACK_TO_JOB = "Back to your job";
 export const COMPANY_PROFILE_LOAD_FAILED = "This company's page could not be loaded. Go back to your job and try again.";
 /** The public page's one button goes to the start page. */
-export const PUBLIC_PROFILE_LINE = "Post your job. Companies whose offer fits it can be asked from your job page.";
+export const PUBLIC_PROFILE_LINE = POSTING_OPEN ? "Post your job. Companies whose offer fits it can be asked from your job page."
+  : "Check your job, and ask for an email when a company could help.";
 export const COMPANY_NOT_FOUND = "This company page does not exist.";
 export const COMPANY_PAGE_LOAD_FAILED = "This company's page could not be loaded. Reload the page to try again.";
 

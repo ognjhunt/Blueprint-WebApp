@@ -4,7 +4,7 @@ import { SEO } from "@/components/SEO";
 import { TaskUpdates } from "@/components/site/TaskUpdates";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
-import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
+import { SITE_ACTION, POST_PATH } from "@/lib/publicCopy";
 import { PAYS_NOT_STATED, PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import {
   COMPANIES_APPLY_HREF, COMPANIES_APPLY_LEAD, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
@@ -297,7 +297,7 @@ export default function Companies() {
           {filters.kind && <TaskUpdates key={queryOf(filters)} initialState={filters.state || checked?.state} suggested={checked?.suggested}
             task={checked?.task ?? { kind: filters.kind, task: jobKindLabel(filters.kind), source: "accepted" }} />}
           <div className="b-actions cd-none-actions">
-            <a className="cd-button" href={POST_PATH}>{POST_JOB}</a>
+            <a className="cd-button" href={POST_PATH}>{SITE_ACTION}</a>
             {filtered && <button type="button" className="b-link cd-clear" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>}
           </div>
           {/* For deployment companies, apart from the site's own actions above (owner, 2026-12-16). */}

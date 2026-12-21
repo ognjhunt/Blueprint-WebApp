@@ -35,7 +35,7 @@ export const BRAND = {
    */
   hosts: ["tryblueprint.io", "www.tryblueprint.io"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
-  shareImagePath: "/brand/og-card-2026-12-14f.png",
+  shareImagePath: "/brand/og-card-2026-12-21.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
   emailMarkPath: "/brand/email-mark-2026-12-14f.png",
   emailWordmarkPath: "/brand/email-wordmark-2026-12-14f.png",

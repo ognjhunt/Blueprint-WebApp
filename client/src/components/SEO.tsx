@@ -18,7 +18,7 @@ const BASE_URL = BRAND.origin;
 // Outlook and X all render. Pages use it unless they have a better one.
 const DEFAULT_IMAGE = `${BASE_URL}${BRAND.shareImagePath}`;
 // The share image shows the name and the home page's title.
-const DEFAULT_IMAGE_ALT = `${BRAND.name} — Post a job for robots.`;
+const DEFAULT_IMAGE_ALT = `${BRAND.name} — Could a robot do your job?`;
 const SITE_NAME = BRAND.name;
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A title that still ends in a name the product had before: a page frozen under that name passes one. */

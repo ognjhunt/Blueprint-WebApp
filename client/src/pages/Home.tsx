@@ -10,7 +10,7 @@ import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
 import {
   FIND_JOBS_PATH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
-  I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
+  I_DEPLOY_ROBOTS, SITE_ACTION, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
 import { HOME_CLIPS, HOME_CLIP_ESTIMATES, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
@@ -78,7 +78,7 @@ export default function Home() {
             <div>
               <h2 id="get-started-heading"><Broken text={HOME_CLOSING_TITLE} before="or " /></h2>
               <div className="pp-actions">
-                <PublicButton href={POST_PATH}>{POST_JOB}</PublicButton>
+                <PublicButton href={POST_PATH}>{SITE_ACTION}</PublicButton>
                 <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>
               </div>
             </div>

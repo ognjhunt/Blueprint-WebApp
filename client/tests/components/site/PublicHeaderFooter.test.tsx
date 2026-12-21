@@ -103,8 +103,18 @@ describe("Header", () => {
     render(<Frame />);
     expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
-    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   });
+
+  // Posting is off until both sides are ready (owner, 2026-12-21): the header's one button is the check, and it steps
+  // aside where the check already is, so it never opens an empty form over what was typed in the home page's box.
+  it.each([["/jobs", true], ["/questions", true], ["", true], ["/", false], ["/post", false], ["/contact/site-operator", false]] as const)(
+    "names the check in the header's button, except on the page that is the check ('%s')", (path, shown) => {
+      render(<MinimalSiteLayout path={path}>page</MinimalSiteLayout>);
+      const header = within(screen.getByRole("banner"));
+      if (shown) expect(header.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
+      else expect(header.queryByRole("link", { name: "Check my job" })).toBeNull();
+      expect(header.queryByRole("link", { name: "Post a job" })).toBeNull();
+    });
 });
 
 describe("Footer", () => {

@@ -10,7 +10,7 @@ import { SEO } from "@/components/SEO";
 import { LineIcon } from "@/components/site/BenchArt";
 import { TaskBrowse } from "@/components/site/TaskBrowse";
 import { CompanyAsideNav } from "@/components/workspace/CompanyAsideNav";
-import { COMPANY_APPLICATION_PATH, FIND_JOBS, POST_JOB, POST_PATH, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { COMPANY_APPLICATION_PATH, FIND_JOBS, SITE_ACTION, POST_PATH, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH, BROWSE_JOBS_TITLE } from "@/lib/robotTeamAccess";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import "@/components/workspace/workspaceStyles";
@@ -70,7 +70,7 @@ export default function Contact() {
           <div className={library ? "cw-main rt-board-jobs" : "rt-apply-access"} id="robot-team-access">
             <TaskBrowse onLibrary={setLibrary} />
           </div>
-          {!library && <p className="rt-apply-post">Have a job to automate? <a className="b-link" href={POST_PATH}>{POST_JOB}</a></p>}
+          {!library && <p className="rt-apply-post">Have a job to automate? <a className="b-link" href={POST_PATH}>{SITE_ACTION}</a></p>}
         </div>
       </div>
     </>

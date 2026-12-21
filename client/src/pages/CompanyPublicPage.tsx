@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SEO } from "@/components/SEO";
 import { BareButton } from "@/components/bare/Bare";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
-import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
+import { SITE_ACTION, POST_PATH } from "@/lib/publicCopy";
 import {
   COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
   sanitizeCompanyProfile, statesShort, type CompanyProfileView,
@@ -50,7 +50,7 @@ export default function CompanyPublicPage({ params }: { params?: { slug?: string
       {loaded && <p className="cp-print-head">{printedLine(loaded.name, new Date())}<br />
         {typeof window === "undefined" ? companyPagePath(slug) : `${window.location.origin}${companyPagePath(slug)}`}</p>}
       {loaded && <CompanyProfile profile={loaded} headingLevel={1}
-        action={<BareButton href={POST_PATH} helper={PUBLIC_PROFILE_LINE}>{POST_JOB}</BareButton>} />}
+        action={<BareButton href={POST_PATH} helper={PUBLIC_PROFILE_LINE}>{SITE_ACTION}</BareButton>} />}
     </div>
   </>;
 }

@@ -108,9 +108,9 @@ for (const type of ["site_operator", "robot_team"] as const) {
       .fill("Workspace Company");
     await page.getByLabel("Account type", { exact: true }).selectOption(type);
     if (type === "site_operator") {
-      await expect(page.getByRole("heading", { name: "Start with your site and job" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Start with your job" })).toBeVisible();
       await expect(page.getByLabel("Business name", { exact: true })).toHaveCount(0);
-      await page.getByRole("link", { name: "Post a job", exact: true }).click();
+      await page.getByRole("link", { name: "Check my job", exact: true }).click();
     } else {
       await page.getByRole("checkbox").check();
       await page.screenshot({ path: info.outputPath("account-setup.png"), fullPage: true });
@@ -123,14 +123,14 @@ for (const type of ["site_operator", "robot_team"] as const) {
     );
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Post a job" : "Request access",
+        name: type === "site_operator" ? "Check your job" : "Request access",
         exact: true,
       }),
     ).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Post a job" : "Request access",
+        name: type === "site_operator" ? "Check your job" : "Request access",
         exact: true,
       }),
     ).toBeVisible();

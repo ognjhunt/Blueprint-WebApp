@@ -34,11 +34,14 @@ test("production lets a site explore a suggestion and choose private email updat
   await page.route("**/api/public/job-offers?*", route => route.fulfill({ json: { companies: [] } }));
   await page.goto(jobExampleHref(JOB_EXAMPLES.find(item => item.key === "pack")!));
   await expect(page.getByRole("region", { name: "What robots can do today" })).toContainText("set out");
-  await expect(page.getByRole("button", { name: "Post a job", exact: true })).toBeEnabled();
+  // Posting is off until both sides are ready (owner, 2026-12-21): the check and the private email are the whole page.
+  await expect(page.getByRole("button", { name: "Check my job", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^(Post|Ask to meet)/ })).toHaveCount(0);
+  await expect(page.locator("#post-details, #start-location, #start-email")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Email me when there’s a match" })).toBeVisible();
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await page.goto("/post#stop-updates");
-  await expect(page.getByRole("button", { name: "Post a job", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Post/ })).toHaveCount(0);
   await expect(page.getByLabel("Stop code from your email")).toBeVisible();
   expect(writes).toEqual([]);
 });
@@ -57,16 +60,12 @@ test("prerendered intake can be typed in, and sends nothing while its scripts ar
     ? route.abort()
     : route.continue());
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Check your job" })).toBeVisible();
   await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
   await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
-  await page.locator("#start-location").fill("12 Main St, Austin, TX");
-  await page.locator("#start-email").fill("site@example.test");
-  const post = page.getByRole("button", { name: "Post my job", exact: true });
-  await expect(post).toBeVisible();
-  await expect(post).toBeDisabled();
-  // The form's default button is held, so Enter in a field cannot send it either.
-  await page.locator("#start-email").press("Enter");
+  const check = page.getByRole("button", { name: "Check my job", exact: true });
+  await expect(check).toBeVisible();
+  await expect(check).toBeDisabled();
   await page.waitForTimeout(500);
   expect(intakeRequests).toEqual([]);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
@@ -83,19 +82,14 @@ test("what is typed before the page's script runs is kept and saved once it runs
   // The page's scripts are held, so the document never finishes loading until they are let go.
   await page.goto("/contact/site-operator", { waitUntil: "commit" });
   await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
-  await page.locator("#start-location").fill("12 Main St, Austin, TX");
-  await page.locator("#start-email").fill("site@example.test");
   release();
-  await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Check my job", exact: true })).toBeEnabled();
   await expect(page.locator("#start-task")).toHaveValue("Stack each sealed carton on the pallet by the dock door");
-  await expect(page.locator("#start-location")).toHaveValue("12 Main St, Austin, TX");
-  await expect(page.locator("#start-email")).toHaveValue("site@example.test");
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("bp-site-capture:v1:anonymous:default") ?? "null")?.draft))
-    .toMatchObject({ task: "Stack each sealed carton on the pallet by the dock door", location: "12 Main St, Austin, TX", email: "site@example.test" });
+    .toMatchObject({ task: "Stack each sealed carton on the pallet by the dock door" });
   await page.unroute("**/assets/*.js");
   await page.reload();
   await expect(page.locator("#start-task")).toHaveValue("Stack each sealed carton on the pallet by the dock door");
-  await expect(page.locator("#start-email")).toHaveValue("site@example.test");
 });
 
 // Bare bones (owner, 2026-11-11; describe first, 2026-11-29): the job described, where the job is and an email, with no
@@ -104,7 +98,7 @@ test("what is typed before the page's script runs is kept and saved once it runs
 // Owner, 2026-11-30 (friction audit S2-8): what helps opens from one quiet line under it and the empty box is three
 // lines, so the first screen at 390 x 844 holds the description, the place, the email and "Post my job"
 // (e2e/site-journey-fold-390.spec.ts measures it).
-test("phone: the first screen holds the description box; the estimate, then the place, the email and the button follow; no video", async ({ page }) => {
+test("phone: the first screen holds the description box; the estimate, then the place, the email and the button follow; no video", { tag: "@posting" }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
@@ -178,7 +172,7 @@ test("phone: the first screen holds the description box; the estimate, then the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("capture takes the country only from a picked address, asks to choose a typed one, and keeps non-US filming held", async ({ page }) => {
+test("capture takes the country only from a picked address, asks to choose a typed one, and keeps non-US filming held", { tag: "@posting" }, async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());
@@ -221,7 +215,7 @@ test("capture takes the country only from a picked address, asks to choose a typ
 // Sharing is the service (2026-11-12): one plain line under the button says the job is shared with approved deployment
 // companies. Since 2026-11-29 a job is posted from its description: the line is description authority v7, recorded with
 // no recording grant (a video's own agreement is given on the job page when one is added). No share box.
-test("posting shows the v11 sharing line, the rest one tap away, no share box, and records v11 with no recording grant", async ({ page }) => {
+test("posting shows the v11 sharing line, the rest one tap away, no share box, and records v11 with no recording grant", { tag: "@posting" }, async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());
@@ -262,11 +256,11 @@ test("robot teams get the application before approval, and the way back to it on
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Find jobs" })).toHaveCount(0);
-  await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Check my job", exact: true })).toBeVisible();
 });
 
 test("the retired duplicate intake joins the capture flow and preserves context", async ({ page }) => {
   await page.goto("/app/tasks/new?source=workspace");
   await expect(page).toHaveURL(/\/post\?source=workspace/);
-  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Check your job" })).toBeVisible();
 });

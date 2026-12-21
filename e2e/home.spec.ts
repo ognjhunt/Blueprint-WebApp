@@ -11,9 +11,12 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
   await expect(main).toContainText("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
-  // The hero (2026-12-10): the description box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
-  await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
-  const starts = main.getByRole("link", { name: "Post a job", exact: true });
+  // The hero (2026-12-10): the description box, six example buttons, Continue and "I deploy robots".
+  // Posting is off until both sides are ready (owner, 2026-12-21): nothing on the page offers it. The box is the check, so
+  // the header has no second button for it here; the closing band has the one link.
+  await expect(page.getByRole("link", { name: /^Post / })).toHaveCount(0);
+  await expect(account.getByRole("link", { name: "Check my job" })).toHaveCount(0);
+  const starts = main.getByRole("link", { name: "Check my job", exact: true });
   await expect(starts).toHaveCount(1);
   await expect(starts.first()).toHaveAttribute("href", "/post");
   await expect(main.getByRole("link", { name: "I deploy robots" }).first()).toHaveAttribute("href", "/jobs");
@@ -26,7 +29,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(steps).toHaveCount(3);
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
   // Owner, 2026-12-16: describe, estimate, browse.
-  await expect(steps).toContainText(["Describe your job", "See what’s possible and what it could cost", "Find a company or get notified"]);
+  await expect(steps).toContainText(["Describe your job", "See what’s possible and what it could cost", "Hear when a company could help"]);
   await expect(steps.nth(0)).toContainText("Your own words. No account, no email.");
   // The company's three steps are behind the switch (2026-12-10), with a link to the application on Find jobs.
   await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
@@ -91,8 +94,8 @@ test("the hero's example button fills the box and Continue opens /post with thos
 });
 
 // Owner, 2026-12-17: "why is 'check my job' enabled with just placeholder text/without my own input?" (then "Build all
-// three"). An empty box stays on the home page and says what to do; the header's "Post a job" opens the plain form.
-test("Check my job with an empty box stays here and says what to do; the header's Post a job opens the plain posting form", async ({ page }) => {
+// three"). An empty box stays on the home page and says what to do; the closing band's link opens the empty form.
+test("Check my job with an empty box stays here and says what to do; the closing band's link opens the empty form", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
   const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
@@ -108,7 +111,7 @@ test("Check my job with an empty box stays here and says what to do; the header'
   await box.press("Tab");
   await expect(box).not.toHaveValue("");
   await expect(hero.getByRole("alert")).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job" }).click();
+  await page.locator("main").getByRole("link", { name: "Check my job", exact: true }).click();
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("");
 });

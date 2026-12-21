@@ -14,6 +14,7 @@
  * for sites" and "Nothing is charged today" are the only money sentences.
  */
 
+import { POSTING_OPEN } from "./client-env";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 // Owner, 2026-12-17: the site audit's "Could a robot help with this task?" was tried and the owner chose the original title
@@ -34,19 +35,23 @@ export const EVERYDAY_ANSWERS = `${ANSWER.interested}, ${ANSWER.declined} or ${A
  */
 export const INTRODUCIBLE_ANSWERS = "applied";
 
-/** The one name for a site's action, on every button, link and title (2026-12-06 redesign; it was "Start a job"). */
 export const POST_JOB = "Post a job";
+export const CHECK_JOB = "Check my job";
+/** The one name for a site's action, on every button and link: the check while posting is off (`POSTING_OPEN`). */
+export const SITE_ACTION = POSTING_OPEN ? POST_JOB : CHECK_JOB;
 /** The posting form's address, as links, the sitemap and the canonical tag show it. `/contact/site-operator` renders the
  * same form, so every link already sent (with its `?job=`, `ref` and `utm_*`) keeps working. */
 export const POST_PATH = "/post";
 /** The Questions page's address; `/beta` renders the same page. */
 export const QUESTIONS_PATH = "/questions";
 export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could fit when we have enough detail.";
+/** To a site that comes for an account while posting is off: an account is only for a job already posted. */
+export const NO_ACCOUNT_TO_CHECK = "You don’t need an account to check a job.";
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
 // Owner, 2026-12-16: the estimate comes before any email (`SiteCaptureStart`), so the line says so. 2026-12-17 (site audit):
 // the check is private; a job is posted only by its own later press ("Post my job") and nothing is posted by checking.
-export const FREE_FOR_BOTH = "Free. No email needed to check. Nothing gets posted.";
+export const FREE_FOR_BOTH = `Free. No email needed to check.${POSTING_OPEN ? " Nothing gets posted." : ""}`;
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, example jobs, the application. */
 export const FIND_JOBS = "Find jobs";
 /**
@@ -225,8 +230,9 @@ export const HOW_STEPS: readonly HowStep[] = [
   { key: "describe", title: "Describe your job", line: "Your own words. No account, no email." },
   { key: "estimate", title: "See what’s possible and what it could cost",
     line: "See examples of similar work. Add your hours and pay to check what it would take to break even. Companies don’t see your pay." },
-  { key: "companies", title: "Find a company or get notified",
-    line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." },
+  POSTING_OPEN ? { key: "companies", title: "Find a company or get notified",
+    line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." }
+    : { key: "companies", title: "Hear when a company could help", line: "Ask for a private email. Companies never see your request." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "apply", title: REQUEST_ACCESS, fact: "Four fields.", line: "Your name, work email, company and website." },
@@ -242,7 +248,7 @@ export const HOW_COMPANY_STEPS: readonly HowStep[] = [
  * (`requestIntroduction`); a company sees a job's packet only once approved and past the Terms (`companyCheck.ts`,
  * `companyTerms.ts`); nothing is charged and no account is asked to post (`SiteCaptureStart`).
  */
-export const TRUST_CARDS = [
+export const TRUST_CARDS = POSTING_OPEN ? [
   { key: "private", title: "Your identity stays private",
     line: "Your name and contact details go only to companies you agree to meet." },
   // Site audit, 2026-12-17: some companies shown on /companies come from outside research and have not joined, so the
@@ -251,13 +257,17 @@ export const TRUST_CARDS = [
     line: "Only approved companies see your full posted job." },
   { key: "free", title: "Free for sites and for deployment companies.",
     line: "No account needed to post." },
+] as const : [
+  { key: "private", title: "Your check stays private", line: "Companies can’t see it." },
+  { key: "approved", title: "You choose who to meet", line: "Your name and contact details go only to companies you agree to meet." },
+  { key: "free", title: "Free for sites and for deployment companies.", line: "No account needed to check." },
 ] as const;
 /** Beside "Describe the job" on the home page (Bench, 2026-12-11): jobs are shown to companies only from U.S. sites for now. */
 export const HOME_US_ONLY = "U.S. sites only for now";
 /** The second action beside "Post a job" on the home page: the company's way in. */
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
 export const HERO_BOX_LABEL = "What do you do, and what would you like to improve?";
-export const HERO_BOX_CONTINUE = "Check my job";
+export const HERO_BOX_CONTINUE = CHECK_JOB;
 // Owner, 2026-12-17: Tab in the empty home box takes the example the placeholder shows. The hint shows the key, then the
 // words ("Press" is read by a screen reader only); the status line is heard once after Tab fills the box.
 export const HERO_TAB_HINT_PRESS = "Press";
@@ -290,15 +300,15 @@ export const HOME_SEO_TITLE = `Fullshift | ${HOME_TITLE}`;
 // The description search engines read (site audit, 2026-12-17): the home page's promise, a private check, and what posting
 // adds. `client/index.html` says the same.
 export const HOME_SEO_DESCRIPTION = "Describe a repetitive job and check privately whether a robot could do it. "
-  + `If you later post it, companies that deploy robots can respond. ${FREE_FOR_EVERYONE}`;
+  + `Ask for an email when a company could help. ${FREE_FOR_EVERYONE}`;
 
 /**
  * The home page's moving example card: what a site sees on its job page once companies answer. Everything on it is
  * invented and marked "Example"; the answer labels and aliases come from `companyResponses.ts`, as the site sees them.
  */
 export const EXAMPLE_TAG = "Example job";
-export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
-export const QUESTIONS_SEO_DESCRIPTION = "What Fullshift costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
-export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for everyone.";
+export const HOW_SEO_DESCRIPTION = `Describe one job that repeats, check privately whether a robot could do it, and ask for an email when a company could help. ${FREE_FOR_EVERYONE}`;
+export const QUESTIONS_SEO_DESCRIPTION = "How a job check works, what stays private, what Fullshift costs a site, and who we are.";
+export const START_SEO_DESCRIPTION = "Describe what repeats in your own words and check privately whether a robot could do it. Free for everyone.";
 export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: request access to real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";
