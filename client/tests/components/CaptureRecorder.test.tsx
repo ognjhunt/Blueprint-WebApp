@@ -152,3 +152,36 @@ it("keeps a recording's name when it resumes, and skips the pieces already store
   expect(sent("PUT").map((call) => String(call[0]))).toEqual([`/api/self-capture/uploads/tok/parts/1?extension=mp4&recording=${id}`]);
   expect(completions()[0]).toMatchObject({ recordingId: id, parts: 2 });
 });
+
+it("keeps the recording and its Finish button on screen through a lost connection", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(offline);
+  await chunk("one", 10_000);
+
+  expect(screen.getByRole("button", { name: "Finish" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(screen.getByText("Your connection dropped. Keep filming; we send the rest when it is back.")).toBeVisible();
+  expect(recorders[0]!.state).toBe("recording");
+
+  fetchMock.mockImplementation(async () => reply(200));
+  await chunk("two");
+  expect(screen.queryByText(/connection dropped/)).toBeNull();
+  expect(recorders[0]!.state).toBe("recording");
+});
+
+it("offers Resume only after Finish when the connection is still gone, and Resume then completes", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(offline);
+  await chunk("one", 10_000);
+  await press("Finish");
+  await flush(20_000);
+  expect(recorders[0]!.state).toBe("inactive");
+  expect(completions()).toHaveLength(0);
+
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(201, { message: "Saved." }) : reply(200));
+  await press("Resume upload");
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect(completions()[0]).toMatchObject({ parts: 2 });
+});

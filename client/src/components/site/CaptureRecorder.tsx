@@ -60,6 +60,8 @@ const PART_TIMEOUT_MS = 60_000;
 /** Attempts per part, with backoff, before the recording waits for a resume. */
 const MAX_PART_ATTEMPTS = 4;
 
+const STILL_FILMING_OFFLINE = "Your connection dropped. Keep filming; we send the rest when it is back.";
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -132,7 +134,8 @@ type State =
   | { status: "idle" }
   | { status: "requesting" }
   | { status: "ready" }
-  | { status: "recording"; sentParts: number; pendingParts: number }
+  /** `notice`: the last piece did not send. Filming goes on regardless. */
+  | { status: "recording"; sentParts: number; pendingParts: number; notice?: string }
   | { status: "uploading"; sentParts: number; pendingParts: number }
   /** Server has the whole recording. Distinct from "accepted". */
   | { status: "saved"; message: string }
@@ -222,12 +225,11 @@ export function CaptureRecorder(props: {
         }
 
         if (!ok) {
-          setState({
-            status: "failed",
-            message:
-              "Your connection dropped. What has uploaded is saved — press resume to send the rest.",
-            recoverable: true,
-          });
+          // The piece stays queued. While filming, the next piece's drain tries
+          // again; after Finish, `finish` sees the queue and offers Resume.
+          setState((current) => current.status === "recording"
+            ? { ...current, notice: STILL_FILMING_OFFLINE }
+            : current);
           return;
         }
 
@@ -240,6 +242,7 @@ export function CaptureRecorder(props: {
                 ...current,
                 sentParts: take.nextIndex,
                 pendingParts: take.queue.length,
+                notice: undefined,
               }
             : current,
         );
@@ -541,6 +544,7 @@ export function CaptureRecorder(props: {
           <p className="ms-field-hint">
             Recording. Press Finish after one full round of the job.
           </p>
+          {state.notice && <p className="ms-field-hint">{state.notice}</p>}
           {shotLine}
         </>
       )}
