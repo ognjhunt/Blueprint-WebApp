@@ -874,8 +874,23 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   // stored numbers until sent.
   const [estimateLow, setEstimateLow] = useState(prior?.details?.estimate ? String(prior.details.estimate.lowUsd) : "");
   const [estimateHigh, setEstimateHigh] = useState(prior?.details?.estimate ? String(prior.details.estimate.highUsd) : "");
-  // The answer on record: the page's, then the one just saved, so "You answered" never names an answer it replaced.
-  const [mine, setMine] = useState(page.myAnswer);
+  // The answer on record: the one just saved here until the page brings a record other than the one it replaced (the
+  // banner's Confirm writes one too), then the page's. Told by which record it replaced, not by this computer's clock.
+  const [savedHere, setSavedHere] = useState<{ answer: NonNullable<CompanyJobPage["myAnswer"]>; replaced: string | undefined } | null>(null);
+  const mine = savedHere && savedHere.replaced === prior?.updatedAtIso ? savedHere.answer : prior;
+  // A form nobody has typed in follows a new record; one being filled in is left as it is.
+  const touched = useRef(readNoteDraft(jobId) !== null);
+  const drawnFrom = useRef(prior?.updatedAtIso);
+  useEffect(() => {
+    if (drawnFrom.current === prior?.updatedAtIso) return;
+    drawnFrom.current = prior?.updatedAtIso;
+    if (touched.current || !prior) return;
+    setAnswer(FIT_RESPONSE_STATES.includes(prior.state) ? prior.state : null);
+    setInputs(prior.inputs);
+    setDetails(prior.details ?? {});
+    setEstimateLow(prior.details?.estimate ? String(prior.details.estimate.lowUsd) : "");
+    setEstimateHigh(prior.details?.estimate ? String(prior.details.estimate.highUsd) : "");
+  }, [prior]);
   // Apply asks how the company would handle the job, required (design 2026-12-14, "A proposed approach").
   const approachAsked = answer === "interested";
   const noteRequired = answer !== null && companyFormAnswerNeedsWords(answer);
@@ -947,6 +962,9 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     const estimate = shown ? typedEstimate(details.chargeModel, estimateLow, estimateHigh) : null;
     if (estimate === "invalid") { refuse(estimateEndToFix(details.chargeModel, estimateLow, estimateHigh), ESTIMATE_INVALID); return; }
     setSaving(true); setMessage(""); setInvalid(null);
+    // What is typed from here on is not in this send, so it counts as typing again.
+    touched.current = false;
+    let saved = false;
     try {
       const question = answer === "needs_something" ? undefined : details.question?.trim() || undefined;
       const visit = application ? details.visitMustConfirm?.trim() || undefined : undefined;
@@ -962,11 +980,12 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       const body = await response.json();
       if (!response.ok) refuse(typeof body.field === "string" ? SERVER_FIELDS[body.field] ?? null : null, body.error || "Your answer was not saved.");
       else setMessage(body.nextAction);
-      if (response.ok) { setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
-        ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) });
+      if (response.ok) { saved = true; setSavedHere({ replaced: prior?.updatedAtIso, answer: { state: answer, inputs, details: sent,
+        updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
+        ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) } });
         writeNoteDraft(jobId, ""); }
     } catch { setMessage("We could not reach Fullshift. Check your connection and try again."); }
-    finally { setSaving(false); }
+    finally { if (!saved) touched.current = true; setSaving(false); }
   }
   const introduction = page.introduction;
   // Introduced once the company's own introduction email has gone, as the site's page counts it (`jobIntroductionGate.ts`,
@@ -1012,7 +1031,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
         <div><dt>Answer from the site</dt><dd>{page.clarification.answer ?? (page.clarification.limitReached ? SITE_REPLY_LIMIT : SITE_REPLY_BEING_PREPARED)}</dd></div>
       </dl>
     </div>}
-    {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
+    {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} onChange={() => { touched.current = true; }}
+      className="ms-form" aria-label={formLabel}>
       <fieldset className="company-answer-options"><legend>Will you apply for this job?</legend>
         <div className="cw-choices">{FIT_RESPONSE_STATES.map(state => <label key={state}><input type="radio" name="state" value={state} required
           checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}</div>
