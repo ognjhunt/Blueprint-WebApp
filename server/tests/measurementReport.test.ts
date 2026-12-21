@@ -23,6 +23,22 @@ describe("measurement reporting", () => {
     expect(report([], 7).daily).toHaveLength(7);
     expect(report([], 30).from).toBe("2026-05-14");
   });
+  it("assigns actions to the UTC day they happen even in a session crossing midnight", () => {
+    const midnight = Date.UTC(2026, 5, 12);
+    const events = [
+      event("page_view", { at: midnight - 60000 }),
+      event("check_completed", { at: midnight - 1 }),
+      event("page_view", { at: midnight }),
+      event("email_verified", { at: midnight + 60000 }),
+      event("email_verified", { at: midnight + 70000 }),
+    ];
+    const week = report(events, 7);
+    expect(week.totals).toMatchObject({ sessions: 1, views: 2, checks: 1, verified: 1 });
+    expect(week.daily.at(-2)).toMatchObject({ sessions: 1, views: 1, checks: 1, verified: 0 });
+    expect(week.daily.at(-1)).toEqual(report(events).daily[0]);
+    expect(week.daily.at(-1)).toMatchObject({ sessions: 1, views: 1, checks: 0, verified: 1 });
+    expect(week.findings[0]).toEqual(report(events).findings[0]);
+  });
   it("separates ordered pathways from observed outcomes and groups campaign attribution by session", () => {
     const events = [event("page_view", { tags: { campaign: "test_01", source: "meta", medium: "paid", ad: "123" } }), event("check_started"),
       event("check_completed"), event("check_result"), event("email_requested"), event("email_verified"), event("email_verified"),

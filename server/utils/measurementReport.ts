@@ -52,7 +52,8 @@ function summarizeFunnel(report: VisitReportData, events: MeasurementEvent[]) {
 function summarizeFindings(report: VisitReportData) {
   if (!report.totals.sessions) return ["No consenting visits were observed in this window."];
   const latest = report.daily[report.daily.length - 1];
-  const result = [`Today so far: ${latest.sessions} sessions, ${latest.checks} completed checks and ${latest.verified} verified emails.`];
+  const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
+  const result = [`So far today, we observed ${count(latest.sessions, "session")}, ${count(latest.checks, "completed check")} and ${count(latest.verified, "verified email")}.`];
   const comparable = [...report.typingFunnel, ...report.funnel.slice(0, 5)].filter(row => row.eligible >= 20);
   if (!comparable.length || report.truncated) {
     result.push(report.truncated ? "The partial sample limits comparisons." : "Interpret small counts cautiously. A drop-off comparison needs at least 20 eligible sessions per step.");
@@ -111,10 +112,18 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
   for (const session of sessions.values()) {
     const first = session[0];
     const seen = new Set(session.map(e => e.name));
+    // One session can contribute to more than one UTC day. Deduplicate each
+    // step per active day while counting the session only once for the window.
+    const byDay = new Map<number, Set<string>>();
     const touched = new Set<MeasurePage>();
     const deep = new Set<MeasurePage>();
     let views = 0, activeMs = 0;
     for (const e of session) {
+      const index = Math.floor((e.at - start) / DAY);
+      const steps = byDay.get(index) ?? new Set<string>();
+      steps.add(e.name);
+      byDay.set(index, steps);
+      if (e.name === "page_view") report.daily[index].views++;
       const row = pageRows.get(e.page) ?? { views: 0, sessions: 0, activeMs: 0, deepScrolls: 0 };
       if (!touched.has(e.page)) { row.sessions++; touched.add(e.page); }
       if (e.name === "page_view") { row.views++; views++; }
@@ -139,9 +148,7 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
       }
       pageRows.set(e.page, row);
     }
-    const day = report.daily[Math.floor((first.at - start) / DAY)];
-    day.views += views;
-    addSession(day, seen);
+    for (const [index, steps] of byDay) addSession(report.daily[index], steps);
     addSession(report.totals, seen);
     allActiveMs += activeMs;
     report.totals.views += views;

@@ -126,7 +126,7 @@ export function VisitReportBody({ data }: { data: VisitReportData }) {
       <Table title="Campaign performance" columns={["Source / medium", "Campaign", "Ad", "Sessions", "Checks", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.campaigns.map(row =>
         [row.source + " / " + row.medium, row.campaign, row.ad, row.sessions, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions), outcome(row.videosSelected, row.sessions), outcome(row.videosUploaded, row.sessions)])} /></Panel>
     <Panel title="Meta ad costs"><p className="staff-small">A verified email is a signup. Lead qualification requires a separate review.</p><AdCosts ads={data.metaAds} from={data.from} through={data.through} /></Panel>
-    <Panel title="Daily performance"><p className="staff-small">Sessions and their outcomes are grouped by the first observed event in this window.</p>
+    <Panel title="Daily performance"><p className="staff-small">Each action counts on its UTC date. Visits spanning midnight count once on each active day and once in the period total.</p>
       <Table title="Daily performance" columns={["Day (UTC)", "Sessions", "Views", "Checks", "Verified emails", "Jobs"]} rows={data.daily.map(row =>
         [row.date, row.sessions, row.views, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions)])} /></Panel>
     <Panel title="Page engagement"><p className="staff-small">Active time totals foreground activity. Deep scroll counts sessions reaching at least 75% of the page.</p>
