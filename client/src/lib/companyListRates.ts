@@ -2,11 +2,12 @@
  * The company list's lines for a described job (owner, 2026-12-16: a company's rate shows once a person has described a
  * job of a kind the company takes; companies not on Fullshift yet are listed with their published terms).
  *
- * Words only, built from numbers at run time: every amount goes through `usd()` / `usdCents()` (`jobEstimate.ts`) or the
- * offer helpers (`pilotOffers.ts`), so no literal amount is in this source. Pay an hour is the person's own number, read
+ * Words only, built from numbers at run time: every amount goes through `usd()` / `usdCents()` (`jobEstimate.ts`),
+ * `usdInWords` (an hourly rate, with its cents) or the offer helpers (`pilotOffers.ts`), so no literal amount is in this source. Pay an hour is the person's own number, read
  * from this browser (`describedJob.ts`); it is used here only to work out today's figure and never leaves the page.
  * A company's rate is its own terms, not a quote; Fullshift does not check them.
  */
+import { usdInWords } from "./companyResponses";
 import type { DescribedJob } from "./describedJob";
 import {
   hoursAMonth, itemNoun, offerAMonth, savingAMonth, savingInWords, showsExampleNumbers, todayAMonth, usd, usdCents, type EstimateNumbers,
@@ -32,7 +33,7 @@ export function describedNumbersLine(job: Pick<DescribedJob, "kind" | "numbers">
   return [
     usable(people) ? `${people.toLocaleString("en-US")} ${people === 1 ? "person" : "people"}` : null,
     usable(weekHours) ? `${weekHours.toLocaleString("en-US")} hours a week` : null,
-    usable(payAnHour) ? `${money(payAnHour)} an hour` : null,
+    usable(payAnHour) ? `${usdInWords(payAnHour)} an hour` : null,
     usable(perHour) ? `${perHour.toLocaleString("en-US")} ${noun}s an hour` : null,
   ].filter(Boolean).join(" · ");
 }
@@ -148,8 +149,9 @@ export function notJoinedShownRate(company: Pick<NotJoinedCompany, "kinds" | "ra
 
 /** A not-joined company's published rate: "$14 to $18 an hour · at least 80 hours a month · $10,000 set-up once". */
 export function notJoinedRateWords(rate: NotJoinedRate): string {
+  const amount = rate.unit === "hour" ? usdInWords : money;
   return [
-    `${money(rate.low) === money(rate.high) ? money(rate.low) : `${money(rate.low)} to ${money(rate.high)}`} ${rate.unit === "hour" ? "an hour" : "a month"}`,
+    `${amount(rate.low) === amount(rate.high) ? amount(rate.low) : `${amount(rate.low)} to ${amount(rate.high)}`} ${rate.unit === "hour" ? "an hour" : "a month"}`,
     rate.minHoursAMonth ? `at least ${rate.minHoursAMonth.toLocaleString("en-US")} hours a month` : null,
     rate.setUp ? `${usd(rate.setUp)} set-up once` : null,
   ].filter(Boolean).join(" · ");

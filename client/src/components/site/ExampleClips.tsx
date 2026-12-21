@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LineIcon } from "@/components/site/BenchArt";
-import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
+import { NO_RESPONSES_YET, companyAliasName, siteResponseTag, usdInWords } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
 import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
 import { itemNoun, offerAMonth, savingAMonth, todayAMonth, usd, usdCents } from "@/lib/jobEstimate";
@@ -171,7 +171,7 @@ function exampleRateWords(terms: PilotOfferTerms, noun: string): string | null {
   const pays = terms.sitePays;
   if (pays.kind === "per_item") return `${pays.low < 10 ? usdCents(pays.low) : usd(pays.low)} ${article(noun)} ${noun}`;
   const rates = pays.kind === "by_robot" ? terms.fleet?.[0]?.rates : undefined;
-  if (rates?.hour) return `${usd(rates.hour)} an hour`;
+  if (rates?.hour) return `${usdInWords(rates.hour)} an hour`;
   if (rates?.month) return `${usd(rates.month)} a month`;
   return null;
 }
@@ -210,7 +210,7 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
       </ul>
       <p className="clip-estimate-note">
         {`${n.people} ${n.people === 1 ? "person" : "people"}${estimate.verb && n.perHour
-          ? ` ${estimate.verb} ${n.perHour.toLocaleString("en-US")} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
+          ? ` ${estimate.verb} ${n.perHour.toLocaleString("en-US")} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usdInWords(n.payAnHour ?? 0)} an hour. Example figures.`}
       </p>
     </div>
   );
