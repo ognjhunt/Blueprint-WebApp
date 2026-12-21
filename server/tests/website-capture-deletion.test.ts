@@ -179,6 +179,22 @@ describe("deletion worker", () => {
     expect(record().captureDeletionPending).toBe(false);
   });
 
+  it("keeps a receipt for every pass when deletion takes several", async () => {
+    seedWithdrawal({ pipelineAcknowledged: true });
+    const raw = "scenes/site-req1/captures/walkthrough-req1/raw";
+    bucket.add(`${raw}/walkthrough.mp4`);
+    for (let index = 0; index < 1200; index++) bucket.add(`${raw}/parts/part-${String(index).padStart(6, "0")}`);
+    const all = bucket.names();
+    clock = REQUESTED_AT + HOUR;
+    for (let pass = 0; pass < 3; pass++) { await runWebsiteCaptureDeletions({ deps: deps() }); clock += 1000; }
+    expect(bucket.objects).toHaveLength(0);
+    const { receiptIds } = record().capture_withdrawal.webappDeletion;
+    expect(new Set(receiptIds).size).toBe(3);
+    expect(receipts()).toHaveLength(3);
+    expect(receipts().flatMap(receipt => receipt.objects.map((object: any) => `${object.name}#${object.generation}`)).sort())
+      .toEqual(all);
+  });
+
   it("retries failed deletes with backoff and records each failure", async () => {
     seedWithdrawal({ pipelineAcknowledged: true }); seedBrowserObjects();
     bucket.failNames.add("scenes/site-req1/captures/walkthrough-req1/raw/manifest.json");

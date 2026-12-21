@@ -154,6 +154,7 @@ type Claim = {
   requestId: string;
   token: string;
   pass: "initial" | "late_upload_sweep" | "finalize";
+  passSequence: number;
   withdrawal: Record<string, any>;
   requestedAtMs: number;
 };
@@ -217,8 +218,12 @@ async function claim(ref: FirebaseFirestore.DocumentReference, deps: DeletionDep
       pass = "initial";
     }
     const token = randomUUID();
-    write({ ...deletion, lease: token, leaseUntilMs: now + CLAIM_LEASE_MS, attempts: Number(deletion.attempts || 0) + 1 });
-    return { ref, requestId: ref.id, token, pass, withdrawal: { ...withdrawal, webappDeletion: deletion }, requestedAtMs };
+    // Names this pass's receipt. `attempts` paces retries and starts again after progress, so it cannot.
+    const passSequence = Math.max(Number(deletion.passSequence || 0), Number(deletion.attempts || 0),
+      Array.isArray(deletion.receiptIds) ? deletion.receiptIds.length : 0) + 1;
+    write({ ...deletion, lease: token, leaseUntilMs: now + CLAIM_LEASE_MS, attempts: Number(deletion.attempts || 0) + 1,
+      passSequence });
+    return { ref, requestId: ref.id, token, pass, passSequence, withdrawal: { ...withdrawal, webappDeletion: deletion }, requestedAtMs };
   });
 }
 
@@ -262,6 +267,7 @@ async function runPass(work: Claim, deps: DeletionDeps) {
       withdrawal_requested_at_iso: work.withdrawal.requestedAtIso,
       pass: work.pass,
       attempt: Number(deletion.attempts || 0) + 1,
+      pass_sequence: work.passSequence,
       bucket: deps.bucketName,
       owned_prefixes: prefixes,
       objects: listed.objects.map(({ name, generation, sizeBytes }) => ({ name, generation, size_bytes: sizeBytes })),
@@ -285,8 +291,10 @@ async function runPass(work: Claim, deps: DeletionDeps) {
       completed_at_iso: new Date(deps.now()).toISOString(),
     };
     const receipt = { ...body, digest: canonicalArtifactDigest(body, "digest") };
-    receiptId = `${work.requestId}-${work.pass}-${body.attempt}`;
-    await db!.collection(DELETION_RECEIPTS_COLLECTION).doc(receiptId).set(receipt);
+    const id = `${work.requestId}-${work.pass}-${work.passSequence}`;
+    // Evidence is written once, never over an earlier pass's.
+    await db!.collection(DELETION_RECEIPTS_COLLECTION).doc(id).create(receipt);
+    receiptId = id;
   } catch (error) {
     const code = (error as { code?: unknown })?.code;
     lastError = code === "storage_unavailable" ? "storage_unavailable" : "deletion_pass_failed";
