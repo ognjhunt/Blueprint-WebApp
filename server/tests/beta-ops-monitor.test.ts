@@ -167,6 +167,24 @@ describe("outbox delivery visibility", () => {
     expect(alert).not.toHaveBeenCalled();
   });
 
+  // A company's question whose name check has not succeeded: the site's email is held for up to three days on purpose.
+  it("leaves out an email held on purpose, and still reports a stuck one beside it", async () => {
+    const question = { id: "req-8:company_answered:A-needs_something", data: { status: "pending", lastError: "waiting_for_question_check",
+      nextAttemptAtMs: now + minutes(1), createdAtIso: ago(hours(3)) } };
+    const alert = vi.fn(async (_key: string, _text: string) => undefined);
+    const email = vi.fn(async () => ({ sent: true }));
+    const scan = (rows: Parameters<typeof outboxStore>[0]) => scanOutboxBacklog({ store: outboxStore(rows) as never, alert,
+      email: email as never, now: () => now, maxPending: 2, maxAgeMs: minutes(30) });
+    expect(await scan([question])).toMatchObject({ undelivered: 0, oldestUndeliveredAgeMs: null, heldOnPurpose: 1, alerting: false });
+    expect(await readOutboxStall({ store: outboxStore([question]) as never, now: () => now })).toMatchObject({ status: "moving" });
+    expect(alert).not.toHaveBeenCalled();
+    // Held rows do not use up the read: the refused row behind two of them is still seen.
+    const refused = { id: "req-9:job_sent", data: { status: "pending", attempts: 1, nextAttemptAtMs: now + minutes(5),
+      lastError: "rate_limit_exceeded", createdAtIso: ago(minutes(31)) } };
+    expect(await scan([question, { ...question, id: "q2" }, refused])).toMatchObject({ undelivered: 1, heldOnPurpose: 2, alerting: true });
+    expect(email).toHaveBeenCalledTimes(1);
+  });
+
   it("answers the health endpoint from the oldest undelivered age alone", async () => {
     const store = outboxStore(entries());
     expect(await readOutboxStall({ store: store as never, now: () => now })).toEqual({ status: "stalled", oldestUndeliveredAgeMs: hours(2), stalledAfterMs: hours(2) });

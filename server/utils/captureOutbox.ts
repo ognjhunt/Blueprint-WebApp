@@ -64,7 +64,7 @@ import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext
 import { loadIsInternalTestJob } from "./internalTestJob";
 import { internalTestRowMayBeDelivered } from "./internalTestCompany";
 import { attemptIsDue, MAX_UNDELIVERED_AGE_MS, providerIdempotencyKey, RESEND_WINDOW_MS, retryDelayMs,
-  undeliveredAgeMs, unknownRowState } from "./captureOutboxRetry";
+  undeliveredAgeMs, unknownRowState, WAITING_FOR_QUESTION_CHECK } from "./captureOutboxRetry";
 
 export const CAPTURE_OUTBOX_COLLECTION = "captureOutbox";
 
@@ -703,7 +703,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       if (!uncertain && await siteQuestionNoticeWaits(entry, tx)) {
         const queuedMs = Date.parse(String((entry as { createdAtIso?: unknown }).createdAtIso ?? ""));
         if (Number.isFinite(queuedMs) && Date.now() - queuedMs < SITE_QUESTION_WAIT_MAX_MS) {
-          tx.set(doc.ref, { status: "pending", lastError: "waiting_for_question_check", nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
+          tx.set(doc.ref, { status: "pending", lastError: WAITING_FOR_QUESTION_CHECK, nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
           return false;
         }
         return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
