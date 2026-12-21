@@ -206,12 +206,9 @@
 .fj-player svg { flex: none; width: 17px; height: 17px; stroke-width: 1.8; }
 .fj-figtop, .fj-meta, .fj-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .fj-figtop { flex-wrap: wrap; padding-block: 0 17px; border-bottom: 1px solid var(--site-line); }
-.fj-caption { order: -1; color: var(--site-ink); }
+.fj-caption { color: var(--site-ink); }
 .fj-figtop small { font-size: 13px; }
-.fj-view, .fj-controls { display: flex; align-items: center; }
-.fj-view { border-radius: 32px; background: #edece5; padding: 4px; }
-.fj-view button { padding-inline: 18px; border-radius: 30px; min-height: 36px; color: var(--site-muted); }
-.fj-view [aria-pressed=true] { background: white; box-shadow: 0 1px 5px #181a1720; color: var(--site-ink); }
+.fj-controls { display: flex; align-items: center; }
 .fj-controls button { min-width: 44px; border-radius: 8px; }
 .fj-controls button:hover:not(:disabled), .fj-actions button:hover { background: var(--site-panel); }
 .fj-controls button:disabled { opacity: .3; cursor: default; }
@@ -269,7 +266,6 @@
 }
 @media (max-width: 600px) {
   .fj-caption { width: 100%; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
-  .fj-view button { padding-inline: 12px; }
   .fj-figtop { gap: 8px; }
   .fj-meta { margin-top: 14px; font-size: 13px; }
   .fj-controls button { min-width: 38px; }

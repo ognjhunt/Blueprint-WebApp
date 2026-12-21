@@ -13,8 +13,8 @@ const icons = { "pack-orders": Warehouse, pharmacy: Pill, "grocery-restock": Sho
 type Reply = "interested" | "needs_something" | "declined";
 
 // Each preview keeps its own in-memory choices. No account, storage or live job actions.
-function JobPreview({ entry, active, site, paused, togglePlayback, interact, reset }: {
-  entry: SampleJobEntry; active: boolean; site: boolean; paused: boolean; togglePlayback: () => void; interact: () => void; reset: () => void;
+function JobPreview({ entry, active, paused, togglePlayback, interact }: {
+  entry: SampleJobEntry; active: boolean; paused: boolean; togglePlayback: () => void; interact: () => void;
 }) {
   const [saved, setSaved] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -33,9 +33,9 @@ function JobPreview({ entry, active, site, paused, togglePlayback, interact, res
   return <>
     <div className="fj-legend">
       <div className="fj-meta"><span><Icon />{entry.setting}</span>
-        {!site && <button type="button" aria-pressed={saved} onClick={() => { interact(); setSaved(!saved); }}>
+        <button type="button" aria-pressed={saved} onClick={() => { interact(); setSaved(!saved); }}>
           <Bookmark fill={saved ? "currentColor" : "none"} />{saved ? "Saved" : "Save job"}
-        </button>}
+        </button>
       </div>
       <h3 className="sample-job-name">{entry.title}<span aria-hidden="true">.</span></h3>
     </div>
@@ -52,7 +52,7 @@ function JobPreview({ entry, active, site, paused, togglePlayback, interact, res
       </figure>
       <aside className="fj-side">
         <div className="fj-estimate">
-          <h4>{site ? "Your estimate" : "Site estimate"}</h4>
+          <h4>Site estimate</h4>
           <strong>{entry.volume}</strong><span>{entry.unit}</span>
           <dl>
             <div><dt>Hours a week</dt><dd>{entry.hours}</dd></div>
@@ -61,23 +61,18 @@ function JobPreview({ entry, active, site, paused, togglePlayback, interact, res
             <div><dt>Site approval</dt><dd className={entry.approval === "Approved" ? "fj-approved" : ""}>{entry.approval}</dd></div>
             <div><dt>Trial price</dt><dd>Not set</dd></div>
           </dl>
-          {site ? <div className="fj-reply">
-            <b>{reply ? "Operator response" : "A question to prepare for"}</b>
-            <p>{responses[reply ?? "needs_something"]}</p>
-          </div> : <>
-            <p><b>Before quoting</b> {entry.question}</p>
-            <div className="fj-actions" role="group" aria-label="Try an example response">
-              <button type="button" aria-pressed={reply === "needs_something"} onClick={() => answer("needs_something")}>{ANSWER.needs_something}<ArrowRight /></button>
-              <button type="button" aria-pressed={reply === "interested"} onClick={() => answer("interested")}>{ANSWER.interested}</button>
-              <button type="button" aria-pressed={reply === "declined"} onClick={() => answer("declined")}>{ANSWER.declined}</button>
-            </div>
-            <div aria-live="polite">{reply && <div role="status" className="fj-reply"><b>Response preview · Nothing sent</b><p>{responses[reply]}</p></div>}</div>
-          </>}
+          <p><b>Before quoting</b> {entry.question}</p>
+          <div className="fj-actions" role="group" aria-label="Try an example response">
+            <button type="button" aria-pressed={reply === "needs_something"} onClick={() => answer("needs_something")}>{ANSWER.needs_something}<ArrowRight /></button>
+            <button type="button" aria-pressed={reply === "interested"} onClick={() => answer("interested")}>{ANSWER.interested}</button>
+            <button type="button" aria-pressed={reply === "declined"} onClick={() => answer("declined")}>{ANSWER.declined}</button>
+          </div>
+          <div aria-live="polite">{reply && <div role="status" className="fj-reply"><b>Response preview · Nothing sent</b><p>{responses[reply]}</p></div>}</div>
         </div>
         <small><LockKeyhole />Site name and exact location stay private until both sides agree to meet.</small>
       </aside>
       <div className="fj-story">
-        <h4>{site ? "Your description" : "In the site's words"}</h4>
+        <h4>In the site's words</h4>
         <p>{entry.sentence}</p>
         <h4>What counts as done</h4><p>{entry.done}</p>
         <h4>Work area</h4>
@@ -92,7 +87,7 @@ function JobPreview({ entry, active, site, paused, togglePlayback, interact, res
       <button type="button" onClick={() => {
         setSaved(false);
         setReply(null);
-        reset();
+        interact();
       }}>Reset example</button>
     </div>
   </>;
@@ -100,7 +95,6 @@ function JobPreview({ entry, active, site, paused, togglePlayback, interact, res
 
 export function SampleJob({ note }: { note?: ReactNode } = {}) {
   const [index, setIndex] = useState(0);
-  const [site, setSite] = useState(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const sample = SAMPLE_JOBS[index]!;
   const clip = EXAMPLE_CLIPS.find(c => c.slug === sample.slug)!;
@@ -143,10 +137,6 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
 
     <div className="fj-player">
       <div className="fj-figtop">
-        <div className="fj-view" role="group" aria-label="View as">
-          <button type="button" aria-pressed={!site} onClick={() => { setChosen(true); setSite(false); }}>Operator</button>
-          <button type="button" aria-pressed={site} onClick={() => { setChosen(true); setSite(true); }}>Site</button>
-        </div>
         <div className="fj-caption">
           <strong>{EXAMPLE_TAG}</strong>
           <small>{EXAMPLE_CLIPS_HEAD_NOTE}</small>
@@ -167,7 +157,7 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
       <div className="fj-panels">
         {SAMPLE_JOBS.map((entry, i) => <div key={entry.slug} id={`sample-job-panel-${i}`} className="fj-panel-example"
           role="tabpanel" aria-labelledby={`sample-job-tab-${i}`} hidden={i !== index}>
-          <JobPreview active={i === index} reset={() => { setChosen(true); setSite(false); }} entry={entry} site={site} paused={paused}
+          <JobPreview active={i === index} entry={entry} paused={paused}
             interact={() => setChosen(true)} togglePlayback={() => { setChosen(true); setPaused(!paused); }} />
         </div>)}
       </div>

@@ -178,6 +178,10 @@ describe("the page for deployment companies", () => {
       fireEvent.click(screen.getByRole("tab", { name: entry.tab }));
       const job = screen.getByRole("region", { name: "The job" });
       const estimate = within(job).getByRole("complementary");
+      expect(screen.queryByRole("group", { name: "View as" })).toBeNull();
+      expect(screen.queryByText(/^(Operator|Site)$/)).toBeNull();
+      expect(within(estimate).getByRole("heading", { name: "Site estimate" })).toBeVisible();
+      expect(within(estimate).getByRole("button", { name: "Apply" })).toBeVisible();
       expect(estimate).toHaveTextContent(entry.volume);
       expect(estimate).toHaveTextContent(entry.unit);
       for (const value of [entry.hours, entry.people, entry.start, entry.approval, entry.question]) {
@@ -196,10 +200,6 @@ describe("the page for deployment companies", () => {
     fireEvent.click(button("Save job"));
     fireEvent.click(button("Need more details"));
     expect(sample.getByRole("status")).toHaveTextContent(SAMPLE_JOBS[0]!.question);
-    fireEvent.click(button("Site"));
-    expect(sample.getByText("Operator response")).toBeVisible();
-    expect(sample.queryByRole("button", { name: "Apply" })).toBeNull();
-    fireEvent.click(button("Operator"));
     fireEvent.click(button("Next example"));
     expect(button("Save job")).toHaveAttribute("aria-pressed", "false");
     expect(sample.queryByRole("status")).toBeNull();
