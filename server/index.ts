@@ -319,8 +319,6 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
   let viteHmr = false;
   server.on("upgrade", refuseUpgrades({ viteHmr: () => viteHmr }));
 
-  app.use(appErrorHandler);
-
   const publicDir = getPublicAssetDir(isProduction);
   const robotsPath = getPublicAssetPath(isProduction, "robots.txt");
   const sitemapPath = getPublicAssetPath(isProduction, "sitemap.xml");
@@ -390,6 +388,9 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
         : undefined,
     );
   }
+
+  // Last: an error handler only sees what was registered before it.
+  app.use(appErrorHandler);
 
   const PORT = env.PORT;
   // Customer email is delivered from this process; local QA that disables
