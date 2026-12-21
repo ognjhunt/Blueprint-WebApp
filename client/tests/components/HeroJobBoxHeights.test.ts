@@ -26,10 +26,21 @@ describe("the home box's height where the placeholder types the fuller example",
     for (const index of outside) expect(index).toBeLessThan(at);
   });
 
-  it("keeps the short box (84 px) to widths under the condition, where the placeholder stays short", () => {
-    const short = [...css.matchAll(/@media ([^{]+)\{[^@]*?\.hero-box textarea \{ min-height: 84px; \}/g)].map(m => m[1].trim());
+  // 107 px since 2026-12-21: the 84 px it was, and one line at the bottom for "Add video" (owner: inside the box).
+  it("keeps the short box (107 px) to widths under the condition, where the placeholder stays short", () => {
+    const short = [...css.matchAll(/@media ([^{]+)\{[^@]*?\.hero-box textarea \{ min-height: 107px; \}/g)].map(m => m[1].trim());
     expect(short).toEqual(["(max-width: 372px), (max-width: 580px) and (max-height: 700px)"]);
     const widest = Math.max(...[...short[0].matchAll(/max-width: (\d+)px/g)].map(m => Number(m[1])));
     expect(widest + 1).toBe(Number(HERO_FULLER_PLACEHOLDER_MEDIA.match(/min-width: (\d+)px/)![1]));
+  });
+
+  // Owner, 2026-12-21: "Add video" sits inside the box at the bottom left, as the Tab hint sits at the bottom right. The
+  // box keeps one line at the bottom for the two of them, as padding, so words never run under either.
+  it("keeps one line at the bottom of the box for Add video and the Tab hint", () => {
+    expect(css).toMatch(/\.hero-box textarea \{[^}]*padding: 13px 15px calc\(13px \+ 23\.2px\);/);
+    // Above 580 px the box already rested one line taller than its longest placeholder, for the hint: the same heights.
+    expect(css.slice(css.indexOf(block))).toMatch(/^@media[^{]+\{\s*\.hero-box textarea \{ min-height: 121px; \}/);
+    // On a phone it had no line to spare, so it is one line taller there: 112 + 23 and 84 + 23.
+    expect(css).toMatch(/@media \(max-width: 580px\) \{[^@]*?\.hero-box textarea \{ min-height: 135px; \}/);
   });
 });

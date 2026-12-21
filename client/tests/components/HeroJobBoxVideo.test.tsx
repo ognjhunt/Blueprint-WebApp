@@ -34,13 +34,21 @@ const idle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); })
 
 // A video on the home page's box (owner, 2026-12-20). Optional: the box works exactly as before without one.
 describe("the home box's Add video", () => {
-  it("sits in the button row after Check my job, opens the file picker, and submits nothing itself", () => {
+  // Owner, 2026-12-21: "can we not put the add video button in the bottom left of the actual text box container (like how
+  // tab to fill is bottom right)". It was in the button row, where it looked bad and made the row wrap on a tablet.
+  it("sits inside the text box, opens the file picker, and submits nothing itself", () => {
     render(<HeroJobBox />);
-    const row = screen.getByRole("button", { name: "Check my job" }).parentElement!;
-    const add = within(row).getByRole("button", { name: "Add video" });
+    const field = box().parentElement!;
+    const add = within(field).getByRole("button", { name: "Add video" });
     expect(add).toHaveAttribute("type", "button");
-    // In the order they are read and tabbed: the check, its video, then the other audience's link.
-    expect([...row.querySelectorAll("button, a")].map(control => control.textContent)).toEqual(["Check my job", "Add video", "I deploy robots"]);
+    expect(add).toHaveClass("hero-box-video");
+    // Right after the box in the order things are read and tabbed: the box, its video, then the examples.
+    const order = [...document.querySelectorAll(".hero-box textarea, .hero-box button, .hero-box a")];
+    expect(order.indexOf(add)).toBe(order.indexOf(box()) + 1);
+    expect(order[order.indexOf(add) + 1]).toHaveClass("hero-starter");
+    // The button row is the two it always was.
+    const row = screen.getByRole("button", { name: "Check my job" }).parentElement!;
+    expect([...row.querySelectorAll("button, a")].map(control => control.textContent)).toEqual(["Check my job", "I deploy robots"]);
     // The picker offers the two kinds a phone records, and is not itself a tab stop or a camera request.
     expect(picker()).toHaveAttribute("accept", JOB_CHECK_VIDEO_ACCEPT);
     expect(picker()).toHaveAttribute("tabindex", "-1");

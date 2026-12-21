@@ -172,26 +172,43 @@ test("Remove video takes the video out of later checks and asks the server to de
   await shot(page, "post-video-removed", true);
 });
 
-// Found on the live page, 2026-12-21: between about 800 and 1035 pixels wide the three controls did not fit on one line
-// and "I deploy robots" dropped under "Check my job". The two buttons always share a line; "Add video" joins them where
-// there is room and takes the next line where there is not (a phone, and a tablet held upright).
-test("the home box's buttons keep their line at every width, with Add video beside them or under them", async ({ page, baseURL }) => {
+// Owner, 2026-12-21: "Add video" belongs in the bottom left of the text box itself, as the Tab hint is in its bottom right.
+// It was in the button row, where between about 800 and 1035 pixels wide it pushed "I deploy robots" onto a second line.
+test("Add video sits in the bottom left of the text box at every width, and the two buttons keep their line", async ({ page, baseURL }) => {
   await server(page, baseURL!);
+  for (const [width, height] of [[320, 640], [375, 667], [390, 844], [580, 900], [581, 900], [768, 1024], [820, 1180], [1024, 768], [1280, 800], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const hero = page.locator("main .pp-hero");
+    const at = `at ${width}x${height}`;
+    const text = (await hero.getByRole("textbox").boundingBox())!;
+    const add = (await hero.getByRole("button", { name: "Add video" }).boundingBox())!;
+    // Inside the box, hard against its bottom left corner.
+    expect(add.x - text.x, `left edge ${at}`).toBeGreaterThanOrEqual(0);
+    expect(add.x - text.x, `left edge ${at}`).toBeLessThanOrEqual(16);
+    expect(text.y + text.height - (add.y + add.height), `bottom edge ${at}`).toBeGreaterThanOrEqual(0);
+    expect(text.y + text.height - (add.y + add.height), `bottom edge ${at}`).toBeLessThanOrEqual(10);
+    expect(add.x + add.width, `inside the box ${at}`).toBeLessThanOrEqual(text.x + text.width);
+    // The box keeps that strip clear: its own padding is at least as tall as the button's place in it, so words never run under.
+    const reserved = await hero.getByRole("textbox").evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
+    expect(reserved, `strip kept clear ${at}`).toBeGreaterThanOrEqual(text.y + text.height - add.y - 2);
+    // The two buttons share their line, as they did before there was a video.
+    const check = (await hero.getByRole("button", { name: "Check my job" }).boundingBox())!;
+    const deploy = (await hero.getByRole("link", { name: "I deploy robots" }).boundingBox())!;
+    expect(Math.abs((check.y + check.height / 2) - (deploy.y + deploy.height / 2)), `one line ${at}`).toBeLessThanOrEqual(2);
+    expect(await fits(page), `nothing runs off the side ${at}`).toBe(true);
+    if (width === 390 || width === 1280) await shot(page, `home-in-box-${width}`);
+  }
+  // Six lines of words: the box grows, and the button stays in its corner with the words above it.
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  const row = page.locator(".hero-box-row");
-  await expect(row.getByRole("button", { name: "Add video" })).toBeVisible();
-  const middle = async (name: string, role: "button" | "link") => {
-    const box = (await row.getByRole(role, { name }).boundingBox())!;
-    return Math.round(box.y + box.height / 2);
-  };
-  for (const width of [320, 390, 580, 581, 700, 800, 801, 834, 900, 960, 961, 1000, 1024, 1035, 1036, 1179, 1180, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    const check = await middle("Check my job", "button"), deploy = await middle("I deploy robots", "link"), video = await middle("Add video", "button");
-    expect(Math.abs(check - deploy), `Check my job and I deploy robots share a line at ${width}px`).toBeLessThanOrEqual(2);
-    const ownLine = width <= 580 || (width >= 801 && width <= 960);
-    if (ownLine) expect(video, `Add video is on the next line at ${width}px`).toBeGreaterThan(check + 30);
-    else expect(Math.abs(video - check), `Add video is beside the buttons at ${width}px`).toBeLessThanOrEqual(6);
-    expect(await fits(page), `nothing runs off the side at ${width}px`).toBe(true);
-  }
+  const hero = page.locator("main .pp-hero");
+  await hero.getByRole("textbox").fill(Array.from({ length: 6 }, (_, line) => `Line ${line + 1} of the description of the job.`).join("\n"));
+  const text = (await hero.getByRole("textbox").boundingBox())!;
+  const add = (await hero.getByRole("button", { name: "Add video" }).boundingBox())!;
+  expect(text.y + text.height - (add.y + add.height)).toBeLessThanOrEqual(10);
+  const lastLineBottom = await hero.getByRole("textbox").evaluate((el: HTMLTextAreaElement) =>
+    el.getBoundingClientRect().top + el.clientTop + el.scrollHeight - parseFloat(getComputedStyle(el).paddingBottom));
+  expect(lastLineBottom).toBeLessThanOrEqual(add.y + 2);
+  await shot(page, "home-in-box-six-lines");
 });
