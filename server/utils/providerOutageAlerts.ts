@@ -6,6 +6,7 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { claimOpsAlert, opsAlertSendKey } from "./opsAlertClaim";
 import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
 import { providerOutageAlertText, type ProviderOutage } from "./providerOutage";
 
@@ -16,15 +17,16 @@ export async function noteProviderOutage(outage: ProviderOutage): Promise<void> 
   const store = db;
   try {
     const ref = store.collection(PROVIDER_OUTAGE_ALERTS_COLLECTION).doc(`${outage.provider}-${outage.cause}`);
-    const opened = await store.runTransaction(async tx => {
-      if ((await tx.get(ref)).data()?.open === true) return false;
-      tx.set(ref, { provider: outage.provider, cause: outage.cause, open: true, opened_at_ms: Date.now() }, { merge: true });
-      return true;
-    });
-    if (!opened) return;
+    // A closed episode says nothing about the next outage.
+    const send = await claimOpsAlert(store, ref, { provider: outage.provider, cause: outage.cause, open: true,
+      opened_at_ms: Date.now() }, Date.now(), marker => marker.open === true);
+    if (send <= 0) return;
     const waiting = await store.collection("captureCoverageReviews").where("state", "==", "waiting_provider")
       .where("provider_outage.provider", "==", outage.provider).where("provider_outage.cause", "==", outage.cause).limit(500).get();
-    await sendRateLimitedOpsAlert(`provider_outage:${outage.provider}:${outage.cause}`, providerOutageAlertText(outage, Math.max(1, waiting.docs.length)));
+    const slack = await sendRateLimitedOpsAlert(opsAlertSendKey(`provider_outage:${outage.provider}:${outage.cause}`, send),
+      providerOutageAlertText(outage, Math.max(1, waiting.docs.length)));
+    // Not taken: the next refused reading says it again.
+    if (slack?.sent === true) await ref.set({ delivered_at_iso: new Date().toISOString() }, { merge: true });
   } catch (error) {
     logger.warn({ error, provider: outage.provider, cause: outage.cause }, "Provider outage alert could not be recorded");
   }

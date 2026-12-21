@@ -21,6 +21,8 @@ function outboxStore(entries: Array<{ id: string; data: Record<string, unknown> 
   return {
     markers,
     reads,
+    runTransaction: async <T>(run: (tx: any) => Promise<T>) => run({ get: (ref: any) => ref.get(),
+      set: (ref: any, data: Record<string, unknown>) => { void ref.set(data); } }),
     collection: (name: string) => ({
       where: (_field: string, _op: string, value: unknown) => ({
         limit: (n: number) => ({
@@ -31,7 +33,8 @@ function outboxStore(entries: Array<{ id: string; data: Record<string, unknown> 
         }),
       }),
       doc: (id: string) => ({
-        get: async () => ({ exists: name === "opsOutboxFailureAlerts" && markers.has(id) }),
+        get: async () => ({ exists: name === "opsOutboxFailureAlerts" && markers.has(id), data: () => markers.get(id) }),
+        set: async (data: Record<string, unknown>) => { markers.set(id, { ...markers.get(id), ...data }); },
         create: async (data: Record<string, unknown>) => {
           if (markers.has(id)) throw Object.assign(new Error("exists"), { code: 6 });
           markers.set(id, data);
@@ -74,6 +77,27 @@ describe("terminal outbox failure scan", () => {
     const third = await scanTerminalOutboxFailures({ store: store as never, alert, email: email as never });
     expect(third.newlyAlerted).toBe(0);
     expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a row again when neither Slack nor the email took it, and never one reported before", async () => {
+    const failed = (id: string) => ({ id: `${id}:task_received`, data: { status: "failed", requestId: id, kind: "task_received" } });
+    const store = outboxStore([failed("req-0"), failed("req-1")]);
+    // A marker as stored before: written when the row was taken, with nothing about delivery.
+    store.markers.set("req-0:task_received", { outbox_key: "req-0:task_received", alerted_at_iso: "2026-12-01T00:00:00.000Z" });
+    const alert = vi.fn(async (_key: string, _text: string) => ({ sent: false }));
+    const email = vi.fn(async () => ({ sent: false }));
+    const start = Date.parse("2026-11-10T12:00:00Z");
+    const scan = (minutes: number) => scanTerminalOutboxFailures({ store: store as never, alert, email: email as never,
+      now: () => start + minutes * 60_000 });
+    expect(await scan(0)).toEqual({ failed: 2, newlyAlerted: 0 });
+    // Slack takes it this time; the key is new, so the 15-minute limit on one key does not swallow it.
+    alert.mockResolvedValue({ sent: true });
+    expect(await scan(5)).toEqual({ failed: 2, newlyAlerted: 1 });
+    expect(new Set(alert.mock.calls.map(call => call[0])).size).toBe(2);
+    expect(String(alert.mock.calls[1][1])).not.toContain("req-0");
+    __resetBetaOpsMonitorForTests();
+    expect(await scan(10)).toEqual({ failed: 2, newlyAlerted: 0 });
+    expect(alert).toHaveBeenCalledTimes(2);
   });
 
   it("is a no-op without Firestore", async () => {
