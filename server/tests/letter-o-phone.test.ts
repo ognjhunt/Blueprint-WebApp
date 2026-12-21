@@ -26,7 +26,8 @@ describe("a phone number written with look-alike letters holds a described job",
     "Call 512 555 0 I 4 7 for the layout.",
     "Call 512 555 l 1 4 7 for the layout.",
     // A review of PR #1490: every separator the phone detector reads, before the letter and back to the word that calls.
-    // (Groups joined by "/" are never a phone number, written in digits or not: "24/7", fractions and dates.)
+    // (Groups joined by "/" are one only in an area code's shape or after a word that calls, never "24/7", a fraction or a
+    // date: `ordinary-job-words.test.ts`.)
     "Call 512,555 l 147 for the layout.",
     "Call (512) 555 · l 147 for the layout.",
     "Call five one two five five five O one four seven for the layout.",

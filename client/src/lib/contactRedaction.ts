@@ -63,14 +63,53 @@ const QUANTITY_AFTER = /^\s*(?:boxes|box|cartons?|cases?|totes?|items?|pieces?|u
 /** A word that calls just before a number ("Call ", "text me on ", "Phone: "): the number is one to reach someone at. */
 const CALLED_BEFORE = /\b(?:call|phone|ring|text|dial|tel|fax|reach|contact|whatsapp)\b(?:\s+(?:me|us|him|her|them|on|at))*\s*:?\s*$/i;
 
+/**
+ * What stands around a number, under the current rules (2026-12-21). Its shape alone held "Shift is 0600-1430" and "Part
+ * number 100-200-3000" as phone numbers, and let "Call 415/555-0199" and "Call 5550199" through.
+ *
+ * - A calling word with a few words between it and the number ("Call Dana on ", "Tel. ", "text the desk at ").
+ * - A word for a number that reaches someone, close before ("Our number is ").
+ * - A label for a reference number ("Part number ", "UPC ", "Lot "); never "to order " or "for parts ", which call.
+ * - Hours on a 24-hour clock ("0600-1430", "0600-1430 1430-2300", then "5" of "5 days"), in steps of five minutes.
+ * - A number grouped as telephones group it ("512-555-0142", "461-0721", "8213 0141", "612 345 678"): never taken for a
+ *   reference number, whatever its label ("Orders: 461-0721").
+ * - A slash inside a number: an area code and a number ("415/555-0199", "0171/1234567"), or five pairs ("01/23/45/67/89").
+ *   Fractions, dates, ratios and lists of sizes are none of these.
+ */
+const CALLED_NEARBY = /\b(?:call|phone|ring|text|dial|tel|telephone|fax|reach|contact|whatsapp|mobile)\b\.?(?:(?:\s+[\p{L}'’]+){0,4}\s+(?:on|at))?(?:\s+(?:me|us|him|her|them|number|no\.?|is))*\s*[:#]?\s*$/iu;
+const NUMBER_TO_REACH = /\b(?:call|phone|ring|text|dial|tel|telephone|fax|reach|contact|whatsapp|mobile|cell|number)\b[^.!?\n]{0,16}$/i;
+const REFERENCE_LABEL = /(?<!\b(?:to|for)\s+)\b(?:parts?|skus?|upcs?|eans?|gtins?|asins?|nsns?|lots?|batch(?:es)?|models?|orders?|po|serials?|items?|barcodes?|labels?|refs?|references?|tickets?|invoices?)\b(?:\s+(?:numbers?|nos?\.?|codes?|ids?|labels?|numbered|is|are|looks?|like))*\s*[:#]?\s*$/i;
+const CLOCK = "(?:[01]\\d|2[0-4])[0-5][05]";
+const CLOCK_HOURS = new RegExp(`^${CLOCK}\\s*[-–—]\\s*${CLOCK}(?:\\s+${CLOCK}\\s*[-–—]\\s*${CLOCK})*(?:\\s+\\d{1,2})?$`);
+const DIALLED_SHAPE = /^(?:(?:1[-. ]?)?\(?[2-9]\d{2}\)?[-. ]*[2-9]\d{2}[-. ]*\d{4}|\d{3}[-. ]+\d{4}|\d{4}[-. ]+\d{4}|\d{3}[-. ]+\d{3}[-. ]+\d{3}|0\d*[-. ]+\d.*)$/;
+const SLASHED_NUMBER = /^(?:\(?[2-9]\d{2}\)?\s*\/\s*[2-9]\d{2}\s*[-./ ]\s*\d{4}|\(?0\d{2,4}\)?\s*\/\s*\d(?:[-. ]?\d){5,9}|0\d(?:\/\d{2}){4})$/;
+const SLASHED_DATE = /^(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}\/\d{1,2}\/\d{1,2})(?![\d/])/;
+
+/** Whether a number joined by a slash is a phone number under the current rules. */
+function slashedPhone(text: string, following: string, preceding: string): boolean {
+  if (SLASHED_DATE.test(text) || QUANTITY_AFTER.test(following)) return false;
+  return SLASHED_NUMBER.test(text) || CALLED_NEARBY.test(preceding);
+}
+
+/** Whether a run of figures is hours of the day, a reference number or two measurements, by its shape and its label. */
+function ordinaryFigures(text: string, preceding: string): boolean {
+  if (CLOCK_HOURS.test(text)) return !NUMBER_TO_REACH.test(preceding);
+  if (CALLED_NEARBY.test(preceding)) return false;
+  // Two or more decimals side by side ("38.500 39.250").
+  if (/^\d+\.\d+(?:\s+\d+\.\d+)+$/.test(text)) return true;
+  return REFERENCE_LABEL.test(preceding) && /^\d/.test(text) && !DIALLED_SHAPE.test(text);
+}
+
 function isPhone(candidate: string, following: string, wide = false, preceding = ""): boolean {
   const digits = candidate.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return false;
   const text = candidate.trim();
-  if (/\//.test(text) && !/^\+/.test(text)) return false; // fractions and "24/7"-style ratios, dates written with slashes
+  // Fractions and "24/7"-style ratios, dates written with slashes.
+  if (/\//.test(text) && !/^\+/.test(text)) return wide && slashedPhone(text, following, preceding);
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false; // an ISO date
   if (!wide && /^\d{1,3}(?:[ ,.]\d{3})+$/.test(text)) return false; // thousands: "1 200 000", "1.200.000"
   if (wide) {
+    if (ordinaryFigures(text, preceding)) return false;
     // An ISO date with its hour ("2026-11-12 09" of "2026-11-12 09:00").
     if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}$/.test(text)) return false;
     // Thousands with commas ("1,200,000", "1,200,000.50").
@@ -85,7 +124,9 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
     // unless a word that calls comes just before it ("Call 512 555 0 1 4 7"; F-11, owner 2026-11-30).
     if ((text.match(/\d+/g) ?? []).filter(group => group.length === 1).length >= 2 && !CALLED_BEFORE.test(preceding)) return false;
   }
-  if (/^\d+(?:\.\d+)?$/.test(text) && !/^0/.test(text) && digits.length < 10) return false; // one plain number under ten digits
+  // One plain number under ten digits; under the current rules it is one to reach someone at after a word that calls.
+  if (/^\d+(?:\.\d+)?$/.test(text) && !/^0/.test(text) && digits.length < 10)
+    return wide && /^\d+$/.test(text) && CALLED_NEARBY.test(preceding) && !QUANTITY_AFTER.test(following);
   const range = /^(\d{1,4})\s*-\s*(\d{1,4})$/.exec(text); // a range, such as "1000-2000 boxes a week"
   if (range && range[1].length === range[2].length && Number(range[1]) < Number(range[2]) && RANGE_UNIT.test(following)) return false;
   return true;
@@ -219,7 +260,7 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     .replace(wide ? WIDE_PHONE_CANDIDATE : PHONE_CANDIDATE, (match: string, offset: number, normalized: string) => {
       // Keep the separators the match swallowed at its edges.
       const lead = /^\s*/.exec(match)?.[0] ?? "";
-      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(Math.max(0, offset - 32), offset))
+      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(Math.max(0, offset - 48), offset))
         ? `${lead}${REMOVED}` : match;
     });
 }
@@ -582,6 +623,35 @@ function streetFormPattern(word: string): string | null {
   return forms ? `(?:${forms.join("|")})\\.?` : null;
 }
 
+/**
+ * Ordinary words that are also US towns (2026-12-21: a site in Mobile, AL that wrote "A mobile robot base carries bins" was
+ * read as "A robot base carries bins", with nothing to show the gap). In a sentence such a word is the town only where it
+ * is written as one: with a capital inside the sentence, or after a place word with the phrase ending there ("near
+ * mobile, al"). Any other town is taken out in any case, as before.
+ */
+const ORDINARY_TOWN_WORDS = new Set(["bath", "bend", "boulder", "branch", "bridge", "buffalo", "clay", "coal", "commerce", "corn",
+  "cotton", "crane", "diamond", "early", "energy", "enterprise", "flint", "garage", "globe", "golden", "granite", "hope", "humble",
+  "independence", "industry", "iron", "liberty", "lime", "marble", "media", "mobile", "needles", "normal", "oil", "orange", "plain",
+  "plains", "post", "price", "progress", "rail", "reading", "rich", "rifle", "rolling", "sandwich", "sparks", "speed", "spring",
+  "springs", "start", "story", "strong", "sugar", "sun", "superior", "surprise", "tool", "trade", "union", "walnut", "weed", "white"]);
+function townWordPattern(word: string): RegExp {
+  const [first, ...rest] = [...fold(word).toLowerCase()].map(escapeRegExp);
+  const tail = rest.map(letter => `[${letter}${letter.toUpperCase()}]`).join(""), anyFirst = `[${first}${first.toUpperCase()}]`;
+  const place = "\\b(?:[Aa]t|[Oo]n|[Ii]n|[Nn]ear|[Ff]rom)\\s+", end = "(?![\\p{L}\\p{N}])";
+  const state = `(?:\\s*,?\\s*(?:${US_STATES})${end})?(?:\\s*,?\\s*\\d{5}(?:-\\d{4})?${end})?`;
+  // "Mobile, AL" is the town wherever it stands, its postal code with it.
+  const withState = `(?:${place})?${anyFirst}${tail}\\s*,\\s*(?:${US_STATES}|${US_STATES.toLowerCase()})${end}(?:\\s*,?\\s*\\d{5}(?:-\\d{4})?${end})?`;
+  return new RegExp(`${withState}|${place}${anyFirst}${tail}${end}(?=\\s*(?:[,.;:!?)]|$))|(?:${place})?(?<=[\\p{L}\\p{N},]\\s+)${first.toUpperCase()}${tail}${end}${state}`, "gu");
+}
+/** Workplace words: an address part made only of these and a number names no place ("Warehouse", "Dock 4", "Line 2"). */
+const WORKPLACE_PART_WORDS = new Set(["the", "our", "a", "aisle", "back", "bay", "building", "cell", "conveyor", "counter", "dock", "door",
+  "factory", "floor", "front", "gate", "kitchen", "laundry", "line", "loading", "machine", "packing", "plant", "rack", "receiving", "room",
+  "shelf", "shipping", "site", "station", "storage", "store", "stockroom", "warehouse", "workshop", "zone"]);
+function workplacePart(part: string): boolean {
+  const words = fold(part).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.some(word => WORKPLACE_PART_WORDS.has(word)) && words.every(word => WORKPLACE_PART_WORDS.has(word) || /^\d+$/.test(word));
+}
+
 /** A known value as a pattern: case-insensitive, any whitespace or punctuation (or none) between its words. */
 function knownValuePattern(value: string, withPlaceWord = false, wide = false): RegExp | null {
   const words = fold(value).split(/[^\p{L}\p{N}@]+/u).filter(Boolean);
@@ -658,6 +728,8 @@ function capitalisedWordPattern(word: string): RegExp | null {
  * untouched. The middle words never include little joining words ("and", "the", "on" …). The rules are the retired
  * Pipeline job packet export's (`redact_contacts`, 2026-11-19), carried here so the one delivery path keeps them.
  */
+/** The letters of a pattern in any case, its other marks as they are. */
+const anyCaseLetters = (pattern: string) => pattern.replace(/(?<!\\)[a-z]/g, letter => `[${letter}${letter.toUpperCase()}]`);
 const anyCase = (word: string) => [...word].map(letter => `[${letter.toLowerCase()}${letter.toUpperCase()}]`).join("");
 const STREET_WORDS_CLEAR = ["street", "avenue", "ave", "boulevard", "blvd", "highway", "hwy", "parkway", "pkwy"]
   .map(anyCase).join("|");
@@ -688,6 +760,43 @@ const NAME_WORD = "\\p{Lu}[\\p{L}'.-]*";
 const DIRECTION = "(?:(?:N|S|E|W|NE|NW|SE|SW|North|South|East|West)\\.?\\s+)?";
 /** A numbered street's ordinal ("5th", "42nd", "1ST"). */
 const ORDINAL = "\\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH)";
+/**
+ * Goods, not an address (2026-12-21): "Assemble 300 Direct Drive motors a day", "Tend 2 Haas ST-20 lathes" and "Bend 80
+ * aluminum street signs" were cut and held as streets. The words on both sides say so, and both must: a word that
+ * handles or counts goods right before the number, and the thing itself right after the street word. An address has a
+ * place word before it, or ends its phrase. In doubt it is an address ("12 Hilltop Drive receives pallets", "Clean 12 Elm
+ * Street offices"), and one with a unit, a city or a postal code always is.
+ */
+const GOODS_VERB = "assemble|bag|bake|bend|box|build|cook|count|cut|deburr|drill|feed|fill|fit|fold|glue|grind|hang|insert|kit|label"
+  + "|load|machine|make|move|pack|paint|palletize|palletise|depalletize|depalletise|pick|place|polish|press|produce|put|sand|seal|sew"
+  + "|sort|stack|tape|tend|trim|unload|unpack|unstack|weigh|weld|wrap";
+const beforeCount = (verbs: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${verbs})(?:s|es|ing)?(?:\\s+(?:a|an|about|around|roughly|nearly|up to|over))?\\s*$`, "iu");
+const GOODS_BEFORE = beforeCount(GOODS_VERB);
+/** With the street words that are also job words, "restock" too ("Restock 12 Food Court tables"); never "clean" or "use". */
+const GOODS_BEFORE_JOB_WORD = beforeCount(`${GOODS_VERB}|restock`);
+/** A lower-case word that is a thing: not one that carries the sentence on after a place ("12 Elm Street every morning"),
+ * and not a part of a place, what stands at one or what one does ("Load 12 Elm Street trucks", "… receives pallets"). */
+const AT_A_PLACE = "building|campus|deliver(?:y|ies)|depot|dock|door|drivers?|entrance|exit|facility|gate|lobby|lot|offices?|orders?|parking|plant"
+  + "|ramp|site|staff|store|team|trailers?|trucks?|vans?|warehouse|yard|closes|gets|handles|is|loads|makes|opens|packs|receives|runs|sends"
+  + "|serves|ships|sorts|stores|takes|unloads";
+const THING_WORD = String.raw`(?!(?:a|across|after|an|and|are|as|at|before|behind|beside|between|both|but|by|daily|during|each|every|first|for|from|has|have|here|if|in|inside|into|is|near|needs?|next|nightly|now|of|off|on|onto|opposite|or|our|outside|over|past|per|so|than|that|the|then|there|through|to|today|tomorrow|tonight|under|until|via|was|we|weekly|were|when|where|which|while|who|with|without|you)(?![\p{L}]))\p{Ll}{2,}`;
+const THING_AFTER = new RegExp(`^\\s+(?!(?:${AT_A_PLACE})s?(?![\\p{L}]))${THING_WORD}`, "u");
+/** A model's number on the street word ("ST-20"). */
+const MODEL_AFTER = /^-\d/;
+/** A count right after the number ("200 seat Food Court"): a house number has a name, a direction or the street after it. */
+const COUNTED_BY = /^\s*\d{1,6}\s+(?:seats?|tables?|beds?|rooms?|doors?|boxes|cartons|cases|totes|pallets|units|parts|pieces|bags|trays|racks?)\s/u;
+const JOB_STREET_WORD = /(?:Drive|Place|Court|St|ST|Ln|Dr|Way|Ct|Pl|Square|Sq|Terrace)$/;
+const STREET_WORD_LAST = /(?:street|st|avenue|ave|boulevard|blvd|highway|hwy|parkway|pkwy|road|rd|lane|ln|drive|dr|way|place|pl|court|ct|square|sq|terrace)$/i;
+export function countedGoods(match: string, before: string, after: string): boolean {
+  if (!STREET_WORD_LAST.test(match) || /^\s*(?:at|on|in|near|from)\s/i.test(match)) return false;
+  const jobWord = JOB_STREET_WORD.test(match);
+  if (jobWord && COUNTED_BY.test(match)) return true;
+  if (!(jobWord ? GOODS_BEFORE_JOB_WORD : GOODS_BEFORE).test(before)) return false;
+  if (THING_AFTER.test(after)) return true;
+  // A model ("ST-20"), a drink's name, and a job word with no street name before it ("20 Square D breakers").
+  return jobWord && (MODEL_AFTER.test(after) || (/Dr$/.test(match) && /^\.?\s+Pepper\b/.test(after)) || /^\s*\d{1,6}\s+\p{L}+$/u.test(match));
+}
+
 const STREETS: readonly RegExp[] = [
   new RegExp(`${HOUSE}(?:${MIDDLE_ANY_CASE}\\s+){1,3}(?:${STREET_WORDS_CLEAR})\\b${TAIL}`, "gu"),
   new RegExp(`${HOUSE}(?:${NAME_WORD}\\s+){1,3}(?:${STREET_WORDS_ANY})\\b${TAIL}`, "gu"),
@@ -705,6 +814,17 @@ const STREETS: readonly RegExp[] = [
 const ORDINAL_STREETS: readonly RegExp[] = [
   new RegExp(`${HOUSE}${DIRECTION}${ORDINAL}\\s+(?:${STREET_WORDS_ANY}|${STREET_WORDS_NAMED}|${STREET_WORDS_WEAK})\\b${TAIL}`, "gu"),
   new RegExp(`${LEAD}(?<![\\p{L}\\p{N}])${DIRECTION}${ORDINAL}\\s+(?:${STREET_WORDS_CLEAR}|${anyCase("road")}|${anyCase("rd")}|${STREET_WORDS_NAMED}|${STREET_WORDS_WEAK})\\b${TAIL}`, "gu"),
+];
+
+/**
+ * A house number written as a word (2026-12-21: "at one market street" was listed): after a place word in any case, or
+ * with capitals ("One Market Street"). Clear street words only, and never with the thing itself after it ("from two
+ * different street vendors").
+ */
+const NUMBER_WORD = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|fifty|(?:one|two|three|four|five|six|seven|eight|nine)\\s+hundred";
+const WORD_NUMBER_STREETS: readonly RegExp[] = [
+  new RegExp(`\\b(?:[Aa]t|[Oo]n|[Ii]n|[Nn]ear|[Ff]rom)\\s+(?:${NUMBER_WORD.split("|").map(anyCaseLetters).join("|")})\\s+(?:${MIDDLE_ANY_CASE}\\s+){1,2}(?:${STREET_WORDS_CLEAR})\\b${TAIL}`, "gu"),
+  new RegExp(`(?<![\\p{L}\\p{N}])(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve|Fifteen|Twenty|Fifty)\\s+(?:${NAME_WORD}\\s+){1,2}(?:${STREET_WORDS_CLEAR})\\b${TAIL}`, "gu"),
 ];
 
 /**
@@ -764,9 +884,26 @@ const COUNT_WORDS: readonly string[] = [
 ];
 const anyCaseWords = (words: Iterable<string>) => [...new Set(words)].filter(word => /^\p{L}+$/u.test(word))
   .sort((a, b) => b.length - a.length).map(anyCase).join("|");
-const COUNT_WORD = String.raw`(?:${anyCaseWords(COUNT_WORDS)})(?![\p{L}\p{N}])`;
+export const COUNT_WORD = String.raw`(?:${anyCaseWords(COUNT_WORDS)})(?![\p{L}\p{N}])`;
 /** A number that a count word follows is a quantity ("12000 units"). */
 const NOT_A_COUNT = String.raw`(?![^\S\n]+${COUNT_WORD})`;
+/**
+ * A US address on a numbered road that `ROADS` does not name (stress test 2026-12-04: "4500 FM 1625", "12000 RM 2222",
+ * "4500 US 290", "4500 TX-71", "12000 N IH 35" and "123 CR 130" were listed whole and reached companies). With a house
+ * number and an optional direction: a Texas farm-to-market or ranch road (FM, RM, RR), a state highway (SH), an
+ * interstate written IH, a county road (CR), a US route written with a space, a loop, spur or beltway, or a state's two
+ * letters (or Michigan's M) joined to the number by a hyphen. Not a count ("4500 US 50 gallon drums"), and "Loop", "Spur"
+ * and "Beltway" need their capital ("run 4500 loop 3" is a job's loop). Written out ("Farm to Market Road 1625", "Ranch to
+ * Market Road 2222"), the road alone is one, as "Highway 99" is.
+ */
+const ROUTE_NAME = String.raw`(?:F\.?M\.?|R\.?M\.?|R\.?R\.?|S\.?H\.?|IH|C\.?R\.?|US|U\.S\.|Loop|Spur|Beltway|(?:${US_STATES}|M)(?=-))`;
+const FARM_OR_RANCH_ROAD = String.raw`(?:${anyCase("farm")}|${anyCase("ranch")})(?:[^\S\n]+|-)${anyCase("to")}(?:[^\S\n]+|-)`
+  + String.raw`${anyCase("market")}(?:[^\S\n]+(?:${anyCase("road")}|${anyCase("rd")}\.?))?`;
+const NUMBERED_ROUTE_ADDRESSES: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])\d{1,6}[A-Za-z]?[^\S\n]+(?:(?:N|S|E|W|North|South|East|West)\.?[^\S\n]+)?${ROUTE_NAME}`
+    + String.raw`(?:[^\S\n]*-[^\S\n]*|[^\S\n]+)\d{1,4}[A-Z]?(?![\p{L}\p{N}])${NOT_A_COUNT}`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${FARM_OR_RANCH_ROAD}[^\S\n]*-?[^\S\n]*\d{1,4}(?![\p{L}\p{N}])`, "gu"),
+];
 const POSTCODES = [
   // British: the outward code, one space, a digit and two letters the inward code may hold (never C, I, K, M, O or V).
   // The space is required, so a part number ("M12AB") is not one.
@@ -817,7 +954,7 @@ const CONTINENTAL_STREETS: readonly RegExp[] = [
   new RegExp(String.raw`(?<![\p{L}\p{N}])${NAME_FIRST_ROMANCE}(?![\p{L}\p{N}])`, "gu"),
   new RegExp(String.raw`(?<![\p{L}\p{N}])${GERMANIC_STREET}(?![\p{L}\p{N}])`, "gu"),
 ];
-const PLACE_FORMS: readonly RegExp[] = [ROADS, PO_BOX, ...POSTCODES, ...CONTINENTAL_STREETS];
+const PLACE_FORMS: readonly RegExp[] = [ROADS, ...NUMBERED_ROUTE_ADDRESSES, PO_BOX, ...POSTCODES, ...CONTINENTAL_STREETS];
 /**
  * The address before a postal code: on its line, up to six comma-separated parts, each a unit ("Unit 7", "Suite 5B"), a
  * number and capitalised words ("12 Mill Road"), capitalised words and a number ("Damrak 1"), or capitalised words with
@@ -929,8 +1066,9 @@ export function removeIdentifyingDetails(text: string, known: KnownSiteIdentity,
     const pattern = knownValuePattern(value);
     if (pattern) out = out.replace(pattern, REMOVED);
   }
-  for (const value of byLength(values(known.addresses).flatMap(address => [address, ...addressParts(address)]))) {
-    const pattern = knownValuePattern(value, true, wide);
+  const parts = values(known.addresses).flatMap(address => [address, ...(wide ? addressParts(address).filter(part => !workplacePart(part)) : addressParts(address))]);
+  for (const value of byLength(parts)) {
+    const pattern = wide && ORDINARY_TOWN_WORDS.has(fold(value).trim().toLowerCase()) ? townWordPattern(value.trim()) : knownValuePattern(value, true, wide);
     if (pattern) out = out.replace(pattern, "");
   }
   for (const value of byLength(values(known.names))) {
@@ -946,7 +1084,10 @@ export function removeIdentifyingDetails(text: string, known: KnownSiteIdentity,
     const pattern = namePartPattern(word);
     if (pattern) out = out.replace(pattern, (_match: string, offset: number, whole: string) => nameAs(whole, offset));
   }
-  for (const street of wide ? [...STREETS, ...ORDINAL_STREETS] : STREETS) out = out.replace(street, "");
+  for (const street of wide ? [...STREETS, ...ORDINAL_STREETS] : STREETS) out = out.replace(street, (match: string, offset: number, whole: string) =>
+    wide && countedGoods(match, whole.slice(Math.max(0, offset - 40), offset), whole.slice(offset + match.length, offset + match.length + 40)) ? match : "");
+  if (wide) for (const street of WORD_NUMBER_STREETS) out = out.replace(street, (match: string, offset: number, whole: string) =>
+    THING_AFTER.test(whole.slice(offset + match.length, offset + match.length + 40)) ? match : "");
   if (wide) {
     out = out.replace(EU_ADDRESS_LINES, (_match: string, above: string) => `${ADDRESS_LINE_SIGN.test(above) ? "" : above}${REMOVED}`)
       .replace(EU_ADDRESS, REMOVED)
