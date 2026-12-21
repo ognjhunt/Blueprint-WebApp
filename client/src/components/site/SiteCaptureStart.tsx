@@ -737,6 +737,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     return () => onSavedChange?.(false);
   }, [state.status, pending?.acknowledged, onSavedChange]);
   const operationInFlight = useRef(false);
+  /** The draft as typed, behind the copy frozen for sending: what a refusal puts back. Never sent. */
+  const typedBeforeSending = useRef<{ requestId: string; draft: SiteCaptureDraft } | null>(null);
   const [retryingProcessing, setRetryingProcessing] = useState(false);
   const [retryingVideo, setRetryingVideo] = useState(false);
 
@@ -1518,6 +1520,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       }
       if (!active.current) return;
       const recoveredSubmission = Boolean(retained) || frozen.adopted;
+      if (!recoveredSubmission) typedBeforeSending.current = { requestId: frozen.value.requestId, draft: operationRecovery.draft };
       adoptRecovery(frozen.value, frozen.adopted);
       body = frozen.value.pending!.body; endpoint = frozen.value.pending!.endpoint;
       savedAnswers = JSON.parse(body); email = String(savedAnswers!.email ?? "");
@@ -1553,7 +1556,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         // server made nothing, so the form is not held as "may already be saved" (stress test 2026-11-29, lane B).
         const dailyLimit = response.status === 429 && typeof result.code === "string" && /_daily_limit$/.test(result.code);
         if ([400, 401, 403, 422].includes(response.status) || dailyLimit) {
-          await retain({ ...frozen.value, pending: null }, body); setPending(recovery.current.pending);
+          // The frozen copy leaves pay out and joins the answers in: the draft goes back to what the site typed.
+          const typed = typedBeforeSending.current?.requestId === frozen.value.requestId ? typedBeforeSending.current.draft : frozen.value.draft;
+          await retain({ ...frozen.value, draft: typed, pending: null }, body); setPending(recovery.current.pending);
         }
         // 409: the server already holds this job (started from another page or signed in elsewhere) and emailed its
         // private link. The saved submission is treated as the saved job, so "Start a new job" is offered and the
