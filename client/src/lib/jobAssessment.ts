@@ -46,6 +46,8 @@ export function statedState(words: string) {
     found.add(names.find(([, full]) => full.toLowerCase() === name)![0]);
   }
   for (const m of words.matchAll(CODE_AFTER_A_PLACE)) if (US_STATE_NAMES[m[1]]) found.add(m[1]);
+  // Before a ZIP code it is a state whatever comes before the comma ("Suite 400, TX 78701").
+  for (const m of words.matchAll(/,\s*([A-Z]{2})\s+\d{5}\b/g)) if (US_STATE_NAMES[m[1]]) found.add(m[1]);
   for (const m of words.matchAll(/\bin\s+([A-Z]{2})\b/g)) if (US_STATE_NAMES[m[1]] && !AMBIGUOUS_CODES.has(m[1])) found.add(m[1]);
   // A stated work site can disambiguate other states mentioned in passing.
   const sites = names.filter(([, name]) => new RegExp("\\b(?:at|in) (?:our |the )?" + name + " (?:site|facility|plant|warehouse|hotel)\\b", "i").test(words));

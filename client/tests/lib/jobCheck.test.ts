@@ -199,6 +199,6 @@ it.each([
   ["Our plant in Michigan City packs orders.", ""],
   ["Warehouse in Kansas City, MO.", "MO"], ["Kitchen in New York City.", "NY"], ["Hotel in Oklahoma City.", "OK"],
   ["Our site is in Austin, TX.", "TX"], ["Our site is in Portland, OR, and runs two shifts.", "OR"], ["A dock in Tulsa, OK", "OK"],
-  ["We pack orders in TX.", "TX"], ["Work in Texas", "TX"], ["Work in West Virginia", "WV"], ["Laundry in Washington", "WA"],
+  ["We pack orders in TX.", "TX"], ["12 Main St, Suite 400, TX 78701", "TX"], ["Work in Texas", "TX"], ["Work in West Virginia", "WV"], ["Laundry in Washington", "WA"],
   ["Cover shifts in Texas or Ohio", ""], ["Move boxes IN OR OUT", ""],
 ])("reads the state %j says as %j", (words, state) => expect(statedState(words)).toBe(state));
