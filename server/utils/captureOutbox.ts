@@ -40,8 +40,9 @@ import { siteSawApplicationIsCurrent } from "./siteSawApplication";
  * carried no key (every such row from before keys existed) is never sent again.
  *
  * This does not make producer state changes atomic with enqueueOutbox: callers
- * must retain their own pending intent for recovery, and enqueueOutbox still
- * reports both duplicate intent and storage failure as enqueued:false.
+ * must retain their own pending intent for recovery. enqueueOutbox reports both
+ * duplicate intent and storage failure as enqueued:false; the second also as
+ * failed:true.
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -387,7 +388,8 @@ function nowIso() {
  *
  * Returns whether a *new* entry was written. A duplicate key is not an error --
  * it means the event was already recorded, and the caller has done its job by
- * asking. Delivery retries use the same durable intent.
+ * asking. Delivery retries use the same durable intent. A write that failed (or no store) never throws either, and
+ * says `failed`, so a sweep does not move its due time on as if the row were there.
  */
 export type OutboxInput = Pick<OutboxEntry,
   "idempotencyKey" | "requestId" | "kind" | "to" | "subject" | "body" | "replyTo" | "jobAlert" | "accountNotice" | "robotTeamAccessNotice" | "attachments">;
@@ -409,8 +411,8 @@ export function buildOutboxEntry(entry: OutboxInput): OutboxEntry & {
   };
 }
 
-export async function enqueueOutbox(entry: OutboxInput): Promise<{ enqueued: boolean }> {
-  if (!db) return { enqueued: false };
+export async function enqueueOutbox(entry: OutboxInput): Promise<{ enqueued: boolean; failed?: true }> {
+  if (!db) return { enqueued: false, failed: true };
 
   const ref = db.collection(CAPTURE_OUTBOX_COLLECTION).doc(entry.idempotencyKey);
 
@@ -427,7 +429,7 @@ export async function enqueueOutbox(entry: OutboxInput): Promise<{ enqueued: boo
     const code = (error as { code?: number | string }).code;
     if (code === 6 || code === "already-exists") return { enqueued: false };
     logger.warn({ error, key: entry.idempotencyKey }, "Could not enqueue an outbox message");
-    return { enqueued: false };
+    return { enqueued: false, failed: true };
   }
 }
 

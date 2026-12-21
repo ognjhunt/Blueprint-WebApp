@@ -141,6 +141,45 @@ describe("sweepOutcomeQuestions", () => {
     expect(new Set(outbox().map(row => row.kind))).toEqual(new Set(["job_outcome_question"]));
   });
 
+  // A failed write read as "already queued": the due time moved on and the question was never asked.
+  it("keeps the job due when a question could not be written, and asks it at the next pass, at day 90 too", async () => {
+    seedJob(); seedIntro();
+    const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
+    const store = dbAdmin as unknown as { collection: (name: string) => any };
+    const collection = store.collection;
+    const failOneCompanyCreate = () => {
+      let failures = 1;
+      store.collection = (name: string) => {
+        const real = collection(name);
+        return name !== "captureOutbox" ? real : { ...real, doc: (id: string) => {
+          const ref = real.doc(id);
+          return !id.includes(":company:") ? ref : Object.assign(Object.create(ref), { create: async (data: unknown) => {
+            if (failures-- > 0) throw Object.assign(new Error("UNAVAILABLE"), { code: 14 });
+            return ref.create(data);
+          } });
+        } };
+      };
+    };
+    const due = () => (sharedFakeFirestoreState.docs.get("inboundRequests/req-1") as Record<string, any>).outcome_questions_due_at_ms;
+    const companyRows = () => outbox().map(row => row.id).filter(id => id.includes(":company:")).sort();
+    try {
+      for (const day of [14, 90]) {
+        failOneCompanyCreate();
+        await sweepOutcomeQuestions({ now: at(day, 60_000) });
+        expect(companyRows()).not.toContain(`job-outcome-question:req-1:co-1:company:d${day}`);
+        expect(due()).toBeGreaterThan(at(day).getTime());
+        expect(due()).toBeLessThanOrEqual(at(day, 60_000 + 15 * 60_000).getTime());
+        await sweepOutcomeQuestions({ now: at(day, 20 * 60_000) });
+        expect(companyRows()).toContain(`job-outcome-question:req-1:co-1:company:d${day}`);
+      }
+    } finally { store.collection = collection; }
+    // A row that is there already is not a failure: the due time moves on.
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...(sharedFakeFirestoreState.docs.get("inboundRequests/req-1") as object),
+      outcome_questions_due_at_ms: at(90, 30 * 60_000).getTime() });
+    expect((await sweepOutcomeQuestions({ now: at(90, 30 * 60_000) })).queued).toBe(0);
+    expect(due()).toBeNull();
+  });
+
   it("is idempotent: the same sweep twice queues once", async () => {
     seedJob(); seedIntro();
     await sweepOutcomeQuestions({ now: at(14) });

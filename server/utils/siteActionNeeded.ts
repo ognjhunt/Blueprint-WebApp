@@ -137,7 +137,7 @@ export function buildSiteActionNotification(params: { requestId: string; to: str
 
 /** Queue the job's current ask once. Never throws for a job with nothing asked; a repeat of the same ask queues nothing. */
 export async function notifySiteActionNeeded(requestId: string, known?: Record<string, any>,
-  nowMs = Date.now()): Promise<{ enqueued: boolean }> {
+  nowMs = Date.now()): Promise<{ enqueued: boolean; failed?: true }> {
   if (!db) return { enqueued: false };
   const record = known ?? (await db.collection("inboundRequests").doc(requestId).get()).data();
   const ask = await currentSiteAsk(requestId, record, undefined, nowMs);

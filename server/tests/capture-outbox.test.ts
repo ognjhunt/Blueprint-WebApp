@@ -677,3 +677,15 @@ describe("a pass sends several rows at once (audit R1, 2026-12-02)", () => {
     }
   });
 });
+
+describe("an enqueue says when the write failed", () => {
+  it("answers failed for a write that failed, never for a row that is there already", async () => {
+    sharedFakeFirestoreState.docs.clear();
+    expect(await enqueueOutbox(entry())).toEqual({ enqueued: true });
+    expect(await enqueueOutbox(entry())).toEqual({ enqueued: false });
+    const collection = vi.spyOn(db, "collection").mockReturnValueOnce({ doc: () => ({
+      create: async () => { throw Object.assign(new Error("UNAVAILABLE"), { code: 14 }); } }) } as never);
+    expect(await enqueueOutbox(entry({ idempotencyKey: "req-2:task_received" }))).toEqual({ enqueued: false, failed: true });
+    collection.mockRestore();
+  });
+});

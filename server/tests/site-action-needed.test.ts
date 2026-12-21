@@ -98,6 +98,26 @@ describe("a job that cannot continue without the site", () => {
     expect(state.docs.get(sentence[0])).toMatchObject({ status: "sent" });
   });
 
+  it("is looked at again at the next pass when its ask could not be written", async () => {
+    state.docs.set(JOB, job({ ...largeVideo(), window_sweep_due_at_ms: 1 }));
+    const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
+    const store = dbAdmin as unknown as { collection: (name: string) => any };
+    const collection = store.collection;
+    store.collection = (name: string) => {
+      const real = collection.call(store, name);
+      return name !== "captureOutbox" ? real : { ...real, doc: (id: string) => Object.assign(Object.create(real.doc(id)),
+        { create: async () => { throw Object.assign(new Error("UNAVAILABLE"), { code: 14 }); } }) };
+    };
+    const now = Date.parse("2026-11-19T12:00:00Z");
+    const { sweepWebsiteJobWindows } = await import("../utils/websiteJobWindowSweep");
+    try { await sweepWebsiteJobWindows({ now: () => now }); } finally { store.collection = collection; }
+    const due = (state.docs.get(JOB) as Record<string, any>).window_sweep_due_at_ms;
+    expect(due).toBeGreaterThan(now);
+    expect(due).toBeLessThanOrEqual(now + 60_000);
+    await sweepWebsiteJobWindows({ now: () => due });
+    expect(rows()).toHaveLength(1);
+  });
+
   it("never emails a status or progress: preparing, handed off, or a job waiting on Fullshift", async () => {
     state.docs.set(JOB, job());
     for (const [outcome, stateName] of [[null, "preparing"], [null, "handed_off"],

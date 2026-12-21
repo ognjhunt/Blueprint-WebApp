@@ -172,22 +172,24 @@ export function introductionPath(path: string): { requestId: string; companyId: 
 
 /**
  * Queue the questions of one introduction that `dayFor` names, one per side: each to that side's own address, and on an
- * internal test job only to the internal test inbox. Returns how many were new rows.
+ * internal test job only to the internal test inbox. Returns how many were new rows, and whether a write failed.
  */
 async function queueOwedQuestions(requestId: string, companyId: string, introduction: IntroductionLike, record: Record<string, unknown>,
-  dayFor: (side: OutcomeSide) => OutcomeQuestionDay | null, nowMs: number, queuedKeys?: string[]): Promise<number> {
-  let queued = 0;
+  dayFor: (side: OutcomeSide) => OutcomeQuestionDay | null, nowMs: number, queuedKeys?: string[]):
+  Promise<{ queued: number; failed: boolean }> {
+  let queued = 0, failed = false;
   for (const recipient of await recipientsOf(introduction)) {
     const day = dayFor(recipient.side);
     if (day === null) continue;
     if (isInternalTestJob(record) && !isInternalTestInbox(recipient.to)) continue;
     const email = buildOutcomeQuestionEmail({ requestId, companyId, side: recipient.side, otherSideName: recipient.otherSideName, nowMs });
     const idempotencyKey = outcomeQuestionKey(requestId, companyId, recipient.side, day);
-    const { enqueued } = await enqueueOutbox({ idempotencyKey, requestId, kind: JOB_OUTCOME_QUESTION_KIND, to: recipient.to,
+    const written = await enqueueOutbox({ idempotencyKey, requestId, kind: JOB_OUTCOME_QUESTION_KIND, to: recipient.to,
       subject: email.subject, body: email.body });
-    if (enqueued) { queued += 1; queuedKeys?.push(idempotencyKey); }
+    if (written.enqueued) { queued += 1; queuedKeys?.push(idempotencyKey); }
+    if (written.failed) failed = true;
   }
-  return queued;
+  return { queued, failed };
 }
 
 /** Every introduction on one job, a page at a time. */
@@ -228,7 +230,9 @@ async function queueJobOutcomeQuestions(requestId: string, record: Record<string
       if (!introductionTakesOutcomeQuestions(record, doc.id, company)) continue;
       for (const side of reviewSides) await askForReview({ requestId, companyId: doc.id, side }, () => new Date(nowMs));
       // The company's own question here; the site's, one per round per job, below (X-3).
-      summary.queued += await queueOwedQuestions(requestId, doc.id, data, record!, side => side === "company" ? dueFor(side) : null, nowMs);
+      const asked = await queueOwedQuestions(requestId, doc.id, data, record!, side => side === "company" ? dueFor(side) : null, nowMs);
+      summary.queued += asked.queued;
+      if (asked.failed) failed = true;
       const siteDay = dueFor("site");
       if (siteDay !== null && typeof (data as { siteOutcomeAsked?: Record<string, unknown> }).siteOutcomeAsked?.[`d${siteDay}`] !== "string")
         siteRound = true;
