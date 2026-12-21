@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PILOT_OFFER_STATEMENT_3_VERSION } from "@/lib/pilotOffers";
+import { PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
 
 /**
  * The company's home (`/app`), rebuilt as the home of a deployment team (owner, 2026-12-01: "very bland - need more
@@ -41,7 +41,7 @@ type Card = Record<string, unknown>;
 const card = (id: string, extra: Card = {}): Card => ({ id, stage: "ready", title: `Job ${id}`, headline: `Job ${id}`,
   taskFamily: "Palletizing", region: "Columbus, OH, United States", evaluationAvailable: false,
   publishedAtIso: "2026-11-29T10:00:00.000Z", thumbnailUrl: null, ...extra });
-const line = (index: number, extra: Card = {}) => ({ index, published: true, kinds: ["palletizing"], robotKinds: [],
+const line = (index: number, extra: Card = {}) => ({ index, published: true, lists: true, kinds: ["palletizing"], robotKinds: [],
   updatedAtIso: "2026-11-28T10:00:00.000Z", publishedAtIso: "2026-11-28T10:00:00.000Z", ...extra });
 const OFFER_1 = { offerIndex: 1, kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
   terms: { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
@@ -82,6 +82,20 @@ describe("the header", () => {
     expect(within(await pageSection()).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
     expect(fetchMock).toHaveBeenCalledWith("/api/site-worlds/pilot-offer", expect.objectContaining({
       headers: expect.objectContaining({ Authorization: "Bearer test-token" }) }));
+  });
+
+  it("links to the public page a second offer lists, and to none while only an offer that lists nobody is published", async () => {
+    const first = { ...OFFER_1, statementVersion: PILOT_OFFER_STATEMENT_VERSIONS[0] };
+    const quiet = { ...line(1), lists: undefined };
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ offer: first, offers: [quiet, line(2)] }));
+    render(<Overview />);
+    expect(within(await pageSection()).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
+    cleanup();
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ offer: first, offers: [quiet, { ...line(2), published: false }] }));
+    render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    expect(await pageSection()).toHaveTextContent("Not listed yet.");
+    expect(screen.queryByRole("link", { name: /^See it/ })).toBeNull();
   });
 
   it("names no public page for a company that is not listed, and falls back to its account's name", async () => {

@@ -4,7 +4,7 @@ import { Link } from "wouter";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
-import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
+import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, type OfferJobType,
   type PilotOfferLine, type PilotOfferView } from "@/lib/pilotOffers";
 import { SITE_SAW_APPLICATION_TAG } from "@/lib/companyJobActivity";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, standingMatches, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
@@ -453,8 +453,7 @@ export function statementsNudgeShown(offers: CompanyOffersState): boolean {
 /** The company's public page, when anyone can see it: its address, or null. */
 export function listedPagePath(offers: CompanyOffersState): string | null {
   if (offers.state !== "ready" || !offers.offer?.publicSlug) return null;
-  const listed = offers.lines.some(line => line.published) && pilotOfferStatementLists(offers.offer.statementVersion);
-  return listed ? companyPagePath(offers.offer.publicSlug) : null;
+  return offers.lines.some(line => line.published && line.lists) ? companyPagePath(offers.offer.publicSlug) : null;
 }
 
 /** The company's public page in the left column: listed or not, what it has and lacks, and the page itself. */

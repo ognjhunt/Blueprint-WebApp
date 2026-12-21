@@ -1049,6 +1049,10 @@ describe("listing where only some of a company's offers were published under a s
     expect((await list()).body.companies[0]).toMatchObject(card);
     expect((await list("?kind=palletizing")).body.companies).toEqual([]);
     expect((await list("?state=TX")).body.companies).toEqual([]);
+    // Its own read says which offer lists it, with the page's address, so its home and that offer's form link to the page.
+    const own = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
+    expect(own.body.offer.publicSlug).toBe(slugOf(NORTH));
+    expect(own.body.offers.map((line: { lists?: boolean }) => line.lists)).toEqual([undefined, true]);
     const page = await publicPage(slugOf(NORTH));
     expect(page.status, page.raw).toBe(200);
     expect(page.body.profile).toMatchObject({ kinds: card.kinds, states: card.states, robots: { kinds: card.robots } });

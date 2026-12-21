@@ -371,6 +371,8 @@ export interface PilotOfferView extends PilotOfferBody {
 export interface PilotOfferLine {
   index: 1 | 2 | 3;
   published: boolean;
+  /** Published under a statement that lists the company for anyone to see. */
+  lists?: true;
   kinds: OfferJobType[];
   robotKinds?: import("./companyProfiles").RobotKind[];
   updatedAtIso?: string;

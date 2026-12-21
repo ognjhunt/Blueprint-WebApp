@@ -53,7 +53,7 @@ import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/sr
 import { hoursPerWeekOf } from "./jobPreferences";
 import { jobNumberBands, jobNumbersOf } from "./jobNumbers";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
-import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
+import { anyOfferFits, anyOfferPublished, listingOffersOf, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
@@ -285,8 +285,10 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
     // agreeing when it does not (owner, 2026-12-02).
     ...(own.autoIntroduce === true ? { autoIntroduceActs: autoIntroduceAgreement({ ...own, published: true }, body) !== null } : {}),
     // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
-    ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
-      ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),
+    ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork) } : {}),
+    // The page is the company's: any of its offers may be the one that lists it (`listingOffersOf`).
+    ...(typeof stored.publicSlug === "string" && (pilotOfferStatementLists(stored.statementVersion) || listingOffersOf(stored).length)
+      ? { publicSlug: stored.publicSlug } : {}),
     // The robots this offer uses (owner, 2026-12-01), under a statement that lists them: its own, else the company's as saved.
     ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}),
     // How the robot does the job (an option for the owner, 2026-12-06), when the company said.
@@ -342,9 +344,11 @@ export async function readPilotOffer(companyId: string, index: OfferIndex = 1): 
  */
 export function pilotOfferLinesOf(record: Data | undefined): PilotOfferLine[] {
   const iso = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+  const listing = new Set(listingOffersOf(record).map(offer => offer.index));
   return storedOffersOf(record).map(offer => {
     const updatedAtIso = iso(offer.data.updatedAtIso), publishedAtIso = iso(offer.data.publishedAtIso);
     return { index: offer.index, published: offer.data.published === true, kinds: offer.body.kinds,
+      ...(listing.has(offer.index) ? { lists: true as const } : {}),
       ...(offerListsRobots(record!, offer.data) ? { robotKinds: offerRobotKinds(offer.data, record!.robots) } : {}),
       ...(updatedAtIso ? { updatedAtIso } : {}), ...(publishedAtIso ? { publishedAtIso } : {}) };
   });
