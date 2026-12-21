@@ -405,6 +405,16 @@ router.post("/jobs/:taskId/final-terms/withdraw", csrfProtection, verifyFirebase
     return res.json({ ok: true });
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
+router.post("/jobs/:taskId/station-report", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { issueReportCode } = await import("../utils/deploymentShifts");
+    const result = await issueReportCode({requestId:actor.taskId, companyId:actor.companyId}, req.body);
+    return result ? res.json(result) : res.sendStatus(409);
+  } catch { return res.sendStatus(503); }
+});
 router.post("/jobs/:taskId/deployment-shift", csrfProtection, verifyFirebaseToken, async (req, res) => {
   try {
     const actor = await finalTermsCompany(req, res);

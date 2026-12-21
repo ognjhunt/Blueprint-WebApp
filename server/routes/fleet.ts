@@ -6,6 +6,9 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { shiftReport, type FleetReport } from "../../client/src/lib/fleet";
 import { verifyPosterJobsToken } from "../utils/posterJobsToken";
 
+import { posterEmailKey } from "../utils/sitePoster";
+import { JOB_KEYS, pressShift } from "../utils/deploymentShifts";
+
 const router = Router();
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const collection = "siteFleetStations";
@@ -22,14 +25,15 @@ router.use((_req, res, next) => {
 });
 
 // Pair once. A browser gets a ten-minute code, only the station receives the upload credential.
-router.post("/pair", rateLimit({ windowMs: 60_000, limit: 20 }), async (req, res) => {
+router.post(["/pair","/job-pair"], rateLimit({ windowMs: 60_000, limit: 20 }), async (req, res) => {
   const code = /^Bearer ([0-9A-F]{16})$/.exec(req.get("Authorization") ?? "")?.[1];
   if (!code) return res.sendStatus(401);
   if (!db) return res.sendStatus(503);
   try {
-    const matches = await db.collection(collection).where("pairHash", "==", hash(code)).limit(1).get();
+    const table = req.path === "/job-pair" ? JOB_KEYS : collection;
+    const matches = await db.collection(table).where("pairHash", "==", hash(code)).limit(1).get();
     if (matches.empty) return res.sendStatus(401);
-    const ref = db.collection(collection).doc(matches.docs[0].id);
+    const ref = db.collection(table).doc(matches.docs[0].id);
     const secret = randomBytes(32).toString("base64url");
     const paired = await db.runTransaction(async tx => {
       const current = (await tx.get(ref)).data();
@@ -39,6 +43,27 @@ router.post("/pair", rateLimit({ windowMs: 60_000, limit: 20 }), async (req, res
     });
     if (!paired) return res.sendStatus(401);
     return res.json({ token: ref.id + "." + secret });
+  } catch { return res.sendStatus(503); }
+});
+
+// Closed, reconciled shifts only. Never accept a price, payee, permission change or decision from a device.
+router.post("/submit", rateLimit({windowMs:60000,limit:100}), async (req,res) => {
+  const token = /^Bearer ([a-f0-9]{64})\.([A-Za-z0-9_-]{43})$/.exec(req.get("Authorization") ?? "");
+  if (!token || !db) return res.sendStatus(401);
+  const r = shiftReport.safeParse(req.body);
+  if (!r.success) return res.sendStatus(400);
+  const {coverage:c, operations, pending, minutes, day} = r.data;
+  if (!c?.assigned || c.missing || c.unresolved || c.unexpected || pending || minutes > 1440) return res.sendStatus(400);
+  try {
+    const id = token[1], secretHash = hash(token[2]);
+    const key = (await db.collection(JOB_KEYS).doc(id).get()).data();
+    if (!key || key.secretHash !== secretHash) return res.sendStatus(401);
+    const result = await pressShift({requestId:key.requestId, companyId:key.companyId, side:"company"},
+      {action:"report", termsVersion:key.termsVersion, revision:0, date:day, shift:key.shift,
+        facts:{minutes, accepted:c.accepted, rejects:c.rejected, proof:"both_records",
+          ...(operations ? {interventions:operations.intervention, downtimeMinutes:Math.floor(operations.seconds/60)}:{})}},
+      undefined, {id, secretHash});
+    return res.sendStatus(result.ok ? 204 : 409);
   } catch { return res.sendStatus(503); }
 });
 
@@ -82,12 +107,56 @@ router.post("/stations", async (req, res) => {
     if (!owner || !db) return res.sendStatus(403);
     const stations = db.collection(collection);
     const { posterKey } = owner;
+    // Grants belong to a station. Only its owner can grant/revoke. Members use their own email link.
+    if (req.body?.action === "access") {
+      const input = z.object({action:z.literal("access"), id:z.string().regex(/^[a-f0-9]{64}$/),
+        email:z.string().email().max(254), role:z.enum(["viewer","technician","remove"])}).strict().safeParse(req.body);
+      if (!input.success) return res.sendStatus(400);
+      const {id, email, role} = input.data;
+      const member = posterEmailKey(email);
+      if (!member || member === posterKey) return res.sendStatus(400);
+      const ref = stations.doc(id), grant = db.collection("fleetMembers").doc(hash(id + ":" + member));
+      const ok = await db.runTransaction(async tx => {
+        const current = (await tx.get(ref)).data();
+        if (current?.posterKey !== posterKey) return false;
+        if (current.codeFor === member && role !== "technician") tx.update(ref,{pairHash:null,expires:null,codeFor:null});
+        if (role === "remove") tx.delete(grant);
+        else tx.set(grant, {id, member, role, posterKey, email:email.trim().toLowerCase()});
+        return true;
+      });
+      return res.sendStatus(ok ? 204 : 403);
+    }
     if (req.body?.action === "list") {
       const result = await stations.where("posterKey", "==", posterKey).get();
-      return res.json({ now: Date.now() / 1000, stations: result.docs.map(doc => {
+      const members = db.collection("fleetMembers");
+      const [mine, granted] = await Promise.all([members.where("posterKey","==",posterKey).get(),
+        members.where("member","==",posterKey).get()]);
+      const shared = await Promise.all(granted.docs.map(async grant => {
+        const {id, role, posterKey:ownerKey} = grant.data();
+        const data = (await stations.doc(id).get()).data();
+        if (!data || data.posterKey !== ownerKey) return null;
+        const {name, reports, secretHash, live, received, expires} = data;
+        return {id, name, reports, role, connected:Boolean(secretHash), live:live??null, received:received??null, pairing:expires>Date.now()};
+      }));
+      return res.json({ now: Date.now() / 1000, members:mine.docs.map(doc => {
+        const {id,email,role}=doc.data(); return {id,email,role};
+      }), stations: [...shared.filter(Boolean), ...result.docs.map(doc => {
         const { name, reports, secretHash, live, received, expires } = doc.data();
         return { id: doc.id, name, reports, connected: Boolean(secretHash), live: live ?? null, received: received ?? null, pairing: expires > Date.now() };
-      }) });
+      })] });
+    }
+    if (req.body?.action === "repair") {
+      const id = req.body.id;
+      if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) return res.sendStatus(400);
+      const ref = stations.doc(id), grant = db.collection("fleetMembers").doc(hash(id + ":" + posterKey));
+      const code = randomBytes(8).toString("hex").toUpperCase();
+      const ok = await db.runTransaction(async tx => {
+        const current = (await tx.get(ref)).data(), allowed = (await tx.get(grant)).data();
+        if (!current || current.secretHash || allowed?.role !== "technician" || current.posterKey !== allowed.posterKey) return false;
+        tx.update(ref,{codeFor:posterKey,pairHash:hash(code), expires:Date.now()+600000});
+        return true;
+      });
+      return ok ? res.json({code}) : res.sendStatus(403);
     }
     const parsed = action.safeParse(req.body);
     if (!parsed.success) return res.sendStatus(400);

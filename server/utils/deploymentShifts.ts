@@ -3,6 +3,7 @@
  * There is no automatic outcome, payment, review, public listing or notification from these actions.
  * Shared reads strip the company's optional station reference. Job-level readers must exclude withdrawn jobs.
  */
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { scheduleShiftRetention } from "./deploymentShiftRetention";
@@ -118,7 +119,34 @@ type Result = { ok: false; reason: Refusal; error: string }
   | { ok: true; shift: ShiftRecord } | { ok: true; shiftSharing: ShiftSharing };
 const refuse = (reason: Refusal): Result => ({ ok: false, reason, error: errors[reason] });
 
-export async function pressShift(target: Target, body: unknown, now = () => new Date()): Promise<Result> {
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+export const JOB_KEYS = "deploymentReportKeys";
+
+// Issued only by the company's authenticated job route. Replacing or revoking removes the old key immediately.
+export async function issueReportCode(target: {requestId: string; companyId: string}, body: unknown) {
+  const parsed = z.object({termsVersion: version, shift: z.number().int().min(1).max(6), stop: z.boolean()}).strict().safeParse(body);
+  const db = dbAdmin;
+  if (!parsed.success || !db) return null;
+  const input = parsed.data;
+  const { agreedDeploymentIn } = await import("./finalTerms");
+  const id = digest(JSON.stringify([target.requestId, target.companyId]));
+  const ref = db.collection(JOB_KEYS).doc(id);
+  const code = randomBytes(8).toString("hex").toUpperCase();
+  return db.runTransaction(async tx => {
+    const info = await agreedDeploymentIn(tx, {...target, side: "company"});
+    if (!info.ok || info.jobWithdrawn) return null;
+    const scope = scopeOf(info.intro, Date.now(), info.job);
+    if (!scope?.sharing.company || !scope.sharing.site || scope.termsVersion !== input.termsVersion) return null;
+    tx.update(info.introRef, {stationReportKey: input.stop ? null : id});
+    if (input.stop) tx.delete(ref);
+    else tx.set(ref, {requestId: target.requestId, companyId: target.companyId, termsVersion: input.termsVersion,
+      shift: input.shift, pairHash: digest(code), expires: Date.now()+600000, secretHash:null});
+    return {ok:true, code: input.stop ? null : code};
+  });
+}
+
+export async function pressShift(target: Target, body: unknown, now = () => new Date(),
+  device?: {id:string; secretHash:string}): Promise<Result> {
   const parsed = pressSchema.safeParse(body);
   if (!parsed.success || [target.requestId, target.companyId].some(id => !id || id.includes("/"))) return refuse("invalid");
   const input = parsed.data;
@@ -136,12 +164,27 @@ export async function pressShift(target: Target, body: unknown, now = () => new 
     const { termsVersion, start, end, grants, sharing, expiresAt } = scope;
     if (input.termsVersion !== termsVersion) return refuse("stale");
 
+    if (device) {
+      const {companyMaySeeJobs}=await import("./companyTerms");
+      const {isInternalTestCompanyRow}=await import("./internalTestCompany");
+      if (input.action !== "report" || target.side !== "company" || input.revision !== 0 ||
+          intro.stationReportKey !== device.id) return refuse("permissions");
+      const key = (await tx.get(dbAdmin!.collection(JOB_KEYS).doc(device.id))).data();
+      const access = (await tx.get(dbAdmin!.collection("robotTeamAccess").doc(target.companyId))).data();
+      if (!key || key.secretHash !== device.secretHash || key.requestId !== target.requestId ||
+          key.companyId !== target.companyId || key.termsVersion !== termsVersion || key.shift !== input.shift ||
+          !companyMaySeeJobs(access as never) || isInternalTestCompanyRow(target.companyId, access)) return refuse("permissions");
+    }
     if ("statementVersion" in input) {
       if (input.statementVersion !== SHIFT_SHARING_STATEMENT_VERSION) return refuse("stale");
       const { statementVersion } = input;
       const revoke = input.action === "revoke";
       if (!revoke && sharing[target.side]) return { ok: true, shiftSharing: sharing };
       scheduleShiftRetention(tx, target.requestId, job, expiresAt);
+      if (revoke && intro.stationReportKey) {
+        tx.delete(dbAdmin!.collection(JOB_KEYS).doc(intro.stationReportKey));
+        tx.update(introRef, {stationReportKey: null});
+      }
       // Revocation removes all summaries and both grants. A new agreement never inherits the previous permissions.
       tx.update(introRef, {
         deploymentShiftPermissions: revoke ? { termsVersion, statementVersion, site: null, company: null, revokedBy: target.side, revokedAtIso: atIso }
@@ -158,6 +201,8 @@ export async function pressShift(target: Target, body: unknown, now = () => new 
     // Some sites are already on tomorrow's UTC date. Do not accept a day that hasn't begun anywhere.
     if (day < start || day > end || day > time.getTime() + 14 * 3_600_000) return refuse("date");
     const latest = latestShifts(intro, scope), old = latest.get(keyOf(input));
+    if (device && old && input.action === "report" && old.by === "company" &&
+        JSON.stringify(input.facts) === JSON.stringify(old.facts)) return {ok:true, shift:shared(old)};
     if (input.revision !== (old?.revision ?? 0)) return refuse("stale");
     const history = Array.isArray(intro.deploymentShifts) ? intro.deploymentShifts : [];
     if (history.length >= MAX_EVENTS || (!old && latest.size >= MAX_SHIFTS)) return refuse("full");

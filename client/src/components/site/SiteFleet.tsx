@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { FleetTable, siteOf, type Row } from "./FleetTable";
 
-type Station = Pick<Row, "name" | "live" | "received" | "pairing"> & {
+type Station = Pick<Row, "name" | "role" | "live" | "received" | "pairing"> & {
   id: string; connected: boolean; reports: Row["history"];
 };
 
 export function SiteFleet({ token }: { token: string }) {
-  const [data, setData] = useState<{ stations: Station[]; now: number }>();
+  const [data, setData] = useState<{ stations: Station[]; members?: {id:string;email:string;role:string}[]; now: number }>();
   const [filter, select] = useState("");
-  const [pair, setPair] = useState<{ name: string; code: string; until: number }>();
+  const [pair, setPair] = useState<{ name: string; id?:string; code: string; until: number }>();
   const [busy, working] = useState(false);
   const [error, warn] = useState("");
   const [lost, setLost] = useState(false);
@@ -39,17 +39,18 @@ export function SiteFleet({ token }: { token: string }) {
     return () => { active = false; clearTimeout(timer); };
   }, [token, revision, pair]);
 
-  async function change(name: string, add: boolean) {
+  async function change(name: string, add: boolean, id?:string) {
     working(true); warn("");
     try {
-      const action = add ? {action:"add",name} : {action:"disconnect",id:data?.stations.find(s => s.name === name)?.id};
+      const row = data?.stations.find(s=>s.id===id);
+      const action = add ? (row?.role === "technician" ? {action:"repair",id} : {action:"add",name}) : {action:"disconnect",id};
       const response = await request(action);
       if (response.status === 403) { setExpired(true); return; }
       if (response.status === 409) { warn("That station is connected. Choose another name."); return; }
       if (!response.ok) throw Error();
       if (add) {
         const {code} = await response.json();
-        setPair({name, code, until: Date.now()+600000});
+        setPair({name, id, code, until: Date.now()+600000});
         select(siteOf(name));
       } else setPair(undefined);
       refresh(n => n + 1);
@@ -57,18 +58,30 @@ export function SiteFleet({ token }: { token: string }) {
     finally { working(false); }
   }
 
+  async function access(id:string,email:string,role:string) {
+    working(true); warn("");
+    try {
+      const res=await request({action:"access",id,email,role});
+      if(!res.ok) throw Error();
+      refresh(n=>n+1);
+    } catch { warn("Could not change access. Check the address and station."); }
+    finally { working(false); }
+  }
+  const owned=data?.stations.filter(s=>!s.role)??[];
   const rows = (data?.stations ?? []).map(s => ({...s, active:s.connected, history:s.reports}));
-  const linked = pair && rows.some(r=>r.name===pair.name && r.active);
+  const linked = pair && rows.some(r=>(pair.id ? r.id===pair.id : !r.role && r.name===pair.name) && r.active);
   if (expired) return <a className="bare-link" href="/sign-in?fleet=1">Sign in again to see your fleet</a>;
   return <section className="site-fleet">
+    {!pair && <p>First time? <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/MONITOR.md" target="_blank" rel="noreferrer">Set up Station</a> on the robot computer before getting a code.</p>}
     {pair ? <div className="fleet-connect">
       {linked ? <strong role="status">{pair.name} connected</strong>
-        : Date.now() >= pair.until ? <button className="ms-button" disabled={busy} onClick={()=>void change(pair.name,true)}>Get a fresh code</button>
+        : Date.now() >= pair.until ? <button className="ms-button" disabled={busy} onClick={()=>void change(pair.name,true,pair.id)}>Get a fresh code</button>
         : <>
           <strong>Connect {pair.name}</strong>
-          <p>On the station computer, open the Fullshift Station folder and run <code>./fullshift connect</code> (Windows <code>python fullshift connect</code>).</p>
+          <p>In Fullshift Station, select <strong>Connect Fleet</strong> and paste this code. Keep Station running.</p>
+          <details><summary>Using the command line?</summary><p>On the station computer, open the Fullshift Station folder and run <code>./fullshift connect</code> (Windows <code>python fullshift connect</code>). Leave it running or restart with <code>./fullshift sync</code>.</p></details>
           <label>Paste this code when prompted<input readOnly value={pair.code} onFocus={e=>e.target.select()}/></label>
-          <p>Use once within 10 minutes. Keep this code private. Leave reporting open or restart with <code>./fullshift sync</code>.</p>
+          <p>Use once within 10 minutes. Keep this code private.</p>
         </>}
       <button className="ms-button" onClick={()=>setPair(undefined)}>Done</button>
     </div> : <form onSubmit={e=>{
@@ -86,5 +99,15 @@ export function SiteFleet({ token }: { token: string }) {
     {error&&<p role="alert">{error}</p>}
     <FleetTable rows={rows} now={data?.now??0} lost={lost} busy={busy||!!pair||lost} change={change}
       filter={filter} select={select} loading={!data}/>
+    {!!owned.length && <details><summary>Team access</summary>
+      <p>Viewers can read reports. Technicians can also connect a disconnected station. Each person signs in with their own email at Fullshift Fleet.</p>
+      <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void access(String(f.get("id")),String(f.get("email")).trim(),String(f.get("role")))}}>
+        <label>Station<select name="id">{owned.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label>Team email<input required name="email" type="email"/></label>
+        <label>Access<select name="role"><option value="viewer">Viewer</option><option value="technician">Technician</option></select></label>
+        <button disabled={busy||lost}>Grant access</button>
+      </form>
+      {data?.members?.map(m=><p key={m.id+m.email}>{owned.find(s=>s.id===m.id)?.name} · {m.email} · {m.role} <button disabled={busy||lost} onClick={()=>void access(m.id,m.email,"remove")}>Remove access</button></p>)}
+    </details>}
   </section>;
 }
