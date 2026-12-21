@@ -1612,7 +1612,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <CaptureRecorder
                 token={token}
                 checklist={shotList}
-                onSaved={() => setUpload({ status: "done" })}
+                onSaved={() => { receivedLine.arm(); setVideoJustSent(true); setUpload({ status: "done" }); }}
               />
 
               {/* What to tell people stays in view (privacy); how to film is one tap away. */}
