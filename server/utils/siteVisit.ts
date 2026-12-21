@@ -40,6 +40,7 @@ const previewOnly = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === 
 import { createSiteVisitToken, type VisitAnswer, type VisitSide } from "./siteVisitToken";
 import { VISIT_CALENDAR_CONTENT_TYPE_CANCEL, buildVisitInvite, visitInviteAttachment, visitUid } from "./siteVisitCalendar";
 import { appOrigin } from "./appOrigin";
+import { hasTwoZones, zoneOfZip } from "./visitZipZone";
 
 type Data = Record<string, any>;
 type Tx = FirebaseFirestore.Transaction;
@@ -133,13 +134,17 @@ function calendarTimeOf(raw: Data, lengthMinutes: VisitLength): CalendarTime | n
   return visitInstant(last) ? { startIso: last as string, lengthMinutes } : null;
 }
 
-/** The visit as a page reads it, for `reader`; `zone` is the job's place's zone for a visit not begun. Pure. */
-export function siteVisitViewOf(stored: StoredSiteVisit | null, reader: VisitSide, input: { zone: VisitZone | null; rules?: SiteVisitRules | null; nowMs: number }): SiteVisitView {
-  if (!stored) return emptySiteVisit(input.zone);
+/**
+ * The visit as a page reads it, for `reader`; `zone` is the job's place's zone for a visit not begun, `zoneGuess` the one
+ * to check where the place settles none (`jobZoneReading`). Pure.
+ */
+export function siteVisitViewOf(stored: StoredSiteVisit | null, reader: VisitSide, input: { zone: VisitZone | null; zoneGuess?: VisitZone; rules?: SiteVisitRules | null; nowMs: number }): SiteVisitView {
+  const guess = input.zoneGuess ? { zoneGuess: input.zoneGuess } : {};
+  if (!stored) return { ...emptySiteVisit(input.zone), ...guess };
   const confirmed = stored.state === "confirmed" && stored.start !== undefined;
   const mine = stored.answers?.[reader]?.a;
   const over = confirmed && input.nowMs >= Date.parse(stored.start!) + stored.details.lengthMinutes * 60_000;
-  return { state: stored.state, zone: stored.zone, rev: stored.rev, details: stored.details,
+  return { state: stored.state, zone: stored.zone, ...guess, rev: stored.rev, details: stored.details,
     ...(stored.state === "proposed" && stored.options ? { options: stored.options } : {}),
     ...(stored.state === "suggested" && stored.suggested ? { suggested: stored.suggested } : {}),
     ...(confirmed ? { start: stored.start, how: stored.how, ...(stored.recordedBy ? { recordedBy: stored.recordedBy } : {}),
@@ -154,28 +159,40 @@ export function siteVisitViewOf(stored: StoredSiteVisit | null, reader: VisitSid
 
 /* -------------------------------------------------------------------------------------- the job's place */
 
-/** The IANA zone the job's own place gives (`visitZoneForPlace`), from its state, else its ZIP code, with its coordinates; null for none. */
-export async function jobVisitZone(record: Data): Promise<VisitZone | null> {
+/**
+ * The zone the job's own place gives, and whether it may be stated as the site's: its state (else the state of its ZIP
+ * code), and in a state with two zones its ZIP code, else its coordinates. With neither settling it, the state's main zone
+ * unsettled. Null zone for no place read.
+ */
+async function jobPlaceZone(record: Data): Promise<{ zone: VisitZone | null; sure: boolean }> {
   try {
     const { decryptFieldValue } = await import("./field-encryption");
     const metadata = record.request?.siteLocationMetadata ?? {};
     const text = async (value: unknown) => value ? String(await decryptFieldValue(value as never).catch(() => "") ?? "").trim() : "";
     const { usStateCodeOf } = await import("../../client/src/lib/pilotOffers");
     let state = usStateCodeOf(await text(metadata.state));
-    if (!state) {
-      const zip = (await text(metadata.postalCode)).match(/^\d{5}/)?.[0];
-      state = zip ? zipState(zip) : null;
-    }
-    if (!state) {
-      const typed = await text(record.request?.siteLocation);
-      const zip = typed.match(/\b(\d{5})(?:-\d{4})?\s*(?:,?\s*(?:u\.?s\.?a?\.?|united states))?\s*$/i)?.[1];
-      state = zip ? zipState(zip) : null;
-    }
-    return visitZoneForPlace({ state, lat: typeof metadata.lat === "number" ? metadata.lat : null, lng: typeof metadata.lng === "number" ? metadata.lng : null });
+    let zip = (await text(metadata.postalCode)).match(/^\d{5}/)?.[0];
+    if (!zip) zip = (await text(record.request?.siteLocation)).match(/\b(\d{5})(?:-\d{4})?\s*(?:,?\s*(?:u\.?s\.?a?\.?|united states))?\s*$/i)?.[1];
+    if (!state) state = zip ? zipState(zip) : null;
+    const lat = typeof metadata.lat === "number" ? metadata.lat : null, lng = typeof metadata.lng === "number" ? metadata.lng : null;
+    const main = visitZoneForPlace({ state, lat, lng });
+    if (!state || !main || !hasTwoZones(state)) return { zone: main, sure: true };
+    // A ZIP code of another state says nothing about this one.
+    const byZip = zip && zipState(zip) === state ? zoneOfZip(state, zip) : null;
+    return byZip ? { zone: byZip, sure: true } : { zone: main, sure: lat !== null && lng !== null };
   } catch (error) {
     logger.warn({ error }, "The job's time zone could not be read; the visit asks the proposer for it");
-    return null;
+    return { zone: null, sure: false };
   }
+}
+
+/** The zone a visit's form starts from, sure or not (`jobPlaceZone`). */
+export const jobVisitZone = async (record: Data): Promise<VisitZone | null> => (await jobPlaceZone(record)).zone;
+
+/** What a page is told of the job's zone: the zone when it may be stated as the site's, else one to check. No ZIP, no address. */
+export async function jobZoneReading(record: Data): Promise<{ zone: VisitZone | null; zoneGuess?: VisitZone }> {
+  const { zone, sure } = await jobPlaceZone(record);
+  return sure || !zone ? { zone } : { zone: null, zoneGuess: zone };
 }
 
 /* ------------------------------------------------------------------------------------------ the rules */
@@ -451,15 +468,18 @@ async function confirmed(ctx: Ctx, base: StoredSiteVisit, by: VisitSide, how: "p
 }
 
 /** The site says none of the proposed times work and suggests up to three of its own. */
-export function suggestVisitTimes(input: { requestId: string; companyId: string; times: unknown; now?: () => Date }): Promise<VisitResult> {
+export function suggestVisitTimes(input: { requestId: string; companyId: string; times: unknown; zone?: unknown; now?: () => Date }):
+  Promise<VisitResult> {
   const times = sanitizeVisitTimes(input.times);
-  if (!times) return Promise.resolve({ ok: false, reason: "invalid" });
+  // The zone the site typed them in, when it changed it; else the proposal's.
+  const zone = isVisitZone(input.zone) ? input.zone : undefined;
+  if (!times || (input.zone !== undefined && !zone)) return Promise.resolve({ ok: false, reason: "invalid" });
   return transact({ ...input, actor: "site" }, ctx => {
     const visit = ctx.visit;
     if (!visit || visit.state !== "proposed") return { ok: false, reason: "wrong_state" };
     if (!futureOnly(times, ctx.nowMs)) return { ok: false, reason: "past" };
     return { ok: true, wait: "close", mail: [{ to: "company", event: "suggested" }],
-      next: { ...visit, rev: visit.rev + 1, state: "suggested", suggested: times, history: historyWith(visit, { atIso: ctx.atIso, by: "site", event: "suggested" }) } };
+      next: { ...visit, ...(zone ? { zone } : {}), rev: visit.rev + 1, state: "suggested", suggested: times, history: historyWith(visit, { atIso: ctx.atIso, by: "site", event: "suggested" }) } };
   });
 }
 
@@ -574,7 +594,7 @@ export async function companyIdForAlias(requestId: string, alias: string): Promi
 }
 
 /** The visit and rules a site's page reads for one introduction (see `siteVisitViewOf`). */
-export function siteVisitForSite(intro: Data, input: { zone: VisitZone | null; rules: SiteVisitRules | null; nowMs: number }): SiteVisitView {
+export function siteVisitForSite(intro: Data, input: { zone: VisitZone | null; zoneGuess?: VisitZone; rules: SiteVisitRules | null; nowMs: number }): SiteVisitView {
   return siteVisitViewOf(storedVisitOf(intro), "site", input);
 }
 
@@ -586,7 +606,7 @@ export async function companySiteVisitFor(requestId: string, companyId: string, 
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
   // The rules come beside the visit for any company that met the site, visit or none: visits can be arranged off Fullshift.
   const rules = visitRulesOf(job);
-  return { siteVisit: { visit: siteVisitViewOf(storedVisitOf(intro), "company", { zone: await jobVisitZone(job), rules, nowMs }), rules } };
+  return { siteVisit: { visit: siteVisitViewOf(storedVisitOf(intro), "company", { ...await jobZoneReading(job), rules, nowMs }), rules } };
 }
 
 /* -------------------------------------------------------------------------------------- the timed emails */

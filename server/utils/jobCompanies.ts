@@ -35,7 +35,7 @@
  * something to say writes to the site).
  */
 import { siteFinalTermsOf, deploymentMarksOf } from "./finalTermsRecord";
-import { jobVisitZone, siteVisitForSite, visitRulesOf } from "./siteVisit";
+import { jobZoneReading, siteVisitForSite, visitRulesOf } from "./siteVisit";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
@@ -600,7 +600,7 @@ export function projectSiteCompanyActivity(input: {
   /** The sentence beside Accept true for this job (`introductionStatementVersionFor`). */
   introductionStatementVersion?: string;
   /** The job's rules for visitors, its place's time zone and the time of the read, for each met company's site visit. */
-  siteVisitContext?: { rules: import("../../client/src/lib/siteVisit").SiteVisitRules | null; zone: import("../../client/src/lib/siteVisit").VisitZone | null; nowMs: number } } & Partial<SiteCompanyIntroductionFacts>): SiteCompanyActivity {
+  siteVisitContext?: { rules: import("../../client/src/lib/siteVisit").SiteVisitRules | null; zone: import("../../client/src/lib/siteVisit").VisitZone | null; zoneGuess?: import("../../client/src/lib/siteVisit").VisitZone; nowMs: number } } & Partial<SiteCompanyIntroductionFacts>): SiteCompanyActivity {
   const screenings = input.screenings ?? NOTHING_SCREENED();
   const statementsNowMs = input.siteVisitContext?.nowMs ?? Date.now();
   const entries: SiteCompanyEntry[] = [];
@@ -755,7 +755,7 @@ export async function loadSiteCompanyActivity(requestId: string,
   // internal test company alone.
   const approvedDeploymentCompanies = new Set(internalTest ? (internalTestCompany ? [internalTestCompany.id] : [])
     : [...companies].filter(([, company]) => companyMaySeeJobs(company)).map(([id]) => id));
-  const siteVisitContext = { rules: visitRulesOf(record), zone: await jobVisitZone(record), nowMs: Date.now() };
+  const siteVisitContext = { rules: visitRulesOf(record), ...await jobZoneReading(record), nowMs: Date.now() };
   const project = (results: Screenings) => projectSiteCompanyActivity({ job: record, siteVisitContext, aliases: storedAliases(record), sends: sends.map(row => row.data),
     responses, introductions: opened, listed: access.listed, companies, approvedDeploymentCompanies,
     startedAtIso: jobStartTime(record.createdAt), views, screenings: results, siteIdentity,
