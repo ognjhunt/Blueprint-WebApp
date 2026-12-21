@@ -188,6 +188,8 @@ export function CaptureRecorder(props: {
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   const takeRef = useRef<Take | null>(null);
+  /** False once the page has left the recorder: nothing may be opened after that. */
+  const mountedRef = useRef(true);
   const mimeRef = useRef<string>("video/mp4");
 
   useEffect(() => {
@@ -208,7 +210,16 @@ export function CaptureRecorder(props: {
     releaseWakeLock();
   }, [releaseWakeLock]);
 
-  useEffect(() => stopStream, [stopStream]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // A take left while filming cannot be finished; one already finishing is left to finish.
+      const take = takeRef.current;
+      if (take && !take.finishing) take.closed = true;
+      stopStream();
+    };
+  }, [stopStream]);
 
   /** Send queued parts in order, one at a time, retrying the one that failed. */
   const sendQueued = useCallback(async (take: Take) => {
@@ -361,6 +372,11 @@ export function CaptureRecorder(props: {
       return;
     }
 
+    // Permission can be answered after the page has moved on.
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     streamRef.current = stream;
     // A call, another app or a withdrawn permission ends the track.
     stream.getTracks().forEach((track) => { track.onended = () => cameraEnded(stream); });
@@ -376,7 +392,12 @@ export function CaptureRecorder(props: {
       const wakeLock = (navigator as unknown as {
         wakeLock?: { request: (type: string) => Promise<{ release: () => Promise<void> }> };
       }).wakeLock;
-      if (wakeLock) wakeLockRef.current = await wakeLock.request("screen");
+      if (wakeLock) {
+        const lock = await wakeLock.request("screen");
+        // The recorder may be gone, or the camera ended, while this was asked.
+        if (streamRef.current === stream) wakeLockRef.current = lock;
+        else lock.release().catch(() => undefined);
+      }
     } catch {
       wakeLockRef.current = null;
     }

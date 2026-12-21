@@ -426,3 +426,61 @@ it("stops filming, the camera and the sending at a refusal, and keeps the reason
     delete (window.navigator as { wakeLock?: unknown }).wakeLock;
   }
 });
+
+it("releases a camera that is granted after the page has left the recorder", async () => {
+  let grant!: (stream: ReturnType<typeof camera>) => void;
+  window.navigator.mediaDevices.getUserMedia = () => new Promise((resolve) => { grant = resolve as never; });
+  vi.useFakeTimers();
+  const view = render(<CaptureRecorder token="tok" checklist={[]} />);
+  await flush();
+  await press("Open the camera");
+  view.unmount();
+  grant(camera());
+  await flush();
+  expect(tracks[0]!.stop).toHaveBeenCalled();
+});
+
+it("releases a wake lock that is granted after the page has left the recorder", async () => {
+  let grant!: (lock: { release: () => Promise<void> }) => void;
+  const release = vi.fn(async () => undefined);
+  Object.defineProperty(window.navigator, "wakeLock", { configurable: true,
+    value: { request: () => new Promise((resolve) => { grant = resolve; }) } });
+  try {
+    vi.useFakeTimers();
+    const view = render(<CaptureRecorder token="tok" checklist={[]} />);
+    await flush();
+    await press("Open the camera");
+    view.unmount();
+    grant({ release });
+    await flush();
+    expect(release).toHaveBeenCalled();
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+  } finally {
+    delete (window.navigator as { wakeLock?: unknown }).wakeLock;
+  }
+});
+
+it("sends nothing more of a recording that was left while filming", async () => {
+  const view = await startRecording();
+  view.unmount();
+  // The browser stops the recorder once its tracks end, and hands over a last piece.
+  await act(async () => { recorders[0]!.stop(); });
+  await flush(20_000);
+  expect(tracks[0]!.stop).toHaveBeenCalled();
+  expect(sent("PUT")).toHaveLength(0);
+});
+
+it("still finishes an upload that was under way when the page left the recorder", async () => {
+  const view = await startRecording();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(201, { message: "Saved." }) : reply(200));
+  const recorder = recorders[0]!;
+  recorder.stop = () => {
+    recorder.state = "inactive";
+    setTimeout(() => { recorder.chunk("last"); recorder.onstop?.(); }, 200);
+  };
+  await press("Finish");
+  view.unmount();
+  await flush(1_000);
+  expect(completions()).toHaveLength(1);
+});
