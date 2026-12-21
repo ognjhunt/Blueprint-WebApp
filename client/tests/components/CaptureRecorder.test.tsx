@@ -405,3 +405,24 @@ it("says a day's limit in the server's words and keeps the film to send later", 
   expect(screen.getByRole("button", { name: "Resume upload" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent(limit);
 });
+
+it("stops filming, the camera and the sending at a refusal, and keeps the reason on screen", async () => {
+  const release = vi.fn(async () => undefined);
+  Object.defineProperty(window.navigator, "wakeLock", { configurable: true, value: { request: async () => ({ release }) } });
+  try {
+    await startRecording();
+    fetchMock.mockImplementation(async () => reply(409, { error: "Recording permission was withdrawn." }));
+    await chunk("one");
+    await chunk("two");
+    await flush(20_000);
+
+    expect(recorders[0]!.state).toBe("inactive");
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    expect(release).toHaveBeenCalled();
+    expect(sent("PUT")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Recording permission was withdrawn.");
+    expect(screen.queryByRole("button")).toBeNull();
+  } finally {
+    delete (window.navigator as { wakeLock?: unknown }).wakeLock;
+  }
+});

@@ -247,8 +247,12 @@ export function CaptureRecorder(props: {
             if (!ok && wait === null && status >= 400 && status < 500) {
               const detail = (await response.json().catch(() => ({}))) as { error?: string };
               if (!PASSING_STATUSES.has(status)) {
-                // Permission withdrawn, link expired, not a video. Stop rather than retry.
+                // Permission withdrawn, link expired, not a video. Stop rather than retry:
+                // no more filming, no more camera, nothing left to send.
                 take.closed = true;
+                take.queue.length = 0;
+                if (take.recorder.state !== "inactive") take.recorder.stop();
+                stopStream();
                 setState({
                   status: "failed",
                   message: detail.error || "This job can't take more video right now. Nothing more was uploaded.",
@@ -301,7 +305,7 @@ export function CaptureRecorder(props: {
     } finally {
       take.sending = false;
     }
-  }, [props.token]);
+  }, [props.token, stopStream]);
 
   /** The running drain, or a new one. */
   const drainQueue = useCallback((take: Take) => {
@@ -423,7 +427,7 @@ export function CaptureRecorder(props: {
     takeRef.current = take;
 
     recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size) {
+      if (!take.closed && event.data && event.data.size) {
         take.queue.push(event.data);
         void drainQueue(take);
       }
