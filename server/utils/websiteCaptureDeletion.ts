@@ -41,6 +41,7 @@ import { deriveWebsiteWithdrawalState, websiteWithdrawalCommand } from "./websit
 import { deleteWebsiteScenePreviews } from "./websiteScenePreview";
 import { deleteWebsiteCompanyClips } from "./websiteCompanyClip";
 import { deleteJobThumbnail } from "./jobThumbnail";
+import { clearBrowserUploadIntent } from "./websiteBrowserPending";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 
 export const DELETION_RECEIPTS_COLLECTION = "websiteCaptureDeletionReceipts";
@@ -243,6 +244,8 @@ async function runPass(work: Claim, deps: DeletionDeps) {
     await deleteWebsiteCompanyClips(work.requestId, [`walkthrough-${work.requestId}`, ...supplements]);
     // The job's thumbnail is a frame of that clip, so it goes too.
     await deleteJobThumbnail(work.requestId);
+    // An unfinished upload's saved task text and consent snapshot go with the video they described.
+    for (const captureId of [`walkthrough-${work.requestId}`, ...supplements]) await clearBrowserUploadIntent(captureId);
     const listed = await listOwned(deps.bucket, prefixes, MAX_OBJECTS_PER_PASS);
     // Resumable sessions are minted only after an app bundle plan is stored.
     nativePlanSeen = nativePlanSeen || listed.objects.some(object => object.prefix.endsWith("/upload/"))

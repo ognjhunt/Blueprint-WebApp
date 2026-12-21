@@ -34,7 +34,8 @@ import {
  *  6. alerts once per website capture whose preparation went quiet (no status
  *     since upload, or one state too long) or ended, and once per website
  *     scene that stopped after hand-off (websitePreparationOpsAlerts), and once
- *     per job safety-limit or unreadable-spend marker (scanOverBudgetWebsiteJobs);
+ *     per job safety-limit or unreadable-spend marker (scanOverBudgetWebsiteJobs), and once per website video held for
+ *     an hour without reaching processing (scanUnpublishedWebsiteVideos);
  *  7. reminds the owner once per deployment company application that waited
  *     three working days without an answer (accessApplicationReminder).
  *  8. checks a deployment company application the automatic check missed
@@ -388,7 +389,8 @@ async function checkLaunchReadiness() {
 
 async function scanWebsitePreparations() {
   const { backfillWebsitePreparationWatches, scanWebsitePreparationWatch, scanEndedWebsiteSceneIntakes,
-    scanHeldOwnerSuccessThresholds, scanHeldWebsiteEvaluations, scanOverBudgetWebsiteJobs } = await import("./websitePreparationOpsAlerts");
+    scanHeldOwnerSuccessThresholds, scanHeldWebsiteEvaluations, scanOverBudgetWebsiteJobs,
+    scanUnpublishedWebsiteVideos } = await import("./websitePreparationOpsAlerts");
   // Uploads recorded before the watch existed get one first, so a capture
   // already stuck is reported by the same pass.
   const backfill = await backfillWebsitePreparationWatches();
@@ -398,7 +400,9 @@ async function scanWebsitePreparations() {
     // A job evaluation that finished held on our side: it does not restart by itself.
     evaluations: await scanHeldWebsiteEvaluations(),
     // A job that reached its safety limit, or whose spend cannot be read: told once.
-    overBudget: await scanOverBudgetWebsiteJobs() };
+    overBudget: await scanOverBudgetWebsiteJobs(),
+    // A video we hold that never reached processing.
+    unpublished: await scanUnpublishedWebsiteVideos() };
 }
 
 export async function runBetaOpsMonitorPass() {

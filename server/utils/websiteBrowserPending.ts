@@ -66,6 +66,35 @@ function validStoredUpload(value: unknown): value is BrowserStoredUpload {
   } catch { return false; }
 }
 
+/** Everything the journal needs except the identity of the write, saved before the video is written. */
+export interface BrowserUploadIntent {
+  schema_version: "website_browser_upload_intent.v1";
+  request_id: string;
+  scene_id: string;
+  capture_id: string;
+  completed_at_iso: string;
+  object_name: string;
+  size_bytes: number;
+  manifest_json: string;
+  manifest_sha256: string;
+}
+
+/** The journal entry an intent becomes once the write it described has an identity. */
+export function storedUploadFromIntent(intent: BrowserUploadIntent, video: WrittenObject): BrowserStoredUpload {
+  const { schema_version: _version, object_name, size_bytes, ...source } = intent;
+  if (video.object_name !== object_name || video.size_bytes !== size_bytes) throw new Error("browser_pending_changed");
+  return { ...source, schema_version: "website_browser_stored_upload.v1", video };
+}
+
+function validIntent(value: unknown): value is BrowserUploadIntent {
+  if (!value || typeof value !== "object") return false;
+  const p = value as BrowserUploadIntent;
+  return p.schema_version === "website_browser_upload_intent.v1" && validStoredUpload({
+    ...p, schema_version: "website_browser_stored_upload.v1",
+    video: { object_name: p.object_name, size_bytes: p.size_bytes, generation: "1", crc32c: "AAAAAA==" },
+  });
+}
+
 interface LegacyFinishClaim {
   schema_version: "website_browser_legacy_finish_claim.v1";
   request_id: string;
@@ -245,6 +274,62 @@ export async function recordBrowserPending(incoming: BrowserPending,
   });
 }
 
+/** Saved under the live claim before the canonical write, so no stored video is left with nothing to finish it from. */
+export async function recordBrowserUploadIntent(intent: BrowserUploadIntent,
+  reservation: BrowserWriteReservation): Promise<void> {
+  if (!db || !validIntent(intent) || !validReservation(reservation)
+      || intent.request_id !== reservation.request_id || intent.scene_id !== reservation.scene_id
+      || intent.capture_id !== reservation.capture_id) throw new Error("browser_pending_invalid");
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(intent.capture_id);
+  await db.runTransaction(async transaction => {
+    const data = (await transaction.get(ref)).data();
+    if (data?.site_capture_bundle_claim || !validReservation(data?.browser_upload_reservation)
+        || crossRuntimeDigest(data.browser_upload_reservation) !== crossRuntimeDigest(reservation)
+        || data?.browser_pending_delivery || data?.browser_stored_upload)
+      throw new Error("browser_pending_changed");
+    transaction.set(ref, { browser_upload_intent: intent }, { merge: true });
+  });
+}
+
+export async function loadBrowserUploadIntent(captureId: string): Promise<BrowserUploadIntent | null> {
+  if (!db) throw new Error("browser_pending_unavailable");
+  const value = (await db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(captureId).get())
+    .data()?.browser_upload_intent;
+  if (value == null) return null;
+  if (!validIntent(value) || value.capture_id !== captureId) throw new Error("browser_pending_invalid");
+  return value;
+}
+
+/** An intent holds the task text and consent snapshot: it goes when the video does. */
+export async function clearBrowserUploadIntent(captureId: string): Promise<void> {
+  if (!db) throw new Error("browser_pending_unavailable");
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(captureId);
+  await db.runTransaction(async transaction => {
+    if ((await transaction.get(ref)).data()?.browser_upload_intent)
+      transaction.set(ref, { browser_upload_intent: null }, { merge: true });
+  });
+}
+
+/** Journal a video whose write was never journalled, by the exact generation the caller found. */
+export async function adoptBrowserUploadIntent(intent: BrowserUploadIntent, video: WrittenObject,
+  nowMs = Date.now()): Promise<BrowserStoredUpload> {
+  if (!db || !validIntent(intent)) throw new Error("browser_pending_invalid");
+  const stored = storedUploadFromIntent(intent, video);
+  if (!validStoredUpload(stored)) throw new Error("browser_pending_invalid");
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(intent.capture_id);
+  return db.runTransaction(async transaction => {
+    const data = (await transaction.get(ref)).data();
+    const active = data?.browser_upload_reservation;
+    if (active != null && (!validReservation(active) || active.expires_at_ms > nowMs))
+      throw new Error("browser_pending_conflict");
+    if (data?.site_capture_bundle_claim || data?.browser_legacy_finish_claim || data?.browser_pending_delivery
+        || data?.browser_stored_upload || crossRuntimeDigest(data?.browser_upload_intent ?? null) !== crossRuntimeDigest(intent))
+      throw new Error("browser_pending_changed");
+    transaction.set(ref, { browser_stored_upload: stored, browser_upload_intent: null }, { merge: true });
+    return stored;
+  });
+}
+
 /** Journal only an actual write response held by this upload's current claim. */
 export async function recordBrowserStoredUpload(incoming: BrowserStoredUpload,
   reservation: BrowserWriteReservation): Promise<void> {
@@ -260,7 +345,8 @@ export async function recordBrowserStoredUpload(incoming: BrowserStoredUpload,
     const prior = data?.browser_stored_upload;
     if (prior != null && (!validStoredUpload(prior) || crossRuntimeDigest(prior) !== crossRuntimeDigest(incoming)))
       throw new Error("browser_pending_changed");
-    transaction.set(ref, { browser_stored_upload: incoming }, { merge: true });
+    // The journal supersedes the intent.
+    transaction.set(ref, { browser_stored_upload: incoming, browser_upload_intent: null }, { merge: true });
   });
 }
 

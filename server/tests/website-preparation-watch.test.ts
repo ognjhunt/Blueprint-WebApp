@@ -548,3 +548,37 @@ describe("scene progression after hand-off", () => {
     expect(state.docs.get("opsWebsiteSceneIntakeAlerts/scene-a")).toEqual(existing);
   });
 });
+
+describe("a stored video nothing was made from", () => {
+  const sessionFor = (id: string, extra: Record<string, unknown> = {}) => state.docs.set(`captureUploadSessions/walkthrough-${id}`, {
+    browser_modern_attempt: true, browser_upload_reservation: null,
+    browser_canonical_video_name: `scenes/site-${id}/captures/walkthrough-${id}/raw/walkthrough.mov`, ...extra });
+  const journal = (id: string, at: number) => ({ request_id: id, scene_id: `site-${id}`, capture_id: `walkthrough-${id}`,
+    completed_at_iso: new Date(at).toISOString() });
+  const run = async (stored: Record<string, number>, now: number) => {
+    const alert = vi.fn(async (_key: string, _message: string) => ({ sent: true }));
+    const { scanUnpublishedWebsiteVideos } = await import("../utils/websitePreparationOpsAlerts");
+    const result = await scanUnpublishedWebsiteVideos({ store: sharedFakeFirestore as never, now: () => now, alert,
+      videoStoredAtMs: async name => stored[name.split("/")[1].slice("site-".length)] ?? null });
+    return { result, message: alert.mock.calls.map(call => call[1]).join("\n") };
+  };
+
+  it("reaches an operator after an hour, once, whether or not anything recorded it", async () => {
+    const now = Date.parse("2026-12-21T12:00:00Z"), old = now - 2 * HOUR;
+    sessionFor("journaled", { browser_stored_upload: journal("journaled", old) });
+    sessionFor("intent", { browser_upload_intent: journal("intent", old) });
+    sessionFor("unrecorded");                       // stored before anything was noted first
+    sessionFor("held", { browser_pending_delivery: { ...journal("held", old), state: "held" } });
+    sessionFor("recent", { browser_stored_upload: journal("recent", now - HOUR + 1000) });
+    sessionFor("published", { browser_pending_delivery: { ...journal("published", old), state: "published" } });
+    sessionFor("nothing");                          // an attempt that stored no video
+    sessionFor("withdrawn", { browser_stored_upload: journal("withdrawn", old) });
+    state.docs.set("inboundRequests/withdrawn", { consent_revoked: true });
+    const stored = { journaled: old, intent: old, unrecorded: old, held: old, recent: now, published: old, withdrawn: old };
+    const first = await run(stored, now);
+    expect(first.result.alerted).toBe(4);
+    for (const id of ["journaled", "intent", "unrecorded", "held"]) expect(first.message).toContain(`request ${id})`);
+    for (const id of ["recent", "published", "nothing", "withdrawn"]) expect(first.message).not.toContain(id);
+    expect((await run(stored, now + 10 * 60 * 1000)).result.alerted).toBe(0);
+  });
+});

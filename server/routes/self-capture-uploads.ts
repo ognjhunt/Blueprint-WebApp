@@ -79,7 +79,7 @@ import {
 import { capturedWriteIdentity, type WrittenObject } from "../utils/websiteCaptureDelivery";
 import { browserPendingDecisionKey, storedCapturePrivacyCleared, loadBrowserPending, prepareLegacyBrowserFinish,
   releaseBrowserUpload, reserveBrowserUpload, loadBrowserStoredUpload,
-  reserveBrowserStoredUploadRetry,
+  reserveBrowserStoredUploadRetry, loadBrowserUploadIntent, adoptBrowserUploadIntent,
   type BrowserStoredUpload, type BrowserPending,
   type BrowserWriteReservation } from "../utils/websiteBrowserPending";
 
@@ -90,9 +90,9 @@ import { requireAppCheck } from "../middleware/appCheck";
 import { isInternalTestJob } from "../utils/internalTestJob";
 import { ALLOWED_EXTENSIONS, resolveStoredObjectPath, verifiedStoredVideo,
   originalManifestConsent, verifiedPendingManifest, verifiedPendingMarker,
-  belongsToLink, describeBrowserUpload } from "../utils/websiteBrowserUploadStatus";
+  belongsToLink, describeBrowserUpload, intendedStoredVideo } from "../utils/websiteBrowserUploadStatus";
 
-import { currentObjectGeneration, finishStoredCapture, processingPendingMessage,
+import { currentObjectGeneration, finishStoredCapture, prepareBrowserUpload, processingPendingMessage,
   retainedProcessingFailure, writeCompletionMarker } from "../utils/browserCaptureProcessing";
 import { parseVideoMetadata, type BrowserVideoMetadata } from "../utils/browserCaptureManifest";
 export { parseVideoMetadata, buildBrowserCaptureManifest } from "../utils/browserCaptureManifest";
@@ -700,6 +700,14 @@ router.post("/:token/advisory-retry", (_req: Request, res: Response) => {
   return res.status(410).json({ ok: false, code: "advisory_retry_retired" });
 });
 
+/** A canonical video with an intent and no journal: the journal write failed, or the server stopped before it. */
+async function adoptUnjournaledUpload(payload: CaptureIdentity): Promise<BrowserStoredUpload | null> {
+  const intent = await loadBrowserUploadIntent(payload.captureId);
+  if (!intent || !belongsToLink(intent, payload)) return null;
+  const video = await intendedStoredVideo(intent);
+  return video ? adoptBrowserUploadIntent(intent, video) : null;
+}
+
 /** Replay a retained producer, never upload bytes or grant a new paid run. */
 router.post("/:token/processing-retry", async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
@@ -719,8 +727,9 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
     if (!rights.derived_scene_generation_allowed) return res.status(409).json({ state: "held",
       processingRetryAvailable: false, code: "capture_processing_not_authorized",
       error: "Your video is saved, but we can't use it until its recording permission is confirmed. Email hello@tryblueprint.io if this doesn't change." });
-    const stored = await loadBrowserStoredUpload(payload.captureId);
+    let stored = await loadBrowserStoredUpload(payload.captureId);
     const pending = stored ? null : await loadBrowserPending(payload.captureId);
+    if (!stored && !pending) stored = await adoptUnjournaledUpload(payload);
     source = stored ?? pending;
     if (!source || !belongsToLink(source, payload) || !(await verifiedStoredVideo(source.video))) {
       return res.status(409).json({ code: "capture_source_unverified", processingRetryAvailable: false,
@@ -744,7 +753,7 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
       if (!metadata && original.media_probe_pending !== true) throw new Error("browser_pending_invalid");
       const outcome = await finishStoredCapture({ payload, objectPath: stored.video.object_name,
         rawPrefix: stored.video.object_name.slice(0, stored.video.object_name.lastIndexOf("/")),
-        videoMetadata: metadata, sizeBytes: stored.video.size_bytes, video: stored.video,
+        sizeBytes: stored.video.size_bytes, video: stored.video,
         reservation, storedUpload: stored });
       if (outcome.status >= 400 || outcome.body.state === "held") return res.status(outcome.status).json(outcome.body);
     } else if (pending?.state === "held") {
@@ -969,6 +978,14 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
 
   let writtenVideo: WrittenObject | null = null;
   try {
+    let intent: Awaited<ReturnType<typeof prepareBrowserUpload>>;
+    try {
+      intent = await prepareBrowserUpload({ payload, objectPath, videoMetadata: null, sizeBytes: file.size,
+        reservation: write.reservation });
+    } catch {
+      return res.status(503).json({ code: "capture_delivery_unavailable",
+        error: "Uploads are unavailable right now. Keep the original file and try again shortly." });
+    }
     writtenVideo = await saveStreamedFile(file, objectPath, {
       captureIdentity: true,
       contentType: storedVideoContentType(extension, file.mimetype),
@@ -987,7 +1004,7 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
     // The shared finish path writes the manifest before that marker and passes
     // both streamed and composed uploads through the same privacy gate.
     const outcome = await finishStoredCapture({ payload, objectPath, rawPrefix,
-      videoMetadata: null, probeFilePath: file.path, sizeBytes: file.size, video: writtenVideo, reservation: write.reservation });
+      probeFilePath: file.path, sizeBytes: file.size, video: writtenVideo, reservation: write.reservation, intent });
     // Do not offer an immediate retry while this write still owns its claim.
     await discardUploadedFile(file);
     await releaseBrowserUpload(write.reservation);
@@ -1241,6 +1258,8 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     const videoMetadata = await probeStoredCaptureVideo(composition.video, () =>
       storageAdmin!.bucket(storageBucketName()).file(composition.video.object_name,
         { generation: composition.video.generation }).createReadStream());
+    const intent = await prepareBrowserUpload({ payload, objectPath, videoMetadata,
+      sizeBytes: parsed.data.sizeBytes, reservation: write.reservation });
     const composed = await storageAdmin.bucket(storageBucketName()).combine(
       [storageAdmin.bucket(storageBucketName()).file(composition.video.object_name,
         { generation: composition.video.generation })], objectPath,
@@ -1248,8 +1267,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     writtenVideo = capturedWriteIdentity(objectPath, composed[1]);
 
     const outcome = await finishStoredCapture({ payload, objectPath, rawPrefix,
-      videoMetadata, sizeBytes: parsed.data.sizeBytes, video: writtenVideo,
-      reservation: write.reservation });
+      sizeBytes: parsed.data.sizeBytes, video: writtenVideo, reservation: write.reservation, intent });
 
     // Keep parts after a failed finish so a retry can recover without reupload.
     if (outcome.status === 201 || outcome.body.state === "held") await discardParts(bucket, rawPrefix);
@@ -1314,10 +1332,12 @@ export async function landInternalTestFootage(payload: CaptureIdentity,
   try {
     const videoMetadata = await probeStoredCaptureVideo(sourceVideo, () =>
       bucket.file(sourceVideo.object_name, { generation: sourceVideo.generation }).createReadStream());
+    const intent = await prepareBrowserUpload({ payload, objectPath, videoMetadata,
+      sizeBytes: sourceVideo.size_bytes, reservation: write.reservation });
     const composed = await bucket.combine([sourceFile], objectPath, { ifGenerationMatch: write.ifGenerationMatch });
     writtenVideo = capturedWriteIdentity(objectPath, composed[1]);
-    return await finishStoredCapture({ payload, objectPath, rawPrefix, videoMetadata, sizeBytes: sourceVideo.size_bytes,
-      video: writtenVideo, reservation: write.reservation });
+    return await finishStoredCapture({ payload, objectPath, rawPrefix, sizeBytes: sourceVideo.size_bytes,
+      video: writtenVideo, reservation: write.reservation, intent });
   } catch (error) {
     if (error instanceof VideoProbeError)
       return { status: error.code === "video_unreadable" ? 422 : 503, body: { code: error.code } };

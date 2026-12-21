@@ -4,7 +4,8 @@ import { storageAdmin } from "../../client/src/lib/firebaseAdmin";
 import { selfCaptureObjectPath } from "./captureUploadToken";
 import { buildBrowserDelivery, capturedWriteIdentity, matchesBrowserDeliveryRecord,
   type WrittenObject } from "./websiteCaptureDelivery";
-import { loadBrowserPending, loadBrowserStoredUpload, type BrowserPending } from "./websiteBrowserPending";
+import { loadBrowserPending, loadBrowserStoredUpload, loadBrowserUploadIntent,
+  type BrowserPending, type BrowserUploadIntent } from "./websiteBrowserPending";
 import { loadWebsiteCaptureRights } from "./websiteTaskContext";
 
 type CaptureIdentity = { requestId: string; sceneId: string; captureId: string };
@@ -53,6 +54,19 @@ export async function verifiedStoredVideo(video: WrittenObject): Promise<boolean
       && actual.crc32c === video.crc32c;
   } catch (error) {
     if ((error as { code?: unknown })?.code === 404) return false;
+    throw error;
+  }
+}
+
+/** The video an intent described, if it is there to be adopted. */
+export async function intendedStoredVideo(intent: BrowserUploadIntent): Promise<WrittenObject | null> {
+  if (!storageAdmin) throw new Error("Storage is unavailable");
+  try {
+    const [metadata] = await storageAdmin.bucket(storageBucketName()).file(intent.object_name).getMetadata();
+    const video = capturedWriteIdentity(intent.object_name, metadata);
+    return video.size_bytes === intent.size_bytes ? video : null;
+  } catch (error) {
+    if ((error as { code?: unknown })?.code === 404) return null;
     throw error;
   }
 }
@@ -160,6 +174,12 @@ export async function describeBrowserUpload(payload: CaptureIdentity, allowed: b
     // retention only; it cannot grant an automatic processing retry.
     const retained = await resolveStoredObjectPath(payload.sceneId, payload.captureId);
     const rights = retained ? await loadWebsiteCaptureRights(payload.requestId) : null;
+    // A video whose journal write failed can still be finished from the intent saved before it was written.
+    const intent = retained ? await loadBrowserUploadIntent(payload.captureId) : null;
+    if (intent && belongsToLink(intent, payload) && originalManifestConsent(intent.manifest_json)
+        && rights?.derived_scene_generation_allowed && await intendedStoredVideo(intent)) {
+      return { captureReceived: true, uploadState: "processing_pending", processingRetryAvailable: allowed };
+    }
     return { captureReceived: Boolean(retained), uploadState: retained ? "retained" : "not_received",
       processingRetryAvailable: false,
       ...(rights && !rights.derived_scene_generation_allowed ? {

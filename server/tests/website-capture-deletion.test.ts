@@ -108,6 +108,17 @@ describe("owned prefixes", () => {
 });
 
 describe("deletion worker", () => {
+  it("drops an unfinished upload's saved task and consent snapshot with the video", async () => {
+    seedWithdrawal(); seedBrowserObjects();
+    state.docs.set("captureUploadSessions/walkthrough-req1", { browser_modern_attempt: true,
+      browser_upload_intent: { manifest_json: "{\"task\":\"Move totes\"}" } });
+    transport.result = ackReceipt();
+    await forwardWebsiteCaptureWithdrawals();
+    clock = REQUESTED_AT + 40 * 60 * 1000;
+    await runWebsiteCaptureDeletions({ deps: deps() });
+    expect(state.docs.get("captureUploadSessions/walkthrough-req1")).toMatchObject({ browser_upload_intent: null });
+  });
+
   it("waits for signed targets to expire and for Pipeline acknowledgement before deleting", async () => {
     seedWithdrawal(); seedBrowserObjects();
     await runWebsiteCaptureDeletions({ deps: deps() });

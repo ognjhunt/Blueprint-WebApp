@@ -63,6 +63,19 @@ const storedVersions = vi.hoisted(() => new Map<string, { body: Buffer; metadata
 const generations = vi.hoisted(() => ({ next: 1 }));
 const writeGate = vi.hoisted(() => ({ current: null as null | { entered(): void; wait: Promise<void> } }));
 const cleanupGate = vi.hoisted(() => ({ current: null as null | { wait: Promise<void>; entered?: () => void } }));
+const journalFault = vi.hoisted(() => ({ intentOnce: false, storedOnce: false }));
+vi.mock("../utils/websiteBrowserPending", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/websiteBrowserPending")>();
+  const once = (name: keyof typeof journalFault) => {
+    if (journalFault[name]) { journalFault[name] = false; throw new Error("14 UNAVAILABLE: firestore"); }
+  };
+  return { ...actual,
+    recordBrowserUploadIntent: async (...args: Parameters<typeof actual.recordBrowserUploadIntent>) => {
+      once("intentOnce"); return actual.recordBrowserUploadIntent(...args); },
+    recordBrowserStoredUpload: async (...args: Parameters<typeof actual.recordBrowserStoredUpload>) => {
+      once("storedOnce"); return actual.recordBrowserStoredUpload(...args); },
+  };
+});
 const writeFault = vi.hoisted(() => ({ manifestOnce: false, markerOnce: false, readUnavailable: false,
   manifestError: null as unknown, manifestResponseSize: undefined as unknown,
   beforeManifestExists: null as null | (() => void) }));
@@ -295,6 +308,8 @@ beforeEach(() => {
   generations.next = 1;
   writeGate.current = null;
   cleanupGate.current = null;
+  journalFault.intentOnce = false;
+  journalFault.storedOnce = false;
   writeFault.manifestOnce = false;
   writeFault.markerOnce = false;
   writeFault.readUnavailable = false;
@@ -2461,6 +2476,77 @@ describe("an attempt that stored no walkthrough does not decide its format", () 
       browser_canonical_video_name: "scenes/site-req-format-stuck/captures/walkthrough-req-format-stuck/raw/walkthrough.mp4" });
     await withRoutes(async baseUrl => {
       expect((await uploadFor(baseUrl, "req-format-stuck", "camera", "mov")).status).toBe(201);
+    });
+  });
+});
+
+describe("a video we hold can always be processed or replaced", () => {
+  const versionsOfVideo = () => [...storedVersions.keys()].filter(name => /\/walkthrough\.(mov|mp4)@/.test(name));
+
+  it.each(["one file", "parts"])("resumes a video whose journal write failed (%s)", async how => {
+    const requestId = how === "parts" ? "req-journal-parts" : "req-journal-file";
+    seedRequest(requestId, { disposition: "qualified" });
+    journalFault.storedOnce = true;
+    await withRoutes(async baseUrl => {
+      if (how === "parts") {
+        const chunk = quickTime("recorded");
+        expect((await sendPart(baseUrl, requestId, 0, chunk)).status).toBe(200);
+        expect((await finishParts(baseUrl, requestId, 1, chunk.length)).status).toBe(502);
+      } else expect((await uploadFor(baseUrl, requestId, "original")).status).toBe(502);
+      await waitForUploadRelease(requestId);
+      const intent = structuredClone(sessionOf(requestId).browser_upload_intent);
+      expect(intent).toMatchObject({ request_id: requestId, capture_id: `walkthrough-${requestId}` });
+      expect(sessionOf(requestId).browser_stored_upload).toBeUndefined();
+      const video = versionsOfVideo();
+      expect((await uploadStatus(baseUrl, requestId)).body).toMatchObject({ captureReceived: true,
+        uploadState: "processing_pending", processingRetryAvailable: true });
+      expect(await retryProcessing(baseUrl, requestId)).toMatchObject({ status: 200, body: { state: "processing_ready" } });
+      expect(versionsOfVideo()).toEqual(video);
+      const pending = sessionOf(requestId).browser_pending_delivery;
+      expect(pending).toMatchObject({ state: "published", completed_at_iso: intent.completed_at_iso });
+      // The consent and task snapshots are the ones taken before the video was written.
+      const manifest = JSON.parse(written.get(pending.manifest.object_name)!);
+      const original = JSON.parse(intent.manifest_json);
+      expect(manifest.capture_rights).toEqual(original.capture_rights);
+      expect(manifest.site_task_context).toEqual(original.site_task_context);
+      expect(sessionOf(requestId).browser_upload_intent).toBeNull();
+    });
+  });
+
+  it("stores nothing when it cannot first note what it is about to store, and takes the next try", async () => {
+    seedRequest("req-intent-down", { disposition: "qualified" });
+    journalFault.intentOnce = true;
+    await withRoutes(async baseUrl => {
+      const first = await uploadFor(baseUrl, "req-intent-down", "original");
+      expect(first).toMatchObject({ status: 503, body: { code: "capture_delivery_unavailable" } });
+      expect(versionsOfVideo()).toEqual([]);
+      await waitForUploadRelease("req-intent-down");
+      expect((await uploadFor(baseUrl, "req-intent-down", "original")).status).toBe(201);
+    });
+  });
+
+  it("does not adopt an unjournaled video once permission is withdrawn, or one with no record at all", async () => {
+    seedRequest("req-journal-withdrawn", { disposition: "qualified" });
+    seedRequest("req-journal-old", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      journalFault.storedOnce = true;
+      expect((await uploadFor(baseUrl, "req-journal-withdrawn", "original")).status).toBe(502);
+      await waitForUploadRelease("req-journal-withdrawn");
+      const record = sharedFakeFirestoreState.docs.get("inboundRequests/req-journal-withdrawn") as Record<string, any>;
+      record.request.consent_attestation = { ...record.request.consent_attestation, granted: false,
+        revoked_at_iso: "2026-12-21T00:00:00.000Z" };
+      expect((await retryProcessing(baseUrl, "req-journal-withdrawn")).status).toBe(409);
+      expect(sessionOf("req-journal-withdrawn").browser_pending_delivery).toBeUndefined();
+      expect([...written.keys()].some(name => name.endsWith("capture_upload_complete.json"))).toBe(false);
+
+      // Stored before anything was noted first: we have no consent or task snapshot, and make none up.
+      journalFault.storedOnce = true;
+      expect((await uploadFor(baseUrl, "req-journal-old", "original")).status).toBe(502);
+      await waitForUploadRelease("req-journal-old");
+      delete sessionOf("req-journal-old").browser_upload_intent;
+      expect((await uploadStatus(baseUrl, "req-journal-old")).body).toMatchObject({ captureReceived: true,
+        processingRetryAvailable: false });
+      expect((await retryProcessing(baseUrl, "req-journal-old")).status).toBe(409);
     });
   });
 });
