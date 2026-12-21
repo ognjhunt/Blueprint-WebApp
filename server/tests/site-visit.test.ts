@@ -536,6 +536,11 @@ describe("the time zone of the job's place", () => {
     expect(await sv.jobZoneReading({ request: { siteLocationMetadata: { state: "Tennessee", postalCode: "37902-1204" } } })).toEqual({ zone: E });
   });
 
+  it("reads a lone ZIP code on the other side of its area's line, and states none for one the maps disagree on", async () => {
+    expect(await sv.jobZoneReading({ request: typed("IN", "46968") })).toEqual({ zone: "America/Chicago" });
+    expect((await sv.jobZoneReading({ request: typed("ND", "58838") })).zone).toBeUndefined();
+  });
+
   it("states no zone where the ZIP code's area has both, or none is held, and offers the state's main one to check", async () => {
     expect(await sv.jobZoneReading({ request: typed("KY", "40165") })).toEqual({ zone: null, zoneGuess: E });
     expect(await sv.jobZoneReading({ request: { siteLocationMetadata: { state: "Tennessee" }, siteLocation: "Knoxville, TN" } }))
