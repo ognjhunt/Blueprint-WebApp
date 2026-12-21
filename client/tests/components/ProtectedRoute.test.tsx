@@ -36,7 +36,7 @@ describe('ProtectedRoute', () => {
     );
 
     await waitFor(() => {
-      expect(setLocationMock).toHaveBeenCalledWith('/sign-in');
+      expect(setLocationMock).toHaveBeenCalledWith('/sign-in', { replace: true });
     });
 
     expect(sessionStorage.getItem('redirectAfterAuth')).toBe('/');
@@ -84,7 +84,7 @@ describe('ProtectedRoute', () => {
     useAuthMock.mockReturnValue({ currentUser: null, userData: null, loading: false });
     render(<ProtectedRoute><div>Account privacy content</div></ProtectedRoute>);
     expect(screen.queryByText("Account privacy content")).not.toBeInTheDocument();
-    await waitFor(() => expect(setLocationMock).toHaveBeenCalledWith("/sign-in"));
+    await waitFor(() => expect(setLocationMock).toHaveBeenCalledWith("/sign-in", { replace: true }));
   });
 
   it("treats an account with the retired capturer role like any account", () => {

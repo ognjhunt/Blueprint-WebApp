@@ -303,13 +303,15 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     // Every change of account or job starts a new generation, signing out too: a ticket refresh still on its way
     // for the account before can never put the job back on the page.
     const generation = ++loadGeneration.current;
-    if (!user) { setState(auth && !auth.loading && !signingIn ? "signed_out" : "loading"); return; }
+    // A held session that is slow to answer is not signed out yet.
+    const finding = auth?.loading || (auth?.authPending && auth.sessionHeld);
+    if (!user) { setState(auth && !finding && !signingIn ? "signed_out" : "loading"); return; }
     let cancelled = false;
     setState("loading");
     loadCompanyJob(user, jobId).then(loaded => { if (!cancelled && generation === loadGeneration.current) show(loaded); })
       .catch(() => { if (!cancelled) setState("error"); });
     return () => { cancelled = true; };
-  }, [jobId, user?.uid, retry, auth?.loading, linkState]);
+  }, [jobId, user?.uid, retry, auth?.loading, auth?.authPending, linkState]);
   // Fresh tickets for the video and the download, from the same page request: a withdrawn job or a lost approval is
   // refused there and the page says so; a failed request leaves the page as it is, and the next failure asks again.
   const refreshing = useRef(false);

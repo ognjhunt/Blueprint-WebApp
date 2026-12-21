@@ -30,6 +30,15 @@ function validatePassword(password: string): string | undefined {
   return undefined;
 }
 
+function googleRedirectIsPending(): boolean {
+  try {
+    return sessionStorage.getItem("googleRedirectPending") === "1";
+  } catch {
+    // The auth context will report a storage error if redirect recovery needs it.
+    return false;
+  }
+}
+
 export default function Login() {
   const fleetEntry = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fleet") === "1";
   const [showPassword, setShowPassword] = useState(false);
@@ -78,6 +87,17 @@ export default function Login() {
     }
   }, [returnPath]);
 
+  // A sign-in that answers by itself (slow to come, or made in another tab) goes back to the page that was asked for
+  // (`ProtectedRoute` saved it). A press on this page is the account layer's to finish, and to refuse; with no page saved,
+  // a signed-in person who opened this page stays on it.
+  const pressed = useRef(googleRedirectIsPending());
+  useEffect(() => {
+    if (authLoading || !currentUser || isCompanyJob || pendingLink || pressed.current) return;
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem("redirectAfterAuth"); sessionStorage.removeItem("redirectAfterAuth"); } catch { saved = null; }
+    if (saved && saved.startsWith("/") && !saved.startsWith("//") && !saved.startsWith("/sign-in")) window.location.replace(saved);
+  }, [authLoading, currentUser, isCompanyJob, pendingLink]);
+
   // A deployment company's emailed sign-in link (`companySignInLink.ts`): it leaves the address bar at once, and is
   // spent only when the company presses "Sign in with this link" (outreach gap 1, 2026-11-27). A mail scanner that loads
   // the page and runs its scripts spends nothing, so the company's own open still works.
@@ -85,6 +105,7 @@ export default function Login() {
 
   const spendSignInLink = async () => {
     if (!pendingLink || isLoading) return;
+    pressed.current = true;
     const link = pendingLink;
     setIsLoading(true);
     setLinkError(null);
@@ -129,12 +150,7 @@ export default function Login() {
   useEffect(() => {
     if (redirectChecked.current) return;
     redirectChecked.current = true;
-    let redirectPending = false;
-    try {
-      redirectPending = sessionStorage.getItem("googleRedirectPending") === "1";
-    } catch {
-      // The auth context will report a storage error if redirect recovery needs it.
-    }
+    const redirectPending = googleRedirectIsPending();
     if (redirectPending) setIsLoading(true);
     void completeGoogleRedirect().catch((error: unknown) => {
       setErrorAt("google");
@@ -185,6 +201,7 @@ export default function Login() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isLoading || !validateForm()) return;
+    pressed.current = true;
     setIsLoading(true);
     setAuthError(null);
     setAuthErrorCode(null);
@@ -204,6 +221,7 @@ export default function Login() {
 
   const handleGoogleSignIn = async () => {
     if (isLoading || !googleReady) return;
+    pressed.current = true;
     setIsLoading(true);
     setAuthError(null);
     setAuthErrorCode(null);

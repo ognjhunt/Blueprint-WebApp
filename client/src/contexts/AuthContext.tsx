@@ -19,6 +19,11 @@ interface AuthContextType {
   tokenClaims: IdTokenResult["claims"] | null;
   loading: boolean;
   /**
+   * Nobody is named yet, and whether anybody is signed in here is still being found out. `loading` ends without an answer
+   * when the sign-in is slow, so a page that would send a signed-out visitor away waits for this to end too.
+   */
+  authPending: boolean;
+  /**
    * This browser held a saved Firebase session when the page loaded (`hasPersistedFirebaseAuthSession`, read before
    * Firebase starts and empties it for a moment), or has saved one since: an account is likely, nothing says which. A
    * page drawn while the sign-in loads may choose its signed-in layout from it, never show anything of the account. False
@@ -289,7 +294,7 @@ async function holdsFirebaseSession(): Promise<boolean> {
  * sign-in form, a claim page). A first-time visitor on a marketing page never
  * downloads the SDK.
  */
-function whenFirebaseMayBeNeeded(task: () => void): () => void {
+function whenFirebaseMayBeNeeded(task: () => void, noSession: () => void = () => {}): () => void {
   let settled = false;
   const run = () => {
     if (settled) return;
@@ -300,6 +305,7 @@ function whenFirebaseMayBeNeeded(task: () => void): () => void {
   const cancelIdle = schedulePostLoadIdleTask(() => {
     void mayHoldFirebaseSession().then((may) => {
       if (may) run();
+      else if (!settled) noSession();
     });
   });
   return () => {
@@ -397,6 +403,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // no session, and re-renders with this browser's own straight after; a page drawn afresh reads the browser's at once.
   // The browser's answer is the one it had when the page loaded (`sessionHeldAtLoad`), whenever Firebase starts.
   const sessionHeld = React.useSyncExternalStore(noSessionChanges, readSessionHeld, noSessionOnServer);
+
+  /** Whether the sign-in has answered, or this browser was found to hold no session before asking it. */
+  const [signInFound, setSignInFound] = React.useState<"unknown" | "none_held" | "answered">(
+    operatorQaAuth.enabled ? "answered" : "unknown",
+  );
+  const authPending = !currentUser && typeof window !== "undefined"
+    && (signInFound === "unknown" || (signInFound === "none_held" && hasPersistedFirebaseAuthSession()));
+  // The record and claims held are always the signed-in account's: they go with it in the same update, and a read that
+  // lands for an account no longer signed in is dropped.
+  const accountUid = React.useRef<string | null>(currentUser?.uid ?? null);
+  const adoptUser = React.useCallback((user: FirebaseUser | null) => {
+    const uid = user?.uid ?? null;
+    if (uid !== accountUid.current) {
+      accountUid.current = uid;
+      setUserData(null);
+      setTokenClaims(null);
+    }
+    setCurrentUser(user);
+  }, []);
+  const holdRecord = (uid: string, data: UserData | null) => {
+    if (accountUid.current === uid) setUserData(data);
+  };
+  const holdClaims = async (user: FirebaseUser) => {
+    const claims = (await user.getIdTokenResult().catch(() => null))?.claims || null;
+    if (accountUid.current === user.uid) setTokenClaims(claims);
+  };
 
   const normalizeUserData = React.useCallback((data: UserData | null) => {
     if (!data) {
@@ -545,7 +577,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 return;
               }
 
-              setCurrentUser(user);
+              setSignInFound("answered");
+              adoptUser(user);
               if (user && !workspaceReadDecided.current) {
                 workspaceReadDecided.current = true;
                 if (readsWorkspaceOnArrival(window.location.pathname, window.location.search)) {
@@ -558,17 +591,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     firebase.getUserData(user.uid),
                     user.getIdTokenResult().catch(() => null),
                   ]);
-                  if (!isMounted) {
+                  if (!isMounted || accountUid.current !== user.uid) {
                     return;
                   }
                   setUserData(normalizeUserData(userData));
                   setTokenClaims(tokenResult?.claims || null);
                 } catch (error) {
                   console.error("Error fetching user data:", error);
+                  // A newer answer's own read settles the page.
+                  if (accountUid.current !== user.uid) {
+                    return;
+                  }
                 }
-              } else {
-                setUserData(null);
-                setTokenClaims(null);
               }
               authStateKnown.current = true;
               clearFallbackTimeout();
@@ -576,6 +610,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             },
             (error) => {
               console.error("Auth state change listener error:", error);
+              setSignInFound("answered");
               authStateKnown.current = true;
               clearFallbackTimeout();
               setLoading(false);
@@ -614,6 +649,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         authStateKnown.current = true;
+        setSignInFound("none_held");
         setLoading(false);
       });
       cancelScheduledAuthListener = () => {
@@ -621,7 +657,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         stopWatching();
       };
     } else {
-      cancelScheduledAuthListener = whenFirebaseMayBeNeeded(startAuthListener);
+      cancelScheduledAuthListener = whenFirebaseMayBeNeeded(startAuthListener,
+        () => setSignInFound(found => found === "unknown" ? "none_held" : found));
       setLoading(false);
     }
 
@@ -631,7 +668,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearFallbackTimeout();
       unsubscribe();
     };
-  }, [initializeAuthImmediately, drawnWhileLoads, normalizeUserData, operatorQaAuth]);
+  }, [initializeAuthImmediately, drawnWhileLoads, normalizeUserData, adoptUser, operatorQaAuth]);
 
   async function signIn(email: string, password: string) {
     try {
@@ -645,7 +682,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const firebase = await loadFirebaseClientModule();
       const user = await firebase.loginWithEmailAndPassword(email, password);
-      setCurrentUser(user);
+      adoptUser(user);
 
       let userDataRecord: UserData | null = null;
       try {
@@ -665,8 +702,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const normalizedUserData = normalizeUserData(userDataRecord);
-      setUserData(normalizedUserData);
-      setTokenClaims((await user.getIdTokenResult().catch(() => null))?.claims || null);
+      holdRecord(user.uid, normalizedUserData);
+      await holdClaims(user);
       return await navigateAfterAuth(normalizedUserData, user);
     } catch (error: any) {
       console.error("Sign in error:", {
@@ -689,7 +726,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const firebase = await loadFirebaseClientModule();
       const user = await firebase.registerWithEmailAndPassword(email, password, name);
-      setCurrentUser(user);
+      adoptUser(user);
 
       let userDataRecord: UserData | null = null;
       try {
@@ -712,8 +749,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const normalizedUserData = normalizeUserData(userDataRecord);
-      setUserData(normalizedUserData);
-      setTokenClaims((await user.getIdTokenResult().catch(() => null))?.claims || null);
+      holdRecord(user.uid, normalizedUserData);
+      await holdClaims(user);
       return navigateAfterAuth(normalizedUserData);
     } catch (error: any) {
       console.error("Sign up error:", {
@@ -730,7 +767,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function finishGoogleSignIn(user: FirebaseUser) {
     const firebase = await loadFirebaseClientModule();
-    setCurrentUser(user);
+    adoptUser(user);
     let userDataRecord: UserData | null = null;
 
     try {
@@ -792,8 +829,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ? { ...normalizedUserData, finishedOnboarding: false }
       : normalizedUserData;
 
-    setUserData(onboardingReadyUserData);
-    setTokenClaims((await user.getIdTokenResult().catch(() => null))?.claims || null);
+    holdRecord(user.uid, onboardingReadyUserData);
+    await holdClaims(user);
     return navigateAfterAuth(onboardingReadyUserData, user);
   }
 
@@ -882,9 +919,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         previousDraftAccount.current = leavingAccount;
         throw error;
       }
-      setCurrentUser(null);
-      setUserData(null);
-      setTokenClaims(null);
+      adoptUser(null);
       clearCompanyNoteDrafts();
       if (leavingAccount) {
         const cleared = await clearSiteCaptureRecoveryForAccount(leavingAccount).catch(() => false);
@@ -944,6 +979,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userData,
     tokenClaims,
     loading,
+    authPending,
     sessionHeld,
     signIn,
     signUp,

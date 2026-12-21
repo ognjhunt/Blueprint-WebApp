@@ -510,6 +510,16 @@ describe("the company's page for one job", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("waits, and asks nobody to sign in, while a session this browser holds has not answered", async () => {
+    auth.currentUser = null;
+    Object.assign(auth, { authPending: true, sessionHeld: true });
+    try {
+      render(<CompanyJob />);
+      expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+      expect(screen.queryByRole("heading", { name: "Sign in to see this job" })).toBeNull();
+    } finally { Object.assign(auth, { authPending: false, sessionHeld: false }); }
+  });
+
   it("sends the application from a job's gated page with that job to return to", async () => {
     auth.currentUser = null;
     render(<CompanyJob />);

@@ -381,3 +381,43 @@ describe("Minimal sign in", () => {
     replace.mockRestore();
   });
 });
+
+// A sign-in that answers by itself (slow to come, or made in another tab) goes back to the page that was asked for.
+describe("an account that turns up without a press", () => {
+  const replace = () => vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
+
+  it("returns to the page saved on the way here", async () => {
+    const spy = replace();
+    window.sessionStorage.setItem("redirectAfterAuth", "/settings/deployment-offer?offer=2");
+    const view = render(<Login />);
+    expect(spy).not.toHaveBeenCalled();
+    account.currentUser = { uid: "u1" };
+    view.rerender(<Login />);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith("/settings/deployment-offer?offer=2"));
+    expect(window.sessionStorage.getItem("redirectAfterAuth")).toBeNull();
+    spy.mockRestore();
+  });
+
+  it("stays when no page was saved, for someone who opened this page to change account", async () => {
+    const spy = replace();
+    account.currentUser = { uid: "u1" };
+    render(<Login />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("leaves a sign-in pressed here to the account layer", async () => {
+    const spy = replace();
+    window.sessionStorage.setItem("redirectAfterAuth", "/app");
+    const view = render(<Login />);
+    fillCredentials();
+    fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+    await waitFor(() => expect(signIn).toHaveBeenCalled());
+    account.currentUser = { uid: "u1" };
+    view.rerender(<Login />);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+

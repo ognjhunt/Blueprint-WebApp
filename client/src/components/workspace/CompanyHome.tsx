@@ -458,7 +458,7 @@ export function listedPagePath(offers: CompanyOffersState): string | null {
 }
 
 /** The company's public page in the left column: listed or not, what it has and lacks, and the page itself. */
-function CompanyPage({ offers }: { offers: CompanyOffersState }) {
+function CompanyPage({ offers }: { offers: Exclude<CompanyOffersState, { state: "failed" }> }) {
   const page = listedPagePath(offers);
   return <section className="ch-page" aria-labelledby="ch-page">
     <h3 id="ch-page">{PAGE_HEADING}</h3>
