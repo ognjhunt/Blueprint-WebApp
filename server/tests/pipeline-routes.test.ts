@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   }>,
   collectionDocData: {} as Record<string, Record<string, Record<string, unknown>>>,
   notesAdds: [] as Array<Record<string, unknown>>,
+  transactions: Promise.resolve() as Promise<unknown>,
   storageText: "",
   storageShouldFail: false,
   signedUrlCalls: [] as Array<{ bucket: string; objectPath: string; options: Record<string, unknown> }>,
@@ -43,17 +44,24 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({
     },
   },
   dbAdmin: {
-    runTransaction: async (callback: (transaction: {
+    // One at a time, as Firestore serialises transactions that touch the same document.
+    runTransaction: (callback: (transaction: {
       get: (ref: { get: () => Promise<unknown> }) => Promise<unknown>;
       set: (ref: { set: (payload: Record<string, unknown>, options?: Record<string, unknown>) => Promise<unknown> }, payload: Record<string, unknown>, options?: Record<string, unknown>) => void;
+      update: (ref: { update: (payload: Record<string, unknown>) => Promise<unknown> }, payload: Record<string, unknown>) => void;
     }) => Promise<unknown>) => {
-      const writes: Array<() => Promise<unknown>> = [];
-      const result = await callback({
-        get: (ref) => ref.get(),
-        set: (ref, payload, options) => { writes.push(() => ref.set(payload, options)); },
+      const run = state.transactions.then(async () => {
+        const writes: Array<() => Promise<unknown>> = [];
+        const result = await callback({
+          get: (ref) => ref.get(),
+          set: (ref, payload, options) => { writes.push(() => ref.set(payload, options)); },
+          update: (ref, payload) => { writes.push(() => ref.update(payload)); },
+        });
+        for (const write of writes) await write();
+        return result;
       });
-      for (const write of writes) await write();
-      return result;
+      state.transactions = run.catch(() => undefined);
+      return run;
     },
     collection: (name: string) => {
       if (name === "inboundRequests") {
@@ -1290,4 +1298,50 @@ describe("pipeline rights verdict", () => {
       await stopServer(server);
     }
   });
+});
+
+describe("two pipeline syncs for one job at once", () => {
+  beforeEach(() => {
+    process.env.PIPELINE_SYNC_ALLOWED_GCS_PREFIXES = "gs://bucket/";
+    process.env.PIPELINE_SYNC_TOKEN = "secret";
+  });
+
+  const base = {
+    schema_version: "v1",
+    request_id: "req-1",
+    site_submission_id: "req-1",
+    buyer_request_id: "buyer-req-1",
+    capture_job_id: "job-1",
+    capture_id: "cap-1",
+  };
+  const rights = {
+    ...base,
+    artifacts: { preview_manifest_uri: "gs://bucket/preview.json" },
+    evaluation_readiness: { rights_review_status: "blocked" },
+  };
+  const other = { ...base, artifacts: { dashboard_summary_uri: "gs://bucket/dashboard.json" } };
+
+  it.each([["rights first", rights, other], ["rights last", other, rights]])(
+    "keeps both, %s",
+    async (_order, first, second) => {
+      let record: Record<string, any> = { site_submission_id: "req-1" };
+      const update = vi.fn(async (payload: Record<string, unknown>) => {
+        // The write lands late, as a network write does; Firestore replaces each named field whole.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        record = { ...record, ...payload };
+      });
+      state.queryDocs = [{ ref: { id: "req-1", update }, data: () => record }];
+      const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+      try {
+        const responses = await Promise.all([first, second].map((body) =>
+          fetch(`${baseUrl}/attachments`, { method: "POST", ...signedPipelineRequest(body) })));
+        expect(responses.map((response) => response.status)).toEqual([200, 200]);
+        expect(Object.keys(record.pipeline.artifacts).sort())
+          .toEqual(["dashboard_summary_uri", "preview_manifest_uri"]);
+        expect(record.evaluation_readiness.rights_review_status).toBe("blocked");
+      } finally {
+        await stopServer(server);
+      }
+    },
+  );
 });
