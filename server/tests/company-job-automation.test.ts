@@ -1953,6 +1953,70 @@ describe("the automatic send (E4)", () => {
       expect(newJobAlerts().find(row => row.key === first.key)).toEqual(first);
     });
 
+    // A company that agrees while a job is being sent: behind the cursor, the send never goes back for it.
+    const withoutAgreement = (ids: string[]) => ids.map(id => {
+      const key = `robotTeamAccess/${id}`, record = state.docs.get(key) as Record<string, unknown>;
+      state.docs.set(key, { ...record, termsAcceptance: null });
+      return () => state.docs.set(key, record);
+    });
+    const byId = () => Array.from({ length: BULK }, (_, i) => sha(company(`Bulk${i}`).email)).sort();
+    const openFor = (id: string) => outbox().filter(row => row.key === `robot_team_open_jobs:${id}`);
+    const newFor = (id: string) => newJobAlerts().filter(row => row.jobAlert.companyId === id && !row.key.startsWith("robot_team_open_jobs:"));
+
+    it("a company that agrees behind a send's cursor gets one open-jobs email; one ahead of it gets the job's own", async () => {
+      bulk();
+      const ids = byId(), behind = ids[0], ahead = ids[ids.length - 1];
+      const agree = withoutAgreement([behind, ahead]);
+      const watch = watchTransactions({ cutOffTurn: 3 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      agree.forEach(accept => accept());
+      expect(await emailOpenJobsToCompany(behind)).toBe(true);
+      expect(await emailOpenJobsToCompany(ahead)).toBe(false);
+      expect(openFor(behind)[0].jobAlert).toMatchObject({ jobIds: [ID] });
+      expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
+      expect([newFor(behind).length, openFor(behind).length]).toEqual([0, 1]);
+      expect([newFor(ahead).length, openFor(ahead).length]).toEqual([1, 0]);
+    });
+
+    it("the cursor is kept past a turn that found no company able to see jobs", async () => {
+      bulk();
+      const approved = [...state.docs.keys()].filter(key => key.startsWith("robotTeamAccess/")).map(key => key.split("/")[1]).sort();
+      // Nobody in the second turn has agreed yet.
+      const second = approved.slice(AUTO_SEND_CHUNK, 2 * AUTO_SEND_CHUNK);
+      const agree = withoutAgreement(second);
+      const watch = watchTransactions({ cutOffTurn: 3 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      const late = second.findIndex(id => byId().includes(id));
+      agree[late]();
+      expect(await emailOpenJobsToCompany(second[late])).toBe(true);
+    });
+
+    it("a send that ends while the open jobs are being read leaves one notice, not two", async () => {
+      bulk();
+      const ahead = byId()[BULK - 1];
+      const [accept] = withoutAgreement([ahead]);
+      const watch = watchTransactions({ cutOffTurn: 2 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      accept();
+      // The send finishes while the email is being put together: after anything read so far, before the jobs are.
+      const real = sharedFakeFirestore.collection.bind(sharedFakeFirestore);
+      let finished = false;
+      const wrap = (inner: any): any => ({ orderBy: (...args: unknown[]) => wrap(inner.orderBy(...args)),
+        limit: (count: number) => wrap(inner.limit(count)), startAfter: (after: unknown) => wrap(inner.startAfter(after)),
+        get: async () => { if (!finished) { finished = true; await sendJobToApprovedCompanies(ID); } return inner.get(); } });
+      const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+        const collection = real(name) as any;
+        if (name !== "inboundRequests") return collection;
+        return { ...collection, doc: collection.doc.bind(collection), where: (field: string, ...rest: unknown[]) =>
+          field === "public_task_listing.consentVersion" ? wrap(collection.where(field, ...rest)) : collection.where(field, ...rest) };
+      }) as never);
+      try { expect(await emailOpenJobsToCompany(ahead)).toBe(false); } finally { spy.mockRestore(); }
+      expect([newFor(ahead).length, openFor(ahead).length]).toEqual([1, 0]);
+    });
+
     it("a job that cannot be sent yet is not read again before its next look: 1, 2, 5 minutes, and an event starts again", async () => {
       patchJob({ operator_listing_hold: { held: true } });
       const at = Date.now();
