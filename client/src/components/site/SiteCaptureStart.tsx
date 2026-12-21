@@ -31,7 +31,7 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
-import { COMPANIES_PATH, CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
+import { COMPANIES_PATH, CompaniesSection, EstimateSection, KindReadLine, useKindList, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
 import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, numbersWithExample, paceMeaning, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
@@ -854,10 +854,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const kindNow = useRef<OfferJobType | null>(kind);
   const [kindByHand, setKindByHandShown] = useState(() => initial.draft.kindByHand === true);
   const kindByHandNow = useRef(kindByHand);
-  const [choosingKind, setChoosingKind] = useState(false);
   // A change of task must clear conditions attached to the old category.
   // A late AI result for the same text must preserve an in-progress verification.
   const [updateScope, setUpdateScope] = useState(0);
+  const detailsKind = useKindList(next => { setKind(next, true); retainDraft(); });
   function setKind(next: OfferJobType | null, byHand = false, fromReview = false) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
     if (next !== kindNow.current) {
@@ -1998,15 +1998,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 <fieldset className="dj-details" aria-labelledby="start-details-title" aria-describedby="start-details-line">
                   <p className="bare-helper" id="start-details-line">{canPost ? JOB_DETAILS_LINE : CHECK_DETAILS_LINE}</p>
                   <p className="dj-details-kind" id="start-details-kind">
-                    {choosingKind ? <>
+                    {detailsKind.choosing ? <>
                       <label htmlFor="start-details-kind-select">Questions for</label>
-                      <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} autoFocus
-                        onChange={event => { setKind(event.target.value as OfferJobType, true); setChoosingKind(false); retainDraft(); }}
-                        onBlur={() => setChoosingKind(false)}>
+                      <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} {...detailsKind.list}>
                         {PILOT_OFFER_JOB_TYPES.map(item => <option key={item} value={item}>{jobKindLabel(item)}</option>)}
                       </select></>
                       : <><span>Questions for: <strong>{jobKindLabel(kind ?? "other")}</strong></span>
-                        <button type="button" onClick={() => setChoosingKind(true)}>Change</button></>}
+                        <button {...detailsKind.button}>Change</button></>}
                   </p>
                   {fields.map((field, index) => <div className="bare-field dj-detail" key={field.key}>
                     <label className="bare-label" htmlFor={`start-detail-${field.key}`}>{field.label}</label>
