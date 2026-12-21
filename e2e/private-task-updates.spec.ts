@@ -611,7 +611,8 @@ test("the matching directory keeps the current draft private and never carries i
   await openExample(page, "pack");
   await page.locator("#start-task").fill("Pack six glass bottles into each carton. Reject chipped bottles. We pay $22 an hour. We need 80 orders an hour.");
   await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
-  await page.getByRole("navigation", { name: "Main navigation" }).getByText("Companies").click();
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).locator('a[href="/companies"]')).toHaveCount(0);
+  await page.goto("/companies");
   const form = page.locator(".dj-updates");
   await expect(form).toContainText("Reject chipped bottles");
   await expect(form).toContainText("Sealing and labeling");

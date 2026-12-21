@@ -120,7 +120,7 @@ describe("the prerendered robot page", () => {
     await act(async () => { record({ buyerType: "robot_team", finishedOnboarding: true }); await signedIn; });
     const header = container.querySelector(".bare-site-links");
     expect(header).not.toBe(links);
-    expect([...header!.querySelectorAll("a")].map(link => link.textContent)).toEqual(["Robot companies", "Overview", "Find jobs", "Settings"]);
+    expect([...header!.querySelectorAll("a")].map(link => link.textContent)).toEqual(["Overview", "Find jobs", "Settings"]);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     await act(async () => { respond({ ok: true, json: async () => ({ items: [],
       access: { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false } }) }); });

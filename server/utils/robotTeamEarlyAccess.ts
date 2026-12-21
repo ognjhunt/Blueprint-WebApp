@@ -351,8 +351,15 @@ export async function requestAccessInvitation(email: string, options: { resendKe
 
 export async function listAccessApplications(limit = 200): Promise<Array<RobotTeamAccessRecord & { id: string }>> {
   if (!db) return [];
-  const snap = await db.collection(ROBOT_TEAM_ACCESS_COLLECTION).orderBy("updatedAtIso", "desc").limit(limit).get();
-  return snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() as RobotTeamAccessRecord) }));
+  const collection = db.collection(ROBOT_TEAM_ACCESS_COLLECTION);
+  const recent = await collection.orderBy("updatedAtIso", "desc").limit(limit).get();
+  const rows = recent.docs.map(doc => ({ id: doc.id, ...(doc.data() as RobotTeamAccessRecord) }));
+  // Newer decisions must never push an unanswered request out of the review queue.
+  if (rows.length < limit) return rows;
+  const seen = new Set(rows.map(row => row.id));
+  const waiting = await collection.where("status", "==", "applied").get();
+  const older = waiting.docs.filter(doc => !seen.has(doc.id)).map(doc => ({ id: doc.id, ...(doc.data() as RobotTeamAccessRecord) }));
+  return rows.concat(older.sort((a, b) => b.appliedAtIso.localeCompare(a.appliedAtIso)));
 }
 
 type ViewerIdentity = {

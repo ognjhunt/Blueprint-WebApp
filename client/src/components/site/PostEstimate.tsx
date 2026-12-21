@@ -39,7 +39,6 @@ export const COMPANIES_NONE = "No offer is available here for this kind of job y
 export const COMPANIES_TERMS_NOTE = "Rates are each company's own terms, not a quote. Fullshift does not check them.";
 export const NOT_JOINED_TITLE = "Not on Fullshift yet";
 export const NOT_JOINED_LINE = "They have not joined Fullshift, so you cannot ask to meet them here.";
-export const SEE_ALL_COMPANIES = "See all companies";
 export const COMPANIES_PATH = "/companies";
 const DASH = "–";
 
@@ -363,7 +362,6 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
   const shownKind = offers.kind ?? kind;
   const figures = sortFigures(companyFigures(offers.rows, numbers));
   const notJoined = kind ? notJoinedForKind(kind).slice(0, 3) : [];
-  const seeAll = <a className="dj-see-all" href={COMPANIES_PATH}>{SEE_ALL_COMPANIES}</a>;
   let body: ReactNode;
   if (!kind) body = <p className="bare-helper">{COMPANIES_BEFORE_KIND}</p>;
   else if (offers.status === "failed") body = <p className="bare-helper" role="status">{COMPANIES_FAILED}</p>;
@@ -400,7 +398,6 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
         })}
       </ul>
       <p className="bare-helper">{NOT_JOINED_LINE}</p>
-      {seeAll}
     </div>}
   </>;
   else body = <>
@@ -418,7 +415,6 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
       {needsProof && <p>These companies list packing or kitting. Check that they handle your items and every step before comparing costs.</p>}
       {kind && shownKind && figures.length > 0 && <div className="dj-companies-head">
         <p>{`${figures.length} ${figures.length === 1 ? "company" : "companies"} · ${jobKindLabel(shownKind)}`}</p>
-        {seeAll}
       </div>}
       {body}
       {(!kind || offers.status !== "ready" || figures.length > 0) && updates}

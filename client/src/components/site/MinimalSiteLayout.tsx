@@ -5,7 +5,7 @@ import { useOptionalAuth } from "@/contexts/AuthContext";
 import { LegalUpdateBanner } from "./LegalVersionNotes";
 import { BrandLogo } from "./BrandLogo";
 import { LineIcon } from "./BenchArt";
-import { COMPANIES_HEADER_LINK, footerLinks, headerLinks, menuLinks, onCompaniesPage, type NavLink } from "./navigation";
+import { footerLinks, headerLinks, menuLinks, type NavLink } from "./navigation";
 
 const MENU_ID = "site-menu";
 
@@ -65,10 +65,9 @@ function SiteMenu({ links, signOut, current }: { links: NavLink[]; signOut?: () 
   </>;
 }
 
-export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "", companiesLink = true }: PropsWithChildren<{
+export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "" }: PropsWithChildren<{
   signInHref?: string; browseCurrent?: boolean; path?: string;
-  /** False on the site's private job page: its footer leaves out "Companies", so the page asks only for its own job. */
-  companiesLink?: boolean }>) {
+}>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
   // The header's links follow the account's record: a site's "Your jobs", a company's Overview and Find jobs
@@ -84,9 +83,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
   const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
   const buyerType = auth?.userData?.buyerType;
   const links = headerLinks(signedIn, signInHref, onPostingForm, buyerType);
-  // "Companies" is the open page on the list and on each company's page (owner, 2026-12-16).
-  const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href)
-    || (link === COMPANIES_HEADER_LINK && onCompaniesPage(path)) ? "page" : undefined;
+  const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href) ? "page" : undefined;
   return (
     <div className="minimal-site">
       <a className="ms-skip" href="#main-content">Skip to content</a>
@@ -114,7 +111,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
       <footer className="bare-site-foot">
         <div className="bare-site-foot-row">
           <nav aria-label="Footer navigation">
-            {footerLinks(signedIn, companiesLink).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
+            {footerLinks(signedIn).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
             <button type="button" onClick={openCookieSettings}>Cookie settings</button>
           </nav>
           <small className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</small>

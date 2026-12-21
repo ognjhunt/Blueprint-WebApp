@@ -412,6 +412,14 @@ describe("applying", () => {
 });
 
 describe("the review queue", () => {
+  it("includes older open requests once, even beyond the recent decisions limit", async () => {
+    for (const [day, status] of ["applied", "approved", "applied"].entries()) {
+      const appliedAtIso = new Date(2026, 0, day + 1).toISOString();
+      state.docs.set(`robotTeamAccess/${day}`, { status, appliedAtIso, updatedAtIso: appliedAtIso });
+    }
+    expect((await early.listAccessApplications(2)).map(row => row.id)).toEqual(["2", "1", "0"]);
+  });
+
   async function decide(token: string, id: string, status: string) {
     return fetch(`${base}/api/admin/robot-team-access/${id}/decision`, {
       method: "POST",

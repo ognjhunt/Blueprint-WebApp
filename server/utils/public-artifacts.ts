@@ -12,7 +12,6 @@ export const sitemapBaseUrl = BRAND.origin;
 const staticSitemapRoutes: SitemapRoute[] = [
   { path: "/", changefreq: "weekly", priority: 1.0 },
   { path: "/jobs", changefreq: "monthly", priority: 0.7 },
-  { path: "/companies", changefreq: "weekly", priority: 0.6 },
   { path: "/questions", changefreq: "monthly", priority: 0.8 },
   { path: "/post", changefreq: "monthly", priority: 0.8 },
   { path: "/contact/robot-team", changefreq: "monthly", priority: 0.7 },

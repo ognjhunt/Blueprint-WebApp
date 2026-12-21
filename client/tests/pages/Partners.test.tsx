@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import * as publicJobs from "@/lib/publicJobs";
 import Partners from "@/pages/Partners";
 import { resetFindJobsPostersNearForTests } from "@/components/site/ExampleClips";
 import { JOBS_CLIPS } from "@/lib/exampleClips";
@@ -11,22 +12,30 @@ describe("the page for deployment companies", () => {
   it("explains the offer and gives new and approved companies their own next step", () => {
     render(<Partners />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find work your robots can do.");
-    // Site audit, 2026-12-17: the lead says what a company gets, and the small print under the buttons what it costs and asks.
-    const lead = document.querySelector(".fj-lead")!;
-    expect(lead.textContent).toBe("See what businesses need before you make a site visit. Choose which new jobs you hear about, show your past "
-      + "deployments and publish an offer whenever you're ready.");
-    // The second sentence has its own element so a phone can hide it (owner, 2026-12-10); the lead's words are the same.
-    expect(lead.querySelector(".fj-lead-more")!.textContent!.trim()).toBe("Choose which new jobs you hear about, show your past deployments and publish an offer whenever you're ready.");
-    expect(screen.getByText("Free. We verify that your company deploys robots. Publishing an offer is optional.")).toBeVisible();
+    expect(screen.getByText("See what businesses need before you make a site visit.")).toBeVisible();
+    expect(screen.getByText("Free for robot providers. We verify that your company deploys robots.")).toBeVisible();
     expect(document.body.textContent).not.toMatch(/Once approved, you can also publish/);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
     expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
   });
 
-  // Site audit, 2026-12-17: what an approved company gets, right after the open jobs and before the request form, so a
-  // company that sees no job that fits still sees why joining is worth it.
-  it("says what an approved company gets, after the open jobs and before the request form", async () => {
+  it("shows examples without reading or advertising live jobs during outreach", () => {
+    const read = vi.fn();
+    vi.stubGlobal("fetch", read);
+    render(<Partners />);
+    expect(screen.getByRole("heading", { name: "Example jobs" })).toBeVisible();
+    expect(document.querySelector("#open-jobs, [data-pj-pending]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/open jobs?/i);
+    expect(read.mock.calls.some(([url]) => String(url).startsWith("/jobs.json"))).toBe(false);
+  });
+
+  function enableListings() {
+    vi.spyOn(publicJobs, "SHOW_OPEN_JOBS", "get").mockReturnValue(true);
+  }
+  afterEach(() => vi.restoreAllMocks());
+  it("says what an approved company gets, after the request form and open jobs", async () => {
+    enableListings();
     vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).startsWith("/jobs.json")
       ? new Response(JSON.stringify(jobsBody([oneJob])), { status: 200 }) : new Response("{}", { status: 404 })));
     render(<Partners />);
@@ -34,7 +43,7 @@ describe("the page for deployment companies", () => {
     const benefits = screen.getByRole("region", { name: "What you get once approved" });
     expect(within(benefits).getAllByRole("listitem").map(item => item.textContent)).toEqual(PARTNERS_BENEFITS.map(item => `${item.title} ${item.line}`));
     expect(document.getElementById("open-jobs")!.compareDocumentPosition(benefits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(benefits.compareDocumentPosition(document.getElementById("partner-application")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.getElementById("partner-application")!.compareDocumentPosition(benefits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(benefits).not.toHaveTextContent(/pilot|\$\s?\d|guarantee/i);
   });
 
@@ -436,7 +445,7 @@ describe("the page for deployment companies", () => {
     }
   });
 
-  it("shows the application beside the steps, above the example jobs, and /jobs#sample-job opens on them", () => {
+  it("shows the application in the intro, above the example jobs, and /jobs#sample-job opens on them", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     window.history.replaceState(null, "", "/jobs#sample-job");
@@ -444,21 +453,16 @@ describe("the page for deployment companies", () => {
     const sample = document.getElementById("sample-job")!;
     const application = screen.getByRole("form", { name: "Deployment company access request" });
     expect(sample.compareDocumentPosition(application) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    expect(document.getElementById("how-it-works")!.contains(application)).toBe(true);
+    expect(document.querySelector(".fj-intro")!.contains(application)).toBe(true);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(sample);
   });
 
-  // Owner, 2026-11-30 (friction audit C-4): the page leads with what a company does next, "Request access" (to the
-  // form; it was "Get access to jobs" until the site audit, 2026-12-17) and "Already approved? Sign in", before the live
-  // jobs and the example jobs.
-  it("leads with Request access and Already approved? Sign in, before the live jobs and the example jobs", () => {
+  it("puts the preview, one application and sign-in together in the intro", () => {
     render(<Partners />);
-    const intro = screen.getByRole("heading", { level: 1 }).parentElement!;
-    const apply = within(intro).getByRole("link", { name: "Request access" });
-    expect(apply).toHaveAttribute("href", "#partner-application");
-    // The page's filled button (2026-12-06 redesign: one button style for the public pages).
-    expect(apply).toHaveClass("pp-button");
+    const intro = screen.getByRole("heading", { level: 1 }).closest("section")!;
+    const apply = within(intro).getByRole("button", { name: "Request access" });
+    expect(within(intro).getByRole("button", { name: /Play example video/ })).toBeVisible();
     const signIn = within(intro).getByRole("link", { name: "Sign in" });
     expect(signIn.closest("p")).toHaveTextContent(/^Already approved\? Sign in$/);
     const sample = document.getElementById("sample-job")!;
@@ -472,7 +476,8 @@ describe("the page for deployment companies", () => {
   const oneJob = { slug: `j-${"1".repeat(32)}`, title: "Move a capsule into a container", kind: "Move materials", kindKey: "pick_and_place", robot: "Any kind of robot",
     robotKinds: [], state: "Maryland", stateCode: "MD", summary: "Move a capsule.", facts: [], postedOn: "2026-12-09", postedAgo: "Posted 1 day ago" };
 
-  it("shows one list of open jobs directly under a one-column hero: no Live jobs box, no Open now counts, one Request access in the hero", async () => {
+  it("shows one list of open jobs directly under the intro: no Live jobs box, no Open now counts, one Request access in the hero", async () => {
+    enableListings();
     vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).startsWith("/jobs.json")
       ? new Response(JSON.stringify(jobsBody([oneJob], 2)), { status: 200 }) : new Response("{}", { status: 404 })));
     render(<Partners />);
@@ -480,7 +485,7 @@ describe("the page for deployment companies", () => {
     expect(screen.getByText("1 open job, plus 2 more shown only to approved companies")).toBeVisible();
     const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
     expect(hero.querySelector(".pp-hero-grid")).toBeNull();
-    expect(within(hero).getAllByRole("link", { name: "Request access" })).toHaveLength(1);
+    expect(within(hero).getAllByRole("button", { name: "Request access" })).toHaveLength(1);
     expect(jobs.compareDocumentPosition(document.getElementById("how-it-works")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hero.compareDocumentPosition(document.getElementById("open-jobs")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById("open-jobs")!.previousElementSibling).toBe(hero);
@@ -490,6 +495,7 @@ describe("the page for deployment companies", () => {
 
   // Bench (2026-12-11): the list sits right under the intro, titled "Open jobs" with its count; no link jumps down to it.
   it("titles the list Open jobs with its count once it shows a card, and links down to it from nowhere", async () => {
+    enableListings();
     const serve = (body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
     serve(jobsBody([oneJob], 2));
     render(<Partners />);
@@ -510,6 +516,7 @@ describe("the page for deployment companies", () => {
   });
 
   it("says near the sample job that no job is open, once the list was read and holds none", async () => {
+    enableListings();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(jobsBody([])), { status: 200 })));
     render(<Partners />);
     expect(await screen.findByText("No open jobs right now. New jobs appear here when a site posts one.")).toBeVisible();
@@ -517,6 +524,7 @@ describe("the page for deployment companies", () => {
   });
 
   it("says nothing about empty while the list is unread or cannot be read", async () => {
+    enableListings();
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
     render(<Partners />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());

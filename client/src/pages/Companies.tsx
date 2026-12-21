@@ -259,7 +259,7 @@ export default function Companies() {
   // The companies not on Fullshift yet: by the kind filter, and by the robot filter where the list names the robot.
   const notJoined = notJoinedForKind(filters.kind || null).filter(company => !filters.robot || !company.robotKind || company.robotKind === filters.robot);
   return <>
-    <SEO title={`${COMPANIES_TITLE} | Fullshift`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
+    <SEO title={`${COMPANIES_TITLE} | Fullshift`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} noIndex />
     {/* Bench's page box and type (2026-12-11), as the approved mockup lays it out (owner, 2026-12-16). */}
     <div className="cd-page bench-page bench-width b-pad">
       <header className="cd-intro">

@@ -10,11 +10,11 @@ const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 describe("llms.txt says what the pages say", () => {
   // The Questions page says "We post jobs from sites in the United States."; a site elsewhere is saved, never listed
-  // (`server/utils/describedJob.ts`). The sitemap lists /companies; llms.txt did not.
-  it.each(["client/public/llms.txt", "client/public/llms-full.txt"])("%s names where jobs are posted from and the companies page", file => {
+  // (`server/utils/describedJob.ts`).
+  it.each(["client/public/llms.txt", "client/public/llms-full.txt"])("%s names where jobs are posted from and omits the unlisted directory", file => {
     const text = fs.readFileSync(path.join(ROOT, file), "utf8");
     expect(text).toContain("Fullshift posts jobs from sites in the United States.");
-    expect(text).toContain("](https://tryblueprint.io/companies)");
+    expect(text).not.toContain("](https://tryblueprint.io/companies)");
   });
 
   // Two runs of an agent task documented /jobs.json query handling the route does not do. The route reads its query only

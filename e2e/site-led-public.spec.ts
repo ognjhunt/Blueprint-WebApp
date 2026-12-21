@@ -44,8 +44,8 @@ test("on a small phone both entry points are visible before scrolling", async ({
   // "Already approved? Sign in"; the example jobs come after them.
   await expect(page.getByRole("heading", { name: "Find work your robots can do.", level: 1 })).toBeInViewport();
   const intro = page.locator(".find-jobs .fj-intro");
-  await expect(intro.getByRole("link", { name: "Request access", exact: true })).toBeInViewport();
-  await expect(intro.getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "#partner-application");
+  await expect(intro.getByRole("heading", { name: "Request access" })).toBeInViewport();
+  await expect(intro.getByLabel("Your name")).toBeInViewport();
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
   await expect(intro.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
   // Owner, 2026-12-10: computer-made example jobs (clip plus made-up details) replaced the five real sample jobs, in the section the old links land on; the packing job leads (2026-12-14).
@@ -97,7 +97,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(menu).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   // Owner, 2026-12-16: the company list is in the header for everyone, before Find jobs.
-  await expect(menu.getByRole("link")).toHaveText(["Home", "Robot companies", "For robot providers", "Post a job", "Questions", "Sign in"]);
+  await expect(menu.getByRole("link")).toHaveText(["Home", "For robot providers", "Post a job", "Questions", "Sign in"]);
   await expect(menu.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Escape");
@@ -112,7 +112,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
   await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" }).click();
   await expect(page).toHaveURL(/\/jobs$/);
-  // A deployment company's three steps are on Find jobs, beside its application (2026-12-09).
+  // A deployment company's three steps are below the application on Find jobs.
   await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
     .toContainText(["Request access", "We verify your company", "Respond to a job"]);
 });
@@ -167,4 +167,21 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await expect(page.locator("main").getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=beta");
   await expect(page.locator("main")).not.toContainText("$2,500");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/questions");
+});
+
+test("Request access centers the heading and form, keeping the heading visible on short screens", async ({ page }) => {
+  await page.goto("/jobs");
+  const application = page.locator("#partner-application");
+  await expect(application.getByRole("heading", { name: "Request access" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[1440, 1050], [390, 844], [320, 480]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator(".fj-more").getByRole("link", { name: "Request access" }).click();
+    await expect(page).toHaveURL(/#partner-application$/);
+    await expect.poll(() => application.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const target = Math.min(bounds.top + scrollY, Math.max(16, (innerHeight - bounds.height) / 2));
+      return Math.abs(bounds.top - target);
+    })).toBeLessThan(2);
+  }
 });

@@ -415,8 +415,6 @@ export const COMPANY_PROFILE_LOAD_FAILED = "This company's page could not be loa
 export const PUBLIC_PROFILE_LINE = "Post your job. Companies whose offer fits it can be asked from your job page.";
 export const COMPANY_NOT_FOUND = "This company page does not exist.";
 export const COMPANY_PAGE_LOAD_FAILED = "This company's page could not be loaded. Reload the page to try again.";
-/** Named as the page it leads back to (2026-12-17). */
-export const BACK_TO_COMPANIES = "All robot companies";
 
 export const jobKindLabel = (kind: OfferJobType) => PILOT_OFFER_JOB_TYPE_LABELS[kind];
 const listInWords = (items: readonly string[]) =>

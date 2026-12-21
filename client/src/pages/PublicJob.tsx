@@ -5,7 +5,7 @@ import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { companyApplicationHref, companyJobSignInHref } from "@/lib/authReturnPath";
 import { isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
-import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_HEADING, OPEN_JOBS_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, postedAgoInLine, publicJobHref, robotsInLine, publicJobRead,
+import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, PROVIDER_PAGE_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, postedAgoInLine, publicJobHref, robotsInLine, publicJobRead,
   type PublicJobPageView, type PublicJobView } from "@/lib/publicJobs";
 import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
 import { AssemblyPlate, LineIcon } from "@/components/site/BenchArt";
@@ -58,7 +58,7 @@ export default function PublicJob() {
       : state === "loading" ? <div className="pj bench-page bench-width b-pad"><p role="status">Loading…</p></div>
       : state === "gone" ? <Gone /> : state === "missing" ? <Missing /> : <div className="pj bench-page bench-width b-pad">
         <p role="alert">This job could not be loaded. Try again shortly.</p>
-        <p><a href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></div>}
+        <p><a href="/jobs">{PROVIDER_PAGE_LINK_LABEL}</a></p></div>}
   </MinimalSiteLayout>;
 }
 
@@ -70,7 +70,7 @@ function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobVie
   // answers on the left; the details, "Get access to see the full job", the sign-in line and the privacy line in a panel on the right.
   return <article className="pj bench-page bench-width b-pad" data-public-job-page={job.slug}>
     <SEO title={`${job.title} | ${job.state}`} description={description} canonical={`${BASE_URL}${publicJobHref(job.slug)}`} />
-    <a className="b-back" href="/jobs"><LineIcon name="prev" />{OPEN_JOBS_HEADING}</a>
+    <a className="b-back" href="/jobs"><LineIcon name="prev" />{PROVIDER_PAGE_LINK_LABEL}</a>
     <h1>{job.title}</h1>
     <p className="b-lead pj-meta">{robotsInLine(job.robot)}, {job.state}, <time dateTime={job.postedOn}>{postedAgoInLine(job.postedAgo)}</time></p>
     <div className="b-split pj-split">
@@ -93,7 +93,7 @@ function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobVie
     </div>
     {more.length > 0 && <section className="pj-more" aria-labelledby="pj-more"><h2 id="pj-more">More open jobs</h2>
       <ul>{more.map(item => <li key={item.slug}><a className="b-link" href={publicJobHref(item.slug)}>{item.title}</a> <span>{item.state}</span></li>)}</ul>
-      <p><a className="b-link" href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></section>}
+      <p><a className="b-link" href="/jobs">{PROVIDER_PAGE_LINK_LABEL}</a></p></section>}
   </article>;
 }
 
@@ -104,7 +104,7 @@ function JobIntro({ title, line, data }: { title: string; line?: string; data: R
       <div className="b-intro-copy">
         <h1 id="pj-intro-heading">{title}</h1>
         {line && <p className="b-lead">{line}</p>}
-        <div className="b-actions"><a className="pj-primary" href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></div>
+        <div className="b-actions"><a className="pj-primary" href="/jobs">{PROVIDER_PAGE_LINK_LABEL}</a></div>
       </div>
       <div className="b-diagram"><AssemblyPlate /></div>
     </section>

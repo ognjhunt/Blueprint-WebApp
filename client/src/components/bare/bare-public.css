@@ -430,6 +430,33 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   white-space: nowrap; cursor: pointer; }
 .hero-box-video:hover { color: var(--site-ink); }
 .hero-box-video .bench-ic { width: 16px; height: 16px; flex: none; }
+/* Keep the attachment outside the scrolling text, inside the same border. */
+.hero-box-field.has-video { display: flex; flex-wrap: wrap; align-items: center; padding: 0 10px 10px; gap: 0 8px;
+  border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); }
+.hero-box-field.has-video:focus-within { border-color: var(--site-action); }
+.hero-box-field.has-video:has(textarea:focus-visible) { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
+.hero-box-field.has-video textarea:focus-visible { outline: none !important; box-shadow: none; }
+.hero-box-field.has-video textarea { min-width: 0; padding: 12px 5px 6px; border: 0; resize: none; }
+.has-video .hero-box-tab-hint { position: static; margin-left: auto; }
+.video-attachment { display: flex; align-items: center; min-width: 0; max-width: min(100%, 350px); padding: 4px;
+  background: var(--site-panel); border: 1px solid var(--site-line); border-radius: 8px; }
+.video-attachment button, .video-dialog button { display: flex; align-items: center; justify-content: center; flex: none;
+  width: 40px; height: 40px; padding: 0; background: transparent; color: inherit; border: none; border-radius: 5px; cursor: pointer; }
+.video-attachment button:hover:not(:disabled), .video-dialog button:hover { background: #0001; }
+.video-attachment .video-preview { flex: auto; width: auto; height: auto; min-width: 0; gap: 10px; text-align: left; font: inherit; }
+.video-attachment .video-preview:disabled { cursor: default; }
+.video-thumb { position: relative; display: grid; place-items: center; width: 54px; height: 54px; flex: none;
+  overflow: hidden; background: var(--site-ink); border-radius: 5px; }
+.video-thumb video { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.video-thumb:has(video) .bench-ic { fill: currentColor; }
+.video-thumb .bench-ic { position: relative; width: 26px; height: 26px; padding: 5px; color: white;
+  border: 1px solid white; border-radius: 50%; background: #0009; }
+.video-details { min-width: 0; color: var(--site-muted); font-size: 13px; line-height: 1.5; }
+.video-details strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--site-ink); font-size: 14px; }
+.video-dialog { margin: auto; padding: 4px 10px 10px; border: 0; border-radius: 10px; background: var(--site-sheet); color: var(--site-ink); }
+.video-dialog::backdrop { background: #000b; }
+.video-dialog button { margin-left: auto; }
+.video-dialog video { display: block; max-width: min(85vw, 960px); max-height: 75dvh; background: black; }
 .hero-box-video-note { margin: 0 0 10px; color: var(--site-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .hero-box-video-error { margin: 0 0 10px; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .hero-box .hero-free { font-size: 13px; }
