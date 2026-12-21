@@ -208,7 +208,7 @@ describe("up to three offers, one per kind of job", () => {
 describe("where a company works, from offers that may not say it", () => {
   it("reads unspecified, every US state over it, and a list only when every offer gives one", async () => {
     const { publishedReach } = await import("../utils/companyOffers");
-    const body = (states: unknown) => ({ published: true, kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states },
+    const body = (states: unknown) => ({ published: true, statementVersion: PILOT_OFFER_STATEMENT_2_VERSION, kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states },
       terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" } });
     const record = (...states: unknown[]) => ({ ...body(states[0]), moreOffers: states.slice(1).map(body) });
     expect(publishedReach(record("not_stated"))?.states).toBe("not_stated");

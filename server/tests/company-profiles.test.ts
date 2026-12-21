@@ -1031,3 +1031,33 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect(payloadPriceFindings(JSON.parse(page.raw))).toEqual([]);
   });
 });
+
+// Three offers (owner, 2026-11-30): listed once any published offer's statement lists the company, and shown only from
+// the offers that do. An offer under `.1` says who sees it, and nothing public is built from it.
+describe("listing where only some of a company's offers were published under a statement that lists it", () => {
+  const second = (extra: Record<string, unknown> = {}) => ({ ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_6_VERSION, offerIndex: 2,
+    kinds: ["cleaning"], limits: { ...OFFER.limits, states: ["OH"] }, robots: { kinds: ["arm", "mobile_arm"], models: [] },
+    robotKinds: ["mobile_arm"], ...extra });
+  const names = async () => { resetPublicCompaniesCache(); return (await list()).body.companies.map((card: { name: string }) => card.name); };
+
+  it("lists the company with that offer's kinds, places and robots only, and gives it its page and past-deployments form", async () => {
+    expect((await putOffer(NORTH)).status).toBe(200);
+    expect(await names()).toEqual([]);
+    expect((await putOffer(NORTH, second())).status).toBe(200);
+    expect(await names()).toEqual(["North Robotics"]);
+    const card = { kinds: ["cleaning"], states: ["OH"], robots: ["mobile_arm"] };
+    expect((await list()).body.companies[0]).toMatchObject(card);
+    expect((await list("?kind=palletizing")).body.companies).toEqual([]);
+    expect((await list("?state=TX")).body.companies).toEqual([]);
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.status, page.raw).toBe(200);
+    expect(page.body.profile).toMatchObject({ kinds: card.kinds, states: card.states, robots: { kinds: card.robots } });
+    expect(page.raw).not.toMatch(/palletizing|"TX"/);
+    const { companyPastDeployments } = await import("../utils/pastDeployments");
+    expect(await companyPastDeployments(sha(NORTH.email), NORTH)).toMatchObject({ page: true, slug: slugOf(NORTH) });
+    // Paused again, it leaves the list and has no page.
+    expect((await putOffer(NORTH, second({ published: false }))).status).toBe(200);
+    expect(await names()).toEqual([]);
+    expect((await publicPage(slugOf(NORTH))).status).toBe(404);
+  });
+});
