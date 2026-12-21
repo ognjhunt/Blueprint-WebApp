@@ -1258,6 +1258,10 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     return res.status(503).json({ error: "Uploads are unavailable right now." });
   }
 
+  // The single-file upload's limit, and its words. The parts stay where they are.
+  const maxBytes = configuredMaxUploadBytes();
+  const tooLarge = () => res.status(413).json({ error: videoTooLargeMessage(maxBytes), code: "video_too_large" });
+  if (parsed.data.sizeBytes > maxBytes) return tooLarge();
   const { objectPath, rawPrefix } = partsDestination(payload, extension);
   const bucket = storageAdmin.bucket(storageBucketName()) as never;
   const recording = parsed.data.recordingId ?? null;
@@ -1308,6 +1312,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
       });
     }
     probeVideo = composition.video;
+    if (composition.video.size_bytes > maxBytes) return tooLarge();
     if (composition.video.size_bytes !== parsed.data.sizeBytes) {
       return res.status(409).json({ code: "video_identity_mismatch", error: "Part of your video didn't arrive. Press Resume upload to send the rest." });
     }

@@ -2765,3 +2765,27 @@ describe("the daily byte caps count what arrived", () => {
     } finally { vi.unstubAllEnvs(); }
   });
 });
+
+describe("a video sent in parts", () => {
+  it("has the single file's size limit", async () => {
+    const whole = quickTime(Buffer.alloc(700 * 1024, 1));
+    vi.stubEnv("SELF_CAPTURE_MAX_UPLOAD_BYTES", String(whole.length));
+    try {
+      await withRoutes(async baseUrl => {
+        const send = async (requestId: string, second: Buffer, claimed: number) => {
+          seedRequest(requestId, { disposition: "qualified" });
+          expect((await sendPart(baseUrl, requestId, 0, whole, "mov")).status).toBe(200);
+          if (second.length) expect((await sendPart(baseUrl, requestId, 1, second, "mov")).status).toBe(200);
+          return finishParts(baseUrl, requestId, second.length ? 2 : 1, claimed, "mov");
+        };
+        const over = await send("req-parts-over", Buffer.from("x"), whole.length + 1);
+        expect(over.status).toBe(413);
+        expect(over.body).toMatchObject({ code: "video_too_large", error: expect.stringContaining("This video is over") });
+        // A page that understates the size is refused too.
+        expect((await send("req-parts-under", Buffer.from("x"), whole.length)).status).toBe(413);
+        expect([...written.keys()].filter(name => name.includes("/raw/walkthrough."))).toEqual([]);
+        expect((await send("req-parts-at", Buffer.alloc(0), whole.length)).status).toBe(201);
+      });
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
