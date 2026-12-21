@@ -144,6 +144,28 @@ describe("the company's page for one job", () => {
     expect(Object.keys(window.sessionStorage).filter(key => key.includes("job-1"))).toEqual([]);
   });
 
+  // A draft belongs to the account that typed it: the next company to sign in in this tab starts from its own record.
+  it("shows a company's unsent note to that company only", async () => {
+    window.sessionStorage.clear();
+    const page = async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+      const view = render(<CompanyJob />);
+      const form = await screen.findByRole("form", { name: "Your response" });
+      fireEvent.click(within(form).getByLabelText("Apply"));
+      return { view, note: within(form).getByRole("textbox", { name: "How would you handle this job?" }) };
+    };
+    const first = auth.currentUser!;
+    const typed = await page();
+    fireEvent.change(typed.note, { target: { value: "Our private words." } });
+    typed.view.unmount();
+    auth.currentUser = { ...first, uid: "another-company" };
+    const other = await page();
+    expect(other.note).toHaveValue("");
+    other.view.unmount();
+    auth.currentUser = first;
+    expect((await page()).note).toHaveValue("Our private words.");
+  });
+
   // A review of PR #1437: a rule the site gave that is not shown yet is never said as "the site has not said".
   it("says the site's rule for done can't be shown yet, and that a reply held at a limit can't be shown", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ successRulePending: true,
@@ -486,6 +508,16 @@ describe("the company's page for one job", () => {
     expect(main.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", signInHref);
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", signInHref);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("waits, and asks nobody to sign in, while a session this browser holds has not answered", async () => {
+    auth.currentUser = null;
+    Object.assign(auth, { authPending: true, sessionHeld: true });
+    try {
+      render(<CompanyJob />);
+      expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+      expect(screen.queryByRole("heading", { name: "Sign in to see this job" })).toBeNull();
+    } finally { Object.assign(auth, { authPending: false, sessionHeld: false }); }
   });
 
   it("sends the application from a job's gated page with that job to return to", async () => {

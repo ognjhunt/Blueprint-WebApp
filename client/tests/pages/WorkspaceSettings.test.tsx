@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Settings from "@/pages/workspace/Settings";
 vi.mock("@/contexts/AuthContext", () => ({
@@ -115,5 +115,51 @@ describe("account settings while the account loads", () => {
     // The home's hold kept after loading (`Frame`'s `held`) is the home's own; the settings form holds nothing once in.
     expect(document.querySelector(".bare-site-held")).toBeNull();
     view.unmount(); client.clear();
+  });
+});
+
+// Read again every 30 seconds: one failed read (a deploy, a changed network) does not take away what is being typed.
+describe("account settings when a later read fails", () => {
+  const account = { role: "site_operator", profile: { name: "Ana", organization: "Dock", email: "ana@example.test" }, tasks: [] };
+  const open = async (statuses: number[]) => {
+    const answers = [...statuses];
+    vi.stubGlobal("fetch", vi.fn(async (path: RequestInfo | URL) => {
+      const status = String(path) === "/api/workspace/" ? answers.shift() ?? 200 : 200;
+      return new Response(JSON.stringify(status === 200 ? account : { error: `Answer ${status}` }),
+        { status, headers: { "Content-Type": "application/json" } });
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><Settings /></QueryClientProvider>);
+    return { client, readAgain: () => act(async () => { await client.refetchQueries({ queryKey: ["workspace"] }); }) };
+  };
+  afterEach(() => cleanup());
+
+  it("keeps the form and its text through a failed read and the next good one", async () => {
+    const { client, readAgain } = await open([200, 502, 502]);
+    const name = await screen.findByRole("textbox", { name: "Your name" });
+    fireEvent.change(name, { target: { value: "Ana Maria Lopez" } });
+    await readAgain();
+    await waitFor(() => expect(client.getQueryCache().find({ queryKey: ["workspace", "capturer"] })?.state.error).toBeTruthy());
+    expect(screen.getByRole("textbox", { name: "Your name" })).toBe(name);
+    await readAgain();
+    expect(screen.getByRole("textbox", { name: "Your name" })).toHaveValue("Ana Maria Lopez");
+    client.clear();
+  });
+
+  it("shows the error and Try again when the first read fails", async () => {
+    const { client } = await open([502, 502]);
+    expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent("Answer 502");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Account" })).toBeNull();
+    client.clear();
+  });
+
+  it.each([401, 403])("replaces the page when a later read answers %d", async status => {
+    const { client, readAgain } = await open([200, status]);
+    await screen.findByRole("form", { name: "Account" });
+    await readAgain();
+    expect(await screen.findByRole("alert")).toHaveTextContent(`Answer ${status}`);
+    expect(screen.queryByRole("form", { name: "Account" })).toBeNull();
+    client.clear();
   });
 });

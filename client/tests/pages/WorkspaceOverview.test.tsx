@@ -17,6 +17,7 @@ vi.mock("@/lib/workspace", async (original) => ({
     data: { role: account.role, profile: { name: "", organization: "", email: "" }, tasks: account.tasks },
   }),
 }));
+vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async () => ({}) }));
 vi.mock("@/contexts/AuthContext", () => ({
   useOptionalAuth: () => ({ currentUser: { uid: "u1", emailVerified: account.emailVerified } }),
 }));
@@ -138,7 +139,9 @@ describe("what the account page says when there is no job to list", () => {
   it("points a deployment company to Find jobs", async () => {
     account.role = "robot_team";
     account.tasks = [];
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).includes("/pilot-offer")
+      ? { ok: false, status: 403, json: async () => ({ error: "Only an approved deployment company can publish a deployment offer." }) }
+      : { ok: true, status: 200, json: async () => ({ items: [], access: { status: "applied", allowed: false } }) }));
     render(<Overview />);
     // Its home (owner, 2026-12-01: `CompanyHome`) leads with its own header, Find jobs in it.
     await screen.findByRole("heading", { name: "Not approved yet" });

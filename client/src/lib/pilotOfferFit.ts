@@ -105,7 +105,8 @@ export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob, offerRobo
     const code = job.facts?.weight;
     // The range's upper end: a number, null for "Over 30 kg", undefined for no answer or "Not sure".
     const upper = code && isJobFactCode("weight", code) ? WEIGHT_RANGE_KG[code]?.upper : undefined;
-    if (typed !== null) { if (typed > maxKg) rule("weight"); }
+    // Compared to two decimals, as a limit typed in pounds is stored: a site's "40lb" is not over a company's 40 lb.
+    if (typed !== null) { if (Math.round(typed * 100) > Math.round(maxKg * 100)) rule("weight"); }
     else if (lower !== null && lower > maxKg) rule("weight");
     else if (lower === null || upper === undefined) unknown.push("weight");
     else if (upper === null || upper > maxKg) { unknown.push("weight"); weightPartly = true; }

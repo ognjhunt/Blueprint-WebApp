@@ -9,6 +9,7 @@ import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_
 import { SITE_SAW_APPLICATION_TAG } from "@/lib/companyJobActivity";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, standingMatches, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
 import { JOB_PREFERENCES_PATH } from "@/lib/jobPreferences";
+import { TERMS_PROMPT } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
 import { STANDS_BEHIND_NUDGE, STANDS_BEHIND_NUDGE_PRESS, anyNotStated, sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
@@ -86,6 +87,9 @@ export const PAGE_NOT_LISTED = "Not listed yet. Publish an offer and anyone can 
 export const NOT_APPROVED_HEADING = "Not approved yet";
 /** Where to look (the page's own Find jobs press), not how approval works (owner, 2026-12-01). */
 export const NOT_APPROVED_LINE = "Find jobs says where your company stands.";
+/** A read that failed says nothing about the company, so the home does not either. */
+export const JOBS_UNAVAILABLE = "Jobs could not be loaded.";
+export const OFFERS_UNAVAILABLE = "Your deployment offers could not be loaded. Reload the page to try again.";
 
 /* ------------------------------------------------------------------ paths */
 
@@ -113,36 +117,43 @@ function countsOf(home: unknown): CompanyHomeCounts {
 const isCard = (value: unknown): value is TaskBrowseCard => Boolean(value) && typeof value === "object"
   && typeof (value as { id?: unknown }).id === "string";
 
-export type CompanyHomeState = { state: "reading" } | { state: "not_approved" }
+export type CompanyHomeState = { state: "reading" } | { state: "not_approved" } | { state: "terms" }
+  | { state: "unavailable"; retry: () => void }
   | { state: "ready"; offerPublished: boolean; counts: CompanyHomeCounts; items: TaskBrowseCard[];
     /** The company has job preferences that state something (2026-12-14): its new jobs read them when it has no offer. */
     preferencesSaved?: boolean };
 
 /**
  * Find jobs' own list with the company's sign-in, and the counts the server made from those same cards (`home`,
- * `companyHomeCounts`). Nothing for a company that is not approved (or not yet under the current Terms), or while the list
- * cannot be read.
+ * `companyHomeCounts`). Nothing for a company that is not approved, one that has the current Terms to accept, or while the
+ * list cannot be read; each said as what it is, as Find jobs says it.
  */
 export function useCompanyHome(enabled: boolean): CompanyHomeState {
   const currentUser = useOptionalAuth()?.currentUser ?? null;
   const [home, setHome] = useState<CompanyHomeState>({ state: "reading" });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled || !currentUser) return;
     let active = true;
+    setHome({ state: "reading" });
+    const unavailable = () => { if (active) setHome({ state: "unavailable", retry: () => setAttempt(count => count + 1) }); };
     (async () => {
       const response = await fetch("/api/site-worlds/tasks", { headers: await withFirebaseAuthHeaders(currentUser) });
-      const body = response.ok ? await response.json().catch(() => null) : null;
+      const body = await response.json().catch(() => null);
       if (!active) return;
-      if (!body || body.access?.allowed !== true || !Array.isArray(body.items)) { setHome({ state: "not_approved" }); return; }
+      if (response.status === 403 && body?.code === "terms_acceptance_required") { setHome({ state: "terms" }); return; }
+      if (!response.ok || !body) { unavailable(); return; }
+      if (body.access?.allowed === false) { setHome({ state: "not_approved" }); return; }
+      if (body.access?.allowed !== true || !Array.isArray(body.items)) { unavailable(); return; }
       setHome({ state: "ready", offerPublished: body.offerPublished === true, counts: countsOf(body.home),
         items: body.items.filter(isCard), preferencesSaved: body.jobPreferencesSaved === true });
-    })().catch(() => { if (active) setHome({ state: "not_approved" }); });
+    })().catch(unavailable);
     return () => { active = false; };
-  }, [enabled, currentUser?.uid]);
+  }, [enabled, currentUser?.uid, attempt]);
   return home;
 }
 
-export type CompanyOffersState = { state: "reading" } | { state: "ready"; offer: PilotOfferView | null; lines: PilotOfferLine[];
+export type CompanyOffersState = { state: "reading" } | { state: "failed" } | { state: "ready"; offer: PilotOfferView | null; lines: PilotOfferLine[];
   company: { name: string; website: string | null } | null; markSrc: string | null; hasMark: boolean;
   /** The company's own standing statements as sites see them (spec 2026-12-09); absent when the read did not say. */
   standsBehind?: StandsBehind };
@@ -153,7 +164,8 @@ const isLine = (value: unknown): value is PilotOfferLine => Boolean(value) && ty
 /**
  * The company's own offers, as its offer form reads them (`/api/site-worlds/pilot-offer`, its own sign-in): offer 1 with the
  * company's own fields, each offer in one line, its name and website as a site sees them, and its website icon, loaded with
- * the sign-in and shown from memory (never the company's server). A company that may not offer reads as having none.
+ * the sign-in and shown from memory (never the company's server). A company that may not offer (403) reads as having none;
+ * a read that failed is `failed`, never none.
  */
 export function useCompanyOffers(enabled: boolean): CompanyOffersState {
   const currentUser = useOptionalAuth()?.currentUser ?? null;
@@ -166,6 +178,7 @@ export function useCompanyOffers(enabled: boolean): CompanyOffersState {
       const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(currentUser) });
       const body = response.ok ? await response.json().catch(() => null) : null;
       if (!active) return;
+      if (!body && response.status !== 403) { setRead({ state: "failed" }); return; }
       const offer: PilotOfferView | null = body?.offer && typeof body.offer === "object" ? body.offer : null;
       const lines: PilotOfferLine[] = Array.isArray(body?.offers) ? body.offers.filter(isLine)
         : offer ? [{ index: 1, published: offer.published === true, kinds: offer.kinds }] : [];
@@ -185,7 +198,7 @@ export function useCompanyOffers(enabled: boolean): CompanyOffersState {
           setRead(current => current.state === "ready" ? { ...current, markSrc: src } : current);
         }
       }
-    })().catch(() => { if (active) setRead({ state: "ready", offer: null, lines: [], company: null, markSrc: null, hasMark: false }); });
+    })().catch(() => { if (active) setRead({ state: "failed" }); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [enabled, currentUser?.uid]);
   return read;
@@ -358,6 +371,7 @@ function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publ
   return <section aria-labelledby="ch-offers">
     <h2 id="ch-offers">{OFFERS_HEADING}</h2>
     {offers.state === "reading" ? <p className="ch-muted" role="status">Loading…</p>
+      : offers.state === "failed" ? <p className="ch-muted">{OFFERS_UNAVAILABLE}</p>
       : !lines.length ? <div className="ch-empty">
         <p>{PILOT_OFFER_NONE_YET}</p>
         {!publishFirst && <Link className="cw-link" href={DEPLOYMENT_OFFER_PATH}>{PUBLISH_OFFER_LABEL}</Link>}
@@ -444,7 +458,7 @@ export function listedPagePath(offers: CompanyOffersState): string | null {
 }
 
 /** The company's public page in the left column: listed or not, what it has and lacks, and the page itself. */
-function CompanyPage({ offers }: { offers: CompanyOffersState }) {
+function CompanyPage({ offers }: { offers: Exclude<CompanyOffersState, { state: "failed" }> }) {
   const page = listedPagePath(offers);
   return <section className="ch-page" aria-labelledby="ch-page">
     <h3 id="ch-page">{PAGE_HEADING}</h3>
@@ -469,7 +483,7 @@ function CompanyPage({ offers }: { offers: CompanyOffersState }) {
 export function CompanyAside({ current, offers }: { current?: CompanyAsideKey; offers?: CompanyOffersState }) {
   return <aside className="cw-aside" aria-labelledby="ch-aside">
     <CompanyAsideNav current={current} />
-    {offers && <CompanyPage offers={offers} />}
+    {offers && offers.state !== "failed" && <CompanyPage offers={offers} />}
   </aside>;
 }
 
@@ -490,13 +504,19 @@ export function CompanyHomeHeading({ offers, organization, primaryFindJobs }: { 
 }
 
 export function CompanyHome({ home, offers, children }: { home: CompanyHomeState; offers: CompanyOffersState; children?: ReactNode }) {
-  if (home.state === "not_approved") return <div className="cw-workgrid ch-home">
+  if (home.state === "not_approved" || home.state === "terms" || home.state === "unavailable") return <div className="cw-workgrid ch-home">
     <CompanyAside current="overview" />
     <div className="cw-main">
-      <section className="cw-priority" aria-labelledby="ch-not-approved">
+      {home.state === "not_approved" ? <section className="cw-priority" aria-labelledby="ch-not-approved">
         <h2 id="ch-not-approved">{NOT_APPROVED_HEADING}</h2>
         <p>{NOT_APPROVED_LINE}</p>
-      </section>
+      </section> : home.state === "terms" ? <section className="cw-priority" aria-labelledby="ch-terms">
+        <h2 id="ch-terms">{TERMS_PROMPT}</h2>
+        <Link className="cw-btn" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>
+      </section> : <section className="cw-priority" role="alert">
+        <p>{JOBS_UNAVAILABLE}</p>
+        <button type="button" className="cw-btn cw-btn-alt" onClick={home.retry}>Try again</button>
+      </section>}
     </div>
   </div>;
   const publishFirst = home.state === "ready" && !home.offerPublished;

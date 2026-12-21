@@ -445,3 +445,62 @@ describe("the company's pilot offer form", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// The answer on record is the page's newest: Confirm in the banner writes an Apply over the answer the form drew.
+describe("what you sent, after the banner's press writes a new answer", () => {
+  const terms = { state: "requested" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", terms: TERMS };
+  const earlier = { state: "needs_something" as const, inputs: "What do the cartons weigh?", updatedAtIso: "2026-11-20T10:00:00.000Z",
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const applied = { state: "interested" as const, inputs: "Our deployment offer.", updatedAtIso: "2026-11-27T11:00:00.000Z",
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const answer = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+  const confirm = async (before: CompanyJobPage, after: CompanyJobPage, typed?: string) => {
+    window.sessionStorage.clear();
+    fetchMock.mockResolvedValueOnce(answer({ item: before })).mockResolvedValueOnce(answer({ ok: true }))
+      .mockResolvedValue(answer({ item: after }));
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    const form = screen.getByRole("form", { name: "Your response" });
+    if (typed) fireEvent.change(within(form).getByRole("textbox", { name: "What details would help you decide?" }), { target: { value: typed } });
+    fireEvent.click(within(banner).getByRole("button", { name: "Confirm" }));
+    await screen.findByText("Confirmed. We are emailing you and the site each other's contact details.");
+  };
+  const introduced = { path: "pilot_request" as const, emailedAtIso: "2026-11-27T11:00:00.000Z" };
+  const confirmed = (extra: Partial<CompanyJobPage> = {}) => item({ pilotRequest: { ...terms, state: "confirmed" }, myAnswer: applied, ...extra });
+
+  it("shows the Apply once introduced, with no reload", async () => {
+    await confirm(item({ pilotRequest: terms, myAnswer: earlier }), confirmed({ introduction: introduced as never }));
+    const sent = screen.getByRole("region", { name: "What you sent" });
+    await waitFor(() => expect(sent).toHaveTextContent("Our deployment offer."));
+    expect(sent).not.toHaveTextContent("What do the cartons weigh?");
+  });
+
+  it("shows it over an answer saved on this page just before, whatever this computer's clock says", async () => {
+    window.sessionStorage.clear();
+    fetchMock.mockResolvedValueOnce(answer({ item: item({ pilotRequest: terms }) })).mockResolvedValueOnce(answer({ nextAction: "Saved." }))
+      .mockResolvedValueOnce(answer({ ok: true })).mockResolvedValue(answer({ item: confirmed({ introduction: introduced as never }) }));
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.click(within(form).getByLabelText("Need more details"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "What details would help you decide?" }), { target: { value: "Typed here." } });
+    fireEvent.submit(form);
+    await within(form).findByText("Saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    const sent = await screen.findByRole("region", { name: "What you sent" });
+    await waitFor(() => expect(sent).toHaveTextContent("Our deployment offer."));
+  });
+
+  it("draws an untouched form from the new answer", async () => {
+    await confirm(item({ pilotRequest: terms, myAnswer: earlier }), confirmed());
+    const form = screen.getByRole("form", { name: "Your response" });
+    await waitFor(() => expect(within(form).getByLabelText("Apply", { exact: true })).toBeChecked());
+    expect(within(form).getByRole("textbox", { name: "How would you handle this job?" })).toHaveValue("Our deployment offer.");
+  });
+
+  it("keeps a note being typed when the page is read again", async () => {
+    await confirm(item({ pilotRequest: terms, myAnswer: earlier }), confirmed(), "Half a note");
+    const form = screen.getByRole("form", { name: "Your response" });
+    expect(within(form).getByRole("textbox", { name: "What details would help you decide?" })).toHaveValue("Half a note");
+    expect(within(form).getByLabelText("Need more details")).toBeChecked();
+  });
+});

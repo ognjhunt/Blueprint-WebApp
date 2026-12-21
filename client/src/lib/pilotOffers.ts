@@ -234,6 +234,19 @@ export const PILOT_WEEKS_MAX = 26;
 /** The heaviest-item limit's bounds, in kg, as the quick questions take a typed weight. */
 export const PILOT_MAX_KG_MIN = 0.1;
 export const PILOT_MAX_KG_MAX = 100_000;
+/** Said by the form and by the server for a limit that is not a number of kilograms in those bounds. */
+export const PILOT_MAX_KG_REFUSED = `Enter the heaviest item in kg, from ${PILOT_MAX_KG_MIN} to ${PILOT_MAX_KG_MAX.toLocaleString("en-US")}, or leave it empty.`;
+// Commas only between groups of three, so "1,5" is refused rather than read as 15.
+const TYPED_WEIGHT = /^((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*([a-z]*)\.?$/i;
+const WEIGHT_UNIT_WORDS = { kg: /^(?:|kg|kgs|kilo|kilos|kilogram|kilograms)$/i, lb: /^(?:|lb|lbs|pound|pounds)$/i };
+/**
+ * A weight as typed into a box for `unit`: one number, which may be followed by that unit. Null for anything else (the
+ * other unit, a range, two numbers, words): null is never "no limit", which only an empty box says.
+ */
+export function typedWeight(text: string, unit: "kg" | "lb"): number | null {
+  const read = TYPED_WEIGHT.exec(text.trim());
+  return read && WEIGHT_UNIT_WORDS[unit].test(read[2]) ? Number(read[1].replace(/,/g, "")) : null;
+}
 /** The robot's pace an offer may state (`PilotOfferTerms.itemsPerHour`): a whole number of items an hour, 1 to this. */
 export const ITEMS_PER_HOUR_MAX = 100_000;
 /** Whether a value is a pace an offer may state: a whole number from 1 to `ITEMS_PER_HOUR_MAX`. */
