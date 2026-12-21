@@ -147,7 +147,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
       if (!brief.trim() || brief.length > JOB_DESCRIPTION_MAX_LENGTH) return setError(`Describe this task in ${JOB_DESCRIPTION_MAX_LENGTH} characters or fewer.`);
       if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
         return setError("Leave pay out of written answers. Enter service prices in the budget fields.");
-      const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
+      const request: UpdateRequest = { kind: task.kind, task: brief.trim().replace(/\s+/g, " "), source,
         ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
         email, ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
         ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields) }), consent: UPDATE_VERSION };

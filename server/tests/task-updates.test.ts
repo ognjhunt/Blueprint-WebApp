@@ -886,3 +886,11 @@ it("keeps sending and deleting expired requests when one queued email cannot be 
     expect(state.docs.has(expired)).toBe(false);
   } finally { await stopRecovery(); vi.useRealTimers(); times.mockRestore(); }
 });
+
+it("takes a description typed over two lines as one line, and verifies the code sent for it", async () => {
+  const typed = { ...request, task: "Stack sealed cases.\nWrap each pallet." };
+  expect((await post("request", typed)).status).toBe(202);
+  expect((await post("verify", { request: typed, code: code() })).status).toBe(200);
+  expect((await reviewUpdates({})).rows[0].task).toBe("Stack sealed cases. Wrap each pallet.");
+  expect((await post("request", { ...request, task: "Stack cases.\nbob@example.test" })).status).toBe(400);
+});

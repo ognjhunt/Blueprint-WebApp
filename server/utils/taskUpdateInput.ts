@@ -57,9 +57,13 @@ function fields(task: Words, answer: Words) {
 
 export const storedRequest = z.object(fields(shape, shape)).strict();
 
+// A line break typed in the description box is a space, as it is in every other box. Also here, for a page
+// that was already open when the box began to do it.
+const oneLine: Words = max => z.string().transform(s => s.replace(/\s+/g, " ")).pipe(brief(max));
 const writtenRequest = z.object({
   ...fields(brief, text),
   email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/") && checkEmail(s).ok),
+  task: oneLine(JOB_DESCRIPTION_MAX_LENGTH),
 }).strict();
 
 // Older requests without a state remain readable and deletable.
