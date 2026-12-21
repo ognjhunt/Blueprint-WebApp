@@ -237,6 +237,15 @@ describe("the PDF itself", () => {
     for (let n = 1; n <= 40; n += 1) expect(text).toContain(`\u2022 Visit item ${n}.`);
   });
 
+  // /Title was written with the fonts' WinAnsi bytes, which a reader takes as PDFDocEncoding: a curly apostrophe showed as ™.
+  it("writes its title as Unicode, so a reader shows it as written", () => {
+    const title = "Job summary: Load the site’s 5–10 kg totes — “café” … €";
+    const render = () => renderPdf({ title, footer: "F", blocks: [] });
+    const hex = /\/Title <FEFF([0-9A-F]+)>/.exec(render().toString("latin1"))?.[1] ?? "";
+    expect(Buffer.from(hex, "hex").swap16().toString("utf16le")).toBe(title);
+    expect(render().equals(render())).toBe(true);
+  });
+
   it("escapes what a PDF string cannot hold as written, and breaks a word too long for a line", () => {
     const pdf = renderPdf({ title: "T", footer: "F", blocks: [{ kind: "paragraph", text: "Load (and unload) C:\\bay 4 \u2014 caf\u00e9" },
       { kind: "paragraph", text: "x".repeat(400) }] });

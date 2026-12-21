@@ -268,6 +268,9 @@ function pdfString(text: string): string {
   return `${out})`;
 }
 
+/** A PDF text string as UTF-16BE with its byte-order mark: outside a font, a reader does not read WinAnsi. */
+const pdfTextString = (text: string) => `<FEFF${Buffer.from(typeset(text), "utf16le").swap16().toString("hex").toUpperCase()}>`;
+
 const FONT_NAME: Readonly<Record<PdfStyle, string>> = { regular: "F1", bold: "F2" };
 
 function contentStream(page: LaidPage, footer: string, pageNumber: number, pageCount: number): string {
@@ -296,7 +299,7 @@ export function renderPdf(document: PdfDocument): Buffer {
   const pagesRef = add("");
   const regular = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   const bold = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  const info = add(`<< /Title ${pdfString(document.title)} /Producer (Fullshift) >>`);
+  const info = add(`<< /Title ${pdfTextString(document.title)} /Producer (Fullshift) >>`);
   const kids: number[] = [];
   pages.forEach((page, index) => {
     const stream = contentStream(page, document.footer, index + 1, pages.length);
