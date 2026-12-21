@@ -209,6 +209,7 @@ import { SiteProofCodeContext } from "@/components/site/proofCodeContext";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import "@/components/site/jobPageStyles";
 import { momentInWords } from "@/lib/dateWords";
+import { messageOf } from "@/lib/messageOf";
 
 type LinkState =
   | { status: "checking" }
@@ -280,7 +281,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       if (!response.ok || !result?.ok || typeof result.url !== "string" || !result.url.startsWith("/capture-upload/"))
         throw new Error(result?.error || "We could not start the update. Your original video is saved.");
       navigate(result.url);
-    } catch (error) { setVideoUpdateError(error instanceof Error ? error.message : "We could not start the update. Try again."); }
+    } catch (error) { setVideoUpdateError(messageOf(error, "We could not start the update. Try again.")); }
     finally { setStartingVideoUpdate(false); }
   }
 
@@ -479,7 +480,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         recordingConsentAvailable: data.recordingConsentAvailable === true,
       } : { status: "valid", accepts: data.accepts ?? ["mov", "mp4"], expiresAt: String(data.expiresAt || "") });
     } catch (error) {
-      if (linkGeneration.current === generation) setConsentError(error instanceof Error ? error.message : "We could not save your permission.");
+      if (linkGeneration.current === generation) setConsentError(messageOf(error, "We could not save your permission."));
     } finally {
       if (linkGeneration.current === generation) {
         operationInFlight.current = false;
@@ -1183,7 +1184,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                       setBrief(current => current ? { ...current, summary: data.brief!.summary } : current);
                       setTaskStatementNeeded(false);
                     } catch (error) {
-                      setTaskStatementError(error instanceof Error ? error.message : "The job could not be saved.");
+                      setTaskStatementError(messageOf(error, "The job could not be saved."));
                     } finally {
                       setSavingTaskStatement(false);
                     }

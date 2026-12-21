@@ -4,6 +4,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 // every status with the check, and downloads this section only when it first shows it (`jobPageLaterSections.ts`). Types
 // only from there, so the check stays in the job page's own chunk and nothing of this section comes with it.
 import type { SuccessThresholdsHoldReason, SuccessThresholdsView } from "@/lib/successThresholds";
+import { messageOf } from "@/lib/messageOf";
 export type { SuccessThresholdsHoldReason, SuccessThresholdsView } from "@/lib/successThresholds";
 type Row = { label: string; value: string };
 
@@ -45,7 +46,7 @@ export function SuccessThresholds({ token, view, onDecided }: {
       if (!response.ok || result?.ok !== true) throw new Error(result?.error || "Your answer could not be saved. Try again shortly.");
       setWrongOpen(false);
       onDecided();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Your answer could not be saved. Try again shortly."); }
+    } catch (cause) { setError(messageOf(cause, "Your answer could not be saved. Try again shortly.")); }
     finally { setBusy(false); }
   }
   return <section aria-label="How success is judged" style={{ marginBottom: "24px" }}>

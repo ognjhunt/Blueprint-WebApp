@@ -11,6 +11,7 @@ import {
   JOB_DATES_HINT, JOB_DATES_INVALID, JOB_DATES_NOT_SAVED, JOB_DATES_SAVE, JOB_DATES_SAVED, JOB_END_DATE_LABEL, JOB_START_DATE_LABEL,
   parseJobDates, type JobDates,
 } from "@/lib/jobDates";
+import { messageOf } from "@/lib/messageOf";
 
 /**
  * The two fields. `startName` and `endName`: the fields are sent under them when they sit in a form. With `value` and
@@ -70,7 +71,7 @@ export function JobDatesEditor({ token, initial, onSaved }: { token: string; ini
       onSaved?.(stored.dates);
     } catch (cause) {
       setState("failed");
-      setError(cause instanceof Error && cause.message ? cause.message : JOB_DATES_NOT_SAVED);
+      setError(messageOf(cause, JOB_DATES_NOT_SAVED));
     } finally { saving.current = false; }
   }
   return <div className="jd-editor">

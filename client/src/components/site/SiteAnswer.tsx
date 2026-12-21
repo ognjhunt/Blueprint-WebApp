@@ -52,6 +52,7 @@ import { agreedFinalTerms, finalTermsDate } from "@/lib/finalTerms";
 import { JobChapter, JobLinks, JobSection, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 import { momentInWords } from "@/lib/dateWords";
+import { messageOf } from "@/lib/messageOf";
 
 /** The site's description as companies read it: its own words in quotes, folded, then the labelled answers as a list (never in the quotes). */
 function SentenceWithDetails({ text }: { text: string }) {
@@ -474,7 +475,7 @@ function IntroductionProgress({ token, entry, onChanged }: { token: string; entr
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : PROGRESS_FAILED);
       setProgress(result.progress ?? {});
       onChanged?.();
-    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : PROGRESS_FAILED); }
+    } catch (failure) { setError(messageOf(failure, PROGRESS_FAILED)); }
     finally { setBusy(null); }
   }
   return <div className="site-job-progress" role="group" aria-label={`How it went with ${shownName(entry)}`}>
@@ -558,7 +559,7 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
       if (typeof result.answer === "string") setSaved(result.answer); else setSavedPending(true);
       onChanged?.();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Your answer could not be saved. Try again.");
+      setError(messageOf(failure, "Your answer could not be saved. Try again."));
     } finally { setBusy(false); }
   }
   // The reply date (three days after the question): a date to aim for, never a lock (`REPLY_WINDOW_MS`).
@@ -840,7 +841,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : OLDER_JOB_FAILED);
       setAgreed(true);
       onChanged?.();
-    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : OLDER_JOB_FAILED); }
+    } catch (failure) { setError(messageOf(failure, OLDER_JOB_FAILED)); }
     finally { setBusy(false); }
   }
   let body: ReactNode;

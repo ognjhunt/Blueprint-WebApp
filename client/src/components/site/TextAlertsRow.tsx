@@ -20,6 +20,7 @@ import {
 } from "@/lib/textAlerts";
 // Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
 import "./jobPageStyles";
+import { messageOf } from "@/lib/messageOf";
 
 type Send = (method: "POST" | "DELETE", path: "" | "/confirm", body?: unknown) => Promise<Response>;
 
@@ -47,7 +48,7 @@ export function TextAlertsRow({ view: given, title, statement, statementVersion,
       const next = sanitizeTextAlertsView(result?.textAlerts);
       if (!response.ok || !next) throw new Error(typeof result?.error === "string" ? result.error : fallback);
       setView(next); setPhone(""); setCode(""); setAgain(false);
-    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : fallback); }
+    } catch (failure) { setError(messageOf(failure, fallback)); }
     finally { setBusy(false); }
   }
   function start(event: FormEvent<HTMLFormElement>) {

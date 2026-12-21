@@ -8,6 +8,7 @@ import {
 import type { SiteJobBrief } from "@/lib/jobBrief";
 import { jobPageQuestions, slotAnswersOf, tapQuestionText, tapSaveBody, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
 import { WeRead } from "@/components/site/WeRead";
+import { messageOf } from "@/lib/messageOf";
 
 export const JOB_FACTS_SAVED = "Saved";
 export const JOB_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
@@ -152,7 +153,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
     } catch (cause) {
       // A failed save stays on the same question, in Change mode too, and says so.
       setStatus("error");
-      setError(cause instanceof Error && cause.message ? cause.message : JOB_FACTS_NOT_SAVED);
+      setError(messageOf(cause, JOB_FACTS_NOT_SAVED));
     } finally {
       saving.current = false;
     }

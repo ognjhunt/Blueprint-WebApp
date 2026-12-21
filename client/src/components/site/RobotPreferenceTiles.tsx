@@ -14,6 +14,7 @@ import { ROBOT_PREFERENCE_ANY, ROBOT_PREFERENCE_HINT, ROBOT_PREFERENCE_LEGEND, R
   ROBOT_PREFERENCE_SAVED, parseRobotPreference } from "@/lib/robotPreference";
 import { withCsrfHeader } from "@/lib/csrf";
 import { AnyRobotIcon, RobotIcon } from "@/components/site/RobotDrawing";
+import { messageOf } from "@/lib/messageOf";
 
 /** The next choice after a press: "Any" clears every kind; a kind is added or taken off, in the form's order. */
 export function nextRobotPreference(current: readonly RobotKind[], pressed: RobotKind | "any"): RobotKind[] {
@@ -79,7 +80,7 @@ export function RobotPreferenceEditor({ token, initial, onSaved }: { token: stri
       onSaved?.(stored);
     } catch (cause) {
       setState("failed");
-      setError(cause instanceof Error && cause.message ? cause.message : ROBOT_PREFERENCE_NOT_SAVED);
+      setError(messageOf(cause, ROBOT_PREFERENCE_NOT_SAVED));
     } finally { saving.current = false; }
   }
   return <div className="rp-editor">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { messageOf } from "@/lib/messageOf";
 
 type Clarification = { revision: string; questions: string[]; needed: boolean;
   assessmentState?: string | null;
@@ -59,7 +60,7 @@ export function TaskClarification({ token, refreshKey, mode }: { token: string; 
           const result = await response.json();
           setRequest(current => current ? {...current, response: {revision: request.revision, explanation: explanation.trim(), state: result.state}} : current);
           draft.current = ""; setEditing(false);
-        } catch (error) { setError(error instanceof Error ? error.message : "Your answer could not be saved. Please retry."); }
+        } catch (error) { setError(messageOf(error, "Your answer could not be saved. Please retry.")); }
         finally { setBusy(false); }
       }}>{busy ? "Saving…" : "Save answers"}</button>
     </> : request?.needed ? <p className="ms-field-hint">No specific question has been added yet.</p> : null}

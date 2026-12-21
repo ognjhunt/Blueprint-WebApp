@@ -57,6 +57,7 @@ import { BareGrowingTextarea } from "@/components/bare/BareForm";
 import { StartProgress } from "@/components/site/StartProgress";
 import { PrivacyPanel, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 import { BRAND_HOST } from "@/data/brand";
+import { messageOf } from "@/lib/messageOf";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -324,7 +325,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
       const next = sanitizeJobFacts(result.jobFacts);
       if (next) take(next, { tapped: { key, code } });
       else setAnswers(was => ({ ...was, [key]: code }));
-    } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : TAPS_SAVE_FAILED); }
+    } catch (cause) { setError(messageOf(cause, TAPS_SAVE_FAILED)); }
   }
   function submitNumber(event: FormEvent<HTMLFormElement>, key: JobFactKey) {
     event.preventDefault();
