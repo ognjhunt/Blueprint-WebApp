@@ -350,9 +350,20 @@ const HOURS: ReadonlyArray<[RegExp, string]> = [
     "one_shift"],
 ];
 
+/**
+ * A count of shifts said for a week, a month or one day of the week ("three shifts a week", "two shifts on Saturday"), or
+ * a part of the shifts ("one of two shifts"): not how many hours a working day runs.
+ */
+const SHIFTS_NOT_A_DAY = new RegExp([
+  String.raw`\bshifts?\s+(?:(?:a|per|each|every)\s+(?:week|month|weekend)\b|(?:weekly|monthly)\b`,
+  String.raw`|on\s+(?:the\s+|a\s+)?(?:weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b)`,
+  String.raw`|(?:^|[.;,]\s*)(?:(?:each|every|per)\s+(?:week|month)\b|(?:weekly|monthly)\b)[^.;]*\bshifts?\b`,
+  String.raw`|\bone of (?:the |our )?(?:two|three|2|3) shifts\b`,
+].join(""), "i");
+
 /** One shift, two shifts or around the clock, said plainly; null for anything else or more than one of them. */
 export function hoursFromWords(words: string): string | null {
-  if (NEGATED.test(words) || unsure(words)) return null;
+  if (NEGATED.test(words) || unsure(words) || SHIFTS_NOT_A_DAY.test(words)) return null;
   const found = HOURS.filter(([pattern]) => pattern.test(words)).map(([, code]) => code);
   return found.length === 1 ? found[0] : null;
 }

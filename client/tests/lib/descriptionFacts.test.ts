@@ -234,3 +234,13 @@ describe("a rate counts what the words count", () => {
     "1 to 2k an hour", "3 million parts a day", "The belt runs 2 m per second"])(
     "leaves %j unread", words => expect(rateFromWords(words)).toBeNull());
 });
+
+describe("a count of shifts in a week is not the hours of a day", () => {
+  it.each(["We run three shifts a week.", "We run two shifts per week on Saturday.", "3 shifts per week", "two shifts weekly",
+    "one 8-hour shift a week", "an 8-hour shift on Saturday", "Each week we run three shifts.", "one of two shifts",
+    "three shifts a month"])("leaves %j unread", words => expect(hoursFromWords(words)).toBeNull());
+
+  it.each([["3 shifts", "around_the_clock"], ["3 shifts, 5 days a week", "around_the_clock"], ["two shifts a day", "two_shifts"],
+    ["two shifts every weekday", "two_shifts"], ["5 days a week we run two shifts", "two_shifts"], ["two shifts", "two_shifts"],
+    ["one 10-hour shift", "one_shift"], ["24/7", "around_the_clock"]])("%j", (words, code) => expect(hoursFromWords(words)).toBe(code));
+});
