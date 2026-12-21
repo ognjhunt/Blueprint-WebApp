@@ -157,7 +157,8 @@ type State =
   | { status: "saved"; message: string }
   /** Saved, and something in it needs a person or a retry. */
   | { status: "held"; message: string; retryable: boolean }
-  | { status: "failed"; message: string; recoverable: boolean };
+  /** `recoverable`: the upload can resume. `retryCamera`: filming can start over. */
+  | { status: "failed"; message: string; recoverable: boolean; retryCamera?: boolean };
 
 export function CaptureRecorder(props: {
   token: string;
@@ -287,7 +288,7 @@ export function CaptureRecorder(props: {
       return;
     }
     stopStream();
-    setState({ status: "failed", message: "The camera stopped.", recoverable: false });
+    setState({ status: "failed", message: "The camera stopped.", recoverable: false, retryCamera: true });
   }, [stopStream]);
 
   const start = useCallback(async () => {
@@ -321,6 +322,7 @@ export function CaptureRecorder(props: {
           : "We could not open the camera. You can record in your phone's camera app and upload "
             + "the file below.",
         recoverable: false,
+        retryCamera: true,
       });
       return;
     }
@@ -480,6 +482,7 @@ export function CaptureRecorder(props: {
         // Expired link, not a video, or unreadable: the same request would be
         // refused again.
         recoverable: ![404, 415, 422].includes(response?.status ?? 0),
+        retryCamera: [415, 422].includes(response?.status ?? 0),
       });
       return;
     }
@@ -665,6 +668,11 @@ export function CaptureRecorder(props: {
           {state.recoverable && (
             <button className="ms-button" type="button" onClick={resume}>
               Resume upload
+            </button>
+          )}
+          {state.retryCamera && (
+            <button className="ms-button" type="button" onClick={start}>
+              Open the camera
             </button>
           )}
         </>

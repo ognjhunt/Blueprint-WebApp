@@ -337,3 +337,27 @@ it("sends nothing more from a take once another is started", async () => {
   expect(sent("PUT")).toHaveLength(0);
   expect(screen.queryByText(/connection dropped/)).toBeNull();
 });
+
+it.each(["NotAllowedError", "NotReadableError"])("offers the camera again after %s, and a press then reaches the recorder", async (name) => {
+  const granted = window.navigator.mediaDevices.getUserMedia;
+  window.navigator.mediaDevices.getUserMedia = async () => { throw Object.assign(new Error("no"), { name }); };
+  vi.useFakeTimers();
+  render(<CaptureRecorder token="tok" checklist={[]} />);
+  await flush();
+  await press("Open the camera");
+  expect(screen.getByRole("alert")).toBeVisible();
+
+  window.navigator.mediaDevices.getUserMedia = granted;
+  await press("Open the camera");
+  expect(screen.getByRole("button", { name: "Start recording" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([415, 422])("offers to film again after the finish is refused with %i", async (status) => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(status, { error: "We could not read that video." }) : reply(200));
+  await press("Finish");
+  await press("Open the camera");
+  expect(screen.getByRole("button", { name: "Start recording" })).toBeVisible();
+});
