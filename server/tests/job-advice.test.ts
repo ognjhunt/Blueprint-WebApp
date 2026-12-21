@@ -16,11 +16,19 @@ it("only accepts the reviewed text and its separate current consent", () => {
   // The notice names a video since 2026-12-20, so it has a new version; a press under the earlier words is not this consent.
   const body = { task, consent: "job-advice-2026-12-20.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
-  for (const patch of [{ consent: "job-advice-2026-12-18.1" }, { consent: "job-advice-2026-12-17.2" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
+  // The version before it said "description and results", which still covers a check without a video: a page loaded before
+  // the change is not turned away (owner, 2026-12-02: an earlier press stands while its words cover what happens).
+  expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-18.1" }).success).toBe(true);
+  expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-18.1", video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" }).success).toBe(false);
+  for (const patch of [{ consent: "job-advice-2026-12-17.2" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
     expect(adviceRequest.safeParse({ ...body, ...patch }).success).toBe(false);
   for (const term of ["owner@example.test", "555-222-9111", "12 Market Street", "https://site.test"])
     expect(safeAdviceText(task + " " + term), term).toBe(false);
   expect(privateWorkLogPath("/api/job-check?job=secret")).toBe("/api/job-check");
+  // A video's id is the only key to it, so it never enters a request log.
+  expect(privateWorkLogPath("/api/job-check/video/7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11")).toBe("/api/job-check/video/[id]");
+  expect(privateWorkLogPath("/API/Job-Check/Video/7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11/?x=1")).toBe("/api/job-check/video/[id]");
+  expect(privateWorkLogPath("/api/job-check/video")).toBe("/api/job-check/video");
 });
 it("takes an optional video by its id and quietly drops anything that is not one", () => {
   const body = { task, consent: ADVICE_VERSION };

@@ -17,9 +17,10 @@ const advice = (capability: string) => ({ kind: "sorting", goal: "quality", rela
 const FROM_WORDS = "flag unreadable labels for a person without stopping the line";
 const WITH_VIDEO = "sort returns and set aside the ones with torn labels";
 
-async function server(page: Page, origin: string, video: { upload?: number; states?: string[]; available?: boolean } = {}) {
+async function server(page: Page, origin: string, video: { upload?: number; states?: string[]; available?: boolean; secondCheck?: number } = {}) {
   const checks: { source: string | undefined; body: unknown }[] = [];
   const uploads: { statement: boolean; file: boolean; csrf: string | undefined }[] = [];
+  const deleted: string[] = [];
   const states = [...(video.states ?? ["reading", "read"])];
   await page.addInitScript(() => localStorage.setItem("blueprint_cookie_consent", JSON.stringify({ necessary: true, analytics: false, marketing: false })));
   await page.route("**/*", async route => {
@@ -30,8 +31,11 @@ async function server(page: Page, origin: string, video: { upload?: number; stat
     if (path === "/api/job-check" && request.method() === "POST") {
       const body = request.postDataJSON();
       checks.push({ source: request.headers()["x-job-check-source"], body });
-      return send(advice(body.video ? WITH_VIDEO : FROM_WORDS));
+      if (body.video && video.secondCheck) return send({}, video.secondCheck);
+      // The server says with its answer whether it used the video.
+      return body.video ? route.fulfill({ json: advice(WITH_VIDEO), headers: { "X-Job-Check-Video": "used" } }) : send(advice(FROM_WORDS));
     }
+    if (path === `/api/job-check/video/${VIDEO}` && request.method() === "DELETE") { deleted.push(path); return route.fulfill({ status: 204 }); }
     if (path === "/api/job-check/video" && request.method() === "POST") {
       const raw = request.postDataBuffer()?.toString("latin1") ?? "";
       uploads.push({ statement: raw.includes(JOB_CHECK_VIDEO_STATEMENT_VERSION), file: raw.includes('filename="returns line.mp4"'), csrf: request.headers()["x-csrf-token"] });
@@ -43,7 +47,7 @@ async function server(page: Page, origin: string, video: { upload?: number; stat
     if (path.startsWith("/api/")) return send({ items: [], questions: [], state: "held" });
     return route.continue();
   });
-  return { checks, uploads };
+  return { checks, uploads, deleted };
 }
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 async function shot(page: Page, name: string, fullPage = false) {
@@ -133,4 +137,37 @@ test("the button is taken away when the server says no video can be read right n
   await expect(page.getByRole("button", { name: "Check my job" })).toBeVisible();
   await expect(page.getByRole("link", { name: "I deploy robots" }).first()).toBeVisible();
   await shot(page, "home-video-off");
+});
+
+// Independent review, 2026-12-20: a second check that failed used to turn a good answer into "We couldn't finish the check."
+test("a second check that fails leaves the first answer and everything under it exactly as they were", async ({ page, baseURL }) => {
+  const { checks } = await server(page, baseURL!, { secondCheck: 503 });
+  await page.goto("/");
+  await page.getByLabel("Choose a video").setInputFiles(clip);
+  await page.locator(".hero-box textarea").fill(task);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
+  const heading = await page.getByRole("heading", { level: 1 }).innerText();
+  await expect(page.locator(".dj-video")).toContainText("Your video was read. Your next check will include it.", { timeout: 20_000 });
+  expect(checks.map(check => check.source)).toEqual(["home", "video"]);
+  // The same heading and the same answer; no failed check, no retry button, and the email form is still there.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
+  await expect(page.getByText(/couldn’t finish the check|Try again/)).toHaveCount(0);
+  await expect(page.getByLabel("Email for updates")).toBeVisible();
+  await shot(page, "post-second-check-failed", true);
+});
+
+test("Remove video takes the video out of later checks and asks the server to delete it", async ({ page, baseURL }) => {
+  const { deleted } = await server(page, baseURL!);
+  await page.goto("/");
+  await page.getByLabel("Choose a video").setInputFiles(clip);
+  await page.locator(".hero-box textarea").fill(task);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByText("This result includes your video.")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Remove video" }).click();
+  await expect(page.locator(".dj-video")).toHaveText("Video removed. Your next check won’t use it.");
+  await expect(page.getByRole("button", { name: "Remove video" })).toHaveCount(0);
+  await expect.poll(() => deleted).toEqual([`/api/job-check/video/${VIDEO}`]);
+  await shot(page, "post-video-removed", true);
 });

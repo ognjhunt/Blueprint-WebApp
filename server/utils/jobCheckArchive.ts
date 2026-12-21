@@ -22,15 +22,18 @@ const warning = (phase: "start" | "finish" | "cleanup" | "link") =>
 
 // Start in parallel with the model. Keep the accepted task on abandonment or a process
 // restart. An initial write failure gets another chance with the complete record.
-/** `video` is the id of a video whose reading this check used (`jobCheckVideo.ts`); the reading itself stays with the video. */
-export function beginJobCheck(task: string, source: string | undefined, emailLink?: string, video?: string) {
+/**
+ * `video` is the id of a video whose reading this check used (`jobCheckVideo.ts`); the reading itself stays with the video.
+ * `notice` is the version of the notice the person pressed under, which the record keeps.
+ */
+export function beginJobCheck(task: string, source: string | undefined, emailLink?: string, video?: string, notice: string = ADVICE_VERSION) {
   const id = randomUUID();
   const path = collection + "/" + id;
   const startedAt = Date.now();
   const start = performance.now();
   const sha = process.env.RENDER_GIT_COMMIT;
   const base = {
-    schemaVersion: 1, notice: ADVICE_VERSION, startedAt, expires_at: new Date(startedAt + lifetime),
+    schemaVersion: 1, notice, startedAt, expires_at: new Date(startedAt + lifetime),
     source: checkSources.find(s => s === source) ?? "unknown",
     characters: task.length, words: task.split(/\s+/).length, detailed: detailedJob(task),
     model: reviewModel.model, effort: reviewModel.reasoning.effort, budgetMs: reviewBudgetMs(task),

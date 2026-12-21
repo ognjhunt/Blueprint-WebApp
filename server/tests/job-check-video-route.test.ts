@@ -8,7 +8,8 @@ import { JOB_CHECK_VIDEO_STATEMENT_VERSION } from "../../client/src/lib/jobCheck
 import router from "../routes/job-advice";
 import availability from "../routes/public-job-check-video";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
-import { JobCheckVideoRefused, admitJobCheckVideo, claimJobCheckVideo, jobCheckVideoAvailable, jobCheckVideoReading, jobCheckVideoStatus, storeJobCheckVideo } from "../utils/jobCheckVideo";
+import { JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoAvailable, jobCheckVideoReading, jobCheckVideoStatus,
+  storeJobCheckVideo } from "../utils/jobCheckVideo";
 
 const runtime = vi.hoisted(() => ({ production: true }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
@@ -18,7 +19,7 @@ vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.
 vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => runtime.production }));
 vi.mock("../utils/jobCheckVideo", async importOriginal => ({
   ...(await importOriginal<typeof import("../utils/jobCheckVideo")>()),
-  admitJobCheckVideo: vi.fn(), storeJobCheckVideo: vi.fn(), jobCheckVideoStatus: vi.fn(), jobCheckVideoReading: vi.fn(), claimJobCheckVideo: vi.fn(),
+  admitJobCheckVideoTry: vi.fn(), storeJobCheckVideo: vi.fn(), deleteJobCheckVideo: vi.fn(), jobCheckVideoStatus: vi.fn(), jobCheckVideoReading: vi.fn(), claimJobCheckVideo: vi.fn(),
   jobCheckVideoAvailable: vi.fn(),
 }));
 
@@ -46,12 +47,13 @@ function form(statement: string | null = JOB_CHECK_VIDEO_STATEMENT_VERSION, with
 beforeEach(() => {
   state.docs.clear();
   runtime.production = true;
-  vi.mocked(admitJobCheckVideo).mockReset().mockResolvedValue(undefined);
+  vi.mocked(admitJobCheckVideoTry).mockReset().mockResolvedValue(undefined);
   vi.mocked(storeJobCheckVideo).mockReset().mockResolvedValue({ id: VIDEO, done: Promise.resolve() });
   vi.mocked(jobCheckVideoStatus).mockReset().mockResolvedValue(null);
   vi.mocked(jobCheckVideoReading).mockReset().mockResolvedValue(null);
   vi.mocked(claimJobCheckVideo).mockReset().mockResolvedValue(true);
   vi.mocked(jobCheckVideoAvailable).mockReset().mockReturnValue(true);
+  vi.mocked(deleteJobCheckVideo).mockReset().mockResolvedValue(false);
 });
 
 it("tells the home page whether to offer a video at all, and nothing else", async () => {
@@ -78,12 +80,14 @@ it("takes one video in one request: counted first, then stored, and the uploaded
     expect(await response.json()).toEqual({ video: VIDEO });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
-  // Counted against the day's limits before any byte of the body was read.
-  expect(vi.mocked(admitJobCheckVideo).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(storeJobCheckVideo).mock.invocationCallOrder[0]);
-  expect(vi.mocked(admitJobCheckVideo).mock.calls[0][0]).toMatch(/127\.0\.0\.1/);
-  const [file, statement] = vi.mocked(storeJobCheckVideo).mock.calls[0];
+  // The visitor's try is counted before any byte of the body is read.
+  expect(vi.mocked(admitJobCheckVideoTry).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(storeJobCheckVideo).mock.invocationCallOrder[0]);
+  expect(vi.mocked(admitJobCheckVideoTry).mock.calls[0][0]).toMatch(/127\.0\.0\.1/);
+  const [file, statement, visitor] = vi.mocked(storeJobCheckVideo).mock.calls[0];
   expect(file).toMatchObject({ originalname: "clip.mp4", size: "made-up video bytes".length });
   expect(statement).toBe(JOB_CHECK_VIDEO_STATEMENT_VERSION);
+  // The video is counted for the same visitor the try was: the address as the server's limiters read it.
+  expect(visitor).toBe(vi.mocked(admitJobCheckVideoTry).mock.calls[0][0]);
   // The spooled upload does not stay on the server's disk.
   expect(existsSync(file.path)).toBe(false);
 });
@@ -99,7 +103,7 @@ it("answers a refusal with its status and fixed code, and still deletes the uplo
 });
 
 it("stores nothing when the day's limit refuses the video, when no file came, or when the address carries a query", async () => {
-  vi.mocked(admitJobCheckVideo).mockRejectedValueOnce(new JobCheckVideoRefused(429, "video_daily_limit"));
+  vi.mocked(admitJobCheckVideoTry).mockRejectedValueOnce(new JobCheckVideoRefused(429, "video_daily_limit"));
   await serve(async base => {
     const refused = await post(base + "/video", { method: "POST", body: form() });
     expect(refused.status).toBe(429);
@@ -116,7 +120,7 @@ it("is off wherever the job check itself is off", async () => {
     expect((await post(base + "/video", { method: "POST", body: form() })).status).toBe(503);
     expect((await post(base + "/video/" + VIDEO)).status).toBe(503);
   });
-  expect(admitJobCheckVideo).not.toHaveBeenCalled();
+  expect(admitJobCheckVideoTry).not.toHaveBeenCalled();
   expect(storeJobCheckVideo).not.toHaveBeenCalled();
 });
 
@@ -128,6 +132,22 @@ it("says where a video stands, and nothing about an id it does not hold", async 
     expect(await known.json()).toEqual({ status: "reading" });
     expect(known.headers.get("cache-control")).toBe("no-store");
     expect((await post(base + "/video/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+    // A record that could not be read just now is not the same as no record: the page asks again.
+    vi.mocked(jobCheckVideoStatus).mockRejectedValueOnce(new Error("store down"));
+    expect((await post(base + "/video/" + VIDEO)).status).toBe(503);
+  });
+});
+
+it("deletes a video for the page that holds its id", async () => {
+  vi.mocked(deleteJobCheckVideo).mockImplementation(async id => id === VIDEO);
+  await serve(async base => {
+    expect((await post(base + "/video/" + VIDEO, { method: "DELETE" })).status).toBe(204);
+    expect(deleteJobCheckVideo).toHaveBeenCalledWith(VIDEO);
+    expect((await post(base + "/video/00000000-0000-4000-8000-000000000000", { method: "DELETE" })).status).toBe(404);
+    vi.mocked(deleteJobCheckVideo).mockRejectedValueOnce(new Error("store down"));
+    expect((await post(base + "/video/" + VIDEO, { method: "DELETE" })).status).toBe(503);
+    runtime.production = false;
+    expect((await post(base + "/video/" + VIDEO, { method: "DELETE" })).status).toBe(503);
   });
 });
 
@@ -152,18 +172,32 @@ it("runs the check with what the video shows, keeps the video with the check, an
       const check = (video?: string) => post(base, { method: "POST", headers: { "Content-Type": "application/json", "X-Job-Check-Source": "video" },
         body: JSON.stringify({ consent: ADVICE_VERSION, task, video }) });
 
-      expect((await check(VIDEO)).status).toBe(200);
+      const withVideo = await check(VIDEO);
+      expect(withVideo.status).toBe(200);
+      // The answer says the video was used, so the page never claims it for an answer made without it.
+      expect(withVideo.headers.get("x-job-check-video")).toBe("used");
       const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
       expect(sent.input).toBe("Return JSON. Task: " + JSON.stringify({ task, video: seen }));
       expect(claimJobCheckVideo).toHaveBeenCalledWith(VIDEO);
 
       // A video that was not read, or an id that is not one, leaves the check exactly as it is without a video.
-      expect((await check("00000000-0000-4000-8000-000000000000")).status).toBe(200);
+      const unread = await check("00000000-0000-4000-8000-000000000000");
+      expect(unread.status).toBe(200);
+      expect(unread.headers.get("x-job-check-video")).toBeNull();
       expect((await check("not-an-id")).status).toBe(200);
       for (const call of provider.mock.calls.slice(1)) expect(JSON.parse(String(call[1]?.body)).input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
       expect(claimJobCheckVideo).toHaveBeenCalledTimes(1);
+
+      // A page loaded before the notice named a video still sends the earlier version. Its words cover a check without a
+      // video, so that check is taken and recorded under the version pressed; with a video it is not.
+      const earlier = (video?: string) => post(base, { method: "POST", headers: { "Content-Type": "application/json", "X-Job-Check-Source": "post" },
+        body: JSON.stringify({ consent: "job-advice-2026-12-18.1", task, video }) });
+      expect((await earlier()).status).toBe(200);
+      expect((await earlier(VIDEO)).status).toBe(400);
     });
-    await vi.waitFor(() => expect([...state.docs.values()].filter(row => row.status === "completed")).toHaveLength(3));
+    await vi.waitFor(() => expect([...state.docs.values()].filter(row => row.status === "completed")).toHaveLength(4));
+    const notices = [...state.docs.entries()].filter(([key]) => key.startsWith("privateJobChecks/")).map(([, row]) => row.notice).sort();
+    expect(notices).toEqual(["job-advice-2026-12-18.1", ADVICE_VERSION, ADVICE_VERSION, ADVICE_VERSION]);
     const records = [...state.docs.entries()].filter(([key]) => key.startsWith("privateJobChecks/")).map(([, row]) => row);
     // The check that used the video remembers which one, and says it came from the video step.
     expect(records.filter(row => row.video === VIDEO)).toHaveLength(1);

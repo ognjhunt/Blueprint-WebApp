@@ -23,6 +23,8 @@ const REFUSALS: Readonly<Record<number, JobCheckVideoProblem>> = { 413: "too_lar
 const browserTransport: VideoTransport = {
   async upload(file, onPercent, signal) {
     const headers = new Headers(await withAppCheckHeader(await withCsrfHeader({}, { refresh: true })));
+    // The page may have moved on while those were fetched; an abort that already happened fires no listener.
+    if (signal.aborted) throw new Error("upload");
     return new Promise<Answer>((resolve, reject) => {
       // XMLHttpRequest, not fetch: it reports how much of the upload has gone.
       const request = new XMLHttpRequest();
@@ -53,10 +55,15 @@ const browserTransport: VideoTransport = {
   }),
 };
 
-export async function sendJobCheckVideo(file: File, options: { onProgress(step: JobCheckVideoProgress): void; signal: AbortSignal; transport?: VideoTransport }):
-  Promise<{ id: string } | { problem: JobCheckVideoProblem }> {
+export async function sendJobCheckVideo(file: File, options: {
+  onProgress(step: JobCheckVideoProgress): void;
+  /** Hears the video's id as soon as the upload answers, so the page can take the video back while it is being read. */
+  onStored?(id: string): void;
+  signal: AbortSignal; transport?: VideoTransport;
+}): Promise<{ id: string } | { problem: JobCheckVideoProblem }> {
   const { onProgress, signal } = options;
   const transport = options.transport ?? browserTransport;
+  if (signal.aborted) return { problem: "failed" };
   onProgress({ phase: "uploading", percent: 0 });
   let sent: Answer;
   try {
@@ -67,6 +74,7 @@ export async function sendJobCheckVideo(file: File, options: { onProgress(step: 
   if (sent.status !== 201) return { problem: REFUSALS[sent.status] ?? "failed" };
   const id = (sent.body as { video?: unknown } | null)?.video;
   if (typeof id !== "string" || !id) return { problem: "failed" };
+  options.onStored?.(id);
   onProgress({ phase: "reading" });
   for (let asked = 0; asked < ASKS; asked++) {
     await transport.wait(ASK_EVERY_MS, signal);
@@ -85,4 +93,15 @@ export async function sendJobCheckVideo(file: File, options: { onProgress(step: 
     if (state === "unread") return { problem: "unread" };
   }
   return { problem: "unread" };
+}
+
+/** Ask the server to delete a video now. Best effort and silent: one that is not deleted here is deleted at the end of its time. */
+export async function removeJobCheckVideo(id: string): Promise<void> {
+  try {
+    await fetch(`/api/job-check/video/${encodeURIComponent(id)}`, {
+      method: "DELETE", headers: await withAppCheckHeader(await withCsrfHeader({}, { refresh: true })), cache: "no-store", referrerPolicy: "no-referrer",
+    });
+  } catch {
+    // Nothing to tell the person: the video is already out of their checks.
+  }
 }

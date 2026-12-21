@@ -31,6 +31,7 @@ describe("a video added to a job check", () => {
     expect(jobCheckVideoLine({ phase: "reading" })).toBe("Reading your video. This result will update when it is done.");
     expect(jobCheckVideoLine({ phase: "read", included: true })).toBe("This result includes your video.");
     expect(jobCheckVideoLine({ phase: "read", included: false })).toBe("Your video was read. Your next check will include it.");
+    expect(jobCheckVideoLine({ phase: "removed" })).toBe("Video removed. Your next check won’t use it.");
     // A video that did not make it never blocks the answer: the line says why, and that the result is from the words.
     expect(jobCheckVideoLine({ phase: "unread", problem: "unread" })).toBe("We couldn’t read your video. This result uses your description only.");
     expect(jobCheckVideoLine({ phase: "unread", problem: "failed" })).toBe("We couldn’t upload your video. This result uses your description only.");

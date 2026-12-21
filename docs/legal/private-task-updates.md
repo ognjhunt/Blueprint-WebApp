@@ -9,9 +9,12 @@ shows this text before a check or recheck.
 > We save your description, any video you add and results privately for one year to improve job checks.
 
 The notice before it, `job-advice-2026-12-18.1`, read "We save your description
-and results privately for one year to improve job checks." A check made under it
-keeps that version in its record. The version changed because a check can now
-carry a video (below), read by a second provider and kept with the check.
+and results privately for one year to improve job checks." The version changed
+because a check can now carry a video (below), read by a second provider and
+kept with the check. The earlier words still cover a check without a video, so a
+page loaded before the change is not turned away: its check is taken without a
+video and its record keeps the version pressed. A press under the earlier
+version never carries a video.
 
 Each accepted `POST /api/job-check` gets a random ID in `privateJobChecks`. Staff
 can use these records to understand demand and evaluate job checks. A retry
@@ -82,10 +85,23 @@ What happens to the video:
   worker that deletes expired checks.
 - **Staff:** a check's row says it used a video, and opening the check shows what
   the reading said. The staff pages cannot play the video.
+- **Taken back:** while a video is in play, the line under the result ends with
+  **Remove video**. Pressing it takes the video out of every later check from
+  that page and deletes its file and record at once
+  (`DELETE /api/job-check/video/:id`). A result already on the page stays.
+- **Said truthfully:** the server says with each answer whether it used the
+  video. The page says "This result includes your video." only then. If the
+  second check fails, the first answer stays on the page untouched.
+- **Out of logs:** a video is reached by its id alone, so request logs record
+  `/api/job-check/video/[id]`, never the id.
 
-Limits: 100 videos a day in all and 5 a day from one visitor, counted before any
-of a video's bytes are accepted
+Limits: 100 videos a day in all and 5 a day from one visitor
 (`BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT`, `BLUEPRINT_JOB_CHECK_VIDEO_VISITOR_DAILY_LIMIT`).
+A video is counted once it is known to be one the box takes, before it is stored
+or read, so a paid reading is never started uncounted and a refused file costs
+the visitor nothing. Before any bytes are read, only the visitor's own tries are
+counted, 20 a day, so empty or broken uploads from one address close nothing for
+anyone else. One IPv6 allocation counts as one visitor.
 Setting the daily limit to `0` turns videos off. Once the home page is idle it
 asks `GET /api/public/job-check-video` whether a video can be read right now, and
 takes the button away on a plain no, so a visitor is not offered a video that

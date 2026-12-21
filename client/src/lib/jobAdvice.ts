@@ -11,6 +11,11 @@ import type { Goal } from "./checkModel";
 // `client/tests/recordedStatements.guard.test.ts`.
 export const ADVICE_VERSION = "job-advice-2026-12-20.1";
 export const ADVICE_NOTICE = "We save your description, any video you add and results privately for one year to improve job checks.";
+// The notice before it. Its words cover a check without a video, so a press under it (a page loaded before the change)
+// is still taken for one, and recorded under the version pressed (owner, 2026-12-02: an earlier press stands while its
+// words cover what happens). It never covers a video.
+export const ADVICE_VERSION_BEFORE_VIDEO = "job-advice-2026-12-18.1";
+export const ADVICE_NOTICE_BEFORE_VIDEO = "We save your description and results privately for one year to improve job checks.";
 // "video": the check run again once a video added on the home page has been read (`jobCheckVideo.ts`).
 export const checkSources = ["home", "post", "retry", "clarification", "video"] as const;
 export type CheckSource = typeof checkSources[number];

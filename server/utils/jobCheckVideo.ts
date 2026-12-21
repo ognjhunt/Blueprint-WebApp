@@ -30,7 +30,7 @@ import { audioStripFailureCode, stripVideoAudio, type AudioFreeVideo, type Video
 import { JOB_CHECK_VIDEO_READING_LIMIT, jobCheckVideoInstructions } from "../agents/job-check-video-instructions";
 import { getGeminiVideoApiKey, isGeminiVideoConfigured } from "../agents/provider-config";
 import { logger } from "../logger";
-import { consumeDailyCaps, type DailyCapOptions } from "./durableDailyCaps";
+import { consumeDailyCaps, readDailyCapUsage, type DailyCapOptions } from "./durableDailyCaps";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { trackBackgroundWork } from "./gracefulShutdown";
 import { screened } from "./jobAdvice";
@@ -144,20 +144,44 @@ export function jobCheckVideoAvailable(deps?: Partial<JobCheckVideoDeps>): boole
   return jobCheckVideoLimits(d.env).daily > 0 && d.configured();
 }
 
+/** Uploads one visitor may start in a day, whatever becomes of them. It bounds bytes sent by one address; it closes nothing for anyone else. */
+export const JOB_CHECK_VIDEO_TRIES_A_DAY = 20;
+
+function refusedBy(decision: { allowed: boolean; reason?: string }): JobCheckVideoRefused {
+  return decision.reason === "limit_reached" ? new JobCheckVideoRefused(429, "video_daily_limit") : new JobCheckVideoRefused(503, "video_unavailable");
+}
+
 /**
- * Count one video against today's limits, before its bytes are accepted. Refuses when videos are off, when nothing can
- * read one, when a limit is reached, and when the count cannot be kept (a paid call is never started uncounted).
+ * Before any of an upload's bytes are read: videos must be on, a reader must be able to run, this visitor must have a try
+ * left today, and the day's videos must not already be used up. Only the visitor's own tries are counted here, so empty
+ * or broken uploads from one address cannot use up the day for everyone (review, 2026-12-20).
  */
-export async function admitJobCheckVideo(clientIp: string, deps?: Partial<JobCheckVideoDeps>): Promise<void> {
+export async function admitJobCheckVideoTry(visitor: string, deps?: Partial<JobCheckVideoDeps>): Promise<void> {
   const d = resolve(deps);
+  const limits = jobCheckVideoLimits(d.env);
+  if (!limits.daily || !d.configured()) throw new JobCheckVideoRefused(503, "video_unavailable");
+  const decision = await consumeDailyCaps({ scope: "job_check_video_try", failClosed: true, caps: [
+    { name: "job_check_video_tries_visitor", limit: JOB_CHECK_VIDEO_TRIES_A_DAY, subject: visitor || "unknown" },
+  ] }, d.caps);
+  if (!decision.allowed) throw refusedBy(decision);
+  // A look, not a count: when today's videos are already used up, the bytes are not accepted at all.
+  const used = await readDailyCapUsage({ name: "job_check_video_daily" }, d.caps);
+  if (used && used.used >= limits.daily) throw new JobCheckVideoRefused(429, "video_daily_limit");
+}
+
+/**
+ * Count one video against today's limits: in all, and from this visitor. Called once the file is known to be a video the
+ * box takes and before its sound is removed, so a paid reading is never started uncounted and a refused file costs the
+ * visitor nothing. Refuses when a limit is reached, and when the count cannot be kept.
+ */
+async function countJobCheckVideo(visitor: string, d: JobCheckVideoDeps): Promise<void> {
   const limits = jobCheckVideoLimits(d.env);
   if (!limits.daily || !d.configured()) throw new JobCheckVideoRefused(503, "video_unavailable");
   const decision = await consumeDailyCaps({ scope: "job_check_video", failClosed: true, caps: [
     { name: "job_check_video_daily", limit: limits.daily },
-    { name: "job_check_video_visitor", limit: limits.visitor, subject: clientIp || "unknown" },
+    { name: "job_check_video_visitor", limit: limits.visitor, subject: visitor || "unknown" },
   ] }, d.caps);
-  if (decision.allowed) return;
-  throw decision.reason === "limit_reached" ? new JobCheckVideoRefused(429, "video_daily_limit") : new JobCheckVideoRefused(503, "video_unavailable");
+  if (!decision.allowed) throw refusedBy(decision);
 }
 
 async function acceptedHeader(path: string): Promise<boolean> {
@@ -175,7 +199,7 @@ async function acceptedHeader(path: string): Promise<boolean> {
  * Take one uploaded file: check it is a video the box takes, remove its sound, store that copy and start reading it.
  * `done` settles when the reading is over, read or not; a request does not wait for it.
  */
-export async function storeJobCheckVideo(file: { path: string; size: number; originalname: string }, statement: string,
+export async function storeJobCheckVideo(file: { path: string; size: number; originalname: string }, statement: string, visitor: string,
   deps?: Partial<JobCheckVideoDeps>): Promise<{ id: string; done: Promise<void> }> {
   const d = resolve(deps);
   if (statement !== JOB_CHECK_VIDEO_STATEMENT_VERSION) throw new JobCheckVideoRefused(400, "video_statement_required");
@@ -194,6 +218,8 @@ export async function storeJobCheckVideo(file: { path: string; size: number; ori
   }
   if (!(seconds > 0)) throw new JobCheckVideoRefused(415, "video_unreadable");
   if (seconds > JOB_CHECK_VIDEO_MAX_SECONDS) throw new JobCheckVideoRefused(422, "video_too_long");
+  // It is a video the box takes: now it counts against the day, before anything is stored or read.
+  await countJobCheckVideo(visitor, d);
 
   let copy: AudioFreeVideo;
   try {
@@ -208,18 +234,28 @@ export async function storeJobCheckVideo(file: { path: string; size: number; ori
   const id = randomUUID();
   const now = d.now();
   const object = `${OBJECT_PREFIX}/${id}/video.${copy.contentType === "video/quicktime" ? "mov" : "mp4"}`;
+  // The record first, then the file: a record always knows where its file is, so the worker that deletes by record can
+  // never miss one, whatever stops this request part way (review, 2026-12-20).
+  const record = records().doc(id);
   try {
-    await pipeline(Readable.fromWeb(copy.open() as unknown as NodeReadableStream<Uint8Array>), d.bucket().file(object).createWriteStream({
-      contentType: copy.contentType, resumable: false, metadata: { metadata: { job_check_video: id } }, preconditionOpts: { ifGenerationMatch: 0 },
-    }));
-    await records().doc(id).create({
+    await record.create({
       schemaVersion: 1, status: "reading" satisfies JobCheckVideoState, createdAt: now, expiresAt: now + UNUSED_MS, expires_at: new Date(now + UNUSED_MS),
       statement, notice: ADVICE_VERSION, object, bytes: copy.byteLength, seconds: Math.round(seconds), contentType: copy.contentType, sha256: copy.sha256,
     });
   } catch (error) {
     warning("store", errorCode(error));
     await copy.cleanup().catch(() => undefined);
-    await d.bucket().file(object).delete({ ignoreNotFound: true }).catch(() => undefined);
+    throw new JobCheckVideoRefused(503, "video_unavailable");
+  }
+  try {
+    await pipeline(Readable.fromWeb(copy.open() as unknown as NodeReadableStream<Uint8Array>), d.bucket().file(object).createWriteStream({
+      contentType: copy.contentType, resumable: false, metadata: { metadata: { job_check_video: id } }, preconditionOpts: { ifGenerationMatch: 0 },
+    }));
+  } catch (error) {
+    warning("store", errorCode(error));
+    await copy.cleanup().catch(() => undefined);
+    await Promise.resolve().then(() => d.bucket().file(object).delete({ ignoreNotFound: true })).catch(() => undefined);
+    await record.delete().catch(() => undefined);
     throw new JobCheckVideoRefused(503, "video_unavailable");
   }
   const done = trackBackgroundWork(readStored(id, copy, d).finally(() => copy.cleanup().catch(() => undefined)));
@@ -309,6 +345,19 @@ export async function claimJobCheckVideo(id: string, deps?: Partial<JobCheckVide
     const now = d.now();
     await records().doc(id).update({ claimedAt: now, expiresAt: now + jobCheckLifetime, expires_at: new Date(now + jobCheckLifetime) });
   }
+  return true;
+}
+
+/**
+ * The person who sent a video takes it back: its file and its record are deleted now. The id is theirs alone (the upload
+ * returned it to their page), so holding it is the right to do this. False when there is nothing to delete.
+ */
+export async function deleteJobCheckVideo(id: string, deps?: Partial<JobCheckVideoDeps>): Promise<boolean> {
+  const d = resolve(deps);
+  const row = await current(id, d);
+  if (!row) return false;
+  if (typeof row.object === "string" && row.object.startsWith(OBJECT_PREFIX + "/")) await d.bucket().file(row.object).delete({ ignoreNotFound: true });
+  await records().doc(id).delete();
   return true;
 }
 

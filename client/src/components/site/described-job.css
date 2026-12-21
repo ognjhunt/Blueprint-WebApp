@@ -524,6 +524,7 @@
 .dj-thinking { display: inline-flex; align-items: center; gap: 12px; font-size: 20px; }
 /* Where a video added on the home page stands (owner, 2026-12-20): one quiet line under the result. */
 .dj-video { margin: -.25rem 0 1rem; font-size: .875rem; line-height: 1.45; color: #585b56; }
+.dj-video-remove { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .dj-advice h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; }
 .dj-check-extras:not([hidden]) { display: grid; gap: 21px; min-width: 0; }
 .bare-screen.dj-post.dj-await { display: none; }

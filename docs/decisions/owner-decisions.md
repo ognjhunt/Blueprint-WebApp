@@ -62,6 +62,27 @@ The rules the checks carry:
   with the video as `job-check-video-2026-12-20.v1`. Both are pinned in
   `client/tests/recordedStatements.guard.test.ts`.
 
+Changed the same night, after a review by a second agent that had not seen the
+first one's reasoning and before anything was deployed:
+
+- The second check, with the video, is quiet. The first answer stays on the page
+  while it is out and stays for good unless the second one comes back made with
+  the video. As first written, a second check that failed replaced a good answer
+  with a failed one.
+- The server says with each answer whether it used the video, and the page says
+  a result includes the video only then.
+- The line under the result ends with **Remove video**, which takes the video
+  out of later checks and deletes it at once.
+- A video counts against the day's limits only once it is known to be one the
+  box takes. Before that only the visitor's own tries are counted, so empty
+  uploads from one address cannot use up the day for everyone.
+- A video's record is written before its file, so the worker that deletes by
+  record can never miss a file. A video's id never enters a request log.
+- A page loaded before the notice changed still presses under the earlier
+  version. Its words cover a check without a video, so that check is taken and
+  recorded under the version pressed (owner, 2026-12-02: an earlier press stands
+  while its words cover what happens).
+
 Not built: carrying the video onto a request to be told, so it is there when a
 site is written to later, and any way for a company to see it. The Privacy
 Policy and Terms pages are unchanged; the Questions page says what happens to a

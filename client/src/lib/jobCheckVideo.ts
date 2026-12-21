@@ -50,7 +50,9 @@ export type JobCheckVideoProgress =
   | { phase: "reading" }
   /** `included`: the result on the page came from a check that had the video. */
   | { phase: "read"; included: boolean }
-  | { phase: "unread"; problem: JobCheckVideoProblem };
+  | { phase: "unread"; problem: JobCheckVideoProblem }
+  /** The person took the video back. */
+  | { phase: "removed" };
 
 const VIDEO_PROBLEMS: Readonly<Record<JobCheckVideoProblem, string>> = {
   too_large: VIDEO_TOO_LARGE, too_long: VIDEO_TOO_LONG, not_video: VIDEO_WRONG_TYPE,
@@ -67,6 +69,7 @@ export function jobCheckVideoLine(video: JobCheckVideoProgress): string {
     case "reading": return "Reading your video. This result will update when it is done.";
     case "read": return video.included ? "This result includes your video." : "Your video was read. Your next check will include it.";
     case "unread": return `${VIDEO_PROBLEMS[video.problem]} ${WORDS_ONLY_RESULT}`;
+    case "removed": return "Video removed. Your next check won’t use it.";
   }
 }
 

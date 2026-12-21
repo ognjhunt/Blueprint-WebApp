@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { sendJobCheckVideo, type VideoTransport } from "@/lib/jobCheckVideoSend";
+import { removeJobCheckVideo, sendJobCheckVideo, type VideoTransport } from "@/lib/jobCheckVideoSend";
+
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "csrf" }) }));
+vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: Record<string, string>) => headers }));
 
 const VIDEO = "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11";
 const file = new File(["made-up bytes"], "clip.mp4", { type: "video/mp4" });
@@ -69,5 +72,35 @@ describe("sending a video for a job check", () => {
     const t = transport({ status: vi.fn(async () => { controller.abort(); return { status: 200, body: { status: "reading" } }; }) });
     expect(await sendJobCheckVideo(file, { onProgress: () => undefined, signal: controller.signal, transport: t })).toEqual({ problem: "failed" });
     expect(t.status).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing at all when the page has already moved on", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const steps: unknown[] = [];
+    const t = transport();
+    expect(await sendJobCheckVideo(file, { onProgress: step => steps.push(step), signal: controller.signal, transport: t })).toEqual({ problem: "failed" });
+    expect(t.upload).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+  });
+
+  it("says which video was stored as soon as the upload answers, so it can be taken back while it is being read", async () => {
+    const stored: string[] = [];
+    await sendJobCheckVideo(file, { onProgress: () => undefined, onStored: id => stored.push(id), signal: signal(), transport: transport() });
+    expect(stored).toEqual([VIDEO]);
+  });
+
+  it("asks the server to delete a video, and never throws when that fails", async () => {
+    const request = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal("fetch", request);
+    try {
+      await removeJobCheckVideo(VIDEO);
+      expect(request).toHaveBeenCalledWith(`/api/job-check/video/${VIDEO}`, expect.objectContaining({ method: "DELETE", cache: "no-store",
+        headers: expect.objectContaining({ "X-CSRF-Token": "csrf" }) }));
+      request.mockRejectedValueOnce(new Error("network"));
+      await expect(removeJobCheckVideo(VIDEO)).resolves.toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

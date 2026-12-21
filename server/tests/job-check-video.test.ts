@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JOB_CHECK_VIDEO_STATEMENT_VERSION } from "../../client/src/lib/jobCheckVideo";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import {
-  JobCheckVideoRefused, admitJobCheckVideo, claimJobCheckVideo, jobCheckVideoAvailable, jobCheckVideoCollection as collection, jobCheckVideoModel, jobCheckVideoReading,
-  jobCheckVideoStatus, purgeJobCheckVideos, storeJobCheckVideo, type JobCheckVideoDeps,
+  JOB_CHECK_VIDEO_TRIES_A_DAY, JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoAvailable,
+  jobCheckVideoCollection as collection, jobCheckVideoModel, jobCheckVideoReading, jobCheckVideoStatus, purgeJobCheckVideos, storeJobCheckVideo, type JobCheckVideoDeps,
 } from "../utils/jobCheckVideo";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
@@ -17,6 +17,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const DAY = 86_400_000;
+const VISITOR = "203.0.113.7";
 const NOW = Date.parse("2026-12-20T18:00:00Z");
 // The first bytes of an MP4: a 24-byte `ftyp` box with the brand "isom". Everything after is filler.
 const MP4_HEAD = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(12)]);
@@ -95,7 +96,7 @@ afterEach(async () => {
 describe("a video added to a job check", () => {
   it("stores only the sound-free copy, remembers what was agreed, and seals what the video shows", async () => {
     const d = deps();
-    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     // Until it is read it says so.
     expect(await jobCheckVideoStatus(id, d)).toBe("reading");
@@ -130,7 +131,7 @@ describe("a video added to a job check", () => {
       // A reader that answers with figures anyway: none of these fields is read.
       cycle_seconds: 6.5, cycles_seen: 14, units_per_hour: 550,
     }) })) });
-    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     await done;
     expect(stored()[0][1]).toMatchObject({ status: "read" });
     // The summary stands; the two lines with contact details, the non-text one and the over-long one are gone; an empty list adds nothing.
@@ -149,7 +150,7 @@ describe("a video added to a job check", () => {
 
   it("refuses a file that is not a video by its first bytes, and keeps nothing", async () => {
     const d = deps();
-    expect(await refusal(storeJobCheckVideo(await upload(Buffer.from("%PDF-1.7 not a video at all")), JOB_CHECK_VIDEO_STATEMENT_VERSION, d)))
+    expect(await refusal(storeJobCheckVideo(await upload(Buffer.from("%PDF-1.7 not a video at all")), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d)))
       .toEqual({ status: 415, code: "video_content_not_recognized" });
     expect(d.probe).not.toHaveBeenCalled();
     expect(d.strip).not.toHaveBeenCalled();
@@ -158,9 +159,9 @@ describe("a video added to a job check", () => {
   });
 
   it("refuses a name that is not MP4 or MOV, and a statement it does not know", async () => {
-    expect(await refusal(storeJobCheckVideo(await upload(ORIGINAL, "clip.webm"), JOB_CHECK_VIDEO_STATEMENT_VERSION, deps())))
+    expect(await refusal(storeJobCheckVideo(await upload(ORIGINAL, "clip.webm"), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, deps())))
       .toEqual({ status: 415, code: "video_content_not_recognized" });
-    expect(await refusal(storeJobCheckVideo(await upload(), "job-check-video-2020-01-01.v0", deps())))
+    expect(await refusal(storeJobCheckVideo(await upload(), "job-check-video-2020-01-01.v0", VISITOR, deps())))
       .toEqual({ status: 400, code: "video_statement_required" });
     expect(objects.size).toBe(0);
     expect(stored()).toEqual([]);
@@ -168,13 +169,13 @@ describe("a video added to a job check", () => {
 
   it("refuses a video longer than two minutes, or one it cannot open, before anything is stored", async () => {
     const long = deps({ probe: vi.fn(async () => ({ durationSeconds: 120.5 })) });
-    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, long))).toEqual({ status: 422, code: "video_too_long" });
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, long))).toEqual({ status: 422, code: "video_too_long" });
     expect(long.strip).not.toHaveBeenCalled();
     const broken = deps({ probe: vi.fn(async () => { throw Object.assign(new Error("video_unreadable"), { code: "video_unreadable" }); }) });
-    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, broken))).toEqual({ status: 415, code: "video_unreadable" });
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, broken))).toEqual({ status: 415, code: "video_unreadable" });
     // The tool that opens videos being away is ours to fix, not the visitor's file.
     const away = deps({ probe: vi.fn(async () => { throw Object.assign(new Error("video_probe_unavailable"), { code: "video_probe_unavailable" }); }) });
-    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, away))).toEqual({ status: 503, code: "video_unavailable" });
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, away))).toEqual({ status: 503, code: "video_unavailable" });
     expect(objects.size).toBe(0);
     expect(stored()).toEqual([]);
   });
@@ -186,7 +187,7 @@ describe("a video added to a job check", () => {
     ["cannot be parsed", "Sorry, I cannot help with that.", "unparsed"],
   ])("keeps a video out of the check when its reading %s", async (_name, text, reason) => {
     const d = deps({ read: vi.fn(async () => ({ text, model: "test-reader" })) });
-    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     await done;
     expect(stored()[0][1]).toMatchObject({ status: "unread", reason });
     expect(stored()[0][1]).not.toHaveProperty("sealedReading");
@@ -197,7 +198,7 @@ describe("a video added to a job check", () => {
 
   it("says a video was not read when the reader fails, and when a reading never finished", async () => {
     const d = deps({ read: vi.fn(async () => { throw new Error("provider said no, with the private details in this message"); }) });
-    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     await done;
     expect(stored()[0][1]).toMatchObject({ status: "unread", reason: "reader_failed" });
     // The provider's words are never kept.
@@ -206,7 +207,7 @@ describe("a video added to a job check", () => {
 
     // A reading still marked as going ten minutes on (the process stopped) counts as not read.
     const hung = deps({ read: vi.fn(() => new Promise<never>(() => undefined)) });
-    const second = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, hung);
+    const second = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, hung);
     expect(await jobCheckVideoStatus(second.id, hung)).toBe("reading");
     expect(await jobCheckVideoStatus(second.id, { ...hung, now: () => NOW + 10 * 60_000 + 1 })).toBe("unread");
   });
@@ -216,7 +217,7 @@ describe("a video added to a job check", () => {
     expect(await jobCheckVideoStatus("7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11", d)).toBeNull();
     expect(await jobCheckVideoReading("7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11", d)).toBeNull();
     expect(await jobCheckVideoStatus("../privateJobChecks/x", d)).toBeNull();
-    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     await done;
     const later = { ...d, now: () => NOW + DAY + 1 };
     expect(await jobCheckVideoStatus(id, later)).toBeNull();
@@ -225,8 +226,8 @@ describe("a video added to a job check", () => {
 
   it("keeps a video a check has used for as long as the check, and deletes the rest with their files", async () => {
     const d = deps();
-    const used = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
-    const unused = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const used = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
+    const unused = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     await Promise.all([used.done, unused.done]);
     expect(await claimJobCheckVideo(used.id, d)).toBe(true);
     expect(state.docs.get(`${collection}/${used.id}`)).toMatchObject({ expiresAt: NOW + 365 * DAY, claimedAt: NOW });
@@ -248,22 +249,89 @@ describe("a video added to a job check", () => {
 
   it("keeps the record when the file could not be deleted, so the next pass tries again", async () => {
     const d = deps();
-    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, d);
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
     await done;
     await purgeJobCheckVideos({ ...d, now: () => NOW + 2 * DAY, bucket: () => bucket(true) as never });
     expect(stored().map(([key]) => key)).toEqual([`${collection}/${id}`]);
     expect(objects.size).toBe(1);
   });
 
-  it("admits a set number of videos a day, and a smaller number from one visitor", async () => {
+  it("counts a video against the day's limits once it is known to be one the box takes, a smaller number from one visitor", async () => {
     const d = deps({ env: { BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT: "3", BLUEPRINT_JOB_CHECK_VIDEO_VISITOR_DAILY_LIMIT: "1" } as never });
-    await admitJobCheckVideo("203.0.113.7", d);
-    expect(await refusal(admitJobCheckVideo("203.0.113.7", d))).toEqual({ status: 429, code: "video_daily_limit" });
-    await admitJobCheckVideo("203.0.113.8", d);
-    await admitJobCheckVideo("203.0.113.9", d);
-    expect(await refusal(admitJobCheckVideo("203.0.113.10", d))).toEqual({ status: 429, code: "video_daily_limit" });
+    const store = async (visitor: string, over: Partial<JobCheckVideoDeps> = {}) => {
+      const made = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, visitor, { ...d, ...over });
+      await made.done;
+    };
+    // Files that are refused use up nothing: not a video, too long, an unknown statement.
+    expect(await refusal(storeJobCheckVideo(await upload(Buffer.from("%PDF-1.7 not a video")), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.7", d))).toMatchObject({ status: 415 });
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.7", { ...d, probe: vi.fn(async () => ({ durationSeconds: 500 })) })))
+      .toMatchObject({ status: 422 });
+    expect(await refusal(storeJobCheckVideo(await upload(), "job-check-video-2020-01-01.v0", "203.0.113.7", d))).toMatchObject({ status: 400 });
+    await store("203.0.113.7");
+    // The same visitor's second video is refused before its sound is removed or anything is stored.
+    const strip = vi.fn(d.strip!);
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.7", { ...d, strip }))).toEqual({ status: 429, code: "video_daily_limit" });
+    expect(strip).not.toHaveBeenCalled();
+    await store("203.0.113.8");
+    await store("203.0.113.9");
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.10", d))).toEqual({ status: 429, code: "video_daily_limit" });
+    expect(objects.size).toBe(3);
+    expect(stored()).toHaveLength(3);
     // The next day starts again.
-    await admitJobCheckVideo("203.0.113.7", { ...d, caps: { ...d.caps, now: () => new Date(NOW + DAY) } });
+    await store("203.0.113.7", { now: () => NOW + DAY, caps: { ...d.caps, now: () => new Date(NOW + DAY) } });
+    expect(objects.size).toBe(4);
+  });
+
+  it("lets a visitor try a set number of times a day before any bytes are read, without touching anyone else's count", async () => {
+    const d = deps({ env: { BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT: "2" } as never });
+    for (let i = 0; i < JOB_CHECK_VIDEO_TRIES_A_DAY; i++) await admitJobCheckVideoTry("203.0.113.7", d);
+    expect(await refusal(admitJobCheckVideoTry("203.0.113.7", d))).toEqual({ status: 429, code: "video_daily_limit" });
+    // Tries are per visitor: twenty empty requests from one address close nothing for the next.
+    await admitJobCheckVideoTry("203.0.113.8", d);
+    // Nothing was stored or counted as a video by trying.
+    const first = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.8", d);
+    const second = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.9", d);
+    await Promise.all([first.done, second.done]);
+    // Once the day's videos are used up, a try is turned away before its bytes are read.
+    expect(await refusal(admitJobCheckVideoTry("203.0.113.10", d))).toEqual({ status: 429, code: "video_daily_limit" });
+  });
+
+  it("takes no video when the limit is 0, when nothing can read one, or when the count cannot be kept", async () => {
+    expect(await refusal(admitJobCheckVideoTry("203.0.113.7", deps({ env: { BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT: "0" } as never }))))
+      .toEqual({ status: 503, code: "video_unavailable" });
+    expect(await refusal(admitJobCheckVideoTry("203.0.113.7", deps({ configured: () => false })))).toEqual({ status: 503, code: "video_unavailable" });
+    expect(await refusal(admitJobCheckVideoTry("203.0.113.7", deps({ caps: { store: null } })))).toEqual({ status: 503, code: "video_unavailable" });
+    // The same at the second count, should the try have been let through.
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, deps({ caps: { store: null } }))))
+      .toEqual({ status: 503, code: "video_unavailable" });
+    expect(objects.size).toBe(0);
+    expect(stored()).toEqual([]);
+  });
+
+  it("leaves no record without a file and no file without a record when storing fails part way", async () => {
+    const failing = { file: () => ({
+      createWriteStream: () => new Writable({ write(_chunk, _encoding, done) { done(new Error("storage down")); } }),
+      delete: async () => undefined,
+    }) };
+    const d = deps({ bucket: () => failing as never });
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d))).toEqual({ status: 503, code: "video_unavailable" });
+    expect(stored()).toEqual([]);
+    expect(d.read).not.toHaveBeenCalled();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes a video and its file when the person who sent it takes it back", async () => {
+    const d = deps();
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
+    await done;
+    expect(await deleteJobCheckVideo(id, d)).toBe(true);
+    expect(objects.size).toBe(0);
+    expect(stored()).toEqual([]);
+    expect(await jobCheckVideoStatus(id, d)).toBeNull();
+    expect(await jobCheckVideoReading(id, d)).toBeNull();
+    // Nothing to delete for an id it does not hold.
+    expect(await deleteJobCheckVideo(id, d)).toBe(false);
+    expect(await deleteJobCheckVideo("../privateJobChecks/x", d)).toBe(false);
   });
 
   it("says whether a video can be taken at all, so the home box only offers one when it can", () => {
@@ -272,11 +340,4 @@ describe("a video added to a job check", () => {
     expect(jobCheckVideoAvailable(deps({ env: { BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT: "0" } as never }))).toBe(false);
   });
 
-  it("takes no video when the limit is 0, when nothing can read one, or when the count cannot be kept", async () => {
-    expect(await refusal(admitJobCheckVideo("203.0.113.7", deps({ env: { BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT: "0" } as never }))))
-      .toEqual({ status: 503, code: "video_unavailable" });
-    expect(await refusal(admitJobCheckVideo("203.0.113.7", deps({ configured: () => false })))).toEqual({ status: 503, code: "video_unavailable" });
-    expect(await refusal(admitJobCheckVideo("203.0.113.7", deps({ caps: { store: null } })))).toEqual({ status: 503, code: "video_unavailable" });
-    expect(stored()).toEqual([]);
-  });
 });
