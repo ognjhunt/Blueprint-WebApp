@@ -42,8 +42,12 @@ const isoTimestamp = () => `,"time":"${new Date().toISOString()}"`;
 // A Firestore "missing index" message is only useful with its link, which names no person.
 const INDEX_LINK = /(https:\/\/console\.firebase\.google\.com\/[^\s"'<>]+)/;
 
+/** The most values copied out of one error: some carry the whole request and its socket. */
+const MAX_ERROR_VALUES = 500;
+
 /** An error's words can quote an address, a link, or the text a parser was given. */
-function scrubbed(value: unknown, seen: WeakSet<object>, depth: number): unknown {
+function scrubbed(value: unknown, seen: WeakSet<object>, depth: number, left: { values: number }): unknown {
+  if (left.values-- <= 0) return "[…]";
   if (typeof value === "string") {
     return value.replace(/"[\s\S]{0,80}?"(?:\.\.\.)? is not valid JSON/g, '"[body]" is not valid JSON')
       .split(INDEX_LINK).map((part, i) => (i % 2 ? part : redactTelemetryText(part))).join("");
@@ -51,14 +55,14 @@ function scrubbed(value: unknown, seen: WeakSet<object>, depth: number): unknown
   if (value === null || typeof value !== "object") return value;
   if (ArrayBuffer.isView(value)) return "[bytes]";
   if (typeof (value as { toJSON?: unknown }).toJSON === "function") {
-    return scrubbed((value as { toJSON: () => unknown }).toJSON(), seen, depth + 1);
+    return scrubbed((value as { toJSON: () => unknown }).toJSON(), seen, depth + 1, left);
   }
   if (seen.has(value) || depth > 6) return "[…]";
   seen.add(value);
   const copy = Array.isArray(value)
-    ? value.map((item) => scrubbed(item, seen, depth + 1))
+    ? value.map((item) => scrubbed(item, seen, depth + 1, left))
     : Object.fromEntries(Object.entries(value).map(([key, item]) =>
-        [key, key === "body" ? "[REDACTED]" : scrubbed(item, seen, depth + 1)]));
+        [key, key === "body" ? "[REDACTED]" : scrubbed(item, seen, depth + 1, left)]));
   seen.delete(value);
   return copy;
 }
@@ -69,7 +73,12 @@ function scrubbed(value: unknown, seen: WeakSet<object>, depth: number): unknown
  */
 function serializeError(value: unknown) {
   if (!(value instanceof Error)) return value;
-  return scrubbed(stdSerializers.err(value), new WeakSet(), 0);
+  try {
+    return scrubbed(stdSerializers.err(value), new WeakSet(), 0, { values: MAX_ERROR_VALUES });
+  } catch {
+    // A field that cannot be read must not turn a logged failure into a thrown one.
+    return { type: value.name, message: redactTelemetryText(String(value.message)) };
+  }
 }
 
 // Exported so a test can write the same lines to its own stream.

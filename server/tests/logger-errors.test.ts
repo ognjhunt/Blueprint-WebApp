@@ -49,4 +49,17 @@ describe("errors in the log", () => {
     try { JSON.parse("12 Elm Street"); } catch (caught) { error = Object.assign(caught as Error, { body: "12 Elm Street" }); }
     expect(JSON.stringify(written({ error }))).not.toContain("Elm");
   });
+
+  it("still writes a line, and never throws, for an error that cannot be read", () => {
+    const error = Object.defineProperty(new Error("could not mail a@example.com"), "socket", {
+      enumerable: true, get() { throw new Error("closed"); } });
+    expect(written({ error }).error).toEqual({ type: "Error", message: "could not mail [redacted-email]" });
+  });
+
+  it("stops copying an error that carries a very large object", () => {
+    const wide = (depth: number): unknown => depth ? Array.from({ length: 12 }, () => wide(depth - 1)) : "leaf";
+    const line = JSON.stringify(written({ error: Object.assign(new Error("big"), { response: wide(4) }) }));
+    expect(line).toContain("big");
+    expect(line.length).toBeLessThan(60_000);
+  });
 });
