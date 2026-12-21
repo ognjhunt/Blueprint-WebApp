@@ -684,7 +684,8 @@ router.post(
         await assertWebsiteCaptureBindingInTransaction(tx, requestId, captureBinding);
         if (!current) throw new Error("task_request_missing");
         if (!projectWebsiteCaptureRights(current).derived_scene_generation_allowed) throw new Error("source_revoked");
-        tx.set(ref, { agent_execution_offer: { ...offer, received_at_iso: new Date().toISOString() } }, { merge: true });
+        // The offer replaces the last one whole: merged maps would keep what this one leaves out.
+        tx.set(ref, { agent_execution_offer: { ...offer, received_at_iso: new Date().toISOString() } }, { mergeFields: ["agent_execution_offer"] });
       });
       return res.json({ ok: true });
     } catch (error) {
