@@ -32,9 +32,16 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const groupId = useId();
-  // A fresh read of the job (the page polls) replaces the answers only when the stored value changed.
+  // A fresh read of the job (the page polls) replaces the answers only when the stored value changed, and never with a
+  // read that began before the newest answers held here were saved.
+  const newest = useRef(sanitizeJobFacts(facts)?.updatedAtIso);
   const factsKey = JSON.stringify(answersOf(facts));
-  useEffect(() => { setAnswers(JSON.parse(factsKey) as Answers); }, [factsKey]);
+  useEffect(() => {
+    const at = sanitizeJobFacts(facts)?.updatedAtIso;
+    if (at && newest.current && at < newest.current) return;
+    newest.current = at ?? newest.current;
+    setAnswers(JSON.parse(factsKey) as Answers);
+  }, [factsKey, sanitizeJobFacts(facts)?.updatedAtIso]);
 
   // A save in flight, read synchronously: two presses in the same tick send one request.
   const saving = useRef(false);
@@ -51,7 +58,7 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
       if (!response.ok || result?.ok !== true) throw new Error("not saved");
       const stored = sanitizeJobFacts(result.jobFacts);
       setAnswers(stored ? answersOf(stored) : { ...answers, [key]: code });
-      if (stored) onSaved?.(stored);
+      if (stored) { newest.current = stored.updatedAtIso ?? newest.current; onSaved?.(stored); }
       setStatus("saved");
     } catch {
       setStatus("error");

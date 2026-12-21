@@ -34,7 +34,9 @@ export function TextAlertsRow({ view: given, title, statement, statementVersion,
   // "Turn texts on again" after a STOP opens the phone field; it starts over with a new code.
   const [again, setAgain] = useState(false);
   const statementId = useId();
-  useEffect(() => { setView(given); }, [given.state, given.ending, given.stopReason]);
+  // Texts turned on here stay on: a "waiting for the code" read that lands afterwards was taken before the confirmation.
+  useEffect(() => { setView(held => held.state === "on" && given.state === "code_sent" ? held : given); },
+    [given.state, given.ending, given.stopReason]);
 
   async function call(method: "POST" | "DELETE", path: "" | "/confirm", body?: unknown, fallback = TEXT_ALERTS_FAILED) {
     if (busy) return;

@@ -425,3 +425,18 @@ describe("JobFacts", () => {
     });
   });
 });
+
+describe("an older read of the job", () => {
+  afterEach(() => { vi.unstubAllGlobals(); window.sessionStorage.clear(); });
+
+  it("does not take back a newer answer, and a newer read still replaces it", () => {
+    const at = (second: number, facts: Record<string, string>) => ({ ...BIZ, maxLoadedWeightKg: "12", palletPattern: "unsure",
+      hours: "unsure", ...facts, updatedAtIso: `2026-12-07T10:00:0${second}.000Z` }) as never;
+    const peak = () => screen.queryByText("How many items arrive per minute at the busiest time?");
+    const view = render(<JobFacts token="tok" taskFamily="Palletizing" facts={at(2, { peakPerMinute: "unsure" })} />);
+    view.rerender(<JobFacts token="tok" taskFamily="Palletizing" facts={at(1, {})} />);
+    expect(peak()).toBeNull();
+    view.rerender(<JobFacts token="tok" taskFamily="Palletizing" facts={at(3, {})} />);
+    expect(peak()).toBeVisible();
+  });
+});
