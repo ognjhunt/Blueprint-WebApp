@@ -15,7 +15,7 @@
  * - The bridge never overwrites capture truth or provenance truth.
  */
 
-import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import type {
   PipelineArtifacts,
   PipelineAttachment,
@@ -519,7 +519,7 @@ export function stampProofPathMilestones(args: {
 }): MilestoneStampResult {
   const proofPath = { ...args.currentProofPath };
   const stampedThisSync: (keyof ProofPathMilestones)[] = [];
-  const now = admin.firestore.FieldValue.serverTimestamp() as unknown as string;
+  const now = FieldValue.serverTimestamp() as unknown as string;
 
   const stampIfApplicable = (
     key: keyof ProofPathMilestones,

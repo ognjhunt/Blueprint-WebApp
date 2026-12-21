@@ -1,12 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
-// Mock firebase-admin for the state machine
-vi.mock("firebase-admin", () => ({
-  firestore: {
-    FieldValue: {
-      serverTimestamp: () => "SERVER_TIMESTAMP",
-    },
+// Mock the timestamp sentinel for the state machine
+vi.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: () => "SERVER_TIMESTAMP",
   },
 }));
 
