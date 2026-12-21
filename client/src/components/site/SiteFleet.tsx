@@ -95,12 +95,12 @@ export function SiteFleet({ token }: { token: string }) {
       <label>Station<input name="station" required maxLength={60} placeholder="Packing 01" /></label>
       <button className="ms-button" disabled={busy || !data || lost}>Add station</button>
     </form>}
-    <p>Updates every minute. Fullshift receives totals and status. Photos and order IDs stay out of reports.</p>
+    <p>Updates every minute. Open a station for shift totals, AI costs and reliability when reported. Photos and order IDs stay private.</p>
     {error&&<p role="alert">{error}</p>}
     <FleetTable rows={rows} now={data?.now??0} lost={lost} busy={busy||!!pair||lost} change={change}
       filter={filter} select={select} loading={!data}/>
     {!!owned.length && <details><summary>Team access</summary>
-      <p>Viewers can read reports. Technicians can also connect a disconnected station. Each person signs in with their own email at Fullshift Fleet.</p>
+      <p>Give a site or operator access to one station. Viewers see current and past reports, including AI costs and model names. Technicians can also reconnect the station. Each person signs in with their own email.</p>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void access(String(f.get("id")),String(f.get("email")).trim(),String(f.get("role")))}}>
         <label>Station<select name="id">{owned.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Team email<input required name="email" type="email"/></label>

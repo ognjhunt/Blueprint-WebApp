@@ -96,19 +96,32 @@ it.runIf(process.env.STATION_SOURCE)("accepts the real Station transport on loop
   const { code } = await (await post("stations", other, { action: "add", name: "Robot" })).json();
   // Substitute only the TLS connection for this loopback test.
   const program = `
-import fleet,json,sys,http.client
+import fleet,json,sys,http.client,monitor,tempfile
+from pathlib import Path
+from datetime import datetime,timedelta
 from unittest.mock import patch
 from urllib.parse import urlsplit
-url,code,report = sys.argv[1:]
+url,code = sys.argv[1:]
 with patch("fleet.http.client.HTTPSConnection",return_value=http.client.HTTPConnection(urlsplit(url).netloc)):
     token=fleet.pair(code)
-fleet.send(url,token,json.loads(report))
-fleet.send(url,token,{"current":json.loads(report),"state":"running"},"/live")
+fleet.HOSTED=url
+cfg=dict(format="fullshift-setup-1",mode="operator",hours="08:00-16:00",job="packing")
+pair=dict(cfg,token=token,since="2026-10-11")
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)
+    (root/"attempts.csv").write_text("attempt,order,ended\\na,private,2026-10-11T09:00:00")
+    (root/"orders.csv").write_text("day,order,status,attempt\\n2026-10-11,private,accepted,a")
+    (root/"ai.csv").write_text("attempt,"+monitor.AI_FIELDS.replace(" ",",")+"\\na,Example,Arm,2,1,0,90,0.025,0,0")
+    now=datetime(2026,10,11,12).astimezone()
+    for at in (now,now+timedelta(hours=8),now):
+        snapshot,_=monitor.snapshot(root,cfg,at)
+        monitor.upload(snapshot,pair,{})
 `;
-  await promisify(execFile)("python3", ["-c", program, url, code, JSON.stringify(report)], { cwd: process.env.STATION_SOURCE });
+  await promisify(execFile)("python3", ["-c", program, url, code], { cwd: process.env.STATION_SOURCE });
   const [row] = await list(other);
-  expect(row.reports).toEqual([report]);
-  expect(row.live.state).toBe("running");
+  expect(row.live.current.ai).toMatchObject({micros:25000,unassisted:1,cloud_attempts:1,elapsed_ms:90});
+  expect(row.reports[0].ai).toEqual(row.live.current.ai);
+  expect(JSON.stringify(row)).not.toContain("private");
 });
 
 it("limits team grants to one station and revokes even pending technician codes", async () => {
@@ -137,4 +150,42 @@ it("validates order totals without requiring a manifest from older clients",asyn
   expect((await post("shifts",token,{...report,coverage})).status).toBe(204);
   expect((await post("shifts",token,{...report,coverage:{...coverage,missing:0}})).status).toBe(400);
   expect((await post("shifts",token,{...report,coverage:{...coverage,ids:[]}})).status).toBe(400);
+});
+
+it("shares only station totals, keeps job payloads separate and replaces corrected shifts", async () => {
+  const owner = createPosterJobsToken("e1-" + "e".repeat(64));
+  const { token } = await connect(owner, "Cell 1");
+  const [{ id }] = await list(owner);
+  const email = "operator@example.com";
+  const { posterEmailKey } = await import("../utils/sitePoster");
+  const operator = createPosterJobsToken(posterEmailKey(email)!);
+  const grant = (role: string) => post("stations", owner, { action: "access", id, email, role });
+  const ai = { provider: "Example", model: "Pack", tracked: 14, calls: 90, cloud_calls: 11, errors: 1,
+    cloud_attempts: 5, elapsed_ms: 2400, micros: 300000, human_s: 10, offline_s: 4, unassisted: 11 };
+  const current = { ...report, ai, controller_time: { human_s: 21, offline_s: 16 },
+    coverage: { assigned: 14, accepted: 12, rejected: 1, missing: 0, unresolved: 1, unexpected: 0 } };
+  const live = { state: "running", current };
+  expect((await post("live", token, live)).status).toBe(204);
+  expect((await post("shifts", token, current)).status).toBe(204);
+  const correction = { ...current, ai: { ...ai, micros: 350000 } };
+  expect((await post("shifts", token, correction)).status).toBe(204);
+  expect(await list(operator)).toEqual([]);
+  for (const role of ["viewer", "technician"]) {
+    expect((await grant(role)).status).toBe(204);
+    expect(await list(operator)).toMatchObject([{ id, role, live, reports: [correction] }]);
+  }
+  expect((await grant("remove")).status).toBe(204);
+  expect(await list(operator)).toEqual([]);
+  for (const bad of [{ images: [] }, { token: "x" }, { provider: "sk-private" }, { model: "https://example.org" },
+    { errors: 91 }, { micros: -1 }, { micros: 0.1 }, { cloud_attempts: 12 }, { unassisted: 13 }, { tracked: 20 }]) {
+    const invalid = { ...current, ai: { ...ai, ...bad } };
+    expect((await post("live", token, { ...live, current: invalid })).status).toBe(400);
+    expect((await post("shifts", token, invalid)).status).toBe(400);
+  }
+  expect((await post("shifts", token, { ...current, controller_time: { human_s: 5, offline_s: 91 } })).status).toBe(400);
+  expect((await post("shifts", token, { ...current, ai_error: true })).status).toBe(400);
+  expect((await post("shifts", token, { ...current, ai: { ...ai, micros: null, unassisted: null, tracked: 7 } })).status).toBe(204);
+  expect((await post("shifts", token, { ...report, ai_error: true })).status).toBe(204);
+  const { shiftReport } = await import("../../client/src/lib/fleet");
+  expect(shiftReport.safeParse(current).success).toBe(false);
 });

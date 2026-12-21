@@ -6,6 +6,22 @@ type Report = {
   delivered: number
   failed: number
   pending: number
+  ai_error?: boolean
+  controller_time?: { human_s: number; offline_s: number | null }
+  ai?: {
+    provider: string
+    model: string
+    tracked: number
+    calls: number
+    errors: number
+    cloud_calls: number
+    cloud_attempts: number
+    elapsed_ms: number
+    micros: number | null
+    human_s: number | null
+    offline_s: number | null
+    unassisted: number | null
+  } | null
   coverage?: {
     assigned: number
     accepted: number
@@ -52,6 +68,74 @@ function status(r: Row, now: number, lost: boolean) {
     )[r.live?.state ?? ''] ?? 'Unknown'
   )
 }
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 6,
+})
+const money = (micros: number) =>
+  micros > 0 && micros < 1 ? '<$0.000001' : dollars.format(micros / 1_000_000)
+
+function RobotAI({ r }: { r: Report }) {
+  const ai = r.ai
+  const times = r.controller_time
+  const attempts = r.delivered + r.failed + r.pending
+  if (!ai || ai.tracked !== attempts)
+    return (
+      <>
+        {times && (
+          <p>
+            Human help {duration(times.human_s)} · Connection downtime{' '}
+            {times.offline_s === null ? '—' : duration(times.offline_s)}
+          </p>
+        )}
+        {r.ai_error && <p role="alert">AI usage unavailable. Check ai.csv or run.json in Station.</p>}
+        {ai && (
+          <p>
+            Robot AI · Usage logged for {ai.tracked} of {attempts} attempts. Shift metrics incomplete.
+          </p>
+        )}
+      </>
+    )
+  const human = times?.human_s ?? ai.human_s
+  const offline = times?.offline_s ?? ai.offline_s
+  const accepted = r.coverage?.accepted
+  const mode = !ai.calls
+    ? ''
+    : ai.cloud_calls === ai.calls
+      ? 'Cloud'
+      : ai.cloud_calls
+        ? 'Local + cloud'
+        : 'Local'
+  const metrics = [
+    ['AI per accepted order', accepted && ai.micros !== null ? money(ai.micros / accepted) : '—'],
+    ['Total AI cost', ai.micros === null ? '—' : money(ai.micros)],
+    [
+      'Unassisted orders',
+      accepted && ai.unassisted !== null ? ((100 * ai.unassisted) / accepted).toFixed(1) + '%' : '—',
+    ],
+    ['Avg response', ai.calls ? (ai.elapsed_ms / ai.calls).toFixed(1) + ' ms' : '—'],
+    ['Attempts using cloud', ai.cloud_attempts + ' / ' + attempts],
+    ['Call errors', ai.errors + ' / ' + ai.calls],
+    ['Human help', human === null ? '—' : duration(human)],
+    ['Connection downtime', offline === null ? '—' : duration(offline)],
+  ]
+  return (
+    <section className="robotAI">
+      <b>{['Robot AI', ai.provider, ai.model, mode].filter(Boolean).join(' · ')}</b>
+      <dl>
+        {metrics.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <small>Includes retries. A dash means the figure is unavailable.</small>
+    </section>
+  )
+}
+
 function Outcomes({ r }: { r: Report }) {
   const c = r.coverage
   return (
@@ -122,6 +206,7 @@ function Details({
                 : ' · No operations log'}
             </p>
             <Outcomes r={r} />
+            <RobotAI r={r} />
             {r.failed > 0 && (
               <p>
                 Failures ·{' '}
@@ -170,6 +255,7 @@ function Details({
               {h.operations ? duration(h.operations.seconds) + ' down' : 'No downtime data'}
             </p>
             <Outcomes r={h} />
+            <RobotAI r={h} />
           </div>
         ))}
       </div>

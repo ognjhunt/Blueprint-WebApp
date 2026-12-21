@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { Router } from "express";
 import { z } from "zod";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { shiftReport, type FleetReport } from "../../client/src/lib/fleet";
+import { fleetReport, shiftReport, type FleetReport } from "../../client/src/lib/fleet";
 import { verifyPosterJobsToken } from "../utils/posterJobsToken";
 
 import { posterEmailKey } from "../utils/sitePoster";
@@ -69,14 +69,14 @@ router.post("/submit", rateLimit({windowMs:60000,limit:100}), async (req,res) =>
 
 const heartbeat = z.object({
   state: z.enum(["running", "idle", "fault", "calibration", "unknown"]),
-  current: shiftReport.nullable(),
+  current: fleetReport.nullable(),
 }).strict();
 
 // A station can replace only its own summaries. Its secret never opens the owner's view.
 router.post(["/shifts", "/live"], async (req, res) => {
   const token = /^Bearer ([a-f0-9]{64})\.([A-Za-z0-9_-]{43})$/.exec(req.get("Authorization") ?? "");
   if (!token) return res.sendStatus(401);
-  const parsed = (req.path === "/live" ? heartbeat : shiftReport).safeParse(req.body);
+  const parsed = (req.path === "/live" ? heartbeat : fleetReport).safeParse(req.body);
   if (!parsed.success) return res.sendStatus(400);
   if (!db) return res.sendStatus(503);
   try {
