@@ -183,6 +183,11 @@ export const LAST_STATUS_HOLD_MS = 45_000;
 /** Past the hold, when reads keep failing on our side: said, with a retry, instead of "Checking…" for ever. */
 export const STATUS_READ_FAILED = "We could not check where your job stands just now. We keep trying.";
 export const STATUS_READ_RETRY = "Try again";
+const LINK_UNCHECKED = "We could not check this link. Try again shortly.";
+
+/** Our side failing, a limit, or no answer to read: none of them says anything about what was asked for. */
+const failedOnOurSide = (response: Response, data: unknown) =>
+  response.status >= 500 || response.status === 408 || response.status === 429 || (response.ok && !data);
 export const applicantsAsOf = (time: string) => `Your applicants as of ${time}:`;
 /** How long the last simulation link stays after its read: inside the 15-minute view ticket the link carries. */
 export const SCENE_LINK_KEEP_MS = 10 * 60_000;
@@ -206,6 +211,8 @@ import "@/components/site/jobPageStyles";
 
 type LinkState =
   | { status: "checking" }
+  /** The link could not be checked: not the same as one that no longer works. */
+  | { status: "unreachable"; message: string }
   | { status: "valid"; accepts: string[]; expiresAt: string }
   /**
    * A real link for a submission that cannot be recorded against yet.
@@ -277,6 +284,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   }
 
   const [link, setLink] = useState<LinkState>({ status: "checking" });
+  // The link's and the brief's reads again, after one that failed on our side.
+  const [linkAttempt, setLinkAttempt] = useState(0);
+  const [briefAttempt, setBriefAttempt] = useState(0);
+  const briefUnread = useRef(false);
   // A described job's focused steps (owner, 2026-11-29): the quick taps straight after posting (`?step=taps`), their end,
   // and the filming step "Add a video" opens (`?step=video`, also the link in "A company asked to see your job").
   const [describedStep, setDescribedStep] = useState<"taps" | "posted" | "video" | null>(() => {
@@ -540,13 +551,20 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       return;
     }
 
-    let cancelled = false;
+    return () => {
+      if (linkGeneration.current === generation) linkGeneration.current++;
+    };
+  }, [token]);
 
-    // The first read of each of the two below after boot takes the answer the entry asked for while this page's code
-    // loaded (`earlyReads.ts`); every later one fetches.
-    // These two reads' good answers, like the status read's below, are transitions: the page's first reads draw it
-    // whole, and React renders them together and in slices, so the page stays responsive. A failed or refused read
-    // applies at once.
+  // The first read of each of the two below after boot takes the answer the entry asked for while this page's code
+  // loaded (`earlyReads.ts`); every later one fetches.
+  // These two reads' good answers, like the status read's below, are transitions: the page's first reads draw it
+  // whole, and React renders them together and in slices, so the page stays responsive. A failed or refused read
+  // applies at once.
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    briefUnread.current = false;
     // A missing brief must not prevent the capture page from opening.
     (async () => {
       try {
@@ -559,7 +577,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           taskStatementNeeded?: boolean;
           account?: SiteAccount | null;
         } | null;
-        if (cancelled || !response.ok) return;
+        if (cancelled) return;
+        briefUnread.current = failedOnOurSide(response, data);
+        if (!response.ok) return;
         if (data?.ready && data.brief) loadedBriefConfirmed.current = Boolean(data.brief.confirmedAtIso);
         startTransition(() => {
           if (data?.scope === "film" || data?.scope === "owner") setScope(data.scope);
@@ -582,9 +602,17 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           setSiteAccount(data.account ?? null);
         });
       } catch {
+        if (!cancelled) briefUnread.current = true;
         // No list. The camera still works.
       }
     })();
+
+    return () => { cancelled = true; };
+  }, [token, briefAttempt]);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
 
     (async () => {
       try {
@@ -592,6 +620,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         const response = await (takeEarlyRead(url) ?? fetch(url));
         const data = await response.json().catch(() => null);
         if (cancelled) return;
+
+        // A read that failed on our side says nothing about the link: it is read again, and only a refusal ends it.
+        if (failedOnOurSide(response, data)) {
+          setLink({ status: "unreachable", message: data?.error || LINK_UNCHECKED });
+          return;
+        }
 
         if (!response.ok || !data?.ok) {
           // "Lost your link?" by phone is downloaded on demand: the page says the link no longer works with it, once its
@@ -655,16 +689,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         });
       } catch {
         if (!cancelled) {
-          setLink({ status: "invalid", message: "We could not check this link. Try again shortly." });
+          setLink({ status: "unreachable", message: LINK_UNCHECKED });
         }
       }
     })();
 
-    return () => {
-      cancelled = true;
-      if (linkGeneration.current === generation) linkGeneration.current++;
-    };
-  }, [token]);
+    return () => { cancelled = true; };
+  }, [token, linkAttempt]);
 
   const send = useCallback(
     async (file: File) => {
@@ -836,6 +867,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     const stop = pollStatus(poll);
     return () => { alive = false; stop(); reading?.abort(); };
   }, [token, uploadPressed, briefConfirmedPressed, statusRefresh]);
+
+  // A status read that got through is the moment to try the others again.
+  useEffect(() => {
+    if (link.status === "unreachable") setLinkAttempt(value => value + 1);
+    if (briefUnread.current) setBriefAttempt(value => value + 1);
+  }, [statusReadAt]);
 
   // The hold ends on time even while a read is still waiting: the status is then unknown, as before any read.
   useEffect(() => {
@@ -1428,6 +1465,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <p style={{ color: "var(--ms-muted)" }}>Checking your link…</p>
       )}
 
+      {link.status === "unreachable" && (
+        <div role="alert">
+          <p style={{ color: "var(--ms-muted)" }}>{link.message}</p>
+          <button type="button" className="ms-button" onClick={() => {
+            setLinkAttempt(value => value + 1); setStatusRefresh(value => value + 1); }}>{STATUS_READ_RETRY}</button>
+        </div>
+      )}
+
       {link.status === "held" && (
         <>
           {needsRecordingPermission && (
@@ -1827,7 +1872,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
       <h1 tabIndex={-1}>
         {describedStep === "video" && !saved && link.status === "held" ? "Add a video"
-          : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || link.status === "checking" || saved ? "Your job"
+          : link.status === "invalid" ? "This link doesn't work anymore"
+          : link.status === "held" || link.status === "checking" || link.status === "unreachable" || saved ? "Your job"
           : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
       </h1>
       {/* What waits on the site, first. */}

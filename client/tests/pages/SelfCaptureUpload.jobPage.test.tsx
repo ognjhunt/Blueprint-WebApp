@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import SelfCaptureUpload, { STATUS_READ_FAILED } from "@/pages/SelfCaptureUpload";
+import SelfCaptureUpload, { STATUS_READ_FAILED, STATUS_READ_RETRY } from "@/pages/SelfCaptureUpload";
 import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
@@ -367,5 +367,39 @@ describe("a held description, reworded in place", () => {
     await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Job settings/ })); });
     await act(async () => { fireEvent.click(screen.getByText("Change my job description")); });
     await waitFor(() => expect(box().value).toBe(NEW));
+  });
+});
+
+describe("a link check that fails on our side", () => {
+  /** The link's own read answers `first` once, then as ever. */
+  function linkFails(first: () => Promise<unknown>) {
+    const reads = describedFetch({ companies: { interested: false, entries: [] } });
+    let failed = false;
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      if (!failed && String(input).endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) { failed = true; return first() as Promise<any>; }
+      return reads(input);
+    });
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+  const down = () => Promise.resolve({ ok: false, status: 503, json: async () => ({ ok: false, error: "We could not check this upload right now." }) });
+
+  it.each([["a 503", down], ["no connection", () => Promise.reject(new TypeError("Failed to fetch"))]] as const)(
+    "reads it again after %s, without a reload", async (_name, fail) => {
+      const fetch = linkFails(fail);
+      render(<SelfCaptureUpload />);
+      expect(await screen.findByRole("button", { name: /Job settings/ }, { timeout: 4000 })).toBeInTheDocument();
+      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith(`/uploads/${TOKEN}/status`))).toHaveLength(2);
+      expect(screen.queryByText("This link doesn't work anymore")).toBeNull();
+    });
+
+  it("says the link could not be checked, not that it is dead, and offers to try again", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input).includes("/uploads/") ? down()
+      : Promise.resolve({ ok: false, status: 503, json: async () => ({}) })));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByRole("button", { name: STATUS_READ_RETRY })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your job");
+    expect(screen.queryByText("This link doesn't work anymore")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Email me a new link" })).toBeNull();
   });
 });
