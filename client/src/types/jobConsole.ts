@@ -27,6 +27,9 @@ export interface AdminJobRow {
 
 /** The owner's one line of totals above the job list (`GET /api/admin/jobs/totals`). Site jobs only, no internal tests;
  * a number that could not be read is null. */
+/** One group of job checks: its fixed value (null when none was read), how many, and how many in the last 7 days. */
+export interface AdminJobTotalsTally { key: string | null; count: number; week: number }
+
 export interface AdminJobTotals {
   siteJobs: number;
   siteJobsThisWeek: number;
@@ -42,6 +45,29 @@ export interface AdminJobTotals {
   billableEventsNotMade: number | null;
   /** Approved deployment companies that have not accepted the current Terms signed in, so see no job yet. */
   approvedNotYetIn: number | null;
+  /**
+   * Collected before a job is posted (owner, 2026-12-20). A job check is one attempt, so one site can count more than
+   * once; checks are kept for a year. Counts and times only: no description, email or name is read for them.
+   */
+  jobChecks: number | null;
+  jobChecksThisWeek: number | null;
+  /** Of those, the checks that came through one of our outreach links: whether outreach is producing checks. */
+  jobChecksViaEmail: number | null;
+  jobChecksViaEmailThisWeek: number | null;
+  /** The same checks by kind of job, by state and by what the site wants to improve: which jobs come first. */
+  jobCheckKinds: AdminJobTotalsTally[] | null;
+  jobCheckStates: AdminJobTotalsTally[] | null;
+  jobCheckGoals: AdminJobTotalsTally[] | null;
+  /** Requests to be told about a match: counted once the email is verified, under the current notice, for a year. */
+  updateRequests: number | null;
+  updateRequestsThisWeek: number | null;
+  /** Deployment companies that applied: not Fullshift's invitations, technology partners or its internal test company. */
+  companyApplications: number | null;
+  companyApplicationsThisWeek: number | null;
+  /** Of those, the ones still waiting for a decision. */
+  companiesWaiting: number | null;
+  /** Approved deployment companies that have accepted the current Terms signed in, however they came: they can see jobs. */
+  companiesThatMaySeeJobs: number | null;
 }
 
 export interface AdminJobListResponse {

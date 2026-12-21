@@ -182,7 +182,7 @@ describe("the job list", () => {
     expect(screen.getByRole("link", { name: "All numbers" })).toHaveAttribute("href", "/admin/numbers");
     // The three numbers come before the jobs, and nothing else from the Numbers page is here.
     expect(three.compareDocumentPosition(screen.getByRole("list", { name: "Jobs" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByLabelText("Totals")).toBeNull();
+    expect(screen.queryByLabelText("After a job is posted")).toBeNull();
     expect(screen.queryByRole("button", { name: "Billable events (CSV)" })).toBeNull();
     fireEvent.click(await screen.findByRole("link", { name: /Stack cartons/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Dock 4" })).toBeInTheDocument();

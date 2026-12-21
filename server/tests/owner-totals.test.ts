@@ -5,6 +5,8 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({ default: {}, dbAdmin: nul
 
 import { BILLABLE_EVENTS_CSV_HEADER, billableEventsCsv, loadJobTotals } from "../utils/ownerTotals";
 import { countStandingBillableEvents, tallyStandingBillableEvents } from "../utils/billableEvents";
+import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { currentTermsAcceptance } from "./helpers/sharedJob";
 
 type Row = Record<string, any>;
 /** A tiny store keyed by full document path ("a/b/c/d"). Counts how each record was read. */
@@ -19,7 +21,8 @@ function fakeStore(docs: Record<string, Row>) {
   };
   const snap = (path: string) => ({ id: path.split("/").at(-1), ref: refOf(path), exists: path in docs, data: () => docs[path] });
   const query = (match: (path: string) => boolean, filters: Array<(row: Row) => boolean>): any => ({
-    where: (field: string, _op: string, value: unknown) => query(match, [...filters, row => read(row, field) === value]),
+    where: (field: string, op: string, value: any) => query(match, [...filters,
+      row => op === ">" ? read(row, field) > value : op === ">=" ? read(row, field) >= value : read(row, field) === value]),
     select: () => query(match, filters),
     get: async () => {
       const found = Object.keys(docs).filter(p => match(p) && filters.every(f => f(docs[p]))).map(snap);
@@ -71,9 +74,72 @@ describe("the owner's totals", () => {
     });
     expect(await loadJobTotals(NOW, store)).toEqual({ siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1,
       answered: 1, introductionsAsked: 2, introductionsMade: 1, outcomeAnswers: 2, billableEvents: 1, billableEventsNotMade: 0,
-      approvedNotYetIn: 1 });
+      approvedNotYetIn: 1,
+      // Collected before a job is posted: nothing checked or asked here; two deployment companies on record, one waiting.
+      jobChecks: 0, jobChecksThisWeek: 0, jobChecksViaEmail: 0, jobChecksViaEmailThisWeek: 0,
+      jobCheckKinds: [], jobCheckStates: [], jobCheckGoals: [],
+      updateRequests: 0, updateRequestsThisWeek: 0,
+      companyApplications: 2, companyApplicationsThisWeek: 0, companiesWaiting: 1, companiesThatMaySeeJobs: 0 });
     // Introductions made is a count query; the billable events are read (status and made time only) to tell made from not.
     expect(reads.counts).toBe(1);
+  });
+
+  // What the site collects before anything is posted (owner, 2026-12-20): job checks, requests to be told, and the
+  // deployment companies that applied. Counts only: nothing sealed is opened and no name or address is read.
+  it("counts job checks, verified requests to be told and company applications, each with its last 7 days", async () => {
+    const DAY = 24 * 60 * 60 * 1000, at = NOW.getTime();
+    const { store } = fakeStore({
+      "inboundRequests/a": site("2026-11-20T00:00:00.000Z"),
+      // A check is one attempt, kept for a year. The one from 400 days ago is past that and is not counted.
+      "privateJobChecks/k1": { startedAt: at - 2 * DAY, status: "completed", kind: "packing_kitting", state: "TX", goal: "cost", sealedTask: "never opened",
+        viaEmail: true, emailRef: "never resolved" },
+      "privateJobChecks/k2": { startedAt: at - 30 * DAY, status: "failed" },
+      "privateJobChecks/k3": { startedAt: at - 400 * DAY, status: "completed", kind: "sorting", state: "NY", goal: "quality" },
+      "privateJobChecks/k4": { startedAt: at - 10 * DAY, status: "completed", kind: "packing_kitting", state: "CA", goal: "output", viaEmail: true },
+      "privateJobChecks/k5": { startedAt: at - 1 * DAY, status: "completed", kind: "palletizing", state: "TX", goal: "cost" },
+      // A request counts once its email is verified, under the current notice, for a year from then.
+      "privateTaskUpdates/u1": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - 3 * DAY, sealed: "never opened" },
+      "privateTaskUpdates/u2": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - 60 * DAY },
+      "privateTaskUpdates/u3": { status: "pending", version: UPDATE_VERSION },
+      "privateTaskUpdates/u4": { status: "verified", version: "an-older-notice", verifiedAt: at - 3 * DAY },
+      "privateTaskUpdates/u5": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - 400 * DAY },
+      // Companies that applied: not Fullshift's invitations, technology partners or its internal test company.
+      "robotTeamAccess/c1": { status: "applied", source: "application", appliedAtIso: "2026-11-21T00:00:00.000Z", email: "never-read@example.com" },
+      "robotTeamAccess/c2": { status: "approved", partnerRole: "deployment", source: "application", appliedAtIso: "2026-10-01T00:00:00.000Z",
+        termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-c2" },
+      "robotTeamAccess/c3": { status: "declined", source: "application", appliedAtIso: "2026-10-02T00:00:00.000Z" },
+      "robotTeamAccess/c4": { status: "approved", partnerRole: "deployment", source: "invite", appliedAtIso: "2026-11-21T00:00:00.000Z",
+        termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-c4" },
+      "robotTeamAccess/c5": { status: "applied", partnerRole: "technology", source: "application", appliedAtIso: "2026-11-21T00:00:00.000Z" },
+      "robotTeamAccess/c6": { status: "approved", partnerRole: "deployment", source: "application", appliedAtIso: "2026-11-21T00:00:00.000Z",
+        termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-c6", internal_test_company: { label: "test" } },
+    });
+    expect(await loadJobTotals(NOW, store)).toMatchObject({
+      jobChecks: 4, jobChecksThisWeek: 2,
+      // Of those, the checks that came through one of our outreach links: whether outreach is producing checks.
+      jobChecksViaEmail: 2, jobChecksViaEmailThisWeek: 1,
+      // Which jobs are being checked: by kind of job, by state and by what the site wants, most first. A check with none
+      // read (here the failed one) is counted under null, never dropped.
+      jobCheckKinds: [{ key: "packing_kitting", count: 2, week: 1 }, { key: "palletizing", count: 1, week: 1 }, { key: null, count: 1, week: 0 }],
+      jobCheckStates: [{ key: "TX", count: 2, week: 2 }, { key: "CA", count: 1, week: 0 }, { key: null, count: 1, week: 0 }],
+      jobCheckGoals: [{ key: "cost", count: 2, week: 2 }, { key: "output", count: 1, week: 0 }, { key: null, count: 1, week: 0 }],
+      updateRequests: 2, updateRequestsThisWeek: 1,
+      // c1, c2 and c3 applied; c4 was invited, c5 is a technology partner, c6 is the test company.
+      companyApplications: 3, companyApplicationsThisWeek: 1, companiesWaiting: 1,
+      // c2 applied and is in; c4 was invited and is in. Both can see jobs. The test company never counts.
+      companiesThatMaySeeJobs: 2 });
+  });
+
+  it("leaves each collected number null when its own records cannot be read", async () => {
+    const { store } = fakeStore({ "inboundRequests/a": site("2026-11-20T00:00:00.000Z") });
+    const collection = store.collection;
+    store.collection = (name: string) => ["privateJobChecks", "privateTaskUpdates", "robotTeamAccess"].includes(name)
+      ? { where: () => { throw new Error("unavailable"); }, get: async () => { throw new Error("unavailable"); } } : collection(name);
+    expect(await loadJobTotals(NOW, store)).toMatchObject({ siteJobs: 1, jobChecks: null, jobChecksThisWeek: null, jobChecksViaEmail: null,
+      jobChecksViaEmailThisWeek: null, jobCheckKinds: null,
+      jobCheckStates: null, jobCheckGoals: null, updateRequests: null,
+      updateRequestsThisWeek: null, companyApplications: null, companyApplicationsThisWeek: null, companiesWaiting: null,
+      companiesThatMaySeeJobs: null, approvedNotYetIn: null });
   });
 
   it("leaves a number it cannot read as null, never the line", async () => {

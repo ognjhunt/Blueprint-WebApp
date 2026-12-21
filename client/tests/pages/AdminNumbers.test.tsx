@@ -84,13 +84,15 @@ describe("the Numbers page", () => {
     });
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Numbers" })).toBeInTheDocument();
-    const section = await screen.findByRole("region", { name: "Totals" });
-    await waitFor(() => expect(within(section).getAllByRole("term")).toHaveLength(10));
+    const section = await screen.findByRole("region", { name: "After a job is posted" });
+    expect(within(section).getByRole("heading", { level: 2 })).toHaveTextContent("After a job is posted");
+    // Each number is on the page once: site jobs and the companies not in yet are in "Collected so far" above.
+    await waitFor(() => expect(within(section).getAllByRole("term")).toHaveLength(8));
     const rows = within(section).getAllByRole("term").map(term => [term.textContent, term.nextElementSibling?.textContent]);
     expect(rows).toEqual([
-      ["Site jobs", "12 (3 in the last 7 days)"], ["With a video", "10"], ["Shown to companies", "8"], ["With an answer", "5"],
+      ["With a video", "10"], ["Shown to companies", "8"], ["With an answer", "5"],
       ["Introductions asked", "4"], ["Introductions made", "?"], ["Outcome answers", "1"], ["Billable events", "4"],
-      ["Recorded but not made (not counted)", "2"], ["Approved companies not in yet", "3"]]);
+      ["Recorded but not made (not counted)", "2"]]);
     expect(section).not.toHaveTextContent(/\$|price/i);
     fireEvent.click(within(section).getByRole("button", { name: "Billable events (CSV)" }));
     await waitFor(() => expect(clicked).toHaveBeenCalled());
@@ -100,11 +102,75 @@ describe("the Numbers page", () => {
     expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer token" });
   });
 
+  // What the site collects before a job is posted (owner, 2026-12-20): first on the page, counts only.
+  it("shows what has been collected first: the sites' side and the companies', each number once, with its last 7 days", async () => {
+    const totals = { siteJobs: 12, siteJobsThisWeek: 3, withVideo: 10, shownToCompanies: 8, answered: 5, introductionsAsked: 4,
+      introductionsMade: 2, outcomeAnswers: 1, billableEvents: 4, billableEventsNotMade: 2, approvedNotYetIn: 3,
+      jobChecks: 140, jobChecksThisWeek: 21, jobChecksViaEmail: 30, jobChecksViaEmailThisWeek: 4, updateRequests: 9, updateRequestsThisWeek: 2,
+      companyApplications: 7, companyApplicationsThisWeek: null, companiesWaiting: 1, companiesThatMaySeeJobs: 0,
+      jobCheckKinds: [{ key: "packing_kitting", count: 80, week: 12 }, { key: "palletizing", count: 30, week: 5 }, { key: null, count: 30, week: 4 }],
+      jobCheckStates: [...["TX", "CA", "OH", "GA", "NV", "AZ", "FL", "NY", "WA"].map((key, i) => ({ key, count: 20 - i, week: 2 })),
+        { key: null, count: 14, week: 3 }],
+      jobCheckGoals: [{ key: "cost", count: 70, week: 9 }, { key: "nights", count: 20, week: 2 }, { key: null, count: 50, week: 10 }] };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs/totals" ? json(totals) : json({}, 503));
+    renderPage();
+    const section = await screen.findByRole("region", { name: "Collected so far" });
+    const rowsOf = (group: HTMLElement) => within(group).getAllByRole("term").map(term => [term.textContent, term.nextElementSibling?.textContent]);
+    const sites = await within(section).findByRole("group", { name: "Sites" });
+    expect(rowsOf(sites)).toEqual([
+      ["Job checks", "140 (21 in the last 7 days)"],
+      // Whether outreach is producing checks: the ones that came through a link made with "Create outreach links".
+      ["Checks from an outreach link", "30 (4 in the last 7 days)"],
+      ["Requests to be told", "9 (2 in the last 7 days)"],
+      ["Site jobs", "12 (3 in the last 7 days)"]]);
+    expect(rowsOf(within(section).getByRole("group", { name: "Deployment companies" }))).toEqual([
+      // A number that could not be read shows "?", never 0.
+      ["Applied", "7 (? in the last 7 days)"],
+      ["Waiting for a decision", "1"],
+      ["Approved, not in yet", "3"],
+      ["Can see jobs", "0"]]);
+    // It says what a job check is, so a count is not read as that many sites.
+    expect(section).toHaveTextContent("A job check is one attempt, so one site can count more than once.");
+    // Which jobs come first: the checks by kind of job, by state and by what the site wants, in plain words.
+    const cells = (name: string) => within(within(section).getByRole("table", { name })).getAllByRole("row").slice(1)
+      .map(row => [...row.querySelectorAll("th, td")].map(cell => cell.textContent));
+    expect(cells("Job checks by kind of job")).toEqual([["Packing and kitting", "80", "12"], ["Palletizing", "30", "5"], ["Not read", "30", "4"]]);
+    expect(cells("Job checks by what the site wants")).toEqual([["Lower cost", "70", "9"], ["Cover nights", "20", "2"], ["Not read", "50", "10"]]);
+    // The eight states with the most checks, by name; the rest in one row; then those with no state read.
+    expect(cells("Job checks by state")).toEqual([["Texas", "20", "2"], ["California", "19", "2"], ["Ohio", "18", "2"], ["Georgia", "17", "2"],
+      ["Nevada", "16", "2"], ["Arizona", "15", "2"], ["Florida", "14", "2"], ["New York", "13", "2"], ["Other states", "12", "2"], ["Not read", "14", "3"]]);
+    // It comes before everything else on the page.
+    expect(screen.getAllByRole("region")[0]).toBe(section);
+    expect(section).not.toHaveTextContent(/undefined|NaN/);
+  });
+
+  it("shows no table for a breakdown that could not be read or is empty", async () => {
+    const totals = { siteJobs: 1, siteJobsThisWeek: 0, withVideo: 0, shownToCompanies: 0, answered: 0, introductionsAsked: 0,
+      introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0, billableEventsNotMade: 0, approvedNotYetIn: 0,
+      jobChecks: null, jobChecksThisWeek: null, jobChecksViaEmail: null, jobChecksViaEmailThisWeek: null, jobCheckKinds: null, jobCheckStates: [],
+      jobCheckGoals: null, updateRequests: 0,
+      updateRequestsThisWeek: 0, companyApplications: 0, companyApplicationsThisWeek: 0, companiesWaiting: 0, companiesThatMaySeeJobs: 0 };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs/totals" ? json(totals) : json({}, 503));
+    renderPage();
+    const section = await screen.findByRole("region", { name: "Collected so far" });
+    await within(section).findByRole("group", { name: "Sites" });
+    expect(within(section).queryByRole("table")).toBeNull();
+    expect(within(section).getByText("Job checks").nextElementSibling).toHaveTextContent("? (? in the last 7 days)");
+  });
+
+  it("says so when what has been collected cannot be read", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs/totals"
+      ? json({ error: "The totals are unavailable. Try again." }, 503) : json({ error: "unexpected" }, 500));
+    renderPage();
+    const section = await screen.findByRole("region", { name: "Collected so far" });
+    await waitFor(() => expect(section).toHaveTextContent("These numbers are unavailable."));
+  });
+
   it("keeps the billable events CSV when the totals cannot be read", async () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs/totals"
       ? json({ error: "The totals are unavailable. Try again." }, 503) : json({ error: "unexpected" }, 500));
     renderPage();
-    const section = await screen.findByRole("region", { name: "Totals" });
+    const section = await screen.findByRole("region", { name: "After a job is posted" });
     await waitFor(() => expect(section).toHaveTextContent("The totals are unavailable."));
     expect(within(section).getByRole("button", { name: "Billable events (CSV)" })).toBeTruthy();
   });
