@@ -258,11 +258,14 @@ export async function decideAccessApplication(params: {
 }): Promise<{ record: RobotTeamAccessRecord; notification: AccessEmailNotification } | null> {
   if (!db) throw new Error("firestore_unavailable");
   const { prepareAccessEmail, NO_ACCESS_EMAIL } = await import("./robotTeamAccessEmails");
+  const { tellCompanyItNowSeesJobs } = await import("./companyTerms");
   const ref = db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(params.id);
-  return db.runTransaction(async tx => {
+  let before: RobotTeamAccessRecord | null = null;
+  const decided = await db.runTransaction(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const prior = snap.data() as RobotTeamAccessRecord;
+    before = prior;
     if (params.guard && !params.guard(prior)) return null;
     // Replaying the same decision keeps its invitation revision and notice key.
     // A new decision must be newer even if two decisions share a clock tick.
@@ -289,6 +292,8 @@ export async function decideAccessApplication(params: {
     return { record, notification: notice?.notification ?? NO_ACCESS_EMAIL };
   // The pages read the approved companies again at once (`approvedCompanies.ts`).
   }).finally(forgetApprovedCompanies);
+  if (decided) tellCompanyItNowSeesJobs(params.id, before, decided.record);
+  return decided;
 }
 
 /**
@@ -305,11 +310,14 @@ export async function inviteRobotTeam(params: {
 }): Promise<{ record: RobotTeamAccessRecord; created: boolean; alreadyApproved: boolean; notification: AccessEmailNotification }> {
   if (!db) throw new Error("firestore_unavailable");
   const { prepareAccessEmail } = await import("./robotTeamAccessEmails");
+  const { tellCompanyItNowSeesJobs } = await import("./companyTerms");
   const email = normalizeAccessEmail(params.email);
   const ref = db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(accessRecordId(email));
-  return db.runTransaction(async (tx) => {
+  let before: RobotTeamAccessRecord | null = null;
+  const invited = await db.runTransaction(async (tx) => {
     const existing = await tx.get(ref);
     const prior = existing.exists ? (existing.data() as RobotTeamAccessRecord) : null;
+    before = prior;
     if (prior?.status === "approved") {
       const notice = await prepareAccessEmail(tx, { kind: "robot_team_access_approved", recordId: ref.id, record: prior });
       notice.write();
@@ -345,6 +353,8 @@ export async function inviteRobotTeam(params: {
     notice.write();
     return { record, created: !prior, alreadyApproved: false, notification: notice.notification };
   }).finally(forgetApprovedCompanies);
+  tellCompanyItNowSeesJobs(ref.id, before, invited.record);
+  return invited;
 }
 
 /** An explicit lost-link request rechecks current approval in the queue transaction. */

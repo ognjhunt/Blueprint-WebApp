@@ -106,6 +106,16 @@ export function companyMayCompleteIntroduction(job: unknown, companyId: unknown,
 }
 
 /**
+ * A change to a company's record that lets it see jobs where it could not before wakes the waiting sends and queues its
+ * one open-jobs email (`emailOpenJobsToCompany`). Not waited for, and it never fails what made the change. The module is
+ * imported here because `jobAutoSend.ts` imports this one.
+ */
+export function tellCompanyItNowSeesJobs(companyId: string, before: AccessLike, after: AccessLike): void {
+  if (companyMaySeeJobs(before) || !companyMaySeeJobs(after)) return;
+  void import("./jobAutoSend").then(({ emailOpenJobsToCompany }) => emailOpenJobsToCompany(companyId)).catch(() => undefined);
+}
+
+/**
  * Record a signed-in company's acceptance of the current versions on its account and on its access record, in one
  * transaction. Only for an approved deployment company with a verified email.
  */
@@ -154,7 +164,9 @@ export async function syncCompanyTerms(viewer: { uid: string }, companyId: strin
   } else if (!onRecord && onAccount) {
     await db.collection("robotTeamAccess").doc(companyId).set({ termsAcceptance: user!.termsAcceptance, termsAcceptedByUid: viewer.uid }, { merge: true });
     forgetApprovedCompanies();
-    return { ...record, termsAcceptance: user!.termsAcceptance, termsAcceptedByUid: viewer.uid } as typeof record;
+    const copied = { ...record, termsAcceptance: user!.termsAcceptance, termsAcceptedByUid: viewer.uid };
+    tellCompanyItNowSeesJobs(companyId, record, copied);
+    return copied as typeof record;
   }
   return record;
 }

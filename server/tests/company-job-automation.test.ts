@@ -3230,6 +3230,53 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(false);
     expect(outbox().filter(row => row.key.startsWith("robot_team_open_jobs:"))).toHaveLength(0);
   });
+
+  // The wake and the email belong to the change from "may not see jobs" to "may", however it happens.
+  const openJobsRows = () => outbox().filter(row => row.key.startsWith("robot_team_open_jobs:"));
+  const wakeAtMs = () => (state.docs.get("automationState/companyAutoSendCursor") as Record<string, any> | undefined)?.wakeAtMs;
+  async function signedInVisit() {
+    const { resolveViewerAccess } = await import("../utils/robotTeamEarlyAccess");
+    return resolveViewerAccess({ uid: `uid-${NORTH.email}`, email: NORTH.email, emailVerified: true, isOps: false });
+  }
+  function accountAlreadyAgreed() {
+    const acceptance = currentTermsAcceptance();
+    state.docs.set(`users/uid-${NORTH.email}`, { termsAcceptance: acceptance, termsAcceptanceSource: { kind: "site_start_form" },
+      termsAcceptanceByServer: { terms_version: acceptance.terms_version, privacy_version: acceptance.privacy_version, kind: "site_start_form" } });
+    withoutTerms({ termsAcceptance: undefined, termsAcceptedByUid: undefined });
+    delete (state.docs.get(`robotTeamAccess/${sha(NORTH.email)}`) as Record<string, unknown>).termsAcceptedByUid;
+  }
+
+  it("emails the open jobs and wakes the send when the agreement is copied from the account on a visit, once", async () => {
+    accountAlreadyAgreed();
+    await sendJobToApprovedCompanies(ID);
+    expect(await signedInVisit()).toMatchObject({ allowed: true });
+    await vi.waitFor(() => expect(openJobsRows()).toHaveLength(1));
+    expect(openJobsRows()[0]).toMatchObject({ to: NORTH.email, jobAlert: { jobId: ID } });
+    expect(wakeAtMs()).toEqual(expect.any(Number));
+    const woken = wakeAtMs();
+    expect(await signedInVisit()).toMatchObject({ allowed: true });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(openJobsRows()).toHaveLength(1);
+    expect(wakeAtMs()).toBe(woken);
+  });
+
+  it("wakes the send but emails nothing from that visit when no job was sent yet", async () => {
+    accountAlreadyAgreed();
+    expect(await signedInVisit()).toMatchObject({ allowed: true });
+    await vi.waitFor(() => expect(wakeAtMs()).toEqual(expect.any(Number)));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(openJobsRows()).toHaveLength(0);
+  });
+
+  it.each(["approve", "invite"])("emails the open jobs when a company that had agreed is let in again (%s)", async way => {
+    withoutTerms({ termsAcceptance: currentTermsAcceptance(), status: "declined" });
+    await sendJobToApprovedCompanies(ID);
+    const { decideAccessApplication, inviteRobotTeam } = await import("../utils/robotTeamEarlyAccess");
+    if (way === "approve") await decideAccessApplication({ id: sha(NORTH.email), status: "approved", note: null, decidedBy: "ops" });
+    else await inviteRobotTeam({ name: NORTH.name, email: NORTH.email, company: NORTH.company, note: null, invitedBy: "ops" });
+    await vi.waitFor(() => expect(openJobsRows()).toHaveLength(1));
+    expect(wakeAtMs()).toEqual(expect.any(Number));
+  });
 });
 
 it("ids are the access record ids", () => expect(accessRecordId(NORTH.email)).toBe(sha(NORTH.email)));
