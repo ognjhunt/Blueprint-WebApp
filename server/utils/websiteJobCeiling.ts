@@ -127,7 +127,7 @@ export function transactionJobLedgerReader(store: Store, transaction: Transactio
 /**
  * One capture's video readings (2026-11-24): each paid call at the cost its response was priced at where the ledger
  * recorded one, nothing for a call recorded as never billed (`refused`), else at its full reservation (in flight, or its usage unknown), as a preparation row is counted. The
- * ledger's running figure (`exposure_usd`: every call's reservation, raised by any cost above it, never lowered) bounds
+ * ledger's running figure (`exposure_usd`: every call's reservation, raised by any cost above it, lowered only for a call that was never billed) bounds
  * what its calls hold or spent, so it is what counts when its calls cannot all be read or one cannot be. Unreadable
  * either way: unbounded.
  */

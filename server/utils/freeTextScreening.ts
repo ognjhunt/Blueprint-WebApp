@@ -47,10 +47,10 @@ export type ScreeningWriter = "site" | "company";
  * How many passes may run (a review of PR #1437, 2026-11-24: one shared, never-reset count of 200 let about fifty edits
  * by one company use up a whole job, after which nobody's new words reached the other side). Each writer has a budget
  * of its own (the site, and each company by its id), under a job total; one pass on the lane's default (gpt-6-luna,
- * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most (`passMaximumUsd`: the adapters' 100,000-token input
+ * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most for each request it may make, two where an outage can move it (`passMaximumUsd`: the adapters' 100,000-token input
  * ceiling and the lane's 800-token output ceiling; computed 2026-11-29, when an earlier figure here of $0.0014 was
  * found stale) and settled at the cost its run reports, which for a sentence is a small fraction of that. The job total
- * bounds what a job's passes can hold near $13. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
+ * bounds what a job's passes can hold near $13 for each request. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
  * counts only keep one writer from crowding out the others.
  */
 export const SCREENING_PASSES_PER_JOB = 1_000;
