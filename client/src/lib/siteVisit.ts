@@ -73,12 +73,16 @@ export const VISIT_RULES_SAVED = "Saved.";
 export const VISIT_RULES_NOT_SAVED = "Your rules could not be saved. Try again shortly.";
 export const VISIT_TIME_ZONE_HINT = "Times are in the site's time zone.";
 export const VISIT_ZONE_UNKNOWN_HINT = "Pick the site's time zone: the job holds no place to read it from.";
+export const VISIT_ZONE_CHECK_HINT = "Check the site's time zone: this state has two.";
+export const VISIT_PICK_ZONE = "Pick the site's time zone.";
+export const VISIT_CHOOSE_ZONE = "Choose a time zone";
 
 /** The visit as both pages and every email say it: "Site visit: Tue 6 Jan, 10:00–12:00 Central Time (site's time zone)". */
 export const visitLine = (when: string) => `Site visit: ${when} (site's time zone)`;
 export const visitNobodyIsComing = "No names given.";
 export const visitProposedLine = (company: string) => `${company} wants to visit. Pick a time.`;
 export const visitWaitingForSite = "Waiting for the site to pick a time.";
+export const visitReplacesLine = (when: string) => `This replaces the visit planned for ${when}. That time no longer stands.`;
 export const visitWaitingForCompany = (company: string) => `Waiting for ${company} to pick one of your times.`;
 export const visitDidNotHappenLine = "The visit did not happen. Propose or record a new time.";
 export const visitCancelledLine = (by: "site" | "company", company: string) => `${by === "site" ? "The site" : company || "The company"} cancelled the visit.`;
@@ -107,20 +111,23 @@ export const STATE_PRIMARY_ZONE: Readonly<Record<string, VisitZone>> = {
 
 /**
  * Where a state is split across zones, the coordinates (when the job has them) move the zone from the state's primary one:
- * a rough line of longitude (and latitude where the line runs across), never a boundary survey. The proposer can always
- * change the zone, so a job near a boundary is one pick away from right.
+ * rough lines of longitude and latitude, never a boundary survey. The proposer can always change the zone, so a job near a
+ * boundary is one pick away from right. The server reads a ZIP code before these (`server/utils/visitZipZone.ts`).
  */
 const SPLIT_STATES: Readonly<Partial<Record<string, (lat: number, lng: number) => VisitZone>>> = {
-  TX: (_lat, lng) => lng < -104.5 ? "America/Denver" : "America/Chicago",
-  FL: (_lat, lng) => lng < -85 ? "America/Chicago" : "America/New_York",
-  KY: (_lat, lng) => lng < -85.4 ? "America/Chicago" : "America/New_York",
-  TN: (_lat, lng) => lng > -85.5 ? "America/New_York" : "America/Chicago",
+  TX: (_lat, lng) => lng < -104.9 ? "America/Denver" : "America/Chicago",
+  FL: (lat, lng) => lng < -85 && (lat > 30 || lng < -85.5) ? "America/Chicago" : "America/New_York",
+  IN: (lat, lng) => (lat > 40.7 && (lng < -86.9 || (lat > 41.2 && lng < -86.47))) || (lat < 38.2 && lng < -86.65)
+    || (lat < 38.55 && lng < -87.2) ? "America/Chicago" : "America/New_York",
+  KY: (lat, lng) => lng < (lat < 37.25 ? -85.05 : -86.2) ? "America/Chicago" : "America/New_York",
+  TN: (lat, lng) => lng > (lat < 35.6 ? -85.45 : -84.8) ? "America/New_York" : "America/Chicago",
   KS: (_lat, lng) => lng < -101.4 ? "America/Denver" : "America/Chicago",
   NE: (_lat, lng) => lng < -101 ? "America/Denver" : "America/Chicago",
-  ND: (_lat, lng) => lng < -101 ? "America/Denver" : "America/Chicago",
+  ND: (lat, lng) => lat < 47.6 && lng < -102 ? "America/Denver" : "America/Chicago",
   SD: (_lat, lng) => lng < -100.4 ? "America/Denver" : "America/Chicago",
-  MI: (lat, lng) => lat > 45.5 && lng < -87.6 ? "America/Chicago" : "America/New_York",
+  MI: (lat, lng) => (lng < -89.4 && lat < 46.8) || (lat > 45 && lat < 46.25 && lng < -87.45) ? "America/Chicago" : "America/New_York",
   ID: (lat) => lat > 45.6 ? "America/Los_Angeles" : "America/Denver",
+  NV: (lat, lng) => lat > 40.5 && lng > -114.2 ? "America/Denver" : "America/Los_Angeles",
   OR: (lat, lng) => lng > -117.3 && lat < 44.5 ? "America/Denver" : "America/Los_Angeles",
 };
 
@@ -222,6 +229,8 @@ export interface SiteVisitView {
   state: SiteVisitState;
   /** The zone times are shown in: the visit's own, else the job's place gave this one (null when it gave none). */
   zone: VisitZone | null;
+  /** The job's state has two zones and its place settles neither: the one its forms start from, for the reader to check. */
+  zoneGuess?: VisitZone;
   /** Counts every change of the visit; the day-after answer names the one it asks about. */
   rev: number;
   /** The company's proposed start times (UTC), while `proposed`. */
@@ -238,6 +247,8 @@ export interface SiteVisitView {
   didNotHappen?: boolean;
   /** A time was confirmed before (so a new confirmation is a change). */
   changed?: boolean;
+  /** While `proposed` or `suggested` after a confirmed time: that time, which the calendars still hold. */
+  replaces?: { start: string; lengthMinutes: VisitLength };
   /** The visit happened: who said so and when (either side's "Yes"). */
   happened?: { by: "site" | "company"; atIso: string };
   /** The reader's own answer to "Did the visit happen?". */

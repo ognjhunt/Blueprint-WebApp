@@ -64,26 +64,29 @@ function requireDb() {
 /* ------------------------------------------------------------------------------------------------ emails */
 
 /** To the site: the company sent its final terms (or changed them). Names the company, holds no figure. */
-export function finalTermsSiteEmail(input: { company: string; jobUrl: string; changed: boolean }): { subject: string; body: string } {
+export function finalTermsSiteEmail(input: { company: string; jobUrl: string; changed: boolean; agreed?: boolean }):
+  { subject: string; body: string } {
   const name = input.company.trim() || "A deployment company";
   return { subject: `${name} ${input.changed ? "changed its final terms" : "sent final terms"}`,
     body: `${name} ${input.changed ? "sent changed final terms" : "sent final terms"} for your job. Read them on its card on your job page, `
-      + "then agree, ask for a change or say you are not going ahead."
+      + `then agree, ask for a change or ${input.agreed ? "keep the current terms" : "say you are not going ahead"}.`
       + `\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen the terms:\n${input.jobUrl}` };
 }
 
 export type SiteTermsAnswer = "agreed" | "change" | "declined";
 /** To the company: what the site did with its terms. Never a figure. */
 export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl: string; note?: string | null;
-  reason?: NotGoingAheadReason | null }): { subject: string; body: string } {
+  reason?: NotGoingAheadReason | null; keptAgreed?: boolean }): { subject: string; body: string } {
+  const why = input.reason ? ` Reason: ${NOT_GOING_AHEAD_REASON_LABELS[input.reason]}.` : "";
   const [subject, line] = input.answer === "agreed"
     ? ["The site agreed to your final terms", "The site agreed to your final terms. Fullshift recorded it."]
     : input.answer === "change"
       ? ["The site asked for a change to your final terms", "The site asked for a change to your final terms."
         // On the label's own line, white space collapsed, in quotes: never its own paragraph, so never a button.
         + (input.note ? `\n\nIts note: "${input.note.replace(/\s+/g, " ").trim()}"` : "")]
-      : ["The site is not going ahead", "The site said it is not going ahead with your final terms."
-        + (input.reason ? ` Reason: ${NOT_GOING_AHEAD_REASON_LABELS[input.reason]}.` : "")];
+      : input.keptAgreed
+        ? ["The site kept the terms you agreed", `The site said no to your changed terms. The terms you agreed before still stand.${why}`]
+        : ["The site is not going ahead", `The site said it is not going ahead with your final terms.${why}`];
   return { subject, body: `${line}\n\nOpen the job:\n${input.jobUrl}` };
 }
 
@@ -178,6 +181,7 @@ export async function sendFinalTerms(input: { requestId: string; companyId: stri
       const company = (companySnap.data() ?? {}) as Data;
       const letter = storedAliases(record)[input.companyId] ?? null;
       const message = finalTermsSiteEmail({ company: String(company.company ?? ""), changed: replaced || kept.length > 0,
+        agreed: kept.some(version => version.status === "agreed"),
         jobUrl: withApplicantFirst(toSection(captureUploadUrlFor(input.requestId, "owner", { via: "email" }), SITE_RESPONSES_SECTION), letter) });
       const key = `${FINAL_TERMS_SITE_EMAIL_KIND}:${input.requestId}:${input.companyId}:${n}`;
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key), buildOutboxEntry({ idempotencyKey: key, requestId: input.requestId,
@@ -248,12 +252,13 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
     const to = String(company.email ?? "").trim().toLowerCase();
     const emailOk = !previewOnly() && await mayEmail(tx, to);
     const atIso = now().toISOString();
+    const keptAgreed = wanted === "declined" && versions.some(version => version.status === "agreed");
     const patch = (next: StoredFinalTermsVersion) => ({ finalTerms: { versions: versions.map(version => version.n === next.n ? next : version) } });
     let update: Data;
     if (answer.kind === "agree") {
       const { progress, outcomes } = await siteProgressMark(intro, "pilot", true, now, { atIso, alwaysAnswer: true });
       update = { ...patch({ ...at, status: "agreed", agreedAtIso: atIso, siteStatementVersion: answer.statementVersion }),
-        progress: { ...progress, updatedAtIso: atIso, markedBy: "site" }, outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes!) };
+        progress: { ...progress, updatedAtIso: atIso, markedBy: "site" }, outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes!, intro.finalTerms) };
       // The end questions of `.2` terms: the sweep reads the job again by the agreed end, also after day 90 (`deploymentReviews.ts`).
       const endMs = finalTermsShowsEnding(at.companyStatementVersion, answer.statementVersion) ? agreedEndMs(at.terms) : null;
       if (endMs !== null) tx.update(jobRef, { [OUTCOME_QUESTIONS_DUE_FIELD]: earlierDue(record[OUTCOME_QUESTIONS_DUE_FIELD], endMs, Date.parse(atIso)) });
@@ -265,15 +270,19 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
       update = patch({ ...at, changeAsk: { note: answer.note.trim(), atIso } });
     } else {
       const reason = answer.reason ?? null;
-      const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
-        { by: "site", state: "not_going_ahead", atIso, ...(reason ? { reason } : {}), source: "page" }];
-      update = { ...patch({ ...at, status: "declined", declinedAtIso: atIso, ...(reason ? { declinedReason: reason } : {}) }),
-        outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+      update = patch({ ...at, status: "declined", declinedAtIso: atIso, ...(reason ? { declinedReason: reason } : {}) });
+      // With a version agreed, this says no to the change only: the deployment agreed goes on, and nothing is recorded
+      // about the introduction as a whole.
+      if (!keptAgreed) {
+        const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
+          { by: "site", state: "not_going_ahead", atIso, ...(reason ? { reason } : {}), source: "page" }];
+        update = { ...update, outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, update.finalTerms) };
+      }
     }
     tx.update(introRef, update);
     if (emailOk) {
       const message = finalTermsCompanyEmail({ answer: wanted, jobUrl: await companyJobLink(input.requestId, companyId, company, to),
-        note: answer.kind === "change" ? answer.note.trim() : null, reason: answer.kind === "decline" ? answer.reason ?? null : null });
+        note: answer.kind === "change" ? answer.note.trim() : null, reason: answer.kind === "decline" ? answer.reason ?? null : null, keptAgreed });
       // A second change asked on the same version is its own email, by the time it was asked.
       const key = `${FINAL_TERMS_COMPANY_EMAIL_KIND}:${input.requestId}:${companyId}:${at.n}:${wanted}:${wanted === "change" ? Date.parse(atIso) : 0}`;
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key), buildOutboxEntry({ idempotencyKey: key, requestId: input.requestId,
@@ -287,14 +296,17 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
 
 export type MarkDeploymentResult = { ok: true; atIso: string } | { ok: false; reason: "invalid" | "not_agreed" | "not_met" | "withdrawn" | "closed" };
 
-/** A date as the mark's time: today's moment, or midday UTC of an earlier day; never a later day. */
-export function markTime(date: string | undefined, now: Date): string | null {
+/** A date as the mark's time: today's moment, or midday UTC of an earlier day (later if need be); never a later day. */
+export function markTime(date: string | undefined, now: Date, recorded: readonly DeploymentMark[] = []): string | null {
   if (!date) return now.toISOString();
   const ms = isoDateMs(date);
   if (ms === null) return null;
   const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
   if (ms > today + 86_400_000) return null;
-  return ms >= today ? now.toISOString() : `${date}T12:00:00.000Z`;
+  if (ms >= today) return now.toISOString();
+  // A day has no time of its own: this mark stands after every mark already recorded for that day.
+  const after = recorded.map(mark => Date.parse(mark.atIso) + 1).filter(at => new Date(at).toISOString().startsWith(date));
+  return new Date(Math.max(Date.parse(`${date}T12:00:00.000Z`), ...after)).toISOString();
 }
 
 export type AgreedDeploymentRefusal = "not_met" | "withdrawn" | "not_agreed";
@@ -327,8 +339,8 @@ export async function markDeployment(input: { requestId: string; companyId: stri
   date?: string; ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
   const store = requireDb();
   if (!isDeploymentMarkState(input.state)) return { ok: false, reason: "invalid" };
-  const atIso = markTime(input.date, now());
-  if (!atIso) return { ok: false, reason: "invalid" };
+  const pressed = now();
+  if (!markTime(input.date, pressed)) return { ok: false, reason: "invalid" };
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
   let asksOtherSide = false;
   const result = await store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
@@ -336,10 +348,11 @@ export async function markDeployment(input: { requestId: string; companyId: stri
     if (!deployment.ok) return deployment;
     const { intro, introRef } = deployment;
     if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
+    const atIso = markTime(input.date, pressed, deploymentMarksOf(intro))!;
     const showsEnding = agreementShowsEnding(intro);
     const ended = showsEnding ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
     const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
-    const update: Data = { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+    const update: Data = { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, intro.finalTerms) };
     // "Doing the job" after a stop closes the end questions (`currentStopOf`): a side asked and not answered is asked again
     // at the next stop or at the agreed end, so the sweep reads the job again by then. A side that answered keeps its answer.
     if (input.state === "robot_working" && currentStopOf(deploymentMarksOf(intro)).length

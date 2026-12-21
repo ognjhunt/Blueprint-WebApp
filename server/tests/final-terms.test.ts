@@ -477,3 +477,97 @@ describe("the record helpers", () => {
     expect(ft.markTime("junk", NOW)).toBeNull();
   });
 });
+
+describe("a later answer is dated when it was given", () => {
+  const at = (iso: string) => () => new Date(iso);
+  const sendAt = (iso: string, work: string) => ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: { ...GOOD, work }, statementVersion: COMPANY_V }, at(iso));
+  const answerAt = (iso: string, n: number, body: any) => ft.answerFinalTerms({ requestId: REQ, alias: "Company A", n, answer: body }, at(iso));
+  const agreeAt = (iso: string, n: number) => answerAt(iso, n, { kind: "agree", statementVersion: SITE_V });
+  const siteMarks = (iso: string) => ft.markDeployment({ requestId: REQ, companyId: CO, side: "site", state: "robot_working" }, at(iso));
+  const pilot = async () => {
+    const { markIntroductionProgress } = await import("../utils/jobIntroductions");
+    return markIntroductionProgress({ requestId: REQ, alias: "Company A", step: "pilot", done: true }, at("2026-12-10T09:00:00.000Z"));
+  };
+
+  it("an agreement after a decline is dated by its press, and the progress mark keeps its first date", async () => {
+    seed(); await pilot(); await sendAt("2026-12-10T10:00:00.000Z", "a");
+    await answerAt("2026-12-11T10:00:00.000Z", 1, { kind: "decline" });
+    await sendAt("2026-12-12T10:00:00.000Z", "b");
+    expect((await agreeAt("2026-12-16T10:00:00.000Z", 2)).ok).toBe(true);
+    expect(latestOutcome(intro()).site).toMatchObject({ state: "pilot_agreed", atIso: "2026-12-16T10:00:00.000Z" });
+    expect(intro().outcomes.at(-1)).toMatchObject({ by: "site", state: "pilot_agreed", atIso: "2026-12-16T10:00:00.000Z" });
+    expect(intro().progress.pilotAtIso).toBe("2026-12-10T09:00:00.000Z");
+    expect((await siteMarks("2026-12-20T10:00:00.000Z")).ok).toBe(true);
+  });
+
+  it("reads a record already stored with the first agreement's date on the later one", async () => {
+    seed(); await pilot(); await sendAt("2026-12-10T10:00:00.000Z", "a");
+    await answerAt("2026-12-11T10:00:00.000Z", 1, { kind: "decline" });
+    await sendAt("2026-12-12T10:00:00.000Z", "b");
+    await agreeAt("2026-12-16T10:00:00.000Z", 2);
+    const stored = intro().outcomes.map((o: any, i: number, all: any[]) => i === all.length - 1 ? { ...o, atIso: "2026-12-10T09:00:00.000Z" } : o);
+    state.docs.set(INTRO_KEY, { ...intro(), outcomes: stored });
+    expect(latestOutcome(intro()).site).toMatchObject({ state: "pilot_agreed", atIso: "2026-12-16T10:00:00.000Z" });
+    expect((await siteMarks("2026-12-20T10:00:00.000Z")).ok).toBe(true);
+  });
+});
+
+describe("saying no to changed terms keeps the version agreed", () => {
+  const changed = async () => {
+    seed(); await send(); await agree(); await send({ ...GOOD, work: "Fold more" });
+    state.docs.forEach((_row, key) => { if (key.startsWith("captureOutbox/")) state.docs.delete(key); });
+    expect(await answer(2, { kind: "decline", reason: "timing" })).toMatchObject({ ok: true, answer: "declined" });
+  };
+  const bothMark = async () => {
+    for (const side of ["site", "company"] as const)
+      expect((await ft.markDeployment({ requestId: REQ, companyId: CO, side, state: "robot_working" }, () => NOW)).ok).toBe(true);
+  };
+
+  it("declines the version only, so both sides go on marking, and says so to the company", async () => {
+    await changed();
+    expect(rec.storedVersionsOf(intro()).map(v => v.status)).toEqual(["agreed", "declined"]);
+    expect(latestOutcome(intro()).site?.state).toBe("pilot_agreed");
+    await bothMark();
+    const mail = outbox().find(row => row.kind === "final_terms_company")!;
+    expect(mail.subject).toBe("The site kept the terms you agreed");
+    expect(mail.body).not.toMatch(/not going ahead/i);
+  });
+
+  it("reads an earlier record, which stored the no as not going ahead, the same way", async () => {
+    await changed();
+    const declinedAtIso = rec.storedVersionsOf(intro())[1].declinedAtIso!;
+    state.docs.set(INTRO_KEY, { ...intro(), outcomes: [...intro().outcomes, { by: "site", state: "not_going_ahead", atIso: declinedAtIso, source: "page" }] });
+    expect(latestOutcome(intro()).site?.state).toBe("pilot_agreed");
+    await bothMark();
+  });
+
+  it("still ends the site's marks when the site itself said not going ahead", async () => {
+    await changed();
+    state.docs.set(INTRO_KEY, { ...intro(), outcomes: [...intro().outcomes, { by: "site", state: "not_going_ahead", atIso: "2026-12-11T10:00:00.000Z", link: "x" }] });
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "site", state: "robot_working" }, () => NOW)).toEqual({ ok: false, reason: "closed" });
+  });
+});
+
+describe("two marks of one day keep the order they were recorded in", () => {
+  const press = (input: Record<string, unknown>, iso: string) => ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", ...input } as any,
+    () => new Date(iso));
+
+  it("a stop dated that day, pressed the next day, stands after that day's earlier mark", async () => {
+    seed(); await send(); await agree();
+    await press({ state: "robot_working" }, "2026-12-21T15:00:00.000Z");
+    expect(await press({ state: "robot_stopped", date: "2026-12-21" }, "2026-12-22T09:00:00.000Z"))
+      .toEqual({ ok: true, atIso: "2026-12-21T15:00:00.001Z" });
+    expect(rec.currentStopOf(rec.deploymentMarksOf(intro()))).toHaveLength(1);
+    expect(await press({ state: "robot_working", date: "2026-12-21" }, "2026-12-22T09:01:00.000Z"))
+      .toEqual({ ok: true, atIso: "2026-12-21T15:00:00.002Z" });
+    expect(rec.currentStopOf(rec.deploymentMarksOf(intro()))).toHaveLength(0);
+  });
+
+  it("a mark dated before the day of a later mark still sorts before it", async () => {
+    seed(); await send(); await agree();
+    await press({ state: "robot_working" }, "2026-12-21T15:00:00.000Z");
+    expect(await press({ state: "robot_on_site", date: "2026-12-20" }, "2026-12-22T09:00:00.000Z"))
+      .toEqual({ ok: true, atIso: "2026-12-20T12:00:00.000Z" });
+    expect(rec.deploymentMarksOf(intro()).map(mark => mark.state)).toEqual(["robot_on_site", "robot_working"]);
+  });
+});
