@@ -11,6 +11,7 @@
  * - Recorded (`recordSiteSawApplications`), one transaction: for each application with no `siteSeenAtIso` and no standing
  *   introduction, `siteSeenAtIso` is written once on that company's response (kept when the answer changes, `companyAnswer.ts`),
  *   its one email is queued (`company_application_seen:{jobId}:{companyId}`, so it can exist once) and the marker is cleared.
+ *   While the job is not listed, nothing is recorded and the marker stays.
  *   Nothing is written for a job that is withdrawn, whose consent is revoked, or an internal test job, or in a preview.
  * - The email goes to the company's own address unless it is suppressed (`requestEmailRecipient`), and the outbox checks
  *   again at dispatch (`siteSawApplicationIsCurrent`): the job is still listed and not withdrawn, the answer still an
@@ -96,7 +97,9 @@ async function recordOnce(store: NonNullable<typeof db>, jobId: string, record: 
       const job = (await tx.get(jobRef)).data();
       if (!job?.[APPLICATION_UNSEEN_FIELD]) return 0;
       const { access } = await loadCompanyJobAccess(jobId, job, tx);
-      const answers = access.listed ? (await tx.get(jobRef.collection(RESPONSES).limit(READ_LIMIT))).docs : [];
+      // Not listed just now (a hold): nothing is recorded, so the mark stays for the read after it is listed again.
+      if (!access.listed) return 0;
+      const answers = (await tx.get(jobRef.collection(RESPONSES).limit(READ_LIMIT))).docs;
       const plans: Array<{ companyId: string; email: { to: string; company: Data } | null }> = [];
       for (const doc of answers) {
         const answer = doc.data() as Data;

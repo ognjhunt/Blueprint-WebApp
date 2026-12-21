@@ -238,6 +238,23 @@ describe("the site saw your application", () => {
     expect(seenRows()).toEqual([]);
   });
 
+  // The unlisted read cleared the job's mark having recorded nothing, so nothing was ever recorded after relisting.
+  it("keeps the mark while the job is unlisted, and records it at the first read after it is listed again", async () => {
+    await answer(NORTH, "interested");
+    const listing = jobDoc().public_task_listing;
+    const { public_task_listing: _unlisted, ...held } = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, held);
+    expect(await recordSiteSawApplications(ID, jobDoc())).toBe(0);
+    expect(jobDoc()).toHaveProperty("application_unseen");
+    expect(responseOf(NORTH)).not.toHaveProperty("siteSeenAtIso");
+    expect(seenRows()).toEqual([]);
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), public_task_listing: listing });
+    expect(await recordSiteSawApplications(ID, jobDoc())).toBe(1);
+    expect(responseOf(NORTH)).toHaveProperty("siteSeenAtIso");
+    expect(seenRows()).toHaveLength(1);
+    expect(jobDoc()).not.toHaveProperty("application_unseen");
+  });
+
   it("marks it seen but sends no email to a company whose address is suppressed", async () => {
     await answer(NORTH, "interested");
     state.docs.set(`email_suppressions/${NORTH.email}`, { global_suppressed: true });
