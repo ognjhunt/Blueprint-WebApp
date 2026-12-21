@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parsePipelineAttachmentSyncPayload } from "../utils/pipelineAttachmentContract";
+import { teamJobAccess } from "../utils/teamJobAccess";
 
 process.env.FIREHOSE_BASE_URL = "https://example.com";
 
@@ -1212,6 +1213,79 @@ describe("pipeline integration routes", () => {
       const invites = findCollectionWrites("captureOutbox")
         .filter(row => row.payload.kind === "assessment_ready");
       expect(invites).toHaveLength(0);
+    } finally {
+      await stopServer(server);
+    }
+  });
+});
+
+describe("pipeline rights verdict", () => {
+  const previews = {
+    preview_manifest_uri: "gs://bucket/preview.json",
+    worldlabs_launch_url: "https://worlds.example.test/launch",
+  };
+
+  beforeEach(() => {
+    process.env.PIPELINE_SYNC_ALLOWED_GCS_PREFIXES = "gs://bucket/";
+    process.env.PIPELINE_SYNC_TOKEN = "secret";
+  });
+
+  async function readReadiness(record: Record<string, unknown>) {
+    state.docData = record;
+    state.queryDocs = [{ ref: { id: "req-1", update: state.docUpdate }, data: () => record }];
+    const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+    try {
+      const get = async (url: string) => {
+        const response = await fetch(`${baseUrl}${url}`, { headers: signedPipelineRequest({}).headers });
+        expect(response.status).toBe(200);
+        return await response.json() as Record<string, any>;
+      };
+      const status = await get("/status/req-1");
+      const hosted = await get("/hosted-readiness/req-1");
+      return [status.hostedReviewReadiness, { ready: hosted.ready, blockers: hosted.blockers }];
+    } finally {
+      await stopServer(server);
+    }
+  }
+
+  it.each(["blocked", "needs_review"])("is not ready for hosted review while the verdict is %s", async (verdict) => {
+    for (const record of [
+      { pipeline: { artifacts: previews }, evaluation_readiness: { rights_review_status: verdict } },
+      { pipeline: { artifacts: previews, rights_review_status: verdict } },
+    ]) {
+      for (const readiness of await readReadiness(record)) {
+        expect(readiness).toMatchObject({ ready: false, blockers: [`rights_review:${verdict}`] });
+      }
+    }
+  });
+
+  it.each(["cleared", undefined])("is ready as before when the verdict is %s", async (verdict) => {
+    const record = { pipeline: { artifacts: previews }, evaluation_readiness: { rights_review_status: verdict } };
+    for (const readiness of await readReadiness(record)) {
+      expect(readiness).toMatchObject({ ready: true, blockers: [] });
+    }
+  });
+
+  it("stores a blocked verdict, which closes the job and keeps the city event from hosted review", async () => {
+    const record = { request: { buyerType: "site_operator" }, context: { demandCity: "Durham, NC" }, pipeline: { artifacts: previews } };
+    state.queryDocs = [{ ref: { id: "req-1", update: state.docUpdate }, data: () => record }];
+    const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+    try {
+      const response = await fetch(`${baseUrl}/attachments`, {
+        method: "POST",
+        ...signedPipelineRequest({
+          ...pipelineAttachmentFixture,
+          authoritative_state_update: false,
+          evaluation_readiness: { rights_review_status: "blocked" },
+        }),
+      });
+      expect(response.status).toBe(200);
+      const stored = state.docUpdate.mock.calls[0][0] as Record<string, any>;
+      expect(teamJobAccess({ ...record, ...stored }).reason).toBe("rights_blocked");
+      expect(stored.ops.proof_path.hosted_review_ready_at).toBeNull();
+      const events = findCollectionWrites("operatingGraphEvents");
+      expect(events.length).toBeGreaterThan(0);
+      for (const event of events) expect(event.payload.stage).not.toBe("hosted_review_ready");
     } finally {
       await stopServer(server);
     }

@@ -22,6 +22,7 @@ import {
   buildRobotEvalCardArtifactUris,
   robotEvalPublicationPackageComplete,
 } from "../utils/pipelineStateMachine";
+import { pipelineRightsVerdict } from "../utils/teamJobAccess";
 import type {
   DerivedAssetEntry,
   DerivedAssetsAttachment,
@@ -1161,6 +1162,7 @@ router.post(
       currentOps,
       currentDerivedAssets: currentData?.derived_assets as DerivedAssetsAttachment | undefined,
       currentEvaluationReadiness: currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined,
+      rightsReviewStatus: pipelineRightsVerdict({ pipeline, evaluation_readiness: evaluationReadiness }),
     });
 
     const finalQualificationState = authoritativeStateUpdate
@@ -1302,6 +1304,7 @@ router.post(
       const hostedReviewReadiness = checkHostedReviewReadiness({
         artifacts: pipeline?.artifacts,
         derivedAssets,
+        rightsReviewStatus: pipelineRightsVerdict({ pipeline, evaluation_readiness: evaluationReadiness }),
       });
       const cityContext = deriveCityContext({
         city: cityForEvent,
@@ -1789,6 +1792,7 @@ router.get(
     const hostedReviewReadiness = checkHostedReviewReadiness({
       artifacts: pipeline?.artifacts,
       derivedAssets,
+      rightsReviewStatus: pipelineRightsVerdict(data),
     });
 
     const stateTransition = computePipelineStateTransition({
@@ -1812,6 +1816,7 @@ router.get(
       },
       currentOps: ops,
       currentEvaluationReadiness: evaluationReadiness,
+      rightsReviewStatus: pipelineRightsVerdict(data),
     });
 
     return res.json({
@@ -1871,6 +1876,7 @@ router.get("/hosted-readiness/:siteSubmissionId", requirePipelineToken, async (r
     const readiness = checkHostedReviewReadiness({
       artifacts: pipeline?.artifacts,
       derivedAssets,
+      rightsReviewStatus: pipelineRightsVerdict(data ?? {}),
     });
 
     return res.json({
