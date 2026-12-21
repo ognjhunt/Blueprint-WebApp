@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminJobConsole, { PACKAGE_URL_REVOKE_DELAY_MS } from "@/pages/AdminJobConsole";
+import { queryClient } from "@/lib/queryClient";
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
 import type { AdminJobDetail, AdminJobRow } from "@/types/jobConsole";
 
@@ -533,4 +534,45 @@ it("searches by a reviewed evidence key and pages with the same change", async (
   await waitFor(() => expect(bodies).toEqual([{ change: { evidence: "fixture-run" } }, { change: { evidence: "fixture-run" }, cursor: "e".repeat(40) }]));
   fireEvent.click(await screen.findByText("Check a company"));
   expect(screen.getAllByLabelText("Reviewed evidence key").at(-1)).toHaveValue("fixture-run");
+});
+
+// The console under the app's own query defaults, which the tests above replace.
+describe("what the console shows is read when it is opened", () => {
+  const renderApp = () => render(<QueryClientProvider client={queryClient}><AdminJobConsole /></QueryClientProvider>);
+  afterEach(() => queryClient.clear());
+  const openJob = async () => {
+    fireEvent.click(await screen.findByRole("link", { name: /Stack cartons/ }));
+    await screen.findByRole("heading", { level: 1, name: "Dock 4" });
+  };
+  const serve = (now: { standing: string; status: number }) => fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === "/api/admin/jobs") return json({ jobs: [{ ...siteRow, standing: now.standing }], nextCursor: null });
+    if (url === "/api/admin/jobs/job-a") return now.status === 200
+      ? json({ ...siteJob, standing: { ...siteJob.standing, phrase: now.standing } }) : json({ error: "Bad gateway" }, now.status);
+    return json({ error: "unexpected" }, 500);
+  });
+
+  it("reads the list again on the way back, and a job again when it is opened again", async () => {
+    const now = { standing: "Building the simulation", status: 200 };
+    serve(now);
+    renderApp();
+    await openJob();
+    now.standing = "Introduced";
+    fireEvent.click(screen.getByRole("button", { name: /All jobs/ }));
+    expect(await screen.findByText("Introduced")).toHaveClass("staff-tag");
+    now.standing = "Held";
+    await openJob();
+    expect(await screen.findByText("Held")).toBeInTheDocument();
+  });
+
+  it("keeps a job on the page when reading it again fails, and says so", async () => {
+    const now = { standing: "Building the simulation", status: 200 };
+    serve(now);
+    renderApp();
+    await openJob();
+    now.status = 502;
+    await act(async () => { await queryClient.refetchQueries({ queryKey: ["admin-job-console", "detail"] }); });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bad gateway");
+    expect(screen.getByRole("heading", { level: 1, name: "Dock 4" })).toBeInTheDocument();
+  });
 });
