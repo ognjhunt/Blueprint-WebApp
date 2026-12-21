@@ -227,3 +227,51 @@ it("limits writes to the approved company and job owner, checks CSRF and refuses
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
+
+it("only the paired deployment can submit a first shift, never a review or correction", async()=>{
+  const {issueReportCode,JOB_KEYS} = await import("../utils/deploymentShifts");
+  const args={termsVersion:1,shift:1,stop:false};
+  expect(await issueReportCode(company,args)).toBeNull();
+  await approve();
+  const result=await issueReportCode(company,args);
+  expect(result?.code).toHaveLength(16);
+  const id=intro().stationReportKey;
+  const key=docs.get(JOB_KEYS+"/"+id)!;
+  docs.set(JOB_KEYS+"/"+id,{...key,secretHash:"device"});
+  const send=(press:unknown)=>pressShift(company,press,undefined,{id,secretHash:"device"});
+  expect(await send(report)).toMatchObject({ok:true,shift:{status:"reported"}});
+  expect(await send(report)).toMatchObject({ok:true});
+  expect(await send(review)).toMatchObject({ok:false});
+  expect(await send({...report,facts:{...facts,accepted:999}})).toMatchObject({ok:false});
+  expect(await pressShift(site,review)).toMatchObject({ok:true});
+  expect(await pressShift(site,{...allow,action:"revoke"})).toMatchObject({ok:true});
+  await approve();
+  expect(await send(report)).toMatchObject({ok:false});
+});
+
+it("pairs once, rejects incomplete site results and safely retries a job submission over HTTP",async()=>{
+  const {issueReportCode}=await import("../utils/deploymentShifts");
+  const {default:router}=await import("../routes/fleet");
+  await approve();
+  const {code}=(await issueReportCode(company,{termsVersion:1,shift:1,stop:false}))!;
+  const app=express();app.use(express.json());app.use("/api/fleet",router);
+  const server=createServer(app);
+  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const base="http://127.0.0.1:"+(server.address() as {port:number}).port+"/api/fleet/";
+  const post=(path:string,token:string,data:unknown)=>fetch(base+path,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify(data)});
+  try{
+    expect((await post("pair",code!,{})).status).toBe(401);
+    const paired=await post("job-pair",code!,{});
+    const {token}=await paired.json();
+    expect((await post("job-pair",code!,{})).status).toBe(401);
+    const r={day:"2026-12-09",hours:"08:00-16:00",minutes:480,delivered:8,failed:1,pending:0,causes:{grip:1},checks:null,checked:null,operations:null,
+      coverage:{assigned:9,accepted:8,rejected:1,missing:0,unexpected:0,unresolved:0}};
+    expect((await post("shifts",token,r)).status).toBe(401);
+    expect((await post("submit",token,{...r,pending:1})).status).toBe(400);
+    expect((await post("submit",token,r)).status).toBe(204);
+    expect((await post("submit",token,r)).status).toBe(204);
+    expect(shiftsOf(intro())).toMatchObject([{by:"company",status:"reported",revision:1,facts:{accepted:8,rejects:1}}]);
+    await pressShift(site,{...allow,action:"revoke"});
+    expect((await post("submit",token,r)).status).toBe(401);
+  }finally{server.close()}
+});

@@ -110,3 +110,31 @@ fleet.send(url,token,{"current":json.loads(report),"state":"running"},"/live")
   expect(row.reports).toEqual([report]);
   expect(row.live.state).toBe("running");
 });
+
+it("limits team grants to one station and revokes even pending technician codes", async () => {
+  const {posterEmailKey} = await import("../utils/sitePoster");
+  const email = "tech@example.com", tech = createPosterJobsToken(posterEmailKey(email)!);
+  const owner = createPosterJobsToken("e1-"+"d".repeat(64));
+  await post("stations",owner,{action:"add",name:"A"});
+  await post("stations",owner,{action:"add",name:"B"});
+  const [{id}] = await list(owner);
+  const grant = (role:string) => post("stations",owner,{action:"access",id,email,role});
+  expect((await grant("viewer")).status).toBe(204);
+  expect(await list(tech)).toMatchObject([{id,role:"viewer"}]);
+  expect((await post("stations",tech,{action:"disconnect",id})).status).toBe(404);
+  expect((await post("stations",tech,{action:"repair",id})).status).toBe(403);
+  expect((await grant("technician")).status).toBe(204);
+  const {code} = await (await post("stations",tech,{action:"repair",id})).json();
+  expect(code).toBeTruthy();
+  expect((await grant("remove")).status).toBe(204);
+  expect(await list(tech)).toEqual([]);
+  expect((await post("pair",code,{})).status).toBe(401);
+});
+
+it("validates order totals without requiring a manifest from older clients",async()=>{
+  const {token}=await connect(first,"Receiving");
+  const coverage={assigned:15,accepted:12,rejected:1,missing:1,unresolved:1,unexpected:0};
+  expect((await post("shifts",token,{...report,coverage})).status).toBe(204);
+  expect((await post("shifts",token,{...report,coverage:{...coverage,missing:0}})).status).toBe(400);
+  expect((await post("shifts",token,{...report,coverage:{...coverage,ids:[]}})).status).toBe(400);
+});

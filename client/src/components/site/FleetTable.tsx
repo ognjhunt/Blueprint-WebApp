@@ -6,6 +6,14 @@ type Report = {
   delivered: number
   failed: number
   pending: number
+  coverage?: {
+    assigned: number
+    accepted: number
+    rejected: number
+    missing: number
+    unresolved: number
+    unexpected: number
+  } | null
   causes: Record<string, number>
   operations: { seconds: number; fault: number; intervention: number } | null
   checks: Record<string, boolean> | null
@@ -13,6 +21,8 @@ type Report = {
 }
 type Cell = { name: string; active: boolean; added: number }
 export type Row = Omit<Cell, 'added'> & {
+  id?: string
+  role?: 'technician' | 'viewer' | 'local'
   pairing?: boolean
   live: { state: string; current: Report | null } | null
   received: number | null
@@ -39,6 +49,34 @@ function status(r: Row, now: number, lost: boolean) {
       } as Record<string, string>
     )[r.live?.state ?? ''] ?? 'Unknown'
   )
+}
+function Outcomes({ r }: { r: Report }) {
+  const c = r.coverage
+  return (
+    <p>
+      {c ? (
+        <>
+          {c.accepted} of {c.assigned} orders accepted · {c.rejected} rejected · {c.missing} missing ·{' '}
+          {c.unresolved} unresolved · {c.unexpected} unlisted
+        </>
+      ) : (
+        'No site list · Order coverage unknown'
+      )}
+    </p>
+  )
+}
+function attentionFor(row: Row, now: number, lost: boolean) {
+  const label = status(row, now, lost)
+  const r = row.live?.current,
+    c = r?.coverage
+  if (!row.active || lost) return ''
+  if (label === 'Offline') return 'Check connection'
+  if (label === 'Fault') return 'Check controller'
+  if (label === 'Check calibration') return 'Check alignment'
+  if (c?.missing || c?.unexpected || c?.unresolved) return 'Review orders'
+  if (r?.pending) return 'Review attempts'
+  if (r?.checks && Object.values(r.checks).some((ok) => !ok)) return 'Review setup'
+  return ''
 }
 function Details({
   row,
@@ -79,6 +117,7 @@ function Details({
                 ? ' · ' + ops.fault + ' faults · ' + ops.intervention + ' interventions'
                 : ' · No operations log'}
             </p>
+            <Outcomes r={r} />
             {r.failed > 0 && (
               <p>
                 Failures ·{' '}
@@ -97,7 +136,10 @@ function Details({
             </p>
           </>
         )}
-        {row.active && confirm ? (
+        {row.role && (
+          <p>{row.role === 'local' ? 'Private report · Read only' : 'Shared with you · ' + row.role}</p>
+        )}
+        {row.role && (row.role !== 'technician' || row.active) ? null : row.active && confirm ? (
           <div className="actions">
             <button className="textlink" onClick={change} disabled={busy}>
               Stop reports and keep history
@@ -118,12 +160,13 @@ function Details({
         <b>Shift history</b>
         {!row.history.length && <p>No completed shifts yet.</p>}
         {row.history.map((h) => (
-          <p key={h.day + h.hours}>
-            {h.day} · {h.hours} · {h.delivered} delivered · {h.failed} failed ·{' '}
-            {h.delivered + h.failed > 0 &&
-              ((h.delivered / (h.delivered + h.failed)) * 100).toFixed(1) + '% success · '}
-            {h.operations ? duration(h.operations.seconds) + ' down' : 'No downtime data'}
-          </p>
+          <div key={h.day + h.hours}>
+            <p>
+              {h.day} · {h.hours} · {h.delivered} delivered · {h.failed} failed · {h.pending} pending ·{' '}
+              {h.operations ? duration(h.operations.seconds) + ' down' : 'No downtime data'}
+            </p>
+            <Outcomes r={h} />
+          </div>
         ))}
       </div>
     </div>
@@ -144,16 +187,16 @@ export function FleetTable({
   now: number
   lost: boolean
   busy: boolean
-  change: (name: string, active: boolean) => void
+  change: (name: string, active: boolean, id?: string) => void
   filter: string
   select: (site: string) => void
   loading: boolean
 }) {
   const sites = [...new Set(rows.map((r) => siteOf(r.name)))]
   const visible = rows.filter((r) => !filter || siteOf(r.name) === filter)
-  const attention = visible.filter((r) =>
-    ['Fault', 'Check calibration', 'Offline'].includes(status(r, now, lost)),
-  ).length
+  const attention = visible.filter((r) => attentionFor(r, now, lost)).length
+  const [onlyIssues, setOnlyIssues] = useState(false)
+  const shown = onlyIssues && attention ? visible.filter((r) => attentionFor(r, now, lost)) : visible
   return (
     <>
       <div className="fleetBar">
@@ -169,6 +212,11 @@ export function FleetTable({
             ? 'Status unavailable'
             : attention + ' ' + (attention === 1 ? 'needs' : 'need') + ' attention'}
         </span>
+        {!!attention && (
+          <button className="textlink" aria-pressed={onlyIssues} onClick={() => setOnlyIssues((v) => !v)}>
+            {onlyIssues ? 'Show all' : 'Needs attention only'}
+          </button>
+        )}
       </div>
       {lost && <p role="alert">Server unreachable. Showing last known counts. Retrying automatically.</p>}
 
@@ -178,19 +226,20 @@ export function FleetTable({
       {!!visible.length && (
         <div className="fleetTable">
           <div className="fleetRow fleetHead">
-            {['Station', 'Status', 'Delivered', 'Failed', 'Success', 'Downtime', ''].map((x) => (
+            {['Station', 'Status', 'Delivered', 'Failed', 'Pending', 'Downtime', ''].map((x) => (
               <span key={x}>{x}</span>
             ))}
           </div>
-          {visible.map((row) => {
+          {shown.map((row) => {
             const r = row.live?.current
             const label = status(row, now, lost)
-            const total = r ? r.delivered + r.failed : 0
+            const action = attentionFor(row, now, lost)
             return (
-              <details key={row.name}>
+              <details key={row.id ?? row.name}>
                 <summary className="fleetRow">
                   <span>
                     <b>{titleOf(row.name)}</b>
+                    {action && <small>{action}</small>}
                     <small>
                       {siteOf(row.name)}
                       {row.received != null
@@ -203,9 +252,7 @@ export function FleetTable({
                   </span>
                   <span data-unit="Delivered">{r?.delivered.toLocaleString() ?? '—'}</span>
                   <span data-unit="Failed">{r?.failed ?? '—'}</span>
-                  <span data-unit="Success">
-                    {r && total ? ((100 * r.delivered) / total).toFixed(1) + '%' : '—'}
-                  </span>
+                  <span data-unit="Pending">{r?.pending ?? '—'}</span>
                   <span data-unit="Downtime">{r?.operations ? duration(r.operations.seconds) : '—'}</span>
                   <ChevronDown size={17} />
                 </summary>
@@ -213,7 +260,7 @@ export function FleetTable({
                   key={String(row.active)}
                   row={row}
                   label={label}
-                  change={() => void change(row.name, !row.active)}
+                  change={() => void change(row.name, !row.active, row.id)}
                   busy={busy}
                 />
               </details>
@@ -222,8 +269,7 @@ export function FleetTable({
         </div>
       )}
       <small>
-        Current shift · Success excludes pending attempts. A dash means no data. Select a station for checks
-        and history.
+        Attempts this shift · A dash means no data. Open a station for site acceptance, checks and history.
       </small>
     </>
   )

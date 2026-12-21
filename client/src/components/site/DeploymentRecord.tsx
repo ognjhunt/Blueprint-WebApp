@@ -3,6 +3,8 @@ import type { User } from "firebase/auth";
 import { AlertTriangle } from "lucide-react";
 import { ActionCard, AlertPanel, RecordPanel, SectionHeading, StatusChip, TermsSheet } from "@/components/site/RecordBlocks";
 import { DeploymentMarks, FinalTermsFacts, postSiteFinalTerms, type StoppedMark } from "@/components/site/FinalTerms";
+import { withCsrfHeader } from "@/lib/csrf";
+import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { postCompanyJob } from "@/components/site/FinalTermsCompany";
 import { ShiftSummaries, type ShiftAction } from "./ShiftSummaries";
 import type { ShiftRecord, ShiftSharing } from "@/lib/deploymentShifts";
@@ -344,11 +346,34 @@ export function SiteDeploymentRecord({ token, alias, company, finalTerms, marks,
 /** The record on the company's job page, leading the job once terms are agreed; each press goes to the company's own route. */
 export function CompanyDeploymentRecord({ user, jobId, data, onChanged }: { user: User; jobId: string; data: CompanyFinalTerms;
   onChanged?: () => void }) {
-  return <DeploymentRecord reader="company" other="the site" view={data} onChanged={onChanged}
+  const agreed=agreedFinalTerms(data.versions);
+  return <><DeploymentRecord reader="company" other="the site" view={data} onChanged={onChanged}
     pressMark={(state, date, stopped) => postCompanyJob(user, jobId, "deployment-mark", { state, date, ...stopped })}
     pressProblem={body => postCompanyJob(user, jobId, "deployment-problem", body)}
     pressShift={body => postCompanyJob(user, jobId, "deployment-shift", body)}
-    pressReview={body => postCompanyJob(user, jobId, "deployment-review", body)} />;
+    pressReview={body => postCompanyJob(user, jobId, "deployment-review", body)} />
+    {agreed && data.shiftSharing?.site && data.shiftSharing.company && <AutoReports key={jobId+":"+agreed.n} user={user} jobId={jobId} version={agreed.n}/>}</>;
+}
+
+function AutoReports({user,jobId,version}:{user:User;jobId:string;version:number}) {
+  const [result,set]=useState(""), [busy,working]=useState(false), [shift,choose]=useState(1);
+  async function change(stop:boolean){
+    working(true); set("");
+    try {
+      const r=await fetch("/api/site-worlds/jobs/"+encodeURIComponent(jobId)+"/station-report",{method:"POST",credentials:"include",
+        headers:await withFirebaseAuthHeaders(user,await withCsrfHeader({"Content-Type":"application/json"})),body:JSON.stringify({stop,termsVersion:version,shift})});
+      if(!r.ok) throw Error();
+      set(stop?"Automatic submission stopped.":"One-time code · "+(await r.json()).code+" · Expires in ten minutes.");
+    } catch {set("Could not change reporting. Check sharing and reload the job.");}
+    finally {working(false);}
+  }
+  return <details className="rb-deployment-block"><summary>Submit shifts automatically</summary>
+    <p>For one station covering this job. Only completed shifts with matched site records go to the site for review. Existing shifts stay unchanged. A new code replaces the previous connection.</p>
+    <label>Shift number<select value={shift} disabled={busy} onChange={e=>{choose(Number(e.target.value));set("")}}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
+    <button disabled={busy} onClick={()=>void change(false)}>Get job code</button>
+    <button disabled={busy} onClick={()=>void change(true)}>Stop automatic submission</button>
+    <p role="status">{result}</p><p>In Station, select Deployment company, then Connect job. Keep this code private.</p>
+  </details>;
 }
 
 export default DeploymentRecord;
