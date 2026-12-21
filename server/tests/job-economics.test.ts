@@ -175,3 +175,16 @@ it.each([
   expect(read?.shiftHours).toBe(8);
   if (total) expect(readBasis(task + " 25 hours weekly", { ...inputs, weeklyHours:"25 hours weekly" }, null)?.weekHours).toBeUndefined();
 });
+
+it.each([
+  ["90 minutes a week", 1.5], ["about 90 mins a week", 1.5], ["150 minutes weekly", 2.5], ["6000 minutes a week", 100],
+  ["forty hours a week", 40], ["40 hours a week", 40], ["37.5 hours weekly", 37.5], ["5 hrs a week", 5], ["90 hours a week", 90],
+])("reads the hours a week in the unit they are said in: %s", (words, weekHours) => {
+  const task = `One person mops the lobby, ${words}.`;
+  expect(readBasis(task, { ...empty, weeklyHours: words }, null)?.weekHours).toBe(weekHours);
+});
+
+it("agrees a weekly figure in minutes with a daily one", () => {
+  const task = "30 minutes a day, 6 days a week, 180 minutes a week.";
+  expect(readBasis(task, { ...empty, dailyHours: "30 minutes a day", daysPerWeek: "6 days a week", weeklyHours: "180 minutes a week" }, null)?.weekHours).toBe(3);
+});
