@@ -184,3 +184,9 @@ it("resolves a sourced target without overriding inconsistent baselines, units o
     expect(read(words + " " + extra).targetPace, extra).toBeUndefined();
   expect(read(words.replace("360 units per shift", "later")).targetPace).toBeUndefined();
 });
+
+it("takes no team pace from a count each worker makes", () => {
+  for (const words of ["4 workers each pack 100 orders per 8-hour shift.", "4 packers pack 100 orders per 8-hour shift each.",
+    "We pack 100 orders per 8-hour shift per packer."]) expect(jobCheck(words).figures.perHour, words).toBeUndefined();
+  expect(jobCheck("4 workers pack 400 orders per 8-hour shift.").figures.perHour).toBe(50);
+});

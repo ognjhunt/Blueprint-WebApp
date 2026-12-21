@@ -40,6 +40,7 @@ import {
   DESCRIPTION_QUOTE_MAX, DESCRIPTION_READ_KEYS, KG_PER_LB, isJobFactCode, sameFactKeys, sanitizeJobFacts, type DescriptionReadKey, type JobFactKey,
   type JobFacts,
 } from "./jobFacts";
+import { saidPerWorker } from "./numbersFromWords";
 import { numericShiftLength, statedWorkOf } from "./workCriteria";
 
 /** The facts the brief may read from the description, by the names its answer uses. */
@@ -319,6 +320,7 @@ export function rateFromWords(allWords: string): string | null {
     if (NOT_A_COUNT.test(match[5] ?? "")) continue;
     // "1 to 2k" may mean one to two thousand or one to two: not read.
     if (match[4] && !match[2]) { bands.push(null); continue; }
+    if (saidPerWorker(words.slice(0, match.index), words.slice(match.index! + match[0].length))) { bands.push(null); continue; }
     const per = perHour(match[6]);
     const first = numberOf(match[1]) * (match[2] ? 1000 : 1);
     const second = match[3] ? numberOf(match[3]) * (match[4] ? 1000 : 1) : null;

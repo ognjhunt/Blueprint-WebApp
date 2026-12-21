@@ -244,3 +244,9 @@ describe("a count of shifts in a week is not the hours of a day", () => {
     ["two shifts every weekday", "two_shifts"], ["5 days a week we run two shifts", "two_shifts"], ["two shifts", "two_shifts"],
     ["one 10-hour shift", "one_shift"], ["24/7", "around_the_clock"]])("%j", (words, code) => expect(hoursFromWords(words)).toBe(code));
 });
+
+it("keeps no rate that is one worker's", () => {
+  for (const words of ["4 workers pack 50 orders an hour each", "50 orders an hour per packer", "each picker does 50 picks an hour"])
+    expect(rateFromWords(words), words).toBeNull();
+  expect(rateFromWords("200 orders an hour, each order has 3 items")).toBe("60_300");
+});

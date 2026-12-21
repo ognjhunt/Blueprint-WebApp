@@ -130,3 +130,22 @@ describe("numbers read from the job's words", () => {
     for (const words of [...JOB_EXAMPLES.map(example => example.starter), ...TYPED_STARTERS]) expect(read(words)).toEqual({});
   });
 });
+
+// The pace box is the team's pace. A pace said for each worker is not it, and multiplying it by the crew would be a guess.
+describe("a pace said per worker", () => {
+  it.each(["4 workers pack 50 orders an hour each, 40 hours a week.", "4 packers, 50 orders an hour per person, 40 hours a week.",
+    "4 workers each pack 50 orders an hour, 40 hours a week.", "Each of our 4 packers packs 50 orders an hour, 40 hours a week.",
+    "4 pickers, every picker does 50 picks an hour, 40 hours a week", "4 workers, 50 orders per hour for each worker, 40 hours a week",
+    "4 people, per person about 50 orders an hour, 40 hours a week", "4 people, 50 orders an hour apiece, 40 hours a week",
+    "4 workers, 50 orders an hour a person, 40 hours a week"])("leaves the pace empty and keeps the rest: %j", words =>
+    expect(read(words)).toEqual({ people: 4, weekHours: 40 }));
+
+  it.each([
+    ["2 people pack about 200 orders an hour, 80 hours a week", { people: 2, perHour: 200, weekHours: 80 }],
+    ["put a slip in each box, 200 orders an hour", { perHour: 200 }], ["Label each item. 200 orders an hour.", { perHour: 200 }],
+    ["200 orders an hour, each order has 3 items", { perHour: 200 }], ["200 orders an hour each day", { perHour: 200 }],
+    ["Each order gets a slip, we ship 200 orders an hour", { perHour: 200 }], ["one person packs 40 orders an hour", { people: 1, perHour: 40 }],
+    ["300 parcels an hour, a person checks each one", { perHour: 300 }],
+    ["Every worker wears a vest. We ship 200 orders an hour.", { perHour: 200 }],
+  ])("still reads %j", (words, numbers) => expect(read(words)).toEqual(numbers));
+});

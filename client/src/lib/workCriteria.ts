@@ -31,7 +31,7 @@ export function numericShiftLength(text: string) {
 const RANGE = /[?$€£~<>±≤]|\d\s*(?:[-–—/×]|to|x|through)\s*\d|\b(?:or|between|up to|under|over|about|around|approx|approximately|maximum|at most|less than|more than)\b/;
 const UNCLEAR = /\b(?:maybe|could|might|if|can|not|no|never|used to|example|estimate|proposal|proposed|previous|was|were)\b/;
 const EXCLUDED = /[@#]|\b(?:call|phone|text|email|contact|usd|dollars?|reject(?:s|ed)?|fail(?:s|ed)?|damage(?:d)?|defects?|rework)\b/;
-const OTHER_BASIS = /(?:\b(?:each|per) |\/)(?:worker|person|operator|robot|machine|line)\b|\d (?:[a-z]+ )?of \d/;
+const OTHER_BASIS = /(?:\b(?:each|per) |\/)(?:worker|person|packer|picker|sorter|operator|employee|associate|head|robot|machine|line)\b|\d (?:[a-z]+ )?of \d/;
 const CURRENT = /^(?:current(?:ly)?|today|now|baseline|(?:we|our (?:team|crew|line|workers)) (?:currently |now )?(?:pack|process|ship|move|sort|fold|finish|produce|inspect|load|pick|complete|handle|make|do)s?)\b/;
 const GOAL = /\b(?:goal|target|minimum|must|need|want|required?|we'd like|we would like|we aim)\b/;
 const RATE = /\b([1-9]\d{0,2}(?:,\d{3}){1,2}|[1-9]\d{0,6}) (?:(good|accepted|packed|completed) )?([a-z]+)(?: into (?:cartons|boxes))?(?: ?\/ ?| (?:per|each|every|an?) )(?:(\d{1,2}(?:\.\d{1,2})?)[ -]hours? )?(minute|min|hour|hr|shift|day|week)\b/g;
