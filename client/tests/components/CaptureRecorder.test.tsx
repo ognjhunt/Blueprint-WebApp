@@ -361,3 +361,47 @@ it.each([415, 422])("offers to film again after the finish is refused with %i", 
   await press("Open the camera");
   expect(screen.getByRole("button", { name: "Start recording" })).toBeVisible();
 });
+
+const LIMITED = "Too many tries in a short time. Please wait a few minutes and try again.";
+
+it("waits as long as a request limit asks, then goes on, without calling it a lost connection", async () => {
+  await startRecording();
+  fetchMock.mockResolvedValueOnce(reply(429, { error: LIMITED }, { "Retry-After": "120" }));
+  await chunk("one", 119_000);
+  expect(sent("PUT")).toHaveLength(1);
+  expect(screen.queryByText(/connection dropped/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Finish" })).toBeVisible();
+
+  await flush(1_000);
+  expect(sent("PUT")).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("waits out a request limit at the finish too", async () => {
+  await startRecording();
+  let limited = true;
+  fetchMock.mockImplementation(async (url: string) => {
+    if (!url.includes("/parts/complete")) return reply(200);
+    if (!limited) return reply(201, { message: "Saved." });
+    limited = false;
+    return reply(429, { error: LIMITED }, { "Retry-After": "60" });
+  });
+  await press("Finish");
+  expect(screen.queryByRole("alert")).toBeNull();
+  await flush(60_000);
+  expect(completions()).toHaveLength(2);
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+});
+
+it("says a day's limit in the server's words and keeps the film to send later", async () => {
+  await startRecording();
+  const limit = "We have reached today's upload limit. Keep the original file and try again tomorrow, or email hello@tryblueprint.io.";
+  fetchMock.mockImplementation(async () => reply(429, { error: limit }, { "Retry-After": "40000" }));
+  await chunk("one");
+  expect(screen.getByText(limit)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Finish" })).toBeVisible();
+  expect(sent("PUT")).toHaveLength(1);
+  await press("Finish");
+  expect(screen.getByRole("button", { name: "Resume upload" })).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(limit);
+});

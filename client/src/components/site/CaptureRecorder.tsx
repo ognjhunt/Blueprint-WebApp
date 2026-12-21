@@ -71,6 +71,18 @@ const PASSING_STATUSES = new Set([401, 403, 408, 429]);
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** The longest wait sat out with the page open: the request limit's own window. A day's limit is longer. */
+const MAX_LIMIT_WAIT_MS = 15 * 60_000;
+
+/** How long a 429 asks us to wait, or null when it is not one worth sitting out. */
+function limitWaitMs(response: Response): number | null {
+  if (response.status !== 429) return null;
+  const header = response.headers.get("Retry-After");
+  const seconds = header === null ? 30 : Number(header);
+  if (!Number.isFinite(seconds)) return 30_000;
+  return seconds * 1000 <= MAX_LIMIT_WAIT_MS ? Math.max(1, seconds) * 1000 : null;
+}
+
 /**
  * The mp4 variants worth trying, best first.
  *
@@ -106,6 +118,8 @@ type Take = {
   id: string;
   recorder: MediaRecorder;
   stream: MediaStream;
+  /** Why the last piece did not send, in the server's words, when it said. */
+  reason?: string;
   /** Resolves once the recorder has stopped and handed over its last piece. */
   stopped: Promise<void>;
   /** A finish is under way; another press or a second one must not start. */
@@ -208,6 +222,8 @@ export function CaptureRecorder(props: {
         body.append("part", part, `part-${index}`);
 
         let ok = false;
+        /** The server's own words for why the piece is still here, when it gave any. */
+        let reason: string | undefined;
         // A few attempts with backoff and a per-attempt timeout, then leave it
         // queued: the recording is still in the page and the operator can resume,
         // which beats dropping a part and composing a video with a hole. The
@@ -219,28 +235,40 @@ export function CaptureRecorder(props: {
           if (take.closed) return;
           const controller = new AbortController();
           const timer = window.setTimeout(() => controller.abort(), PART_TIMEOUT_MS);
+          let wait: number | null = null;
           try {
             const response = await fetch(
               `/api/self-capture/uploads/${props.token}/parts/${index}?extension=mp4&recording=${take.id}`,
               { method: "PUT", credentials: "include", headers: await withAppCheckHeader(), body, signal: controller.signal },
             );
             ok = response.ok;
+            wait = limitWaitMs(response);
             const { status } = response;
-            if (!ok && status >= 400 && status < 500 && !PASSING_STATUSES.has(status)) {
-              // Permission withdrawn, link expired, not a video. Stop rather than retry.
-              take.closed = true;
+            if (!ok && wait === null && status >= 400 && status < 500) {
               const detail = (await response.json().catch(() => ({}))) as { error?: string };
-              setState({
-                status: "failed",
-                message: detail.error || "This job can't take more video right now. Nothing more was uploaded.",
-                recoverable: false,
-              });
-              return;
+              if (!PASSING_STATUSES.has(status)) {
+                // Permission withdrawn, link expired, not a video. Stop rather than retry.
+                take.closed = true;
+                setState({
+                  status: "failed",
+                  message: detail.error || "This job can't take more video right now. Nothing more was uploaded.",
+                  recoverable: false,
+                });
+                return;
+              }
+              reason = detail.error;
+              // A limit too long to sit out: asking again now cannot help.
+              if (status === 429) break;
             }
           } catch {
             // Network, or the timeout aborted a stall. Retried after backoff.
           } finally {
             window.clearTimeout(timer);
+          }
+          if (wait !== null) {
+            // A request limit, not a failure: wait as asked, then go on.
+            await sleep(wait);
+            attempt = -1;
           }
           if (take.closed) return;
         }
@@ -248,12 +276,14 @@ export function CaptureRecorder(props: {
         if (!ok) {
           // The piece stays queued. While filming, the next piece's drain tries
           // again; after Finish, `finish` sees the queue and offers Resume.
+          take.reason = reason;
           setState((current) => current.status === "recording"
-            ? { ...current, notice: STILL_FILMING_OFFLINE }
+            ? { ...current, notice: reason || STILL_FILMING_OFFLINE }
             : current);
           return;
         }
 
+        take.reason = undefined;
         take.queue.shift();
         take.nextIndex = index + 1;
         take.sentBytes += part.size;
@@ -432,7 +462,7 @@ export function CaptureRecorder(props: {
     if (take.queue.length) {
       setState({
         status: "failed",
-        message: "Some of your video has not uploaded yet. Press resume to finish sending it.",
+        message: take.reason || "Some of your video has not uploaded yet. Press resume to finish sending it.",
         recoverable: true,
       });
       return;
@@ -463,7 +493,11 @@ export function CaptureRecorder(props: {
         }),
       },
     );
-    const response = await send().catch(() => null);
+    let response = await send().catch(() => null);
+    for (let wait = response && limitWaitMs(response); wait; wait = response && limitWaitMs(response)) {
+      await sleep(wait);
+      response = await send().catch(() => null);
+    }
 
     const body = (await response?.json().catch(() => ({}))) as {
       error?: string;
