@@ -2162,7 +2162,9 @@ describe("a described job's page", () => {
         vi.stubGlobal("fetch", reads.read);
         render(<SelfCaptureUpload />);
         const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-        expect([...place.classList]).toEqual(scope === "owner" ? ["bare-screen", "jp-screen", "bare-site-loading"] : ["bare-screen", "bare-site-loading"]);
+        // The page is drawn as the owner's until the job's own read says whose link this is.
+        await waitFor(() => expect([...place.classList]).toEqual(scope === "owner"
+          ? ["bare-screen", "jp-screen", "bare-site-loading"] : ["bare-screen", "bare-site-loading"]));
         await reads.answer(LINK);
         await reads.answer(STATUS);
         expect(screen.queryByText("Checking your link…")).toBeNull();
