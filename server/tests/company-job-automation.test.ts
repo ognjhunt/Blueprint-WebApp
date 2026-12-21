@@ -904,6 +904,14 @@ describe("the company's page for one job (E3)", () => {
     expect(reminders[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
     expect(state.docs.get(windowKey)).toMatchObject({ state: "reminded" });
     expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: true });
+    // The reminder belongs to the question: the same answer again changes nothing, an edit keeps it.
+    const answerKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const reminded = state.docs.get(answerKey) as Record<string, any>;
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    expect(state.docs.get(answerKey)).toEqual(reminded);
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?",
+      details: { startWindow: "within_month" } })).status).toBe(200);
+    expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: true });
     // Still true at dispatch while unanswered; once the site replies, the reminder is no longer true.
     const entry = { kind: "site_reply_reminder" as const, requestId: ID, idempotencyKey: reminders[0].key };
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -913,6 +921,10 @@ describe("the company's page for one job (E3)", () => {
       siteClarification: { questionId: reply.questionId, text: "About 12.", answeredAtIso: new Date(replyBy).toISOString() } });
     expect(await current()).toBe(false);
     expect((await page()).body.item.pendingQuestion).toBeUndefined();
+    // A new question has not been reminded about.
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" })).status).toBe(200);
+    expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: false });
+    expect(state.docs.get(answerKey)).not.toHaveProperty("replyReminder");
   });
 
   // Stress test lane G, 2026-11-29 (G-5): "A company is waiting for your reply ... Answer it on your job page" is untrue once
