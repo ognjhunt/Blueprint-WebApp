@@ -41,6 +41,7 @@ import internalAccountSpendOverheadRouter from "./routes/internal-account-spend-
 import selfCaptureUploadsRouter from "./routes/self-capture-uploads";
 import siteTaskBriefRouter from "./routes/site-task-brief";
 import yourJobsRouter from "./routes/your-jobs";
+import fleetRouter from "./routes/fleet";
 import siteClaimRouter from "./routes/site-claim";
 import internalTaskEvaluationLaunchesRouter from "./routes/internal-task-evaluation-launches";
 import siteWorldsRouter from "./routes/site-worlds";
@@ -93,6 +94,7 @@ export function registerRoutes(app: Express) {
   app.use("/api/site-task-brief", siteTaskBriefRouter);
   // A site's list of all its jobs, behind the sealed link emailed to its own address (owner, 2026-11-28).
   app.use("/api/your-jobs", yourJobsRouter);
+  app.use("/api/fleet", fleetRouter);
   // The claim link's own read: what the operator would be claiming. The
   // attach is /api/workspace/claim, behind Firebase auth.
   app.use("/api/site-claim", siteClaimRouter);

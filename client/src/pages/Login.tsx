@@ -103,7 +103,7 @@ export default function Login() {
     }
   };
 
-  const requestSignInLink = async (from: "top" | "password" = "top") => {
+  const requestSignInLink = async (from: "top" | "password" = "top", fleet = false) => {
     const emailError = validateEmail(formData.email);
     setErrors((current) => ({ ...current, email: emailError, password: undefined }));
     setTouched((current) => ({ ...current, email: true }));
@@ -117,7 +117,7 @@ export default function Login() {
       // One ask for any address (S2-4, X2-5): the server emails a company's address its sign-in link and an address with
       // jobs its "Your jobs" email, and answers the same for every address. The page this sign-in returns to goes with the
       // ask: a job's page is the job a company's link opens, on any device (C-3).
-      setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath) || null);
+      setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath, fleet) || null);
     } catch (error) {
       setLinkError(error instanceof Error ? error.message : LINK_ASK_FAILED);
     } finally {
@@ -256,6 +256,7 @@ export default function Login() {
         {linkError && linkFrom === "top" && <p className="auth-error" role="alert">{linkError}</p>}
         <div className="auth-field"><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
         <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}</button>
+        <button type="button" className="auth-account-link" disabled={isLoading} onClick={() => void requestSignInLink("top", true)}>Email me a link to manage my fleet</button>
         <p role="status" className="auth-account-link">{linkStatus && linkFrom === "top" ? linkStatus : ""}</p>
       </form>
       {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the

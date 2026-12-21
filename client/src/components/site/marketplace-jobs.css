@@ -812,3 +812,14 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 .job-validated li:not(:last-child)::after { content: "·"; margin: 0 7px; }
 .job-validated svg { flex: none; color: var(--site-link); }
 .company-job .job-validated { font-size: 14px; }
+
+.site-fleet { display: grid; gap: 16px; margin-top: 24px; text-align: left; overflow-wrap: anywhere; }
+.site-fleet form { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.site-fleet label { display: grid; gap: 6px; flex: 1 1 220px; font-weight: 600; min-width: 0; }
+.site-fleet input { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--site-control); border-radius: var(--site-radius); }
+.site-fleet article, .fleet-connect { display: grid; gap: 12px; border: 1px solid var(--site-control); border-radius: var(--site-radius); padding: 20px; min-width: 0; }
+.site-fleet button { justify-self: start; }
+.site-fleet summary { cursor: pointer; }
+.bare-screen .site-fleet p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ms-muted); }
+.bare-screen .site-fleet h2 { margin: 0; font-size: 22px; }
+.site-fleet details .fleet-shift { margin-top: 14px; }

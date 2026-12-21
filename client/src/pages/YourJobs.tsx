@@ -3,6 +3,7 @@ import { useParams } from "wouter";
 import { Helmet } from "@/lib/helmet";
 import { MapPin, Plus } from "lucide-react";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
+import { SiteFleet } from "@/components/site/SiteFleet";
 import { TaskThumbnail } from "@/components/site/TaskThumbnail";
 import { OPEN_JOB, OPEN_JOB_FAILED, POST_ANOTHER_JOB, SENTENCE_PENDING, YOUR_JOBS_EMPTY, YOUR_JOBS_LINK_ENDED, YOUR_JOBS_TITLE,
   YOUR_JOBS_UNAVAILABLE, posterJobStatusLabel, type PosterJobRow } from "@/lib/siteJobs";
@@ -20,11 +21,13 @@ export const START_JOB_PATH = "/post";
 export default function YourJobs() {
   const { token = "" } = useParams();
   const [state, setState] = useState<"loading" | "ready" | "ended" | "error">("loading");
+  const [fleet, setFleet] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fleet") === "1");
   const [jobs, setJobs] = useState<PosterJobRow[]>([]);
   const [retry, setRetry] = useState(0);
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
   useEffect(() => {
+    if (fleet) return;
     let active = true;
     setState("loading");
     fetch(`/api/your-jobs/${encodeURIComponent(token)}`, { referrerPolicy: "no-referrer" }).then(async response => {
@@ -35,7 +38,7 @@ export default function YourJobs() {
       setJobs(body!.jobs as PosterJobRow[]); setState("ready");
     }).catch(() => { if (active) setState("error"); });
     return () => { active = false; };
-  }, [token, retry]);
+  }, [token, retry, fleet]);
   async function open(jobId: string) {
     if (opening) return;
     setOpening(jobId); setOpenFailed(null);
@@ -49,17 +52,19 @@ export default function YourJobs() {
     } catch { setOpenFailed(jobId); setOpening(null); }
   }
   return <MinimalSiteLayout>
-    <Helmet><title>Your jobs | Fullshift</title><meta name="robots" content="noindex,nofollow" /></Helmet>
-    <div className="bare-page"><div className="bare-screen your-jobs" role="region" aria-label={YOUR_JOBS_TITLE}>
+    <Helmet><title>{fleet ? "Your fleet" : "Your jobs"} | Fullshift</title><meta name="robots" content="noindex,nofollow" /></Helmet>
+    <div className="bare-page"><div className="bare-screen your-jobs" role="region" aria-label={fleet ? "Your fleet" : YOUR_JOBS_TITLE}>
       <div className="your-jobs-head">
-        <h1>{YOUR_JOBS_TITLE}</h1>
-        {state !== "ended" && <a className="ms-button your-jobs-post" href={START_JOB_PATH}><Plus size={17} aria-hidden="true" />{POST_ANOTHER_JOB}</a>}
+        <h1>{fleet ? "Your fleet" : YOUR_JOBS_TITLE}</h1>
+        {(fleet || state === "ready") && <button className="bare-link" onClick={() => setFleet(!fleet)}>{fleet ? "Your jobs" : "Manage your fleet"} ›</button>}
+        {!fleet && state !== "ended" && <a className="ms-button your-jobs-post" href={START_JOB_PATH}><Plus size={17} aria-hidden="true" />{POST_ANOTHER_JOB}</a>}
       </div>
-      {state === "loading" && <p role="status">Loading…</p>}
-      {state === "ended" && <p>{YOUR_JOBS_LINK_ENDED}</p>}
-      {state === "error" && <div role="alert"><p>{YOUR_JOBS_UNAVAILABLE}</p>
+      {!fleet && state === "loading" && <p role="status">Loading…</p>}
+      {!fleet && state === "ended" && <p>{YOUR_JOBS_LINK_ENDED}</p>}
+      {!fleet && state === "error" && <div role="alert"><p>{YOUR_JOBS_UNAVAILABLE}</p>
         <button type="button" className="ms-button" onClick={() => setRetry(value => value + 1)}>Try again</button></div>}
-      {state === "ready" && (jobs.length === 0 ? <p>{YOUR_JOBS_EMPTY}</p> : <>
+      {fleet && <SiteFleet key={token} token={token} />}
+      {state === "ready" && !fleet && (jobs.length === 0 ? <p>{YOUR_JOBS_EMPTY}</p> : <>
         <p className="your-jobs-count" role="status">{jobs.length} {jobs.length === 1 ? "job" : "jobs"}</p>
         <ul className="your-jobs-list">{jobs.map(job => {
           const title = job.sentence || SENTENCE_PENDING;

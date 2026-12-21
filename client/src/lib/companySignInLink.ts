@@ -86,9 +86,9 @@ export async function askForCompanySignInLink(ask: { email: string } | { link: s
  * email (`/api/robot-team-access/email-link`). `next`, a job's page, is the job a company's link opens. Returns the
  * server's one answer, the same for every address; throws with its words when the ask was refused (a limit).
  */
-export async function askForEmailedLink(email: string, next?: string | null): Promise<string> {
+export async function askForEmailedLink(email: string, next?: string | null, fleet = false): Promise<string> {
   const response = await fetch("/api/robot-team-access/email-link", { method: "POST", credentials: "include",
-    headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ email, ...(next ? { next } : {}) }) });
+    headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ email, ...(fleet ? { fleet } : {}), ...(next ? { next } : {}) }) });
   const data = await response.json().catch(() => ({})) as { message?: string; error?: string };
   if (!response.ok) throw new Error(data.error || LINK_ASK_FAILED);
   return data.message || "";

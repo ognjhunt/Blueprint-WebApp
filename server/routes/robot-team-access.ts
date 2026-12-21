@@ -22,6 +22,7 @@ import {
 import { recordCompanyTermsAcceptance } from "../utils/companyTerms";
 import { CompanySignInLinkError, redeemCompanySignInLink, requestCompanySignInLink, requestCompanySignInLinkAgain, signInLinkJobOf }
   from "../utils/companySignInLink";
+import { emailYourJobsSoon } from "../utils/yourJobsByEmail";
 import { emailMeALinkSoon } from "../utils/emailMeALink";
 import { emailApplicationLinkSoon } from "../utils/applicationReceipt";
 import { EMAIL_ME_A_LINK_ANSWER } from "../../client/src/lib/emailMeALink";
@@ -220,11 +221,16 @@ router.post("/sign-in-link", applyLimiter, async (req: Request, res: Response) =
  * `/sign-in-link` stays for a company's own pages (a job page's "Email me a new sign-in link").
  */
 export const EMAIL_ME_A_LINK_ANSWER_BODY = { ok: true, message: EMAIL_ME_A_LINK_ANSWER };
-export const emailMeALinkSchema = z.object({ email: z.string().trim().email().max(320), next: z.string().max(130).optional() }).strict();
+export const emailMeALinkSchema = z.object({ fleet: z.literal(true).optional(), email: z.string().trim().email().max(320), next: z.string().max(130).optional() }).strict();
 router.post("/email-link", applyLimiter, (req: Request, res: Response) => {
   res.set("Cache-Control", "no-store");
   const parsed = emailMeALinkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address.", code: "email_link_request_invalid" });
+  if (parsed.data.fleet) {
+    res.status(202).json({ ok: true, message: "Check your inbox for a private link to your fleet." });
+    emailYourJobsSoon({ email: parsed.data.email, network: String(req.ip ?? ""), fleet: true });
+    return;
+  }
   res.status(202).json(EMAIL_ME_A_LINK_ANSWER_BODY);
   // The network the "Your jobs" email has always been counted by (`routes/your-jobs.ts` read `req.ip`).
   emailMeALinkSoon({ email: parsed.data.email, network: String(req.ip ?? ""), job: signInLinkJobOf(parsed.data.next) });
