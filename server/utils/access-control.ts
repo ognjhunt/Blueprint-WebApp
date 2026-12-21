@@ -57,7 +57,8 @@ function collectRoles(rawValues: unknown[]): AccessRole[] {
   return [...roles];
 }
 
-function rolesFromFirebaseUser(user: FirebaseUserLike): AccessRole[] {
+/** The roles a signed-in account's own claims give it. */
+export function rolesFromFirebaseUser(user: FirebaseUserLike): AccessRole[] {
   if (!user) {
     return [];
   }
@@ -76,7 +77,8 @@ function rolesFromFirebaseUser(user: FirebaseUserLike): AccessRole[] {
   return [...roles];
 }
 
-function rolesFromUserDoc(userDoc: UserDocLike): AccessRole[] {
+/** The roles a `users` record gives. The admin audit reads with it too, so it lists exactly whom the server lets in. */
+export function rolesFromUserDoc(userDoc: UserDocLike): AccessRole[] {
   if (!userDoc) {
     return [];
   }
