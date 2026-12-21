@@ -2396,3 +2396,71 @@ describe("a withdrawn job's link (job-workflow stress test, 2026-11-29)", () => 
     });
   });
 });
+
+/** A part of a recording, and the finish call, as the page's recorder sends them. */
+async function sendPart(baseUrl: string, requestId: string, index: number, body: Buffer, extension = "mp4", recording?: string) {
+  const token = tokenFrom(captureUploadUrlFor(requestId));
+  const form = new FormData();
+  form.append("part", new Blob([body]), "part.bin");
+  const response = await fetch(`${baseUrl}/api/self-capture/uploads/${token}/parts/${index}?extension=${extension}${
+    recording === undefined ? "" : `&recording=${recording}`}`, { method: "PUT", body: form });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+async function finishParts(baseUrl: string, requestId: string, parts: number, sizeBytes: number, extension = "mp4", recordingId?: string) {
+  const token = tokenFrom(captureUploadUrlFor(requestId));
+  const response = await fetch(`${baseUrl}/api/self-capture/uploads/${token}/parts/complete`, { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ parts, extension, sizeBytes, ...(recordingId === undefined ? {} : { recordingId }) }) });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+const sessionOf = (requestId: string) =>
+  sharedFakeFirestoreState.docs.get(`captureUploadSessions/walkthrough-${requestId}`) as Record<string, any>;
+const storedWalkthroughs = () => [...written.keys()].filter(name => /\/walkthrough\.(mov|mp4)$/.test(name));
+
+describe("an attempt that stored no walkthrough does not decide its format", () => {
+  it.each(["missing_parts", "video_identity_mismatch", "video_unreadable"])(
+    "takes the camera's .mov after a recording refused with %s", async code => {
+      const requestId = `req-format-${code.replaceAll("_", "-")}`;
+      seedRequest(requestId, { disposition: "qualified" });
+      await withRoutes(async baseUrl => {
+        const chunk = quickTime("recorded");
+        expect((await sendPart(baseUrl, requestId, 0, chunk)).status).toBe(200);
+        if (code === "video_unreadable") {
+          const { VideoProbeError } = await import("../utils/selfCaptureMediaMetadata");
+          mediaProbe.stored.mockRejectedValueOnce(new VideoProbeError("video_unreadable"));
+        }
+        const refused = await finishParts(baseUrl, requestId, code === "missing_parts" ? 2 : 1,
+          chunk.length + (code === "video_identity_mismatch" ? 1 : 0));
+        expect(refused.body.code).toBe(code);
+        await waitForUploadRelease(requestId);
+        expect(storedWalkthroughs()).toEqual([]);
+        expect((await uploadFor(baseUrl, requestId, "from the camera", "mov")).status).toBe(201);
+        expect(storedWalkthroughs()).toHaveLength(1);
+      });
+    });
+
+  it("keeps a writer that never released in mind after another writer takes over, then lets it go", async () => {
+    const identity = { request_id: "r-late", scene_id: "site-r-late", capture_id: "walkthrough-r-late" };
+    const raw = "scenes/site-r-late/captures/walkthrough-r-late/raw";
+    const mp4 = { ...identity, canonical_video_name: `${raw}/walkthrough.mp4` };
+    const mov = { ...identity, canonical_video_name: `${raw}/walkthrough.mov` };
+    const first = await reserveBrowserUpload(mp4, 1_000_000);
+    const afterExpiry = first.expires_at_ms + 1;
+    await expect(reserveBrowserUpload(mov, afterExpiry)).rejects.toThrow("browser_pending_conflict");
+    const second = await reserveBrowserUpload(mp4, afterExpiry);
+    await releaseBrowserUpload(second);
+    // The first writer may still be running: the second one's release says nothing about it.
+    await expect(reserveBrowserUpload(mov, afterExpiry + 1)).rejects.toThrow("browser_pending_conflict");
+    await reserveBrowserUpload(mov, first.expires_at_ms + 24 * 60 * 60 * 1000);
+  });
+
+  it("frees a job whose writer finished, released and stored nothing", async () => {
+    seedRequest("req-format-stuck", { disposition: "qualified" });
+    sharedFakeFirestoreState.docs.set("captureUploadSessions/walkthrough-req-format-stuck", {
+      browser_upload_reservation: null, browser_modern_attempt: true,
+      browser_canonical_video_name: "scenes/site-req-format-stuck/captures/walkthrough-req-format-stuck/raw/walkthrough.mp4" });
+    await withRoutes(async baseUrl => {
+      expect((await uploadFor(baseUrl, "req-format-stuck", "camera", "mov")).status).toBe(201);
+    });
+  });
+});

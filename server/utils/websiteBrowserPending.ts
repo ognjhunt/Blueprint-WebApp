@@ -82,6 +82,9 @@ function validLegacyClaim(value: unknown): value is LegacyFinishClaim {
 }
 
 const WRITE_RESERVATION_MS = 60 * 60 * 1000;
+// How long past its reservation a writer that never released may still be running. No request body may take longer
+// than an hour (`requestBodyDeadline.ts`) and a storage write takes minutes, so this is generous.
+const UNRELEASED_WRITER_MS = 3 * 60 * 60 * 1000;
 
 function validReservation(value: unknown): value is BrowserWriteReservation {
   if (!value || typeof value !== "object") return false;
@@ -157,13 +160,17 @@ export async function reserveBrowserUpload(input: { request_id: string; scene_id
     if (active && active.expires_at_ms > nowMs) throw new Error("browser_pending_conflict");
     // Every retry shares one create-only destination. Otherwise an expired
     // .mov writer and its .mp4 successor could each create a different video.
+    // A writer that released stored nothing (the caller reads both names), so
+    // only one that never released can still be writing under the other name.
+    const unreleasedUntil = Math.max(Number(snapshot.data()?.browser_unreleased_writer_until_ms) || 0,
+      active ? active.expires_at_ms + UNRELEASED_WRITER_MS : 0);
     const canonicalName = snapshot.data()?.browser_canonical_video_name;
-    if (canonicalName != null && canonicalName !== input.canonical_video_name)
+    if (canonicalName != null && canonicalName !== input.canonical_video_name && unreleasedUntil > nowMs)
       throw new Error("browser_pending_conflict");
-    // Keep this evidence after release or a failed write: canonical video may
-    // already have changed even when no pending delivery was recorded.
     transaction.set(ref, { browser_upload_reservation: reservation,
       browser_modern_attempt: true,
+      // Kept apart from the reservation: this writer's release says nothing about an earlier one.
+      browser_unreleased_writer_until_ms: unreleasedUntil > nowMs ? unreleasedUntil : null,
       ...(input.canonical_video_name ? { browser_canonical_video_name: input.canonical_video_name } : {}) }, { merge: true });
     return reservation;
   });
