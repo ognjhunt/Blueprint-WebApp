@@ -9,7 +9,7 @@
  * - Where the job stands is said in that header card, once; the posting flow's three-step line is not on the job page.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload, { STATUS_READ_FAILED } from "@/pages/SelfCaptureUpload";
 import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
@@ -309,5 +309,44 @@ describe("the site's job page holds its place until the job's first status read 
     if (status === 503) expect(screen.getByRole("alert")).toHaveTextContent(STATUS_READ_FAILED);
     else expect(screen.getByText("Checking where your job stands…")).toBeVisible();
     expect(screen.queryByTestId("video-job")).toBeNull();
+  });
+});
+
+describe("a held description, reworded in place", () => {
+  const OLD = "Move totes to the shelf. Call Sam on 512-555-0147.", NEW = "Move totes to the shelf.";
+  /** The job as the server holds it; `briefAfter` answers the brief's read late, as a slow connection does. */
+  function held(briefAfter: Promise<void> = Promise.resolve()) {
+    let summary = OLD;
+    const reads = describedFetch({});
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/csrf") return { ok: true, json: async () => ({ csrfToken: "x" }) };
+      if (url.endsWith("/confirm")) { summary = JSON.parse(String(init!.body)).summary; return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
+      if (url === `/api/site-task-brief/${TOKEN}`) {
+        await briefAfter;
+        return { ok: true, json: async () => ({ ready: true, scope: "owner", brief: { summary, captureMode: "self_capture",
+          proposed: [], unresolved: [], confirmedAtIso: "2026-11-29T10:00:00Z" } }) };
+      }
+      if (url === `/api/site-task-brief/${TOKEN}/status`) {
+        const words = summary === OLD;
+        return reads(input).then(async response => ({ ok: true, json: async () => ({ ...await response.json(), companyStatus: {
+          descriptionOnly: true, taskFamily: "Palletizing", sharing: SHARED, companies: { interested: false, entries: [] },
+          described: words ? { posted: true, listed: false, waiting: "words", askers: 0 } : { posted: true, listed: true, askers: 0 } } }) }));
+      }
+      return reads(input);
+    }));
+    render(<SelfCaptureUpload />);
+  }
+  const box = () => screen.getByRole("textbox", { name: "Describe the job" }) as HTMLTextAreaElement;
+
+  it("puts the new words in the heading and in Change my job description", async () => {
+    held();
+    await screen.findByText(`“${OLD}”`);
+    fireEvent.change(box(), { target: { value: NEW } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and post" }));
+    await waitFor(() => expect(screen.getByTestId("job-header").textContent).toContain(`“${NEW}”`), { timeout: 3000 });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Job settings/ })); });
+    await act(async () => { fireEvent.click(screen.getByText("Change my job description")); });
+    await waitFor(() => expect(box().value).toBe(NEW));
   });
 });

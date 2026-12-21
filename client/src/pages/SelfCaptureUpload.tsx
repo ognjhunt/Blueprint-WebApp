@@ -1019,9 +1019,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // the one box its page uses to reword the sentence, with "Save", and never asks a name (owner, 2026-11-30; S-4). Its
   // other answers stay with the job page's quick questions. An older video job keeps the longer editor, its name optional.
   const postedFromDescription = status?.companyStatus?.described?.posted === true;
+  const onReworded = (summary: string) => setBrief(current => current ? { ...current, summary } : current);
   const describedEditor = scope === "owner" && brief ? <RewordForm token={token} sentence={brief.summary} id="job-reword"
     label={EDIT_JOB_LABEL} saveLabel={REWORD_SAVE_CHANGE} savedLine={REWORD_SAVED}
-    onSaved={summary => { setBrief(current => current ? { ...current, summary } : current); setStatusRefresh(value => value + 1); }} /> : null;
+    onSaved={summary => { onReworded(summary); setStatusRefresh(value => value + 1); }} /> : null;
   const briefSection = scope !== "owner" || !brief || withdrawn ? null : editingBrief ? (
     <details open id="job-brief-editor" style={{ marginBottom: "8px" }}>
       <summary>{EDIT_JOB_LABEL}</summary>
@@ -1349,7 +1350,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         {/* The sentence once: as companies read it when they can (below), else as the site wrote it, here. */}
         {!companyStatus?.companiesRead && brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
         <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-          sentence={brief?.summary ?? null} onChanged={refresh} listedLine={false} />
+          sentence={brief?.summary ?? null} onReworded={onReworded} onChanged={refresh} listedLine={false} />
       </JobHeader>
       {/* Bench's workspace (2026-12-11): the sections in the main column, "Job progress" and who sees the site's details in
           the side column; on a phone the side column comes after the sections. */}

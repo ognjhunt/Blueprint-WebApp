@@ -579,8 +579,10 @@ function HeldAt({ parts }: { parts: string[] }) {
  * tracker under Applicants says the rest (owner, 2026-12-01: one clear place for the job's status). While its poster is
  * unproven, the page it was posted from adds the job's address with "Wrong address? Change it" under the chip (S-1).
  */
-export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, listedLine = true }: { token: string;
+export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onReworded, onChanged, listedLine = true }: { token: string;
   view: DescribedView; noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void;
+  /** The words just saved, for the page that holds them: its read of them is once per link. */
+  onReworded?: (sentence: string) => void;
   /** A listed job's line under its chip ("Approved companies can see your job."). */
   listedLine?: boolean }) {
   // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
@@ -604,7 +606,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
-    <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
+    <RewordForm token={token} sentence={sentence ?? ""} onSaved={words => { reworded.arm(); onReworded?.(words); onChanged(); }} />
   </div>;
   // Not listed for another reason (Fullshift's hold, a rights hold, the site closed it): said plainly, with no step.
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
