@@ -1,4 +1,6 @@
 import { StrictMode } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import Login from "@/pages/Login";
@@ -421,3 +423,31 @@ describe("an account that turns up without a press", () => {
   });
 });
 
+
+// The sign-in page is prerendered without its address's parameters, and reads them after its first draw.
+describe("parameters on the prerendered page", () => {
+  it.each([["?fleet=1", "Sign in to Fleet"], ["?link=abc.def", "Sign in with this link"], ["?next=%2Fjobs%2Fjob-1", "New deployment company?"]])(
+    "hydrates %s without a recoverable error", async (search, shown) => {
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(<Login />);
+      document.body.append(container);
+      window.history.replaceState({}, "", `/sign-in${search}`);
+      const errors = vi.fn();
+      let root!: ReturnType<typeof hydrateRoot>;
+      await act(async () => { root = hydrateRoot(container, <Login />, { onRecoverableError: errors }); });
+      expect(errors).not.toHaveBeenCalled();
+      expect(container).toHaveTextContent(shown);
+      await act(async () => root.unmount());
+      container.remove();
+    });
+
+  it("offers on the Fleet sign-in only what leads to Fleet", async () => {
+    window.history.replaceState({}, "", "/sign-in?fleet=1");
+    render(<Login />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in to Fleet" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+    expect(screen.queryByText("Use a password")).toBeNull();
+    expect(screen.queryByText(/^Lost your job link\?/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Email me a link" })).toBeInTheDocument();
+  });
+});

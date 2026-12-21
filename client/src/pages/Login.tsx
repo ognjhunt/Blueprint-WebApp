@@ -40,7 +40,9 @@ function googleRedirectIsPending(): boolean {
 }
 
 export default function Login() {
-  const fleetEntry = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fleet") === "1";
+  // The address's parameters, read after the first draw: the page is prerendered without them.
+  const [search, setSearch] = useState<string | null>(null);
+  const fleetEntry = new URLSearchParams(search ?? "").get("fleet") === "1";
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
@@ -59,17 +61,27 @@ export default function Login() {
   const [linkFrom, setLinkFrom] = useState<"top" | "password">("top");
   const [linkError, setLinkError] = useState<string | null>(null);
   // A deployment company's emailed sign-in link, read once and kept until the company presses to spend it.
-  const [pendingLink, setPendingLink] = useState<string | null>(readSignInLinkFromAddress);
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
   const { signIn, signInWithGoogle, completeGoogleRedirect, prepareGoogleSignIn, currentUser, loading: authLoading } = useAuth();
   // A listing's claim key inside `next` (`claimListing.ts`) goes with "Request access"; read once drawn.
   const [claimKey, setClaimKey] = useState<string | null>(null);
   useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   const browserLocation = typeof window === "undefined" ? null : window.location;
-  const returnPath = authReturnPath(new URLSearchParams(browserLocation?.search || "").get("next"));
+  const returnPath = authReturnPath(new URLSearchParams(search ?? "").get("next"));
   const isCompanyJob = returnPath?.startsWith("/jobs/") || returnPath?.startsWith("/contact/robot-team");
   const returnLink = returnPath && browserLocation
     ? new URL(returnPath, browserLocation.origin).href
     : browserLocation?.href || "";
+
+  // A deployment company's emailed sign-in link (`companySignInLink.ts`): it leaves the address bar at once, and is
+  // spent only when the company presses "Sign in with this link" (outreach gap 1, 2026-11-27). A mail scanner that loads
+  // the page and runs its scripts spends nothing, so the company's own open still works.
+  useEffect(() => {
+    const opened = window.location.search, link = readSignInLinkFromAddress();
+    setSearch(current => current ?? opened);
+    setPendingLink(current => current ?? link);
+    stripSignInLinkFromAddress();
+  }, []);
 
   // A company already signed in that follows an emailed "Find jobs" link (`/sign-in?next=/contact/robot-team`) goes
   // straight there; a form for an account already signed in would mislead.
@@ -92,16 +104,11 @@ export default function Login() {
   // a signed-in person who opened this page stays on it.
   const pressed = useRef(googleRedirectIsPending());
   useEffect(() => {
-    if (authLoading || !currentUser || isCompanyJob || pendingLink || pressed.current) return;
+    if (search === null || authLoading || !currentUser || isCompanyJob || pendingLink || pressed.current) return;
     let saved: string | null = null;
     try { saved = sessionStorage.getItem("redirectAfterAuth"); sessionStorage.removeItem("redirectAfterAuth"); } catch { saved = null; }
     if (saved && saved.startsWith("/") && !saved.startsWith("//") && !saved.startsWith("/sign-in")) window.location.replace(saved);
-  }, [authLoading, currentUser, isCompanyJob, pendingLink]);
-
-  // A deployment company's emailed sign-in link (`companySignInLink.ts`): it leaves the address bar at once, and is
-  // spent only when the company presses "Sign in with this link" (outreach gap 1, 2026-11-27). A mail scanner that loads
-  // the page and runs its scripts spends nothing, so the company's own open still works.
-  useEffect(() => { stripSignInLinkFromAddress(); }, []);
+  }, [search, authLoading, currentUser, isCompanyJob, pendingLink]);
 
   const spendSignInLink = async () => {
     if (!pendingLink || isLoading) return;
@@ -278,6 +285,8 @@ export default function Login() {
         {!fleetEntry && <button type="button" className="auth-account-link" disabled={isLoading} onClick={() => void requestSignInLink("top", true)}>Email my fleet sign-in link</button>}
         <p role="status" className="auth-account-link">{linkStatus && linkFrom === "top" ? linkStatus : ""}</p>
       </form>
+      {/* Fleet is entered by the emailed link alone: the two below lead to the account's own pages, not to Fleet. */}
+      {!fleetEntry && <>
       {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the
           password in a row that opens in place. The heading names the two for a screen reader; the page draws none. */}
       <h2 className="sr-only auth-other-heading">{OTHER_SIGN_IN_HEADING}</h2>
@@ -303,6 +312,7 @@ export default function Login() {
           <a className="auth-forgot" href="/forgot-password">Forgot password?</a>
         </form>
       </details>
+      </>}
       {isCompanyJob
         ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a></p>
         : <>
@@ -310,8 +320,8 @@ export default function Login() {
           <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Check a job</a> or{" "}
             <a href={applicationHref(claimKey)}>request company access</a>.</p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
-          <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
-            emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>
+          {!fleetEntry && <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
+            emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>}
         </>}
     </AuthLayout>
   );
