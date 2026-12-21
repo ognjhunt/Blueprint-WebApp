@@ -6,15 +6,20 @@
  * iOS the preview element then reports 0x0. Sending that had the server refuse
  * every in-browser recording with "could not read this video's dimensions".
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { CaptureRecorder } from "@/components/site/CaptureRecorder";
 import { FILM_AROUND_THE_JOB } from "@/lib/footageNotice";
 
-vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => headers }));
+const csrf = vi.hoisted(() => ({ fail: false }));
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => {
+  if (csrf.fail) throw new TypeError("Failed to fetch");
+  return headers;
+} }));
 
 const fetchMock = vi.fn();
+let recorders: FakeRecorder[] = [];
 let trackSettings: MediaTrackSettings = {};
 
 class FakeRecorder {
@@ -22,6 +27,8 @@ class FakeRecorder {
   state = "inactive";
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
+  constructor() { recorders.push(this); }
+  chunk(text: string) { this.ondataavailable?.({ data: new Blob([text]) }); }
   start() { this.state = "recording"; }
   stop() {
     this.ondataavailable?.({ data: new Blob(["frames"]) });
@@ -33,6 +40,8 @@ class FakeRecorder {
 beforeEach(() => {
   trackSettings = { width: 1920, height: 1080, frameRate: 30 };
   fetchMock.mockReset();
+  recorders = [];
+  csrf.fail = false;
   fetchMock.mockImplementation(async (url: string) => {
     if (String(url).includes("/parts/complete")) return { ok: true, json: async () => ({ message: "Saved." }) };
     return { ok: true, json: async () => ({}) };
@@ -47,7 +56,24 @@ beforeEach(() => {
   Object.defineProperty(HTMLMediaElement.prototype, "play", { configurable: true, value: () => Promise.resolve() });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const flush = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+const press = async (name: string) => { fireEvent.click(screen.getByRole("button", { name })); await flush(); };
+const chunk = async (text: string, ms = 0) => { await act(async () => { recorders.at(-1)!.chunk(text); }); await flush(ms); };
+async function startRecording(onSaved?: () => void) {
+  vi.useFakeTimers();
+  const view = render(<CaptureRecorder token="tok" checklist={[]} onSaved={onSaved} />);
+  await flush();
+  await press("Open the camera");
+  await press("Start recording");
+  return view;
+}
+const reply = (status: number, body: object = {}, headers: Record<string, string> = {}) =>
+  ({ ok: status < 300, status, headers: new Headers(headers), json: async () => body });
+const offline = async (url: string): Promise<never> => { throw new TypeError(`offline ${url}`); };
+const sent = (method: string) => fetchMock.mock.calls.filter((call) => (call[1]?.method ?? "GET") === method);
+const completions = () => sent("POST").map((call) => JSON.parse(call[1].body));
 
 it("reports the camera track's dimensions even though the stopped preview reports none", async () => {
   render(<CaptureRecorder token="tok" checklist={[{ id: "a", label: "The conveyor" }]} />);
@@ -89,3 +115,40 @@ it("says how to film the job before recording starts: slowly, in a half circle a
     .toBeVisible();
 });
 
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const recordingOf = (url: unknown) => new URL(String(url), "http://x").searchParams.get("recording");
+
+it("names each recording, so a second take never meets the first one's pieces", async () => {
+  const first = await startRecording();
+  await chunk("take one");
+  first.unmount();
+  await startRecording();
+  await chunk("take two");
+  await press("Finish");
+
+  const [one, two] = sent("PUT").map((call) => recordingOf(call[0]));
+  expect(one).toMatch(UUID);
+  expect(two).toMatch(UUID);
+  expect(two).not.toBe(one);
+  expect(String(sent("PUT")[1]![0])).toContain("/parts/0?extension=mp4&recording=");
+  expect(completions()).toHaveLength(1);
+  expect(completions()[0]).toMatchObject({ recordingId: two, parts: 2, sizeBytes: "take two".length + "frames".length });
+});
+
+it("keeps a recording's name when it resumes, and skips the pieces already stored for it", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(offline);
+  await chunk("one");
+  await press("Finish");
+  await flush(20_000);
+  fetchMock.mockClear();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts?") ? reply(200, { stored: [0] }) : reply(200, { message: "Saved." }));
+  await press("Resume upload");
+
+  const id = recordingOf(sent("GET")[0]![0]);
+  expect(id).toMatch(UUID);
+  expect(sent("PUT").map((call) => String(call[0]))).toEqual([`/api/self-capture/uploads/tok/parts/1?extension=mp4&recording=${id}`]);
+  expect(completions()[0]).toMatchObject({ recordingId: id, parts: 2 });
+});

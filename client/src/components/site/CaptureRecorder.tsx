@@ -89,6 +89,37 @@ function supportedMp4Type(): string | null {
   return null;
 }
 
+/**
+ * One press of "Start recording": its own name on the server, and its own queue.
+ * Kept together so nothing left over from one take can touch another's pieces.
+ */
+type Take = {
+  id: string;
+  recorder: MediaRecorder;
+  /** Pieces still to send, and the index the first of them will take. */
+  queue: Blob[];
+  nextIndex: number;
+  sentBytes: number;
+  sending: boolean;
+  /**
+   * The drain that is running, or the last one that ran. `finish` has to wait
+   * for the drain that a chunk callback started — a second one would return at
+   * once, and finish would report a failure the running drain was about to
+   * resolve. Every recording ends with a piece in flight (the timeslice
+   * guarantees it), so this is the happy path.
+   */
+  drain: Promise<void>;
+  // Hints, not requirements: the camera track's reported frame rate and size
+  // at record start, and wall-clock duration. A value the browser does not
+  // report is left out rather than defaulted, and the upload goes ahead; the
+  // pipeline measures the file it decodes.
+  fps: number | null;
+  startedAt: number;
+  // Read when recording starts. By completion the stream is stopped, and on
+  // iOS the preview element then reports 0x0.
+  dimensions: { widthPx: number; heightPx: number } | null;
+};
+
 export type ChecklistItem = {
   id: string;
   /** What to show, in the operator's terms rather than a gate id. */
@@ -120,34 +151,10 @@ export function CaptureRecorder(props: {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
-  /** Index of the next part to send, and the bytes still queued. */
-  const nextIndexRef = useRef(0);
-  const queueRef = useRef<Blob[]>([]);
-  const sendingRef = useRef(false);
-  const sentBytesRef = useRef(0);
+  const takeRef = useRef<Take | null>(null);
   const mimeRef = useRef<string>("video/mp4");
-  // Hints, not requirements: the camera track's reported frame rate and size
-  // at record start, and wall-clock duration. A value the browser does not
-  // report is left out rather than defaulted, and the upload goes ahead; the
-  // pipeline measures the file it decodes.
-  const measuredFpsRef = useRef<number | null>(null);
-  const recordingStartedAtRef = useRef<number | null>(null);
-  // Read when recording starts. By completion the stream is stopped, and on
-  // iOS the preview element then reports 0x0.
-  const dimensionsRef = useRef<{ widthPx: number; heightPx: number } | null>(null);
-  /**
-   * The drain that is actually running, if any. `finish` has to wait for the
-   * drain that a chunk callback started — calling `drainQueue` directly there
-   * hits the re-entrancy guard and resolves immediately, so finish would see a
-   * queue that is still non-empty (the in-flight part shifts only on success)
-   * and report a failure that the still-running drain was about to resolve.
-   * Every recording ends with a part in flight — the timeslice guarantees it —
-   * so this was not an edge case, it was the happy path.
-   */
-  const drainPromiseRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (!supportedMp4Type()) setState({ status: "unsupported" });
@@ -170,14 +177,13 @@ export function CaptureRecorder(props: {
   useEffect(() => stopStream, [stopStream]);
 
   /** Send queued parts in order, one at a time, retrying the one that failed. */
-  const drainQueue = useCallback(async () => {
-    if (sendingRef.current) return;
-    sendingRef.current = true;
+  const sendQueued = useCallback(async (take: Take) => {
+    take.sending = true;
 
     try {
-      while (queueRef.current.length) {
-        const part = queueRef.current[0]!;
-        const index = nextIndexRef.current;
+      while (take.queue.length) {
+        const part = take.queue[0]!;
+        const index = take.nextIndex;
         const body = new FormData();
         body.append("part", part, `part-${index}`);
 
@@ -194,7 +200,7 @@ export function CaptureRecorder(props: {
           const timer = window.setTimeout(() => controller.abort(), PART_TIMEOUT_MS);
           try {
             const response = await fetch(
-              `/api/self-capture/uploads/${props.token}/parts/${index}?extension=mp4`,
+              `/api/self-capture/uploads/${props.token}/parts/${index}?extension=mp4&recording=${take.id}`,
               { method: "PUT", credentials: "include", headers: await withAppCheckHeader(), body, signal: controller.signal },
             );
             ok = response.ok;
@@ -225,23 +231,29 @@ export function CaptureRecorder(props: {
           return;
         }
 
-        queueRef.current.shift();
-        nextIndexRef.current = index + 1;
-        sentBytesRef.current += part.size;
+        take.queue.shift();
+        take.nextIndex = index + 1;
+        take.sentBytes += part.size;
         setState((current) =>
           current.status === "recording" || current.status === "uploading"
             ? {
                 ...current,
-                sentParts: nextIndexRef.current,
-                pendingParts: queueRef.current.length,
+                sentParts: take.nextIndex,
+                pendingParts: take.queue.length,
               }
             : current,
         );
       }
     } finally {
-      sendingRef.current = false;
+      take.sending = false;
     }
   }, [props.token]);
+
+  /** The running drain, or a new one. */
+  const drainQueue = useCallback((take: Take) => {
+    if (!take.sending) take.drain = sendQueued(take);
+    return take.drain;
+  }, [sendQueued]);
 
   const start = useCallback(async () => {
     const mime = supportedMp4Type();
@@ -303,32 +315,34 @@ export function CaptureRecorder(props: {
     const stream = streamRef.current;
     if (!stream) return;
 
-    nextIndexRef.current = 0;
-    queueRef.current = [];
-    sentBytesRef.current = 0;
-
     // The camera's real frame rate, from the track settings — the same
     // measurement the file-picker path reads off the video element.
     const [track] = stream.getVideoTracks();
     const settings = track?.getSettings?.();
-    measuredFpsRef.current =
-      settings?.frameRate && Number.isFinite(settings.frameRate) && settings.frameRate > 0
-        ? Math.round(settings.frameRate * 100) / 100
-        : null;
-    recordingStartedAtRef.current = Date.now();
     const widthPx = settings?.width || videoRef.current?.videoWidth || 0;
     const heightPx = settings?.height || videoRef.current?.videoHeight || 0;
-    dimensionsRef.current = widthPx && heightPx ? { widthPx, heightPx } : null;
 
     const recorder = new MediaRecorder(stream, { mimeType: mimeRef.current });
-    recorderRef.current = recorder;
+    const take: Take = {
+      id: crypto.randomUUID(),
+      recorder,
+      queue: [],
+      nextIndex: 0,
+      sentBytes: 0,
+      sending: false,
+      drain: Promise.resolve(),
+      fps: settings?.frameRate && Number.isFinite(settings.frameRate) && settings.frameRate > 0
+        ? Math.round(settings.frameRate * 100) / 100
+        : null,
+      startedAt: Date.now(),
+      dimensions: widthPx && heightPx ? { widthPx, heightPx } : null,
+    };
+    takeRef.current = take;
 
     recorder.ondataavailable = (event) => {
       if (event.data && event.data.size) {
-        queueRef.current.push(event.data);
-        if (!sendingRef.current) {
-          drainPromiseRef.current = drainQueue();
-        }
+        take.queue.push(event.data);
+        void drainQueue(take);
       }
     };
 
@@ -337,12 +351,14 @@ export function CaptureRecorder(props: {
   }, [drainQueue]);
 
   const finish = useCallback(async () => {
-    const recorder = recorderRef.current;
+    const take = takeRef.current;
+    if (!take) return;
+    const { recorder } = take;
     // Flush the final chunk if the recorder is still going. On a resume after a
     // completion that failed, the recorder is already stopped -- calling stop on
     // an inactive recorder throws -- so only stop a live one, and never bail out
     // here, because a resume still needs the drain and the complete call below.
-    if (recorder && recorder.state !== "inactive") {
+    if (recorder.state !== "inactive") {
       await new Promise<void>((resolve) => {
         recorder.onstop = () => resolve();
         recorder.stop();
@@ -352,17 +368,15 @@ export function CaptureRecorder(props: {
 
     setState({
       status: "uploading",
-      sentParts: nextIndexRef.current,
-      pendingParts: queueRef.current.length,
+      sentParts: take.nextIndex,
+      pendingParts: take.queue.length,
     });
     // Wait out the drain that a chunk callback started, then run one more pass
-    // for the recorder's final chunk. Awaiting the tracked promise is the fix:
-    // calling drainQueue twice here used to resolve instantly on the guard and
-    // report a failure the in-flight upload was about to make untrue.
-    await drainPromiseRef.current;
-    await drainQueue();
+    // for the recorder's final chunk.
+    await take.drain;
+    await drainQueue(take);
 
-    if (queueRef.current.length) {
+    if (take.queue.length) {
       setState({
         status: "failed",
         message: "Some of your video has not uploaded yet. Press resume to finish sending it.",
@@ -379,18 +393,17 @@ export function CaptureRecorder(props: {
         credentials: "include",
         headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" })),
         body: JSON.stringify({
-          parts: nextIndexRef.current,
+          parts: take.nextIndex,
           extension: "mp4",
-          sizeBytes: sentBytesRef.current,
+          recordingId: take.id,
+          sizeBytes: take.sentBytes,
           // `JSON.stringify` drops the undefined fields: unknown stays absent.
           metadata: {
-            widthPx: dimensionsRef.current?.widthPx || video?.videoWidth || undefined,
-            heightPx: dimensionsRef.current?.heightPx || video?.videoHeight || undefined,
-            fps: measuredFpsRef.current ?? undefined,
-            durationSeconds: recordingStartedAtRef.current
-              ? Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000))
-              : undefined,
-            recordedAtEpochMs: recordingStartedAtRef.current ?? undefined,
+            widthPx: take.dimensions?.widthPx || video?.videoWidth || undefined,
+            heightPx: take.dimensions?.heightPx || video?.videoHeight || undefined,
+            fps: take.fps ?? undefined,
+            durationSeconds: Math.max(1, Math.round((Date.now() - take.startedAt) / 1000)),
+            recordedAtEpochMs: take.startedAt,
           },
         }),
       },
@@ -433,10 +446,12 @@ export function CaptureRecorder(props: {
   }, [drainQueue, props, stopStream]);
 
   const resume = useCallback(async () => {
+    const take = takeRef.current;
+    if (!take) return;
     setState({
       status: "uploading",
-      sentParts: nextIndexRef.current,
-      pendingParts: queueRef.current.length,
+      sentParts: take.nextIndex,
+      pendingParts: take.queue.length,
     });
     // Resync against what the server already holds before resending. A part can
     // save server-side even when its response never reached us, so without this
@@ -446,7 +461,7 @@ export function CaptureRecorder(props: {
     // have. `stored` is the endpoint built exactly for this.
     try {
       const response = await fetch(
-        `/api/self-capture/uploads/${props.token}/parts?extension=mp4`,
+        `/api/self-capture/uploads/${props.token}/parts?extension=mp4&recording=${take.id}`,
         { credentials: "include" },
       );
       if (response.ok) {
@@ -454,10 +469,10 @@ export function CaptureRecorder(props: {
         const stored = new Set(data.stored ?? []);
         // Skip the confirmed, contiguous prefix the server already has. A gap is
         // left to resend, because compose needs 0..n-1 with no holes.
-        while (queueRef.current.length && stored.has(nextIndexRef.current)) {
-          const part = queueRef.current.shift()!;
-          sentBytesRef.current += part.size;
-          nextIndexRef.current += 1;
+        while (take.queue.length && stored.has(take.nextIndex)) {
+          const part = take.queue.shift()!;
+          take.sentBytes += part.size;
+          take.nextIndex += 1;
         }
       }
     } catch {
@@ -465,9 +480,9 @@ export function CaptureRecorder(props: {
     }
     // Same discipline as finish: wait out any drain already running before
     // deciding that nothing is left to send.
-    await drainPromiseRef.current;
-    await drainQueue();
-    if (!queueRef.current.length) await finish();
+    await take.drain;
+    await drainQueue(take);
+    if (!take.queue.length) await finish();
   }, [drainQueue, finish, props.token]);
 
   if (state.status === "unsupported") {
