@@ -200,3 +200,24 @@ it("offers Resume when the last step cannot read its token, and Resume then fini
   expect(completions()).toHaveLength(1);
   expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
 });
+
+it("finishes once however often Finish is pressed, with the last seconds included", async () => {
+  await startRecording();
+  await chunk("one");
+  // As a browser does it: stop() changes the state at once and hands the last piece over later.
+  const recorder = recorders[0]!;
+  recorder.stop = () => {
+    if (recorder.state === "inactive") throw new Error("InvalidStateError");
+    recorder.state = "inactive";
+    setTimeout(() => { recorder.chunk("last-seconds"); recorder.onstop?.(); }, 200);
+  };
+  await press("Finish");
+  await flush(100);
+  const again = screen.queryByRole("button", { name: "Finish" });
+  if (again) fireEvent.click(again);
+  await flush(1_000);
+
+  expect(completions()).toHaveLength(1);
+  expect(completions()[0]).toMatchObject({ parts: 2, sizeBytes: "one".length + "last-seconds".length });
+  expect(sent("PUT")).toHaveLength(2);
+});

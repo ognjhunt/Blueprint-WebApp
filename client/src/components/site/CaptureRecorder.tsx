@@ -98,6 +98,10 @@ function supportedMp4Type(): string | null {
 type Take = {
   id: string;
   recorder: MediaRecorder;
+  /** Resolves once the recorder has stopped and handed over its last piece. */
+  stopped: Promise<void>;
+  /** A finish is under way; another press or a second one must not start. */
+  finishing: boolean;
   /** Pieces still to send, and the index the first of them will take. */
   queue: Blob[];
   nextIndex: number;
@@ -329,6 +333,8 @@ export function CaptureRecorder(props: {
     const take: Take = {
       id: crypto.randomUUID(),
       recorder,
+      stopped: new Promise<void>((resolve) => { recorder.onstop = () => resolve(); }),
+      finishing: false,
       queue: [],
       nextIndex: 0,
       sentBytes: 0,
@@ -353,27 +359,25 @@ export function CaptureRecorder(props: {
     setState({ status: "recording", sentParts: 0, pendingParts: 0 });
   }, [drainQueue]);
 
-  const finish = useCallback(async () => {
-    const take = takeRef.current;
-    if (!take) return;
+  /** The end of a take: the last piece, the rest of the queue, then `complete`. */
+  const completeTake = useCallback(async (take: Take) => {
     const { recorder } = take;
-    // Flush the final chunk if the recorder is still going. On a resume after a
-    // completion that failed, the recorder is already stopped -- calling stop on
-    // an inactive recorder throws -- so only stop a live one, and never bail out
-    // here, because a resume still needs the drain and the complete call below.
-    if (recorder.state !== "inactive") {
-      await new Promise<void>((resolve) => {
-        recorder.onstop = () => resolve();
-        recorder.stop();
-      });
-    }
-    stopStream();
-
+    // Shown before the wait below, so Finish leaves the screen with the press.
     setState({
       status: "uploading",
       sentParts: take.nextIndex,
       pendingParts: take.queue.length,
     });
+    // Flush the final chunk if the recorder is still going. On a resume after a
+    // completion that failed, the recorder is already stopped -- calling stop on
+    // an inactive recorder throws -- so only stop a live one, and never bail out
+    // here, because a resume still needs the drain and the complete call below.
+    // An inactive recorder may not have handed over its last piece yet, so wait
+    // for it either way.
+    if (recorder.state !== "inactive") recorder.stop();
+    await take.stopped;
+    stopStream();
+
     // Wait out the drain that a chunk callback started, then run one more pass
     // for the recorder's final chunk.
     await take.drain;
@@ -450,6 +454,17 @@ export function CaptureRecorder(props: {
     });
     props.onSaved?.();
   }, [drainQueue, props, stopStream]);
+
+  const finish = useCallback(async () => {
+    const take = takeRef.current;
+    if (!take || take.finishing) return;
+    take.finishing = true;
+    try {
+      await completeTake(take);
+    } finally {
+      take.finishing = false;
+    }
+  }, [completeTake]);
 
   const resume = useCallback(async () => {
     const take = takeRef.current;
