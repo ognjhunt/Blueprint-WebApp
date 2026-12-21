@@ -76,7 +76,7 @@ function CompanyRecheckSummary({ check }: { check: CompanyCheck & { failuresInAR
 /** What the automatic check found, so the one-press decision has its reasoning in front of it. */
 function CompanyCheckSummary({ check }: { check: CompanyCheck }) {
   return <div className="staff-check-summary" aria-label="Automatic check">
-    <p><strong>Automatic check:</strong> {check.outcome === "approved" ? "Approved by the published rule." : "Needs you."}{" "}
+    <p><strong>Automatic check:</strong> {check.outcome === "approved" ? "Check passed." : "Needs you."}{" "}
       <span className="staff-muted">{when(check.checkedAtIso)}</span></p>
     {/* How the work email is tied to the website (owner, 2026-12-02): the same domain, the website naming it, or a redirect. */}
     {domainTieWords(check.domainTie) ? <p>{domainTieWords(check.domainTie)}</p> : null}
@@ -220,7 +220,7 @@ export function TryCompanyRule({ send }: { send: (body: Record<string, unknown>)
         </div>
       </form>
       {result ? <div aria-label="Rule trial result">
-        <p>{result.check.outcome === "approved" ? "The rule would approve this company."
+        <p>{result.check.outcome === "approved" ? "The check would pass. You still decide on access."
           : `The rule would leave this company to you.${result.check.reasons.length ? ` ${result.check.reasons.map(companyCheckReasonWords).join(" ")}` : ""}`}</p>
         <ol className="staff-list staff-steps">
           {result.steps.map(step => <li key={step.step}>{step.ok ? "✓" : "✗"} {RULE_TRIAL_STEP_NAMES[step.step] ?? step.step}: {step.detail}</li>)}
@@ -367,7 +367,7 @@ export default function AdminRobotTeamAccess() {
         <h1>Company applications</h1>
         <a href="/companies">Robot companies directory</a>
         <details className="staff-disclosure staff-disclosure-quiet">
-          <summary>How the automatic rule decides</summary>
+          <summary>How review works</summary>
           <p className="staff-muted">
             Is this a real robot deployment company? If so, press Approve. {COMPANY_CHECK_OWNER_LINE} {APPROVED_COMPANIES_SEE}
           </p>

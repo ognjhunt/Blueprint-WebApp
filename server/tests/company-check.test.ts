@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * The automatic check on a new deployment company application (owner direction 2026-11-23: approval in minutes, not
- * days). Plain code decides the domain, the fetch, the daily cap and the quote; the model only whether the page shows a
- * company that deploys robots. An approval is the same decision, and the same email, as a person's.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
@@ -17,7 +12,6 @@ vi.mock("../utils/slack", () => ({ notifySlackRobotTeamAccessApplication: slack,
 
 const check = await import("../utils/companyCheck");
 const early = await import("../utils/robotTeamEarlyAccess");
-const { COMPANY_CHECK_DECIDED_BY } = await import("../../client/src/lib/companyCheck");
 
 const HOME = "<html><head><title>Arm Co</title><script>var ignore = 'We deploy robots';</script><style>p{}</style></head>"
   + "<body><h1>Arm Co</h1><p>We design, install and support robotic palletizing cells for food and beverage plants.</p></body></html>";
@@ -141,11 +135,10 @@ describe("a work email at another domain than the website", () => {
     expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "needs_owner", reasons: ["redirected_off_domain"] });
   });
 
-  it("records the tie on the approval and its note, and shows the owner the tie", async () => {
+  it("shows the domain evidence and leaves approval to the owner", async () => {
     const { id } = await apply({ email: "ada@acme-group.example", website: BRAND });
     await check.checkCompanyApplication(id, deps({ fetchPage: site(brandPage('<a href="https://acme-group.example">Acme Group</a>')) }));
-    expect(stored(id)).toMatchObject({ status: "approved", companyCheck: { domainTie: "website_names_email_domain" },
-      decisionNote: "Approved by the published rule: the website's home page names the work email's domain, and the website shows the company deploys robots." });
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { domainTie: "website_names_email_domain" } });
   });
 });
 
@@ -172,13 +165,12 @@ describe("the reference list (owner, 2026-12-07)", () => {
     expect(await check.assessCompany({ email: "ada@gmail.com", website: "https://dyna.co" }, run)).toMatchObject({ outcome: "needs_owner", reasons: ["webmail"] });
     expect(run.fetchPage).not.toHaveBeenCalled();
   });
-  it("records the approval like any rule approval: the same decision and email, with its own tie and note", async () => {
+  it("keeps reference-list matches pending without an approval email", async () => {
     const { id } = await apply({ email: "ada@figure.ai", website: "https://www.figure.ai" });
     const run = deps();
     expect(await check.checkCompanyApplication(id, run)).toMatchObject({ outcome: "approved", domainTie: "reference_list" });
-    expect(stored(id)).toMatchObject({ status: "approved", decidedBy: COMPANY_CHECK_DECIDED_BY, companyCheck: { outcome: "approved", domainTie: "reference_list" },
-      decisionNote: "Approved by the published rule: the work email and the website are at the domain of a company on the reference list of AI-robot deployment companies." });
-    expect(approvalEmails()).toHaveLength(1);
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { outcome: "approved", domainTie: "reference_list" } });
+    expect(approvalEmails()).toHaveLength(0);
     expect(run.askModel).not.toHaveBeenCalled();
   });
   it("leaves a technology partner to the owner", async () => {
@@ -284,25 +276,15 @@ describe("what the rule finds", () => {
 });
 
 describe("recording the check", () => {
-  it("approves through the same decision as a person's, queuing the same approval email", async () => {
+  it("queues the invitation only after the owner approves a passing application", async () => {
     const { id } = await apply();
     const found = await check.checkCompanyApplication(id, deps());
     expect(found).toMatchObject({ outcome: "approved" });
-    expect(stored(id)).toMatchObject({ status: "approved", decidedBy: COMPANY_CHECK_DECIDED_BY,
-      companyCheck: { outcome: "approved", evidenceQuote: QUOTE } });
-    const automatic = approvalEmails();
-    expect(automatic).toHaveLength(1);
-
-    // A person approving another application queues an email of the same kind, subject and shape.
-    state.docs.clear();
-    const manual = await apply({ email: "grace@arm.example" });
-    await early.decideAccessApplication({ id: manual.id, status: "approved", note: null, decidedBy: "owner@tryblueprint.io" });
-    const person = approvalEmails();
-    expect(person).toHaveLength(1);
-    const shape = (row: Record<string, any>) => ({ kind: row.kind, subject: row.subject, replyTo: row.replyTo,
-      body: String(row.body).replace(/invitation=[^\s]+/g, "invitation=…").replace(/Ada|Grace/g, "Name")
-        .replace(/(ada|grace)@arm\.example/g, "name@arm.example") });
-    expect(shape(automatic[0][1] as never)).toEqual(shape(person[0][1] as never));
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { outcome: "approved", evidenceQuote: QUOTE } });
+    expect(approvalEmails()).toHaveLength(0);
+    await early.decideAccessApplication({ id, status: "approved", note: null, decidedBy: "owner@tryblueprint.io" });
+    expect(stored(id)).toMatchObject({ status: "approved", decidedBy: "owner@tryblueprint.io" });
+    expect(approvalEmails()).toHaveLength(1);
   });
 
   it("stores what needs the owner on the application, and leaves it waiting", async () => {
@@ -356,10 +338,10 @@ describe("recording the check", () => {
 });
 
 describe("the bell", () => {
-  it("says approved automatically, or needs you with the reasons, and never names the applicant", async () => {
+  it("includes decision links even for a pass, and never names the applicant", async () => {
     const { record } = await apply();
     await check.checkNewCompanyApplication(record, deps());
-    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: true, check: { outcome: "approved", reasons: [] } });
+    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: false, decide: expect.objectContaining({ approve: expect.any(String), decline: expect.any(String) }), check: { outcome: "approved", reasons: [] } });
     const other = await apply({ email: "ada@gmail.com" });
     await check.checkNewCompanyApplication(other.record, deps());
     // Waiting for the owner: the bell carries the one-press links too (owner, 2026-12-02), and still no applicant.
@@ -386,8 +368,8 @@ describe("the catch-up sweep", () => {
     expect(await check.sweepUncheckedCompanyApplications(applied + 60_000, deps())).toBe(0);
     expect(slack).not.toHaveBeenCalled();
     expect(await check.sweepUncheckedCompanyApplications(applied + check.COMPANY_CHECK_SWEEP_AFTER_MS, deps())).toBe(1);
-    expect(stored(id)).toMatchObject({ status: "approved", companyCheck: { outcome: "approved" } });
-    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: true, check: { outcome: "approved", reasons: [] } });
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { outcome: "approved" } });
+    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: false, decide: expect.objectContaining({ approve: expect.any(String), decline: expect.any(String) }), check: { outcome: "approved", reasons: [] } });
     // Once checked (or decided), it is never checked again.
     expect(await check.sweepUncheckedCompanyApplications(applied + 3_600_000, deps())).toBe(0);
   });
@@ -421,12 +403,12 @@ describe("the catch-up sweep", () => {
       deps({ now: tomorrow, fetchPage: vi.fn(async () => { throw new Error("down"); }) }))).toBe(1);
     expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { reasons: ["website_unreadable"] } });
     expect(slack).toHaveBeenCalledTimes(1);
-    // A day after that the website answers: approved, and Slack rings.
+    // A day after that the website answers: check passed, and Slack rings.
     const later = () => new Date(tomorrow().getTime() + check.COMPANY_RECHECK_RETRY_MS + 60_000);
     expect(await check.sweepUncheckedCompanyApplications(later().getTime(), deps({ now: later }))).toBe(1);
-    expect(stored(id)).toMatchObject({ status: "approved", companyCheck: { outcome: "approved" } });
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { outcome: "approved" } });
     expect(slack).toHaveBeenCalledTimes(2);
-    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: true, check: { outcome: "approved", reasons: [] } });
+    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: false, decide: expect.objectContaining({ approve: expect.any(String), decline: expect.any(String) }), check: { outcome: "approved", reasons: [] } });
   });
 
   // Owner, 2026-12-02: a website or a model that did not answer is tried again an hour later, not a day.
@@ -452,7 +434,7 @@ describe("the catch-up sweep", () => {
     const hourLater = () => new Date(at + check.COMPANY_APPLICATION_RETRY_MS);
     expect(await check.sweepUncheckedCompanyApplications(at + check.COMPANY_APPLICATION_RETRY_MS - 60_000, deps())).toBe(0);
     expect(await check.sweepUncheckedCompanyApplications(hourLater().getTime(), deps({ now: hourLater }))).toBe(1);
-    expect(stored(id)).toMatchObject({ status: "approved" });
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { outcome: "approved" } });
   });
 
   it("never checks again an application the rule sent to the owner for a reason that holds", async () => {
@@ -476,6 +458,7 @@ describe("the 90-day re-check", () => {
   async function approvedCompany() {
     const { id, record } = await apply();
     await check.checkNewCompanyApplication(record, deps());
+    await early.decideAccessApplication({ id, status: "approved", note: null, decidedBy: "owner" });
     expect(stored(id)).toMatchObject({ status: "approved" });
     return { id, checkedAt: Date.parse(stored(id).companyCheck.checkedAtIso) };
   }
