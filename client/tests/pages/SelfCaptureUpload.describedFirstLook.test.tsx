@@ -12,7 +12,7 @@
  * TEST DATA ONLY: the robot, its maker and its figures are made up; no source here is a real claim.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
 import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
@@ -164,5 +164,45 @@ describe("the first look on a job posted from its description, with no video", (
     expect(screen.queryByTestId("described-job")).toBeNull();
     expect(screen.queryByText(FIRST_LOOK_WHEN_READY)).toBeNull();
     expect(screen.getAllByRole("region", { name: "First look" })).toHaveLength(1);
+  });
+});
+
+// The usual order: the first look comes first, then the video, filmed in the page's own recorder.
+describe("a video filmed in the page's recorder", () => {
+  it("is said to have arrived, with the focus on that line, as a chosen file is", async () => {
+    Object.defineProperty(window.navigator, "userAgent", { configurable: true,
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1" });
+    const track = { getSettings: () => ({}), stop: vi.fn() };
+    Object.defineProperty(window.navigator, "mediaDevices", { configurable: true,
+      value: { getUserMedia: async () => ({ getVideoTracks: () => [track], getTracks: () => [track] }) } });
+    Object.defineProperty(HTMLMediaElement.prototype, "play", { configurable: true, value: () => Promise.resolve() });
+    // happy-dom refuses a stand-in stream; a browser takes the real one.
+    Object.defineProperty(HTMLMediaElement.prototype, "srcObject", { configurable: true, writable: true, value: null });
+    vi.stubGlobal("MediaRecorder", class {
+      static isTypeSupported() { return true; }
+      state = "inactive";
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() { this.state = "recording"; }
+      stop() { this.ondataavailable?.({ data: new Blob(["frames"]) }); this.state = "inactive"; this.onstop?.(); }
+    });
+    const job = videoFetch();
+    const json = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/csrf") return json({ csrfToken: "test" });
+      if (url.includes("/parts/")) return json({ message: "Your video is saved. You can close this page." });
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return json({ ok: true, state: "open", accepts: ["mov", "mp4"] });
+      const response = await job(input);
+      if (url !== `/api/site-task-brief/${TOKEN}/status`) return response;
+      return json({ ...(await response.json() as object), captureReceived: false });
+    }));
+    render(<SelfCaptureUpload />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open the camera" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+
+    const line = await screen.findByText("Video received.");
+    await waitFor(() => expect(document.activeElement).toBe(line.closest(".job-video-received")));
   });
 });

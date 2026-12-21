@@ -776,6 +776,13 @@ describe("retained video processing recovery", () => {
     expect(screen.getByText("Video on another device?").closest("details")).not.toHaveAttribute("open");
   });
 
+  it("lets a phone pick a video it already has, not only open the camera", async () => {
+    setUserAgent(PHONE_UA);
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Choose or record a video" });
+    expect(document.querySelector('input[type="file"]')).not.toHaveAttribute("capture");
+  });
+
   it.each([
     [false, "not_received", "Your job is saved."],
     [true, "processing_pending", "Your video is saved."],

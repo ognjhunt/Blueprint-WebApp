@@ -1533,7 +1533,6 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               ref={inputRef}
               type="file"
               accept={accepts}
-              capture={existingVideoOnly ? undefined : "environment"}
               style={{ display: "none" }}
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -1613,7 +1612,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <CaptureRecorder
                 token={token}
                 checklist={shotList}
-                onSaved={() => setUpload({ status: "done" })}
+                onSaved={() => { receivedLine.arm(); setVideoJustSent(true); setUpload({ status: "done" }); }}
               />
 
               {/* What to tell people stays in view (privacy); how to film is one tap away. */}
