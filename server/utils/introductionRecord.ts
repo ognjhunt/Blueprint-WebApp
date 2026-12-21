@@ -5,7 +5,7 @@
  * static import cycle. Each name is re-exported from the module that held it before.
  */
 import {
-  FINAL_TERMS_MAX_VERSIONS, FINAL_TERMS_STATUSES, isDeploymentMarkState, sanitizeFinalTerms,
+  FINAL_TERMS_MAX_VERSIONS, FINAL_TERMS_STATUSES, declinedAChange, isDeploymentMarkState, sanitizeFinalTerms,
   type DeploymentMark, type FinalTermsStatus, type FinalTermsVersionView,
 } from "../../client/src/lib/finalTerms";
 import { isNotGoingAheadReason, isOutcomeState, type NotGoingAheadReason, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
@@ -36,16 +36,34 @@ export interface IntroductionLike {
   finalTerms?: unknown;
 }
 
-/** The recorded answers that are well formed, in the order they were recorded. */
+/**
+ * The recorded answers that are well formed, in the order they were recorded, read beside the final-terms versions:
+ * a "Not going ahead" stored for a no to changed terms is not one (the version agreed stands), and the site's agreement
+ * stored after a no with an earlier agreement's date is read at the date the later version was agreed.
+ */
 export function outcomesOf(introduction: IntroductionLike | null | undefined): OutcomeRecord[] {
   const list = Array.isArray(introduction?.outcomes) ? introduction!.outcomes as unknown[] : [];
-  return list.filter((item): item is OutcomeRecord => Boolean(item) && typeof item === "object"
+  const records = list.filter((item): item is OutcomeRecord & { source?: unknown } => Boolean(item) && typeof item === "object"
     && ((item as OutcomeRecord).by === "site" || (item as OutcomeRecord).by === "company")
-    && isOutcomeState((item as OutcomeRecord).state) && typeof (item as OutcomeRecord).atIso === "string")
+    && isOutcomeState((item as OutcomeRecord).state) && typeof (item as OutcomeRecord).atIso === "string");
+  const versions = records.some(item => item.by === "site" && item.state === "not_going_ahead")
+    ? storedVersionsOf(introduction as Data) : [];
+  const changesDeclined = new Set(versions.filter(version => declinedAChange(versions, version)).map(version => version.declinedAtIso));
+  const agreedAt = versions.flatMap(version => version.status === "agreed" && version.agreedAtIso ? [version.agreedAtIso] : []).sort();
+  let saidNo = "";
+  return records.flatMap(item => {
+    let atIso = item.atIso;
+    if (item.by === "site" && item.state === "not_going_ahead") {
+      if (atIso > saidNo) saidNo = atIso;
+      if (item.source === "page" && changesDeclined.has(atIso)) return [];
+    } else if (item.by === "site" && item.state === "pilot_agreed" && atIso < saidNo) {
+      atIso = agreedAt.find(agreed => agreed > saidNo) ?? atIso;
+    }
     // Only these fields: the stored link digest (one record per link) is never read back out.
-    .map(item => ({ by: item.by, state: item.state, atIso: item.atIso,
+    return [{ by: item.by, state: item.state, atIso,
       ...(item.state === "not_going_ahead" && isNotGoingAheadReason(item.reason) ? { reason: item.reason } : {}),
-      ...stoppedFieldsOf(item) }));
+      ...stoppedFieldsOf(item) }];
+  });
 }
 
 /** How a stopped deployment ended, as a record keeps it: only on "Robot stopped", and a reason only after "early". */

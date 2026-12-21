@@ -99,3 +99,22 @@ describe("what the site pays, in final terms", () => {
     expect(sanitizeFinalTerms({ ...TERMS, sitePays: { kind: "after_review" } })).toBeNull();
   });
 });
+
+describe("a change to terms already agreed", () => {
+  const agreed = { n: 1, status: "agreed", terms: TERMS, sentAtIso: "2026-12-09T10:00:00.000Z", agreedAtIso: "2026-12-10T10:00:00.000Z" };
+
+  it("is refused as keeping the current terms, not as not going ahead", () => {
+    render(<SiteFinalTermsCard token="tok" alias="Company A" company="Robo Co" marks={[]}
+      finalTerms={{ versions: [agreed, { ...OPEN[0], n: 2 }], statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION } as never} />);
+    expect(screen.queryByRole("button", { name: "Not going ahead" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Keep the current terms" }));
+    expect(screen.getAllByRole("button", { name: "Keep the current terms" })).toHaveLength(2);
+  });
+
+  it("reads as kept once refused", () => {
+    render(<SiteFinalTermsCard token="tok" alias="Company A" company="Robo Co" marks={[]} finalTerms={{ versions: [agreed,
+      { ...OPEN[0], n: 2, status: "declined", declinedAtIso: "2026-12-12T10:00:00.000Z" }] } as never} />);
+    expect(screen.getByText("The site kept the terms agreed before, Dec 12, 2026.")).toBeTruthy();
+    expect(screen.queryByText(/not going ahead/)).toBeNull();
+  });
+});

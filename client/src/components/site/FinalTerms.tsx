@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
-  AGREE_FINAL_TERMS_LABEL, ASK_FOR_CHANGE_LABEL, DEPLOYMENT_MARK_LABELS, DEPLOYMENT_MARK_STATES, FINAL_TERMS_AGREED_LINE,
+  AGREE_FINAL_TERMS_LABEL, ASK_FOR_CHANGE_LABEL, DEPLOYMENT_MARK_LABELS, DEPLOYMENT_MARK_STATES, FINAL_TERMS_AGREED_LINE, FINAL_TERMS_KEPT_LINE, KEEP_CURRENT_TERMS_LABEL, declinedAChange,
   FINAL_TERMS_CHANGE_ASKED_LINE, FINAL_TERMS_DECLINED_LINE, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_MARK_HEADING,
   FINAL_TERMS_SENT_LINE, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_WITHDRAWN_LINE, NOT_GOING_AHEAD_LABEL, agreedFinalTerms,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, finalTermsStatementShown, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
@@ -107,13 +107,13 @@ export async function postSiteFinalTerms(token: string, path: string, body: Reco
 }
 
 /** The lines under a version's terms: where it stands. */
-function VersionStatus({ version }: { version: FinalTermsVersionView }) {
+function VersionStatus({ version, versions }: { version: FinalTermsVersionView; versions: readonly FinalTermsVersionView[] }) {
   return <>
     {version.status === "open" && <p className="ms-field-hint" role="status">{FINAL_TERMS_SENT_LINE(version.sentAtIso)}</p>}
     {version.status === "open" && version.changeAsk && <p className="ms-field-hint" role="status">
       {FINAL_TERMS_CHANGE_ASKED_LINE(version.changeAsk.atIso)} “{version.changeAsk.note}”</p>}
     {version.status === "agreed" && version.agreedAtIso && <p className="pilot-status pilot-status-confirmed" role="status">{FINAL_TERMS_AGREED_LINE(version.agreedAtIso)}</p>}
-    {version.status === "declined" && version.declinedAtIso && <p className="ms-field-hint" role="status">{FINAL_TERMS_DECLINED_LINE(version.declinedAtIso)}</p>}
+    {version.status === "declined" && version.declinedAtIso && <p className="ms-field-hint" role="status">{(declinedAChange(versions, version) ? FINAL_TERMS_KEPT_LINE : FINAL_TERMS_DECLINED_LINE)(version.declinedAtIso)}</p>}
     {version.status === "withdrawn" && <p className="ms-field-hint">{FINAL_TERMS_WITHDRAWN_LINE}</p>}
   </>;
 }
@@ -121,7 +121,7 @@ export { VersionStatus };
 
 /**
  * A company's final terms on its card on the site's job page: the terms, and the site's three presses, "Agree to these
- * terms" (with the site statement under it, recorded with its version), "Ask for a change" and "Not going ahead". After
+ * terms" (with the site statement under it, recorded with its version), "Ask for a change" and "Not going ahead" ("Keep the current terms" once a version is agreed). After
  * agreeing, the marks of a running deployment. The same owner link authorizes them as the marks after a meeting.
  */
 export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, onChanged, recordShown = false }: { token: string; alias: string;
@@ -137,6 +137,8 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
   // The words shown are the words of the version sent: the one the page was given, or the current one.
   const given = finalTermsStatementShown(finalTerms);
   const statementVersion = finalTermsSiteStatementFor(given, company) !== null ? given : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
+  // With a version agreed, the open one is a change to it.
+  const declineLabel = agreed ? KEEP_CURRENT_TERMS_LABEL : NOT_GOING_AHEAD_LABEL;
   const [mode, setMode] = useState<"change" | "decline" | null>(null);
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
@@ -157,7 +159,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
     <h3>{FINAL_TERMS_HEADING} from {company}</h3>
     {agreed && latest.n !== agreed.n && agreed.agreedAtIso && <p className="ms-field-hint">You agreed an earlier version on {finalTermsDate(agreed.agreedAtIso)}.</p>}
     <FinalTermsFacts terms={latest.terms} company={company} reader="site" />
-    <VersionStatus version={latest} />
+    <VersionStatus version={latest} versions={finalTerms.versions} />
     {open && <div className="final-terms-answer">
       <div className="final-terms-buttons">
         <button type="button" className="ms-button" disabled={busy} aria-describedby={`final-terms-statement-${alias}`}
@@ -165,7 +167,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
         <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => setMode(mode === "change" ? null : "change")}
           aria-expanded={mode === "change"}>{ASK_FOR_CHANGE_LABEL}</button>
         <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => setMode(mode === "decline" ? null : "decline")}
-          aria-expanded={mode === "decline"}>{NOT_GOING_AHEAD_LABEL}</button>
+          aria-expanded={mode === "decline"}>{declineLabel}</button>
       </div>
       <p className="ms-field-hint" id={`final-terms-statement-${alias}`}>{finalTermsSiteStatementFor(statementVersion, company)}</p>
       {mode === "change" && <div className="final-terms-change">
@@ -178,7 +180,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
           <option value="">{RATHER_NOT_SAY_LABEL}</option>
           {NOT_GOING_AHEAD_REASONS.map(item => <option key={item} value={item}>{NOT_GOING_AHEAD_REASON_LABELS[item]}</option>)}</select></label>
         <button type="button" className="ms-button" disabled={busy} onClick={() => void answer({ kind: "decline", ...(reason ? { reason } : {}) })}>
-          {NOT_GOING_AHEAD_LABEL}</button>
+          {declineLabel}</button>
       </div>}
     </div>}
     {error && <p role="alert">{error}</p>}

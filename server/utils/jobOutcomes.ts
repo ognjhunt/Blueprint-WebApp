@@ -405,8 +405,8 @@ function progressWithAnswer(intro: Record<string, any>, state: OutcomeState, now
 }
 
 /** The latest answer of each side, as stored beside `outcomes`: every field written, `reason` null when none. */
-export function latestBySide(outcomes: unknown[]): LatestOutcomeBySide {
-  const latest = latestOutcome({ outcomes });
+export function latestBySide(outcomes: unknown[], finalTerms?: unknown): LatestOutcomeBySide {
+  const latest = latestOutcome({ outcomes, finalTerms });
   const out: LatestOutcomeBySide = {};
   for (const side of ["site", "company"] as const) {
     const record = latest[side];
@@ -461,7 +461,7 @@ export async function recordOutcomeAnswer(token: string, now = new Date(),
     const outcomes = [...existing, entry];
     // One record (X-3): the site's "Site visit booked or done" or "Deployment agreed" is also the mark its job page shows.
     const progress = payload.by === "site" && typeof data.cancelledAtIso !== "string" ? progressWithAnswer(data, payload.state, now) : null;
-    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes), ...(progress ? { progress } : {}) });
+    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, data.finalTerms), ...(progress ? { progress } : {}) });
     return { ok: true, state: payload.state, recorded: true, ...(reason ? { notGoingAheadReason: reason } : {}) };
   });
 }

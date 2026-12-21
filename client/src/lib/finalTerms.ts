@@ -315,6 +315,16 @@ export const WITHDRAW_FINAL_TERMS_LABEL = "Withdraw these terms";
 export const AGREE_FINAL_TERMS_LABEL = "Agree to these terms";
 export const ASK_FOR_CHANGE_LABEL = "Ask for a change";
 export const NOT_GOING_AHEAD_LABEL = "Not going ahead";
+/** The same press on changed terms: it says no to the change only, and the version agreed keeps running. */
+export const KEEP_CURRENT_TERMS_LABEL = "Keep the current terms";
+export const FINAL_TERMS_KEPT_LINE = (atIso: string) => `The site kept the terms agreed before, ${finalTermsDate(atIso)}.`;
+/** Whether a version declined was a change to terms already agreed by then. */
+export function declinedAChange(versions: readonly Pick<FinalTermsVersionView, "status" | "agreedAtIso" | "declinedAtIso">[],
+  version: Pick<FinalTermsVersionView, "status" | "declinedAtIso">): boolean {
+  const { status, declinedAtIso } = version;
+  return status === "declined" && declinedAtIso !== undefined
+    && versions.some(other => other.status === "agreed" && other.agreedAtIso !== undefined && other.agreedAtIso <= declinedAtIso);
+}
 export const FINAL_TERMS_COMPANY_LEAD = "You and the site agreed to meet. Send your final terms here; the site answers on its job page.";
 export const finalTermsFigureLabel = (company: string) => `${company}'s own figure. Paid directly to ${company}, not through Blueprint.`;
 export const FINAL_TERMS_SENT_LINE = (atIso: string) => `Sent ${finalTermsDate(atIso)}. Waiting for the site.`;

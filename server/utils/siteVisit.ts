@@ -338,10 +338,10 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
 async function visitOutcomes(intro: Data, sides: readonly VisitSide[], atIso: string): Promise<Data | null> {
   const { outcomeQuestionsEnded } = await import("./jobOutcomeGate");
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
-  const add = sides.filter(who => !outcomeQuestionsEnded({ outcomes: intro.outcomes }, who));
+  const add = sides.filter(who => !outcomeQuestionsEnded({ outcomes: intro.outcomes, finalTerms: intro.finalTerms }, who));
   if (!add.length) return null;
   const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), ...add.map(by => ({ by, state: "site_visit", atIso, source: "visit" }))];
-  return { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+  return { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, intro.finalTerms) };
 }
 
 /* ------------------------------------------------------------------------------------------ operations */
@@ -470,10 +470,10 @@ export function answerVisitHappened(input: { requestId: string; companyId: strin
     if (input.side === "site") {
       const { siteProgressMark } = await import("./jobIntroductions");
       const { progress, outcomes } = await siteProgressMark(ctx.intro, "visit", true, () => new Date(ctx.nowMs), { atIso: visit.start });
-      introPatch = { progress: { ...progress, updatedAtIso: ctx.atIso, markedBy: "site" }, ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) } : {}) };
-    } else if (!outcomeQuestionsEnded({ outcomes: ctx.intro.outcomes }, "company")) {
+      introPatch = { progress: { ...progress, updatedAtIso: ctx.atIso, markedBy: "site" }, ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, ctx.intro.finalTerms) } : {}) };
+    } else if (!outcomeQuestionsEnded({ outcomes: ctx.intro.outcomes, finalTerms: ctx.intro.finalTerms }, "company")) {
       const outcomes = [...(Array.isArray(ctx.intro.outcomes) ? ctx.intro.outcomes : []), { by: "company", state: "site_visit", atIso: visit.start, source: "visit" }];
-      introPatch = { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+      introPatch = { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, ctx.intro.finalTerms) };
     }
     return { ok: true, wait: "keep", mail: [], introPatch, next: { ...visit, rev: visit.rev, answers, happened: visit.happened ?? { by: input.side, atIso: ctx.atIso }, history } };
   });
