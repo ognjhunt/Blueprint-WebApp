@@ -102,6 +102,16 @@ describe("process error handlers", () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it("sends Slack no link or email an error's words carried", async () => {
+    const handlers = captureHandlers();
+    const alert = vi.fn(async (_key: string, _message: string) => undefined);
+    installProcessErrorHandlers({ processName: "web", alert, exit: vi.fn() });
+    handlers.unhandledRejection(new Error("could not open https://fullshift.com/claim/private-token for a@example.com"));
+    await Promise.resolve();
+    expect(alert.mock.calls[0][1]).toContain("could not open");
+    expect(alert.mock.calls[0][1]).not.toMatch(/private-token|a@example\.com/);
+  });
+
   it("still exits when the alert hangs", async () => {
     const handlers = captureHandlers();
     const exit = vi.fn();

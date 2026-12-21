@@ -1,3 +1,4 @@
+import { redactTelemetryText } from "../../client/src/lib/invitationPrivacy";
 import { logger } from "../logger";
 import { sendSlackMessage } from "./slack";
 
@@ -70,9 +71,10 @@ function processLabel(processName: string) {
 }
 
 function errorSummary(value: unknown): string {
-  if (value instanceof Error) return `${value.name}: ${value.message}`.slice(0, 300);
+  // An error's words can quote an address or a signed link; Slack gets neither.
+  if (value instanceof Error) return redactTelemetryText(`${value.name}: ${value.message}`).slice(0, 300);
   try {
-    return String(value).slice(0, 300);
+    return redactTelemetryText(String(value)).slice(0, 300);
   } catch {
     return "unprintable rejection reason";
   }

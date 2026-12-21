@@ -6,7 +6,7 @@ import rateLimit from "express-rate-limit";
 import { GLOBAL_RATE_LIMIT_SKIP_PATHS } from "./utils/globalRateLimitPolicy";
 
 import { registerRoutes } from "./routes";
-import { privateWorkLogPath } from "./utils/blueprintWorkLogPrivacy";
+import { loggedRequestPath } from "./utils/blueprintWorkLogPrivacy";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic } from "./vite";
@@ -14,13 +14,12 @@ import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
-import { attachRequestMeta, logger, generateTraceId, logSecurityEvent } from "./logger";
+import { attachRequestMeta, logger, logSecurityEvent } from "./logger";
 import { describeInviteeAllowlist } from "./utils/inviteeAllowlist";
-import { incrementRequestCount, incrementErrorCount } from "./routes/health";
+import { trackRequests } from "./utils/requestTracking";
 import { validateEnv } from "./config/env";
 import { createRateLimitRedisStore } from "./utils/rate-limit-redis";
 import {
-  clientIp,
   clientIpRateLimitKey,
   describeClientIpResolution,
   pinClientIp,
@@ -309,69 +308,7 @@ app.use("/api/auth", authLimiter);
 const serverErrorRateMonitor = createServerErrorRateMonitor();
 
 // Request tracking middleware
-app.use((req, res, next) => {
-  const startTime = process.hrtime.bigint();
-
-  // Generate or use existing trace ID
-  const traceId = (req.headers["x-trace-id"] as string) || generateTraceId();
-  res.locals.requestId = traceId;
-  res.locals.traceId = traceId;
-
-  // Set trace ID in response header for client debugging
-  res.setHeader("X-Trace-ID", traceId);
-
-  // Track request count for metrics
-  incrementRequestCount();
-
-  res.on("finish", () => {
-    if (!req.path.startsWith("/health")) {
-      serverErrorRateMonitor.record(res.statusCode, privateWorkLogPath(req.path));
-    }
-    // Skip logging for non-API routes and health checks
-    if (!req.path.startsWith("/api") && !req.path.startsWith("/health")) {
-      return;
-    }
-
-    // Skip verbose health check logging
-    if (req.path.startsWith("/health") && res.statusCode === 200) {
-      return;
-    }
-
-    const endTime = process.hrtime.bigint();
-    const durationMs = Number(endTime - startTime) / 1_000_000;
-
-    const logLevel = res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info";
-
-    if (res.statusCode >= 500) {
-      incrementErrorCount();
-    }
-
-    logger[logLevel](
-      attachRequestMeta({
-        traceId,
-        requestId: traceId,
-        method: req.method,
-        path: privateWorkLogPath(req.originalUrl || req.path),
-        statusCode: res.statusCode,
-        durationMs: Number.isFinite(durationMs) ? Math.round(durationMs) : undefined,
-        contentLength: req.headers["content-length"],
-        userAgent: req.headers["user-agent"],
-        ip: clientIp(req, clientIpConfig),
-      }),
-      `${req.method} ${privateWorkLogPath(req.originalUrl || req.path)} ${res.statusCode} - ${durationMs.toFixed(2)}ms`,
-    );
-
-    // Log slow requests
-    if (durationMs > 5000) {
-      logger.warn(
-        { traceId, path: privateWorkLogPath(req.path), durationMs },
-        `Slow request detected: ${privateWorkLogPath(req.path)} took ${durationMs.toFixed(2)}ms`
-      );
-    }
-  });
-
-  next();
-});
+app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
 
 (async () => {
   registerRoutes(app);
@@ -397,7 +334,7 @@ app.use((req, res, next) => {
         ...attachRequestMeta({
           requestId: res.locals?.requestId,
           method: req.method,
-          path: privateWorkLogPath(req.originalUrl || req.path),
+          path: loggedRequestPath(req.originalUrl || req.url),
           status,
         }),
         err,
