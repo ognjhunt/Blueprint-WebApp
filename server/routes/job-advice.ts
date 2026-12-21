@@ -118,15 +118,17 @@ router.post("/video", async (req, res, next) => {
   // counts, keeps or reads anything, so a video taken back at that moment is not kept.
   let gone = false;
   res.once("close", () => { if (!res.writableEnded) gone = true; });
+  // The spooled upload is deleted before the page hears back, whatever the outcome: by then it is gone from this disk.
+  let stored: string | null = null;
+  let failure: unknown;
   try {
-    const { id } = await storeJobCheckVideo(file, typeof req.body?.statement === "string" ? req.body.statement : "", clientIpRateLimitKey(req),
-      undefined, () => !gone && !req.socket?.destroyed);
-    res.status(201).json({ video: id });
+    stored = (await storeJobCheckVideo(file, typeof req.body?.statement === "string" ? req.body.statement : "", clientIpRateLimitKey(req),
+      undefined, () => !gone && !req.socket?.destroyed)).id;
   } catch (error) {
-    refuse(res, error);
-  } finally {
-    await unlink(file.path).catch(() => undefined);
+    failure = error;
   }
+  await unlink(file.path).catch(() => undefined);
+  return stored ? res.status(201).json({ video: stored }) : refuse(res, failure);
 });
 
 router.get("/video/:id", async (req, res) => {
