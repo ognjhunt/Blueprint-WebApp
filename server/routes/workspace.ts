@@ -6,6 +6,7 @@ import { stationSaveSchema } from "../../client/src/lib/companyStation";
 import { companyStation } from "../utils/companyStation";
 import { JOB_PREFERENCES_ASK_CLOSED_FIELD, JOB_PREFERENCES_FIELD } from "../utils/jobPreferences";
 import { logger } from "../logger";
+import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
 import {
   Router,
   type Request,
@@ -66,11 +67,14 @@ const handle =
           .status(400)
           .json({ error: error.issues.map((item) => item.message).join(" ") });
       const status = typeof error?.status === "number" ? error.status : 500;
+      // This answers in place of the app's error handler, so the cause is logged here.
+      if (status >= 500)
+        logger.error({ err: error, path: loggedRequestPath(req.originalUrl), requestId: res.locals.requestId }, "Workspace request failed");
       return res.status(status).json({
         error:
           status < 500
             ? error.message
-            : "Your account could not be updated. Please try again.",
+            : "We could not do that just now. Please try again.",
         ...(status < 500 && typeof error?.code === "string"
           ? { code: error.code }
           : {}),
