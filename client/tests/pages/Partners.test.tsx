@@ -107,7 +107,7 @@ describe("the page for deployment companies", () => {
       const job = within(panel).getByRole("region", { name: "The job" });
       expect(job).toHaveTextContent(entry.sentence);
       expect(job).toHaveTextContent(entry.done);
-      for (const fact of entry.facts) expect(within(job).getByText(fact)).toBeVisible();
+      expect(panel).toHaveTextContent(entry.setting);
       // The clip: only this tab's video exists; it is muted, looping, has its poster and says it is a computer-made example.
       const videos = sample.querySelectorAll("video");
       expect(videos).toHaveLength(1);
@@ -172,66 +172,47 @@ describe("the page for deployment companies", () => {
     expect(wide()).toHaveLength(4);
   });
 
-  // The first-yes design (2026-12-14, 8): the example that leads is a full packet in the labels an approved company reads,
-  // what counts as done, what a visit needs to confirm, and the three answers, shown but pressing nothing.
-  it("leads with a made-up packing job: a full packet, what counts as done, what a visit confirms, and the three answers, inert", () => {
+  it("shows each estimate beside the matching work area and visit checks", () => {
     render(<Partners />);
-    const sample = document.getElementById("sample-job")!;
-    expect(within(sample).getByText(SAMPLE_JOB.lead).compareDocumentPosition(within(sample).getAllByRole("tab")[0]!)
-      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const panel = within(sample).getByRole("tabpanel");
-    expect(within(panel).getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
-    const job = within(panel).getByRole("region", { name: "The job" });
-    expect(job).toHaveTextContent(/fulfilment centre in Texas/i);
-    expect(job).toHaveTextContent(/personal care/i);
-    expect(within(job).getByRole("heading", { name: "The site's answers" })).toBeVisible();
-    const packet = job.querySelector("dl")!;
-    const rows = [...packet.querySelectorAll("div")].map(row => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]);
-    expect(rows).toEqual([
-      ["Times an hour", "180 orders"],
-      ["Hours a week", "40–80"],
-      ["People on the job", "2"],
-      ["Weight", "Up to 3 lb"],
-      ["Items per order", "1–4"],
-      ["When", "Within three months"],
-      ["Approval", "Yes, approved"],
-      ["Video", "On file"],
-      ["Where else", "Other locations we operate"],
-      ["How many others", "4"],
-    ]);
-    expect(within(job).getByRole("heading", { name: "What counts as done" })).toBeVisible();
-    expect(job).toHaveTextContent("Every order has the right items, is sealed, and has the right shipping label on it.");
-    expect(within(job).getByRole("heading", { name: "What a visit needs to confirm" })).toBeVisible();
-    expect(job).toHaveTextContent("Whether the conveyor, label printer and packing station that are there now can be used as they are.");
-    const answers = within(job).getByRole("list", { name: "The answers you can give" });
-    expect([...answers.querySelectorAll("li")].map(item => item.textContent)).toEqual(["Apply", "Need more details", "Not a fit"]);
-    // Shown, not pressed: no link, button, field or form anywhere in the example.
-    expect(within(panel).queryByRole("link")).toBeNull();
-    expect(panel.querySelector("button, input, form, a")).toBeNull();
-    expect(panel).not.toHaveTextContent(/pilot|\$\s?\d|Tested it|\bAI robot/i);
+    for (const entry of SAMPLE_JOBS) {
+      fireEvent.click(screen.getByRole("tab", { name: entry.tab }));
+      const job = screen.getByRole("region", { name: "The job" });
+      const estimate = within(job).getByRole("complementary");
+      expect(screen.queryByRole("group", { name: "View as" })).toBeNull();
+      expect(screen.queryByText(/^(Operator|Site)$/)).toBeNull();
+      expect(within(estimate).getByRole("heading", { name: "Site estimate" })).toBeVisible();
+      expect(within(estimate).getByRole("button", { name: "Apply" })).toBeVisible();
+      expect(estimate).toHaveTextContent(entry.volume);
+      expect(estimate).toHaveTextContent(entry.unit);
+      for (const value of [entry.hours, entry.people, entry.start, entry.approval, entry.question]) {
+        expect(estimate).toHaveTextContent(value);
+      }
+      for (const [key, value] of entry.area) expect(job).toHaveTextContent(key + value);
+      for (const check of entry.checks) expect(job).toHaveTextContent(check);
+      expect(job.querySelector("a, form, input")).toBeNull();
+    }
   });
 
-  // Owner, 2026-12-15: only the first had the site's answers, what a visit confirms and the three answers, and the other
-  // six showed empty space under them. Every example shows all of them now, inert like the first.
-  it("gives every example the site's answers, what a visit needs to confirm and the three answers, inert", () => {
+  it("keeps responses and bookmarks local to one example and resets them", () => {
     render(<Partners />);
-    const sample = document.getElementById("sample-job")!;
-    for (const [i, tab] of within(sample).getAllByRole("tab").entries()) {
-      fireEvent.click(tab);
-      const entry = SAMPLE_JOBS[i]!;
-      const panel = within(sample).getByRole("tabpanel");
-      const job = within(panel).getByRole("region", { name: "The job" });
-      expect(within(job).getByRole("heading", { name: "The site's answers" })).toBeVisible();
-      const rows = [...job.querySelectorAll("dl > div")].map(row => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]);
-      expect(rows).toEqual(entry.packet.map(row => [row.label, row.value]));
-      expect(rows.length).toBeGreaterThanOrEqual(8);
-      expect(within(job).getByRole("heading", { name: "What a visit needs to confirm" })).toBeVisible();
-      expect(job).toHaveTextContent(entry.visitConfirms);
-      const answers = within(job).getByRole("list", { name: "The answers you can give" });
-      expect([...answers.querySelectorAll("li")].map(item => item.textContent)).toEqual(["Apply", "Need more details", "Not a fit"]);
-      expect(panel.querySelector("button, input, form, a")).toBeNull();
-      expect(panel).not.toHaveTextContent(/pilot|\$\s?\d|Tested it|\bAI robot/i);
-    }
+    const sample = within(screen.getByRole("region", { name: "Example jobs" }));
+    const button = (name: string) => sample.getByRole("button", { name, exact: true });
+    fireEvent.click(button("Save job"));
+    fireEvent.click(button("Need more details"));
+    expect(sample.getByRole("status")).toHaveTextContent(SAMPLE_JOBS[0]!.question);
+    fireEvent.click(button("Next example"));
+    expect(button("Save job")).toHaveAttribute("aria-pressed", "false");
+    expect(sample.queryByRole("status")).toBeNull();
+    fireEvent.click(button("Previous example"));
+    expect(button("Saved")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Need more details")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(button("Apply"));
+    expect(sample.getByRole("status")).toHaveTextContent("Nothing sent");
+    fireEvent.click(button("Not a fit"));
+    expect(sample.getByRole("status")).toHaveTextContent("equipment");
+    fireEvent.click(button("Reset example"));
+    expect(button("Save job")).toHaveAttribute("aria-pressed", "false");
+    expect(sample.queryByRole("status")).toBeNull();
   });
 
   it("clicking a tab or Next shows that example and hides the others; Previous goes back", () => {
@@ -406,7 +387,7 @@ describe("the page for deployment companies", () => {
       }
     });
 
-    it("keeps every example's text in the page so the section never changes height, with only the selected one shown and its clip loaded", () => run(sample => {
+    it("keeps seven tab targets with only the selected preview and its clip loaded", () => run(sample => {
       const panels = sample.querySelectorAll('[role="tabpanel"]');
       expect(panels).toHaveLength(7);
       expect(sample.querySelectorAll("[role=tabpanel]:not([hidden])")).toHaveLength(1);
