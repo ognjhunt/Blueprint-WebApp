@@ -1,73 +1,90 @@
 import { useEffect, useState } from "react";
-import type { FleetReport, FleetStation } from "@/lib/fleet";
+import { FleetTable, siteOf, type Row } from "./FleetTable";
 
-function Shift({ report: r }: { report: FleetReport }) {
-  const review = Object.entries(r.checks ?? {}).filter(([, ok]) => !ok).map(([name]) => name);
-  const causes = Object.entries(r.causes).map(([name, n]) => `${name} ${n}`).join(", ");
-  return <div className="fleet-shift">
-    <strong>{r.day} · {r.hours}</strong>
-    <p>{r.delivered} delivered · {r.failed} failed · {r.pending} pending · {(60 * r.delivered / r.minutes).toFixed(1)} delivered/hr</p>
-    {causes && <p>Failures by cause · {causes}</p>}
-    <p>{r.operations ? `${Math.floor(r.operations.seconds / 60)}m ${r.operations.seconds % 60}s downtime · ${r.operations.fault} faults · ${r.operations.intervention} interventions` : "No operations log for this shift"}</p>
-    <p>{r.checked ? `Setup on ${new Date(r.checked).toLocaleString()} · ${review.length ? "Review " + review.join(", ") : "All four checks passed"}` : "No setup check reported"}</p>
-  </div>;
-}
+type Station = Pick<Row, "name" | "live" | "received" | "pairing"> & {
+  id: string; connected: boolean; reports: Row["history"];
+};
 
 export function SiteFleet({ token }: { token: string }) {
-  const [stations, setStations] = useState<FleetStation[]>([]);
-  const [name, setName] = useState("");
-  const [secret, setSecret] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const [data, setData] = useState<{ stations: Station[]; now: number }>();
+  const [filter, select] = useState("");
+  const [pair, setPair] = useState<{ name: string; code: string; until: number }>();
+  const [busy, working] = useState(false);
+  const [error, warn] = useState("");
+  const [lost, setLost] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [revision, refresh] = useState(0);
+
   async function request(body: object) {
-    const response = await fetch("/api/fleet/stations", { method: "POST", referrerPolicy: "no-referrer",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
-    if (response.status === 409) throw new Error("That station is connected. Choose another name.");
-    if (response.status === 403) throw new Error("Request a fresh fleet link from Sign in.");
-    if (!response.ok) throw new Error("Could not update your fleet. Try again.");
-    return response.status === 204 ? null : response.json();
+    return fetch("/api/fleet/stations", { method: "POST", referrerPolicy: "no-referrer",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
   }
-  async function update(action?: object) {
-    setBusy(true); setError("");
+
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    async function read() {
+      try {
+        const response = await request({ action: "list" });
+        if (!active) return;
+        if (response.status === 403) { active = false; setExpired(true); return; }
+        if (!response.ok) throw Error();
+        const next = await response.json();
+        if (active) { setData(next); setLost(false); }
+      } catch { if (active) setLost(true); }
+      finally { if (active) timer = window.setTimeout(read, pair ? 3000 : 15000); }
+    }
+    void read();
+    return () => { active = false; clearTimeout(timer); };
+  }, [token, revision, pair]);
+
+  async function change(name: string, add: boolean) {
+    working(true); warn("");
     try {
-      if (action) {
-        const added = await request(action);
-        setSecret(added?.token ?? "");
-        setName(""); setConfirm("");
-      }
-      setStations((await request({ action: "list" })).stations);
-    } catch (e) { setError(e instanceof Error ? e.message : "Try again."); }
-    finally { setBusy(false); }
+      const action = add ? {action:"add",name} : {action:"disconnect",id:data?.stations.find(s => s.name === name)?.id};
+      const response = await request(action);
+      if (response.status === 403) { setExpired(true); return; }
+      if (response.status === 409) { warn("That station is connected. Choose another name."); return; }
+      if (!response.ok) throw Error();
+      if (add) {
+        const {code} = await response.json();
+        setPair({name, code, until: Date.now()+600000});
+        select(siteOf(name));
+      } else setPair(undefined);
+      refresh(n => n + 1);
+    } catch { warn("Could not update your fleet. Try again."); }
+    finally { working(false); }
   }
-  useEffect(() => { void update(); }, []);
+
+  const rows = (data?.stations ?? []).map(s => ({...s, active:s.connected, history:s.reports}));
+  const linked = pair && rows.some(r=>r.name===pair.name && r.active);
+  if (expired) return <a className="bare-link" href="/sign-in?fleet=1">Sign in again to see your fleet</a>;
   return <section className="site-fleet">
-    <p>See the last 30 completed shifts from each station. Counts are attempts, and rates use scheduled hours.</p>
-    {secret ? <div className="fleet-connect">
-      <strong>Connect Fullshift Station</strong>
-      <p>Save this upload key now. It appears only once. Keep it out of chat.</p>
-      <label>FLEET_TOKEN<input readOnly value={secret} onFocus={e => e.target.select()} /></label>
-      <label>FLEET_URL<input readOnly value={window.location.origin + "/api/fleet"} onFocus={e => e.target.select()} /></label>
-      <p>Set both on the station computer. Run <code>./fullshift fleet watch JOB YYYY-MM-DD 08:00-16:00</code> with your job name, first date and local hours.</p>
-      <button className="ms-button" onClick={() => setSecret("")}>Done</button>
-    </div> : <form onSubmit={e => { e.preventDefault(); void update({ action: "add", name }); }}>
-      <label>Station and job<input required maxLength={80} placeholder="Bench 1 · Packing" value={name} onChange={e => setName(e.target.value)} /></label>
-      <button className="ms-button" disabled={busy || !name.trim()}>Add station</button>
+    {pair ? <div className="fleet-connect">
+      {linked ? <strong role="status">{pair.name} connected</strong>
+        : Date.now() >= pair.until ? <button className="ms-button" disabled={busy} onClick={()=>void change(pair.name,true)}>Get a fresh code</button>
+        : <>
+          <strong>Connect {pair.name}</strong>
+          <p>On the station computer, open the Fullshift Station folder and run <code>./fullshift connect</code> (Windows <code>python fullshift connect</code>).</p>
+          <label>Paste this code when prompted<input readOnly value={pair.code} onFocus={e=>e.target.select()}/></label>
+          <p>Use once within 10 minutes. Keep this code private. Leave reporting open or restart with <code>./fullshift sync</code>.</p>
+        </>}
+      <button className="ms-button" onClick={()=>setPair(undefined)}>Done</button>
+    </div> : <form onSubmit={e=>{
+        e.preventDefault();
+        const form=new FormData(e.currentTarget);
+        const parts=["site","station"].map(k=>String(form.get(k)).trim());
+        if(parts.some(x=>!x || x.includes("/"))) return warn("Enter both names without slashes.");
+        void change(parts.join(" / "),true);
+      }}>
+      <label>Site<input name="site" required maxLength={60} defaultValue={filter} placeholder="Austin" /></label>
+      <label>Station<input name="station" required maxLength={60} placeholder="Packing 01" /></label>
+      <button className="ms-button" disabled={busy || !data || lost}>Add station</button>
     </form>}
-    <p>Use one connection per station and job. Station sends totals and setup checks. Photos and order IDs stay out of fleet reports.</p>
-    {error && <p role="alert">{error}</p>}
-    <button className="bare-link" disabled={busy} onClick={() => void update()}>{busy ? "Loading…" : "Refresh shifts"}</button>
-    {stations.map(s => <article key={s.id}>
-      <div className="your-jobs-head"><h2>{s.name}</h2>
-        {!s.connected ? <button className="bare-link" disabled={busy || !!secret} onClick={() => void update({ action: "add", name: s.name })}>Reconnect</button>
-          : confirm === s.id ? <div><button className="bare-link" disabled={busy} onClick={() => void update({ action: "disconnect", id: s.id })}>Stop uploads and keep history</button>{" "}
-            <button className="bare-link" onClick={() => setConfirm("")}>Cancel</button></div>
-          : <button className="bare-link" disabled={busy || !!secret} onClick={() => setConfirm(s.id)}>Disconnect</button>}
-      </div>
-      {!s.connected && <p>Disconnected</p>}
-      {s.reports.length ? <Shift report={s.reports[0]} /> : <p>No completed shifts received yet.</p>}
-      {s.reports.length > 1 && <details><summary>Earlier shifts ({s.reports.length - 1})</summary>
-        {s.reports.slice(1).map(r => <Shift key={r.day + r.hours} report={r} />)}</details>}
-    </article>)}
+    <p>Updates every minute. Fullshift receives totals and status. Photos and order IDs stay out of reports.</p>
+    {error&&<p role="alert">{error}</p>}
+    <FleetTable rows={rows} now={data?.now??0} lost={lost} busy={busy||!!pair||lost} change={change}
+      filter={filter} select={select} loading={!data}/>
   </section>;
 }

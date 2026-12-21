@@ -16,4 +16,3 @@ export const shiftReport = z.object({
   && Object.values(r.causes).reduce<number>((sum, n) => sum + (n ?? 0), 0) === r.failed);
 
 export type FleetReport = z.infer<typeof shiftReport>;
-export type FleetStation = { id: string; name: string; reports: FleetReport[]; connected: boolean };

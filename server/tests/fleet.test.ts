@@ -33,10 +33,18 @@ const report = { day: "2026-10-11", hours: "08:00-16:00", minutes: 480, delivere
   checks: { "arm check": true, "set up": true, rehearsal: false, "bad case": true }, checked: "2026-10-11T07:53:30.000+00:00" };
 const list = async (key: string) => (await (await post("stations", key, { action: "list" })).json()).stations;
 
+async function connect(owner: string, name: string) {
+  const { code } = await (await post("stations", owner, { action: "add", name })).json();
+  const reply = await post("pair", code, {});
+  expect(reply.status).toBe(200);
+  expect((await post("pair", code, {})).status).toBe(401);
+  return reply.json();
+}
+
 it("isolates owners, rotates upload keys, refuses private data and replaces corrections", async () => {
   const add = { action: "add", name: "Packing" };
   expect((await post("stations", "invalid", add)).status).toBe(403);
-  const { token } = await (await post("stations", first, add)).json();
+  const { token } = await connect(first, add.name);
   expect((await post("stations", first, add)).status).toBe(409);
   expect((await post("stations", token, { action: "list" })).status).toBe(403);
   expect((await post("shifts", first, report)).status).toBe(401);
@@ -46,14 +54,22 @@ it("isolates owners, rotates upload keys, refuses private data and replaces corr
   expect((await post("shifts", token, report)).status).toBe(204);
   const corrected = { ...report, pending: 0, delivered: 13 };
   expect((await post("shifts", token, corrected)).status).toBe(204);
+  const live = { current: corrected, state: "fault" };
+  expect((await post("live", token, { ...live, photos: [] })).status).toBe(400);
+  expect((await post("live", token, live)).status).toBe(204);
   const [station] = await list(first);
+  expect(station.live).toEqual(live);
+  expect(station.received).toBeGreaterThan(0);
+  expect(station.pairHash).toBeUndefined();
   expect(station.reports).toEqual([corrected]);
   expect(station.secretHash).toBeUndefined();
   expect(await list(other)).toEqual([]);
   const stop = { action: "disconnect", id: station.id };
   expect((await post("stations", other, stop)).status).toBe(404);
   expect((await post("stations", first, stop)).status).toBe(204);
-  const replacement = await (await post("stations", first, add)).json();
+  expect((await post("live", token, live)).status).toBe(401);
+  expect((await list(first))[0].live).toBeNull();
+  const replacement = await connect(first, add.name);
   expect((await post("shifts", token, report)).status).toBe(401);
   for (let i = 31; i >= 1; i--) {
     expect((await post("shifts", replacement.token, { ...report, day: "2026-10-" + String(i).padStart(2,"0") })).status).toBe(204);
@@ -64,9 +80,33 @@ it("isolates owners, rotates upload keys, refuses private data and replaces corr
   expect(latest[29].day).toBe("2026-10-02");
 });
 
+it("expires unused codes and invalidates superseded codes", async () => {
+  const owner = createPosterJobsToken("e1-" + "c".repeat(64));
+  const add = { action: "add", name: "Unpaired" };
+  const issue = async () => (await (await post("stations", owner, add)).json()).code;
+  const old = await issue();
+  const current = await issue();
+  expect((await post("pair", old, {})).status).toBe(401);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 601000);
+  try { expect((await post("pair", current, {})).status).toBe(401); }
+  finally { clock.mockRestore(); }
+});
+
 it.runIf(process.env.STATION_SOURCE)("accepts the real Station transport on loopback", async () => {
-  const { token } = await (await post("stations", other, { action: "add", name: "Robot" })).json();
-  await promisify(execFile)("python3", ["-c", "import fleet,json,sys; fleet.send(sys.argv[1],sys.argv[2],json.loads(sys.argv[3]))",
-    url, token, JSON.stringify(report)], { cwd: process.env.STATION_SOURCE });
-  expect((await list(other))[0].reports).toEqual([report]);
+  const { code } = await (await post("stations", other, { action: "add", name: "Robot" })).json();
+  // Substitute only the TLS connection for this loopback test.
+  const program = `
+import fleet,json,sys,http.client
+from unittest.mock import patch
+from urllib.parse import urlsplit
+url,code,report = sys.argv[1:]
+with patch("fleet.http.client.HTTPSConnection",return_value=http.client.HTTPConnection(urlsplit(url).netloc)):
+    token=fleet.pair(code)
+fleet.send(url,token,json.loads(report))
+fleet.send(url,token,{"current":json.loads(report),"state":"running"},"/live")
+`;
+  await promisify(execFile)("python3", ["-c", program, url, code, JSON.stringify(report)], { cwd: process.env.STATION_SOURCE });
+  const [row] = await list(other);
+  expect(row.reports).toEqual([report]);
+  expect(row.live.state).toBe("running");
 });
