@@ -464,6 +464,8 @@ export async function reserveBrowserStoredUploadRetry(selected: BrowserStoredUpl
 
 /** A failed write frees only its own claim; a newer claim is never erased. */
 export async function releaseBrowserUpload(reservation: BrowserWriteReservation): Promise<void> {
+  // First: a writer that is done must not go on renewing a claim whose release failed.
+  stopRenewing(reservation.id);
   if (!db || !validReservation(reservation)) throw new Error("browser_pending_unavailable");
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(reservation.capture_id);
   await db.runTransaction(async (transaction) => {
@@ -474,7 +476,6 @@ export async function releaseBrowserUpload(reservation: BrowserWriteReservation)
     if (active.id === reservation.id)
       transaction.set(ref, { browser_upload_reservation: null }, { merge: true });
   });
-  stopRenewing(reservation.id);
 }
 
 export async function loadBrowserPending(captureId: string): Promise<BrowserPending | null> {

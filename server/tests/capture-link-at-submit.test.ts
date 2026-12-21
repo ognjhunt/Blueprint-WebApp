@@ -2687,6 +2687,26 @@ describe("the write reservation", () => {
     }
   });
 
+  it("lapses in minutes when its writer is done and the release itself fails", async () => {
+    const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
+    const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
+    const lost = { request_id: "req-lease-lost", scene_id: "site-req-lease-lost", capture_id: "walkthrough-req-lease-lost" };
+    vi.useFakeTimers();
+    const store = vi.spyOn(dbAdmin!, "runTransaction");
+    try {
+      const held = await reserveBrowserUpload(lost);
+      store.mockRejectedValueOnce(new Error("14 UNAVAILABLE: firestore"));
+      await expect(releaseBrowserUpload(held)).rejects.toThrow("UNAVAILABLE");
+      await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+      const next = await reserveBrowserUpload(lost);
+      await releaseBrowserUpload(next);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      store.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("names a time that is true when it refuses", async () => {
     seedRequest("req-lease-said", { disposition: "qualified" });
     const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
