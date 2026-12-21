@@ -186,32 +186,16 @@
 /* One card as the loaded list draws it: the row's 20px top margin and its 120px (one job, desktop). */
 .find-jobs .pj-pending-card { margin-top: 20px; height: 120px; }
 
-/* How it works beside the application; what else a live job shows beside how a company answers (Bench's `.feature`). */
-.fj-feature { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: var(--b-gap); align-items: start; padding-block: clamp(56px, 6.7vw, 108px); }
-.fj-intro + .fj-benefits, .fj-apply { border-top: 1px solid var(--site-line); }
-.find-jobs .fj-apply h2 { margin-bottom: 30px; }
 /* Center the application when it fits. Keep its heading visible on short screens. */
 .fj-intro #partner-application {
   scroll-margin-top: 24px;
   scroll-margin-top: max(16px, 50dvh - var(--application-half-height, 50dvh));
 }
-.fj-steps li { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }
-.fj-steps li:first-child { padding-top: 0; }
-.fj-steps li:last-child { padding-bottom: 0; border-bottom: 0; }
-.fj-steps li > span { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.fj-steps p { margin-top: 8px; color: var(--site-muted); }
-.fj-more { padding-top: 0; }
-/* What an approved company gets (site audit, 2026-12-17): one rule-separated row each, as the steps beside the form, the
-   title in the ink and its line muted after it. */
-.fj-benefit-list li { padding: 18px 0; border-bottom: 1px solid var(--site-line); color: var(--site-muted); }
-.fj-benefit-list li:first-child { padding-top: 0; }
-.fj-benefit-list li:last-child { padding-bottom: 0; border-bottom: 0; }
-.fj-benefit-list strong { display: block; margin-bottom: 4px; color: var(--site-ink); }
-.find-jobs .fj-more p + .pp-button { margin-top: 14px; }
-
 /* The example jobs: the heading and its line, the tabs, then the clip on the left and the job on the right. */
 .fj-examples { padding-block: clamp(56px, 6.7vw, 108px); border-top: 1px solid var(--site-line); scroll-margin-top: 24px; }
 .find-jobs .fj-empty { margin-bottom: 24px; color: var(--site-muted); }
+.find-jobs .fj-preferences { margin-top: 28px; max-width: 72ch; color: var(--site-muted); }
+.fj-preferences strong { color: var(--site-ink); }
 .fj-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; width: fit-content; max-width: 100%; margin: 24px 0; border-bottom: 1px solid var(--site-line); }
 .fj-tabs [role="tab"] { display: inline-flex; align-items: center; min-width: 44px; min-height: 48px; margin-bottom: -1px; padding: 0; border: 0;
   border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted); font: inherit; font-size: 15px; font-weight: 700;
@@ -250,21 +234,17 @@
 
 /* The application in its panel: "Your company", the four fields, then Apply with the Privacy Policy beside it. */
 @media (max-width: 1179px) {
-  .find-jobs .fj-feature { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
   .fj-figtop small { font-size: 12px; }
   .fj-controls { gap: 0; }
   .fj-tabs { row-gap: 0; }
 }
 @media (max-width: 960px) {
   .fj-figtop small { max-width: 142px; }
-  .fj-steps li { grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
-  .find-jobs .fj-feature { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .fj-tabs { gap: 0 14px; }
 }
 @media (max-width: 800px) {
-  .find-jobs .fj-feature, .find-jobs .fj-player { grid-template-columns: minmax(0, 1fr); }
-  .find-jobs .fj-feature, .fj-examples { padding-block: 44px; }
-  .find-jobs .fj-more { padding-top: 0; }
+  .find-jobs .fj-player { grid-template-columns: minmax(0, 1fr); }
+  .fj-examples { padding-block: 44px; }
   .fj-tabs { margin-top: 18px; }
   .find-jobs .open-jobs-section, .find-jobs .open-jobs-pending { padding: 30px 0; }
   /* Bench's phone row is one column (the title, the meta line, the words, "See job"); Bench drops the icon there, but every
@@ -289,9 +269,6 @@
   .fj-figtop strong { margin-bottom: 3px; font-size: 15px; }
   .fj-pause { margin-left: 0; border: 0; }
   .fj-count { min-width: 40px; font-size: 12px; }
-  .fj-steps li { grid-template-columns: 32px minmax(0, 1fr); }
-  .fj-steps li > span { font-size: 21px; }
-  .find-jobs .fj-feature { gap: 24px; }
 }
 @media (max-width: 372px) {
   .fj-figtop { flex-wrap: wrap; }

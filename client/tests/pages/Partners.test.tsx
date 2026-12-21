@@ -5,7 +5,7 @@ import Partners from "@/pages/Partners";
 import { resetFindJobsPostersNearForTests } from "@/components/site/ExampleClips";
 import { JOBS_CLIPS } from "@/lib/exampleClips";
 import { EXAMPLE_CLIPS_HEAD_NOTE } from "@/lib/exampleClips";
-import { EXAMPLE_TAG, PARTNERS_BENEFITS, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
+import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 
 describe("the page for deployment companies", () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); resetFindJobsPostersNearForTests(); window.history.replaceState(null, "", "/"); });
@@ -34,17 +34,15 @@ describe("the page for deployment companies", () => {
     vi.spyOn(publicJobs, "SHOW_OPEN_JOBS", "get").mockReturnValue(true);
   }
   afterEach(() => vi.restoreAllMocks());
-  it("says what an approved company gets, after the request form and open jobs", async () => {
-    enableListings();
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).startsWith("/jobs.json")
-      ? new Response(JSON.stringify(jobsBody([oneJob])), { status: 200 }) : new Response("{}", { status: 404 })));
+  it("goes directly from signup to examples with one private preferences note", () => {
     render(<Partners />);
-    await screen.findByRole("link", { name: "Move a capsule into a container" });
-    const benefits = screen.getByRole("region", { name: "What you get once approved" });
-    expect(within(benefits).getAllByRole("listitem").map(item => item.textContent)).toEqual(PARTNERS_BENEFITS.map(item => `${item.title} ${item.line}`));
-    expect(document.getElementById("open-jobs")!.compareDocumentPosition(benefits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(document.getElementById("partner-application")!.compareDocumentPosition(benefits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(benefits).not.toHaveTextContent(/pilot|\$\s?\d|guarantee/i);
+    const sample = screen.getByRole("region", { name: "Example jobs" });
+    expect(sample.previousElementSibling).toBe(document.querySelector(".fj-intro"));
+    expect(within(sample).getByText("Hear about the jobs you want.")).toBeVisible();
+    expect(sample).toHaveTextContent("Only you and Fullshift see these preferences.");
+    expect(screen.queryByRole("heading", { name: /What you get once approved|How it works|What else you can see/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "On a live job" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Request access" })).toBeNull();
   });
 
   // Owner, 2026-12-16 ("Add all four"): from a listing's claim link, the form starts with the listing's name and website from
@@ -60,7 +58,7 @@ describe("the page for deployment companies", () => {
 
   // Owner, 2026-12-10: six computer-made clips with made-up details replaced the five real sample jobs. Bench's look
   // (2026-12-11): the tabs across the top, then the player: "Example job" and "Computer-made, not a real site" over the
-  // clip with its controls, and the job beside it; what a live job adds follows the section. `id="sample-job"` stays for
+  // clip with its controls, and the job beside it. `id="sample-job"` stays for
   // links already sent. The first-yes design (2026-12-14, 8): a seventh example leads, with a full packet.
   const TABS = ["Order packing", "Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"];
 
@@ -267,21 +265,6 @@ describe("the page for deployment companies", () => {
     expect(within(sample).getByRole("tab", { name: "Order packing" })).toHaveFocus();
   });
 
-  // Bench (2026-12-11): what a live job adds and how a company answers, once, after the example jobs (not beside each one).
-  it("says once, after the examples, what else a live job shows and how a company answers", () => {
-    render(<Partners />);
-    const sample = document.getElementById("sample-job")!;
-    const more = screen.getByRole("region", { name: "On a live job" });
-    expect(sample.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(more).getByRole("heading", { name: SAMPLE_JOB.liveAlsoTitle })).toBeVisible();
-    expect(within(more).getByText(SAMPLE_JOB.liveAlso)).toBeVisible();
-    expect(within(more).getByRole("heading", { name: "How you answer" })).toBeVisible();
-    expect(within(more).getByText("Choose Apply, Not a fit or Need more details. The site sees your company's name. You get its contact details when you both agree to meet. "
-      + "Agreeing to meet shares contact details both ways and commits neither side to hire or deploy.")).toBeVisible();
-    expect(within(more).getByRole("link", { name: "Request access" })).toHaveAttribute("href", "#partner-application");
-    expect(more).not.toHaveTextContent(/pilot|\$\s?\d/i);
-  });
-
   // Owner, 2026-12-10 ("can we loop through these as well?"): the examples move on after each clip's length, then wrap.
   describe("the examples moving on by themselves", () => {
     const ms = (clip: { seconds?: number }) => (clip.seconds ?? 11) * 1000;
@@ -486,7 +469,7 @@ describe("the page for deployment companies", () => {
     const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
     expect(hero.querySelector(".pp-hero-grid")).toBeNull();
     expect(within(hero).getAllByRole("button", { name: "Request access" })).toHaveLength(1);
-    expect(jobs.compareDocumentPosition(document.getElementById("how-it-works")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(jobs.compareDocumentPosition(document.getElementById("sample-job")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hero.compareDocumentPosition(document.getElementById("open-jobs")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById("open-jobs")!.previousElementSibling).toBe(hero);
     expect(document.body.textContent).not.toMatch(/Live jobs|Open now|Elsewhere in the US|No open jobs right now/);

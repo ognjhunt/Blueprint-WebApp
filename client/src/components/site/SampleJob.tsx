@@ -122,5 +122,6 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
         })}
       </div>
     </div>
+    <p className="fj-preferences"><strong>{SAMPLE_JOB.preferencesTitle}</strong> {SAMPLE_JOB.preferences}</p>
   </section>;
 }
