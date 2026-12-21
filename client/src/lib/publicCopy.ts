@@ -67,29 +67,6 @@ export const PARTNERS_TITLE = "Find work your robots can do.";
 export const SEE_EXAMPLE_JOBS = "See example jobs";
 export const PARTNERS_LEAD = "See what businesses need before you make a site visit.";
 export const PARTNERS_SMALL_PRINT = "Free for robot providers. We verify that your company deploys robots.";
-/**
- * "What you get once approved" on Find jobs (site audit, 2026-12-17), so a company that sees one open job that does not fit
- * still sees why joining is worth it. Each is what the code does: job preferences, private to the company and Fullshift, that
- * choose which new jobs it is emailed about, not which jobs it may see (`jobPreferences.ts`); an email per job or a daily
- * digest (`UpdatePreferencesForm`, `jobDigest.ts`); Apply, Need more details (a question to the site) or Not a fit
- * (`companyResponses.ts`; an application may carry an optional estimate the site sees, so the line does not say its terms stay
- * private); up to three published offers, one per kind of job (`CompanyHome.tsx`, `ONE_PER_KIND`), shown to sites whose job
- * they take (`jobOffers.ts`); and past deployments shown on the company's page as its own claim, which starts once an offer is
- * published, with its address to copy (`PastDeploymentsSettings.tsx`, `pastDeployments.ts`).
- */
-export const PARTNERS_BENEFITS_TITLE = "What you get once approved";
-export const PARTNERS_BENEFITS: readonly { key: string; title: string; line: string }[] = [
-  { key: "preferences", title: "Hear about the jobs you want.",
-    line: "Set the kinds of work, states, minimum weekly hours and heaviest item you take. Only you and Fullshift see these." },
-  { key: "emails", title: "Email when a job fits.", line: "One email per matching job, or a daily digest." },
-  { key: "respond", title: "Respond on your terms.", line: "Apply, ask the site a question or pass. Sharing an estimate is up to you." },
-  { key: "offer", title: "A standing offer, if you want one.",
-    line: "Publish up to three, one per kind of job, and sites with that kind of work see your terms." },
-  { key: "page", title: "A page that shows your track record.",
-    line: "Once you publish an offer, your company page lists deployments you've done elsewhere, marked as your own claim, with a link to share." },
-];
-/** Under "How you answer" on Find jobs: what agreeing to meet does, and what it does not (site audit, 2026-12-17). */
-export const MEETING_COMMITS_NEITHER = "Agreeing to meet shares contact details both ways and commits neither side to hire or deploy.";
 /** The Find jobs page's tab and search title: its heading, so the short nav label is explained where it lands. */
 export const PARTNERS_PAGE_NAME = "Find work your robots can do";
 
@@ -254,28 +231,17 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
  */
 export const REQUEST_ACCESS = "Request access";
 
-/**
- * What every example shares (`SampleJob.tsx`) and what Find jobs says under them (the Bench look, 2026-12-11): the heading,
- * the lead, what a live job also shows, and how a company answers.
- */
 export const SAMPLE_JOB = {
   tag: "Example jobs",
   lead: "These are made up to show what you can learn from a job packet.",
-  liveAlsoTitle: "What else you can see",
-  // The simulation is built when a company asks (owner, 2026-11-28), on a job with a video. Whether the job's object is in
-  // it is said on the job's own page, where it applies (owner, 2026-12-01: no "super depth on how something works").
-  liveAlso: "The site's answers, such as the heaviest item and peak rate. If the site adds a video, you can ask for a simulation to open in your own tools.",
-  // Before an introduction a site sees the company's name and website with its answer, and the company sees nothing that
-  // names the site (`teamJobAccess.ts`); each side's details go to the other only when both agree (`requestIntroduction`).
-  introduction: "The site sees your company's name. You get its contact details when you both agree to meet.",
-  cta: REQUEST_ACCESS,
+  preferencesTitle: "Hear about the jobs you want.",
+  preferences: "Once approved, choose the kinds of work and states you cover, your minimum weekly hours and the heaviest item you can handle. Only you and Fullshift see these preferences.",
 } as const;
 
 // Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
 // companies see it as soon as it is posted (owner, 2026-12-02: no trip to the inbox first); a video is optional,
 // added any time ("Add a video any time", the small aside). No time is claimed.
-// The 2026-12-06 redesign: each side's three steps, each with one short fact under its title. Since 2026-12-09 the home
-// page shows the site's (`HOW_STEPS`) and Find jobs the company's (`HOW_COMPANY_STEPS`), step 1 there beside its form. Every fact is what the
+// The home page shows three steps for each side. Every fact is what the
 // code does: three fields and no account (`SiteCaptureStart`), city and state only (`teamJobAccess.ts`), the site's
 // press before any contact detail (`requestIntroduction`), four fields (`PartnerApplication`), approval once and the
 // Terms before the first job (`companyCheck.ts`, `companyTerms.ts`), the three answers (`companyResponses.ts`).

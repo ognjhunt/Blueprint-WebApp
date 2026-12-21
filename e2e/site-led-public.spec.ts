@@ -60,8 +60,8 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(examples.getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
   await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.webp");
   await expect(examples.locator("video")).toHaveCount(1);
-  // What a live job adds, and how a company answers, follow the examples once, with Request access (Bench, 2026-12-11).
-  await expect(page.getByRole("region", { name: "On a live job" }).getByRole("link", { name: "Request access" })).toHaveAttribute("href", "#partner-application");
+  await expect(examples.getByText("Hear about the jobs you want.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "On a live job" })).toHaveCount(0);
   await expect(examples).not.toContainText(/Sample jobs|real deployment|YouTube/);
   // Bench's access page ("Request access"): the application beside the intro, and "‹ Find jobs" back to its place on Find jobs.
   await page.goto("/contact/robot-team");
@@ -72,7 +72,7 @@ test("on a small phone both entry points are visible before scrolling", async ({
 
 // The phone header (Bench, 2026-12-11): one row, the brand, "Post a job" and the menu button; the menu, a modal panel,
 // has every link. The site's steps are on the home page, a deployment company's on Find jobs.
-test("on a phone the header is one row with a menu, Find jobs is in the menu and the footer, and each side's steps are on its page", async ({ page }) => {
+test("on a phone the header is one row with a menu, Find jobs is in the menu and the footer, and examples follow signup", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const header = page.locator("header.bare-site-head");
@@ -112,9 +112,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
   await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" }).click();
   await expect(page).toHaveURL(/\/jobs$/);
-  // A deployment company's three steps are below the application on Find jobs.
-  await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
-    .toContainText(["Request access", "We verify your company", "Respond to a job"]);
+  await expect(page.locator(".fj-intro + #sample-job")).toBeVisible();
 });
 
 test("old marketing links resolve to the minimal website without losing source context", async ({ page }) => {
@@ -176,7 +174,8 @@ test("Request access centers the heading and form, keeping the heading visible o
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [[1440, 1050], [390, 844], [320, 480]]) {
     await page.setViewportSize({ width, height });
-    await page.locator(".fj-more").getByRole("link", { name: "Request access" }).click();
+    await page.goto("/jobs#sample-job");
+    await page.goto("/jobs#partner-application");
     await expect(page).toHaveURL(/#partner-application$/);
     await expect.poll(() => application.evaluate(element => {
       const bounds = element.getBoundingClientRect();

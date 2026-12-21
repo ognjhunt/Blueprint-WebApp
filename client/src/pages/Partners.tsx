@@ -9,15 +9,10 @@ import { LineIcon } from "@/components/site/BenchArt";
 import { SampleJob } from "@/components/site/SampleJob";
 import { PublicJobsList } from "@/components/site/PublicJobsList";
 import { OPEN_JOBS_NONE_LINE, SHOW_OPEN_JOBS } from "@/lib/publicJobs";
-import { PublicButton } from "@/components/site/PublicParts";
 import {
-  EVERYDAY_ANSWERS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, MEETING_COMMITS_NEITHER, PARTNERS_BENEFITS, PARTNERS_BENEFITS_TITLE, PARTNERS_LEAD,
-  PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_SMALL_PRINT, PARTNERS_TITLE, SAMPLE_JOB, SAMPLE_JOBS, SEE_EXAMPLE_JOBS,
+  FIND_JOBS_PATH, PARTNERS_LEAD,
+  PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_SMALL_PRINT, PARTNERS_TITLE, SAMPLE_JOBS, SEE_EXAMPLE_JOBS,
 } from "@/lib/publicCopy";
-
-// A deployment company's three steps (`HOW_COMPANY_STEPS`, the same words as the home page's switch), in Bench's numbered
-// rows (2026-12-11). Step 1 is its number and title only here: the form above it asks the four fields its line names.
-const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: step.key, title: step.title } : step);
 
 function PackingPreview() {
   const example = SAMPLE_JOBS[0];
@@ -93,37 +88,7 @@ export default function Partners() {
       {/* The open jobs, one row and one public page each (owner, 2026-12-08 and 2026-12-10); read after the page loads. */}
       {SHOW_OPEN_JOBS && <PublicJobsList onEmptyChange={setNoOpenJobs} />}
 
-      <section className="fj-feature fj-benefits" aria-labelledby="fj-benefits-heading">
-        <h2 id="fj-benefits-heading">{PARTNERS_BENEFITS_TITLE}</h2>
-        <ul className="fj-benefit-list">
-          {PARTNERS_BENEFITS.map(item => <li key={item.key}><strong>{item.title}</strong> {item.line}</li>)}
-        </ul>
-      </section>
-
-      <section className="fj-feature fj-apply" id="how-it-works" aria-labelledby="how-it-works-heading">
-        <h2 id="how-it-works-heading">How it works</h2>
-        <ol className="fj-steps" aria-label="How it works for deployment companies">
-          {PAGE_STEPS.map((step, index) => <li key={step.key}>
-            <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-            <div><h3>{step.title}</h3>{"line" in step && <p>{step.fact} {step.line}</p>}</div>
-          </li>)}
-        </ol>
-      </section>
-
       <SampleJob note={SHOW_OPEN_JOBS && noOpenJobs ? <p className="fj-empty" role="status">{OPEN_JOBS_NONE_LINE}</p> : null} />
-
-      {/* What a live job adds to the examples, and how a company answers (once, under the examples). */}
-      <section className="fj-feature fj-more" aria-label="On a live job">
-        <div>
-          <h3>{SAMPLE_JOB.liveAlsoTitle}</h3>
-          <p>{SAMPLE_JOB.liveAlso}</p>
-        </div>
-        <div>
-          <h3>How you answer</h3>
-          <p>{`Choose ${EVERYDAY_ANSWERS}. ${SAMPLE_JOB.introduction} ${MEETING_COMMITS_NEITHER}`}</p>
-          <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
-        </div>
-      </section>
     </div>
   </>;
 }
