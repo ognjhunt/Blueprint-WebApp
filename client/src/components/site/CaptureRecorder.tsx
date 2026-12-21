@@ -428,7 +428,9 @@ export function CaptureRecorder(props: {
           // Stopped without Finish: the phone did it. Never go on saying "Recording."
           if (take.finishing || take.closed) return;
           stopStream();
-          setState({ status: "camera_stopped" });
+          setState(take.nextIndex || take.queue.length
+            ? { status: "camera_stopped" }
+            : { status: "failed", message: "The camera stopped.", recoverable: false, retryCamera: true });
         };
       }),
       finishing: false,
@@ -607,12 +609,9 @@ export function CaptureRecorder(props: {
     } catch {
       // Best effort. Fall through to resending what we hold.
     }
-    // Same discipline as finish: wait out any drain already running before
-    // deciding that nothing is left to send.
-    await take.drain;
-    await drainQueue(take);
-    if (!take.closed && !take.queue.length) await finish();
-  }, [drainQueue, finish, props.token]);
+    // `finish` sends what is left and says so if some still will not go.
+    await finish();
+  }, [finish, props.token]);
 
   if (state.status === "unsupported") {
     return (

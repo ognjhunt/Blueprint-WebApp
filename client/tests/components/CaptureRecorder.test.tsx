@@ -484,3 +484,23 @@ it("still finishes an upload that was under way when the page left the recorder"
   await flush(1_000);
   expect(completions()).toHaveLength(1);
 });
+
+it("goes back to Resume when a resume also finds no connection", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(offline);
+  await chunk("one");
+  await press("Finish");
+  await flush(20_000);
+  await press("Resume upload");
+  await flush(20_000);
+  expect(screen.getByRole("button", { name: "Resume upload" })).toBeVisible();
+});
+
+it("offers the camera again, not a Finish, when it stopped before anything was filmed", async () => {
+  await startRecording();
+  const recorder = recorders[0]!;
+  await act(async () => { recorder.state = "inactive"; recorder.onstop?.(); });
+  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("The camera stopped.");
+  expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
+});
