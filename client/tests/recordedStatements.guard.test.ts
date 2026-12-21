@@ -35,8 +35,8 @@ import { COMPANY_STATEMENTS_STATEMENT, COMPANY_STATEMENTS_STATEMENT_2026_12_09_1
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
 import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
-import { ADVICE_NOTICE, ADVICE_NOTICE_BEFORE_VIDEO, ADVICE_VERSION, ADVICE_VERSION_BEFORE_VIDEO } from "@/lib/jobAdvice";
-import { JOB_CHECK_VIDEO_STATEMENT, JOB_CHECK_VIDEO_STATEMENT_VERSION } from "@/lib/jobCheckVideo";
+import { ADVICE_NOTICE, ADVICE_NOTICE_2026_12_20, ADVICE_NOTICE_BEFORE_VIDEO, ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO } from "@/lib/jobAdvice";
+import { JOB_CHECK_VIDEO_STATEMENT, JOB_CHECK_VIDEO_STATEMENT_2026_12_20, JOB_CHECK_VIDEO_STATEMENT_VERSION, JOB_CHECK_VIDEO_STATEMENT_VERSIONS } from "@/lib/jobCheckVideo";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const sourceText = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\s+/g, " ");
@@ -54,8 +54,12 @@ const CONSTANT_STATEMENTS = [
   // The notice before a video could be added. A page loaded before the change still presses under it, and that press is
   // taken for a check without a video and recorded under this version.
   { name: "job check notice", version: "job-advice-2026-12-18.1", actual: ADVICE_NOTICE_BEFORE_VIDEO, text: "We save your description and results privately for one year to improve job checks." },
-  { name: "job check notice", version: "job-advice-2026-12-20.1", actual: ADVICE_NOTICE, text: "We save your description, any video you add and results privately for one year to improve job checks." },
-  { name: "job check video", version: "job-check-video-2026-12-20.v1", actual: JOB_CHECK_VIDEO_STATEMENT, text: "By adding a video, you confirm you're allowed to film and share this work area. Companies won't see it, and we remove the sound." },
+  { name: "job check notice", version: "job-advice-2026-12-20.1", actual: ADVICE_NOTICE_2026_12_20, text: "We save your description, any video you add and results privately for one year to improve job checks." },
+  { name: "job check video", version: "job-check-video-2026-12-20.v1", actual: JOB_CHECK_VIDEO_STATEMENT_2026_12_20, text: "By adding a video, you confirm you're allowed to film and share this work area. Companies won't see it, and we remove the sound." },
+  // Owner, 2026-12-21 ("cut it to the minimum"): the shortest words that still say it. The two above stay for the checks
+  // and videos made under them, and are still taken from a page loaded before the change.
+  { name: "job check notice", version: "job-advice-2026-12-21.1", actual: ADVICE_NOTICE, text: "We save your check privately for one year to improve job checks." },
+  { name: "job check video", version: "job-check-video-2026-12-21.v1", actual: JOB_CHECK_VIDEO_STATEMENT, text: "Only add video you're allowed to film and share. Companies won't see it." },
   { name: "recording rights", version: "2026-11-02.v2", actual: RECORDING_RIGHTS_STATEMENT, text: "I am authorized to record this site and to let Blueprint use the recording to draft the job brief, build a simulation of the work area and run candidate robot policies in it." },
   { name: "recording rights, short", version: "2026-11-11.v3", actual: RECORDING_RIGHTS_STATEMENT_SHORT, text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site." },
   { name: "start form, with video", version: "2026-11-11.v3", actual: SITE_START_CONSENT_WITH_VIDEO, text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site." },
@@ -543,10 +547,12 @@ describe("recorded statements keep their exact text under their version", () => 
 
   it("pins the job check's notice and its video statement to the versions the code sends", () => {
     const pinned = (name: string) => CONSTANT_STATEMENTS.filter(row => row.name === name).map(row => row.version);
-    // Both versions the check takes: the one shown now, and the one before it for a check without a video.
-    expect(pinned("job check notice")).toEqual([ADVICE_VERSION_BEFORE_VIDEO, ADVICE_VERSION]);
-    expect(sourceText("server/utils/jobAdvice.ts")).toContain("consent: z.enum([ADVICE_VERSION, ADVICE_VERSION_BEFORE_VIDEO])");
-    expect(pinned("job check video")).toEqual([JOB_CHECK_VIDEO_STATEMENT_VERSION]);
+    // Every version the check takes: the one shown now, and the two before it (the first of them only without a video).
+    expect(pinned("job check notice")).toEqual([ADVICE_VERSION_BEFORE_VIDEO, ADVICE_VERSION_2026_12_20, ADVICE_VERSION]);
+    expect(sourceText("server/utils/jobAdvice.ts")).toContain("consent: z.enum([ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO])");
+    // Every version of the video line the upload takes, and the one the page sends.
+    expect(pinned("job check video").sort()).toEqual([...JOB_CHECK_VIDEO_STATEMENT_VERSIONS].sort());
+    expect(JOB_CHECK_VIDEO_STATEMENT_VERSIONS[0]).toBe(JOB_CHECK_VIDEO_STATEMENT_VERSION);
     // The home box shows the statement with the chosen video, and the upload sends its version.
     expect(sourceText("client/src/components/site/HeroJobBox.tsx")).toContain("{JOB_CHECK_VIDEO_STATEMENT}");
     expect(sourceText("client/src/lib/jobCheckVideoSend.ts")).toContain('body.append("statement", JOB_CHECK_VIDEO_STATEMENT_VERSION)');

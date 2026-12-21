@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_BYTES, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, JOB_CHECK_VIDEO_STATEMENT_VERSION,
+  JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_BYTES, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, JOB_CHECK_VIDEO_STATEMENT_2026_12_20,
+  JOB_CHECK_VIDEO_STATEMENT_VERSION, JOB_CHECK_VIDEO_STATEMENT_VERSIONS,
   VIDEO_TOO_LARGE, VIDEO_TOO_LONG, VIDEO_WRONG_TYPE, jobCheckVideoExtension, jobCheckVideoLine, jobCheckVideoProblem,
 } from "@/lib/jobCheckVideo";
 
@@ -42,9 +43,13 @@ describe("a video added to a job check", () => {
     expect(jobCheckVideoLine({ phase: "unread", problem: "not_video" })).toBe("Use an MP4 or MOV video. This result uses your description only.");
   });
 
-  it("has one statement, under one version", () => {
-    expect(JOB_CHECK_VIDEO_STATEMENT_VERSION).toBe("job-check-video-2026-12-20.v1");
-    expect(JOB_CHECK_VIDEO_STATEMENT).toBe(
+  // Owner, 2026-12-21: "cut it to the minimum". The words shown with a chosen video are one short line.
+  it("shows one short line with a chosen video, under its own version, and still takes the line it replaced", () => {
+    expect(JOB_CHECK_VIDEO_STATEMENT_VERSION).toBe("job-check-video-2026-12-21.v1");
+    expect(JOB_CHECK_VIDEO_STATEMENT).toBe("Only add video you're allowed to film and share. Companies won't see it.");
+    // A page loaded before the change still sends the earlier version, whose words say all of this and more.
+    expect(JOB_CHECK_VIDEO_STATEMENT_2026_12_20).toBe(
       "By adding a video, you confirm you're allowed to film and share this work area. Companies won't see it, and we remove the sound.");
+    expect([...JOB_CHECK_VIDEO_STATEMENT_VERSIONS]).toEqual(["job-check-video-2026-12-21.v1", "job-check-video-2026-12-20.v1"]);
   });
 });

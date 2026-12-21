@@ -22,14 +22,15 @@ describe("the questions page", () => {
     expect(document.body.textContent).not.toMatch(/\$\s?\d|per introduction|fee on/i);
   });
 
-  // A video can be added to a check on the home page (owner, 2026-12-20): the page says where it goes and what is kept.
-  it("says what happens to a video added to a job check", () => {
+  // A video can be added to a check on the home page (owner, 2026-12-20). Owner, 2026-12-21 ("cut it to the minimum"): no
+  // sentence of its own here. The two answers still name the video in a few words, because without them they would say
+  // a check goes only to OpenAI and keeps only words, which is no longer true.
+  it("names a check's video in the two answers it belongs to, in a few words and no sentence of its own", () => {
     render(<Beta />);
     const checking = screen.getByRole("region", { name: "Checking a job" });
-    expect(checking).toHaveTextContent("When you check a job, we send the description and any follow-up response to OpenAI. "
-      + "If you add a video, we send it to Google without its sound, and what it shows goes to OpenAI with your description.");
-    expect(checking).toHaveTextContent("we privately keep the submitted description, any video you added without its sound, the result and technical details for one year");
-    expect(checking).toHaveTextContent("A video that no check used is deleted after a day.");
+    expect(checking).toHaveTextContent("When you check a job, we send the description and any follow-up response to OpenAI, and any video to Google. Pay entered only");
+    expect(checking).toHaveTextContent("we privately keep the submitted description, any video, result and technical details for one year, including failed checks.");
+    expect(checking).not.toHaveTextContent(/what it shows goes to OpenAI|deleted after a day|without its sound/);
     expect(checking).toHaveTextContent("Companies cannot see them.");
   });
 
