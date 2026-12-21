@@ -148,8 +148,11 @@ test("a second check that fails leaves the first answer and everything under it 
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
   const heading = await page.getByRole("heading", { level: 1 }).innerText();
-  await expect(page.locator(".dj-video")).toContainText("Your video was read. Your next check will include it.", { timeout: 20_000 });
-  expect(checks.map(check => check.source)).toEqual(["home", "video"]);
+  // The line reads the same while the second check is out and after it has failed, so wait for the check itself to
+  // have been made and answered before looking at the page (checking the list straight after the line raced on CI).
+  await expect.poll(() => checks.map(check => check.source), { timeout: 20_000 }).toEqual(["home", "video"]);
+  await page.waitForTimeout(750);
+  await expect(page.locator(".dj-video")).toContainText("Your video was read. Your next check will include it.");
   // The same heading and the same answer; no failed check, no retry button, and the email form is still there.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
