@@ -24,6 +24,7 @@ import { MAX_CAPTURE_VIDEO_BYTES, videoTooLargeMessage } from "../../client/src/
 import {
   composeParts,
   discardParts,
+  discardRecordingParts,
   savePart,
   storedPartHead,
   storedPartIndices,
@@ -755,6 +756,9 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
         rawPrefix: stored.video.object_name.slice(0, stored.video.object_name.lastIndexOf("/")),
         sizeBytes: stored.video.size_bytes, video: stored.video,
         reservation, storedUpload: stored });
+      if (outcome.status === 201 || outcome.body.state === "held") await discardParts(
+        storageAdmin!.bucket(storageBucketName()) as never,
+        stored.video.object_name.slice(0, stored.video.object_name.lastIndexOf("/")));
       if (outcome.status >= 400 || outcome.body.state === "held") return res.status(outcome.status).json(outcome.body);
     } else if (pending?.state === "held") {
       await resumeStoredCapture(payload);
@@ -855,7 +859,9 @@ async function admitUploadRequest(req: Request, res: Response, kind: "walkthroug
   if (kind === "part" && (!Number.isInteger(index) || index < 0 || index > 100_000)) return true; // the route refuses it, uncharged
   const extension = String(req.query.extension || "mp4").toLowerCase();
   const decision = await admitUploadBytes({ jobId: payload.requestId, bytes, failClosed: process.env.NODE_ENV === "production",
-    idempotencyKey: kind === "part" ? `${payload.captureId}:part:${extension}:${index}` : null });
+    // A second take is new bytes, so its parts are not the first take's parts.
+    idempotencyKey: kind === "part"
+      ? `${payload.captureId}:part:${extension}:${recordingOf(req.query.recording) ? `${req.query.recording}:` : ""}${index}` : null });
   if (decision.allowed) return true;
   const refusal = uploadRefusal(decision);
   res.set("Retry-After", String(refusal.retryAfterSeconds));
@@ -1005,6 +1011,8 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
     // both streamed and composed uploads through the same privacy gate.
     const outcome = await finishStoredCapture({ payload, objectPath, rawPrefix,
       probeFilePath: file.path, sizeBytes: file.size, video: writtenVideo, reservation: write.reservation, intent });
+    if (outcome.status === 201 || outcome.body.state === "held")
+      await discardParts(storageAdmin.bucket(storageBucketName()) as never, rawPrefix);
     // Do not offer an immediate retry while this write still owns its claim.
     await discardUploadedFile(file);
     await releaseBrowserUpload(write.reservation);
@@ -1050,6 +1058,15 @@ const partUpload = multer({
   },
 });
 
+/**
+ * The page's id for one press of "Start recording", which names the folder its parts go in. Null when none is sent
+ * (a page opened before recordings had one), undefined when what is sent is not a lower-case uuid.
+ */
+const RECORDING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const recordingOf = (value: unknown): string | null | undefined =>
+  value === undefined ? null : typeof value === "string" && RECORDING_ID.test(value) ? value : undefined;
+const RECORDING_ID_INVALID = { error: "We could not read that upload's details." };
+
 /** Resolve the destination for a token, without trusting the request body. */
 function partsDestination(
   payload: { sceneId: string; captureId: string },
@@ -1077,12 +1094,15 @@ router.get("/:token/parts", async (req: Request, res: Response) => {
     return res.status(415).json({ error: "Record as .mov or .mp4." });
   }
 
+  const recording = recordingOf(req.query.recording);
+  if (recording === undefined) return res.status(400).json(RECORDING_ID_INVALID);
   const { rawPrefix } = partsDestination(payload, extension);
 
   try {
     const stored = await storedPartIndices(
       storageAdmin.bucket(storageBucketName()) as never,
       rawPrefix,
+      recording,
     );
     return res.json({
       ok: true,
@@ -1128,6 +1148,9 @@ router.put(
       return res.status(415).json({ error: "Record as .mov or .mp4." });
     }
 
+    const recording = recordingOf(req.query.recording);
+    if (recording === undefined) return res.status(400).json(RECORDING_ID_INVALID);
+
     const part = req.file;
     if (!part || !part.size) {
       return res.status(400).json({ error: "That part was empty." });
@@ -1149,6 +1172,7 @@ router.put(
         rawPrefix,
         index,
         body: part.buffer,
+        recording,
       });
     } catch (error) {
       if (error instanceof Error && error.message === "capture_part_conflict") {
@@ -1174,6 +1198,7 @@ const completeSchema = z
     extension: z.string().trim().min(1).max(8),
     metadata: z.unknown().optional(),
     sizeBytes: z.number().int().min(1),
+    recordingId: z.string().regex(RECORDING_ID).optional(),
   })
   .strict();
 
@@ -1206,14 +1231,15 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
 
   const { objectPath, rawPrefix } = partsDestination(payload, extension);
   const bucket = storageAdmin.bucket(storageBucketName()) as never;
+  const recording = parsed.data.recordingId ?? null;
 
   // Checked again at completion, from storage, before anything is composed:
   // parts stored before this check existed, or by a client that skipped it,
   // must not become a walkthrough. A non-video's parts are discarded.
   try {
-    const head = await storedPartHead(bucket, rawPrefix, VIDEO_SIGNATURE_BYTES);
+    const head = await storedPartHead(bucket, rawPrefix, VIDEO_SIGNATURE_BYTES, recording);
     if (head && !isAcceptedVideoHeader(head)) {
-      await discardParts(bucket, rawPrefix);
+      await discardRecordingParts(bucket, rawPrefix, recording);
       return res.status(415).json(VIDEO_NOT_RECOGNIZED);
     }
   } catch (error) {
@@ -1241,6 +1267,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
       rawPrefix,
       objectPath: `${rawPrefix}/parts/probe-${randomUUID()}.${extension}`,
       expectedParts: parsed.data.parts,
+      recording,
       ifGenerationMatch: 0,
     });
     if (!composition.ok) {
@@ -1275,6 +1302,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
   } catch (error) {
     if (error instanceof VideoProbeError) {
       const unreadable = error.code === "video_unreadable";
+      if (unreadable) await discardRecordingParts(bucket, rawPrefix, recording);
       return res.status(unreadable ? 422 : 503).json({ code: error.code,
         error: unreadable ? "We could not read a complete video stream. Choose the original camera file; you do not need to film the job again."
           : "What you sent is saved. Press Resume upload in a minute to finish." });

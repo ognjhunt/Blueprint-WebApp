@@ -148,6 +148,12 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
           name: path,
           generation: options?.generation,
           delete: async () => {
+            // Parts are scratch objects, removed by name; a video is only ever removed by its exact generation.
+            if (path.includes("/parts/")) {
+              for (const key of [...storedVersions.keys()]) if (key.startsWith(`${path}@`)) storedVersions.delete(key);
+              written.delete(path);
+              return;
+            }
             if (!options?.generation) throw new Error("deletion must bind the exact generation");
             storedVersions.delete(`${path}@${options.generation}`);
             written.delete(path);
@@ -2585,6 +2591,73 @@ describe("an interrupted second video", () => {
       request().capture_privacy_screening_claim.expires_at_ms = Date.now() - 1;
       expect(await retry()).toBe(200);
       expect(request().active_capture_id).toBe(issued.captureId);
+    });
+  });
+});
+
+describe("each press of record is its own recording", () => {
+  const first = "11111111-1111-4111-8111-111111111111", second = "22222222-2222-4222-8222-222222222222";
+  const parts = () => [...written.keys()].filter(name => name.includes("/raw/parts/"));
+  const listed = async (baseUrl: string, requestId: string, recording: string) => (await (await fetch(
+    `${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor(requestId))}/parts?extension=mp4&recording=${recording}`)).json() as { stored: number[] }).stored;
+
+  it("takes a second take after an interrupted first one, composes only its bytes and leaves no parts", async () => {
+    seedRequest("req-takes", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      expect((await sendPart(baseUrl, "req-takes", 0, quickTime("first take"), "mp4", first)).status).toBe(200);
+      expect((await sendPart(baseUrl, "req-takes", 1, Buffer.from("more of it"), "mp4", first)).status).toBe(200);
+      const chunk = quickTime("second take");
+      expect((await sendPart(baseUrl, "req-takes", 0, chunk, "mp4", second)).status).toBe(200);
+      // The same bytes again are the same part; other bytes at that place in that recording are not.
+      expect((await sendPart(baseUrl, "req-takes", 0, chunk, "mp4", second)).status).toBe(200);
+      expect((await sendPart(baseUrl, "req-takes", 0, quickTime("changed"), "mp4", second)).body.code).toBe("capture_part_conflict");
+      expect(await listed(baseUrl, "req-takes", first)).toEqual([0, 1]);
+      expect(await listed(baseUrl, "req-takes", second)).toEqual([0]);
+      // Part 1 belongs to the first take only: it is missing from the second, never borrowed.
+      expect((await finishParts(baseUrl, "req-takes", 2, chunk.length + 10, "mp4", second)).body)
+        .toMatchObject({ code: "missing_parts", missing: [1] });
+      await waitForUploadRelease("req-takes");
+      expect((await finishParts(baseUrl, "req-takes", 1, chunk.length, "mp4", second)).status).toBe(201);
+      const video = [...storedVersions].find(([key]) => key.includes("/raw/walkthrough.mp4@"))!;
+      expect(video[1].body.equals(chunk)).toBe(true);
+      expect(parts()).toEqual([]);
+    });
+  });
+
+  it("drops only the unreadable recording's parts, and still takes pages that send no id", async () => {
+    seedRequest("req-takes-bad", { disposition: "qualified" });
+    const { VideoProbeError } = await import("../utils/selfCaptureMediaMetadata");
+    await withRoutes(async baseUrl => {
+      const chunk = quickTime("bad take");
+      expect((await sendPart(baseUrl, "req-takes-bad", 0, quickTime("older page"), "mp4")).status).toBe(200);
+      expect((await sendPart(baseUrl, "req-takes-bad", 0, chunk, "mp4", first)).status).toBe(200);
+      mediaProbe.stored.mockRejectedValueOnce(new VideoProbeError("video_unreadable"));
+      expect((await finishParts(baseUrl, "req-takes-bad", 1, chunk.length, "mp4", first)).status).toBe(422);
+      expect(parts()).toEqual([expect.stringMatching(/\/raw\/parts\/part-000000$/)]);
+      await waitForUploadRelease("req-takes-bad");
+      expect((await finishParts(baseUrl, "req-takes-bad", 1, quickTime("older page").length, "mp4")).status).toBe(201);
+      expect(parts()).toEqual([]);
+    });
+  });
+
+  it("refuses a recording id that is not a lower-case uuid", async () => {
+    seedRequest("req-takes-id", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      for (const id of ["..%2F..%2Fmanifest", first.toUpperCase().replace("1", "A"), "", `${first}&recording=${second}`]) {
+        expect((await sendPart(baseUrl, "req-takes-id", 0, quickTime(), "mp4", id)).status).toBe(400);
+        expect((await fetch(`${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor("req-takes-id"))}/parts?recording=${id}`)).status).toBe(400);
+      }
+      expect((await finishParts(baseUrl, "req-takes-id", 1, 20, "mp4", "nope")).status).toBe(400);
+      expect(written.size).toBe(0);
+    });
+  });
+
+  it("leaves no parts once the video is in, however it arrived", async () => {
+    seedRequest("req-takes-file", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      expect((await sendPart(baseUrl, "req-takes-file", 0, quickTime("abandoned"), "mp4", first)).status).toBe(200);
+      expect((await uploadFor(baseUrl, "req-takes-file", "file", "mov")).status).toBe(201);
+      expect(parts()).toEqual([]);
     });
   });
 });

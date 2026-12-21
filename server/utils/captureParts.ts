@@ -54,23 +54,28 @@ export interface PartsBucket {
     options?: { ifGenerationMatch: number | string }): Promise<unknown>;
 }
 
-export function partsPrefix(rawPrefix: string): string {
-  return `${rawPrefix}/parts`;
+/**
+ * One folder per recording, so two takes are never mistaken for one. `recording` is the page's lower-case uuid; pages
+ * open since before it send none and keep the job's one folder.
+ */
+export function partsPrefix(rawPrefix: string, recording?: string | null): string {
+  return recording ? `${rawPrefix}/parts/${recording}` : `${rawPrefix}/parts`;
 }
 
-export function partPath(rawPrefix: string, index: number): string {
+export function partPath(rawPrefix: string, index: number, recording?: string | null): string {
   // Zero-padded so lexical order is numeric order. Composition depends on the
   // sequence being right, and "part-10" sorting before "part-2" would splice
   // somebody's walkthrough into nonsense that still plays.
-  return `${partsPrefix(rawPrefix)}/part-${String(index).padStart(6, "0")}`;
+  return `${partsPrefix(rawPrefix, recording)}/part-${String(index).padStart(6, "0")}`;
 }
 
 /** Which part indices are already stored, so a resume sends only the rest. */
 export async function storedPartIndices(
   bucket: PartsBucket,
   rawPrefix: string,
+  recording?: string | null,
 ): Promise<number[]> {
-  const [files] = await bucket.getFiles({ prefix: `${partsPrefix(rawPrefix)}/part-` });
+  const [files] = await bucket.getFiles({ prefix: `${partsPrefix(rawPrefix, recording)}/part-` });
   return files
     .map((file) => {
       const match = /part-(\d{6})$/.exec(file.name);
@@ -102,8 +107,9 @@ export async function savePart(params: {
   rawPrefix: string;
   index: number;
   body: Buffer;
+  recording?: string | null;
 }): Promise<void> {
-  const name = partPath(params.rawPrefix, params.index);
+  const name = partPath(params.rawPrefix, params.index, params.recording);
   const file = params.bucket.file(name);
   try {
     // `application/octet-stream`, not the video type: a part is not a playable
@@ -128,9 +134,10 @@ export async function savePart(params: {
  * The first `bytes` of part 0 by a bounded range read, or null when part 0 is
  * not stored. Part 0 opens the recording, so its head is the composed video's.
  */
-export async function storedPartHead(bucket: PartsBucket, rawPrefix: string, bytes: number): Promise<Buffer | null> {
+export async function storedPartHead(bucket: PartsBucket, rawPrefix: string, bytes: number,
+  recording?: string | null): Promise<Buffer | null> {
   try {
-    const [body] = await bucket.file(partPath(rawPrefix, 0)).download({ start: 0, end: bytes - 1 });
+    const [body] = await bucket.file(partPath(rawPrefix, 0, recording)).download({ start: 0, end: bytes - 1 });
     return body.subarray(0, bytes);
   } catch (error) {
     const code = (error as { code?: unknown })?.code;
@@ -158,8 +165,9 @@ export async function composeParts(params: {
   ifGenerationMatch: number | string;
   /** How many parts the client says it sent. */
   expectedParts: number;
+  recording?: string | null;
 }): Promise<CompositionResult> {
-  const stored = await storedPartIndices(params.bucket, params.rawPrefix);
+  const stored = await storedPartIndices(params.bucket, params.rawPrefix, params.recording);
   if (!stored.length) return { ok: false, reason: "no_parts", missing: [] };
 
   const missing: number[] = [];
@@ -169,7 +177,7 @@ export async function composeParts(params: {
   if (missing.length) return { ok: false, reason: "missing_parts", missing };
 
   let sources = Array.from({ length: params.expectedParts }, (_, index) =>
-    partPath(params.rawPrefix, index),
+    partPath(params.rawPrefix, index, params.recording),
   );
   let round = 0;
 
@@ -184,7 +192,7 @@ export async function composeParts(params: {
         continue;
       }
       const destination =
-        `${partsPrefix(params.rawPrefix)}/merge-${round}-`
+        `${partsPrefix(params.rawPrefix, params.recording)}/merge-${round}-`
         + `${String(next.length).padStart(4, "0")}`;
       await params.bucket.combine(group, destination);
       next.push(destination);
@@ -208,17 +216,11 @@ export async function composeParts(params: {
   return { ok: true, parts: params.expectedParts, video };
 }
 
-/**
- * Remove the parts once the capture exists.
- *
- * Best effort, and after composition rather than before: a failure to tidy up
- * costs storage, and a failure to tidy up *early* costs the recording.
- */
-export async function discardParts(bucket: PartsBucket, rawPrefix: string): Promise<void> {
+async function deleteListed(bucket: PartsBucket, prefix: string, rawPrefix: string, keep: (name: string) => boolean) {
   try {
-    const [files] = await bucket.getFiles({ prefix: `${partsPrefix(rawPrefix)}/` });
+    const [files] = await bucket.getFiles({ prefix });
     await Promise.all(
-      files.map((file) =>
+      files.filter((file) => !keep(file.name)).map((file) =>
         bucket
           .file(file.name)
           .delete({ ignoreNotFound: true })
@@ -226,6 +228,24 @@ export async function discardParts(bucket: PartsBucket, rawPrefix: string): Prom
       ),
     );
   } catch (error) {
-    logger.warn({ error, rawPrefix }, "Could not clean up capture parts after composition");
+    logger.warn({ error, rawPrefix }, "Could not clean up capture parts");
   }
+}
+
+/**
+ * Remove every recording's parts once the capture exists.
+ *
+ * Best effort, and after composition rather than before: a failure to tidy up
+ * costs storage, and a failure to tidy up *early* costs the recording.
+ */
+export async function discardParts(bucket: PartsBucket, rawPrefix: string): Promise<void> {
+  await deleteListed(bucket, `${partsPrefix(rawPrefix)}/`, rawPrefix, () => false);
+}
+
+/** Remove one recording's parts, leaving other takes: it can never become the video. */
+export async function discardRecordingParts(bucket: PartsBucket, rawPrefix: string,
+  recording?: string | null): Promise<void> {
+  const folder = `${partsPrefix(rawPrefix, recording)}/`;
+  // The folder of pages that send no id also contains the other recordings' folders.
+  await deleteListed(bucket, folder, rawPrefix, (name) => name.slice(folder.length).includes("/"));
 }
