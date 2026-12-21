@@ -200,3 +200,20 @@ describe("the job's answers once a reading is added", () => {
       .toEqual({ removedFromDescription: { perHour: "about 12 a minute" }, updatedAtIso: "" });
   });
 });
+
+describe("a figure written with a fraction is that figure, never its tail", () => {
+  it.each([
+    ["Panels are 48 1/2 in long.", "over_60cm"], ["Panels are 48 1/2 in x 24 1/4 in.", "over_60cm"], ["48-1/2 in wide", "over_60cm"],
+    ["boards 48½ in long", "over_60cm"], ["6 1/2 ft long", "over_60cm"], ["Boxes are 3/4 ft wide.", "under_30cm"], ["1/2 m", "30_60cm"],
+    ["1 1/2 ft long", "30_60cm"], ["½ ft", "under_30cm"], ["11 3/4 in", "under_30cm"], ["2 ft 6 1/2 in", "over_60cm"],
+    // As before.
+    ["16 x 12 x 10 in", "30_60cm"], ["2 ft 6 in", "over_60cm"], ["16/12/10 in", "30_60cm"], ["1 m 20 cm", "over_60cm"],
+    ["48 in x 40 in pallet", "over_60cm"], ["cartons 12-18 in long", "30_60cm"], ["over 40 cm", null], ["16 x 12 x 10", null],
+  ])("size: %j", (words, band) => expect(sizeFromWords(words)).toBe(band));
+
+  // A fraction that no ruler has, or one that does not reduce, is not guessed at.
+  it.each(["5/7 ft long", "2 3/10 m"])("leaves %j unread", words => expect(sizeFromWords(words)).toBeNull());
+
+  it.each([["1 1/2 pallets a minute", "60_300"], ["every 1/2 minute", "60_300"], ["1/2 pallet an hour", "under_60"]])(
+    "rate: %j", (words, band) => expect(rateFromWords(words)).toBe(band));
+});
