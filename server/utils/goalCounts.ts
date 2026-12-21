@@ -8,6 +8,7 @@
  * own campaign label or a website's host name, cleaned when it was stored and cleaned again here (`arrivalSource.ts`).
  */
 import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
+import { hasInternalTestCompanyMarker } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { companyMaySeeJobs, isApprovedDeploymentCompanyRecord } from "./companyTerms";
 import { latestAnswerOf, outcomesOf, type IntroductionLike } from "./jobOutcomeGate";
@@ -40,7 +41,8 @@ export function tallyBySource(sources: ReadonlyArray<unknown>): Record<string, n
   return out;
 }
 
-/** Applications (not the owner's invitations), approved companies and site jobs (not test jobs), each by source tag. */
+/** Applications (not the owner's invitations) and approved deployment companies (neither counts Fullshift's test company
+ * or a technology partner, as `ownerTotals.ts` counts applications), and site jobs (not test jobs), each by source tag. */
 export interface SourceCounts {
   applicationsBySource: Record<string, number>;
   approvedBySource: Record<string, number>;
@@ -53,8 +55,9 @@ export interface SourceCounts {
  */
 export function sourceCounts(input: { access: ReadonlyArray<Data>; siteJobs: ReadonlyArray<Data> }): SourceCounts {
   return {
-    applicationsBySource: tallyBySource(input.access.filter(record => record?.source !== "invite").map(record => record?.arrivalSource)),
-    approvedBySource: tallyBySource(input.access.filter(record => record?.status === "approved").map(record => record?.arrivalSource)),
+    applicationsBySource: tallyBySource(input.access.filter(record => record?.source !== "invite" && record?.partnerRole !== "technology"
+      && !hasInternalTestCompanyMarker(record)).map(record => record?.arrivalSource)),
+    approvedBySource: tallyBySource(input.access.filter(record => isApprovedDeploymentCompanyRecord(record)).map(record => record?.arrivalSource)),
     siteJobsBySource: tallyBySource(input.siteJobs.filter(job => !isInternalTestJob(job) && job?.request?.buyerType === "site_operator")
       .map(job => job?.context?.arrivalSource)),
   };
