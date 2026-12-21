@@ -5,9 +5,8 @@ import {
   FINAL_TERMS_CHANGE_ASKED_LINE, FINAL_TERMS_DECLINED_LINE, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_MARK_HEADING,
   FINAL_TERMS_SENT_LINE, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_WITHDRAWN_LINE, NOT_GOING_AHEAD_LABEL, agreedFinalTerms,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, finalTermsStatementShown, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
-  type DeploymentMarkState, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
+  type DeploymentMarkState, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms, localDay,
 } from "@/lib/finalTerms";
-import { localDay } from "@/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASONS, NOT_GOING_AHEAD_REASON_LABELS, RATHER_NOT_SAY_LABEL } from "@/lib/jobOutcomeStates";
 import {
   STOPPED_EARLY_QUESTION, STOPPED_EARLY_REASONS, STOPPED_ENDINGS, STOPPED_ENDING_QUESTION, type StoppedEarlyReason, type StoppedEnding,
