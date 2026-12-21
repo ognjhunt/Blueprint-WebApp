@@ -517,3 +517,17 @@ describe("serveStatic: hashed scripts and stylesheets as their brotli copies", (
     }
   });
 });
+
+describe("an address with no page", () => {
+  it("is not remembered, so made-up addresses cannot fill the memory", async () => {
+    const base = await createStaticServer(["/", "/pricing", "/later"]);
+    const root = tmpRoots.at(-1)!;
+    expect(await (await fetch(`${base}/later`)).text()).not.toContain("later page");
+    // Kept in memory once read; the miss above must not have been kept.
+    await fs.mkdir(path.join(root, "later"));
+    await fs.writeFile(path.join(root, "later", "index.html"), "later page", "utf8");
+    expect(await (await fetch(`${base}/later`)).text()).toBe("later page");
+    await fs.rm(path.join(root, "later"), { recursive: true });
+    expect(await (await fetch(`${base}/later`)).text()).toBe("later page");
+  });
+});

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { logger } from "../logger";
 import express from "express";
 import { createHash } from "node:crypto";
 import type { Server } from "node:http";
@@ -373,6 +374,7 @@ it("accepts private signups with an inactive test inbox and pauses them only dur
   vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT", "test-inbox@example.test");
   vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL", new Date(Date.now() + 60000).toISOString());
   expect((await post("request", request)).status).toBe(503);
+  expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ err: expect.any(Error), path: "/api/task-updates/request" }), expect.any(String));
   expect(record()).toBeUndefined();
   expect(sendEmail).not.toHaveBeenCalled();
 
