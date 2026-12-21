@@ -10,7 +10,7 @@ import { ROUNDUP_VERSION, UPDATE_VERSION } from "../../client/src/lib/taskUpdate
 
 // A record is read by its shape alone. The rules on its words apply when a person writes them: a rule
 // tightened later must not make a saved request unreadable to staff, the roundup or its owner.
-type Words = (max: number) => z.ZodType<string, z.ZodTypeDef, string>;
+type Words = (max: number) => z.ZodType<string, string>;
 const shape: Words = max => z.string().trim().min(1).max(max);
 const brief: Words = max => z.string().trim().min(1).max(max).refine(s => /[a-z]/i.test(s)
   && !/[\x00-\x1f$]/.test(s) && !containsContactDetails(s)
