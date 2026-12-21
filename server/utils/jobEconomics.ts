@@ -105,7 +105,8 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     : shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts
     // With no count of shifts, a person works one ordinary shift on each day stated.
     : shiftHours && !b.shiftsPerWeek && days && Number.isInteger(days) && days <= 7 ? shiftHours * days : undefined;
-  const explicit = duration(b.weeklyHours, 168);
+  // No ceiling here: a week longer than there is still conflicts with the daily figures, and is dropped below.
+  const explicit = duration(b.weeklyHours, Infinity);
   const weekHours = explicit && schedule && explicit !== schedule ? undefined : explicit ?? schedule;
   const wage = amount(text, b.hourlyWage, "hour");
   const hour = amount(text, b.hourlyLimit, "hour");

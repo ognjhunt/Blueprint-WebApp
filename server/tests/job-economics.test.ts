@@ -188,3 +188,11 @@ it("agrees a weekly figure in minutes with a daily one", () => {
   const task = "30 minutes a day, 6 days a week, 180 minutes a week.";
   expect(readBasis(task, { ...empty, dailyHours: "30 minutes a day", daysPerWeek: "6 days a week", weeklyHours: "180 minutes a week" }, null)?.weekHours).toBe(3);
 });
+
+// More than a week has: one person's week is not it, and it is not set aside for the daily figures beside it.
+it("gives no hours a week when the weekly figure is more than a week has", () => {
+  const team = "Our team works 200 hours a week, 8 hours a day, 5 days a week.";
+  expect(readBasis(team, { ...empty, weeklyHours: "200 hours a week" }, null)?.weekHours).toBeUndefined();
+  expect(readBasis(team, { ...empty, weeklyHours: "200 hours a week", dailyHours: "8 hours a day", daysPerWeek: "5 days a week" }, null)?.weekHours)
+    .toBeUndefined();
+});
