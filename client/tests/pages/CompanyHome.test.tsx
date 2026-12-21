@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PILOT_OFFER_STATEMENT_3_VERSION } from "@/lib/pilotOffers";
 
@@ -435,6 +435,46 @@ describe("who sees it", () => {
     expect(callout).not.toHaveTextContent(/Once Fullshift approves/);
     expect(screen.queryByRole("list", { name: "Your jobs at a glance" })).toBeNull();
     expect(screen.queryByText(/fits? your deployment offer|Publish your offer|Waiting on you/)).toBeNull();
+  });
+
+  // A read that failed is not a decision about the company.
+  it.each([
+    ["the job list answers 503", () => Promise.resolve({ ok: false, status: 503, json: async () => ({ error: "x" }) })],
+    ["the connection is lost", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("says jobs could not be loaded, with a retry, when %s", async (_label, fail) => {
+    let down = true;
+    fetchMock.mockImplementation(async (url: string) => String(url).includes("/pilot-offer")
+      ? { ok: true, status: 200, json: async () => company() }
+      : down ? fail() : { ok: true, status: 200, json: async () => ({ items: [], access: APPROVED, offerPublished: true, home: ZERO }) });
+    render(<Overview />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Jobs could not be loaded.");
+    expect(screen.queryByText("Not approved yet")).toBeNull();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await section("Waiting on you")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says the Terms need accepting, and links to Find jobs, when they wait for the company's press", async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 403,
+      json: async () => ({ code: "terms_acceptance_required", error: "x" }) }));
+    render(<Overview />);
+    expect(await screen.findByRole("heading", { name: "Before you see jobs, read and agree to our Terms and Privacy Policy." })).toBeVisible();
+    const callout = screen.getByRole("heading", { name: /^Before you see jobs/ }).parentElement!;
+    expect(within(callout).getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/contact/robot-team");
+    expect(screen.queryByText("Not approved yet")).toBeNull();
+  });
+
+  it("does not say there is no offer when the offers could not be read", async () => {
+    fetchMock.mockImplementation(async (url: string) => String(url).includes("/pilot-offer")
+      ? { ok: false, status: 503, json: async () => ({ error: "x" }) }
+      : { ok: true, status: 200, json: async () => ({ items: [], access: APPROVED, offerPublished: true, home: ZERO }) });
+    render(<Overview />);
+    const offers = await section("Your deployment offers");
+    expect(offers).toHaveTextContent("Your deployment offers could not be loaded. Reload the page to try again.");
+    expect(offers).not.toHaveTextContent("You have no deployment offer yet.");
+    expect(within(offers).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Public company page" })).toBeNull();
   });
 
   it("reads nothing of a company's for a site", async () => {
