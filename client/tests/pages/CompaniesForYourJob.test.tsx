@@ -4,7 +4,7 @@
  * Every API is mocked; the job offers read (`/api/public/job-offers`) returns rows here as fixtures, though no statement
  * in force lets the server return any yet.
  */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Companies from "@/pages/Companies";
 import { DESCRIBED_JOB_KEY, type DescribedJob } from "@/lib/describedJob";
@@ -332,5 +332,32 @@ describe("Not on Fullshift yet", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     render(<Companies />);
     expect(screen.getByRole("region", { name: "Not on Fullshift yet" })).toBeVisible();
+  });
+});
+
+describe("the list under a changed filter", () => {
+  const page = (name: string, n: number, nextPage: number | null) => ({ companies: [card(n, name)], total: 2, nextPage });
+  const pick = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name }));
+
+  it("adds no late page of another filter", async () => {
+    let late!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn((url: string) => url.includes("page=2") ? new Promise<Response>(resolve => { late = resolve; })
+      : Promise.resolve(json(url.includes("kind=palletizing") ? page("Palletizer Co", 2, null) : page("Company A", 1, 2)))));
+    render(<Companies />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    pick("Palletizing");
+    await screen.findByText("Palletizer Co");
+    await act(async () => late(json(page("Company B", 3, null))));
+    expect(screen.queryByText("Company B")).toBeNull();
+  });
+
+  it("shows no card of another filter when the filter's own read fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("kind=palletizing") ? json({}, 500) : json(page("Company A", 1, 2))));
+    render(<Companies />);
+    await screen.findByText("Company A");
+    pick("Palletizing");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The list could not be loaded.");
+    expect(screen.queryByText("Company A")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 });

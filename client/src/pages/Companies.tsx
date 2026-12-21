@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { MapPin, Users } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { TaskUpdates } from "@/components/site/TaskUpdates";
@@ -228,15 +228,20 @@ export default function Companies() {
     const row = rowsBySlug.get(slug);
     return row && comparisonJob ? cardRateLines(row, comparisonJob.numbers, comparisonJob.kind) : undefined;
   };
+  // Which read of the list is on screen: a later page that answers for an earlier one is dropped.
+  const listRead = useRef(0);
   useEffect(() => {
     let active = true;
+    listRead.current += 1;
     setFailed(false);
+    setNextPage(null);
+    const failure = () => { setFailed(true); setCompanies(null); };
     fetch(`/api/public/companies?${queryOf(filters)}`).then(response => response.ok ? response.json() : null).then(body => {
       if (!active) return;
       const list = sanitizeCompanyList(body);
-      if (!list) { setFailed(true); return; }
+      if (!list) { failure(); return; }
       setCompanies(list.companies); setTotal(list.total); setNextPage(list.nextPage);
-    }).catch(() => { if (active) setFailed(true); });
+    }).catch(() => { if (active) failure(); });
     return () => { active = false; };
   }, [filters.kind, filters.robot, filters.state]);
   function change(next: Filters) {
@@ -247,9 +252,10 @@ export default function Companies() {
   async function more() {
     if (nextPage === null || loadingMore) return;
     setLoadingMore(true);
+    const read = listRead.current;
     try {
       const list = sanitizeCompanyList(await fetch(`/api/public/companies?${queryOf(filters, nextPage)}`).then(response => response.json()));
-      if (list) { setCompanies(current => [...(current ?? []), ...list.companies]); setNextPage(list.nextPage); }
+      if (list && read === listRead.current) { setCompanies(current => [...(current ?? []), ...list.companies]); setNextPage(list.nextPage); }
     } catch { /* The button stays; a press tries again. */ }
     finally { setLoadingMore(false); }
   }
