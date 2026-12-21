@@ -130,3 +130,15 @@ describe("what companies read, on the site's page", () => {
     expect(screen.getByText("Fixed robot arm, Collaborative arm (cobot)")).toBeVisible();
   });
 });
+
+describe("a re-read of the job while the tiles are being changed", () => {
+  it("keeps the unsaved choice, and still shows another tab's choice over untouched tiles", () => {
+    const view = render(<RobotPreferenceEditor token="t" initial={[]} />);
+    view.rerender(<RobotPreferenceEditor token="t" initial={[ROBOT_KINDS[1]]} />);
+    expect(checked()).toEqual([ROBOT_KIND_LABELS[ROBOT_KINDS[1]]]);
+    fireEvent.click(box(ROBOT_KIND_LABELS[ROBOT_KINDS[2]]));
+    const chosen = checked();
+    view.rerender(<RobotPreferenceEditor token="t" initial={[ROBOT_KINDS[3]]} />);
+    expect(checked()).toEqual(chosen);
+  });
+});
