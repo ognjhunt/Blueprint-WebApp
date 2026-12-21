@@ -78,7 +78,7 @@ export function jobDetailHints(kind: OfferJobType | null | undefined, exampleKey
  */
 // A truck or a trailer alone says nothing either: unloading needs its own word, or things coming off or out of one.
 const RULES: ReadonlyArray<[OfferJobType, RegExp]> = [
-  ["unloading", /\b(?:un|off)-?load\w*|\bdepalleti[sz]\w*|\bcontainers? off\b|\b(?:off|from|out of)\s+(?:(?:the|a|an|our|each|every|incoming)\s+)?(?:\w+\s+)?(?:trucks?|trailers?|lorr(?:y|ies)|shipping containers?)\b|\bempty(?:ing)?\s+(?:(?:the|a|our|each|every)\s+(?:\w+\s+)?(?:trucks?|trailers?)|(?:(?:the|a|our|each|every)\s+)?shipping containers?)\b/i],
+  ["unloading", /\b(?:un|off)-?load\w*|\bdepalleti[sz]\w*|\bcontainers? off\b|\b(?:off|from|out of)\s+(?:(?:the|a|an|our|each|every|incoming)\s+)?(?:\w+\s+)?(?:trucks?|trailers?|lorr(?:y|ies)|shipping containers?)\b|\bempty(?:ing)?\s+(?:(?:the|a|our|each|every)\s+(?:\w+\s+)?(?:trucks?|trailers?)|(?:(?:the|a|our|each|every)\s+)?shipping containers?)\b|\b(?:trucks?|trailers?)\b[\s\S]{0,200}?\bempty (?:them|it)\b/i],
   // Pallets put into a vehicle are carried there, not stacked.
   ["transport", /\bload(?:s|ed|ing)?\s+(?:(?:the|full|our)\s+)?pallets?\s+(?:into|onto|on)\s+(?:(?:the|a|our)\s+)?(?:trucks?|trailers?|vans?|containers?)\b/i],
   ["palletizing", /\bpalleti[sz]\w*|\bpallets?\b/i],

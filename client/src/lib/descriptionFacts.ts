@@ -277,7 +277,7 @@ const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
 const FIGURE = new RegExp(String.raw`(${NUMBER}|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b)`, "giu");
 /** After a figure: it measures something or times it, so it counts no things. */
-const MEASURE_AFTER = /^\s*-?\s*(?:(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|g|grams?|oz|ounces?|cm|mm|ft|feet|foot|inch(?:es)?|metres?|meters?|x)(?![\p{L}])|×|["”″])/iu;
+const MEASURE_AFTER = /^\s*-?\s*(?:(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|g|grams?|oz|ounces?|cm|mm|ft|feet|foot|inch(?:es)?|metres?|meters?|x)(?![\p{L}])|by\s+\d|×|["”″])/iu;
 /** Before a figure: it names a thing ("conveyor 3"). */
 const LABEL_BEFORE = /\b(?:conveyor|line|dock|station|machine|cell|door|number|no\.?)\s*#?\s*$/i;
 /** A count that is said but not given. */
@@ -354,19 +354,22 @@ const HOURS: ReadonlyArray<[RegExp, string]> = [
 
 /**
  * A count of shifts said for a week, a month or one day of the week ("three shifts a week", "two shifts on Saturday"), or
- * a part of the shifts ("one of two shifts"): not how many hours a working day runs.
+ * a part of the shifts ("one of two shifts"): not how many hours a working day runs. Taken out before the hours are read,
+ * so hours said beside it still are.
  */
+const SHIFT_COUNT = String.raw`(?:\b(?:\d+|one|two|three|both|an?|single)\s+)?(?:(?:\d{1,2}|eight|ten|twelve)[- ](?:hour|hr)\s+)?\bshifts?\b`;
 const SHIFTS_NOT_A_DAY = new RegExp([
-  String.raw`\bshifts?\s+(?:(?:a|per|each|every)\s+(?:week|month|weekend)\b|(?:weekly|monthly)\b`,
-  String.raw`|on\s+(?:the\s+|a\s+)?(?:weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b)`,
-  String.raw`|(?:^|[.;,]\s*)(?:(?:each|every|per)\s+(?:week|month)\b|(?:weekly|monthly)\b)[^.;]*\bshifts?\b`,
-  String.raw`|\bone of (?:the |our )?(?:two|three|2|3) shifts\b`,
-].join(""), "i");
+  String.raw`\bone of (?:the |our )?(?:two|three|2|3) shifts\b`,
+  String.raw`${SHIFT_COUNT}\s+(?:(?:a|per|each|every)\s+(?:week|month|weekend)\b|(?:weekly|monthly)\b`
+    + String.raw`|on\s+(?:the\s+|a\s+)?(?:weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b)`,
+  String.raw`(?:^|[.;,]\s*)(?:(?:each|every|per)\s+(?:week|month)\b|(?:weekly|monthly)\b)[^.;]*?${SHIFT_COUNT}`,
+].join("|"), "gi");
 
 /** One shift, two shifts or around the clock, said plainly; null for anything else or more than one of them. */
 export function hoursFromWords(words: string): string | null {
-  if (NEGATED.test(words) || unsure(words) || SHIFTS_NOT_A_DAY.test(words)) return null;
-  const found = HOURS.filter(([pattern]) => pattern.test(words)).map(([, code]) => code);
+  if (NEGATED.test(words) || unsure(words)) return null;
+  const aDay = words.replace(SHIFTS_NOT_A_DAY, " ");
+  const found = HOURS.filter(([pattern]) => pattern.test(aDay)).map(([, code]) => code);
   return found.length === 1 ? found[0] : null;
 }
 

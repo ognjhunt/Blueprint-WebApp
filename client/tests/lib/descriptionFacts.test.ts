@@ -226,6 +226,7 @@ describe("a rate counts what the words count", () => {
     ["a 30 lb carton every 30 seconds", "60_300"], ["from conveyor 3, one carton every 30 seconds", "60_300"],
     ["1.2k per hour", "over_300"], ["We pack about 1k an hour.", "over_300"], ["2 thousand parts an hour", "over_300"],
     ["about 200 an hour", "60_300"], ["12 cases per minute", "over_300"], ["40 kg an hour", null],
+    ["Each carton is about 16 by 12 by 10 inches and arrives every 20 seconds", "60_300"],
   ])("%j", (words, band) => expect(rateFromWords(words)).toBe(band));
 
   // A count that cannot be tied to the time: the site is asked.
@@ -242,7 +243,8 @@ describe("a count of shifts in a week is not the hours of a day", () => {
 
   it.each([["3 shifts", "around_the_clock"], ["3 shifts, 5 days a week", "around_the_clock"], ["two shifts a day", "two_shifts"],
     ["two shifts every weekday", "two_shifts"], ["5 days a week we run two shifts", "two_shifts"], ["two shifts", "two_shifts"],
-    ["one 10-hour shift", "one_shift"], ["24/7", "around_the_clock"]])("%j", (words, code) => expect(hoursFromWords(words)).toBe(code));
+    ["one 10-hour shift", "one_shift"], ["24/7", "around_the_clock"],
+    ["Each works 8 hours a day, five days a week. We run 10 shifts a week.", "one_shift"]])("%j", (words, code) => expect(hoursFromWords(words)).toBe(code));
 });
 
 it("keeps no rate that is one worker's", () => {

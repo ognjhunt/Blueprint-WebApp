@@ -128,6 +128,7 @@ describe("the kind of job read from the words", () => {
     ["Unload floor stacked cartons from trailers", "unloading"],
     ["Offload the delivery van", "unloading"],
     ["Truck unloading at bay 4", "unloading"],
+    ["Our trucks get in at 2am. Loose cartons, no pallets. Can a robot empty them on its own?", "unloading"],
   ];
   it.each(cases)("%s -> %s", (words, kind) => expect(jobKindFromWords(words)).toBe(kind));
 
