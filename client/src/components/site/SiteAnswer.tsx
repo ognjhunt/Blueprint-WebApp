@@ -695,7 +695,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
   const rest = activity.entries.filter(entry => entry.kind === "answered" && !entryWaitsOnSite(entry));
   // One card per company (walk 2026-12-02, F3): the offer a company's card carries, drawn in it and nowhere else.
   const offerOf = (entry: AnsweredEntry) => offerOfApplicant(entry, pilot);
-  const entryItem = (entry: SiteCompanyActivity["entries"][number], index: number) => {
+  const entryItem = (entry: SiteCompanyActivity["entries"][number]) => {
     // Only answers are listed (a send recorded by hand left the site's view on 2026-12-01).
     if (entry.kind !== "answered") return null;
     const offer = offerOf(entry);
@@ -733,7 +733,8 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       {!entry.company && entry.notApprovedNow === true && entry.canIntroduce !== true
         && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
     </>;
-    return <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
+    // The company alone (one answer each): a card keeps what is typed in it while others move and its answer changes.
+    return <li key={entry.alias}>
       <div className="site-company-response-title">
         <CompanyMark name={shownName(entry)} size={32} />
         {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}

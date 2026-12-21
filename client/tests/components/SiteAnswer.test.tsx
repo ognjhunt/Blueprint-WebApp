@@ -3,7 +3,7 @@ import { COMPANY_WORDS_BEING_PREPARED } from "@/lib/companiesRead";
 import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CompaniesReadYourWords, WAITING_ON_YOU, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, evidenceTick, sureReason, ticksOf } from "@/components/site/SiteAnswer";
+import { CompaniesReadYourWords, JobCompanyResponses, WAITING_ON_YOU, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, evidenceTick, sureReason, ticksOf } from "@/components/site/SiteAnswer";
 // The first look's detail screens, which the job page downloads when it first shows one (`jobPageLaterSections.ts`).
 import { SiteAnswerDetail, SiteAnswerDetails, detailScreens, type DetailScreen } from "@/components/site/SiteAnswerDetails";
 import { projectSimulationProof, type SimulationProof } from "@/lib/simulationProof";
@@ -1246,5 +1246,30 @@ describe("where the job stands promises nothing", () => {
     expect(tracker.textContent).not.toMatch(/to come/);
     expect(within(tracker).getByText("Deployment agreed").textContent).toBe("Deployment agreed (not yet)");
     expect(within(tracker).getByText("Site visit").textContent).toBe("Site visit (not yet)");
+  });
+});
+
+describe("a company's card keeps what the site is typing", () => {
+  const applicant = { kind: "answered" as const, alias: "A", atIso: "2026-12-18T11:00:00.000Z", state: "interested" as const,
+    applicant: { name: "Ash Robotics", website: "https://ash.example" }, canIntroduce: true };
+  const asking = { kind: "answered" as const, alias: "B", atIso: "2026-12-19T11:05:00.000Z", state: "needs_something" as const,
+    question: { id: "q".repeat(64), text: "Is the cart always parked in the same spot?" } };
+  const shown = (entries: unknown[]) => <JobCompanyResponses token="tok" sharing={{ state: "visible", sharedAtIso: "2026-12-10T10:00:00.000Z" }}
+    activity={{ interested: true, entries, sent: { count: 2, firstAtIso: "2026-12-10T10:00:00.000Z" }, views: 2 } as never} />;
+
+  it.each([
+    ["another company's card leaves what waits on the site", [{ ...applicant, introductionPending: true, canIntroduce: false }, asking]],
+    ["its own company edits the answer", [applicant, { ...asking, atIso: "2026-12-20T09:00:00.000Z" }]],
+  ])("when %s", async (_name, next) => {
+    const view = render(shown([applicant, asking]));
+    const box = () => document.querySelector<HTMLTextAreaElement>(".company-question textarea")!;
+    await waitFor(() => expect(box()).not.toBeNull());
+    document.querySelector<HTMLDetailsElement>(".company-question details")!.open = true;
+    fireEvent.change(box(), { target: { value: "Yes, between the yellow lines." } });
+    const before = box();
+    view.rerender(shown(next));
+    expect(box()).toBe(before);
+    expect(box().value).toBe("Yes, between the yellow lines.");
+    expect(document.querySelector<HTMLDetailsElement>(".company-question details")!.open).toBe(true);
   });
 });
