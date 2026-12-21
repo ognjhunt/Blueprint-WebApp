@@ -91,8 +91,18 @@ describe("with no Slack webhook set", () => {
     expect(verifyOwnerDecisionToken(decline.split("/decide/")[1] ?? "")).toMatchObject({ recordId: id, decision: "declined" });
     expect(approve.startsWith("https://tryblueprint.io/api/company-application/decide/")).toBe(true);
     // A second ring for the same application (a retry that settles it) adds no second email.
-    await notifyOwnerOfApplication({ email: APPLICANT, autoApproved: true, check: { outcome: "approved", reasons: [] } });
+    await notifyOwnerOfApplication({ email: APPLICANT, autoApproved: false, check: { outcome: "approved", reasons: [] } });
     expect(ownerRows()).toHaveLength(1);
+  });
+
+  it("asks for an owner decision even when the check passed", async () => {
+    await apply(APPLICANT);
+    await notifyOwnerOfApplication({ email: APPLICANT, check: { outcome: "approved", reasons: [] } });
+    const [notice] = ownerRows();
+    expect(notice.body).toContain("Check passed");
+    expect(notice.body).toContain("Approve with one press");
+    expect(notice.body).toContain("Decline with one press");
+    expect(notice.subject).not.toContain("approved");
   });
 
   it("a company that applies again after a decline gets its own notice, saying so", async () => {

@@ -85,7 +85,7 @@ export async function notifySlackCapturePrivacyEscalation(options: {
 
 /**
  * The bell for a new company application, and one link to its card on the approvals page. With the automatic check's
- * result (`companyCheck.ts`): "approved automatically", or "needs you" with the reasons in words. No applicant name or
+ * result (`companyCheck.ts`): evidence for the owner to review. No applicant name or
  * email goes to Slack; the page is behind the admin role and approving there is one press. While the application waits,
  * the bell also carries its one-press "Approve" and "Decline" links (`companyApplicationLinks.ts`, owner 2026-12-02):
  * each opens a page that shows the application and decides only when its button is pressed.
@@ -113,7 +113,7 @@ export async function notifySlackRobotTeamAccessApplication(options: {
   const again = options.appliedAgain ? ` ${options.appliedAgain}` : "";
   const decide = options.decide ? ` · Approve now: ${options.decide.approve} · Decline now: ${options.decide.decline}` : "";
   const text = options.check?.outcome === "approved"
-    ? `:white_check_mark: *A deployment company was approved automatically* (${companyCheckApprovedWhy(options.check.domainTie)}). See it: ${pageUrl}`
+    ? `:robot_face: *A deployment company needs your approval.*${again} Check passed because ${companyCheckApprovedWhy(options.check.domainTie)}. Approve or decline: ${pageUrl}${decide}`
     : options.check
       ? `:robot_face: *A deployment company applied and needs you.*${again}${why} Approve or decline: ${pageUrl}${decide}`
       : `:robot_face: *A deployment company applied.*${again} Approve or decline: ${pageUrl}${decide}`;

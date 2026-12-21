@@ -163,14 +163,12 @@ export async function queueOwnerNewApplicationEmail(options: {
 }): Promise<OwnerApplicationEmailResult> {
   const { companyCheckReasonWords, companyCheckApprovedWhy } = await import("../../client/src/lib/companyCheck");
   const why = options.check?.reasons.length ? options.check.reasons.map(companyCheckReasonWords).join(" ") : "";
-  const approved = options.check?.outcome === "approved";
+  const evidence = options.check?.outcome === "approved" ? `Check passed because ${companyCheckApprovedWhy(options.check.domainTie)}.` : why;
   const again = options.waiting?.appliedAgain ? [appliedAgainLine(options.waiting.declinedBeforeAtIso)] : [];
-  const subject = approved ? "Fullshift: a deployment company was approved automatically"
-    : "Fullshift: a deployment company applied and needs you";
-  const lines = approved
-    ? [`A deployment company was approved automatically: ${companyCheckApprovedWhy(options.check?.domainTie)}.`, "", "See it:"]
-    : [options.check ? "A deployment company applied and needs you." : "A deployment company applied.", ...again, ...(why ? ["", why] : []),
-      ...(options.waiting ? ["", ...ownerDecisionLines(options.waiting.links)] : []), "", "See it on the approvals page:"];
+  const subject = "Fullshift: a deployment company applied and needs you";
+  const lines = [options.check ? "A deployment company applied and needs you." : "A deployment company applied.", ...again,
+    ...(evidence ? ["", evidence] : []), ...(options.waiting ? ["", ...ownerDecisionLines(options.waiting.links)] : []),
+    "", "See it on the approvals page:"];
   return queueOwnerApplicationEmail({ recordId: options.recordId, notice: "new_application", subject, lines,
     ...(options.occurrence ? { occurrence: options.occurrence } : {}) });
 }
