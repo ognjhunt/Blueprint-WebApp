@@ -6,7 +6,7 @@ import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type 
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
 import { dropHomeVideo, heldHomeVideo, homeCheck, homeVideoLost, takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
-import { REMOVE_VIDEO, jobCheckVideoLine, type JobCheckVideoProblem, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
+import { CHECKING_WITH_VIDEO, CHECK_WITH_VIDEO, CHECK_WITH_VIDEO_FAILED, REMOVE_VIDEO, jobCheckVideoLine, type JobCheckVideoProblem, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
@@ -43,6 +43,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   const sending = useRef<AbortController | null>(null);
   /** The quiet second check, while it is out. */
   const quiet = useRef<AbortController | null>(null);
+  /** A check that carries only the video to an answer already shown: out, and whether the person pressed for it. */
+  const [adding, setAdding] = useState<"no" | "quiet" | "pressed" | "failed">("no");
   /** The last check that answered: what it sent, for which words, and whether the server used the video. */
   const answered = useRef<{ input: string; revision: string; withVideo: boolean } | null>(null);
   const live = useRef({ revision, onReviewed, enabled });
@@ -51,6 +53,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   const checking = status === "busy" || status === "slow";
   useLayoutEffect(() => {
     setStatus("idle");
+    setAdding("no");
     return () => {
       active.current?.abort();
       active.current = null;
@@ -114,18 +117,22 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   }
 
   /**
-   * The second check, with the video. It never touches the page's check state: the first answer stays on the page while
-   * this one is out, and stays for good unless this one comes back made with the video (review, 2026-12-20: a failed
-   * second check had replaced a good answer with a failed one).
+   * The second check, with the video: made quietly once the video is read, or by the person's press on "Check with my
+   * video". It never touches the page's check state: the first answer stays on the page while this one is out, and stays
+   * for good unless this one comes back made with the video (review, 2026-12-20: a failed second check had replaced a
+   * good answer with a failed one).
    */
-  async function checkWithVideo(input: string, forRevision: string, id: string) {
+  async function checkWithVideo(input: string, forRevision: string, id: string, pressed = false) {
     const controller = new AbortController();
     quiet.current?.abort();
     quiet.current = controller;
+    setAdding(pressed ? "pressed" : "quiet");
+    let failed = false;
     const timeout = window.setTimeout(() => controller.abort(), reviewBudgetMs(input) + 3000);
     try {
       const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }, { refresh: true }));
       if (controller.signal.aborted) return;
+      failed = true;
       const response = await fetch("/api/job-check", {
         method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: id }),
@@ -135,10 +142,12 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (!result.facts && (!result.capability || !result.question)) return;
       // The page moved on while this was out (new words, or the person's own check): leave what it shows.
       if (controller.signal.aborted || active.current || live.current.revision !== forRevision || videoId.current !== id) return;
-      if (!live.current.enabled || typing()) return;
+      // Unasked, an answer is never swapped under someone typing, or once checks are off for the page.
+      if (!pressed && (!live.current.enabled || typing())) return void (failed = false);
       const said = videoAnswer(response);
       // The server still has the video but could not get at it for this check: it goes with the next one.
       if (said === "unavailable") return;
+      failed = false;
       if (said !== "used") return dropVideo();
       live.current.onReviewed(result);
       answered.current = { input, revision: forRevision, withVideo: true };
@@ -147,9 +156,19 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       // The answer from the words stands; the video goes with the person's next check.
     } finally {
       window.clearTimeout(timeout);
-      if (quiet.current === controller) quiet.current = null;
+      if (quiet.current === controller) {
+        quiet.current = null;
+        setAdding(pressed && failed ? "failed" : "no");
+      }
     }
   }
+
+  // The answer on the page is the last one that came back for these words, and the video read since is not in it.
+  const last = answered.current;
+  const checkAgain = video?.phase === "read" && !video.included && !checking && adding !== "quiet" && last?.revision === revision
+    ? { busy: adding === "pressed", failed: adding === "failed",
+      run: () => { if (videoId.current) void checkWithVideo(last.input, last.revision, videoId.current, true); } }
+    : undefined;
 
   /** The server answered without the video (it no longer holds a reading of it): say so and stop sending it. */
   function dropVideo() {
@@ -235,7 +254,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, exampleOnly, video, removeVideo, forgetWaitingVideo,
+  return { status, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
     recheck: () => void check(task, "clarification") };
 }
@@ -258,22 +277,31 @@ type PanelProps = {
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 };
 
+type VideoProps = {
+  video?: JobCheckVideoProgress | null; onRemoveVideo?: () => void;
+  /** Present while the answer shown did not have the video that has been read. */
+  checkAgain?: { busy: boolean; failed: boolean; run: () => void };
+};
+
 /**
  * The result panel, and under it one line saying where a video added on the home page stands (owner, 2026-12-20). While
  * the video is in play the line ends with "Remove video", which takes it out of every later check and deletes it.
  */
-export function JobAdvicePanel({ video, onRemoveVideo, ...panel }: PanelProps & { video?: JobCheckVideoProgress | null; onRemoveVideo?: () => void }) {
+export function JobAdvicePanel({ video, onRemoveVideo, checkAgain, ...panel }: PanelProps & VideoProps) {
   return <>
     <AdvicePanel {...panel} />
-    {video && <JobVideoLine video={video} onRemoveVideo={onRemoveVideo} />}
+    {video && <JobVideoLine video={video} onRemoveVideo={onRemoveVideo} checkAgain={panel.advice ? checkAgain : undefined} />}
   </>;
 }
 
 /** Drawn under the result, and on its own where there is no result panel: a video is never dropped without a word. */
-export function JobVideoLine({ video, onRemoveVideo }: { video: JobCheckVideoProgress; onRemoveVideo?: () => void }) {
+export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & { video: JobCheckVideoProgress }) {
   const inPlay = video.phase !== "unread" && video.phase !== "removed" && video.phase !== "lost";
   return <p className="dj-video">
-    <span role="status">{jobCheckVideoLine(video)}</span>
+    <span role="status">{jobCheckVideoLine(video)}{checkAgain?.failed && ` ${CHECK_WITH_VIDEO_FAILED}`}</span>
+    {checkAgain && <> <button type="button" className="dj-video-remove" disabled={checkAgain.busy} onClick={checkAgain.run}>
+      {checkAgain.busy ? CHECKING_WITH_VIDEO : CHECK_WITH_VIDEO}
+    </button></>}
     {inPlay && onRemoveVideo && <> <button type="button" className="dj-video-remove" onClick={onRemoveVideo}>{REMOVE_VIDEO}</button></>}
   </p>;
 }

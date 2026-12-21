@@ -34,6 +34,10 @@ export const JOB_CHECK_VIDEO_STATEMENT_VERSIONS = [JOB_CHECK_VIDEO_STATEMENT_VER
 
 export const ADD_VIDEO = "Add video";
 export const REMOVE_VIDEO = "Remove video";
+/** Beside a video the answer on the page did not have: one press checks the same words with it. */
+export const CHECK_WITH_VIDEO = "Check with my video";
+export const CHECKING_WITH_VIDEO = "Checking your job…";
+export const CHECK_WITH_VIDEO_FAILED = "We couldn’t finish the check.";
 export const VIDEO_TOO_LARGE = "Use a video under 150 MB.";
 export const VIDEO_TOO_LONG = "Use a video under 2 minutes.";
 export const VIDEO_WRONG_TYPE = "Use an MP4 or MOV video.";
