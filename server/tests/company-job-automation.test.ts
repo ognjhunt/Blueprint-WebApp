@@ -904,6 +904,14 @@ describe("the company's page for one job (E3)", () => {
     expect(reminders[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
     expect(state.docs.get(windowKey)).toMatchObject({ state: "reminded" });
     expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: true });
+    // The reminder belongs to the question: the same answer again changes nothing, an edit keeps it.
+    const answerKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const reminded = state.docs.get(answerKey) as Record<string, any>;
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    expect(state.docs.get(answerKey)).toEqual(reminded);
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?",
+      details: { startWindow: "within_month" } })).status).toBe(200);
+    expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: true });
     // Still true at dispatch while unanswered; once the site replies, the reminder is no longer true.
     const entry = { kind: "site_reply_reminder" as const, requestId: ID, idempotencyKey: reminders[0].key };
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -913,6 +921,10 @@ describe("the company's page for one job (E3)", () => {
       siteClarification: { questionId: reply.questionId, text: "About 12.", answeredAtIso: new Date(replyBy).toISOString() } });
     expect(await current()).toBe(false);
     expect((await page()).body.item.pendingQuestion).toBeUndefined();
+    // A new question has not been reminded about.
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" })).status).toBe(200);
+    expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: false });
+    expect(state.docs.get(answerKey)).not.toHaveProperty("replyReminder");
   });
 
   // Stress test lane G, 2026-11-29 (G-5): "A company is waiting for your reply ... Answer it on your job page" is untrue once
@@ -1987,6 +1999,70 @@ describe("the automatic send (E4)", () => {
       expect(companies).toHaveLength(emailed);
       expect(new Set(companies).size).toBe(emailed);
       expect(newJobAlerts().find(row => row.key === first.key)).toEqual(first);
+    });
+
+    // A company that agrees while a job is being sent: behind the cursor, the send never goes back for it.
+    const withoutAgreement = (ids: string[]) => ids.map(id => {
+      const key = `robotTeamAccess/${id}`, record = state.docs.get(key) as Record<string, unknown>;
+      state.docs.set(key, { ...record, termsAcceptance: null });
+      return () => state.docs.set(key, record);
+    });
+    const byId = () => Array.from({ length: BULK }, (_, i) => sha(company(`Bulk${i}`).email)).sort();
+    const openFor = (id: string) => outbox().filter(row => row.key === `robot_team_open_jobs:${id}`);
+    const newFor = (id: string) => newJobAlerts().filter(row => row.jobAlert.companyId === id && !row.key.startsWith("robot_team_open_jobs:"));
+
+    it("a company that agrees behind a send's cursor gets one open-jobs email; one ahead of it gets the job's own", async () => {
+      bulk();
+      const ids = byId(), behind = ids[0], ahead = ids[ids.length - 1];
+      const agree = withoutAgreement([behind, ahead]);
+      const watch = watchTransactions({ cutOffTurn: 3 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      agree.forEach(accept => accept());
+      expect(await emailOpenJobsToCompany(behind)).toBe(true);
+      expect(await emailOpenJobsToCompany(ahead)).toBe(false);
+      expect(openFor(behind)[0].jobAlert).toMatchObject({ jobIds: [ID] });
+      expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
+      expect([newFor(behind).length, openFor(behind).length]).toEqual([0, 1]);
+      expect([newFor(ahead).length, openFor(ahead).length]).toEqual([1, 0]);
+    });
+
+    it("the cursor is kept past a turn that found no company able to see jobs", async () => {
+      bulk();
+      const approved = [...state.docs.keys()].filter(key => key.startsWith("robotTeamAccess/")).map(key => key.split("/")[1]).sort();
+      // Nobody in the second turn has agreed yet.
+      const second = approved.slice(AUTO_SEND_CHUNK, 2 * AUTO_SEND_CHUNK);
+      const agree = withoutAgreement(second);
+      const watch = watchTransactions({ cutOffTurn: 3 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      const late = second.findIndex(id => byId().includes(id));
+      agree[late]();
+      expect(await emailOpenJobsToCompany(second[late])).toBe(true);
+    });
+
+    it("a send that ends while the open jobs are being read leaves one notice, not two", async () => {
+      bulk();
+      const ahead = byId()[BULK - 1];
+      const [accept] = withoutAgreement([ahead]);
+      const watch = watchTransactions({ cutOffTurn: 2 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      accept();
+      // The send finishes while the email is being put together: after anything read so far, before the jobs are.
+      const real = sharedFakeFirestore.collection.bind(sharedFakeFirestore);
+      let finished = false;
+      const wrap = (inner: any): any => ({ orderBy: (...args: unknown[]) => wrap(inner.orderBy(...args)),
+        limit: (count: number) => wrap(inner.limit(count)), startAfter: (after: unknown) => wrap(inner.startAfter(after)),
+        get: async () => { if (!finished) { finished = true; await sendJobToApprovedCompanies(ID); } return inner.get(); } });
+      const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+        const collection = real(name) as any;
+        if (name !== "inboundRequests") return collection;
+        return { ...collection, doc: collection.doc.bind(collection), where: (field: string, ...rest: unknown[]) =>
+          field === "public_task_listing.consentVersion" ? wrap(collection.where(field, ...rest)) : collection.where(field, ...rest) };
+      }) as never);
+      try { expect(await emailOpenJobsToCompany(ahead)).toBe(false); } finally { spy.mockRestore(); }
+      expect([newFor(ahead).length, openFor(ahead).length]).toEqual([1, 0]);
     });
 
     it("a job that cannot be sent yet is not read again before its next look: 1, 2, 5 minutes, and an event starts again", async () => {
@@ -3265,6 +3341,53 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     await sendJobToApprovedCompanies(ID);
     expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(false);
     expect(outbox().filter(row => row.key.startsWith("robot_team_open_jobs:"))).toHaveLength(0);
+  });
+
+  // The wake and the email belong to the change from "may not see jobs" to "may", however it happens.
+  const openJobsRows = () => outbox().filter(row => row.key.startsWith("robot_team_open_jobs:"));
+  const wakeAtMs = () => (state.docs.get("automationState/companyAutoSendCursor") as Record<string, any> | undefined)?.wakeAtMs;
+  async function signedInVisit() {
+    const { resolveViewerAccess } = await import("../utils/robotTeamEarlyAccess");
+    return resolveViewerAccess({ uid: `uid-${NORTH.email}`, email: NORTH.email, emailVerified: true, isOps: false });
+  }
+  function accountAlreadyAgreed() {
+    const acceptance = currentTermsAcceptance();
+    state.docs.set(`users/uid-${NORTH.email}`, { termsAcceptance: acceptance, termsAcceptanceSource: { kind: "site_start_form" },
+      termsAcceptanceByServer: { terms_version: acceptance.terms_version, privacy_version: acceptance.privacy_version, kind: "site_start_form" } });
+    withoutTerms({ termsAcceptance: undefined, termsAcceptedByUid: undefined });
+    delete (state.docs.get(`robotTeamAccess/${sha(NORTH.email)}`) as Record<string, unknown>).termsAcceptedByUid;
+  }
+
+  it("emails the open jobs and wakes the send when the agreement is copied from the account on a visit, once", async () => {
+    accountAlreadyAgreed();
+    await sendJobToApprovedCompanies(ID);
+    expect(await signedInVisit()).toMatchObject({ allowed: true });
+    await vi.waitFor(() => expect(openJobsRows()).toHaveLength(1));
+    expect(openJobsRows()[0]).toMatchObject({ to: NORTH.email, jobAlert: { jobId: ID } });
+    expect(wakeAtMs()).toEqual(expect.any(Number));
+    const woken = wakeAtMs();
+    expect(await signedInVisit()).toMatchObject({ allowed: true });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(openJobsRows()).toHaveLength(1);
+    expect(wakeAtMs()).toBe(woken);
+  });
+
+  it("wakes the send but emails nothing from that visit when no job was sent yet", async () => {
+    accountAlreadyAgreed();
+    expect(await signedInVisit()).toMatchObject({ allowed: true });
+    await vi.waitFor(() => expect(wakeAtMs()).toEqual(expect.any(Number)));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(openJobsRows()).toHaveLength(0);
+  });
+
+  it.each(["approve", "invite"])("emails the open jobs when a company that had agreed is let in again (%s)", async way => {
+    withoutTerms({ termsAcceptance: currentTermsAcceptance(), status: "declined" });
+    await sendJobToApprovedCompanies(ID);
+    const { decideAccessApplication, inviteRobotTeam } = await import("../utils/robotTeamEarlyAccess");
+    if (way === "approve") await decideAccessApplication({ id: sha(NORTH.email), status: "approved", note: null, decidedBy: "ops" });
+    else await inviteRobotTeam({ name: NORTH.name, email: NORTH.email, company: NORTH.company, note: null, invitedBy: "ops" });
+    await vi.waitFor(() => expect(openJobsRows()).toHaveLength(1));
+    expect(wakeAtMs()).toEqual(expect.any(Number));
   });
 });
 

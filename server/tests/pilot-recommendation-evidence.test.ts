@@ -227,5 +227,42 @@ describe("robot-team identity", () => {
       const plain = await upsertRobotTeamFromIntake({ requestId: "req_public", company: "Solo", contactEmail: "solo@example.test", gates: {}, spec: {} });
       expect(plain?.canonicalTeamId).toBeUndefined();
     });
+
+    // A public form's company name is typed: only the same contact email returns to a row, and only to an intake's row.
+    const intakeFrom = (company: string, contactEmail: string, requestId: string) =>
+      upsertRobotTeamFromIntake({ requestId, company, contactEmail, gates: {}, spec: {} });
+    const rows = () => [...state.docs.keys()].filter(key => key.startsWith("robotTeams/"));
+
+    it("leaves another sender's row as it is, and gives the new sender one of its own that it keeps", async () => {
+      const first = await intakeFrom("Arm Co", "ada@arm.example", "r1");
+      const stored = state.docs.get("robotTeams/team_arm-co");
+      const other = await intakeFrom("ARM co.", "other@else.example", "r2");
+      expect(state.docs.get("robotTeams/team_arm-co")).toEqual(stored);
+      expect(other?.id).toMatch(/^team_arm-co_[0-9a-f]{10}$/);
+      expect((await intakeFrom("Arm Co", " Ada@Arm.Example", "r3"))?.id).toBe(first?.id);
+      expect((await intakeFrom("Arm Co", "other@else.example", "r4"))?.id).toBe(other?.id);
+      expect(rows()).toHaveLength(2);
+    });
+
+    it("never writes to a self-serve or account team's row, even from its contact email", async () => {
+      const own = { id: "team_arm-co_0123456789", name: "Arm Co", status: "self_registered", registrationSource: "self_serve",
+        contactEmail: "ada@arm.example", capability: {}, fieldProvenance: {} };
+      state.docs.set(`robotTeams/${own.id}`, { ...own } as never);
+      state.docs.set("robotTeams/team_arm-co", { ...own, id: "team_arm-co", contactEmail: "other@else.example" } as never);
+      const record = await intakeFrom("Arm Co", "ada@arm.example", "r1");
+      expect(record?.id).not.toBe(own.id);
+      expect(state.docs.get(`robotTeams/${own.id}`)).toEqual(own);
+    });
+
+    it("gives names with no Latin letter or digit their own rows", async () => {
+      const [a, b] = [await intakeFrom("株式会社ロボ", "a@example.test", "r1"), await intakeFrom("Роботы", "b@example.test", "r2")];
+      expect(a?.id).toBe("team_team");
+      expect(b?.id).toMatch(/^team_team_[0-9a-f]{10}$/);
+    });
+
+    it("keeps both of two first intakes that arrive at once", async () => {
+      await Promise.all([intakeFrom("Arm Co", "ada@arm.example", "r1"), intakeFrom("Arm Co", "other@else.example", "r2")]);
+      expect(rows()).toHaveLength(2);
+    });
   });
 });

@@ -123,6 +123,8 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
       ...(question && !sameQuestion ? { questionAskedAtIso: row.updatedAtIso }
         : sameQuestion && typeof prior?.questionAskedAtIso === "string" ? { questionAskedAtIso: prior.questionAskedAtIso } : {}),
       ...(sameQuestion && prior?.siteClarification ? { siteClarification: prior.siteClarification } : {}),
+      // That the site was reminded belongs to the question (`siteReplyReminders.ts`).
+      ...(sameQuestion && prior?.replyReminder ? { replyReminder: prior.replyReminder } : {}),
       // Kept whatever the answer changes to: the site saw this company's application once (`siteSawApplication.ts`).
       ...(typeof prior?.siteSeenAtIso === "string" ? { siteSeenAtIso: prior.siteSeenAtIso } : {}) };
     const { decisionHistory, changed } = nextCompanyDecision(prior,

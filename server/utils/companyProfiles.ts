@@ -3,8 +3,8 @@
  * `client/src/lib/companyProfiles.ts`).
  *
  * Who is shown, and what:
- * - Listed (`/companies`, `/companies/:slug`, `isListable`): a company whose offer is published under the statement that
- *   lists it (`.2`, `.3` or `.4`, `pilotOfferStatementLists`), that may offer now (`companyMayOffer`:
+ * - Listed (`/companies`, `/companies/:slug`, `isListable`): a company with an offer published under a statement that
+ *   lists it (`listingOffersOf`; only those offers' kinds, places and robots are shown), that may offer now (`companyMayOffer`:
  *   approved, a deployment company, the current Terms, never Fullshift's internal test company), with a name a site may
  *   read (`offerCompanyShownToSite`). Its name, website, icon, the jobs it takes, where it works, its robots, its own
  *   past work and what sites marked on Fullshift. Never its terms, never a contact detail, never its id.
@@ -32,13 +32,13 @@ import {
   type CompanyCard, type CompanyListPage, type CompanyProfileView, type CompanyRecord, type OnBlueprintCounts, type RobotKind,
 } from "../../client/src/lib/companyProfiles";
 import type { DeploymentHistory } from "../../client/src/lib/finalTerms";
-import { PILOT_OFFER_JOB_TYPES, pilotOfferStatementLists, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
+import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { companyMadeIntroductions } from "./billableEvents";
 import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
 import { emailDomain, sameOrganization, websiteHost } from "./companyCheck";
 import { introductionAttemptOf } from "./jobIntroductionGate";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
-import { anyOfferPublished, publishedOfferRecords, publishedReach, publishedRobotKinds } from "./companyOffers";
+import { listingOffersOf, publishedOfferRecords, publishedReach, publishedRobotKinds } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyProfileLineKey } from "./freeTextScreening";
 import { companyStatementsOf } from "./companyStatements";
@@ -58,7 +58,7 @@ function requireDb() {
 /** Whether the company is listed for anyone to see now (the rule at the top of this file). */
 export function isListable(companyId: string, company: Data | undefined, offer: Data | undefined): boolean {
   // Any of its up to three offers published (owner, 2026-11-30; `companyOffers.ts`).
-  return COMPANY_ID.test(companyId) && Boolean(offer) && anyOfferPublished(offer) && pilotOfferStatementLists(offer!.statementVersion)
+  return COMPANY_ID.test(companyId) && Boolean(offer) && listingOffersOf(offer).length > 0
     && typeof offer!.publicSlug === "string" && COMPANY_SLUG.test(offer!.publicSlug)
     && companyMayOffer(companyId, company) && offerCompanyShownToSite(company) !== null;
 }
@@ -155,7 +155,7 @@ export interface Listed { companyId: string; company: Data; offer: Data; slug: s
 export async function readListed(): Promise<Listed[]> {
   const store = requireDb();
   const published = await publishedOfferRecords(store, OFFER_READ_LIMIT);
-  const candidates = published.filter(doc => COMPANY_ID.test(doc.id) && pilotOfferStatementLists(doc.data()?.statementVersion));
+  const candidates = published.filter(doc => COMPANY_ID.test(doc.id) && listingOffersOf(doc.data()).length > 0);
   const rows = await Promise.all(candidates.map(async doc => ({ companyId: doc.id, offer: doc.data() as Data,
     company: (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id).get()).data() as Data | undefined })));
   return rows.filter((row): row is Listed & { company: Data } => isListable(row.companyId, row.company, row.offer))
@@ -166,7 +166,7 @@ export async function readListed(): Promise<Listed[]> {
 
 /** One card: exactly what the card shows. */
 async function cardOf(row: Listed): Promise<CompanyCard> {
-  // The kinds and places of every published offer together (owner, 2026-11-30); never the terms.
+  // The kinds and places of every listing offer together (owner, 2026-11-30); never the terms.
   const offer = publishedReach(row.offer)!;
   const shown = offerCompanyShownToSite(row.company)!;
   const counts = await onBlueprintCounts(row.companyId).catch(error => {
