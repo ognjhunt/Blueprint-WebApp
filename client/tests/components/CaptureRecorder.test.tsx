@@ -185,3 +185,18 @@ it("offers Resume only after Finish when the connection is still gone, and Resum
   expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
   expect(completions()[0]).toMatchObject({ parts: 2 });
 });
+
+it("offers Resume when the last step cannot read its token, and Resume then finishes once", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(201, { message: "Saved." }) : reply(200));
+  csrf.fail = true;
+  await press("Finish");
+  expect(screen.getByRole("alert")).toHaveTextContent("We could not finish your upload. What we have is saved — press resume to retry.");
+  expect(completions()).toHaveLength(0);
+
+  csrf.fail = false;
+  await press("Resume upload");
+  expect(completions()).toHaveLength(1);
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+});

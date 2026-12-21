@@ -389,7 +389,9 @@ export function CaptureRecorder(props: {
     }
 
     const video = videoRef.current;
-    const response = await fetch(
+    // The headers are awaited inside: a token read that fails is a failure of
+    // this step like any other, and must reach the Resume below.
+    const send = async () => fetch(
       `/api/self-capture/uploads/${props.token}/parts/complete`,
       {
         method: "POST",
@@ -410,7 +412,8 @@ export function CaptureRecorder(props: {
           },
         }),
       },
-    ).catch(() => null);
+    );
+    const response = await send().catch(() => null);
 
     const body = (await response?.json().catch(() => ({}))) as {
       error?: string;
