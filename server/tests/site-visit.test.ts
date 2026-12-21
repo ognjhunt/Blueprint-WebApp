@@ -527,3 +527,13 @@ describe("the time zone of the job's place", () => {
     expect(lib.visitLine(lib.visitWhen(T1, 240, "America/Chicago"))).toBe("Site visit: Wed 6 Jan, 10:00–14:00 Central Time (site's time zone)");
   });
 });
+
+describe("the invite's text", () => {
+  it("escapes semicolons in every text value of the invite", () => {
+    const file = cal.buildVisitInvite({ method: "REQUEST", uid: "u", sequence: 1, startIso: T1, lengthMinutes: 60, summary: "a; b",
+      location: "c; d", lines: ["e; f\\g, h", "i"], attendee: "a@b.example", nowIso: T1 });
+    expect(file).toContain("SUMMARY:a\\; b");
+    expect(file).toContain("LOCATION:c\\; d");
+    expect(file).toContain("DESCRIPTION:e\\; f\\\\g\\, h\\ni");
+  });
+});
