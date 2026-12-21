@@ -37,7 +37,9 @@ function status(r: Row, now: number, lost: boolean) {
   if (!r.active) return 'Disconnected'
   if (lost) return 'Unknown'
   if (r.received == null) return 'Awaiting report'
+  if (r.role === 'local' && now - r.received >= 90) return 'Saved report'
   if (now - r.received >= 180) return 'Offline'
+  if (r.role === 'local' && r.live?.state === 'unknown') return 'Unknown'
   return (
     (
       {
@@ -98,6 +100,8 @@ function Details({
   return (
     <div className="fleetDetail">
       <div>
+        {row.role === 'local' && label === 'Unknown' && <p>No recent controller reading in this report.</p>}
+        {label === 'Saved report' && <p>Last saved numbers. Current robot state is unknown.</p>}
         {label === 'Offline' && (
           <p>No report for three minutes. Check the station connection. Robot state is unknown.</p>
         )}
@@ -193,32 +197,37 @@ export function FleetTable({
   loading: boolean
 }) {
   const sites = [...new Set(rows.map((r) => siteOf(r.name)))]
+  const local = rows.length === 1 && rows[0].role === 'local'
   const visible = rows.filter((r) => !filter || siteOf(r.name) === filter)
   const attention = visible.filter((r) => attentionFor(r, now, lost)).length
   const [onlyIssues, setOnlyIssues] = useState(false)
   const shown = onlyIssues && attention ? visible.filter((r) => attentionFor(r, now, lost)) : visible
   return (
     <>
-      <div className="fleetBar">
-        <select aria-label="Filter by site" value={filter} onChange={(e) => select(e.target.value)}>
-          <option value="">All sites</option>
-          {sites.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <span>
-          {visible.length} {visible.length === 1 ? 'station' : 'stations'} ·{' '}
-          {lost
-            ? 'Status unavailable'
-            : attention + ' ' + (attention === 1 ? 'needs' : 'need') + ' attention'}
-        </span>
-        {!!attention && (
-          <button className="textlink" aria-pressed={onlyIssues} onClick={() => setOnlyIssues((v) => !v)}>
-            {onlyIssues ? 'Show all' : 'Needs attention only'}
-          </button>
-        )}
-      </div>
-      {lost && <p role="alert">Server unreachable. Showing last known counts. Retrying automatically.</p>}
+      {!local && (
+        <div className="fleetBar">
+          <select aria-label="Filter by site" value={filter} onChange={(e) => select(e.target.value)}>
+            <option value="">All sites</option>
+            {sites.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <span>
+            {visible.length} {visible.length === 1 ? 'station' : 'stations'} ·{' '}
+            {lost
+              ? 'Status unavailable'
+              : attention + ' ' + (attention === 1 ? 'needs' : 'need') + ' attention'}
+          </span>
+          {!!attention && (
+            <button className="textlink" aria-pressed={onlyIssues} onClick={() => setOnlyIssues((v) => !v)}>
+              {onlyIssues ? 'Show all' : 'Needs attention only'}
+            </button>
+          )}
+        </div>
+      )}
+      {lost && !local && (
+        <p role="alert">Server unreachable. Showing last known counts. Retrying automatically.</p>
+      )}
 
       {!visible.length && !lost && (
         <p>{loading ? 'Loading stations…' : 'Add your first station to see reports here.'}</p>
@@ -235,7 +244,7 @@ export function FleetTable({
             const label = status(row, now, lost)
             const action = attentionFor(row, now, lost)
             return (
-              <details key={row.id ?? row.name}>
+              <details key={row.id ?? row.name} open={local || undefined}>
                 <summary className="fleetRow">
                   <span>
                     <b>{titleOf(row.name)}</b>
