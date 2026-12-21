@@ -13,6 +13,7 @@ import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, 
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
   stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { EMAIL_ME_A_LINK_LABEL, LOST_JOB_LINK_LEAD, LOST_JOB_LINK_TO_THE_BOX, YOUR_EMAIL_LABEL } from "@/lib/emailMeALink";
+import { useTypedBeforeReady } from "@/lib/useTypedBeforeReady";
 import { Helmet } from "@/lib/helmet";
 
 interface ValidationErrors {
@@ -45,6 +46,10 @@ export default function Login() {
   const emailField = useRef<HTMLInputElement>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState({ email: "", password: "" });
+  // Typed, or filled by a password manager, before the prerendered page's script ran.
+  const passwordField = useRef<HTMLInputElement>(null);
+  useTypedBeforeReady(emailField, email => setFormData(current => ({ ...current, email })));
+  useTypedBeforeReady(passwordField, password => setFormData(current => ({ ...current, password })));
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
   // Where the emailed link was last asked for, or failed: the form at the top, or the line under a refused password.
   const [linkFrom, setLinkFrom] = useState<"top" | "password">("top");
@@ -280,7 +285,7 @@ export default function Login() {
           {linkStatus && linkFrom === "password" && <p role="status" className="auth-account-link">{linkStatus}</p>}
           {/* The address typed above, for a password manager filling or saving this sign-in. */}
           <input type="email" name="username" autoComplete="username" value={formData.email} readOnly hidden tabIndex={-1} aria-hidden="true" />
-          <div className="auth-field"><label htmlFor="password">Password</label><div className="auth-password"><input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
+          <div className="auth-field"><label htmlFor="password">Password</label><div className="auth-password"><input ref={passwordField} id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
           <button type="submit" className="auth-primary auth-password-submit" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</> : <>Sign in</>}</button>
           <a className="auth-forgot" href="/forgot-password">Forgot password?</a>
         </form>
