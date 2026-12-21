@@ -218,3 +218,33 @@ test("Add video sits in the bottom left of the text box at every width, and the 
   expect(lastLineBottom).toBeLessThanOrEqual(add.y + 2);
   await shot(page, "home-in-box-six-lines");
 });
+
+test("preview plays locally, closes, and allows removing and reselecting the same file", async ({ page, baseURL }) => {
+  const { checks, uploads } = await server(page, baseURL!);
+  await page.goto("/");
+  const file = { name: "WhatsApp Video 2026-10-23 at 10.08.43 AM (1).mp4", mimeType: "video/mp4",
+    buffer: fs.readFileSync("client/public/example-clips/cafe-cups.av1.mp4") };
+  const picker = page.getByLabel("Choose a video");
+  const preview = page.getByRole("button", { name: /Preview video/ });
+  const dialog = page.getByRole("dialog", { name: "Video preview" });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await picker.setInputFiles(file);
+    await expect(preview).toContainText(/\d+:\d\d · Preview video/);
+    await expect.poll(() => preview.locator("video").evaluate(v => v.readyState)).toBeGreaterThanOrEqual(2);
+    expect(await fits(page)).toBe(true);
+    await shot(page, `preview-${width}`);
+    await preview.click();
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.locator("video").evaluate(v => v.currentTime)).toBeGreaterThan(0);
+    if (width === 390) await dialog.getByRole("button", { name: "Close preview" }).click();
+    else await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".video-dialog video")).toHaveJSProperty("paused", true);
+    await page.getByRole("button", { name: "Remove video" }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add video" })).toBeVisible();
+  }
+  expect(uploads).toEqual([]);
+  expect(checks).toEqual([]);
+});

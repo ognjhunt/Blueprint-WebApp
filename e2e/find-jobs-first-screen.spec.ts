@@ -1,9 +1,4 @@
-/**
- * Find jobs (/jobs) on a phone shows a job on its first screen (owner, 2026-12-10), in a real browser: only layout can show it.
- * The intro keeps its first sentence and the two buttons in one row, and the list sits right under it (Bench, 2026-12-11:
- * the "See 1 open job ↓" link down to it is gone). On a wide screen the intro has the full lead. `/jobs.json` is mocked
- * (synthetic job, no real address).
- */
+/** The public provider page offers examples and access requests during outreach. */
 import { expect, test, devices } from "@playwright/test";
 import { mockExternalFonts } from "./helpers/static-assets";
 
@@ -26,33 +21,60 @@ test.beforeEach(async ({ page }) => {
 test.describe("on an iPhone 13", () => {
   test.use(IPHONE_13);
 
-  test("the first job's title is on the first screen, right under the intro", async ({ page }) => {
+  test("the example jobs link is on the first screen", async ({ page }) => {
     await page.goto("/jobs");
-    const title = page.getByRole("link", { name: "Move a capsule into a container" });
-    await expect(title).toBeVisible();
-    const viewport = page.viewportSize()!;
-    const box = (await title.boundingBox())!;
-    expect(box.y + box.height).toBeLessThan(viewport.height);
-    // The intro is short: the first sentence only, the buttons side by side and 44px tall.
-    await expect(page.locator(".find-jobs .fj-lead-more")).toBeHidden();
-    const [apply, sample] = await Promise.all(["Request access", "See example jobs"].map(async name => (await page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true }).boundingBox())!));
-    // One row: Bench's filled button is 52 px and the link 44 px, centred on one line.
-    expect(Math.abs(apply.y + apply.height / 2 - (sample.y + sample.height / 2))).toBeLessThan(2);
-    expect(apply.height).toBeGreaterThanOrEqual(44);
-    expect(sample.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole("link", { name: "See example jobs" })).toBeInViewport();
+    await expect(page.getByLabel("Your name")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Work email")).toBeInViewport({ ratio: 1 });
+    const preview = page.getByRole("button", { name: /Play example video/ });
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    expect((await preview.boundingBox())!.width).toBeLessThan(150);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    await expect(page.locator("#open-jobs-heading")).toBeInViewport();
-    await expect(page.getByRole("link", { name: /open jobs? ↓/ })).toHaveCount(0);
+    await page.getByRole("link", { name: "See example jobs" }).click();
+    await expect(page.getByRole("heading", { name: "Example jobs" })).toBeInViewport();
   });
 });
 
-test("on a wide screen the intro keeps the full lead and its two buttons", async ({ page }) => {
+test("on desktop the preview plays beside the full application", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/jobs");
-  const lead = page.locator(".find-jobs .fj-lead");
-  await expect(lead).toHaveText("See what businesses need before you make a site visit. Choose which new jobs you hear about, show your past deployments and publish an offer whenever you're ready.");
-  await expect(page.locator(".find-jobs .fj-lead-more")).toBeVisible();
-  for (const name of ["Request access", "See example jobs"]) await expect(page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /open jobs? ↓/ })).toHaveCount(0);
+  const preview = page.getByRole("button", { name: /Play example video/ });
+  const application = page.locator("#partner-application");
+  await expect(application).toBeInViewport({ ratio: 1 });
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  const box = (await preview.boundingBox())!;
+  expect(box.x + box.width).toBeLessThan((await application.boundingBox())!.x);
+  await page.getByLabel("Your name").fill("Alex");
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "Pack orders into cartons" });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.locator("video").evaluate(v => v.currentTime)).toBeGreaterThan(0);
+  await dialog.getByRole("button", { name: "Close preview" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".fj-preview video")).toHaveJSProperty("paused", true);
+  await expect(page.getByLabel("Your name")).toHaveValue("Alex");
+});
+
+test.afterEach(async ({ page }) => {
+  await expect(page.locator("#open-jobs, #open-jobs-data, #open-jobs-static, [data-pj-pending]")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/open jobs?|Move a capsule into a container/i);
+  await expect(page.getByRole("heading", { name: "Example jobs" })).toBeVisible();
+  expect(await page.evaluate(() => performance.getEntriesByType("resource").some(entry => new URL(entry.name).pathname === "/jobs.json"))).toBe(false);
+});
+
+test("the first-screen form submits the provider request and shows the receipt", async ({ page }) => {
+  await page.route("**/api/csrf", route => route.fulfill({ json: { csrfToken: "local-token" } }));
+  await page.goto("/jobs");
+  const form = page.getByRole("form", { name: "Deployment company access request" });
+  await form.getByLabel("Your name").fill("Alex Example");
+  await form.getByLabel("Work email").fill("alex@example.com");
+  await form.getByLabel("Company", { exact: true }).fill("Example Robotics");
+  await form.getByLabel("Company website").fill("example.com");
+  const request = page.waitForRequest("**/api/robot-team-access/apply");
+  await form.getByRole("button", { name: "Request access" }).click();
+  expect((await request).postDataJSON()).toMatchObject({
+    name: "Alex Example", email: "alex@example.com", company: "Example Robotics", website: "https://example.com", partnerRole: "deployment",
+  });
+  await expect(page.getByRole("heading", { name: "Your request is saved." })).toBeFocused();
 });

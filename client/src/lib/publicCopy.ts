@@ -65,14 +65,8 @@ export const VISIT_WORTH_IT_LINE = "Review the job before deciding whether to vi
 export const FIND_JOBS_PATH = "/jobs";
 export const PARTNERS_TITLE = "Find work your robots can do.";
 export const SEE_EXAMPLE_JOBS = "See example jobs";
-/**
- * Find jobs' lead and the small print under its buttons (site audit, 2026-12-17). The lead's second sentence has its own
- * element so a phone can leave it out and keep the first open job on the first screen (owner, 2026-12-10).
- */
-export const PARTNERS_LEAD_FIRST = "See what businesses need before you make a site visit.";
-export const PARTNERS_LEAD_MORE = "Choose which new jobs you hear about, show your past deployments and publish an offer whenever you're ready.";
-export const PARTNERS_LEAD = `${PARTNERS_LEAD_FIRST} ${PARTNERS_LEAD_MORE}`;
-export const PARTNERS_SMALL_PRINT = "Free. We verify that your company deploys robots. Publishing an offer is optional.";
+export const PARTNERS_LEAD = "See what businesses need before you make a site visit.";
+export const PARTNERS_SMALL_PRINT = "Free for robot providers. We verify that your company deploys robots.";
 /**
  * "What you get once approved" on Find jobs (site audit, 2026-12-17), so a company that sees one open job that does not fit
  * still sees why joining is worth it. Each is what the code does: job preferences, private to the company and Fullshift, that

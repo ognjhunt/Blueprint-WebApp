@@ -184,7 +184,7 @@ describe("the public company page", () => {
     // How the robot does the job is for a site whose job fits, never the public page.
     expect(container.textContent).not.toMatch(/How the robot works|remotely/);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
-    expect(screen.getByRole("link", { name: "All robot companies" })).toHaveAttribute("href", "/companies");
+    expect(screen.queryByRole("link", { name: "All robot companies" })).toBeNull();
     // On its own page the next step is an aside, at the top level (H-27 changes only the dialog).
     expect(screen.getByRole("complementary", { name: "Next step" })).toBeInTheDocument();
   });
@@ -273,17 +273,12 @@ describe("the list of companies", () => {
 });
 
 describe("links to the list", () => {
-  // The 2026-12-06 redesign keeps the home page's body to its necessary parts. Owner, 2026-12-16: the list is linked from
-  // the header ("Companies") and always from the footer, since it is never empty now (it also shows the companies not on
-  // Fullshift yet); a layout can still leave the footer link out (a site's private job page).
-  it("one link in the footer and one in the header, none in the home page's body", () => {
+  it("keeps the directory out of home and account navigation", () => {
     render(<Home />);
     expect(screen.queryByRole("link", { name: "Browse deployment companies" })).toBeNull();
     for (const signedIn of [true, false]) {
-      expect(footerLinks(signedIn)).toContainEqual({ href: "/companies", label: "Robot companies" });
-      expect(headerLinks(signedIn, "/sign-in", false).main[0]).toEqual({ href: "/companies", label: "Robot companies" });
+      expect([...footerLinks(signedIn), ...headerLinks(signedIn, "/sign-in", false).main].map(link => link.href)).not.toContain("/companies");
     }
-    expect(footerLinks(false, false).map(link => link.href)).not.toContain("/companies");
     // Find jobs keeps its own place; the list is not one of the account's own links.
     for (const signedIn of [true, false]) expect(primaryNavLinks(signedIn).map(nav => nav.href)).not.toContain("/companies");
   });

@@ -753,7 +753,7 @@ async function companyFlow(requestId: string) {
   const company = await newActor("company", COMPANY.ip);
   const page = company.page;
 
-  await step({ id: "C1.jobs-public", actor: company, navigation: { cache: "cold" }, ready: { css: "#open-jobs-heading" }, act: () => page.goto("/jobs", { waitUntil: "commit" }) });
+  await step({ id: "C1.jobs-public", actor: company, navigation: { cache: "cold" }, ready: { css: "#sample-job-title" }, act: () => page.goto("/jobs", { waitUntil: "commit" }) });
   result.steps.at(-1)!.note = { publicJobCards: await page.locator(".pj-card").count() };
 
   const form = page.getByRole("form", { name: "Deployment company access request" });

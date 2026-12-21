@@ -151,7 +151,7 @@ describe("section 3, the companies", () => {
   it("shows each company's own terms, what they come to and the saving, best first, with the note", () => {
     const { container } = render(<Companies offers={ready(ROWS)} />);
     expect(container).toHaveTextContent("5 companies · Packing and kitting");
-    expect(screen.getAllByRole("link", { name: "See all companies" })[0]).toHaveAttribute("href", "/companies");
+    expect(container.querySelector('a[href="/companies"]')).toBeNull();
     const rows = within(container.querySelector("ul")!).getAllByRole("listitem");
     expect(rows.map(li => li.querySelector("h3")!.textContent)).toEqual(["Company A", "Company C", "Company B", "Company D", "Company E"]);
     expect(rows[0]).toHaveTextContent("Texas, Oklahoma · Can start within a month");

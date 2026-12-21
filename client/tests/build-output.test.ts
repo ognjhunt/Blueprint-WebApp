@@ -192,6 +192,8 @@ describe("build output", () => {
     expect(html).not.toContain('aria-label="Early access"');
     expect(html).not.toContain('role="status">Loading…');
     const partners = fs.readFileSync(distPath("jobs/index.html"), "utf8");
+    expect(partners).toContain('id="sample-job"');
+    expect(partners).not.toMatch(/data-pj-pending|open-jobs-heading|No open jobs right now/);
     expect(partners).toContain('aria-label="Deployment company access request"');
     // Static markup is replaced on mount; accepting input beforehand loses it.
     expect(partners).toMatch(/<fieldset disabled=""/);
@@ -254,11 +256,11 @@ describe("build output", () => {
   it("includes core public routes without fixture site detail pages in the sitemap", () => {
     const sitemap = fs.readFileSync(distPath("sitemap.xml"), "utf8");
 
-    ["/", "/questions", "/jobs", "/companies", "/post", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
+    ["/", "/questions", "/jobs", "/post", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
       expect(sitemap).toContain(`<loc>https://tryblueprint.io${route}</loc>`);
     });
-    // Spec 10 added /companies.
-    expect((sitemap.match(/<loc>/g) || []).length).toBe(8);
+    expect(sitemap).not.toContain("<loc>https://tryblueprint.io/companies</loc>");
+    expect((sitemap.match(/<loc>/g) || []).length).toBe(7);
     // How it works is part of the home page and /how-it-works redirects there (owner, 2026-11-23): a sitemap lists no redirect.
     expect(sitemap).not.toContain("<loc>https://tryblueprint.io/how-it-works</loc>");
     // Refunds left the product copy (launch copy, 2026-11-20), and the page itself left with Terms 2026-11-21.1.
@@ -358,6 +360,7 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Could a robot do your job?");
+    expect(homeHtml).not.toMatch(/data-open-now|See open jobs/);
     expect(homeHtml).toContain("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
     expect(homeHtml).toContain("What do you do, and what would you like to improve?");
     expect(homeHtml).toContain("Find a company or get notified");
@@ -477,12 +480,9 @@ describe("build output", () => {
     expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
     expect(html).toContain('class="minimal-site"');
     expect(html).not.toMatch(/\bpilot\b/i);
-    // Owner, 2026-12-16: the header links the list ("Companies") and the footer always does (it is never empty now, since
-    // it also shows the companies not on Fullshift yet), so the prerendered home carries the link; Find jobs is in every
-    // footer.
+    expect(html).toContain('content="noindex, nofollow"');
     const homeHtml = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(homeHtml).toMatch(/<header[^>]*>[\s\S]*href="\/companies"[\s\S]*<\/header>/);
-    expect(homeHtml).toMatch(/<footer[^>]*>[\s\S]*href="\/companies"[\s\S]*<\/footer>/);
+    expect(homeHtml).not.toContain('href="/companies"');
     expect(homeHtml).toMatch(/<footer[^>]*>[\s\S]*href="\/jobs"[\s\S]*<\/footer>/);
     const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
     expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
@@ -654,12 +654,12 @@ describe("build output", () => {
     expect(home).not.toMatch(/<video\b[^>]*preload="auto"/);
     expect(home).not.toContain("<source");
     expect(home).not.toContain("/example-clips/");
-    // Find jobs' clip is nearly three screens down on a phone: no poster in the page (it is given one near the screen), so
-    // the poster does not share the link with the scripts that show the open jobs.
+    // Only the above-the-fold preview needs a poster. Neither video should start downloading on page load.
     const jobs = fs.readFileSync(distPath("jobs/index.html"), "utf8");
-    expect(jobs.match(/<video\b/g)).toHaveLength(1);
-    expect(jobs).not.toMatch(/<video\b[^>]*poster/);
-    expect(jobs).not.toContain("/example-clip-posters/");
+    expect(jobs.match(/<video\b/g)).toHaveLength(2);
+    expect(jobs.match(/<video\b[^>]*preload="none"/g)).toHaveLength(2);
+    expect(jobs).toContain('src="/example-clip-posters/pack-orders.webp"');
+    expect(jobs).not.toMatch(/<video\b[^>]*(poster|autoplay)/i);
     // A path the client answers with a redirect keeps a snapshot the client replaces.
     expect(fs.readFileSync(distPath("signup/robot-team/index.html"), "utf8")).toContain('<div id="root">');
     // The Vite manifest is read by the prerender step and not published.

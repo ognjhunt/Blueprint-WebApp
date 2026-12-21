@@ -2,6 +2,7 @@ import { useState } from "react";
 import { HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
+import { SHOW_OPEN_JOBS } from "@/lib/publicJobs";
 import { OpenNowStrip } from "@/components/site/OpenNowStrip";
 import { PublicButton, PublicCards } from "@/components/site/PublicParts";
 import { AssemblyPlate } from "@/components/site/BenchArt";
@@ -60,7 +61,7 @@ export default function Home() {
         </section>
 
         {/* The newest open job, read once the page is idle; its box keeps one height either way (2026-12-11). */}
-        <OpenNowStrip />
+        {SHOW_OPEN_JOBS && <OpenNowStrip />}
 
         <div className="home-width">
           {/* The site's three steps, or a deployment company's three (owner, 2026-12-10). */}

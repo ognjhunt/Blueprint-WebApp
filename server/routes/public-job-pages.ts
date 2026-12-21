@@ -4,7 +4,7 @@
  * - `GET /jobs/:slug`: 200 for an open job, 410 (noindex) once it is closed, withdrawn or unlisted, 404 for a reference that
  *   names no job. Only a reference of the form `j-<32 hex>` is answered here; every other `/jobs/<id>` is the company's page,
  *   served by the app as before.
- * - `GET /jobs`: the app's Find jobs page with the open jobs listed after it, filtered by `robot` and `state`, `page` by page.
+ * - `GET /jobs`: the provider page. Only embed listings when SHOW_OPEN_JOBS is enabled.
  * - `GET /jobs.json`: the same public projection as JSON, filtered by `robot`, `state` and `kind` (the kind of job), readable cross-origin.
  * - `GET /sitemap.xml`: the static entries and every open job's page with its lastmod.
  *
@@ -18,6 +18,7 @@ import { PUBLIC_JOB_SLUG, moreForApprovedCompanies, publicJobIndex, queryPublicJ
 import { JOBS_JSON_QUERY_PARAMS, type JobsJsonQueryParam } from "../utils/jobsJsonQueryParams";
 import { gonePage, injectPublicPage, jobPage, jobPageJson, jobsJson, jobsListDataScript, jobsListPage, notFoundJobPage, type PublicPage } from "../utils/publicJobPageHtml";
 import { buildSitemapXml } from "../utils/public-artifacts";
+import { SHOW_OPEN_JOBS } from "../../client/src/lib/publicJobs";
 import { shellFor } from "../utils/publicShell";
 
 // Every cache asks again before reusing a page (Codex review, PR 1515): a withdrawn job answers 410 at the next request,
@@ -85,6 +86,8 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
   }
 
   router.get("/jobs", limited, async (req, res, next) => {
+    // During outreach serve just the provider page, without reading or embedding any live listings.
+    if (!SHOW_OPEN_JOBS) return next();
     try {
       const index = await publicJobIndex();
       const more = await moreForApprovedCompanies().catch(() => 0);

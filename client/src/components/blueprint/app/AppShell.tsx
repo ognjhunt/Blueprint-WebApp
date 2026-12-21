@@ -134,9 +134,8 @@ export function AppShell({
   const path = typeof window === "undefined" ? "" : window.location.pathname;
   const menuCurrent = path.startsWith(OFFERS_LINK.href) ? "offers" : selected;
   const menuItems = menuLinks(true, signInHref, false, workspaceType).map(link => ({ key: placeOf(link), ...link }));
-  // The footer's links as Bench's signed-in screens draw them (no Companies link, so a signed-in page asks the server for
-  // nothing it does not show); Find jobs only for a deployment company, the one account it is for.
-  const footLinks = footerLinks(true, false).filter(link => isCompany || link.href !== BROWSE_JOBS_PATH);
+  // Only deployment companies use Find jobs in the signed-in footer.
+  const footLinks = footerLinks(true).filter(link => isCompany || link.href !== BROWSE_JOBS_PATH);
   function openMenu() {
     const dialog = menu.current;
     if (!dialog) return;

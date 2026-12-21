@@ -9,14 +9,13 @@
  */
 import { BRAND } from "../../client/src/data/brand";
 import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
-import { OPEN_JOBS_DATA_ID, jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
+import { OPEN_JOBS_DATA_ID, PROVIDER_PAGE_LINK_LABEL, jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
 export const PUBLIC_BASE_URL = BRAND.origin;
 export const APPLY_TO_SEE_LABEL = "Get access to see the full job";
 export const JOB_GONE_HEADING = "This job is no longer open";
 export const JOB_GONE_LINE = "The site that posted it has filled it, closed it or taken it down.";
-export const OPEN_JOBS_LINK_LABEL = "See open jobs";
 /** One plain line under every page: what is and is not shown (the site agreed to this when it posted). */
 export const PUBLIC_PAGE_PRIVACY_LINE = "The site's name, address and contact details are not shown. They go only to a company the site chooses to meet.";
 /** More jobs offered under a job page. */
@@ -81,7 +80,7 @@ export function moreJobsHtml(index: PublicJobIndex, job: PublicJob): string {
   if (!more.length) return "";
   return `<section aria-labelledby="pj-more"><h2 id="pj-more">More open jobs</h2><ul>${more.map(other =>
     `<li><a href="${escapeHtml(jobPath(other))}">${escapeHtml(other.title)}</a> (${escapeHtml(other.stateName)})</li>`).join("")}</ul>`
-    + `<p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></section>`;
+    + `<p><a href="/jobs">${PROVIDER_PAGE_LINK_LABEL}</a></p></section>`;
 }
 
 /** The first paint's page box, in Bench's look (owner, 2026-12-11): the app's page width between its gutters, its padding under
@@ -145,14 +144,14 @@ export function gonePage(): PublicPage {
   return { status: 410, title: `${JOB_GONE_HEADING} | ${BRAND.name}`, description: `${JOB_GONE_HEADING}. ${JOB_GONE_LINE}`, canonical: null, noindex: true, jsonLd: [],
     placement: "root",
     bodyHtml: `<main data-public-job-gone style="${PAGE_STYLE}">`
-      + `<h1>${JOB_GONE_HEADING}</h1><p>${JOB_GONE_LINE}</p><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
+      + `<h1>${JOB_GONE_HEADING}</h1><p>${JOB_GONE_LINE}</p><p><a href="/jobs">${PROVIDER_PAGE_LINK_LABEL}</a></p></main>` };
 }
 
 export function notFoundJobPage(): PublicPage {
   return { status: 404, title: `Job not found | ${BRAND.name}`, description: "This job page does not exist.", canonical: null, noindex: true, jsonLd: [],
     placement: "root",
     bodyHtml: `<main data-public-job-missing style="${PAGE_STYLE}">`
-      + `<h1>We could not find that job</h1><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
+      + `<h1>We could not find that job</h1><p><a href="/jobs">${PROVIDER_PAGE_LINK_LABEL}</a></p></main>` };
 }
 
 function listItemHtml(job: PublicJob, nowMs: number): string {

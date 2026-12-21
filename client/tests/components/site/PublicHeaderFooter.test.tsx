@@ -37,14 +37,11 @@ describe("Header", () => {
     authStateMock.logout = vi.fn();
   });
 
-  // "How it works" left the header on 2026-12-09: it only jumped down the home page. Owner, 2026-12-16: "Companies"
-  // joins the header before Find jobs (the approved mockup's header), for everyone.
   it("has the public pages' links and Sign in, and nothing from the old frame", () => {
     render(<Frame />);
 
     const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Robot companies", "For robot providers"]);
-    expect(nav.getByRole("link", { name: "Robot companies" })).toHaveAttribute("href", "/companies");
+    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["For robot providers"]);
     expect(nav.getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" }))
       .toHaveAttribute("href", "/sign-in");
@@ -53,12 +50,11 @@ describe("Header", () => {
 
   // Signed in, the header is the account's own, as the signed-in pages draw it (Bench, 2026-12-11): the account's home
   // link to /app (a site's "Your jobs", a company's "Overview" with Find jobs), then Settings. Owner, 2026-12-16:
-  // "Companies" comes first for everyone, signed in or not.
   it.each([
-    { userData: { buyerType: "site_operator", finishedOnboarding: false }, main: [["Robot companies", "/companies"], ["Your jobs", "/app"]] },
-    { userData: { buyerType: "site_operator", finishedOnboarding: true }, main: [["Robot companies", "/companies"], ["Your jobs", "/app"]] },
-    { userData: { buyerType: "robot_team", finishedOnboarding: false }, main: [["Robot companies", "/companies"], ["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
-    { userData: { buyerType: "robot_team", finishedOnboarding: true }, main: [["Robot companies", "/companies"], ["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
+    { userData: { buyerType: "site_operator", finishedOnboarding: false }, main: [["Your jobs", "/app"]] },
+    { userData: { buyerType: "site_operator", finishedOnboarding: true }, main: [["Your jobs", "/app"]] },
+    { userData: { buyerType: "robot_team", finishedOnboarding: false }, main: [["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
+    { userData: { buyerType: "robot_team", finishedOnboarding: true }, main: [["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
   ])("gives a signed-in account its own links and Settings ($userData.buyerType)", ({ userData, main }) => {
     authStateMock.currentUser = { uid: "account-uid" };
     authStateMock.userData = { ...userData, organizationName: "Brightleaf Ops" };
@@ -97,7 +93,7 @@ describe("Header", () => {
     view.rerender(<Frame />);
     expect(links).not.toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getAllByRole("link").map(link => link.textContent))
-      .toEqual(["Robot companies", "Overview", "Find jobs"]);
+      .toEqual(["Overview", "Find jobs"]);
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(header.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
   });
@@ -123,9 +119,6 @@ describe("Footer", () => {
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       // Find jobs, so a deployment company on a phone, whose header has no room for it, can reach it (2026-12-09).
       ["For robot providers", "/jobs"],
-      // Always there (owner, 2026-12-16): the list also shows the companies not on Fullshift yet, so it is never empty.
-      // Site audit, 2026-12-17: the header's name for the page.
-      ["Robot companies", "/companies"],
       ["Questions", "/questions"],
       ["About", "/questions#who-we-are"],
       ["Privacy", "/privacy"],
@@ -150,45 +143,22 @@ describe("Footer", () => {
   });
 });
 
-// Spec 10, as changed by the owner on 2026-12-16: the list of deployment companies is linked from the header
-// ("Companies") and always from the footer, with no read to find out whether it lists anyone; the list also shows the
-// companies not on Fullshift yet, so it is never empty.
 describe("Links to the companies list", () => {
   beforeEach(() => { authStateMock.currentUser = null; authStateMock.userData = null; authStateMock.loading = false; authStateMock.sessionHeld = false; });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("is in the footer from the first render and asks the server nothing", () => {
+  it("is absent from the footer from the first render and asks the server nothing", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<Frame />);
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
-    expect(footer.getByRole("link", { name: "Robot companies" })).toHaveAttribute("href", "/companies");
+    expect(footer.queryByRole("link", { name: "Robot companies" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it("is left out of the footer of a layout that asks for that (a site's private job page)", () => {
-    render(<MinimalSiteLayout companiesLink={false}>page</MinimalSiteLayout>);
-    const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
-    expect(footer.queryByRole("link", { name: "Robot companies" })).toBeNull();
-  });
-
-  it.each(["/companies", "/companies/acme-robotics"])("marks Companies as the open page on %s", path => {
-    render(<MinimalSiteLayout path={path}>page</MinimalSiteLayout>);
-    const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
-    expect(nav.getByRole("link", { name: "Robot companies" })).toHaveAttribute("aria-current", "page");
-    expect(nav.getByRole("link", { name: "For robot providers" })).not.toHaveAttribute("aria-current");
-  });
-
-  it("does not mark Companies elsewhere", () => {
-    render(<MinimalSiteLayout path="/jobs">page</MinimalSiteLayout>);
-    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Robot companies" }))
-      .not.toHaveAttribute("aria-current");
-  });
-
-  it("is in the phone menu", () => {
+  it("is absent from the phone menu", () => {
     render(<Frame />);
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const menu = within(screen.getByRole("dialog", { hidden: true }));
-    expect(menu.getByRole("link", { name: "Robot companies", hidden: true })).toHaveAttribute("href", "/companies");
+    expect(menu.queryByRole("link", { name: "Robot companies", hidden: true })).toBeNull();
   });
 });

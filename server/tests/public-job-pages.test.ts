@@ -34,6 +34,7 @@ const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("..
 const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker } = await import("../utils/jobSummaryLine");
 const { resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobBrief");
 const { forgetSharedReads } = await import("../utils/sharedRead");
+const publicJobs = await import("../../client/src/lib/publicJobs");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { setShellProvider } = await import("../utils/publicShell");
 const { jobsListDataScript } = await import("../utils/publicJobPageHtml");
@@ -89,6 +90,7 @@ const slug = () => publicJobSlug(ID)!;
 async function mount(limiter?: express.RequestHandler) {
   const app = express();
   app.use(publicJobPagesRouter({ limiter }));
+  app.get("/jobs", (_req, res) => res.type("html").send(SHELL));
   server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
   const address = server.address();
@@ -130,10 +132,12 @@ beforeEach(async () => {
   setSentence(SENTENCE);
   putJob(postedJob());
   setShellProvider(async () => SHELL);
+  vi.spyOn(publicJobs, "SHOW_OPEN_JOBS", "get").mockReturnValue(true);
   await mount();
 });
 afterEach(async () => {
   await settled();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   setShellProvider(null);
   resetSummaryLineForTests();
@@ -295,6 +299,16 @@ describe("what a page shows", () => {
     expect(sitemap).toContain(`<loc>https://tryblueprint.io/jobs/${slug()}</loc>\n    <lastmod>2026-12-08</lastmod>`);
     expect(sitemap).toContain("<loc>https://tryblueprint.io/jobs</loc>");
     expect(sitemap).toContain("<loc>https://tryblueprint.io/post</loc>");
+  });
+
+  it("leaves /jobs to the provider page without embedding listings during outreach", async () => {
+    vi.restoreAllMocks();
+    expect(publicJobs.SHOW_OPEN_JOBS).toBe(false);
+    for (const path of ["/jobs", "/jobs?state=TX"]) {
+      const response = await get(path);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(SHELL);
+    }
   });
 
   it("adds the open jobs after the Find jobs page's own markup on /jobs, and leaves its title alone", async () => {

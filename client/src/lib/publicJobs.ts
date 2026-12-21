@@ -11,7 +11,10 @@ export { PUBLIC_JOB_SLUG };
 export const APPLY_TO_SEE_LABEL = "Get access to see the full job";
 export const JOB_GONE_HEADING = "This job is no longer open";
 export const JOB_GONE_LINE = "The site that posted it has filled it, closed it or taken it down.";
+/** Enable the public list, homepage teaser and server-rendered list together when outreach ends. */
+export const SHOW_OPEN_JOBS: boolean = false;
 export const OPEN_JOBS_LINK_LABEL = "See open jobs";
+export const PROVIDER_PAGE_LINK_LABEL = SHOW_OPEN_JOBS ? OPEN_JOBS_LINK_LABEL : "For robot providers";
 export const PUBLIC_PAGE_PRIVACY_LINE = "The site's name, address and contact details are not shown. They go only to a company the site chooses to meet.";
 export const OPEN_JOBS_HEADING = "Open jobs";
 export const OPEN_JOBS_EMPTY = "No open jobs match right now.";

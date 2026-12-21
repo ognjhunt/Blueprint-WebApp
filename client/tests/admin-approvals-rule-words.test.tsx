@@ -21,6 +21,7 @@ it("states the automatic rule as it is, and what an approved company sees", asyn
   render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
   await screen.findByRole("heading", { name: "Company applications" });
   const header = screen.getByRole("heading", { name: "Company applications" }).parentElement!;
+  expect(within(header).getByRole("link", { name: "Robot companies directory" })).toHaveAttribute("href", "/companies");
   // The rule sits directly under the heading, closed until opened (owner, 2026-12-11: a much simpler console).
   const rule = within(header).getByText("How the automatic rule decides", { selector: "summary" }).parentElement as HTMLDetailsElement;
   expect(rule.open).toBe(false);

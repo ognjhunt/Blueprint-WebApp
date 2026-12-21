@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { SEO } from "@/components/SEO";
 import { BareButton } from "@/components/bare/Bare";
-import { LineIcon } from "@/components/site/BenchArt";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
 import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
 import {
-  BACK_TO_COMPANIES, COMPANIES_PATH, COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
+  COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
   sanitizeCompanyProfile, statesShort, type CompanyProfileView,
 } from "@/lib/companyProfiles";
 import { printedLine } from "@/lib/pastDeployments";
@@ -43,9 +42,7 @@ export default function CompanyPublicPage({ params }: { params?: { slug?: string
   return <>
     <SEO title={loaded ? `${loaded.name} | Fullshift` : "Deployment company | Fullshift"} description={description}
       canonical={COMPANY_SLUG.test(slug) ? companyPagePath(slug) : undefined} noIndex={profile === "missing"} />
-    {/* Bench's page box and way back (2026-12-11); the company's own page under it as everywhere it is shown. */}
     <div className="cd-page cp-page bench-page bench-width b-pad">
-      <a className="b-back" href={COMPANIES_PATH}><LineIcon name="prev" />{BACK_TO_COMPANIES}</a>
       {profile === null && <p className="cd-status" role="status">Loading…</p>}
       {profile === "missing" && <div className="cd-empty"><h1>{COMPANY_NOT_FOUND}</h1></div>}
       {profile === "failed" && <p className="cd-status" role="alert">{COMPANY_PAGE_LOAD_FAILED}</p>}

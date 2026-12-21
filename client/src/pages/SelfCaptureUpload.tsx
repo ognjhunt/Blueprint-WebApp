@@ -1784,10 +1784,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // (`MinimalSiteLayout`, as a company's job page does): the minimal-site theme (without it the `--ms-*` tokens and
     // `color-scheme: light` are undefined here, and a phone in dark mode paints every un-coloured element with the
     // browser's own dark-mode defaults), and Bench's public header and footer (2026-12-11), as Bench's job page draws
-    // them (its footer without "Companies", as Bench's has none, so the page asks for nothing but its job). Its main
+    // them. Its main
     // landmark holds the page; Bench's workspace width for the job's own page, a focused step keeps its
     // narrow column (`.jp-frame > .bare-screen`).
-    <MinimalSiteLayout companiesLink={false}>
+    <MinimalSiteLayout>
       <div className="ms-capture-body jp-frame">
         <Helmet>
         <title>Your job | Fullshift</title>

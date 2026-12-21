@@ -1,31 +1,54 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { BROWSE_JOBS_PATH, jobLibrarySignInHref } from "@/lib/robotTeamAccess";
 import { currentClaimKey } from "@/lib/claimListing";
 import { SEO } from "@/components/SEO";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
+import { clipPoster, clipSources } from "@/lib/exampleClips";
+import { LineIcon } from "@/components/site/BenchArt";
 import { SampleJob } from "@/components/site/SampleJob";
 import { PublicJobsList } from "@/components/site/PublicJobsList";
-import { OPEN_JOBS_NONE_LINE } from "@/lib/publicJobs";
+import { OPEN_JOBS_NONE_LINE, SHOW_OPEN_JOBS } from "@/lib/publicJobs";
 import { PublicButton } from "@/components/site/PublicParts";
 import {
-  EVERYDAY_ANSWERS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, MEETING_COMMITS_NEITHER, PARTNERS_BENEFITS, PARTNERS_BENEFITS_TITLE, PARTNERS_LEAD_FIRST, PARTNERS_LEAD_MORE,
-  PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_SMALL_PRINT, PARTNERS_TITLE, SAMPLE_JOB, SEE_EXAMPLE_JOBS,
+  EVERYDAY_ANSWERS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, MEETING_COMMITS_NEITHER, PARTNERS_BENEFITS, PARTNERS_BENEFITS_TITLE, PARTNERS_LEAD,
+  PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_SMALL_PRINT, PARTNERS_TITLE, SAMPLE_JOB, SAMPLE_JOBS, SEE_EXAMPLE_JOBS,
 } from "@/lib/publicCopy";
 
 // A deployment company's three steps (`HOW_COMPANY_STEPS`, the same words as the home page's switch), in Bench's numbered
-// rows (2026-12-11). Step 1 is its number and title only here: the form beside it asks the four fields its line names.
+// rows (2026-12-11). Step 1 is its number and title only here: the form above it asks the four fields its line names.
 const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: step.key, title: step.title } : step);
 
-/**
- * Find jobs (/jobs; /partners lands here): the company's side of the board, in the Bench look (owner, 2026-12-11). The
- * intro: the title, the lead (its second sentence left out on a phone), "Request access", "See example jobs", the small print and "Already approved?
- * Sign in" (friction audit C-4; site audit, 2026-12-17); the one list of open jobs under it, then "What you get once approved"
- * (site audit, 2026-12-17: a company that sees one open job that does not fit still sees why joining is worth it) (owner, 2026-12-10: no
- * Live jobs box, no Open now counts); "How it works" beside the one application (owner, 2026-12-08: the form above the
- * example jobs); the example jobs (computer-made clips with made-up details; owner, 2026-12-10; the packing job leads, 2026-12-14), with one quiet line
- * when no job is live; then what else a live job shows and how a company answers. The signed-out header's "For robot providers" lands here.
- */
+function PackingPreview() {
+  const example = SAMPLE_JOBS[0];
+  const dialog = useRef<HTMLDialogElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  function play() {
+    dialog.current?.showModal();
+    // Keep native playback controls available if autoplay is blocked.
+    void video.current?.play().catch(() => {});
+  }
+  return <div className="fj-preview">
+    <button type="button" className="fj-play" aria-label={`Play example video: ${example.title}`} aria-haspopup="dialog" onClick={play}>
+      <img src={clipPoster(example.slug)} alt="" />
+      <LineIcon name="play" />
+    </button>
+    <div className="fj-details">
+      <strong>Example job · 1 of {SAMPLE_JOBS.length}</strong>
+      <h2>{example.title}</h2>
+      <p>180 orders an hour · Two people</p>
+      <a href="#sample-job">{SEE_EXAMPLE_JOBS}<span aria-hidden="true"> →</span></a>
+    </div>
+    <dialog className="video-dialog" ref={dialog} aria-label={example.title} onClose={() => video.current?.pause()}>
+      <button type="button" aria-label="Close preview" onClick={() => dialog.current?.close()}><LineIcon name="close" /></button>
+      <p>Computer-made example, not a real site.</p>
+      <video ref={video} playsInline controls preload="none" aria-label={example.title}>
+        {clipSources(example.slug).map(source => <source key={source.src} {...source} />)}
+      </video>
+    </dialog>
+  </div>;
+}
+
 export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
   // Set once the open-jobs list has been read without a filter: true when no job is open and none is shown only to approved companies.
@@ -33,6 +56,18 @@ export default function Partners() {
   // A listing's claim key from the address (`claimListing.ts`), read once drawn so the first draw matches the prerendered page.
   const [claimKey, setClaimKey] = useState<string | null>(null);
   useEffect(() => { setClaimKey(currentClaimKey()); }, []);
+  // Keep native fragment navigation, including repeat clicks and links from other pages.
+  // The heading and form change height as fields wrap or stack on smaller screens.
+  useEffect(() => {
+    const application = document.getElementById("partner-application");
+    if (!application) return;
+    const measure = () => application.style.setProperty("--application-half-height", `${application.offsetHeight / 2}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(application);
+    return () => observer.disconnect();
+  }, []);
   // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the example jobs here.
   useEffect(() => {
     const hash = window.location.hash;
@@ -43,27 +78,21 @@ export default function Partners() {
     <div className="find-jobs bench-page">
       <section className="fj-intro" aria-labelledby="find-jobs-title">
         <div className="fj-pitch">
-          {/* What a company does here, and what the packet is for; how a meeting is made is said once, under the example jobs
-              (owner, 2026-12-01: "find other places like this where we go in super depth on how something works"). */}
           <h1 id="find-jobs-title">{PARTNERS_TITLE}</h1>
-          {/* The second sentence has its own element so a phone can leave it out (owner, 2026-12-10); the words are the same. */}
-          <p className="fj-lead">{PARTNERS_LEAD_FIRST}<span className="fj-lead-more"> {PARTNERS_LEAD_MORE}</span></p>
-          <div className="fj-actions">
-            <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
-            <a className="fj-link" href="#sample-job">{SEE_EXAMPLE_JOBS}</a>
-          </div>
-          <p className="fj-access fj-small-print">{PARTNERS_SMALL_PRINT}</p>
+          <p className="fj-lead">{PARTNERS_LEAD}</p>
+          <PackingPreview />
+        </div>
+        <div id="partner-application" className="fj-panel">
+          <PartnerApplication intro={PARTNERS_SMALL_PRINT} />
           {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
-          <p className="fj-access find-jobs-access">Already approved? {signedIn
-            ? <a className="fj-link" href={BROWSE_JOBS_PATH}>See jobs</a> : <a className="fj-link" href={jobLibrarySignInHref(claimKey)}>Sign in</a>}</p>
+          <p className="fj-access">Already approved? {signedIn
+            ? <a href={BROWSE_JOBS_PATH}>See jobs</a> : <a href={jobLibrarySignInHref(claimKey)}>Sign in</a>}</p>
         </div>
       </section>
 
       {/* The open jobs, one row and one public page each (owner, 2026-12-08 and 2026-12-10); read after the page loads. */}
-      <PublicJobsList onEmptyChange={setNoOpenJobs} />
+      {SHOW_OPEN_JOBS && <PublicJobsList onEmptyChange={setNoOpenJobs} />}
 
-      {/* What an approved company gets, right after the open jobs, so a company whose job is not there yet still sees why
-          joining is worth it, and the request form follows it. Each line is what the code does (`PARTNERS_BENEFITS`). */}
       <section className="fj-feature fj-benefits" aria-labelledby="fj-benefits-heading">
         <h2 id="fj-benefits-heading">{PARTNERS_BENEFITS_TITLE}</h2>
         <ul className="fj-benefit-list">
@@ -71,26 +100,17 @@ export default function Partners() {
         </ul>
       </section>
 
-      {/* How it works beside the one application. */}
       <section className="fj-feature fj-apply" id="how-it-works" aria-labelledby="how-it-works-heading">
-        <div>
-          <h2 id="how-it-works-heading">How it works</h2>
-          <ol className="fj-steps" aria-label="How it works for deployment companies">
-            {PAGE_STEPS.map((step, index) => <li key={step.key}>
-              <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              <div><h3>{step.title}</h3>{"line" in step && <p>{step.fact} {step.line}</p>}</div>
-            </li>)}
-          </ol>
-        </div>
-        <div>
-          <h2 id="apply-heading">{SAMPLE_JOB.cta}</h2>
-          <div className="fj-panel" id="partner-application">
-            <PartnerApplication heading="Your company" headingAs="h3" />
-          </div>
-        </div>
+        <h2 id="how-it-works-heading">How it works</h2>
+        <ol className="fj-steps" aria-label="How it works for deployment companies">
+          {PAGE_STEPS.map((step, index) => <li key={step.key}>
+            <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+            <div><h3>{step.title}</h3>{"line" in step && <p>{step.fact} {step.line}</p>}</div>
+          </li>)}
+        </ol>
       </section>
 
-      <SampleJob note={noOpenJobs ? <p className="fj-empty" role="status">{OPEN_JOBS_NONE_LINE}</p> : null} />
+      <SampleJob note={SHOW_OPEN_JOBS && noOpenJobs ? <p className="fj-empty" role="status">{OPEN_JOBS_NONE_LINE}</p> : null} />
 
       {/* What a live job adds to the examples, and how a company answers (once, under the examples). */}
       <section className="fj-feature fj-more" aria-label="On a live job">

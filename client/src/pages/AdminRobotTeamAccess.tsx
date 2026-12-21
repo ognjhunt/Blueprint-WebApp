@@ -357,6 +357,7 @@ export default function AdminRobotTeamAccess() {
     <StaffShell current="companies">
       <header>
         <h1>Company applications</h1>
+        <a href="/companies">Robot companies directory</a>
         <details className="staff-disclosure staff-disclosure-quiet">
           <summary>How the automatic rule decides</summary>
           <p className="staff-muted">

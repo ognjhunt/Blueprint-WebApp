@@ -43,9 +43,9 @@ export type PartnerApplicationInitial = Partial<{ name: string; email: string; c
  * fields: your name, work email, company and company website. Nothing is agreed here; the signed-in agreement before
  * the first job is what counts (`companyTerms.ts`).
  */
-export function PartnerApplication({ returnToJob: forJob, heading = "Request access", headingAs: Heading = "h2", initial, submitLabel = "Request access" }: {
+export function PartnerApplication({ returnToJob: forJob, heading = "Request access", headingAs: Heading = "h2", intro, initial, submitLabel = "Request access" }: {
   /** The job the application was started from (a job's gated page): the approval email brings the company back to it. */
-  returnToJob?: string; heading?: string; headingAs?: "h2" | "h3"; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
+  returnToJob?: string; heading?: string; intro?: string; headingAs?: "h2" | "h3"; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
   const [interactive, setInteractive] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "saved" | "error">("idle");
   const [error, setError] = useState("");
@@ -114,6 +114,7 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Request acc
   return (
     <form className="ms-form ms-partner-form b-form" onSubmit={submit} method="post" aria-label="Deployment company access request">
       <Heading className="ms-partner-form-title">{heading}</Heading>
+      {intro && <p className="ms-partner-intro">{intro}</p>}
       {fromJob ? <p className="ms-form-note">{FROM_JOB_NOTE}</p> : claimedName && <p className="ms-form-note">{claimNote(claimedName)}</p>}
       <fieldset disabled={!interactive || state === "sending"}>
         <legend className="sr-only">Your company</legend>

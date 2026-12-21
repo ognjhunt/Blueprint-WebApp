@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { LineIcon, TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
-import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, REMOVE_VIDEO, VIDEO_TOO_LONG, jobCheckVideoProblem } from "@/lib/jobCheckVideo";
+import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, VIDEO_TOO_LONG, jobCheckVideoProblem } from "@/lib/jobCheckVideo";
+import { VideoAttachment } from "./VideoAttachment";
 import { videoSeconds } from "@/lib/videoSeconds";
 import { afterIdle } from "@/lib/afterIdle";
 import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
@@ -196,7 +197,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     const line = parseFloat(style.lineHeight) || 22;
     const cap = Math.round(line * 6 + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) + edge);
     el.style.height = `${Math.min(el.scrollHeight + edge, cap)}px`;
-  }, [text]);
+  }, [text, video]);
   const overLimit = text.trim().length > JOB_DESCRIPTION_MAX_LENGTH;
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -218,7 +219,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       <div className="hero-box-describe">
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
       </div>
-      <div className="hero-box-field">
+      <div className={video ? "hero-box-field has-video" : "hero-box-field"}>
         <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
           onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
           onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
@@ -228,10 +229,10 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
         {videoOffered && <>
           <input ref={picker} type="file" hidden tabIndex={-1} accept={JOB_CHECK_VIDEO_ACCEPT} aria-label="Choose a video"
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void chooseVideo(file); }} />
-          <button type="button" className="hero-box-video" aria-describedby={video ? videoNoteId : undefined}
-            onClick={() => video ? removeVideo() : picker.current?.click()}>
-            <LineIcon name={video ? "close" : "clip"} />{video ? REMOVE_VIDEO : ADD_VIDEO}
-          </button>
+          {video ? <VideoAttachment key={chosen.current} file={video} noteId={videoNoteId} onRemove={removeVideo} /> :
+            <button type="button" className="hero-box-video" onClick={() => picker.current?.click()}>
+              <LineIcon name="clip" />{ADD_VIDEO}
+            </button>}
         </>}
         {hint && <span className="hero-box-tab-hint" id={hintId}>
           <span className="sr-only">{HERO_TAB_HINT_PRESS} </span><kbd>{HERO_TAB_HINT_KEY}</kbd> {HERO_TAB_HINT}
