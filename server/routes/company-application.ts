@@ -91,7 +91,7 @@ function applicationDetails(record: RobotTeamAccessRecord): string {
   const check = record.companyCheck;
   const tie = domainTieWords(check?.domainTie);
   const checkHtml = check
-    ? `<ul>${[check.outcome === "approved" ? "Approved by the published rule." : "Needs you.",
+    ? `<ul>${[check.outcome === "approved" ? "Check passed." : "Needs you.",
       ...(tie ? [tie] : []), ...check.reasons.map(companyCheckReasonWords),
       ...(check.modelReason ? [`Model (${check.modelAnswer ?? "no answer"}): ${check.modelReason}`] : []),
       ...(check.evidenceQuote ? [`On the website: “${check.evidenceQuote}”`] : [])].map(line => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`

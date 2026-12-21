@@ -2,10 +2,8 @@
  * Early access for robot teams.
  *
  * Until a company is approved it sees no site tasks: not the library, not a
- * plan, not the site catalog. A new deployment company's application is
- * approved at once by the published rule when the rule settles it
- * (`companyCheck.ts`, owner direction 2026-11-23); otherwise a person approves
- * it. Either way the approval is recorded server-side in a collection clients
+ * plan, not the site catalog. Every application needs manual approval.
+ * The decision is recorded server-side in a collection clients
  * cannot read or write, because a flag on `users/{uid}` would be client-writable.
  *
  * The approval then belongs to the team, not to an email address. When the
@@ -81,7 +79,7 @@ export interface RobotTeamAccessRecord extends RobotTeamAccessApplication {
   termsAcceptedByUid?: string;
   /** On applications before 2026-11-23 only: what the unsigned form showed. Never lets a company see a job. */
   applicationTermsAcceptance?: unknown;
-  /** The automatic check on a new application (`companyCheck.ts`): approved by the published rule, or why it needs the owner. */
+  /** The automatic check on a new application (`companyCheck.ts`): evidence only. */
   companyCheck?: CompanyCheck;
   /** The decision's note was written for the company, and its application page shows it (owner, 2026-12-02). */
   noteForCompany?: boolean;

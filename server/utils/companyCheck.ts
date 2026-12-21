@@ -1,49 +1,20 @@
 /**
- * The automatic check on a new deployment company application (owner direction 2026-11-23: approval in minutes, not
- * days). The published rule: a company is approved at once when its work email is tied to its website and that website
- * shows it deploys robots. The application form no longer prints it (owner, 2026-12-01: "basically internal/TMI").
- * Everything the rule does not settle goes to the owner, with the reasons, and is decided with one press: on the
- * approvals page, or from the owner's email (`companyApplicationLinks.ts`).
- *
- * Plain code decides: the tie between the email's domain and the website (below; a personal email provider never
- * ties), the page fetched through the SSRF guard (`fetchPinnedPublicText`) and still the company's own after
- * redirects, the daily caps on automatic checks (money is a hard stop), and that the model's quote is on the page word
- * for word. The model (`tasks/company-website-check.ts`) decides only whether the page shows a company that deploys
- * robots, and sees only the public page and its host. An approval goes through `decideAccessApplication`, so it queues
- * the same approval email in the same transaction as a person's, and only while the application is still the one that
- * was checked.
- *
- * The tie (owner, 2026-12-02: faster, not looser), only on evidence the website's owner controls:
- * - "same": the email and the website share a registrable domain (`registrableDomain`: "sales.acme.com" and
- *   "robots.acme.com" do; "acme.github.io" and "other.github.io" do not);
- * - otherwise the website's home page (never a deeper page the applicant chose) is read, and it ties when it names the
- *   email's domain ("website_names_email_domain": a link to it or a subdomain, or an address at it in a mailto link or
- *   the text), or when the website sends visitors to the email's domain ("website_redirects_to_email_domain": a brand
- *   site whose home page goes to its parent's).
- * - The email's domain sending visitors to the website ("email_domain_redirects_to_website") is read too, counted
- *   against the domain's share, and shown to the owner, but never approves: a redirect, like a link, is set by the
- *   email domain's owner alone, so anyone could point a domain they own at a real company's website and apply as it.
- *
- * The reference list (owner, 2026-12-07: approve more on arrival): an application whose work email's registrable domain
- * and whose website's registrable domain are both the domain of a company in `docs/reference/ai-robot-deployment-companies.md`
- * (`server/data/aiRobotDeploymentDomains.json`) is approved at once with the tie "reference_list". That reads no page
- * and asks no model, so it takes no check from the day's caps. A personal email provider never reaches it.
- *
- * An approved company still signs in through a link sent to that email address, so an application made with someone
- * else's address approves nobody the inbox owner did not ask for.
+ * Evidence for manual review. The persisted check outcome "approved" means
+ * the evidence passed. Only a human decision can change application status.
+ * The model reads public page text only. Domain and quote checks run here.
  */
 import { getDomain } from "tldts";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import {
-  COMPANY_CHECK_DECIDED_BY, COMPANY_CHECK_SCHEMA, companyCheckDecisionNote,
+  COMPANY_CHECK_SCHEMA,
   type CompanyCheck, type CompanyCheckReason, type DomainTie,
 } from "../../client/src/lib/companyCheck";
 import { logger } from "../logger";
 import { fetchPinnedPublicText } from "./publicFetchGuard";
 import { onReferenceList } from "./referenceCompanyDomains";
 import {
-  accessRecordId, decideAccessApplication, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord,
+  accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord,
 } from "./robotTeamEarlyAccess";
 
 /**
@@ -436,8 +407,7 @@ export function applicationCheckDue(check: CompanyCheck | null | undefined, nowM
 
 /**
  * Run the check once for a new application, or again for one whose last check failed only for the moment
- * (`applicationCheckDue`), and record it: an approval through the same decision as a person's (and its approval
- * email), anything else stored for the owner. A decision made meanwhile, or a changed application, is left as it is.
+ * saving only the evidence if the same application is still waiting.
  * Returns what was recorded, or null when nothing was.
  */
 export async function checkCompanyApplication(recordId: string, deps: CompanyCheckDeps = defaultDeps): Promise<CompanyCheck | null> {
@@ -450,12 +420,6 @@ export async function checkCompanyApplication(recordId: string, deps: CompanyChe
   if (accessRecordId(record.email) !== recordId) return null;
   const checked = { email: record.email, website: record.website ?? null };
   const check = await assessCompany(checked, deps);
-  if (check.outcome === "approved") {
-    const decided = await decideAccessApplication({ id: recordId, status: "approved", note: companyCheckDecisionNote(check.domainTie),
-      decidedBy: COMPANY_CHECK_DECIDED_BY, guard: (prior) => stillTheCheckedApplication(prior, checked),
-      extra: { companyCheck: check } });
-    return decided ? check : null;
-  }
   const stored = await store.runTransaction(async (tx) => {
     const prior = (await tx.get(ref)).data() as RobotTeamAccessRecord | undefined;
     if (!prior || !stillTheCheckedApplication(prior, checked)) return false;
@@ -466,8 +430,7 @@ export async function checkCompanyApplication(recordId: string, deps: CompanyChe
 }
 
 /**
- * After a new deployment company applies: run the check, then ring Slack with what it found ("approved automatically"
- * or "needs you", with the reasons). Never throws; a check that cannot run at all still rings as "needs you".
+ * Notify the owner even if the evidence check failed.
  */
 export async function checkNewCompanyApplication(record: Pick<RobotTeamAccessRecord, "email"> & { companyCheck?: CompanyCheck | null },
   deps: CompanyCheckDeps = defaultDeps): Promise<void> {
@@ -490,7 +453,7 @@ export async function checkNewCompanyApplication(record: Pick<RobotTeamAccessRec
     : failed ? { outcome: "needs_owner" as const, reasons: ["check_failed"] } : undefined;
   // The Slack bell and the owner's email, once per application (`ownerApplicationNotice.ts`), with the one-press links
   // while it waits.
-  await notifyOwnerOfApplication({ email: record.email, autoApproved: rung?.outcome === "approved",
+  await notifyOwnerOfApplication({ email: record.email, autoApproved: false,
     ...(rung ? { check: rung } : {}) }).catch(() => undefined);
 }
 
@@ -534,9 +497,7 @@ export async function sweepUncheckedCompanyApplications(nowMs = Date.now(), deps
 /* --------------------------------------------------------------- re-checking approved companies */
 
 /**
- * The published rule is checked again for every company it approved (owner, 2026-11-23, after freight marketplaces:
- * a carrier's authority and insurance are watched for as long as it can book, not only at sign-up). Every 90 days a
- * company the rule approved is assessed again exactly as an application is (`assessCompany`). A company that still
+ * Every 90 days an approved company that passed the evidence check is assessed again. A company that still
  * passes is recorded so; one that no longer passes keeps its access (only privacy, rights and money stop anything) and
  * the owner is told once, on the change, with the reasons. A failure that may be the moment's (the website did not
  * answer, the model did not, today's cap) is tried again the next day and told only on the third in a row.

@@ -134,13 +134,13 @@ async function applyAndCheck(email: string, website: string, partnerRole: "deplo
 }
 
 describe("the rule on its production fetch and model (fixture website, stubbed model run)", () => {
-  it("approves when the email domain equals the website's and the model's quote is on the page; the approval email is queued", async () => {
+  it("stores evidence when the email domain equals the website's and the model's quote is on the page; the approval email waits", async () => {
     modelSays(YES);
     const { id, record, bell } = await applyAndCheck("ops@outreach-fixture-arm.example.com", "https://outreach-fixture-arm.example.com");
-    expect(record.status).toBe("approved");
+    expect(record.status).toBe("applied");
     expect(record.companyCheck).toMatchObject({ outcome: "approved", reasons: [], evidenceQuote: YES.evidence_quote });
-    expect(approvalEmails(id)).toHaveLength(1);
-    expect(bell).toMatchObject({ autoApproved: true, check: { outcome: "approved" } });
+    expect(approvalEmails(id)).toHaveLength(0);
+    expect(bell).toMatchObject({ autoApproved: false, check: { outcome: "approved" } });
     expect(fixture.requests).toEqual(["https://outreach-fixture-arm.example.com/"]);
     // The model saw the page's host and text only.
     expect(model.run.mock.calls[0][0]).toMatchObject({ kind: "company_website_check",
@@ -148,10 +148,10 @@ describe("the rule on its production fetch and model (fixture website, stubbed m
     expect(JSON.stringify(model.run.mock.calls[0][0])).not.toMatch(/ops@|Fixture Applicant/);
   });
 
-  it("approves an apex that redirects to its own www (same organization after the redirect)", async () => {
+  it("checks an apex that redirects to its own www (same organization after the redirect)", async () => {
     modelSays(YES);
     const { record } = await applyAndCheck("ops@outreach-fixture-apex.example.com", "https://outreach-fixture-apex.example.com");
-    expect(record.status).toBe("approved");
+    expect(record.status).toBe("applied");
     expect(fixture.requests).toEqual(["https://outreach-fixture-apex.example.com/", "https://www.outreach-fixture-apex.example.com/"]);
   });
 
@@ -167,18 +167,18 @@ describe("the rule on its production fetch and model (fixture website, stubbed m
     expect(bell).toMatchObject({ autoApproved: false, check: { outcome: "needs_owner", reasons: ["domain_mismatch"] } });
   });
 
-  it("approves a brand-domain email whose parent's website names the brand's domain on its home page", async () => {
+  it("checks a brand-domain email whose parent's website names the brand's domain on its home page", async () => {
     modelSays(YES);
     const { record } = await applyAndCheck("ops@outreach-fixture-brand.example.com", "https://outreach-fixture-group.example.net");
-    expect(record.status).toBe("approved");
+    expect(record.status).toBe("applied");
     expect(record.companyCheck).toMatchObject({ outcome: "approved", domainTie: "website_names_email_domain" });
     expect(fixture.requests).toEqual(["https://outreach-fixture-group.example.net/"]);
   });
 
-  it("approves a parent's email with a brand site that sends visitors to the parent's domain, reading the page it lands on", async () => {
+  it("checks a parent's email with a brand site that sends visitors to the parent's domain, reading the page it lands on", async () => {
     modelSays(YES);
     const { record } = await applyAndCheck("ops@outreach-fixture-parent.example.net", "https://outreach-fixture-brand.example.com");
-    expect(record.status).toBe("approved");
+    expect(record.status).toBe("applied");
     expect(record.companyCheck).toMatchObject({ outcome: "approved", domainTie: "website_redirects_to_email_domain" });
     expect(model.run.mock.calls[0][0]).toMatchObject({ input: { websiteHost: "outreach-fixture-parent.example.net" } });
   });
@@ -267,14 +267,14 @@ describe("the rule on its production fetch and model (fixture website, stubbed m
     await check.checkNewCompanyApplication({ email: stored(id).email, companyCheck: stored(id).companyCheck });
     expect(model.run).toHaveBeenCalledTimes(2);
     expect(slack).toHaveBeenCalledTimes(1);
-    // Next day the model answers yes: approved, and the bell rings once more.
+    // Next day the model answers yes: still waiting, and the bell rings once more.
     now = new Date(now.getTime() + check.COMPANY_RECHECK_RETRY_MS + 1000);
     vi.setSystemTime(now);
     modelSays(YES);
     await check.checkNewCompanyApplication({ email: stored(id).email, companyCheck: stored(id).companyCheck });
-    expect(stored(id).status).toBe("approved");
+    expect(stored(id).status).toBe("applied");
     expect(slack).toHaveBeenCalledTimes(2);
-    expect(slack.mock.calls[1][0]).toMatchObject({ autoApproved: true });
+    expect(slack.mock.calls[1][0]).toMatchObject({ autoApproved: false });
   });
 
   it("stops at the per-domain cap (5 a day) before reading the site, and at the daily cap (100) before the model", async () => {

@@ -141,9 +141,7 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
     // After the answer, the same for every address: the receipt goes to the address's own inbox, a private link to follow
     // the application, or an approved company's sign-in link (owner, 2026-12-02; `applicationReceipt.ts`).
     emailApplicationLinkSoon({ email: parsed.data.email, reason: "applied" });
-    // A new deployment company, or a declined one applying again, is checked against the published rule once, after this
-    // answer (owner direction 2026-11-23: approval in minutes, not days); the check rings Slack with what it found. A
-    // technology partner is never approved by the rule and gets the plain bell.
+    // Every application waits for a human decision. Deployment requests also get a website check.
     if (!unchanged && (created || reapplied)) {
       if (record.partnerRole === "technology") {
         void notifyOwnerOfApplication({ email: record.email, autoApproved: false }).catch(() => undefined);
