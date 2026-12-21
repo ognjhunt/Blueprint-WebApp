@@ -93,6 +93,15 @@ describe("fixed-capture retained inference accounting", () => {
     expect((await f.read()).linked_assessment).toMatchObject({ status: "verified", known_usage_cost_usd: null, ledger_overlap: "unknown" });
   });
 
+  it("reports nothing for a call recorded as never billed, and still reads the rest of the ledger", async () => {
+    const f = fixture(), token = "33333333-3333-4333-8333-333333333333";
+    f.calls.push({ id: token, value: { ...structuredClone(f.calls[1].value), admission_token: token, state: "refused",
+      cost_estimate_usd: 0, raw_usage: undefined, recorded_at_ms: undefined } });
+    f.rows.get(`captureCoverageReviews/${budgetId}`).calls = 3;
+    expect(await f.read()).toMatchObject({ ledger_status: "complete", known_usage_cost_usd: .005225, unbounded_unknown_call_count: 0 });
+    expect((await f.read()).calls).toHaveLength(2);
+  });
+
   it.each(["missing", "wrong_capture", "duplicate", "unreconciled", "too_many"])("retains explicit unknowns for %s journals", async kind => {
     const f = fixture();
     if (kind === "missing") f.rows.delete(`captureCoverageReviews/${budgetId}`);

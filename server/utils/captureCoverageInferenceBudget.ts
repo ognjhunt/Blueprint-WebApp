@@ -146,6 +146,7 @@ export async function reserveCaptureCoverageInference(model: string, metadata: R
     await releaseModelReviewSpend(spend).catch(() => undefined);
     throw error;
   });
+  let answered = false;
   return {
     receipt: { provider, cap_usd: admission.cap, spending_gated: true, daily_cap_usd: spend.daily_cap_usd,
       daily_cap_day: spend.day, admission_token: token, reserved_usd: reserved, capture_exposure_usd: admission.exposure },
@@ -156,7 +157,29 @@ export async function reserveCaptureCoverageInference(model: string, metadata: R
           || binding.context !== admission.context || digest(binding.source) !== digest(admission.source)) throw new Error("coverage_budget_admission_changed");
       });
     },
+    /**
+     * Gives the hold back. Only for a call that was certainly not billed: its billable request was never sent, or was
+     * answered with an error status. A request with no answer keeps its hold. The call stays in the ledger, `refused`
+     * at cost 0 (its `reserved_usd` kept, which a process still running the earlier reader counts). Only the
+     * transaction that refuses it gives the day's hold back, so asking twice, or dying between the two, never gives
+     * back too much.
+     */
+    async release() {
+      if (answered) throw new Error("coverage_budget_release_refused");
+      const released = await db!.runTransaction(async tx => {
+        const [stateSnap, callSnap] = await Promise.all([tx.get(budgetRef), tx.get(callRef)]);
+        const state = stateSnap.data(), call = callSnap.data();
+        if (call?.state === "refused") return false;
+        if (state?.pending_token !== token || call?.state !== "admitted" || call.admission_token !== token) throw new Error("coverage_budget_release_refused");
+        tx.set(callRef, { state: "refused", cost_estimate_usd: 0, refused_at_ms: Date.now() }, { merge: true });
+        tx.set(budgetRef, { pending_token: null, exposure_usd: Math.max(0, Number((state.exposure_usd - reserved).toFixed(12))),
+          updated_at_ms: Date.now() }, { merge: true });
+        return true;
+      });
+      if (released) await releaseModelReviewSpend(spend);
+    },
     async record(usage: unknown) {
+      answered = true;
       budget.record(provider, model, { usage });
       const priced = budget.calls[0];
       // The provider answered, so its usage is a fact whatever the fence below says.

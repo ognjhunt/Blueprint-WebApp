@@ -43,7 +43,7 @@ export async function websiteCaptureInferenceAccounting(input: {
         const source = hash(call.source_digest), context = hash(call.context_digest);
         if (!tokenId(id) || callTokens.has(id) || call.admission_token !== id || call.request_id !== requestId
           || call.capture_id !== captureId || call.schema_version !== "capture_inference_call.v1" || !source || !context
-          || !["admitted", "recorded", "unknown"].includes(call.state)
+          || !["admitted", "recorded", "unknown", "refused"].includes(call.state)
           || !(call.provider === "openai" && call.model === "gpt-6.1-sol" || call.provider === "gemini" && call.model === "gemini-3.8-flash")
           || call.run_id !== null && !stableId(call.run_id)) throw new Error("invalid");
         const callDigest = sha({ collection: "captureCoverageReviews", budget_id: budgetId, call_id: id });
@@ -60,7 +60,8 @@ export async function websiteCaptureInferenceAccounting(input: {
           source_digest: source, context_digest: context, run_digest: call.run_id === null ? null : sha(call.run_id),
           recorded_cost_usd: cost, bounded_unknown_cost_usd: null,
           usage_digest: cost === null ? null : sha(call.raw_usage) };
-      }).sort((a, b) => a.call_digest.localeCompare(b.call_digest));
+        // A call recorded as never billed (`refused`) has nothing to account for.
+      }).filter(call => (call.state as string) !== "refused").sort((a, b) => a.call_digest.localeCompare(b.call_digest));
     }
   } catch (error) {
     ledgerStatus = error instanceof Error && error.message === "invalid" ? "invalid" : "unavailable";

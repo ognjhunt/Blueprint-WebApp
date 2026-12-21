@@ -200,6 +200,8 @@ export async function analyseAgenticVideo(input: {
   maxOutputTokens?: number;
   /** Recheck source/consent after upload, immediately before generation. */
   beforeGenerate?: () => Promise<void>;
+  /** The billable request: "sent" just before it goes, "rejected" when it is answered with an error status. */
+  onGenerate?: (request: "sent" | "rejected") => void;
 }, fetcher: typeof fetch = fetch, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 strip: (video: VideoSource) => Promise<AudioFreeVideo> = (video) => stripVideoAudio(video, { readingCopyAboveBytes: READING_COPY_ABOVE_BYTES })) {
   const owned = isAudioFreeVideo(input.video) ? null : await strip(input.video as VideoSource);
@@ -220,7 +222,7 @@ strip: (video: VideoSource) => Promise<AudioFreeVideo> = (video) => stripVideoAu
 
 async function generateFromVideo(input: { apiKey: string; model: string; prompt: string;
   processingMode?: "AGENTIC" | "STATIC"; samplingFps?: number; maxOutputTokens?: number;
-  beforeGenerate?: () => Promise<void> },
+  beforeGenerate?: () => Promise<void>; onGenerate?: (request: "sent" | "rejected") => void },
   video: UploadedVideo, fetcher: typeof fetch) {
   const processingMode = input.processingMode ?? "AGENTIC";
   const model = input.model, apiKey = input.apiKey;
@@ -238,6 +240,7 @@ async function generateFromVideo(input: { apiKey: string; model: string; prompt:
   };
   const generationBody = JSON.stringify(generationRequest);
   await input.beforeGenerate?.();
+  input.onGenerate?.("sent");
   const response = await fetcher(
     `${GEMINI_API}/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -248,7 +251,10 @@ async function generateFromVideo(input: { apiKey: string; model: string; prompt:
     },
   );
   // Do not include upstream error bodies: they can echo source URLs or tokens.
-  if (!response.ok) throw new GeminiVideoError("gemini_video_provider_failed", `Gemini returned HTTP ${response.status}`);
+  if (!response.ok) {
+    input.onGenerate?.("rejected");
+    throw new GeminiVideoError("gemini_video_provider_failed", `Gemini returned HTTP ${response.status}`);
+  }
   const payload = await response.json() as {
     candidates?: Array<{ finishReason?: string; content?: { parts?: VideoResponsePart[] } }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number };
@@ -570,7 +576,11 @@ export async function runGeminiVideoTask<TInput, TOutput>(
 
   let coverageAdmission: Awaited<ReturnType<typeof reserveCaptureCoverageInference>> | undefined;
   const coverageReservations: unknown[] = [];
+  // Whether the current request may have been billed: sent, and not answered with an error status.
+  let mayBeBilled = false;
+  const onGenerate = (request: "sent" | "rejected") => { mayBeBilled = request === "sent"; };
   const authorizeCoverage = async () => {
+    mayBeBilled = false;
     if (task.kind !== "capture_coverage") return;
     coverageAdmission = await reserveCaptureCoverageInference(task.model, task.metadata);
     coverageReservations.push(coverageAdmission.receipt);
@@ -608,7 +618,7 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       prompt, video: providerVideo,
       processingMode: task.definition.video_processing_mode ?? "AGENTIC",
       samplingFps: task.definition.video_sampling_fps,
-      maxOutputTokens: task.definition.video_max_output_tokens });
+      maxOutputTokens: task.definition.video_max_output_tokens, onGenerate });
     await coverageAdmission?.record(response.usage);
     coverageAdmission = undefined;
     const { bytes: videoBytes, sha256: videoSha256 } = video.receipt();
@@ -625,13 +635,17 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       if (Date.now() >= deadline || remainingOutput <= 0) throw new GeminiVideoError("output_correction_budget_exhausted", "Original runtime or aggregate output budget exhausted");
       await authorizeCoverage();
       try {
+        onGenerate("sent");
         const continuation = await fetch(`${GEMINI_API}/v1beta/models/${encodeURIComponent(task.model)}:generateContent`, {
           method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
           body: JSON.stringify({ contents,
             generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: remainingOutput } }),
         });
-        if (!continuation.ok) throw new GeminiVideoError("gemini_output_correction_provider_failed", `Gemini returned HTTP ${continuation.status}`);
+        if (!continuation.ok) {
+          onGenerate("rejected");
+          throw new GeminiVideoError("gemini_output_correction_provider_failed", `Gemini returned HTTP ${continuation.status}`);
+        }
         const payload = await continuation.json() as { candidates?: Array<{ finishReason?: string; content?: { parts?: VideoResponsePart[] } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number } };
         await coverageAdmission?.record(payload.usageMetadata);
         coverageAdmission = undefined;
@@ -681,6 +695,9 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       await coverageAdmission?.record(error.evidence.usage).catch(() => undefined);
       rawText = error.evidence.text;
       retainUsage(error.evidence.usage);
+    } else if (!mayBeBilled) {
+      // A release that fails leaves the hold whole, and the run still reports what stopped it.
+      await coverageAdmission?.release().catch(() => undefined);
     }
     if (retainedVideo && artifacts.video_sha256 === undefined) {
       const receipt = retainedVideo.receipt();
