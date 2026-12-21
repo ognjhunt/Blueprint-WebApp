@@ -53,7 +53,7 @@ import { logger } from "../logger";
 import { sendEmail } from "./email";
 import { brandedEmail, CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { isValidEmailAddress } from "./validation";
-import { commercialUnsubscribeUrl } from "./email-suppression";
+import { commercialUnsubscribeUrl, emailAddressIsBlocked } from "./email-suppression";
 import { getOpsAutomationLeaderLease } from "./automationLeaderLease";
 import { accountNoticeDigest, accountNoticeDispatchBlocker, type AccountNoticeContext } from "./accountNotice";
 import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext } from "./robotTeamAccessNotificationAuthority";
@@ -215,6 +215,13 @@ export const RETIRED_KINDS: ReadonlySet<string> = new Set(["pilot_recommended", 
   "screening_not_now", "screening_started", "evaluation_outcome", "scene_outcome", "footage_before_account", "answer_ready",
   "video_too_large", "pilot_request", "brief_confirmed", "coverage_shortfall", "assessment_ready", "input_needed",
   "team_run_result", "team_run_no_result", "robot_team_access_received", "robot_team_access_not_yet"]);
+
+/**
+ * The emails a person has just asked for, and Fullshift's own to its ops address: they go even to a blocked address
+ * (`emailAddressBlocked`). Every other kind is stopped there, and so is a new one until it is named here.
+ */
+const ASKED_FOR_KINDS: ReadonlySet<string> = new Set<OutboxKind>(["task_received", "fresh_link", "your_jobs",
+  "robot_team_sign_in_link", "robot_team_application_status", "ops_access_application"]);
 
 const DELIVERY_LEASE_MS = 5 * 60 * 1000;
 
@@ -617,6 +624,14 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         lastError: "robot_team_access_notice_revision_unverified" }, "robot_team_access_notice_revision_unverified");
       // A retired notice is cancelled without consuming a send attempt, before anything about it is read.
       if (RETIRED_KINDS.has(entry.kind)) return stop({ status: "cancelled" }, "notice_retired");
+      // No email to an address marked as spam, bounced or suppressed, unless just asked for. A company's introduction
+      // email stopped here was never sent, so the introduction ends as a definite failure ends it (read before writes).
+      if (!ASKED_FOR_KINDS.has(entry.kind) && await emailAddressIsBlocked(entry.to, tx)) {
+        const end = uncertain ? null : await companyIntroductionEmailEnd(entry, tx);
+        stop({ status: "cancelled", lastError: "recipient_suppressed", ...clearedIntroductionDetails(entry) }, "recipient_suppressed");
+        end?.failed(tx);
+        return false;
+      }
       // Withdrawal can race a retained producer or a claim. Read its current
       // authority before the durable dispatch marker; in-flight receipts below
       // still describe the provider effect and are never recast as cancelled.

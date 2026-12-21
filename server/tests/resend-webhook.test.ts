@@ -78,7 +78,8 @@ describe("Resend webhook (kept from the retired growth router)", () => {
     verify.mockReturnValue(event);
     const res = await call(signed);
     expect(verify).toHaveBeenCalledWith(expect.objectContaining({ payload: signed.rawBody, webhookSecret: "whsec_test" }));
-    expect(suppress).toHaveBeenCalledWith(expect.objectContaining({ email: "site@example.com", reason: "bounced", source: "resend:webhook" }));
+    expect(suppress).toHaveBeenCalledWith(expect.objectContaining({ email: "site@example.com", reason: "bounced", source: "resend:webhook",
+      scope: ["lifecycle", "growth_campaign", "address_blocked"] }));
     expect(collection).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(202);
   });

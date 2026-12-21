@@ -115,6 +115,8 @@ export interface AdminJobDetail {
      * only: its two flags and one line saying them. Notes, never a stop: they hold nothing. Absent until it has run.
      */
     siteCompany?: AdminJobSiteCompany;
+    /** Email to the job's address is stopped (spam report, bounce or provider): only mail it asks for goes. */
+    emailStopped?: true;
   };
   standing: {
     phase: JobPhase | null;

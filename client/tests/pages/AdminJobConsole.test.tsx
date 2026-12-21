@@ -229,6 +229,17 @@ describe("a job's page", () => {
     expect(screen.queryByText(/Site measurements|Evidence questions|Robot fit|Older tools/)).toBeNull();
   });
 
+  it("says in one line that email to the site's address is stopped, only then", async () => {
+    window.history.replaceState(null, "", "/admin/jobs?job=job-a");
+    const first = renderPage();
+    await screen.findByRole("heading", { name: "Dock 4" });
+    expect(screen.queryByText(/Email to this site is stopped/)).toBeNull();
+    first.unmount();
+    fetchMock.mockImplementation(async () => json({ ...siteJob, job: { ...siteJob.job, emailStopped: true } }));
+    renderPage();
+    expect(await screen.findByText("Email to this site is stopped: a spam report, a bounce or the provider blocked its address.")).toBeInTheDocument();
+  });
+
   it("says the private research of the site's company in the server's one line, only once it has run (owner, 2026-12-01)", async () => {
     window.history.replaceState(null, "", "/admin/jobs?job=job-a");
     const first = renderPage();

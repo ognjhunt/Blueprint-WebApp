@@ -215,6 +215,7 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
     <p className="bare-helper">Job {data.requestId}</p>
     {/* The private research of the site's company: two flags for staff, never shown to a company, never a stop. */}
     {job.siteCompany ? <p className="bare-helper">{job.siteCompany.line}</p> : null}
+    {job.emailStopped ? <p className="bare-helper">Email to this site is stopped: a spam report, a bounce or the provider blocked its address.</p> : null}
 
     {/* 2. Where it stands: the outlook the site's own page shows, and the records beside it. */}
     <BareRows title="Where it stands">

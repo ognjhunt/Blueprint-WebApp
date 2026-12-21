@@ -56,7 +56,8 @@ async function ingestResendWebhook(payload: unknown) {
     if (recipient && shouldSuppress) {
       const suppression = await recordEmailSuppression({
         email: recipient,
-        scope: ["lifecycle", "growth_campaign"],
+        // An unsubscribe stops optional email; the other three say the address itself takes no more.
+        scope: ["lifecycle", "growth_campaign", ...(eventType === "unsubscribed" ? [] as const : ["address_blocked"] as const)],
         reason: eventType === "complained" ? "complaint" : eventType,
         source: "resend:webhook",
         campaignId: localCampaignId,

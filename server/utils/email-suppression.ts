@@ -7,7 +7,9 @@ export type EmailSuppressionScope =
   | "all"
   | "lifecycle"
   | "growth_campaign"
-  | "optional_updates";
+  | "optional_updates"
+  /** Marked as spam, bounced for good or suppressed by the provider: no email but one its owner has just asked for. */
+  | "address_blocked";
 
 const SUPPRESSION_COLLECTION = "email_suppressions";
 const BLUEPRINT_MAILING_ADDRESS = COMPANY_POSTAL_LINE;
@@ -18,7 +20,7 @@ export function normalizeSuppressionEmail(value: unknown): string {
 
 function normalizeScope(value: unknown): EmailSuppressionScope {
   const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (normalized === "all" || normalized === "growth_campaign" || normalized === "lifecycle" || normalized === "optional_updates") {
+  if (normalized === "all" || normalized === "growth_campaign" || normalized === "lifecycle" || normalized === "optional_updates" || normalized === "address_blocked") {
     return normalized;
   }
   return "lifecycle";
@@ -119,6 +121,29 @@ export function commercialUnsubscribeUrl(text: string): string | null {
   return UNSUBSCRIBE_LINE.exec(text)?.[1] ?? null;
 }
 
+/** The webhook's reasons that block an address (`resend-webhook.ts`); its unsubscribe event does not. */
+const BLOCKING_REASONS: ReadonlySet<unknown> = new Set(["complaint", "bounced", "suppressed"]);
+
+/**
+ * Whether a suppression row stops all email to its address, but for one its owner has just asked for. Every sender asks
+ * this one reading. A row saved before the `address_blocked` scope is known by the webhook's reason and source. An
+ * unsubscribe from optional emails does not count.
+ */
+export function emailAddressBlocked(row: Record<string, unknown> | undefined): boolean {
+  if (!row) return false;
+  const scopes: unknown[] = Array.isArray(row.suppressed_scopes) ? row.suppressed_scopes : [];
+  return row.global_suppressed === true || scopes.includes("all") || scopes.includes("address_blocked")
+    || (row.source === "resend:webhook" && BLOCKING_REASONS.has(row.reason));
+}
+
+/** `emailAddressBlocked` of the address's stored row, read in `tx`. An address that cannot name a row has none. */
+export async function emailAddressIsBlocked(emailInput: unknown, tx?: FirebaseFirestore.Transaction): Promise<boolean> {
+  const email = normalizeSuppressionEmail(emailInput);
+  if (!email || email.includes("/") || !db) return false;
+  const ref = db.collection(SUPPRESSION_COLLECTION).doc(email);
+  return emailAddressBlocked((await (tx ? tx.get(ref) : ref.get())).data());
+}
+
 export async function recordEmailSuppression(params: {
   email: string;
   scope?: EmailSuppressionScope | EmailSuppressionScope[] | string | string[] | null;
@@ -141,7 +166,9 @@ export async function recordEmailSuppression(params: {
   const existingScopes = Array.isArray(existingData.suppressed_scopes)
     ? existingData.suppressed_scopes.filter((value: unknown): value is string => typeof value === "string")
     : [];
-  const suppressedScopes = [...new Set([...existingScopes, ...incomingScopes])];
+  // This write replaces the reason and source an earlier block is known by, so the block is kept as its scope.
+  const suppressedScopes = [...new Set([...existingScopes, ...incomingScopes,
+    ...(emailAddressBlocked(existingData) ? ["address_blocked"] : [])])];
   const nowIso = new Date().toISOString();
 
   await ref.set(
@@ -177,7 +204,7 @@ export async function isEmailSuppressed(
     return false;
   }
   const data = doc.data() || {};
-  if (data.global_suppressed === true) {
+  if (emailAddressBlocked(data)) {
     return true;
   }
   const scope = normalizeScope(scopeInput);
