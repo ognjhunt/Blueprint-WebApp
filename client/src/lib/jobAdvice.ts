@@ -90,11 +90,36 @@ export type JobAdvice = {
   uncertain?: boolean;
 };
 
+/*
+ * A quick screen for what is plainly a contact detail or a street address. It refuses with no word of which part, so it
+ * takes only those shapes; `contactRedaction` reads the text after it, on both sides, and catches the rest.
+ */
+const STREET_END = "(?:street|st|avenue|ave|rd|road|lane|ln|blvd|drive|dr)".replace(/[a-z]/g, letter => `[${letter}${letter.toUpperCase()}]`);
+/** A house number, a name written with capitals, and a street word: "12 Market Street", "400 West 42nd St". */
+const NAMED_STREET = new RegExp(String.raw`\b\d+\s+(?:(?:[A-Z][A-Za-z'’.-]*|\d+(?:st|nd|rd|th))\s+){1,4}${STREET_END}\b`);
+/**
+ * The same written small. The name's first word is no counted plural and none of its words joins a sentence ("2 people
+ * drive forklifts", "3 people per lane" are not addresses), and the street word either ends the phrase or the number
+ * follows a word that places something ("come to 123 main st tomorrow").
+ */
+const PLAIN_NAME = String.raw`\d+\s+(?![a-z]*[a-rt-z]s\s)(?:(?!(?:a|an|the|and|or|but|to|of|per|in|on|at|from|for|with|by|down|up|off|out|into|onto|over|near|each|every|we|they|it|is|are|be|can|will|would|should|them|their|our|my|this|that|person|people|workers?|staff|drivers?|operators?)\s)[a-z0-9'’.-]+\s+){1,3}`
+  + String.raw`(?:street|st|avenue|ave|rd|road|lane|ln|blvd|drive|dr)\b`;
+const PLAIN_STREET = new RegExp(String.raw`\b${PLAIN_NAME}(?=\s*(?:$|[,;:!?)]|\.(?!\w)|\d{5}\b)|\s+(?:in|near)\b)`
+  + String.raw`|\b(?:at|to|on|from|is)\s+${PLAIN_NAME}`, "i");
+/** Dates and hours of the day, which have a phone number's count of digits ("2027-01-04", "08.00 - 16.30", "0600-1430"). */
+const DATES_AND_HOURS = new RegExp(String.raw`(^|[^\d.-])(?:` + [
+  String.raw`(?:19|20)\d\d([-.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01])`,
+  String.raw`(?:0?[1-9]|[12]\d|3[01])([-./])(?:0?[1-9]|[12]\d|3[01])\3(?:19|20)\d\d`,
+  String.raw`(?:[01]?\d|2[0-3])[.h][0-5]\d\s*[-–]\s*(?:[01]?\d|2[0-3])[.h][0-5]\d`,
+  String.raw`(?:[01]\d|2[0-4])[0-5][05]\s*[-–]\s*(?:[01]\d|2[0-4])[0-5][05]`,
+].join("|") + String.raw`)(?![-.]?\d)`, "g");
+
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
   return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
     && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text)
-    && !/(?:\d[\s().+-]*){7}|\b\d+\s+(?:[a-z]+\s+){1,4}(?:st|street|ave|avenue|rd|road|lane|ln|blvd|drive|dr)\b|\b\w+\.(?:com|org|net|io)\b/i.test(text);
+    && !/(?:\d[\s().+-]*){7}/.test(text.replace(DATES_AND_HOURS, "$1 . "))
+    && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }
 
 // Recognize follow-up answers in the description.

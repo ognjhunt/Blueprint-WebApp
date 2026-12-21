@@ -3,7 +3,7 @@ import { hoursAMonth, todayAMonth, type EstimateNumbers } from "./jobEstimate";
 import { notJoinedShownRate } from "./companyListRates";
 import type { OfferJobType } from "./pilotOffers";
 import { inferGoal, inferWorkflow, type Goal } from "./checkModel";
-import { numbersFromWords } from "./numbersFromWords";
+import { numbersFromWords, saidPerWorker } from "./numbersFromWords";
 import { parseJobNumbers } from "./jobNumbers";
 import type { Criterion } from "./taskUpdates";
 import type { OutputTarget } from "./jobAdvice";
@@ -110,7 +110,9 @@ export function jobCheck(raw: string, reviewedTarget?: OutputTarget) {
   const hours = unique(lengths);
   const duration = hours ?? elapsed;
   const volumeMatches = [...current.matchAll(/\b(\d[\d,]*)\s+(?:(?:pre[- ]?sorted|clean|finished|good|completed)\s+)?((?:t-?)?shirts?|returned orders?|returns?|orders?|meals?|items?|units?|cases?|trays?|boxes|towels?|pieces?|kits?|(?!hours?\b|people\b|workers?\b|employees?\b|minutes?\b|staff\b)[a-z-]+(?=\s+(?:together |as a team |in total )?(?:per|each|every)\s+(?:\w+[- ]hours? )?shift\b))\b([^.!?\n]{0,90})/g)]
-    .filter(m => /\b(?:per|each|every|an?|in|during)\s+(?:(?:\w+)[ -]hours? )?shift\b/.test(m[3]) && !/\b(?:hour|day|week)\b/.test(m[3].split("shift")[0].replace(/\w+[ -]hour /, "")));
+    .filter(m => /\b(?:per|each|every|an?|in|during)\s+(?:(?:\w+)[ -]hours? )?shift\b/.test(m[3]) && !/\b(?:hour|day|week)\b/.test(m[3].split("shift")[0].replace(/\w+[ -]hour /, "")))
+    // One worker's count for a shift is not the team's.
+    .filter(m => !saidPerWorker(current.slice(0, m.index), current.slice(m.index + m[0].length - m[3].length + m[3].indexOf("shift") + "shift".length)));
   const volumes = [...volumeMatches, ...intervals].map(m => +m[1].replace(/,/g, ""));
   const unit = (noun: string) => noun.replace(/^returned orders?$/, "returns").replace(/^t-?shirt/, "shirt").replace(/s$/, "");
   const units = new Set([...volumeMatches, ...intervals].map(m => unit(m[2])));

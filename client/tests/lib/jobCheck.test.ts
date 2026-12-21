@@ -184,3 +184,21 @@ it("resolves a sourced target without overriding inconsistent baselines, units o
     expect(read(words + " " + extra).targetPace, extra).toBeUndefined();
   expect(read(words.replace("360 units per shift", "later")).targetPace).toBeUndefined();
 });
+
+it("takes no team pace from a count each worker makes", () => {
+  for (const words of ["4 workers each pack 100 orders per 8-hour shift.", "4 packers pack 100 orders per 8-hour shift each.",
+    "We pack 100 orders per 8-hour shift per packer."]) expect(jobCheck(words).figures.perHour, words).toBeUndefined();
+  expect(jobCheck("4 workers pack 400 orders per 8-hour shift.").figures.perHour).toBe(50);
+});
+
+// A state is stated only when the words name it: not a city that starts with its name, not capitals that mean something else.
+it.each([
+  ["Pack boxes at our warehouse in LA.", ""], ["Restaurant in Washington DC.", "DC"], ["An office in Washington D.C. needs cleaning.", "DC"],
+  ["We are based in Washington, DC.", "DC"], ["Warehouse in Kansas City.", ""], ["The robot should be fast, OK?", ""],
+  ["Move beds between ICU, OR and ER.", ""], ["Work with staff in ME and NH.", ""], ["Sort parts, HI or LO.", ""],
+  ["Our plant in Michigan City packs orders.", ""],
+  ["Warehouse in Kansas City, MO.", "MO"], ["Kitchen in New York City.", "NY"], ["Hotel in Oklahoma City.", "OK"],
+  ["Our site is in Austin, TX.", "TX"], ["Our site is in Portland, OR, and runs two shifts.", "OR"], ["A dock in Tulsa, OK", "OK"],
+  ["We pack orders in TX.", "TX"], ["12 Main St, Suite 400, TX 78701", "TX"], ["Work in Texas", "TX"], ["Work in West Virginia", "WV"], ["Laundry in Washington", "WA"],
+  ["Cover shifts in Texas or Ohio", ""], ["Move boxes IN OR OUT", ""],
+])("reads the state %j says as %j", (words, state) => expect(statedState(words)).toBe(state));

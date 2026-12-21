@@ -88,11 +88,11 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     if (literal !== undefined) return literal === entry.count ? literal : undefined;
     if (!/\d/.test(quote) && /[a-z]/.test(quote)) return entry.count;
   };
-  const duration = (quote: string | null | undefined) => {
+  const duration = (quote: string | null | undefined, most = 24) => {
     const value = amount(text, quote ?? null);
     if (!value || !quote) return;
     const hours = /\b(?:min(?:ute)?s?)\b/i.test(quote) ? value / 60 : value;
-    return hours <= 24 ? hours : undefined;
+    return hours <= most ? hours : undefined;
   };
   const daily = duration(b.dailyHours);
   const days = amount(text, b.daysPerWeek ?? null) ?? calendarDays(text, b.daysPerWeek ?? null);
@@ -105,7 +105,8 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
     : shiftHours && shifts && Number.isInteger(shifts) ? shiftHours * shifts
     // With no count of shifts, a person works one ordinary shift on each day stated.
     : shiftHours && !b.shiftsPerWeek && days && Number.isInteger(days) && days <= 7 ? shiftHours * days : undefined;
-  const explicit = amount(text, b.weeklyHours);
+  // No ceiling here: a week longer than there is still conflicts with the daily figures, and is dropped below.
+  const explicit = duration(b.weeklyHours, Infinity);
   const weekHours = explicit && schedule && explicit !== schedule ? undefined : explicit ?? schedule;
   const wage = amount(text, b.hourlyWage, "hour");
   const hour = amount(text, b.hourlyLimit, "hour");

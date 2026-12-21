@@ -4,8 +4,9 @@
  * (pay an hour never leaves the site's browser).
  *
  * Numbers come from the list's read (`weekHours`, `weekHoursBand`, `ownHourly`); every amount is formatted here at run time
- * with `usd()`, so the list page's source holds no literal amount.
+ * with `usd()` (hourly rates with their cents, `usdInWords`), so the list page's source holds no literal amount.
  */
+import { usdInWords, usdRangeInWords } from "./companyResponses";
 import { ownRateAMonth, usd } from "./jobEstimate";
 import { HOURS_PER_WEEK_TOP } from "./jobPreferences";
 
@@ -33,7 +34,9 @@ const range = (low: number, high: number) => Math.round(low) === Math.round(high
 export function ownRateLine(card: { weekHours?: number; weekHoursBand?: string; ownHourly?: { low: number; high: number } }): string | null {
   const hourly = card.ownHourly;
   if (!hourly) return null;
-  const head = `At your ${range(hourly.low, hourly.high)} an hour: about`;
+  // The rate as the offer states it; only the monthly sums are rounded to whole dollars.
+  const rate = usdRangeInWords({ lowUsd: hourly.low, highUsd: hourly.high });
+  const head = `At your ${rate} an hour: about`;
   if (typeof card.weekHours === "number" && card.weekHours > 0) {
     const month = ownRateAMonth(hourly, card.weekHours);
     return `${head} ${range(month.low, month.high)} a month`;
@@ -44,7 +47,7 @@ export function ownRateLine(card: { weekHours?: number; weekHoursBand?: string; 
     const bottom = HOURS_PER_WEEK_BOTTOM[band];
     if (top === null || bottom === undefined) return null;
     const most = ownRateAMonth(hourly, top).high;
-    if (bottom === 0) return `At your ${range(hourly.low, hourly.high)} an hour: up to about ${usd(most)} a month`;
+    if (bottom === 0) return `At your ${rate} an hour: up to about ${usd(most)} a month`;
     return `${head} ${usd(ownRateAMonth(hourly, bottom).low)} to ${usd(most)} a month`;
   }
   return OWN_RATE_NO_HOURS;

@@ -200,3 +200,55 @@ describe("the job's answers once a reading is added", () => {
       .toEqual({ removedFromDescription: { perHour: "about 12 a minute" }, updatedAtIso: "" });
   });
 });
+
+describe("a figure written with a fraction is that figure, never its tail", () => {
+  it.each([
+    ["Panels are 48 1/2 in long.", "over_60cm"], ["Panels are 48 1/2 in x 24 1/4 in.", "over_60cm"], ["48-1/2 in wide", "over_60cm"],
+    ["boards 48½ in long", "over_60cm"], ["6 1/2 ft long", "over_60cm"], ["Boxes are 3/4 ft wide.", "under_30cm"], ["1/2 m", "30_60cm"],
+    ["1 1/2 ft long", "30_60cm"], ["½ ft", "under_30cm"], ["11 3/4 in", "under_30cm"], ["2 ft 6 1/2 in", "over_60cm"],
+    // As before.
+    ["16 x 12 x 10 in", "30_60cm"], ["2 ft 6 in", "over_60cm"], ["16/12/10 in", "30_60cm"], ["1 m 20 cm", "over_60cm"],
+    ["48 in x 40 in pallet", "over_60cm"], ["cartons 12-18 in long", "30_60cm"], ["over 40 cm", null], ["16 x 12 x 10", null],
+  ])("size: %j", (words, band) => expect(sizeFromWords(words)).toBe(band));
+
+  // A fraction that no ruler has, or one that does not reduce, is not guessed at.
+  it.each(["5/7 ft long", "2 3/10 m"])("leaves %j unread", words => expect(sizeFromWords(words)).toBeNull());
+
+  it.each([["1 1/2 pallets a minute", "60_300"], ["every 1/2 minute", "60_300"], ["1/2 pallet an hour", "under_60"]])(
+    "rate: %j", (words, band) => expect(rateFromWords(words)).toBe(band));
+});
+
+describe("a rate counts what the words count", () => {
+  it.each([
+    ["We stack 10 boxes every 5 minutes onto a pallet.", "60_300"], ["We stack 100 parts every 10 minutes.", "over_300"],
+    ["2 pallets every 30 minutes", "under_60"], ["3 cases every 15 seconds", "over_300"], ["ten cartons every 2 minutes", "60_300"],
+    ["one box every 30 seconds", "60_300"], ["every 30 seconds", "60_300"], ["A carton arrives every 30 seconds.", "60_300"],
+    ["a 30 lb carton every 30 seconds", "60_300"], ["from conveyor 3, one carton every 30 seconds", "60_300"],
+    ["1.2k per hour", "over_300"], ["We pack about 1k an hour.", "over_300"], ["2 thousand parts an hour", "over_300"],
+    ["about 200 an hour", "60_300"], ["12 cases per minute", "over_300"], ["40 kg an hour", null],
+    ["Each carton is about 16 by 12 by 10 inches and arrives every 20 seconds", "60_300"],
+  ])("%j", (words, band) => expect(rateFromWords(words)).toBe(band));
+
+  // A count that cannot be tied to the time: the site is asked.
+  it.each(["Every 5 minutes we stack 10 boxes.", "We stack a dozen boxes every 5 minutes.", "Several cartons every 30 seconds",
+    "a batch every 10 minutes", "2 people each pick an item every 30 seconds", "Our 2 lines fill one case every 30 seconds",
+    "1 to 2k an hour", "3 million parts a day", "The belt runs 2 m per second"])(
+    "leaves %j unread", words => expect(rateFromWords(words)).toBeNull());
+});
+
+describe("a count of shifts in a week is not the hours of a day", () => {
+  it.each(["We run three shifts a week.", "We run two shifts per week on Saturday.", "3 shifts per week", "two shifts weekly",
+    "one 8-hour shift a week", "an 8-hour shift on Saturday", "Each week we run three shifts.", "one of two shifts",
+    "three shifts a month"])("leaves %j unread", words => expect(hoursFromWords(words)).toBeNull());
+
+  it.each([["3 shifts", "around_the_clock"], ["3 shifts, 5 days a week", "around_the_clock"], ["two shifts a day", "two_shifts"],
+    ["two shifts every weekday", "two_shifts"], ["5 days a week we run two shifts", "two_shifts"], ["two shifts", "two_shifts"],
+    ["one 10-hour shift", "one_shift"], ["24/7", "around_the_clock"],
+    ["Each works 8 hours a day, five days a week. We run 10 shifts a week.", "one_shift"]])("%j", (words, code) => expect(hoursFromWords(words)).toBe(code));
+});
+
+it("keeps no rate that is one worker's", () => {
+  for (const words of ["4 workers pack 50 orders an hour each", "50 orders an hour per packer", "each picker does 50 picks an hour"])
+    expect(rateFromWords(words), words).toBeNull();
+  expect(rateFromWords("200 orders an hour, each order has 3 items")).toBe("60_300");
+});

@@ -155,15 +155,41 @@ function otherCountryNames(): ReadonlySet<string> {
   return names;
 }
 
+/** The country as a bare "US" after the ZIP code. In capitals only: "us" is a word. */
+const US_AFTER_ZIP = /(\d{5}(?:-\d{4})?)\s+US\.?$/;
+/** Full stops in a state written before its ZIP code or at the end of its part ("D.C. 20500", "TX. 78701"). */
+const DOTTED_STATE = /\b(?:(D)\.\s?(C)|([A-Z]{2}))\.?(?=(?:\s+\d{5}(?:-\d{4})?)?$)/;
+const undotted = (part: string) => part.replace(DOTTED_STATE, (_match, d: string | undefined, c: string, code: string) => d ? d + c : code);
+
+/**
+ * A ZIP code alone in the last part, with its state written in the part before ("Austin, TX, 78701"), joined to it, so
+ * the two are read as one and must agree. A state's name that disagrees is joined only after a city, so a city named for
+ * a state ("12 Main St, Delaware, 43015") is left to its ZIP code.
+ */
+function joinStateAndZip(parts: string[]): string[] {
+  const last = parts[parts.length - 1] ?? "";
+  if (parts.length < 2 || !/^\d{5}(?:-\d{4})?$/.test(last)) return parts;
+  const before = undotted(parts[parts.length - 2]);
+  const end = readEnd(before);
+  if (!end?.state || end.zip) return parts;
+  const named = !/\b[A-Z]{2}$/.test(before);
+  if (named && end.state !== zipState(last) && !cityName(end.lead || parts[parts.length - 3])) return parts;
+  return [...parts.slice(0, -2), `${before} ${last}`];
+}
+
 /**
  * The typed text as a US address (`TypedUsPlace`, source "typed"), or null when it does not end the way one does.
  * "Washington" alone gives nothing: it names the state and the capital alike.
  */
 export function typedUsAddress(typed: unknown, options?: { stateWithZip?: boolean }): TypedUsPlace | null {
   if (typeof typed !== "string" || typed.length > 300) return null;
-  const parts = typed.split(",").map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
-  if (parts.length > 1 && COUNTRY_PART.test(parts[parts.length - 1])) parts.pop();
-  const last = (parts[parts.length - 1] ?? "").replace(COUNTRY_AFTER, "").replace(/\bD\.\s?C\.?$/i, "DC").replace(/\.+$/, "").trim();
+  const written = typed.split(",").map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (written.length > 1 && COUNTRY_PART.test(written[written.length - 1])) written.pop();
+  if (written.length) {
+    written[written.length - 1] = written[written.length - 1].replace(COUNTRY_AFTER, "").replace(US_AFTER_ZIP, "$1").trim();
+  }
+  const parts = joinStateAndZip(written);
+  const last = undotted(parts[parts.length - 1] ?? "").replace(/\bD\.\s?C\.?$/i, "DC").replace(/\.+$/, "").trim();
   if (!last || COUNTRY_PART.test(last)) return null;
   // A postcode before its city, after the first part ("Via Roma 1, 20121 Milano MI"): not how a US address is written.
   if (parts.slice(1).some((part) => /^\d{4,5}\s+\p{L}/u.test(part))) return null;

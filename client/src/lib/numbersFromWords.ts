@@ -72,6 +72,20 @@ const PEOPLE_AFTER = /^(?:\s+(?:people|persons?|workers?|staff|employees?|operat
 /** "a team of 4", "a crew of four". */
 const TEAM_OF_BEFORE = /\b(?:team|crew|group)\s+of\s+$/;
 
+/** One of the people doing the job, as the thing a figure is said for. */
+const ONE_WORKER = "(?:person|worker|packer|picker|sorter|folder|cleaner|loader|unloader|operator|employee|associate|temp|head)";
+/** Before a figure, in its sentence: "each worker packs", "4 workers each pack", "per person, about". */
+const PER_WORKER_BEFORE = new RegExp(String.raw`(?:\b(?:each|every)\s+(?:of\s+(?:us|them)\b|(?:of\s+(?:our|the)\s+)?(?:(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\s+)?(?:\w+\s+)?${ONE_WORKER}s?\b)`
+  + String.raw`|\b(?:${ONE_WORKER}s|people|staff|they|we)\s+each\b|\b(?:per|for\s+each)\s+${ONE_WORKER}\b)[^.;!?\n]*$`, "i");
+/** Right after a pace: "an hour each", "an hour apiece", "per person", "for each worker", "an hour a person". */
+const PER_WORKER_AFTER = new RegExp(String.raw`^\s*(?:,?\s*(?:each|apiece)(?=\s*(?:$|[.,;:!?)\n]|and\b|so\b))`
+  + String.raw`|,?\s*(?:per|for\s+(?:each|every))\s+${ONE_WORKER}\b|(?:a|an|each|every)\s+${ONE_WORKER}(?=\s*(?:$|[.,;:!?)\n])))`, "i");
+
+/** Whether a figure is said for each worker, not for the team: the words before it, and those after its time. */
+export function saidPerWorker(before: string, after: string): boolean {
+  return PER_WORKER_BEFORE.test(before) || PER_WORKER_AFTER.test(after);
+}
+
 interface Reading { values: Map<Box, Set<number>>; unclear: Set<Box> }
 
 const toNumber = (text: string) => Number(text.replace(/,/g, ""));
@@ -115,7 +129,9 @@ function readDigits(segment: string, start: number, end: number, reading: Readin
     if (value <= BARE_PACE_MIN) return;
   }
   const unit = pace[2] ?? pace[3];
-  note(reading, "perHour", unit === "minute" || unit === "min" ? value * 60 : value, unclear);
+  // The box is the team's pace, and one worker's is not multiplied by the crew: shifts differ, so that is a guess.
+  const perWorker = saidPerWorker(segment.slice(0, start), segment.slice(end + pace[0].length));
+  note(reading, "perHour", unit === "minute" || unit === "min" ? value * 60 : value, unclear || perWorker);
 }
 
 function readWords(segment: string, start: number, end: number, word: string, reading: Reading) {

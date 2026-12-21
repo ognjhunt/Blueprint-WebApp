@@ -9,6 +9,7 @@ import { jobBriefWordsRefused } from "@/lib/jobBrief";
 import { isPriceKey, priceFindings } from "../../../scripts/qa/price-statements";
 import { anonymizedOpportunityDraft, jobTitleForDisplay, storedAnonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { outcomeThanksSentence } from "@/pages/JobOutcomeThanks";
+import { JOB_EXAMPLES, TYPED_STARTERS } from "@/lib/jobExamples";
 
 describe("job facts code lists (PACKAGE_E E1)", () => {
   it("keeps the general questions and their codes, with Not sure for every question", () => {
@@ -607,4 +608,25 @@ describe("hours a week and where else (design 2026-12-14)", () => {
       expect(jobFactsInWords({ hoursPerWeek: "20_to_40", elsewhere: "other_locations", elsewhereCount: "3", updatedAtIso: "" }, family))
         .toEqual(["Hours a week: 20–40", "Where else: Other locations we operate", "How many others: 3"]);
   });
+});
+
+// "Clean" before what is folded, sorted or taken says how the things are, not what the job is.
+describe("a clean thing handled is not a cleaning job", () => {
+  const family = (sentence: string) => anonymizedOpportunityDraft(sentence).taskFamily;
+
+  it("files none of the example sentences as cleaning", () => {
+    for (const sentence of JOB_EXAMPLES.map(example => example.starter)) expect(family(sentence), sentence).not.toBe("Cleaning");
+    expect(TYPED_STARTERS.filter(sentence => family(sentence) === "Cleaning")).toEqual([]);
+  });
+
+  it.each(["Fold clean towels and linens from a laundry cart and stack them by size.", "Take clean sheets from the dryer and fold them.",
+    "Sort clean linens by size.", "Clean linens are folded and stacked.", "Stack clean trays.", "Hang the cleaned uniforms on rails.",
+    "Fold washed towels.", "Iron clean shirts.", "Load clean glasses into the racks."])("does not file %j as cleaning", sentence =>
+    expect(family(sentence)).not.toBe("Cleaning"));
+
+  it.each(["Clean the shelves and dust the displays.", "Floor cleaning in the lobby.", "Clean tables and stack the chairs.",
+    "Stack the chairs, then clean tables.", "Fold towels and keep the laundry room clean.", "Clean and fold the towels.",
+    "Sort the trash and clean up the yard.", "Take out the bins and keep the floors clean.", "Keep the lobby clean.",
+    "We need someone to clean the kitchen after service.", "Wash the towels, then fold them.", "Clean glass doors."])(
+    "still files %j as cleaning", sentence => expect(family(sentence)).toBe("Cleaning"));
 });

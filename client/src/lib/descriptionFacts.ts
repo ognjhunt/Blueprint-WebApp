@@ -40,6 +40,7 @@ import {
   DESCRIPTION_QUOTE_MAX, DESCRIPTION_READ_KEYS, KG_PER_LB, isJobFactCode, sameFactKeys, sanitizeJobFacts, type DescriptionReadKey, type JobFactKey,
   type JobFacts,
 } from "./jobFacts";
+import { saidPerWorker } from "./numbersFromWords";
 import { numericShiftLength, statedWorkOf } from "./workCriteria";
 
 /** The facts the brief may read from the description, by the names its answer uses. */
@@ -112,6 +113,32 @@ function unsure(words: string, options: { figures?: boolean; extraHedge?: RegExp
 }
 const negatedIn = (words: string, figures = false) => NEGATED.test(figures ? words.replace(NOT_A_FIGURE, " ") : words);
 
+/* ------------------------------------------------------------------------------------------------------- fractions */
+
+const VULGAR_FRACTIONS: Readonly<Record<string, string>> = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3",
+  "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8" };
+/** The bottom numbers a ruler or a pallet count has; any other proper fraction is not guessed at. */
+const PARTS_OF_ONE = new Set([2, 3, 4, 8, 16, 32, 64]);
+const commonDivisor = (a: number, b: number): number => b ? commonDivisor(b, a % b) : a;
+/** A fraction, with the whole number before it when there is one ("48 1/2", "48-1/2", "3/4"), never part of a list. */
+const FRACTION = /(^|[^\d./])(?:(\d+)(?:\s+|\s*-\s*))?(\d+)\s*\/\s*(\d+)(?![\d/]|\.\d)/g;
+
+/**
+ * The words with each fraction as one decimal figure, so its bottom number is never read as the figure; null when a
+ * proper fraction is not one a ruler has. "24/7" and "16/12/10" are no fractions and stay as they are.
+ */
+function wholeFigures(words: string): string | null {
+  const spelled = words.replace(/[½¼¾⅓⅔⅛⅜⅝⅞]/g, mark => ` ${VULGAR_FRACTIONS[mark]} `);
+  let unread = false;
+  const figures = spelled.replace(FRACTION, (match: string, lead: string, whole: string | undefined, top: string, bottom: string) => {
+    const [a, b] = [Number(top), Number(bottom)];
+    if (a >= b) return match;
+    if (!PARTS_OF_ONE.has(b) || commonDivisor(a, b) !== 1) { unread = true; return match; }
+    return `${lead}${Number((Number(whole ?? 0) + a / b).toFixed(6))}`;
+  });
+  return unread ? null : figures;
+}
+
 /* --------------------------------------------------------------------------------------------------------- weight */
 
 const WEIGHT = new RegExp(String.raw`(${NUMBER})(?:\s*(?:-|–|to|or|and)\s*(${NUMBER}))?\s*-?\s*(lbs?|pounds?|kgs?|kilos?|kilograms?)(?![\p{L}\p{N}])`, "giu");
@@ -169,7 +196,8 @@ const SIZE_BANDS = (cm: number) => cm < 30 ? "under_30cm" : cm <= 60 ? "30_60cm"
 /** The biggest item's band on its longest side, from lengths with their units; null when the words do not settle it. */
 export function sizeFromWords(allWords: string): string | null {
   if (NOT_PLAIN.test(allWords) || unsure(allWords, { figures: true }) || negatedIn(allWords, true)) return null;
-  const words = allWords.replace(NOT_A_FIGURE, m => " ".repeat(m.length));
+  const words = wholeFigures(allWords)?.replace(NOT_A_FIGURE, m => " ".repeat(m.length));
+  if (words === undefined) return null;
   const tokens = tokensOf(words);
   /** `partOf`: the larger part of one length said in two parts ("6" of "2 ft 6 in"), added to it in centimetres. */
   type Piece = { value: number; unit: string | null; partOf?: Piece; extraCm?: number };
@@ -228,10 +256,12 @@ export function sizeFromWords(allWords: string): string | null {
 
 /* ----------------------------------------------------------------------------------------------------------- rate */
 
-const RATE = new RegExp(String.raw`(${NUMBER})(?:\s*(?:-|–|to)\s*(${NUMBER}))?\s*((?:[\p{L}'’-]+\s+){0,3}?)(?:an?|per|each|every|\/)\s*(hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?)(?![\p{L}\p{N}])`, "giu");
+/** "k" or "thousand" after a figure is part of it: "1.2k per hour" is 1,200. */
+const THOUSANDS = String.raw`(\s*(?:k|thousand)(?![\p{L}\p{N}]))?`;
+const RATE = new RegExp(String.raw`(${NUMBER})${THOUSANDS}(?:\s*(?:-|–|to)\s*(${NUMBER})${THOUSANDS})?\s*((?:[\p{L}'’-]+\s+){0,3}?)(?:an?|per|each|every|\/)\s*(hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?)(?![\p{L}\p{N}])`, "giu");
 const EVERY = new RegExp(String.raw`\bevery\s+(${NUMBER})\s*(seconds?|secs?|minutes?|mins?)(?![\p{L}\p{N}])`, "giu");
 /** Words between a count and its time that make it no count of the job ("8 hours a day", "30 lb an hour"). */
-const NOT_A_COUNT = /\b(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|cm|mm|in|inch(?:es)?|ft|feet|metres?|meters?)\b/i;
+const NOT_A_COUNT = /\b(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|cm|mm|m|km|in|inch(?:es)?|ft|feet|metres?|meters?|million)\b/i;
 
 /** Per hour, from a count per this time: a shift or a day is read as anything from one hour to 24 hours long. */
 function perHour(unit: string): { low: number; high: number } {
@@ -243,9 +273,40 @@ function perHour(unit: string): { low: number; high: number } {
 const RATE_BAND = (low: number, high: number) => high < 60 ? "under_60" : low >= 60 && high <= 300 ? "60_300" : low > 300 ? "over_300" : null;
 const PLANNED_RATE = /\b(?:target|goal|aim|want|need|require|must|plan|would|should|will|future|desired|expected|estimate|forecast|capacity|per (?:worker|robot|person|line))\b/i;
 
+const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+const FIGURE = new RegExp(String.raw`(${NUMBER}|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b)`, "giu");
+/** After a figure: it measures something or times it, so it counts no things. */
+const MEASURE_AFTER = /^\s*-?\s*(?:(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|g|grams?|oz|ounces?|cm|mm|ft|feet|foot|inch(?:es)?|metres?|meters?|x)(?![\p{L}])|by\s+\d|×|["”″])/iu;
+/** Before a figure: it names a thing ("conveyor 3"). */
+const LABEL_BEFORE = /\b(?:conveyor|line|dock|station|machine|cell|door|number|no\.?)\s*#?\s*$/i;
+/** A count that is said but not given. */
+const VAGUE_COUNT = /\b(?:dozens?|couple|few|several|many|multiple|handful|hundreds?|thousands?|pairs?|half|batch(?:es)?)\b/i;
+/** A few words between a count and "every", none of which hands the figure to people or joins a second count. */
+const TIED = /^\s*(?:(?!(?:people|persons?|workers?|staff|operators?|employees?|and|or)\b)[\p{L}'’-]+\s+){0,4}$/iu;
+
+/**
+ * How many things "every N minutes" counts, from the same sentence: one when no count is said, the count just before
+ * "every" ("10 boxes every 5 minutes"), and null when a count is there that cannot be tied to it.
+ */
+function countEvery(words: string, at: number, length: number): number | null {
+  const before = words.slice(0, at).split(/[.;!?](?=\s|$)/).pop()!;
+  const after = words.slice(at + length).split(/[.;!?](?=\s|$)/)[0];
+  const counts = (text: string) => [...text.matchAll(FIGURE)].filter(match =>
+    !MEASURE_AFTER.test(text.slice(match.index! + match[0].length)) && !LABEL_BEFORE.test(text.slice(0, match.index)));
+  const [first, ...rest] = counts(before);
+  if (counts(after).length || rest.length) return null;
+  if (!first) return VAGUE_COUNT.test(`${before} ${after}`) ? null : 1;
+  const between = before.slice(first.index! + first[0].length);
+  if (!TIED.test(between) || VAGUE_COUNT.test(between)) return null;
+  return /^\d/.test(first[0]) ? numberOf(first[0]) : COUNT_WORDS[first[0].toLowerCase()];
+}
+
 /** The times-an-hour band the words settle, whatever the length of a shift or a day; null when they do not. */
-export function rateFromWords(words: string): string | null {
-  if (unsure(words, { figures: true }) || negatedIn(words, true) || PLANNED_RATE.test(words)) return null;
+export function rateFromWords(allWords: string): string | null {
+  if (unsure(allWords, { figures: true }) || negatedIn(allWords, true) || PLANNED_RATE.test(allWords)) return null;
+  const words = wholeFigures(allWords);
+  if (words === null) return null;
   // Use a shift length only when the same statement explicitly ties it to current output.
   // Never assume eight hours, take the target as today's pace or use a video cycle.
   if (/\b(?:per|each|every|an?|in an?) \d{1,2}(?:\.\d{1,2})?[ -]hour shift\b/i.test(numericShiftLength(words))) {
@@ -256,9 +317,13 @@ export function rateFromWords(words: string): string | null {
   }
   const bands: Array<string | null> = [];
   for (const match of words.matchAll(RATE)) {
-    if (NOT_A_COUNT.test(match[3] ?? "")) continue;
-    const per = perHour(match[4]);
-    const [first, second] = [numberOf(match[1]), match[2] ? numberOf(match[2]) : null];
+    if (NOT_A_COUNT.test(match[5] ?? "")) continue;
+    // "1 to 2k" may mean one to two thousand or one to two: not read.
+    if (match[4] && !match[2]) { bands.push(null); continue; }
+    if (saidPerWorker(words.slice(0, match.index), words.slice(match.index! + match[0].length))) { bands.push(null); continue; }
+    const per = perHour(match[6]);
+    const first = numberOf(match[1]) * (match[2] ? 1000 : 1);
+    const second = match[3] ? numberOf(match[3]) * (match[4] ? 1000 : 1) : null;
     let low = Math.min(first, second ?? first), high = Math.max(first, second ?? first);
     const before = words.slice(0, match.index);
     if (!second && MORE_THAN_BEFORE.test(before)) { low = first + 1e-9; high = Infinity; }
@@ -269,7 +334,9 @@ export function rateFromWords(words: string): string | null {
   for (const match of words.matchAll(EVERY)) {
     const each = numberOf(match[1]);
     if (!(each > 0)) { bands.push(null); continue; }
-    const times = (/^s/i.test(match[2]) ? 3600 : 60) / each;
+    const count = countEvery(words, match.index!, match[0].length);
+    if (count === null) { bands.push(null); continue; }
+    const times = count * (/^s/i.test(match[2]) ? 3600 : 60) / each;
     bands.push(RATE_BAND(times, times));
   }
   return bands.length && bands.every(band => band !== null && band === bands[0]) ? bands[0] : null;
@@ -285,10 +352,24 @@ const HOURS: ReadonlyArray<[RegExp, string]> = [
     "one_shift"],
 ];
 
+/**
+ * A count of shifts said for a week, a month or one day of the week ("three shifts a week", "two shifts on Saturday"), or
+ * a part of the shifts ("one of two shifts"): not how many hours a working day runs. Taken out before the hours are read,
+ * so hours said beside it still are.
+ */
+const SHIFT_COUNT = String.raw`(?:\b(?:\d+|one|two|three|both|an?|single)\s+)?(?:(?:\d{1,2}|eight|ten|twelve)[- ](?:hour|hr)\s+)?\bshifts?\b`;
+const SHIFTS_NOT_A_DAY = new RegExp([
+  String.raw`\bone of (?:the |our )?(?:two|three|2|3) shifts\b`,
+  String.raw`${SHIFT_COUNT}\s+(?:(?:a|per|each|every)\s+(?:week|month|weekend)\b|(?:weekly|monthly)\b`
+    + String.raw`|on\s+(?:the\s+|a\s+)?(?:weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b)`,
+  String.raw`(?:^|[.;,]\s*)(?:(?:each|every|per)\s+(?:week|month)\b|(?:weekly|monthly)\b)[^.;]*?${SHIFT_COUNT}`,
+].join("|"), "gi");
+
 /** One shift, two shifts or around the clock, said plainly; null for anything else or more than one of them. */
 export function hoursFromWords(words: string): string | null {
   if (NEGATED.test(words) || unsure(words)) return null;
-  const found = HOURS.filter(([pattern]) => pattern.test(words)).map(([, code]) => code);
+  const aDay = words.replace(SHIFTS_NOT_A_DAY, " ");
+  const found = HOURS.filter(([pattern]) => pattern.test(aDay)).map(([, code]) => code);
   return found.length === 1 ? found[0] : null;
 }
 
@@ -375,8 +456,6 @@ export function deciderFromWords(words: string): string | null {
   return onlyCode(words, DECIDER);
 }
 
-const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
 const COUNT = String.raw`\d{1,4}|${Object.keys(COUNT_WORDS).join("|")}`;
 /** The people who do the job: only these nouns, with at most one plain word before ("3 trained operators"). */
 const PEOPLE_ADJECTIVE = String.raw`(?:(?:full[- ]time|part[- ]time|trained|skilled|dedicated|temp(?:orary)?|human|manual|regular)\s+)?`;
