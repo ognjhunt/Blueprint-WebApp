@@ -463,6 +463,12 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "websiteMeasurements",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "companySends",
       "fieldPath": "companyId",
       "indexes": [

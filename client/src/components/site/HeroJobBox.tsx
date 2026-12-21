@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { measure } from "@/lib/visitMetrics";
+import { useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 import { useLocation } from "wouter";
 import { LineIcon, TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
 import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, VIDEO_TOO_LONG, jobCheckVideoProblem } from "@/lib/jobCheckVideo";
@@ -64,20 +65,24 @@ function useMedia(media: string) {
  * and what that site wants to improve (`fullerTypedExample`, owner, 2026-12-17: "make the example buttons add the second
  * sentence too"), the same words Tab takes, and puts the cursor at its end.
  */
-function HeroExamples({ textareaId }: { textareaId: string }) {
+type ExampleFill = "tab" | "button" | null;
+function HeroExamples({ textareaId, filling }: { textareaId: string; filling: MutableRefObject<ExampleFill> }) {
   function fill(words: string) {
     const box = document.getElementById(textareaId);
     if (!(box instanceof HTMLTextAreaElement)) return;
     // React tracks the value it last set; the native setter and an input event make it see this as typed text.
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, words);
-    box.dispatchEvent(new Event("input", { bubbles: true }));
+    filling.current = "button";
+    try {
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    } finally { filling.current = null; }
     box.focus();
     box.setSelectionRange(words.length, words.length);
   }
   return <div className="hero-examples" role="group" aria-label={JOB_EXAMPLES_TITLE}>
     <ul>
       {JOB_EXAMPLES.map(example => <li key={example.key}>
-        <button type="button" className="hero-starter" onClick={() => fill(fullerTypedExample(example.starter))} title={example.title}>
+        <button type="button" data-measure-target="example" className="hero-starter" onClick={() => fill(fullerTypedExample(example.starter))} title={example.title}>
           {STARTER_ICONS[example.key] && <TaskIcon kind={STARTER_ICONS[example.key]} className="bench-task hero-starter-icon" />}
           <span className="hero-example-title">{HERO_EXAMPLE_SHORT_TITLES[example.key] ?? example.title}</span>
         </button>
@@ -115,6 +120,7 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
 export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boolean) => void } = {}) {
   const id = useId().replace(/:/g, "");
   const boxId = `hero-job-${id}`;
+  const typed = useRef(false);
   const [text, setText] = useState("");
   const [, navigate] = useLocation();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -130,7 +136,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   const hintId = `${boxId}-tab`;
   // Heard once by a screen reader after Tab fills the box; any other change to the words clears it.
   const [added, setAdded] = useState(false);
-  const filling = useRef(false);
+  const filling = useRef<ExampleFill>(null);
   // Set by a press with an empty box; cleared once the box holds words, so it shows only after a press.
   const [emptyPress, setEmptyPress] = useState(false);
   const emptyId = `${boxId}-empty`;
@@ -149,7 +155,11 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     if (problem) return;
     // Length needs the file opened; a browser that cannot open it leaves that to the server.
     const seconds = await videoSeconds(file);
-    if (mine !== chosen.current || seconds === null || seconds <= JOB_CHECK_VIDEO_MAX_SECONDS) return;
+    if (mine !== chosen.current) return;
+    if (seconds === null || seconds <= JOB_CHECK_VIDEO_MAX_SECONDS) {
+      measure("video_selected");
+      return;
+    }
     setVideo(null);
     setVideoProblem(VIDEO_TOO_LONG);
   }
@@ -175,7 +185,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     if (!shown) return;
     const sentence = fullerTypedExample(shown);
     event.preventDefault();
-    filling.current = true;
+    filling.current = "tab";
     try {
       // As typing, so the browser's undo takes it back; where that is missing, the same path as an example button.
       const typed = typeof document.execCommand === "function" && document.execCommand("insertText", false, sentence);
@@ -183,7 +193,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, sentence);
         el.dispatchEvent(new Event("input", { bubbles: true }));
       }
-    } finally { filling.current = false; }
+    } finally { filling.current = null; }
     el.setSelectionRange(sentence.length, sentence.length);
     setAdded(true);
   }
@@ -208,6 +218,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       box.current?.focus();
       return;
     }
+    measure("check_clicked");
     const tagged = withArrivalTags(POST_PATH, window.location.origin, currentArrivalSource(false));
     const url = new URL(tagged, window.location.origin);
     const to = `${url.pathname}${url.search}`;
@@ -221,7 +232,12 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       </div>
       <div className={video ? "hero-box-field has-video" : "hero-box-field"}>
         <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
-          onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
+          onChange={event => {
+            if (!typed.current && !filling.current && event.target.value.trim()) {
+              typed.current = true;
+              measure("job_typing");
+            }
+            setText(event.target.value); if (filling.current !== "tab") setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
           onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
           aria-describedby={described} aria-invalid={overLimit || emptyPress || undefined} />
         {/* Inside the box, at its bottom left, as the Tab hint is at its bottom right (owner, 2026-12-21). The box keeps
@@ -230,7 +246,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
           <input ref={picker} type="file" hidden tabIndex={-1} accept={JOB_CHECK_VIDEO_ACCEPT} aria-label="Choose a video"
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void chooseVideo(file); }} />
           {video ? <VideoAttachment key={chosen.current} file={video} noteId={videoNoteId} onRemove={removeVideo} /> :
-            <button type="button" className="hero-box-video" onClick={() => picker.current?.click()}>
+            <button type="button" data-measure-target="add_video" className="hero-box-video" onClick={() => picker.current?.click()}>
               <LineIcon name="clip" />{ADD_VIDEO}
             </button>}
         </>}
@@ -241,9 +257,9 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       </div>
       {emptyPress && <p className="hero-box-empty" id={emptyId} role="alert">{hintMedia ? HERO_EMPTY_PRESS_TAB : HERO_EMPTY_PRESS_PHONE}</p>}
       {overLimit && <p className="bare-field-error" role="alert" id={boxId + "-error"}>{jobDescriptionTooLong(text.trim().length)}</p>}
-      <HeroExamples textareaId={boxId} />
+      <HeroExamples textareaId={boxId} filling={filling} />
       <div className="hero-box-row">
-        <button type="submit" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
+        <button type="submit" data-measure-target="check_job" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
         <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
       </div>
       {video && <p className="hero-box-video-note" id={videoNoteId}>Video added: {video.name}. {JOB_CHECK_VIDEO_STATEMENT}</p>}

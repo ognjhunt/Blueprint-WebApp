@@ -44,3 +44,14 @@ export const POSTING_OPEN: boolean = typeof import.meta.env === "object"
 
 /** Vite supplies DEV in local development. Node prerendering and production builds leave the demo off. */
 export const isDevelopmentBuild = typeof import.meta.env === "object" && import.meta.env.DEV === true;
+
+/** Only public build flags and the public pixel number. Server tokens never belong in the bundle. */
+export function measurementConfig() {
+  const env = typeof import.meta.env === "object" ? import.meta.env : undefined;
+  const pixelId = env?.VITE_META_PIXEL_ID?.trim() ?? "";
+  return {
+    analytics: env?.VITE_FULLSHIFT_ANALYTICS === "on",
+    replay: env?.VITE_FULLSHIFT_REPLAY === "on",
+    pixelId: /^[1-9][0-9]{5,24}$/.test(pixelId) ? pixelId : "",
+  };
+}

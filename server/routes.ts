@@ -58,6 +58,8 @@ import { requireAppCheck } from "./middleware/appCheck";
 import internalTaskEvaluationLaunchSubmissionsRouter from "./routes/internal-task-evaluation-launch-submissions";
 import { registerRetiredCapturerRoutes } from "./utils/retiredCapturerRoutes";
 
+import { adminMeasurementRouter, measurementRouter } from "./routes/measurement";
+
 export function registerRoutes(app: Express) {
   // Capturer money and account routes are switched off (owner, 2026-11-11).
   registerRetiredCapturerRoutes(app);
@@ -65,6 +67,8 @@ export function registerRoutes(app: Express) {
   // Health check routes (no /api prefix for standard probe paths)
   app.use(healthRouter);
 
+  app.use("/api/measurement", csrfProtection, measurementRouter);
+  app.use("/api/admin/measurement", csrfProtection, verifyFirebaseToken, requireAdminRole, adminMeasurementRouter);
   // Public content summary for external tooling.
   app.use("/api/site-content", siteContentRouter);
   app.use("/api/location-autocomplete", locationAutocompleteRouter);

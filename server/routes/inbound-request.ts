@@ -1,3 +1,4 @@
+import { recordOutcome } from "../utils/measurement";
 import { newWebsiteCaptureOwnerBinding } from "../utils/websiteCaptureOwner";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "../utils/sceneScreenGate";
 import { buildJobSharedListing } from "../utils/jobSharedListing";
@@ -2202,6 +2203,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
       return res.status(HTTP_STATUS.OK).json(recoveredSubmission(existingData));
     }
 
+    if (buyerType === "site_operator" && !internalTest && !res.locals.workspaceIntake?.workspace_evaluation) {
+      recordOutcome(req, res, "job_posted", requestRef.id);
+    }
     // The first private-link receipt was committed with the request above.
     // Delivery remains the outbox worker's responsibility.
 

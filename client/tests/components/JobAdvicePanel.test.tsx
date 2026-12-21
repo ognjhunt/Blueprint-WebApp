@@ -6,11 +6,14 @@ import { homeJobCheck } from "@/lib/jobLink";
 import { ADVICE_VERSION, type JobAdvice } from "@/lib/jobAdvice";
 import { removeJobCheckVideo, sendJobCheckVideo } from "@/lib/jobCheckVideoSend";
 
+const metrics = vi.hoisted(() => ({ measure: vi.fn(), measurementHeaders: () => ({ "X-Fullshift-Visit": "test-context" }), measureResponse: vi.fn() }));
+vi.mock("@/lib/visitMetrics", () => metrics);
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: HeadersInit) => h }));
 vi.mock("@/lib/jobCheckVideoSend", () => ({ sendJobCheckVideo: vi.fn(), removeJobCheckVideo: vi.fn() }));
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (h: HeadersInit) => h }));
 afterEach(() => {
   window.history.replaceState(null, "", "/");
+  vi.clearAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -55,6 +58,10 @@ it("checks only the submitted description, shows progress, times out and retries
   await advance(11000);
   expect(screen.queryByText(/Still checking|Try again/)).toBeNull();
   expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1][1].headers["X-Fullshift-Visit"]).toBe("test-context");
+  expect(request.mock.calls[1][1].body).not.toContain("test-context");
+  expect(metrics.measure.mock.calls).toEqual([["check_clicked"], ["check_result"]]);
+  expect(metrics.measureResponse).toHaveBeenCalledTimes(1);
 });
 
 it("cancels on edit and never replays a check on remount or sends private text", async () => {
