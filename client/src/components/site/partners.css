@@ -219,6 +219,7 @@
 .fj-meta span, .fj-media figcaption, .fj-side small, .fj-story li { display: flex; align-items: baseline; gap: 10px; }
 .fj-meta span { align-items: center; white-space: pre-wrap; }
 .fj-meta button { flex: none; }
+.fj-meta button[aria-pressed=true] svg { fill: currentColor; }
 .fj-meta button[aria-pressed=true], .fj-story li svg, .fj-approved { color: #126b48; }
 .fj-player .sample-job-name { color: var(--site-ink); font-size: clamp(32px, 4.1vw, 56px); line-height: 1.06; letter-spacing: -.055em; margin: 8px 0 32px; }
 .sample-job-name span { color: #ff592e; }

@@ -5,11 +5,10 @@ import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipSeconds } from "@/lib/exampleClips";
 
-import { ArrowRight, Bookmark, Eye, Info, LockKeyhole, MoveHorizontal, Server, Warehouse, Pill, ShoppingBasket, Hospital, Coffee, Sprout } from "lucide-react";
 import type { SampleJobEntry } from "@/lib/publicCopy";
 
-const icons = { "pack-orders": Warehouse, pharmacy: Pill, "grocery-restock": ShoppingBasket,
-  "hospital-carts": Hospital, "cafe-cups": Coffee, "datacentre-cables": Server, "greenhouse-tomatoes": Sprout };
+const icons = { "pack-orders": "warehouse", pharmacy: "pill", "grocery-restock": "basket",
+  "hospital-carts": "hospital", "cafe-cups": "coffee", "datacentre-cables": "server", "greenhouse-tomatoes": "sprout" } as const;
 type Reply = "interested" | "needs_something" | "declined";
 
 // Each preview keeps its own in-memory choices. No account, storage or live job actions.
@@ -20,7 +19,7 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
   const [reply, setReply] = useState<Reply | null>(null);
   if (!active) return null;
   const clip = EXAMPLE_CLIPS.find(c => c.slug === entry.slug)!;
-  const Icon = icons[entry.slug as keyof typeof icons] ?? Warehouse;
+  const icon = icons[entry.slug as keyof typeof icons] ?? "warehouse";
   const responses = {
     interested: "We’d like to review this job with you and confirm the setup on site.",
     needs_something: entry.question,
@@ -32,9 +31,9 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
   };
   return <>
     <div className="fj-legend">
-      <div className="fj-meta"><span><Icon />{entry.setting}</span>
+      <div className="fj-meta"><span><LineIcon name={icon} />{entry.setting}</span>
         <button type="button" aria-pressed={saved} onClick={() => { interact(); setSaved(!saved); }}>
-          <Bookmark fill={saved ? "currentColor" : "none"} />{saved ? "Saved" : "Save job"}
+          <LineIcon name="bookmark" />{saved ? "Saved" : "Save job"}
         </button>
       </div>
       <h3 className="sample-job-name">{entry.title}<span aria-hidden="true">.</span></h3>
@@ -48,7 +47,7 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
             <span>0:{String(Math.round(clipSeconds(clip))).padStart(2, "0")}</span>
           </button>
         </div>
-        <figcaption><Info /> Computer-generated example. No site footage is shown.</figcaption>
+        <figcaption><LineIcon name="info" /> Computer-generated example. No site footage is shown.</figcaption>
       </figure>
       <aside className="fj-side">
         <div className="fj-estimate">
@@ -59,17 +58,17 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
             <div><dt>People on the job</dt><dd>{entry.people}</dd></div>
             <div><dt>Desired start</dt><dd>{entry.start}</dd></div>
             <div><dt>Site approval</dt><dd className={entry.approval === "Approved" ? "fj-approved" : ""}>{entry.approval}</dd></div>
-            <div><dt>Trial price</dt><dd>Not set</dd></div>
+            <div><dt>Trial quote</dt><dd>Not set</dd></div>
           </dl>
           <p><b>Before quoting</b> {entry.question}</p>
           <div className="fj-actions" role="group" aria-label="Try an example response">
-            <button type="button" aria-pressed={reply === "needs_something"} onClick={() => answer("needs_something")}>{ANSWER.needs_something}<ArrowRight /></button>
+            <button type="button" aria-pressed={reply === "needs_something"} onClick={() => answer("needs_something")}>{ANSWER.needs_something}<LineIcon name="arrow" /></button>
             <button type="button" aria-pressed={reply === "interested"} onClick={() => answer("interested")}>{ANSWER.interested}</button>
             <button type="button" aria-pressed={reply === "declined"} onClick={() => answer("declined")}>{ANSWER.declined}</button>
           </div>
           <div aria-live="polite">{reply && <div role="status" className="fj-reply"><b>Response preview · Nothing sent</b><p>{responses[reply]}</p></div>}</div>
         </div>
-        <small><LockKeyhole />Site name and exact location stay private until both sides agree to meet.</small>
+        <small><LineIcon name="lock" />Site name and exact location stay private until both sides agree to meet.</small>
       </aside>
       <div className="fj-story">
         <h4>In the site's words</h4>
@@ -79,7 +78,7 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
         <dl>{entry.area.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         {entry.area.some(([label]) => label === "Recording") && <small>Agree on recording with the site before filming.</small>}
         <h4>What a visit needs to confirm</h4>
-        <ul><li><MoveHorizontal />{entry.checks[0]}</li><li><Eye />{entry.checks[1]}</li></ul>
+        <ul><li><LineIcon name="clearance" />{entry.checks[0]}</li><li><LineIcon name="eye" />{entry.checks[1]}</li></ul>
       </div>
     </section>
     <div className="fj-foot">

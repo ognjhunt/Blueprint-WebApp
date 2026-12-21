@@ -29,6 +29,19 @@ export function TaskIcon({ kind, className = "bench-task" }: { kind: TaskIconKey
 }
 
 const LINE_PATHS = {
+  "bookmark": "M5 3h14v18l-7-5-7 5z",
+  "info": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6M12 7v.4",
+  "arrow": "M3 12h17m-7-7 7 7-7 7",
+  "clearance": "M2 6v12M22 6v12M5 12h14M8 9l-3 3 3 3m8-6 3 3-3 3",
+  "eye": "M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  "warehouse": "M2 21V8l10-5 10 5v13H2ZM6 21V10h12v11M6 14h12M6 17h12",
+  "pill": "M4 12l8-8a5.66 5.66 0 0 1 8 8l-8 8a5.66 5.66 0 0 1-8-8ZM8 8l8 8",
+  "basket": "M2 10h20l-3 10H5zM6 10l4-7m8 7-4-7M10 14v3m4-3v3",
+  "hospital": "M4 21V3h16v18H4ZM9 9h6m-3-3v6M9 21v-5h6v5",
+  "coffee": "M3 8h14v7q0 5-5 5H8q-5 0-5-5zM17 9h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2",
+  "server": "M2 3h20v7H2zM2 14h20v7H2zM6 6.5h1M6 17.5h1",
+  "sprout": "M4 21h16M12 21v-7Q2 15 2 6q10 0 10 8M12 12q0-9 10-9 0 9-10 9",
+
   "next": "M9 5l7 7-7 7",
   "prev": "M15 5l-7 7 7 7",
   "pause": "M9 5V19M15 5V19",
