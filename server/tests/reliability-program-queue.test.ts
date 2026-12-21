@@ -132,7 +132,8 @@ describe("frozen queue cases: storage boundaries", () => {
           });
         } }) };
       });
-      expect(await enqueueOutbox({ ...baseEntry(), body: "New duplicate content must not overwrite original" })).toEqual({ enqueued: false });
+      expect(await enqueueOutbox({ ...baseEntry(), body: "New duplicate content must not overwrite original" }))
+        .toEqual(duplicate ? { enqueued: false } : { enqueued: false, failed: true });
       if (duplicate) expect(row()).toMatchObject({ status: "pending", attempts: 0, body: "Fixture body" });
       else expect(row()).toBeUndefined();
       expect(mocks.send).not.toHaveBeenCalled(); return;
