@@ -8,7 +8,10 @@ function usage() {
   console.error(
     [
       "Usage:",
-      "  RENDER_API_KEY=... RENDER_SERVICE_ID=... node scripts/render/import-render-env.mjs [env-file] [--dry-run]",
+      "  RENDER_API_KEY=... RENDER_SERVICE_ID=... node scripts/render/import-render-env.mjs [env-file] [--dry-run] [--allow-empty KEY]",
+      "",
+      "A blank value would wipe the live setting, so a file with one is refused and nothing is sent. Fill the line in, put # in",
+      "front of it, or name it with --allow-empty KEY to empty it on purpose.",
       "",
       "Examples:",
       "  RENDER_API_KEY=... RENDER_SERVICE_ID=srv_xxx node scripts/render/import-render-env.mjs render.required.env.example --dry-run",
@@ -20,10 +23,16 @@ function usage() {
 function parseArgs(argv) {
   let envFile = "render.required.env.example";
   let dryRun = false;
+  const allowEmpty = new Set();
 
-  for (const arg of argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
     if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--allow-empty") {
+      index += 1;
+      if (!argv[index] || argv[index].startsWith("-")) throw new Error("--allow-empty needs the name of one setting.");
+      allowEmpty.add(argv[index]);
     } else if (!arg.startsWith("-")) {
       envFile = arg;
     } else {
@@ -34,11 +43,8 @@ function parseArgs(argv) {
   return {
     envFile: path.resolve(process.cwd(), envFile),
     dryRun,
+    allowEmpty,
   };
-}
-
-function isRequiredManifest(filePath) {
-  return path.basename(filePath) === "render.required.env.example";
 }
 
 function stripWrappingQuotes(value) {
@@ -117,7 +123,7 @@ async function upsertEnvVar({ key, value, dryRun }) {
 }
 
 async function main() {
-  const { envFile, dryRun } = parseArgs(process.argv.slice(2));
+  const { envFile, dryRun, allowEmpty } = parseArgs(process.argv.slice(2));
 
   if (!fs.existsSync(envFile)) {
     throw new Error(`Env file not found: ${envFile}`);
@@ -131,22 +137,18 @@ async function main() {
   }
 
   const envEntries = parseEnvFile(envFile);
-  const failOnEmpty = isRequiredManifest(envFile);
-
-  if (failOnEmpty) {
-    const emptyKeys = envEntries
-      .filter((entry) => entry.value.length === 0)
-      .map((entry) => entry.key);
-
-    if (emptyKeys.length > 0) {
-      throw new Error(
-        [
-          `Required Render manifest contains empty values: ${emptyKeys.join(", ")}`,
-          "Fill every required key before importing this file.",
-          "If you only want to import the keys that are already set, move unfinished keys to render.optional.env.example first.",
-        ].join("\n"),
-      );
-    }
+  // Checked for the whole file before the first request, so a refusal has changed nothing.
+  const emptyKeys = envEntries
+    .filter((entry) => entry.value.length === 0 && !allowEmpty.has(entry.key))
+    .map((entry) => entry.key);
+  if (emptyKeys.length > 0) {
+    throw new Error(
+      [
+        `${path.basename(envFile)} has blank values, which would wipe the live settings: ${emptyKeys.join(", ")}`,
+        "Nothing was sent. Fill each one in, put # in front of the line to leave the live value alone,",
+        "or name it with --allow-empty KEY to empty it on purpose.",
+      ].join("\n"),
+    );
   }
 
   console.log(`Loaded ${envEntries.length} env vars from ${envFile}`);

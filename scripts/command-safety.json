@@ -184,7 +184,7 @@
     },
     "scripts/render/import-render-env.mjs": {
       "class": "live",
-      "effect": "Dry-run with --dry-run; without it PUTs every key in the env file to the Render service's env vars."
+      "effect": "Dry-run with --dry-run; without it PUTs every key in the env file to the Render service's env vars. Refuses a file with a blank value, before sending anything, unless --allow-empty names that key."
     },
     "scripts/email/account-notice.ts": {
       "class": "live",
