@@ -15,7 +15,8 @@ const artifactReference = configuredSceneArtifactReference;
 const taskThumbnailReference = artifactReference.extend({
   size_bytes: z.number().int().positive().max(16 * 1024 * 1024),
 });
-const publicText = (maximum: number) => z.string().trim().min(1).max(maximum).refine(
+// Never rewrite a sealed value: the digest is checked on what was parsed.
+const publicText = (maximum: number) => z.string().regex(/\S/).max(maximum).refine(
   (value) => !/(?:\b(?:s3|gs|file|https?):\/\/|\/(?:var|etc|opt|private|tmp)\/|api[_ -]?key|credential|secret)/i.test(value),
   "public display text contains a private locator or credential term",
 );
@@ -89,8 +90,8 @@ export const configuredSceneOfferingSchema = z.object({
   scene_identity: identity,
   task: z.object({
     identity,
-    kind: z.string().trim().min(1).max(192),
-    strategy: z.string().trim().min(1).max(192),
+    kind: z.string().regex(/\S/).max(192),
+    strategy: z.string().regex(/\S/).max(192),
     subject_identity: identity,
     surface_target: surfaceTargetSchema.optional(),
     destination: rigidDestinationSchema
@@ -102,27 +103,27 @@ export const configuredSceneOfferingSchema = z.object({
     task_thumbnail: taskThumbnailReference,
     selection_receipt: artifactReference,
     selection: z.object({
-      camera_id: z.string().trim().min(1).max(192),
+      camera_id: z.string().regex(/\S/).max(192),
       frame_digest: digest,
-      rationale: z.string().trim().min(1).max(1_000),
+      rationale: z.string().regex(/\S/).max(1_000),
       appearance_review_status: z.enum(["accepted", "paused_ungraded", "human_accepted_with_known_artifacts", "prepared_scene_ungraded"]).optional(),
       ai_visual_review_status: z.literal("rejected").optional(),
       human_approval_digest: digest.optional(),
-      human_reviewer_identity: z.string().trim().min(1).max(200).optional(),
-      known_artifacts: z.array(z.string().trim().min(1).max(1000)).min(1).max(64).optional(),
+      human_reviewer_identity: z.string().regex(/\S/).max(200).optional(),
+      known_artifacts: z.array(z.string().regex(/\S/).max(1000)).min(1).max(64).optional(),
       thumbnail_selector: z.literal("deterministic_first_approved_camera").optional(),
       reviewer: z.object({
         kind: z.enum(["ai", "system", "human"]),
-        identity: z.string().trim().min(1).max(200),
-        runtime: z.string().trim().min(1).max(200),
-        model: z.string().trim().min(1).max(200),
+        identity: z.string().regex(/\S/).max(200),
+        runtime: z.string().regex(/\S/).max(200),
+        model: z.string().regex(/\S/).max(200),
       }).strict(),
     }).strict(),
     appearance_review_status: z.enum(["accepted", "paused_ungraded", "human_accepted_with_known_artifacts", "prepared_scene_ungraded"]).optional(),
     ai_visual_review_status: z.literal("rejected").optional(),
     human_approval_digest: digest.optional(),
-      human_reviewer_identity: z.string().trim().min(1).max(200).optional(),
-    known_artifacts: z.array(z.string().trim().min(1).max(1000)).min(1).max(64).optional(),
+      human_reviewer_identity: z.string().regex(/\S/).max(200).optional(),
+    known_artifacts: z.array(z.string().regex(/\S/).max(1000)).min(1).max(64).optional(),
     selected_from_exact_reviewed_frame_count: z.number().int().nonnegative().max(64),
     warning_label: z.enum(["Visual review paused - appearance ungraded", "Generated task-object preview; scene appearance ungraded"]).optional(),
     derived_appearance_evidence: z.literal(true),
@@ -139,8 +140,8 @@ export const configuredSceneOfferingSchema = z.object({
     appearance_review_status: z.enum(["accepted", "paused_ungraded", "human_accepted_with_known_artifacts", "prepared_scene_ungraded"]).optional(),
     ai_visual_review_status: z.literal("rejected").optional(),
     human_approval_digest: digest.optional(),
-      human_reviewer_identity: z.string().trim().min(1).max(200).optional(),
-    known_artifacts: z.array(z.string().trim().min(1).max(1000)).min(1).max(64).optional(),
+      human_reviewer_identity: z.string().regex(/\S/).max(200).optional(),
+    known_artifacts: z.array(z.string().regex(/\S/).max(1000)).min(1).max(64).optional(),
     appearance_warning_label: z.enum(["Visual review paused - appearance ungraded", "Generated task-object preview; scene appearance ungraded"]).optional(),
     configuration_is_policy_evaluation: z.literal(false),
     configuration_is_deployment_or_safety_approval: z.literal(false),
