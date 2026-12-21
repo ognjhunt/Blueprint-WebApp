@@ -168,6 +168,21 @@ export async function getAccessRecordForEmail(email: string | null | undefined):
 }
 
 /**
+ * What an application form answers, the retired forms' answers too: a new application replaces them all. Everything else
+ * on a record is carried over, so a field another part of the site adds later is never lost here or on an invitation.
+ */
+const APPLICATION_ANSWERS = ["robot", "workWanted", "region", "optionalUpdates", "applicationTermsAcceptance", "fit",
+  "supportedSystems", "pilotPackage", "testSite"];
+
+/** The record's earlier decisions, with its decline added when it stands declined. */
+function historyWithDecline(prior: RobotTeamAccessRecord | null): AccessDecisionHistoryEntry[] {
+  return [...(Array.isArray(prior?.decisionHistory) ? prior!.decisionHistory : []),
+    ...(prior?.status === "declined" ? [{ status: "declined" as const, appliedAtIso: prior.appliedAtIso,
+      decidedAtIso: prior.decidedAtIso ?? null, decidedBy: prior.decidedBy ?? null, decisionNote: prior.decisionNote ?? null,
+      ...(prior.noteForCompany ? { noteForCompany: true } : {}) }] : [])];
+}
+
+/**
  * Record an application from the unsigned form. A second application from the same address replaces the details while
  * the first is still pending. A declined company may apply again (owner, 2026-12-02): the record goes back to waiting
  * with the new details and a new application date, keeps the decline in `decisionHistory`, and is checked again. An
@@ -195,27 +210,24 @@ export async function recordAccessApplication(
     const returnToJob = application.returnToJob ?? prior?.returnToJob;
     // The first arrival that brought the company stays its source; a later application only fills one that is missing.
     const arrivalSource = prior?.arrivalSource ?? application.arrivalSource;
-    // The automatic check stays with the application it checked: the same email and website, while it waits.
-    const keptCheck = !reapplied && prior?.companyCheck && (prior.website ?? null) === (application.website ?? null)
-      ? prior.companyCheck : null;
-    const history: AccessDecisionHistoryEntry[] = [...(Array.isArray(prior?.decisionHistory) ? prior!.decisionHistory : []),
-      ...(reapplied ? [{ status: "declined" as const, appliedAtIso: prior!.appliedAtIso, decidedAtIso: prior!.decidedAtIso ?? null,
-        decidedBy: prior!.decidedBy ?? null, decisionNote: prior!.decisionNote ?? null,
-        ...(prior!.noteForCompany ? { noteForCompany: true } : {}) }] : [])];
+    const history = historyWithDecline(prior);
+    const kept: Partial<RobotTeamAccessRecord> & Record<string, unknown> = { ...(prior ?? {}) };
+    for (const field of APPLICATION_ANSWERS) delete kept[field];
+    // The earlier decision's note does not stand beside a waiting application.
+    delete kept.noteForCompany;
+    // The automatic checks stay with what they checked: the same email and website, while it waits.
+    if (reapplied || (prior?.website ?? null) !== (application.website ?? null)) {
+      delete kept.companyCheck;
+      delete kept.companyRecheck;
+    }
     const record: RobotTeamAccessRecord = {
+      ...kept,
       ...application,
       ...(returnToJob ? { returnToJob } : {}),
       ...(arrivalSource ? { arrivalSource } : {}),
-      ...(keptCheck ? { companyCheck: keptCheck } : {}),
       partnerRole: application.partnerRole ?? prior?.partnerRole ?? null,
       // Job emails start on once approved (owner, 2026-11-20).
       newJobAlertsOptIn: prior?.newJobAlertsOptIn ?? true,
-      ...(prior?.updatePreferences ? { updatePreferences: prior.updatePreferences } : {}),
-      ...(prior?.preferencesAccountUid ? { preferencesAccountUid: prior.preferencesAccountUid } : {}),
-      // A company declined after an approval keeps its bound team and its own signed-in agreement for a later approval.
-      ...(reapplied && prior?.teamIds?.length ? { teamIds: prior.teamIds } : {}),
-      ...(reapplied && prior?.termsAcceptance && prior.termsAcceptedByUid
-        ? { termsAcceptance: prior.termsAcceptance, termsAcceptedByUid: prior.termsAcceptedByUid } : {}),
       ...(history.length ? { decisionHistory: history } : {}),
       email,
       source: prior?.source ?? "application",
@@ -304,9 +316,9 @@ export async function inviteRobotTeam(params: {
       return { record: prior, created: false, alreadyApproved: true, notification: notice.notification };
     }
     const now = new Date(Math.max(Date.now(), (Date.parse(prior?.decidedAtIso ?? "") || 0) + 1)).toISOString();
+    const history = historyWithDecline(prior);
     const record: RobotTeamAccessRecord = {
-      ...(prior?.updatePreferences ? { updatePreferences: prior.updatePreferences } : {}),
-      ...(prior?.preferencesAccountUid ? { preferencesAccountUid: prior.preferencesAccountUid } : {}),
+      ...(prior ?? {}),
       newJobAlertsOptIn: prior?.newJobAlertsOptIn ?? true,
       name: params.name,
       email,
@@ -324,7 +336,10 @@ export async function inviteRobotTeam(params: {
       decidedAtIso: now,
       decidedBy: params.invitedBy,
       decisionNote: params.note,
+      ...(history.length ? { decisionHistory: history } : {}),
     };
+    // An earlier decision's note for the company does not stand beside this one.
+    delete record.noteForCompany;
     const notice = await prepareAccessEmail(tx, { kind: "robot_team_access_approved", recordId: ref.id, record });
     tx.set(ref, record);
     notice.write();

@@ -818,3 +818,58 @@ describe("one registration per approval", () => {
     expect(await reserveApprovalForRegistration(id, now + 500_000)).toBe("team_exists");
   });
 });
+
+// Inviting and applying again change only what that act is about: what other parts of the site keep on the record stays,
+// fields added later too.
+describe("a record that is invited or applies again keeps what else is stored on it", () => {
+  const id = () => early.accessRecordId("ada@arm.example");
+  const key = () => `${early.ROBOT_TEAM_ACCESS_COLLECTION}/${id()}`;
+  const record = () => state.docs.get(key()) as Record<string, unknown>;
+  const THEN = "2026-09-23T00:00:00.000Z";
+  const EARLIER = { status: "approved", appliedAtIso: "2026-08-01T00:00:00.000Z", decidedAtIso: "2026-08-02T00:00:00.000Z",
+    decidedBy: "ops@tryblueprint.io", decisionNote: null };
+  const stored = (extra: Record<string, unknown>) => state.docs.set(key(), { ...application, email: "ada@arm.example",
+    partnerRole: "deployment", source: "application", appliedAtIso: THEN, updatedAtIso: THEN, decidedAtIso: null,
+    decidedBy: null, decisionNote: null, added_later: { kept: true }, ...extra } as never);
+  const elsewhere = () => ({ termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-ada", teamIds: ["team-1"],
+    standsBehind: { insured: true }, text_alerts: { state: "stopped", consent: { atIso: THEN } },
+    linkSends: [{ atIso: THEN, by: "owner", revision: THEN, outboxId: null }] });
+  const invite = () => early.inviteRobotTeam({ name: "Ada Lovelace", email: "ada@arm.example", company: "Arm Co", note: null,
+    invitedBy: "ops@tryblueprint.io" });
+
+  it("an invitation over a waiting application keeps the job it came for, where it came from and its check", async () => {
+    const companyCheck = { outcome: "needs_owner", reasons: ["quote_not_found"] };
+    stored({ status: "applied", returnToJob: "/jobs/site-1", arrivalSource: { utm_source: "x" }, companyCheck,
+      internal_test_company: { created_at_iso: THEN, created_by: "test" } });
+    await invite();
+    expect(record()).toMatchObject({ status: "approved", returnToJob: "/jobs/site-1", arrivalSource: { utm_source: "x" },
+      companyCheck, added_later: { kept: true }, internal_test_company: { created_by: "test" } });
+  });
+
+  it("an invitation after a decline keeps the company's own records, writes the decline into the history", async () => {
+    stored({ status: "declined", decidedAtIso: THEN, decidedBy: "ops@tryblueprint.io", decisionNote: "Website down",
+      noteForCompany: true, decisionHistory: [EARLIER], ...elsewhere() });
+    await invite();
+    expect(record()).toMatchObject({ status: "approved", decisionNote: null, added_later: { kept: true }, ...elsewhere() });
+    expect(record()).not.toHaveProperty("noteForCompany");
+    expect(record().decisionHistory).toEqual([EARLIER, { status: "declined", appliedAtIso: THEN, decidedAtIso: THEN,
+      decidedBy: "ops@tryblueprint.io", decisionNote: "Website down", noteForCompany: true }]);
+    expect(early.lastDecline(record() as never)).toMatchObject({ decisionNote: "Website down" });
+  });
+
+  it("a declined company that applies again keeps them too, is checked again, and sees no job", async () => {
+    listedSite("site-1");
+    stored({ status: "declined", decidedAtIso: THEN, decidedBy: "ops@tryblueprint.io", decisionNote: "Website down",
+      noteForCompany: true, companyCheck: { outcome: "approved" }, companyRecheck: { outcome: "approved", checkedAtIso: THEN },
+      ...elsewhere() });
+    await early.recordAccessApplication({ ...application, email: "ada@arm.example", partnerRole: "deployment" });
+    expect(record()).toMatchObject({ status: "applied", added_later: { kept: true }, ...elsewhere() });
+    for (const gone of ["noteForCompany", "companyCheck", "companyRecheck"]) expect(record(), gone).not.toHaveProperty(gone);
+    const { companyMaySeeJobs } = await import("../utils/companyTerms");
+    expect(companyMaySeeJobs(record() as never)).toBe(false);
+    expect(await early.teamsCoveredByApproval("ada@arm.example")).toEqual([]);
+    tokens.set("ada", { uid: "uid-ada", email: "ada@arm.example", email_verified: true });
+    const jobs = await fetch(`${base}/api/site-worlds/tasks`, { headers: { Authorization: "Bearer ada" } });
+    expect(await jobs.json()).toMatchObject({ items: [], access: { status: "applied", allowed: false } });
+  });
+});
