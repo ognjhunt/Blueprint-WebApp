@@ -223,11 +223,12 @@ export const RETIRED_KINDS: ReadonlySet<string> = new Set(["pilot_recommended", 
   "team_run_result", "team_run_no_result", "robot_team_access_received", "robot_team_access_not_yet"]);
 
 /**
- * The emails a person has just asked for, and Fullshift's own to its ops address: they go even to a blocked address
- * (`emailAddressBlocked`). Every other kind is stopped there, and so is a new one until it is named here.
+ * The kinds that go even to a blocked address (`emailAddressBlocked`): what a person has just asked for, Fullshift's own
+ * to its ops address, and the request to delete a withdrawn job's copies, which the Terms promise every company it was
+ * sent to (`withdrawalCompanyNotice.ts`). Every other kind is stopped there, and so is a new one until it is named here.
  */
-const ASKED_FOR_KINDS: ReadonlySet<string> = new Set<OutboxKind>(["task_received", "fresh_link", "your_jobs",
-  "robot_team_sign_in_link", "robot_team_application_status", "ops_access_application"]);
+const SENT_TO_BLOCKED_KINDS: ReadonlySet<string> = new Set<OutboxKind>(["task_received", "fresh_link", "your_jobs",
+  "robot_team_sign_in_link", "robot_team_application_status", "ops_access_application", "job_withdrawn_company"]);
 
 const DELIVERY_LEASE_MS = 5 * 60 * 1000;
 
@@ -637,9 +638,9 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         lastError: "robot_team_access_notice_revision_unverified" }, "robot_team_access_notice_revision_unverified");
       // A retired notice is cancelled without consuming a send attempt, before anything about it is read.
       if (RETIRED_KINDS.has(entry.kind)) return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_retired");
-      // No email to an address marked as spam, bounced or suppressed, unless just asked for. A company's introduction
+      // No email to an address marked as spam, bounced or suppressed, but for the kinds named above. A company's introduction
       // email stopped here was never sent, so the introduction ends as a definite failure ends it (read before writes).
-      if (!ASKED_FOR_KINDS.has(entry.kind) && await emailAddressIsBlocked(entry.to, tx)) {
+      if (!SENT_TO_BLOCKED_KINDS.has(entry.kind) && await emailAddressIsBlocked(entry.to, tx)) {
         const end = uncertain ? null : await companyIntroductionEmailEnd(entry, tx);
         stop({ status: "cancelled", lastError: "recipient_suppressed", ...clearedIntroductionDetails(entry) }, "recipient_suppressed");
         end?.failed(tx);

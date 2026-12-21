@@ -77,6 +77,16 @@ describe.each(BLOCKING)("after %s", (type, extra) => {
       expect(row(`req-1:${kind}`)).toMatchObject({ status: "sent" });
     });
 
+  it("a withdrawn job's company is still asked to delete its copy, as the Terms promise every company", async () => {
+    await webhook(type, extra);
+    const key = "req-1:job_withdrawn_company:company-1";
+    store.docs.set("inboundRequests/req-1/companySends/company-1", { jobId: "req-1", companyId: "company-1" });
+    await queue("job_withdrawn_company", SITE, key);
+    await deliverOutbox();
+    expect(seam.send).toHaveBeenCalledTimes(1);
+    expect(row(key)).toMatchObject({ status: "sent" });
+  });
+
   it("is read by every check made when an email is queued", async () => {
     await webhook(type, extra);
     expect(await mayEmailNow()).toBe(false);
