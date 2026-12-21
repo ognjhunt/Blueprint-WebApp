@@ -102,16 +102,24 @@ export function domainMatch(email: string, website: string | null | undefined):
   return sameOrganization(host, domain) ? { matches: true } : { matches: false, reason: "domain_mismatch" };
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", "#39": "'" };
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ",
+  lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201c", rdquo: "\u201d", ndash: "\u2013", mdash: "\u2014", hellip: "\u2026",
+  reg: "\u00ae", trade: "\u2122", copy: "\u00a9" };
+
+/** A page's character references read; one that names no character stays as written. */
+const decodeEntities = (value: string) => value.replace(/&(#?\w+);/g, (match, name: string) => {
+  const number = /^#(?:x([0-9a-f]+)|(\d+))$/i.exec(name);
+  if (!number) return ENTITIES[name.toLowerCase()] ?? match;
+  const code = number[1] ? parseInt(number[1], 16) : Number(number[2]);
+  return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : match;
+});
 
 /** The visible text of an HTML page: no scripts, styles or tags, whitespace collapsed, at most 20,000 characters. */
 export function pageText(html: string): string {
-  return html
+  return decodeEntities(html
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&(#?\w+);/g, (match, name: string) => ENTITIES[name.toLowerCase()]
-      ?? (/^#\d+$/.test(name) ? String.fromCodePoint(Number(name.slice(1))) : match))
+    .replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, PAGE_TEXT_LIMIT);
@@ -129,8 +137,6 @@ export function quoteOnPage(quote: string, text: string): boolean {
 
 const HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi;
 const ADDRESS = /[a-z0-9._%+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi;
-const decodeEntities = (value: string) => value.replace(/&(#?\w+);/g, (match, name: string) => ENTITIES[name.toLowerCase()]
-  ?? (/^#\d+$/.test(name) ? String.fromCodePoint(Number(name.slice(1))) : match));
 const decodedUri = (value: string) => { try { return decodeURIComponent(value); } catch { return value; } };
 
 /**
@@ -405,6 +411,13 @@ export function applicationCheckDue(check: CompanyCheck | null | undefined, nowM
   return nowMs - at >= COMPANY_APPLICATION_RETRY_MS;
 }
 
+/** The check of a company whose assessment threw. */
+function failedCheck(checked: Pick<RobotTeamAccessRecord, "email" | "website">, now: Date, error: unknown): CompanyCheck {
+  logger.warn({ error }, "The automatic company check could not run");
+  return { schemaVersion: COMPANY_CHECK_SCHEMA, checkedAtIso: now.toISOString(), outcome: "needs_owner",
+    reasons: ["check_failed"], emailDomain: emailDomain(checked.email), website: checked.website ?? null };
+}
+
 /**
  * Run the check once for a new application, or again for one whose last check failed only for the moment
  * saving only the evidence if the same application is still waiting.
@@ -419,7 +432,8 @@ export async function checkCompanyApplication(recordId: string, deps: CompanyChe
     || !applicationCheckDue(record.companyCheck, deps.now().getTime())) return null;
   if (accessRecordId(record.email) !== recordId) return null;
   const checked = { email: record.email, website: record.website ?? null };
-  const check = await assessCompany(checked, deps);
+  // A check that could not run is recorded as that, so it waits an hour like any momentary failure.
+  const check = await assessCompany(checked, deps).catch(error => failedCheck(checked, deps.now(), error));
   const stored = await store.runTransaction(async (tx) => {
     const prior = (await tx.get(ref)).data() as RobotTeamAccessRecord | undefined;
     if (!prior || !stillTheCheckedApplication(prior, checked)) return false;
@@ -567,10 +581,7 @@ export async function recheckApprovedCompanies(nowMs = Date.now(), deps: Company
     .catch(error => logger.warn({ error }, "Could not record when approved companies are next re-checked; the next pass reads them all"));
   for (const { id, record } of due) {
     const checked = { email: record.email, website: record.website ?? null };
-    let check: CompanyCheck;
-    try { check = await assessCompany(checked, deps); }
-    catch { check = { schemaVersion: COMPANY_CHECK_SCHEMA, checkedAtIso: deps.now().toISOString(), outcome: "needs_owner",
-      reasons: ["check_failed"], emailDomain: emailDomain(record.email), website: record.website ?? null }; }
+    const check = await assessCompany(checked, deps).catch(error => failedCheck(checked, deps.now(), error));
     const told = await store.runTransaction(async (tx) => {
       const ref = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(id);
       const prior = (await tx.get(ref)).data() as (RobotTeamAccessRecord & { companyRecheck?: CompanyRecheck }) | undefined;

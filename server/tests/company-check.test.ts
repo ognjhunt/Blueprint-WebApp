@@ -538,3 +538,36 @@ describe("the 90-day re-check", () => {
     expect(stored(id)).toMatchObject({ status: "approved", companyRecheck: { reasons: ["website_unreadable"], failuresInARow: 3 } });
   });
 });
+
+// The visible text of "We&#x27;re" is "We're", however a page writes the character; and a number no character has stays
+// as written rather than stopping the check.
+describe("a page's character references", () => {
+  it("reads decimal, hex and the common named ones", () => {
+    expect(check.pageText("<p>We&#39;re &#x27;here&#x27; &#X2019;s &rsquo;s &lsquo;a&rsquo; &ldquo;b&rdquo; &ndash; &mdash; &hellip; &reg;&trade;&copy;</p>"))
+      .toBe("We're 'here' \u2019s \u2019s \u2018a\u2019 \u201cb\u201d \u2013 \u2014 \u2026 \u00ae\u2122\u00a9");
+  });
+  it("keeps as written a number that is no character: too large, zero, or half of a pair", () => {
+    const text = "&#1114112; &#0; &#55296; &#x110000; &#xDFFF; &#99999999999999999999;";
+    expect(check.pageText(`<p>${text}</p>`)).toBe(text);
+    expect(check.pageNamesDomain('<a href="https://arm.example/&#1114112;">x</a>', "https://arm.example/", "arm.example")).toBe(true);
+  });
+  it.each(["&#39;", "&#x27;", "&#8217;", "&rsquo;", "&#x2019;"])("finds a quoted sentence whose apostrophe the page writes %s", async written => {
+    const quote = "We're a company that installs robotic cells";
+    const run = deps({ fetchPage: vi.fn(async (url: string) => ({ status: 200, finalUrl: url,
+      html: `<p>${quote.replace("'", written)} for food plants.</p>` })),
+      askModel: vi.fn(async () => ({ ...YES, evidence_quote: quote })) });
+    expect(await check.assessCompany({ email: "ada@arm.example", website: "https://arm.example" }, run))
+      .toMatchObject({ outcome: "approved", reasons: [] });
+  });
+
+  it("stores a check that throws as a failed one, so it is tried again an hour later and not on every pass", async () => {
+    const { id } = await apply();
+    const run = deps({ modelConfigured: vi.fn(async () => { throw new Error("boom"); }) });
+    expect(await check.checkCompanyApplication(id, run)).toMatchObject({ outcome: "needs_owner", reasons: ["check_failed"] });
+    expect(stored(id).companyCheck).toMatchObject({ reasons: ["check_failed"] });
+    const later = (ms: number) => run.now().getTime() + ms;
+    expect(await check.sweepUncheckedCompanyApplications(later(60_000), run)).toBe(0);
+    expect(check.applicationCheckDue(stored(id).companyCheck, later(check.COMPANY_APPLICATION_RETRY_MS))).toBe(true);
+    expect(run.fetchPage).toHaveBeenCalledTimes(1);
+  });
+});
