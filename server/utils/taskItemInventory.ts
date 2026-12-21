@@ -294,13 +294,14 @@ export async function upsertItem(
 ): Promise<TaskItemInventoryRecord> {
   // A callback may run again after a concurrent photo or owner edit. The same
   // new item must retain its identity across every attempt of this operation.
-  const itemId = input.itemId?.trim() || `item_${Math.random().toString(36).slice(2, 10)}`;
+  const namedId = input.itemId?.trim();
+  const newId = `item_${Math.random().toString(36).slice(2, 10)}`;
   const label = input.label.trim();
   const locationNote = input.locationNote?.trim() || null;
   const quantityHint = input.quantityHint?.trim() || null;
 
   return mutateInventory(requestId, record => {
-    const existing = record.items.find((item) => item.itemId === itemId);
+    const existing = record.items.find((item) => item.itemId === namedId);
 
     if (existing) {
       existing.label = label;
@@ -309,8 +310,9 @@ export async function upsertItem(
       // A suggestion the operator has edited is now theirs.
       existing.basis = "operator_added";
     } else {
+      // IDs travel to the Pipeline and into storage paths, so they are never the caller's own text.
       record.items.push({
-        itemId,
+        itemId: newId,
         label,
         locationNote,
         quantityHint,

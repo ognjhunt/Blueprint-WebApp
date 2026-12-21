@@ -12,7 +12,8 @@ import { verifyProducerArtifact } from "./producerCanonicalArtifact";
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$/);
-const nonEmpty = z.string().trim().min(1);
+// Never rewrite a sealed value: the digest is checked on what was parsed.
+const nonEmpty = z.string().regex(/\S/);
 
 export const nativeEvidencePlanSchema = z.object({
   schema_version: z.literal("evidence_plan.v1"),
@@ -99,12 +100,12 @@ const resultArtifactSchema = z.object({
 
 const episodeInterpretationSchema = z.object({
   status: z.enum(["completed", "abstained"]),
-  abstention_reason: z.string().trim().min(1).max(128).nullable(),
+  abstention_reason: z.string().regex(/\S/).max(128).nullable(),
   episode_outcome: z.enum(["appears_complete", "appears_incomplete", "unclear"]),
-  summary: z.string().trim().min(1).max(8_000),
+  summary: z.string().regex(/\S/).max(8_000),
   events: z.array(z.unknown()).max(200),
   possible_missed_events: z.array(z.unknown()).max(100),
-  contract_considerations: z.array(z.string().trim().min(1).max(2_000)).max(100),
+  contract_considerations: z.array(z.string().regex(/\S/).max(2_000)).max(100),
   confidence: z.number().min(0).max(1),
   deterministic_agreement: z.enum(["agrees", "disagrees", "abstains"]),
   receipt: resultArtifactSchema,
@@ -127,8 +128,8 @@ const episodeInterpretationSummaryV1Schema = z.object({
   input_bundle_unavailable_count: z.number().int().min(0).max(20),
   interpreter: z.record(z.string(), z.unknown()).nullable().optional(),
   interpreter_profile_digest: digest.nullable().optional(),
-  official_cost_completion_error_type: z.string().trim().min(1).max(256).nullable().optional(),
-  closeout_error_type: z.string().trim().min(1).max(256).nullable().optional(),
+  official_cost_completion_error_type: z.string().regex(/\S/).max(256).nullable().optional(),
+  closeout_error_type: z.string().regex(/\S/).max(256).nullable().optional(),
   authoritative_deterministic_result_unchanged: z.literal(true),
   score_overwrite_performed: z.literal(false),
   ranking_or_promotion_effect: z.literal("none"),
@@ -271,12 +272,12 @@ const policyCanaryEpisodeSchema = z.object({
   }).strict().optional(),
   timeline: z.array(z.object({
     time_seconds: z.number().nonnegative(),
-    action: z.string().trim().max(500).nullable(),
-    joint_pose: z.string().trim().max(500).nullable(),
-    task_object_pose: z.string().trim().max(500).nullable(),
-    contact_state: z.string().trim().max(500).nullable(),
+    action: z.string().max(500).nullable(),
+    joint_pose: z.string().max(500).nullable(),
+    task_object_pose: z.string().max(500).nullable(),
+    contact_state: z.string().max(500).nullable(),
     force_newtons: z.number().nullable(),
-    scoring_state: z.string().trim().max(500).nullable(),
+    scoring_state: z.string().max(500).nullable(),
   }).strict()).max(10_000).optional(),
   telemetry: z.object({
     policy_query_count: z.number().int().nonnegative().nullable(),
@@ -295,7 +296,7 @@ const policyCanaryEpisodeSchema = z.object({
     disk_written_bytes: z.number().int().nonnegative().nullable(),
   }).strict().optional(),
   video_timebase_offsets_seconds: z.record(
-    z.string().trim().min(1),
+    z.string().regex(/\S/),
     z.number().finite(),
   ).optional(),
   interpretation: episodeInterpretationSchema.nullable().optional(),
@@ -553,7 +554,7 @@ export const taskEvaluationPolicyRunResultProjectionSchema = z.object({
     deterministic_non_policy_scoring: z.literal(true),
   }).strict(),
   result_delivery_digest: digest,
-  blockers: z.array(z.string().trim().min(1).max(512)).max(128),
+  blockers: z.array(z.string().regex(/\S/).max(512)).max(128),
   proof_boundary: z.object({
     simulation_is_physical_success: z.literal(false),
     review_video_is_authoritative_evidence: z.literal(false),

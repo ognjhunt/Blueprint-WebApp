@@ -108,6 +108,12 @@ describe("owner inventory writes retry against accepted concurrent work", () => 
     expect(state.callbackRuns).toBe(3);
   });
 
+  it("gives a new item its own ID: a typed ID that names no item is not kept", async () => {
+    const result = await upsertItem("request", { itemId: "4417 Marrowbone Avenue", label: "Tray" });
+    expect(result.items.at(-1)!.itemId).toMatch(/^item_[a-z0-9]+$/);
+    expect(result.items.map(value => value.label)).toContain("Tray");
+  });
+
   it.each(["edit", "remove", "save"] as const)("%s refuses unavailable storage instead of accepting unsaved input", async operation => {
     fixture.db = null;
     const mutation = operation === "edit" ? upsertItem("request", { label: "Unsaved" }) : operation === "remove"

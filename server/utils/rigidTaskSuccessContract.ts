@@ -3,7 +3,8 @@ import { z } from "zod";
 import { canonicalArtifactDigest } from "./taskCandidateContract";
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
-const nonEmpty = z.string().trim().min(1).max(240);
+// Never rewrite a sealed value: the digest is checked on what was parsed.
+const nonEmpty = z.string().regex(/\S/).max(240);
 const finiteNonnegative = z.number().finite().nonnegative();
 
 // Pipeline validates the native target seal; the web contract digest below

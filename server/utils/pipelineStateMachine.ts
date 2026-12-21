@@ -15,7 +15,7 @@
  * - The bridge never overwrites capture truth or provenance truth.
  */
 
-import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import type {
   PipelineArtifacts,
   PipelineAttachment,
@@ -519,7 +519,7 @@ export function stampProofPathMilestones(args: {
 }): MilestoneStampResult {
   const proofPath = { ...args.currentProofPath };
   const stampedThisSync: (keyof ProofPathMilestones)[] = [];
-  const now = admin.firestore.FieldValue.serverTimestamp() as unknown as string;
+  const now = FieldValue.serverTimestamp() as unknown as string;
 
   const stampIfApplicable = (
     key: keyof ProofPathMilestones,
@@ -560,7 +560,7 @@ export function stampProofPathMilestones(args: {
     checkHostedReviewReadiness({
       artifacts: args.artifacts,
       derivedAssets: args.derivedAssets,
-      rightsReviewStatus: args.rightsReviewStatus,
+      rightsReviewStatus: args.rightsReviewStatus ?? null,
     }).ready
   );
 
@@ -898,6 +898,8 @@ export function computePipelineStateTransition(args: {
   currentOps?: Record<string, unknown>;
   currentDerivedAssets?: DerivedAssetsAttachment;
   currentEvaluationReadiness?: EvaluationReadinessSummary;
+  /** The record's verdict, when it may be stored somewhere other than the readiness block. */
+  rightsReviewStatus?: "cleared" | "needs_review" | "blocked" | null;
 }): PipelineStateTransition {
   const { artifacts, derivedAssets, evaluationReadiness, authoritativeStateUpdate } = args;
 
@@ -950,7 +952,7 @@ export function computePipelineStateTransition(args: {
     artifacts,
     qualificationState,
     derivedAssets,
-    rightsReviewStatus: evaluationReadiness?.rights_review_status,
+    rightsReviewStatus: args.rightsReviewStatus ?? evaluationReadiness?.rights_review_status,
   });
 
   // Step 5: Compute ops envelope
@@ -1034,7 +1036,8 @@ export interface HostedReviewReadiness {
 export function checkHostedReviewReadiness(args: {
   artifacts?: PipelineArtifacts;
   derivedAssets?: DerivedAssetsAttachment;
-  rightsReviewStatus?: "cleared" | "needs_review" | "blocked" | null;
+  /** Required: a caller that left it out would report a held site as ready. */
+  rightsReviewStatus: "cleared" | "needs_review" | "blocked" | null;
 }): HostedReviewReadiness {
   const blockers: string[] = [];
 

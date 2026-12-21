@@ -11,6 +11,7 @@
  * reach the payload; plant-and-prove tests keep it so. Media are tickets bound to this viewer, re-checked on every
  * request (`companyMediaAllowed`).
  */
+import { STAFF_MEDIA_VIEWER_ID } from "./staffViewer";
 import { siteSeenAtOf } from "./siteSawApplication";
 import { OUR_NAMES_PATTERN } from "../../client/src/data/brand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
@@ -101,12 +102,14 @@ export async function companyMediaRefusal(requestId: string, captureId: string, 
   /** `clip`: the job's sound-free video, which may be the earlier capture's while a new one is prepared (finding D-8). */
   media: "clip" | "other" = "other"): Promise<null | "terms_acceptance_required" | "unavailable"> {
   if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return "unavailable";
-  const company = (await db.collection("robotTeamAccess").doc(companyId).get()).data();
+  // Staff skip the company's approval only; the job's own rules below apply to them as to anyone.
+  const staff = companyId === STAFF_MEDIA_VIEWER_ID;
+  const company = staff ? undefined : (await db.collection("robotTeamAccess").doc(companyId).get()).data();
   // Fullshift's own internal test company: an internal test job's media only, and no Terms asked of it.
-  const internalTestCompany = isInternalTestCompanyRow(companyId, company);
-  if (!internalTestCompany && company?.status === "approved" && company.partnerRole !== "technology"
+  const internalTestCompany = !staff && isInternalTestCompanyRow(companyId, company);
+  if (!staff && !internalTestCompany && company?.status === "approved" && company.partnerRole !== "technology"
     && !hasInternalTestCompanyMarker(company) && !companyMaySeeJobs(company)) return "terms_acceptance_required";
-  if (!internalTestCompany && !companyMaySeeJobs(company)) return "unavailable";
+  if (!staff && !internalTestCompany && !companyMaySeeJobs(company)) return "unavailable";
   const { record: job, access, clipShown } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
     internalTestCompany ? { internalTestCompany } : undefined);
   const served = media === "clip" && clipShown ? clipShown.captureId : siteWalkthroughIdentity(requestId, job ?? undefined).captureId;
@@ -515,6 +518,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if ("described" in access && access.described === true)
     return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief, listedAsCardOnly(access));
   const { captureId } = siteWalkthroughIdentity(requestId, record);
+  const mediaViewerId = viewer.staff ? STAFF_MEDIA_VIEWER_ID : viewer.companyId;
   const facts = readJobFacts(record);
   const [answerRow, country, known, about, stage, screenings, introduction] = await Promise.all([
     db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
@@ -535,15 +539,15 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const taskFamily = access.details.taskFamily;
   // The current video's clip, or while a new one is prepared the one it replaces (finding D-8; `companyClipShown`).
   const clip = clipShown?.clip ?? null;
-  const clipUrl = clipShown ? companyClipUrl(requestId, clipShown.captureId, viewer.companyId) : null;
+  const clipUrl = clipShown ? companyClipUrl(requestId, clipShown.captureId, mediaViewerId) : null;
   const preview = viewableWebsiteScenePreview(record, session, captureId);
   const simulationPackage = storedCompanySimulation(session, captureId);
-  const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, viewer.companyId) : null;
-  const viewerUrl = preview ? websiteScenePreviewCompanyViewerUrl(requestId, captureId, viewer.companyId) : null;
+  const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, mediaViewerId) : null;
+  const viewerUrl = preview ? websiteScenePreviewCompanyViewerUrl(requestId, captureId, mediaViewerId) : null;
   // A package built with SpAItial Proxima-1 (`website_company_simulation.v2`) names its own 3D view, the job's `scene.glb`,
   // behind a ticket of its own; a version 1 package has none and keeps the splat viewer above.
   const glbUrl = simulationPackage && companySimulationViewer(simulationPackage)
-    ? companySimulationViewerUrl(requestId, captureId, viewer.companyId) : null;
+    ? companySimulationViewerUrl(requestId, captureId, mediaViewerId) : null;
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
   // The site's words as this company reads them (`siteWordsForCompany`, `siteReplyForCompany`): each empty (or the reply
@@ -642,7 +646,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     video: clip && clipUrl ? { state: "ready", url: clipUrl, width: clip.width, height: clip.height, durationSeconds: clip.duration_seconds }
       : { state: "preparing" },
     // The ticketed address this company's browser can load as the video's poster (`jobThumbnailViewUrl`).
-    thumbnailUrl: taskThumbnailUrl(requestId, record) ? jobThumbnailViewUrl(requestId, viewer.companyId) : null,
+    thumbnailUrl: taskThumbnailUrl(requestId, record) ? jobThumbnailViewUrl(requestId, mediaViewerId) : null,
     thumbnailSource: taskThumbnailUrl(requestId, record) ? thumbnailSourceOf(record) : null,
     // The drawing the job's current brief chose for its picture, when it kept one (`jobDrawings.ts`).
     ...(jobBrief.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),

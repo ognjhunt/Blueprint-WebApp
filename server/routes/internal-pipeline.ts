@@ -22,6 +22,7 @@ import {
   buildRobotEvalCardArtifactUris,
   robotEvalPublicationPackageComplete,
 } from "../utils/pipelineStateMachine";
+import { pipelineRightsVerdict } from "../utils/teamJobAccess";
 import type {
   DerivedAssetEntry,
   DerivedAssetsAttachment,
@@ -573,10 +574,35 @@ function requirePipelineToken(req: Request, res: Response, next: () => void) {
   next();
 }
 
+/** Whether a sync names a recording other than the stored one. One that names none keeps adding to it. */
+function namesAnotherRecording(body: PipelineAttachmentSyncPayload, current?: PipelineAttachment): boolean {
+  const stored = String(current?.capture_id || "").trim();
+  const named = body.capture_id.trim();
+  return Boolean(stored && named && stored !== named);
+}
+
+/** Only a stated verdict changes a stored one: a sync that states none keeps what the record holds. */
+function statesRightsVerdict(body: PipelineAttachmentSyncPayload): boolean {
+  return Boolean(body.evaluation_readiness?.rights_review_status);
+}
+
+const isHold = (verdict: unknown): verdict is "blocked" | "needs_review" =>
+  verdict === "blocked" || verdict === "needs_review";
+
 function buildPipelineAttachment(
-  body: Record<string, unknown>,
-  current?: PipelineAttachment
+  body: PipelineAttachmentSyncPayload,
+  stored?: PipelineAttachment
 ): PipelineAttachment {
+  const anotherRecording = namesAnotherRecording(body, stored);
+  // Nothing that described the old recording is carried to a new one, except a rights hold: changing the
+  // recording lifts none.
+  const current: Partial<PipelineAttachment> | undefined = anotherRecording
+    ? { buyer_request_id: stored?.buyer_request_id, capture_job_id: stored?.capture_job_id }
+    : stored;
+  const keptVerdict = !statesRightsVerdict(body)
+    && (!anotherRecording || isHold(stored?.rights_review_status))
+    ? stored?.rights_review_status
+    : undefined;
   const artifacts = body.artifacts && typeof body.artifacts === "object" ? body.artifacts : {};
   return {
     buyer_request_id: String(body.buyer_request_id || current?.buyer_request_id || ""),
@@ -589,6 +615,7 @@ function buildPipelineAttachment(
       ...(artifacts as PipelineArtifacts),
     },
     synced_at: admin.firestore.FieldValue.serverTimestamp() as never,
+    ...(keptVerdict ? { rights_review_status: keptVerdict } : {}),
   };
 }
 
@@ -635,17 +662,26 @@ function buildDerivedAssets(
 }
 
 function buildEvaluationReadiness(
-  body: Record<string, unknown>,
-  current?: EvaluationReadinessSummary
+  body: PipelineAttachmentSyncPayload,
+  current: EvaluationReadinessSummary | undefined,
+  anotherRecording: boolean
 ): EvaluationReadinessSummary | undefined {
-  const readiness = body.evaluation_readiness;
-  if (!readiness || typeof readiness !== "object") {
-    return current;
+  const readiness = body.evaluation_readiness as EvaluationReadinessSummary | undefined;
+  if (!current || (!readiness && !anotherRecording)) {
+    return readiness ? { ...readiness } : current;
   }
-  return {
-    ...(current || {}),
-    ...(readiness as EvaluationReadinessSummary),
+  const next: EvaluationReadinessSummary = {
+    ...(anotherRecording ? {} : current),
+    ...readiness,
   };
+  if (!statesRightsVerdict(body)) {
+    const kept = !anotherRecording || isHold(current.rights_review_status)
+      ? current.rights_review_status
+      : undefined;
+    if (kept === undefined) delete next.rights_review_status;
+    else next.rights_review_status = kept;
+  }
+  return next;
 }
 
 const PIPELINE_FAILURE_STATUSES = new Set([
@@ -1047,210 +1083,251 @@ router.post(
       });
     }
 
-    let docRef: FirebaseFirestore.DocumentReference | null = null;
-    let currentData: Record<string, unknown> | null = null;
-    let shouldCreate = false;
-    if (siteSubmissionId) {
-      const snapshot = await db
-        .collection("inboundRequests")
-        .where("site_submission_id", "==", siteSubmissionId)
-        .limit(1)
-        .get();
-      const matchedDoc = snapshot.docs[0];
-      docRef = matchedDoc?.ref ?? null;
-      currentData = (matchedDoc?.data?.() as Record<string, unknown>) ?? null;
-    }
-    if (!docRef && requestId) {
-      const fallbackRef = db.collection("inboundRequests").doc(requestId);
-      const doc = await fallbackRef.get();
-      if (doc.exists) {
-        docRef = fallbackRef;
-        currentData = (doc.data() as Record<string, unknown>) ?? null;
+    // Read, decide and write in one transaction, so two syncs for one job cannot each build on the same
+    // old record. The callback may run more than once: it only reads and writes through the transaction.
+    const database = db;
+    const committed = await database.runTransaction(async (transaction) => {
+      let docRef: FirebaseFirestore.DocumentReference | null = null;
+      let currentData: Record<string, unknown> | null = null;
+      let shouldCreate = false;
+      if (siteSubmissionId) {
+        const snapshot = await transaction.get(database
+          .collection("inboundRequests")
+          .where("site_submission_id", "==", siteSubmissionId)
+          .limit(1));
+        const matchedDoc = snapshot.docs[0];
+        docRef = matchedDoc?.ref ?? null;
+        currentData = (matchedDoc?.data?.() as Record<string, unknown>) ?? null;
       }
-    }
-    if (!docRef) {
-      if (!allowPipelinePlaceholderRequests()) {
-        return res.status(409).json({
-          error: "Inbound request bootstrap is required before pipeline attachment sync.",
-          code: "missing_inbound_request_bootstrap",
-          request_id: requestId || null,
-          site_submission_id: siteSubmissionId || null,
+      if (!docRef && requestId) {
+        const fallbackRef = database.collection("inboundRequests").doc(requestId);
+        const doc = await transaction.get(fallbackRef);
+        if (doc.exists) {
+          docRef = fallbackRef;
+          currentData = (doc.data() as Record<string, unknown>) ?? null;
+        }
+      }
+      if (!docRef) {
+        if (!allowPipelinePlaceholderRequests()) {
+          return { refusal: { status: 409, body: {
+            error: "Inbound request bootstrap is required before pipeline attachment sync.",
+            code: "missing_inbound_request_bootstrap",
+            request_id: requestId || null,
+            site_submission_id: siteSubmissionId || null,
+          } } };
+        }
+        const targetDocId = requestId || siteSubmissionId;
+        docRef = database.collection("inboundRequests").doc(targetDocId);
+        shouldCreate = true;
+      }
+
+      const nextQualificationStateSource =
+        qualificationState || readinessQualificationState;
+      const nextOpportunityStateSource =
+        opportunityState || readinessOpportunityState;
+
+      if (authoritativeStateUpdate && !isQualificationState(nextQualificationStateSource)) {
+        return { refusal: { status: 400, body: { error: "Valid qualification_state is required" } } };
+      }
+
+      if (nextOpportunityStateSource && !isOpportunityState(nextOpportunityStateSource)) {
+        return { refusal: { status: 400, body: { error: "Invalid opportunity_state" } } };
+      }
+
+      const storedPipeline = currentData?.pipeline as PipelineAttachment | undefined;
+      const anotherRecording = namesAnotherRecording(parsedBody, storedPipeline);
+      const pipeline = buildPipelineAttachment(parsedBody, storedPipeline);
+      const derivedAssets = buildDerivedAssets(
+        parsedBody,
+        anotherRecording ? undefined : currentData?.derived_assets as DerivedAssetsAttachment | undefined
+      );
+      const evaluationReadiness = buildEvaluationReadiness(
+        parsedBody,
+        currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined,
+        anotherRecording
+      );
+      const nextQualificationState = authoritativeStateUpdate
+        ? (nextQualificationStateSource as QualificationState)
+        : String(
+            currentData?.qualification_state || currentData?.status || "submitted"
+          ).trim() as QualificationState;
+      const nextOpportunityState = (
+        authoritativeStateUpdate
+          ? nextOpportunityStateSource ||
+            currentData?.opportunity_state ||
+            inferDefaultOpportunityState(nextQualificationState)
+          : currentData?.opportunity_state ||
+            inferDefaultOpportunityState(nextQualificationState)
+      ) as OpportunityState;
+      const currentBuyerType =
+        shouldCreate
+          ? "robot_team"
+          : String(
+              (currentData?.request as Record<string, unknown> | undefined)?.buyerType || "",
+            ).trim();
+      const currentOps =
+        currentData?.ops && typeof currentData.ops === "object"
+          ? (currentData.ops as Record<string, unknown>)
+          : {};
+      const currentProofPath: ProofPathMilestones =
+        currentOps.proof_path && typeof currentOps.proof_path === "object"
+          ? (currentOps.proof_path as ProofPathMilestones)
+          : {
+              exact_site_requested_at: null,
+              qualified_inbound_at: null,
+              proof_pack_delivered_at: null,
+              proof_pack_reviewed_at: null,
+              hosted_review_ready_at: null,
+              hosted_review_started_at: null,
+              hosted_review_follow_up_at: null,
+              artifact_handoff_delivered_at: null,
+              artifact_handoff_accepted_at: null,
+              human_commercial_handoff_at: null,
+            };
+
+      // Use the pipeline state machine for comprehensive state transition
+      const stateTransition = computePipelineStateTransition({
+        artifacts: pipeline.artifacts,
+        derivedAssets: derivedAssets || (currentData?.derived_assets as DerivedAssetsAttachment | undefined),
+        evaluationReadiness: evaluationReadiness || (currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined),
+        authoritativeStateUpdate,
+        explicitQualificationState: parsedBody.qualification_state,
+        explicitOpportunityState: parsedBody.opportunity_state,
+        currentQualificationState: nextQualificationState as QualificationState | undefined,
+        currentOpportunityState: nextOpportunityState as OpportunityState | undefined,
+        currentProofPath,
+        currentOps,
+        currentDerivedAssets: currentData?.derived_assets as DerivedAssetsAttachment | undefined,
+        currentEvaluationReadiness: currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined,
+        rightsReviewStatus: pipelineRightsVerdict({ pipeline, evaluation_readiness: evaluationReadiness }),
+      });
+
+      const finalQualificationState = authoritativeStateUpdate
+        ? stateTransition.qualificationState
+        : nextQualificationState;
+      const finalOpportunityState = authoritativeStateUpdate
+        ? stateTransition.opportunityState
+        : nextOpportunityState;
+
+      const updatePayload: FirebaseFirestore.DocumentData = {
+        pipeline,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+
+      if (siteSubmissionId && !currentData?.site_submission_id) {
+        updatePayload.site_submission_id = siteSubmissionId;
+      }
+
+      if (parsedBody.buyer_request_id) {
+        updatePayload.buyer_request_id = String(parsedBody.buyer_request_id || "").trim();
+      }
+
+      if (derivedAssets) {
+        updatePayload.derived_assets = derivedAssets;
+      }
+
+      if (stateTransition.evaluationReadiness) {
+        updatePayload.evaluation_readiness = stateTransition.evaluationReadiness;
+      } else if (evaluationReadiness) {
+        updatePayload.evaluation_readiness = evaluationReadiness;
+      }
+
+      // A capturer payout recommendation in the payload is ignored: capturer
+      // payouts are off (owner, 2026-11-11). No payout record is created.
+
+      if (authoritativeStateUpdate) {
+        updatePayload.status = finalQualificationState;
+        updatePayload.qualification_state = finalQualificationState;
+        updatePayload.opportunity_state = finalOpportunityState;
+      }
+
+      // Update ops envelope from state machine (includes proof path milestones)
+      const updatedOps = {
+        ...currentOps,
+        proof_path: stateTransition.proofPathUpdate.proofPath,
+        ...(stateTransition.opsUpdate.capturePolicyTier ? {
+          capture_policy_tier: stateTransition.opsUpdate.capturePolicyTier,
+        } : {}),
+        ...(stateTransition.opsUpdate.rightsStatus ? {
+          rights_status: stateTransition.opsUpdate.rightsStatus,
+        } : {}),
+        ...(stateTransition.opsUpdate.captureStatus ? {
+          capture_status: stateTransition.opsUpdate.captureStatus,
+        } : {}),
+        ...(stateTransition.opsUpdate.quoteStatus ? {
+          quote_status: stateTransition.opsUpdate.quoteStatus,
+        } : {}),
+        ...(stateTransition.opsUpdate.nextStep ? {
+          next_step: stateTransition.opsUpdate.nextStep,
+        } : {}),
+      };
+      updatePayload.ops = updatedOps;
+
+      if (shouldCreate) {
+        const placeholderRecord = buildPlaceholderInboundRequest({
+          requestId: docRef.id,
+          siteSubmissionId: siteSubmissionId || docRef.id,
+          buyerRequestId: String(parsedBody.buyer_request_id || "").trim() || undefined,
+          qualificationState: nextQualificationState,
+          opportunityState: nextOpportunityState,
+          sceneId: pipeline.scene_id,
+          captureId: pipeline.capture_id,
         });
+        transaction.set(
+          docRef,
+          {
+            ...placeholderRecord,
+            ...updatePayload,
+            ...(updatePayload.ops
+              ? {
+                  ops: {
+                    ...(placeholderRecord.ops || {}),
+                    ...(updatePayload.ops as Record<string, unknown>),
+                  },
+                }
+              : {}),
+          },
+          { merge: true }
+        );
+      } else {
+        transaction.update(docRef, updatePayload);
       }
+
+      return {
+        docRef,
+        shouldCreate,
+        currentData,
+        pipeline,
+        derivedAssets,
+        evaluationReadiness,
+        stateTransition,
+        nextQualificationState,
+        nextOpportunityState,
+        finalQualificationState,
+        finalOpportunityState,
+      };
+    });
+    if (committed.refusal) {
+      return res.status(committed.refusal.status).json(committed.refusal.body);
+    }
+    const {
+      docRef,
+      shouldCreate,
+      currentData,
+      pipeline,
+      derivedAssets,
+      evaluationReadiness,
+      stateTransition,
+      nextQualificationState,
+      nextOpportunityState,
+      finalQualificationState,
+      finalOpportunityState,
+    } = committed;
+    if (shouldCreate) {
       logger.warn(
         { requestId: requestId || null, siteSubmissionId: siteSubmissionId || null },
         "Using non-production pipeline placeholder request fallback",
       );
-      const targetDocId = requestId || siteSubmissionId;
-      docRef = db.collection("inboundRequests").doc(targetDocId);
-      shouldCreate = true;
-    }
-
-    const nextQualificationStateSource =
-      qualificationState || readinessQualificationState;
-    const nextOpportunityStateSource =
-      opportunityState || readinessOpportunityState;
-
-    if (authoritativeStateUpdate && !isQualificationState(nextQualificationStateSource)) {
-      return res.status(400).json({ error: "Valid qualification_state is required" });
-    }
-
-    if (nextOpportunityStateSource && !isOpportunityState(nextOpportunityStateSource)) {
-      return res.status(400).json({ error: "Invalid opportunity_state" });
-    }
-
-    const pipeline = buildPipelineAttachment(parsedBody, currentData?.pipeline as PipelineAttachment);
-    const derivedAssets = buildDerivedAssets(
-      parsedBody,
-      currentData?.derived_assets as DerivedAssetsAttachment | undefined
-    );
-    const evaluationReadiness = buildEvaluationReadiness(
-      parsedBody,
-      currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined
-    );
-    const nextQualificationState = authoritativeStateUpdate
-      ? (nextQualificationStateSource as QualificationState)
-      : String(
-          currentData?.qualification_state || currentData?.status || "submitted"
-        ).trim() as QualificationState;
-    const nextOpportunityState = (
-      authoritativeStateUpdate
-        ? nextOpportunityStateSource ||
-          currentData?.opportunity_state ||
-          inferDefaultOpportunityState(nextQualificationState)
-        : currentData?.opportunity_state ||
-          inferDefaultOpportunityState(nextQualificationState)
-    ) as OpportunityState;
-    const currentBuyerType =
-      shouldCreate
-        ? "robot_team"
-        : String(
-            (currentData?.request as Record<string, unknown> | undefined)?.buyerType || "",
-          ).trim();
-    const currentOps =
-      currentData?.ops && typeof currentData.ops === "object"
-        ? (currentData.ops as Record<string, unknown>)
-        : {};
-    const currentProofPath: ProofPathMilestones =
-      currentOps.proof_path && typeof currentOps.proof_path === "object"
-        ? (currentOps.proof_path as ProofPathMilestones)
-        : {
-            exact_site_requested_at: null,
-            qualified_inbound_at: null,
-            proof_pack_delivered_at: null,
-            proof_pack_reviewed_at: null,
-            hosted_review_ready_at: null,
-            hosted_review_started_at: null,
-            hosted_review_follow_up_at: null,
-            artifact_handoff_delivered_at: null,
-            artifact_handoff_accepted_at: null,
-            human_commercial_handoff_at: null,
-          };
-
-    // Use the pipeline state machine for comprehensive state transition
-    const stateTransition = computePipelineStateTransition({
-      artifacts: pipeline.artifacts,
-      derivedAssets: derivedAssets || (currentData?.derived_assets as DerivedAssetsAttachment | undefined),
-      evaluationReadiness: evaluationReadiness || (currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined),
-      authoritativeStateUpdate,
-      explicitQualificationState: parsedBody.qualification_state,
-      explicitOpportunityState: parsedBody.opportunity_state,
-      currentQualificationState: nextQualificationState as QualificationState | undefined,
-      currentOpportunityState: nextOpportunityState as OpportunityState | undefined,
-      currentProofPath,
-      currentOps,
-      currentDerivedAssets: currentData?.derived_assets as DerivedAssetsAttachment | undefined,
-      currentEvaluationReadiness: currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined,
-    });
-
-    const finalQualificationState = authoritativeStateUpdate
-      ? stateTransition.qualificationState
-      : nextQualificationState;
-    const finalOpportunityState = authoritativeStateUpdate
-      ? stateTransition.opportunityState
-      : nextOpportunityState;
-
-    const updatePayload: Record<string, unknown> = {
-      pipeline,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    };
-
-    if (siteSubmissionId && !currentData?.site_submission_id) {
-      updatePayload.site_submission_id = siteSubmissionId;
-    }
-
-    if (parsedBody.buyer_request_id) {
-      updatePayload.buyer_request_id = String(parsedBody.buyer_request_id || "").trim();
-    }
-
-    if (derivedAssets) {
-      updatePayload.derived_assets = derivedAssets;
-    }
-
-    if (stateTransition.evaluationReadiness) {
-      updatePayload.evaluation_readiness = stateTransition.evaluationReadiness;
-    } else if (evaluationReadiness) {
-      updatePayload.evaluation_readiness = evaluationReadiness;
-    }
-
-    // A capturer payout recommendation in the payload is ignored: capturer
-    // payouts are off (owner, 2026-11-11). No payout record is created.
-
-    if (authoritativeStateUpdate) {
-      updatePayload.status = finalQualificationState;
-      updatePayload.qualification_state = finalQualificationState;
-      updatePayload.opportunity_state = finalOpportunityState;
-    }
-
-    // Update ops envelope from state machine (includes proof path milestones)
-    const updatedOps = {
-      ...currentOps,
-      proof_path: stateTransition.proofPathUpdate.proofPath,
-      ...(stateTransition.opsUpdate.capturePolicyTier ? {
-        capture_policy_tier: stateTransition.opsUpdate.capturePolicyTier,
-      } : {}),
-      ...(stateTransition.opsUpdate.rightsStatus ? {
-        rights_status: stateTransition.opsUpdate.rightsStatus,
-      } : {}),
-      ...(stateTransition.opsUpdate.captureStatus ? {
-        capture_status: stateTransition.opsUpdate.captureStatus,
-      } : {}),
-      ...(stateTransition.opsUpdate.quoteStatus ? {
-        quote_status: stateTransition.opsUpdate.quoteStatus,
-      } : {}),
-      ...(stateTransition.opsUpdate.nextStep ? {
-        next_step: stateTransition.opsUpdate.nextStep,
-      } : {}),
-    };
-    updatePayload.ops = updatedOps;
-
-    if (shouldCreate) {
-      const placeholderRecord = buildPlaceholderInboundRequest({
-        requestId: docRef.id,
-        siteSubmissionId: siteSubmissionId || docRef.id,
-        buyerRequestId: String(parsedBody.buyer_request_id || "").trim() || undefined,
-        qualificationState: nextQualificationState,
-        opportunityState: nextOpportunityState,
-        sceneId: pipeline.scene_id,
-        captureId: pipeline.capture_id,
-      });
-      await docRef.set(
-        {
-          ...placeholderRecord,
-          ...updatePayload,
-          ...(updatePayload.ops
-            ? {
-                ops: {
-                  ...(placeholderRecord.ops || {}),
-                  ...(updatePayload.ops as Record<string, unknown>),
-                },
-              }
-            : {}),
-        },
-        { merge: true }
-      );
-    } else {
-      await docRef.update(updatePayload);
     }
 
     const captureCreatorLinkage = await upsertCaptureCreatorLinkage({
@@ -1302,6 +1379,7 @@ router.post(
       const hostedReviewReadiness = checkHostedReviewReadiness({
         artifacts: pipeline?.artifacts,
         derivedAssets,
+        rightsReviewStatus: pipelineRightsVerdict({ pipeline, evaluation_readiness: evaluationReadiness }),
       });
       const cityContext = deriveCityContext({
         city: cityForEvent,
@@ -1789,6 +1867,7 @@ router.get(
     const hostedReviewReadiness = checkHostedReviewReadiness({
       artifacts: pipeline?.artifacts,
       derivedAssets,
+      rightsReviewStatus: pipelineRightsVerdict(data),
     });
 
     const stateTransition = computePipelineStateTransition({
@@ -1812,6 +1891,7 @@ router.get(
       },
       currentOps: ops,
       currentEvaluationReadiness: evaluationReadiness,
+      rightsReviewStatus: pipelineRightsVerdict(data),
     });
 
     return res.json({
@@ -1871,6 +1951,7 @@ router.get("/hosted-readiness/:siteSubmissionId", requirePipelineToken, async (r
     const readiness = checkHostedReviewReadiness({
       artifacts: pipeline?.artifacts,
       derivedAssets,
+      rightsReviewStatus: pipelineRightsVerdict(data ?? {}),
     });
 
     return res.json({
