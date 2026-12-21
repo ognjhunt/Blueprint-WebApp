@@ -95,7 +95,8 @@ export default function PastDeploymentsSettings() {
       const saved = response.ok && body?.ok === true ? sanitizeCompanyPastDeployments(body.view) : null;
       if (!saved) { setMessage(typeof body?.error === "string" ? body.error : PAST_DEPLOYMENTS_SAVE_FAILED); return; }
       setView(saved);
-      if (saved.page) setDrafts(saved.entries.map(draftOfEntry));
+      // The rows show what was stored, unless something was typed while the save ran.
+      if (saved.page) setDrafts(current => current === drafts ? saved.entries.map(draftOfEntry) : current);
       // Saved; a line not yet checked for names is said so (E-3), never "Saved." alone.
       setMessage(typeof body.fieldError === "string" ? body.fieldError : PAST_DEPLOYMENTS_SAVED);
     } catch { setMessage(PAST_DEPLOYMENTS_SAVE_FAILED); }

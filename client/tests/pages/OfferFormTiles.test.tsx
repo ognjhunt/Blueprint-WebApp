@@ -551,3 +551,19 @@ describe("the heaviest item, as typed", () => {
       expect(within(form).queryByRole("alert")).toBeNull();
     });
 });
+
+describe("typing while a save runs", () => {
+  it("keeps what was typed when the save answers", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1), statement, offers: [] }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    let reply!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const sorting = within(form).getByRole("checkbox", { name: "Sorting" });
+    fireEvent.click(sorting);
+    await act(async () => reply(answer({ ok: true, offer: view(1) })));
+    expect(sorting).toBeChecked();
+  });
+});

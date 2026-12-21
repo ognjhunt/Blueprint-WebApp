@@ -428,7 +428,8 @@ export default function PilotOfferSettings() {
       // A refusal by the server may name any field, most of them folded: the fold opens with it.
       if (!response.ok || body?.ok !== true) { openMore(); setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
       // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
-      setOffer(body.offer); setDraft(draftOf(body.offer)); setKeepAgreeing(true);
+      // The form shows what was stored, unless something was typed while the save ran.
+      setOffer(body.offer); setDraft(current => current === draft ? draftOf(body.offer) : current); setKeepAgreeing(true);
       setMessage(typeof body.fieldError === "string" ? body.fieldError : turnedOff ? AUTO_MEET_TURNED_OFF : PILOT_FORM_SAVED);
       if (body.offer) setOffers(current => [...current.filter(line => line.index !== index),
         { index, published: body.offer.published === true, kinds: body.offer.kinds }].sort((a, b) => a.index - b.index));

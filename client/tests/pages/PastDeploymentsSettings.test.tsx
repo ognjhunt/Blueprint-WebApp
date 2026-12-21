@@ -79,4 +79,21 @@ describe("the company's past deployments page", () => {
     expect(await screen.findByText(PAST_WORK_MONTHS_REFUSED)).toBeVisible();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
+
+  it("keeps an entry typed while the save runs", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ page: true, slug: SLUG, entries: [ENTRY] }));
+    render(<PastDeploymentsSettings />);
+    const form = await screen.findByRole("form", { name: "Past deployments" });
+    let reply!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(form).getByRole("button", { name: "Add a past deployment" }));
+    const added = within(form).getByRole("group", { name: "Past deployment 2" });
+    fireEvent.change(within(added).getByRole("textbox", { name: "One line about the work" }), { target: { value: "Moved totes." } });
+    reply(answer({ ok: true, view: { page: true, slug: SLUG, entries: [ENTRY] } }));
+    expect(await screen.findByText("Saved.")).toBeVisible();
+    expect(within(within(form).getByRole("group", { name: "Past deployment 2" }))
+      .getByRole("textbox", { name: "One line about the work" })).toHaveValue("Moved totes.");
+  });
 });
