@@ -31,6 +31,9 @@ import { siteSawApplicationIsCurrent } from "./siteSawApplication";
  * | the check before dispatch could not be read | `pending`, deferred with the same       |
  * |                                             | backoff and age bound; nothing was sent |
  *
+ * A `pending` row was definitely never delivered, so the two digests are built again on it, tried or not; words that
+ * differ from those a key was asked with go under another key. An `unknown` row keeps the words and key it went with.
+ *
  * A row that has had an unknown outcome stays `unknown` until a send is
  * confirmed: it is never recast as pending, failed or cancelled, because the
  * site may already have the email. A row left `unknown` by a dispatch that
@@ -195,8 +198,10 @@ export interface OutboxEntry {
   nextAttemptAtMs?: number | null;
   /** Times the check before dispatch could not be evaluated. Nothing was sent on those passes. */
   deliveryDeferrals?: number;
-  /** The provider idempotency key of this row's dispatches (providerIdempotencyKey of the document id). */
+  /** The provider idempotency key of this row's latest dispatch (`providerIdempotencyKey`). */
   deliveryIdempotencyKey?: string;
+  /** `outboxMessageDigest` of the words the key went with. Absent on rows stored before words were built again. */
+  deliveryKeyMessageDigest?: string;
   /** When the first dispatch that carried the key was marked: the start of the provider's window. */
   deliveryKeyFirstUsedAtMs?: number;
   /** `attempts` as of the latest dispatch that carried the key. An `unknown` row is sent again only while this equals `attempts`. */
@@ -557,10 +562,15 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
     const nowMs = Date.now();
     if (current?.status === "pending") {
       if (!attemptIsDue(current, nowMs)) return null;
-      // Only over the exact words it was read from, on a row still never tried.
-      const entry = messageNow && current.body === queued.body && current.subject === queued.subject && !current.attempts
+      // Only over the exact words it was read from. A digest on any `pending` row (never delivered); the job link's words
+      // only on a row never tried.
+      const entry = messageNow && current.body === queued.body && current.subject === queued.subject
+        && (bodyNow === null || !current.attempts)
         ? { ...current, subject: messageNow.subject ?? current.subject, body: messageNow.body, ...(messageNow.extra ?? {}) } : current;
-      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { subject: entry.subject, body: entry.body, ...(messageNow?.extra ?? {}) }), deliveryToken: token,
+      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { subject: entry.subject, body: entry.body, ...(messageNow?.extra ?? {}),
+        // A key stored without its words: they are the ones being replaced here.
+        ...(current.deliveryIdempotencyKey && !current.deliveryKeyMessageDigest
+          ? { deliveryKeyMessageDigest: outboxMessageDigest(current.subject, current.body) } : {}) }), deliveryToken: token,
         deliveryDigest: messageDigest(entry), deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS }, { merge: true });
       return { entry, uncertain: false };
     }
@@ -593,7 +603,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   const siteVideoAlreadySaved = entry.kind === "site_video_asked"
     ? await import("./videoAsks").then(({ siteVideoSaved }) => siteVideoSaved(entry.requestId)).catch(() => false) : false;
   const claimedStatus = uncertain ? "unknown" : "claimed";
-  const idempotencyKey = providerIdempotencyKey(doc.id);
+  // Set with the dispatch mark below: the key this send carries.
+  let idempotencyKey = providerIdempotencyKey(doc.id);
   const message = outboxEmailParts(entry);
   let dispatched: boolean;
   try {
@@ -677,7 +688,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
           return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
         }
         if (digest.check === "changed") {
-          tx.set(doc.ref, { status: "pending", lastError: "answers_changed_since_built", nextAttemptAtMs: Date.now() }, { merge: true });
+          // A wait like any other: counted, and ended at the age limit whatever keeps changing.
+          const deferred = { ...current, deliveryDeferrals: (Number(current.deliveryDeferrals) || 0) + 1 };
+          tx.set(doc.ref, { deliveryDeferrals: deferred.deliveryDeferrals,
+            ...retryLaterFields(deferred, Date.now(), "answers_changed_since_built") }, { merge: true });
           return false;
         }
         digestLeaves = digest.leave;
@@ -693,14 +707,20 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
       }
       const nowMs = Date.now();
+      // One provider key never goes with two bodies (the provider refuses it). An unknown outcome is asked again exactly
+      // as it was; words that changed since the key was used get a key of their own, and its window starts here.
+      const words = outboxMessageDigest(entry.subject, entry.body);
+      const changed = !uncertain && typeof current.deliveryKeyMessageDigest === "string" && current.deliveryKeyMessageDigest !== words;
+      const stored = typeof current.deliveryIdempotencyKey === "string" ? current.deliveryIdempotencyKey : null;
+      idempotencyKey = changed ? providerIdempotencyKey(`${doc.id}\n${words}`) : stored ?? idempotencyKey;
       digestLeaves();
       tx.set(doc.ref, { status: "dispatching", attempts: entry.attempts + 1,
         deliveryRuntime: runtime, requestedSender: CUSTOMER_JOB_EMAIL_IDENTITY,
         deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS,
         // The key this dispatch carries, and the attempt it belongs to. The
         // first use starts the provider's window and is never moved later.
-        deliveryIdempotencyKey: idempotencyKey, deliveryKeyAttempt: entry.attempts + 1,
-        deliveryKeyFirstUsedAtMs: typeof current.deliveryKeyFirstUsedAtMs === "number"
+        deliveryIdempotencyKey: idempotencyKey, deliveryKeyAttempt: entry.attempts + 1, deliveryKeyMessageDigest: words,
+        deliveryKeyFirstUsedAtMs: typeof current.deliveryKeyFirstUsedAtMs === "number" && (!stored || stored === idempotencyKey)
           ? current.deliveryKeyFirstUsedAtMs : nowMs }, { merge: true });
       return true;
     });
