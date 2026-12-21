@@ -646,7 +646,12 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ confirmedBy: "site", summary: text.trim() }),
       });
-      if (!response.ok) throw new Error();
+      // The route says why it refused, and a retry cannot get past most of its reasons.
+      if (!response.ok) {
+        const refusal = await response.json().catch(() => null) as { error?: unknown } | null;
+        setError(typeof refusal?.error === "string" ? refusal.error : REWORD_FAILED);
+        return;
+      }
       setSaved(true);
       onSaved(text.trim());
       setTyped(current => current?.trim() === text.trim() ? null : current);
