@@ -6,7 +6,7 @@ import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Saved = { details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number };
+type Saved = { details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
 
 // The stop code is typed or pasted and kept in memory only: never read from or written to the address.
 async function api(action: "saved" | "stop" | "stop-roundup", token: string) {
@@ -91,15 +91,17 @@ export function ManageUpdates() {
 
   return <section className="dj-updates" aria-labelledby="manage-updates-title">
     <h1 id="manage-updates-title">Your saved request</h1>
-    <p><strong>{jobKindLabel(saved.kind)}</strong></p>
-    <p style={{ whiteSpace: "pre-wrap" }}>{saved.task}</p>
+    {saved.unreadable ? <p>We can’t open what you saved right now. You can still stop updates and delete it.</p> : <>
+      <p><strong>{jobKindLabel(saved.kind)}</strong></p>
+      <p style={{ whiteSpace: "pre-wrap" }}>{saved.task}</p>
+    </>}
     {saved.state && <p>Where · {US_STATE_NAMES[saved.state] ?? saved.state}</p>}
     {saved.criterion && <p>{savedCondition(saved.criterion)}</p>}
     {saved.details && <details>
       <summary>Matching details</summary>
       {detailLines(saved.details).map(([label, answer]) => <p key={label}>{label} · {answer}</p>)}
     </details>}
-    <p>{saved.verified && saved.until ? `Saved until ${day(saved.until)}` : "Not verified yet"}</p>
+    {!saved.unreadable && <p>{saved.verified && saved.until ? `Saved until ${day(saved.until)}` : "Not verified yet"}</p>}
     {saved.roundup && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(true)}>Stop the monthly roundup</button>}
     <p>A review link in one of our emails works for seven days. After that, check your job again. Your saved request stays until you delete it.</p>
     <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void remove()}>Stop updates and delete my request</button>
