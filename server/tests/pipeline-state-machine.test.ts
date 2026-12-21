@@ -1,12 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
-// Mock firebase-admin for the state machine
-vi.mock("firebase-admin", () => ({
-  firestore: {
-    FieldValue: {
-      serverTimestamp: () => "SERVER_TIMESTAMP",
-    },
+// Mock the timestamp sentinel for the state machine
+vi.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: () => "SERVER_TIMESTAMP",
   },
 }));
 
@@ -597,21 +595,21 @@ describe("enrichEvaluationReadinessFromArtifacts", () => {
 
 describe("checkHostedReviewReadiness", () => {
   it("returns not ready when no artifacts exist", () => {
-    const result = checkHostedReviewReadiness({});
+    const result = checkHostedReviewReadiness({ rightsReviewStatus: null });
     expect(result.ready).toBe(false);
     expect(result.blockers.length).toBeGreaterThan(0);
   });
 
   it("returns ready when preview_manifest and launch_url exist", () => {
     const arts = makeArtifacts(["preview_manifest_uri", "worldlabs_launch_url"]);
-    const result = checkHostedReviewReadiness({ artifacts: arts });
+    const result = checkHostedReviewReadiness({ artifacts: arts, rightsReviewStatus: null });
     expect(result.ready).toBe(true);
     expect(result.blockers).toHaveLength(0);
   });
 
   it("is not ready when only preview_manifest exists", () => {
     const arts = makeArtifacts(["preview_manifest_uri"]);
-    const result = checkHostedReviewReadiness({ artifacts: arts });
+    const result = checkHostedReviewReadiness({ artifacts: arts, rightsReviewStatus: null });
     expect(result.ready).toBe(false);
   });
 

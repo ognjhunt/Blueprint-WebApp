@@ -131,6 +131,9 @@ describe("the cost stop", () => {
     expect((await run()).status).toBe("completed");   // $3 before it: under $5
     const third = await run();                          // $6 before it
     expect(third).toMatchObject({ status: "failed", error: "Agent runtime cost stop threshold reached for lastHour: $6.0000." });
+    // No provider was asked, so a job's hold for this run is given back.
+    expect(third.artifacts).toMatchObject({ inference_not_invoked: true });
+    expect((await import("../utils/jobLaneSpend")).runCostUsd(third)).toBe(0);
     expect(runOpenAIResponsesTask).toHaveBeenCalledTimes(2);
     // The runs as stored, summarised the old way, reach the same verdict on the same spend.
     const { summarizeRollingAgentSpend } = await import("../utils/agentCostTelemetry");

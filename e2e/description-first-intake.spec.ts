@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import { pickSitePlace } from "./helpers/sitePlace";
 
 for (const device of ["desktop", "mobile"] as const) {
-  test.describe(device, () => {
+  test.describe(device, { tag: "@posting" }, () => {
     if (device === "mobile") {
       const { defaultBrowserType: _browser, ...mobile } = devices["iPhone 13"];
       test.use(mobile);

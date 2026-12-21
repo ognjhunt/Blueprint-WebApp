@@ -21,11 +21,17 @@ export function normalizeSiteAssessmentUsage(provider:"openai"|"gemini",usage:an
   return {input_tokens:input,output_tokens:output,status:total!==null&&(thoughts===null||total>reported)
     ?"unattributed_total_upper_bound" as const:"reported_complete" as const};
 }
+/** The one Gemini model with a price row, and its rates per million tokens on the day it was priced. */
+export const GEMINI_VIDEO_PRICED_MODEL = "gemini-3.8-flash";
+export function geminiVideoRates(pricedAtMs: number) {
+  const input = pricedAtMs < Date.parse("2027-01-01T00:00:00Z") ? .75 : 1.5;
+  return { input, output: input * 5 };
+}
 export function priceSiteAssessmentUsage(provider:"openai"|"gemini",usage:unknown,pricedAtMs:number) {
   const normalized=normalizeSiteAssessmentUsage(provider,usage);
-  const flashInputRate=pricedAtMs<Date.parse("2027-01-01T00:00:00Z")?.75:1.5;
+  const flash=geminiVideoRates(pricedAtMs);
   const cost=normalized.input_tokens!==null&&normalized.output_tokens!==null
-    ?(normalized.input_tokens*(provider==="openai"?2.5:flashInputRate)+normalized.output_tokens*(provider==="openai"?10:flashInputRate*5))/1e6:null;
+    ?(normalized.input_tokens*(provider==="openai"?2.5:flash.input)+normalized.output_tokens*(provider==="openai"?10:flash.output))/1e6:null;
   return {...normalized,cost_usd:cost};
 }
 

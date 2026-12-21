@@ -142,6 +142,23 @@ describe("a job created under the rule", () => {
     expect(context.description).toBe("[removed]");
   });
 
+  it("sends the items' names, places and counts without the site's identity, and leaves clean ones byte for byte", async () => {
+    const item = (itemId: string, label: string, locationNote: string | null, quantityHint: string | null) =>
+      ({ itemId, label, locationNote, quantityHint, basis: "operator_added" as const, images: [],
+        assetStatus: "pending" as const, assetDetail: null });
+    const inventory = { requestId: F.REQUEST_ID, updatedAtIso: "2026-11-20T00:00:00.000Z", items: [
+      item("item_a", "Quillfeather Holdings carton", `Dock 2, 4417 Marrowbone Avenue`, "ask Thaddeus Vexworthy"),
+      item("item_b", "  Café  tray ", null, "about 40 a shift")] };
+    const project = async (record: Record<string, any>) => projectWebsiteTaskContext(F.PLAIN_BRIEF, rights,
+      { siteIdentity: await taskContextSiteIdentity(record), inventory });
+    const sent = (await project(NEW_JOB)).task_items!;
+    for (const planted of F.PLANTED) expect(JSON.stringify(sent)).not.toContain(planted);
+    expect(sent[1]).toMatchObject({ label: "  Café  tray ", location_note: null, quantity_hint: "about 40 a shift" });
+    expect(sent[0].quantity_hint).toContain("ask");
+    // A job from before the rule keeps what it has already sent.
+    expect((await project(OLD_JOB)).task_items![0]).toMatchObject({ label: "Quillfeather Holdings carton" });
+  });
+
   it("the upload manifest carries the same cleaned sentence; an old job's goes as typed", async () => {
     state.docs.clear();
     state.docs.set(`inboundRequests/new-job`, NEW_JOB);

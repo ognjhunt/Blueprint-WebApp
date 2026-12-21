@@ -142,10 +142,15 @@ function legacyRestriction(raw: Record<string, any>): TeamJobClosedReason | null
  * The Pipeline reports its rights verdict on `evaluation_readiness`; older
  * records and fixtures carry it on `pipeline`. Either one blocking is enough.
  */
-function rightsHold(raw: Record<string, any>): TeamJobClosedReason | null {
+export function pipelineRightsVerdict(raw: Record<string, any>): "blocked" | "needs_review" | "cleared" | null {
   const verdicts = [raw.pipeline?.rights_review_status, raw.evaluation_readiness?.rights_review_status];
-  if (verdicts.includes("blocked")) return "rights_blocked";
-  if (verdicts.includes("needs_review")) return "rights_needs_review";
+  return (["blocked", "needs_review", "cleared"] as const).find((verdict) => verdicts.includes(verdict)) ?? null;
+}
+
+function rightsHold(raw: Record<string, any>): TeamJobClosedReason | null {
+  const verdict = pipelineRightsVerdict(raw);
+  if (verdict === "blocked") return "rights_blocked";
+  if (verdict === "needs_review") return "rights_needs_review";
   return null;
 }
 

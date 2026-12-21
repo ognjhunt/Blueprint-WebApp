@@ -12,7 +12,7 @@ import { SEO } from "@/components/SEO";
 import { loadCaptureLiveStatus } from "@/components/site/CaptureLiveStatusLater";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { schedulePostLoadIdleTask } from "@/lib/idleTask";
-import { POST_JOB, POST_PATH, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { SITE_ACTION, POST_PATH, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import "@/components/site/jobPageStyles";
 
 export default function PostJob() {
@@ -23,7 +23,7 @@ export default function PostJob() {
     (window as Window & { __fullshiftReview?: string }).__fullshiftReview);
   const [reviewed, setReviewed] = useState<ReviewedTask>();
   // The tab says what the form's heading says ("Check your job" while a job is checked); a first load says "Post a job".
-  const [heading, setHeading] = useState<string>(POST_JOB);
+  const [heading, setHeading] = useState<string>(SITE_ACTION);
   useEffect(() => { delete (window as Window & { __fullshiftReview?: string }).__fullshiftReview; }, []);
   const [stop, setStop] = useState(() => typeof window !== "undefined" && window.location.hash === "#stop-updates");
   useEffect(() => {

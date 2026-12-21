@@ -58,6 +58,14 @@ on:
         required: false
         default: false
         type: boolean
+      repair_unhealthy:
+        description: >-
+          Release a repair while production is unhealthy or its two services are
+          on different commits. The exact SHA and its green CI are still
+          required; if this release fails there is nothing to go back to.
+        required: false
+        default: false
+        type: boolean
       release_token:
         description: "Unique operator token for reconciling one dispatch without retries."
         required: false
@@ -240,11 +248,18 @@ jobs:
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           RENDER_WORKER_SERVICE_ID: ${{ vars.RENDER_WORKER_SERVICE_ID }}
           ROLLBACK_TARGET_FILE: /tmp/deploy-evidence/rollback-target.json
+          REPAIR_UNHEALTHY: ${{ github.event.inputs.repair_unhealthy }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Also refuses while Render's own auto-deploy is on for either service.
           node scripts/release/render-rollback.mjs snapshot
+          # Only a repair_unhealthy run gets this far without a target.
+          if [ ! -f /tmp/deploy-evidence/rollback-target.json ]; then
+            echo "::warning::Nothing healthy is live, so there is no release to go back to if this repair fails."
+            exit 0
+          fi
           previous_sha=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("/tmp/deploy-evidence/rollback-target.json", "utf8")).sha)')
           # Manual releases may use a green PR commit after it has been merged
           # into main. Admit its rollback identity by the same rules as the
@@ -533,7 +548,8 @@ jobs:
 
       - name: Restore healthy predecessor after failed release
         if: >-
-          failure() && steps.predecessor.outcome == 'success' && steps.render.outputs.mutation_started == 'true' &&
+          failure() && steps.predecessor.outcome == 'success' && steps.predecessor.outputs.previous_sha != '' &&
+          steps.render.outputs.mutation_started == 'true' &&
           (steps.render.outcome == 'failure' || steps.verification.outcome == 'failure')
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}

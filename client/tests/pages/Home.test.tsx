@@ -22,9 +22,11 @@ describe("Site-led homepage", () => {
     // The line under the headline (site audit, 2026-12-17): describe, see what has been tried, tested and offered.
     expect(HOME_SUB_LINE).toBe("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
-    // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
+    // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
+    // check while posting is off (owner, 2026-12-21).
     expect(screen.getByRole("button", { name: "Check my job" }).closest(".pp-hero")).not.toBeNull();
-    const posts = screen.getAllByRole("link", { name: "Post a job" });
+    expect(screen.queryByRole("link", { name: /^Post / })).toBeNull();
+    const posts = screen.getAllByRole("link", { name: "Check my job" });
     expect(posts).toHaveLength(1);
     expect(posts[0]).toHaveAttribute("href", "/post");
     expect(posts[0].closest(".pp-hero")).toBeNull();
@@ -32,7 +34,7 @@ describe("Site-led homepage", () => {
     expect(deploys).toHaveLength(2);
     for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
     expect(deploys[0].closest(".pp-hero")).not.toBeNull();
-    expect(screen.getByText("Free. No email needed to check. Nothing gets posted.").closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByText("Free. No email needed to check.").closest(".pp-hero")).not.toBeNull();
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
@@ -45,11 +47,11 @@ describe("Site-led homepage", () => {
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
 
-  // The description search engines read (site audit, 2026-12-17): the private check, and what posting adds.
+  // The description search engines read (site audit, 2026-12-17): the private check, and what comes after it.
   // `client/index.html` says the same.
   it("says the home page's promise in the search description", () => {
     expect(HOME_SEO_DESCRIPTION).toBe("Describe a repetitive job and check privately whether a robot could do it. "
-      + "If you later post it, companies that deploy robots can respond. Free for everyone.");
+      + "Ask for an email when a company could help. Free for everyone.");
   });
 
   const box = () => screen.getByRole("textbox", { name: "What do you do, and what would you like to improve?" }) as HTMLTextAreaElement;
@@ -604,7 +606,7 @@ describe("Site-led homepage", () => {
     render(<Home />);
     const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
     expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your identity stays private", "Only approved companies see your job", "Free for sites and for deployment companies."]);
+      .toEqual(["Your check stays private", "You choose who to meet", "Free for sites and for deployment companies."]);
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies

@@ -266,3 +266,27 @@ describe("follow-up picker: OpenAI down (finding R3, 2026-12-02)", () => {
     expect(hold().settlement).toMatchObject({ actual_cost_usd: 0, basis: "no_provider_request" });
   });
 });
+
+describe("the free-text pass after an OpenAI timeout", () => {
+  it("is held at both requests, so an Anthropic answer without usage stays inside the hold", async () => {
+    const OpenAI = (await import("openai")).default as unknown as { APIConnectionTimeoutError: new () => Error };
+    created.mockReset();
+    created.mockRejectedValue(new OpenAI.APIConnectionTimeoutError());
+    anthropic.respond = () => ({ ...message('{"remove":[]}'), usage: {} });
+    const { screenText } = await import("../utils/freeTextScreening");
+    await screenText("job-new", "site", "Please ask Maria Gonzalez at the Riverside plant to open dock four for the robot.");
+    const rows = () => [...(store.get("inboundRequests/job-new/modelLaneReservations")?.values() ?? [])];
+    await vi.waitFor(() => expect(rows()[0]?.settlement).toBeDefined());
+    const [row] = rows();
+    expect(row.lane).toBe("free_text_redaction");
+    expect(anthropic.requests.length).toBeGreaterThan(0);
+    // The hold the other lanes that can switch take: two requests (`laneRunMaximumUsd`).
+    const { laneCallMaximumUsd } = await import("../utils/jobLaneSpend");
+    const { getAgentMaxInputTokens } = await import("../agents/provider-config");
+    const one = laneCallMaximumUsd({ promptBytes: 0, outputTokenCeiling: 800, inputTokenCeiling: getAgentMaxInputTokens(),
+      models: { openai_responses: "gpt-6-luna", anthropic_agent_sdk: "claude-haiku-5-5" } })!;
+    expect(row.admission.maximum_cost_usd).toBeCloseTo(2 * one, 6);
+    expect(row.settlement.actual_cost_usd).toBeGreaterThan(one);
+    expect(row.settlement.above_reservation).toBeUndefined();
+  });
+});

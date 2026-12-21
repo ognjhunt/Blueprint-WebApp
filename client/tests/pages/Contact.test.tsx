@@ -49,9 +49,11 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the site page", () => {
   it("is the start form alone, with no explanations around it", async () => {
     render(<PostJob />);
-    const form = await screen.findByRole("form", { name: "Post a job" });
+    // Posting is off (owner, 2026-12-21): the form is the check, named for it.
+    const form = await screen.findByRole("form", { name: "Check your job" });
     expect(form).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Check your job" })).toBeInTheDocument();
+    expect(form).not.toHaveTextContent(/\bpost/i);
     expect(screen.queryByText("How this works")).toBeNull();
     expect(screen.queryByText(/Is your job a fit\?/)).toBeNull();
   });
@@ -105,7 +107,7 @@ describe("the robot page", () => {
     expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
     expect(screen.getByRole("heading", { level: 1, name: "Request access" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Find jobs" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute(
       "href",
       "/post",
     );

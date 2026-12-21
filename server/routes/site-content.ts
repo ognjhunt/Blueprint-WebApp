@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
-import { FIRST_LOOK_WHEN_READY, HOW_SEO_DESCRIPTION, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, QUESTIONS_SEO_DESCRIPTION, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "../../client/src/lib/publicCopy";
+import { FIRST_LOOK_WHEN_READY, HOW_SEO_DESCRIPTION, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, QUESTIONS_SEO_DESCRIPTION, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION, SITE_ACTION, START_SEO_DESCRIPTION } from "../../client/src/lib/publicCopy";
+import { POSTING_OPEN } from "../../client/src/lib/client-env";
 import { captureGroundedPublicCopy } from "../../client/src/lib/captureGroundedLanguage";
 import { COMPANY } from "../../client/src/data/company";
 
@@ -7,7 +8,7 @@ const router = Router();
 
 // The words an agent needs for the public pages, and only those (launch copy, 2026-11-20: Pipeline's internal vocabulary
 // is not public).
-const definitions = [
+const definitions = POSTING_OPEN ? [
   {
     term: "Fullshift",
     definition: captureGroundedPublicCopy.productSummary,
@@ -22,6 +23,9 @@ const definitions = [
     definition:
       `Fullshift's one service for a site. The job packet gives the site's description of one recurring job and what counts as done when known. ${FIRST_LOOK_WHEN_READY} It includes the site's answers, any video the site added without sound, and a simulation when a deployment company asks for one on a job with a video. Fullshift sends it automatically to the deployment companies it has approved.`,
   },
+] : [
+  { term: "Fullshift", definition: captureGroundedPublicCopy.productSummary },
+  { term: "Site sign-up", definition: "None is needed: anyone at a site in the United States can check a job. Sites cannot post a job yet. Deployment companies request access, and Fullshift approves each company." },
 ];
 
 // The public pages, in the words the pages themselves use (client/src/lib/publicCopy.ts).
@@ -39,7 +43,7 @@ const pages = [
     description:
       `${QUESTIONS_SEO_DESCRIPTION} Free for everyone. Nothing is charged today.`,
   },
-  { path: "/post", title: "Post a job", description: START_SEO_DESCRIPTION },
+  { path: "/post", title: SITE_ACTION, description: START_SEO_DESCRIPTION },
   { path: "/contact/robot-team", title: REQUEST_ACCESS, description: ROBOT_TEAM_SEO_DESCRIPTION },
   { path: "/jobs", title: PARTNERS_PAGE_NAME, description: PARTNERS_SEO_DESCRIPTION },
   {
@@ -56,7 +60,7 @@ const pages = [
 ];
 
 const queryThemes = [
-  "post a job for robots",
+  "could a robot do this job",
   "robot deployment companies",
   "automate a repetitive job with a robot",
   "find work your robots can do",

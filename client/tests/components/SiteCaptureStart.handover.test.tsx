@@ -1,9 +1,10 @@
 /**
  * What the home page hands to /post (the words, the press on "Check my job", an attached video) is used up only when
- * its words are really checked, or are in the box for the person to go on with.
+ * its words are really checked, or are in the box for the person to go on with. It is the whole page while posting is off
+ * (`POSTING_OPEN`), so every case runs both ways.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { homeJobCheck } from "@/lib/jobLink";
@@ -11,6 +12,9 @@ import { JOB_EXAMPLES, fullerTypedExample } from "@/lib/jobExamples";
 import { JOB_DETAIL_FIELDS } from "@/lib/jobDetails";
 
 const sent = vi.hoisted(() => ({ videos: [] as string[] }));
+const posting = vi.hoisted(() => ({ open: true }));
+vi.mock("@/lib/client-env", async (original) => ({ ...(await original<typeof import("@/lib/client-env")>()),
+  get POSTING_OPEN() { return posting.open; } }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: null, loading: false }) }));
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: Record<string, string>) => h }));
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (h: Record<string, string>) => h }));
@@ -68,6 +72,9 @@ beforeEach(async () => {
   window.history.replaceState(null, "", "/post");
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+describe.each([["on", true], ["off", false]] as const)("with posting %s", (_name, open_) => {
+beforeEach(() => { posting.open = open_; });
 
 it("keeps a second job beside a posted one, and starts it with one press that checks it and sends its video once", async () => {
   const stored = seed({ task: OLD }, "saved");
@@ -169,6 +176,7 @@ it("checks the home words alone when the draft also holds answers, and sends the
 });
 
 it("puts the home words in the box when only the address was typed before the page was ready", async () => {
+  if (!posting.open) return; // No address is asked for while there is only the check.
   handOver(NEW);
   render(<SiteCaptureStart />);
   const address = document.querySelector<HTMLInputElement>("#start-location")!;
@@ -188,4 +196,16 @@ it("takes nothing of the saved job's video into an empty new job", async () => {
   expect(box()).toHaveValue("");
   expect(text()).not.toMatch(/your video/i);
   expect(sent.videos).toEqual([]);
+});
+
+it("offers no way to post the new job started from a saved one while posting is off", async () => {
+  if (posting.open) return;
+  seed({ task: OLD }, "saved");
+  handOver(NEW);
+  await open();
+  await press(/Start a new job/);
+  await waitFor(() => expect(checks()).toEqual([NEW]));
+  expect(document.querySelector("#post-details")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Post/ })).toBeNull();
+});
 });

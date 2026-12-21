@@ -124,10 +124,24 @@ an empty directory` no matter how healthy the commit is. Clearing the cache is
 the only way out; leave it off otherwise, since it makes the build materially
 slower.
 
+## Repairing production while it is down
+
+A release first records the healthy release it would go back to, and refuses when
+there is none: `release_health_failed` when the live site does not answer 200 on
+`/version.json`, `/health` and `/health/ready`, or `predecessor_pair_diverged`
+when the web and the worker are on different commits. A release that repairs
+exactly that would be refused too. For that case run
+`Actions → Deploy (Render, CI-gated) → Run workflow` with the exact SHA and
+`repair_unhealthy` set. The SHA must still be on `main` with a green CI run, and
+nothing starts while another deploy is under way. If the repair itself fails,
+nothing is restored, since nothing healthy was live: release the next repair the
+same way.
+
 ## Correction (2026-08-07): deploy ownership is not currently singular
 
 > Now enforced: the deploy job in `.github/workflows/deploy.yml` reads each
-> Render service and fails unless its `autoDeploy` is "no".
+> Render service and fails unless its `autoDeploy` is "no" (a
+> `repair_unhealthy` run warns instead).
 
 The "RESOLVED 2026-07-21" banner above and `render.yaml`'s `autoDeploy: false`
 both assert that this workflow is the only path to production. As of
@@ -196,10 +210,12 @@ so they remain recoverable if the budget is raised.
 Rollback is revert-commit based — never rewrite history:
 
 ```bash
-node scripts/deploy-rollback.mjs --target <last-good-sha> \
-  --health-url https://<service-host> \
-  --verify-command "npm run check"
+node scripts/deploy-rollback.mjs --target <last-good-sha> --verify-command "npm run check"
 ```
+
+The target is a commit that was the head of `main`: the `git_sha` of an earlier
+release. The command undoes every pull request and direct commit since, newest
+first, and leaves the branch as it was if it cannot. It deploys nothing.
 
 Push the revert commits to a branch, PR them to main, let CI go green, and the
 deploy workflow ships the rollback commit. Verify `GET /version.json` and

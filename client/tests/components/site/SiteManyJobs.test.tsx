@@ -147,7 +147,7 @@ describe("Your jobs, for a site without an account", () => {
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ url: "https://tryblueprint.io/capture-upload/owner-j3" }) });
     render(<YourJobs />);
     expect(await screen.findByRole("heading", { level: 1, name: "Your jobs" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Post another job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: "Check another job" })).toHaveAttribute("href", "/post");
     const list = screen.getByRole("list");
     const statuses = within(list).getAllByRole("listitem").map(entry => entry.querySelector(".your-jobs-status")!.textContent);
     expect(statuses).toEqual(["Posted", "Not posted yet", "2 responses", "Agreed to meet 1 company"]);
@@ -162,7 +162,7 @@ describe("Your jobs, for a site without an account", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ error: "ended" }) });
     render(<YourJobs />);
     expect(await screen.findByText("This link has expired. Open any of your jobs and choose Your jobs for a new one.")).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Post another job" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Check another job" })).toBeNull();
   });
 });
 

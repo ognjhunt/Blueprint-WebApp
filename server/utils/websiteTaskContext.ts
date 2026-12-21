@@ -12,7 +12,8 @@ import { websiteJobPrivacyPolicyVersion } from "./siteConsentStatements";
 
 /**
  * The Pipeline never receives the site's identity (data minimisation, 2026-11-19). The site's own words in the task
- * context (its sentence, its answers, the object details and the success definition it typed) go to the Pipeline
+ * context (its sentence, its answers, the object details, the success definition it typed, and each listed item's
+ * name, place and count) go to the Pipeline
  * with the site's name, organisation, contact names, typed address, email, phone and any street address or contact
  * detail removed: the same `removeIdentifyingDetails` the sentence a deployment company reads goes through
  * (`companyJobPage.ts`). A text with nothing to remove is sent exactly as stored, byte for byte, so its context and
@@ -129,9 +130,10 @@ export function countsTowardTask(item: Pick<TaskItem, "basis" | "images">): bool
   return item.basis !== "suggested" || item.images.length > 0;
 }
 
-function projectTaskItem(item: TaskItem, requestId: string) {
-  return { item_id: item.itemId, label: item.label, location_note: item.locationNote,
-    quantity_hint: item.quantityHint, basis: item.basis,
+function projectTaskItem(item: TaskItem, requestId: string, identity: TaskContextIdentity | null) {
+  const typed = <T extends string | null>(value: T) => identity && typeof value === "string" ? withoutIdentity(value, identity) : value;
+  return { item_id: item.itemId, label: typed(item.label), location_note: typed(item.locationNote),
+    quantity_hint: typed(item.quantityHint), basis: item.basis,
     // Coverage/asset status are deliberately excluded: images are observations.
     images: item.images.map(image => {
       const prefix = `scenes/site-${requestId}/items/`;
@@ -203,7 +205,7 @@ export function projectWebsiteTaskContext(stored: SiteTaskBriefRecord, captureRi
     } } : {}),
     ...(evidence?.captureBinding ? { capture_binding: evidence.captureBinding } : {}),
     ...(evidence?.inventory?.items.some(countsTowardTask) ? { task_items: evidence.inventory.items.filter(countsTowardTask)
-      .map(item => projectTaskItem(item, brief.requestId)) } : {}),
+      .map(item => projectTaskItem(item, brief.requestId, evidence.siteIdentity ?? null)) } : {}),
     // A job created from 2026-11-28 on (`SIMULATION_ON_REQUEST_FIELD`): the Pipeline builds its simulation only once an
     // approved deployment company asks for it (`simulationRequest.ts`). Absent on every earlier job, whose context and
     // digest stay byte for byte what they were.

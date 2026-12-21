@@ -1,17 +1,15 @@
 # Fullshift
 
-> Post a job for robots. A site describes one job that repeats and answers a few quick questions; a video is optional. Fullshift turns it into a job packet: the site's description and answers, a first look at which robots could fit, any video without sound, and a simulation of the site when a deployment company asks for one on a job with a video. Fullshift shares the description, the answers, the city and state, and any video and simulation with the deployment companies it approves, so they can say if they can do the job. A site's name, address and contact details go to a company only when the site agrees to meet it. Free for everyone.
+> Could a robot do your job? A site in the United States describes one repetitive job and checks privately whether a robot could do it. Checking needs no account or email, and companies cannot see a check. The answer draws on published examples of similar work; it is not a test at the site and never certifies performance or safety. A site can ask for a private email when a company could help. Free for everyone.
 
-The job packet holds the site's own description of the job. Fullshift adds a first look at which robots could fit when there is enough detail, using published specifications and where the robots have been used. Fullshift builds a simulation of the site from the video when a deployment company asks for one and the job has a video. The job goes to companies without waiting for a video or a simulation. A deployment company can ask the site for a video.
-
-Fullshift sends each job automatically to the deployment companies it has approved. Fullshift posts jobs from sites in the United States. A job posted under the wording that says so also has a public page at tryblueprint.io/jobs, with the site's name, address and contact details left out; the list is at tryblueprint.io/jobs.json. The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one. A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it; when the company confirms, they have agreed to meet, and Fullshift emails each side the other's contact details. A company answers "Apply", "Not a fit" or "Need more details". Fullshift can't promise any will say yes. After a company applies, the site can accept each company it wants to meet. Once a site and a company agree to meet, the company gets the site's name, address and contact details, and the site gets the company's name and contact details. Any work is agreed between the site and the company. Nothing is charged today. A simulation is a bounded estimate and never certifies physical performance or safety.
+Sites cannot post a job yet. Jobs posted earlier have public pages at tryblueprint.io/jobs, with the site's name, address and contact details left out; the list is at tryblueprint.io/jobs.json. A company answers "Apply", "Not a fit" or "Need more details". Once a site and a company agree to meet, each gets the other's name and contact details. Any work is agreed between the site and the company. Nothing is charged today.
 
 ## Public pages
 
 - [Home](https://tryblueprint.io/)
 - [How it works](https://tryblueprint.io/how-it-works)
-- [Questions: cost, what deployment companies see, privacy, who we are](https://tryblueprint.io/questions)
-- [Post a job (sites)](https://tryblueprint.io/post)
+- [Questions: how a job check works, privacy, cost, who we are](https://tryblueprint.io/questions)
+- [Check a job (sites)](https://tryblueprint.io/post)
 - [For robot providers (deployment companies): request access to jobs](https://tryblueprint.io/jobs)
 - [Open jobs as JSON: public listings for programs](https://tryblueprint.io/jobs.json)
 - [Privacy](https://tryblueprint.io/privacy)

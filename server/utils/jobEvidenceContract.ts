@@ -57,7 +57,7 @@ export const scientificBriefDigest = (brief: Record<string, any>) => crossRuntim
 
 /** Only admitted task-item context affects this source binding; quote and confirmation metadata do not. */
 export const jobEvidenceTaskInventoryDigest = (brief: Record<string, any>, inventory?: TaskItemInventoryRecord | null) =>
-  // Only `task_items` is read, and the site's identity is never removed from them: no identity is needed here.
+  // Read as stored: this digest is compared only with itself on our side, so retained bindings stay valid.
   crossRuntimeDigest(projectWebsiteTaskContext(brief as SiteTaskBriefRecord, undefined, { siteIdentity: null, inventory }).task_items ?? []);
 
 export const jobEvidenceSourceBindingSchema = z.object({

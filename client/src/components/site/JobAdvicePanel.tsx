@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
+import { POSTING_OPEN } from "@/lib/client-env";
 import { withCsrfHeader } from "@/lib/csrf";
 import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
@@ -320,7 +321,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
   return <div className="dj-advice">
     {failed && <JobSnapshot check={check} />}
     {failed && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
-    <button className="dj-chip" type="button" aria-describedby="ai-notice" onClick={run}>
+    <button className={POSTING_OPEN ? "dj-chip" : "dj-chip dj-chip-solid"} type="button" aria-describedby="ai-notice" onClick={run}>
       {failed ? "Try again" : "Check my job"}
     </button>
     <p id="ai-notice"><JobCheckNotice /></p>

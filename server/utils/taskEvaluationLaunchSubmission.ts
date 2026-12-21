@@ -22,6 +22,9 @@ import {
 const COLLECTION = "taskEvaluationLaunches";
 const PREPARATION_COLLECTION = "taskEvaluationLaunchPreparations";
 
+const awaitsForward = (record: Record<string, any>) =>
+  ["forward_pending", "forward_blocked"].includes(String(record.state || ""));
+
 export interface TaskEvaluationLaunchSubmissionContext {
   actorId: string;
   actorRole: "admin" | "ops";
@@ -216,12 +219,12 @@ export async function submitTaskEvaluationLaunch(
   if (
     replayed
     && priorRecord
-    && !["forward_pending", "forward_blocked"].includes(String(priorRecord.state || ""))
+    && (priorRecord.terminal_receipt || !awaitsForward(priorRecord))
   ) {
     res.set("Cache-Control", "no-store");
     return res.status(200).json({
       schema_version: "task_evaluation_launch_web_receipt.v1",
-      status: priorRecord.state,
+      status: priorRecord.terminal_receipt?.status ?? priorRecord.state,
       already_exists: true,
       launch_id: request.launch_id,
       run_id: request.run_id,
@@ -247,14 +250,26 @@ export async function submitTaskEvaluationLaunch(
       ? "queued_dispatch_blocked"
       : "queued_in_pipeline"
     : "forward_blocked";
+  // Set when the Pipeline's terminal receipt, or the forward worker, moved the record during the forward.
+  let moved: Record<string, any> | null;
   try {
-    await withTaskEvaluationLaunchStoreTimeout(ref.set({
-      state,
-      forward: forwarded,
-      forward_attempt_count: priorAttempts + 1,
-      forwarded_at_iso: forwarded.status === "forwarded" ? new Date().toISOString() : null,
-      updated_at_iso: new Date().toISOString(),
-    }, { merge: true }));
+    moved = await withTaskEvaluationLaunchStoreTimeout(db.runTransaction(async (transaction): Promise<Record<string, any> | null> => {
+      const current = (await transaction.get(ref)).data() as Record<string, any> | undefined;
+      if (current && (
+        current.terminal_receipt
+        || !awaitsForward(current)
+        || current.request_digest !== request.request_digest
+        || Number(current.forward_attempt_count || 0) !== priorAttempts
+      )) return current;
+      transaction.set(ref, {
+        state,
+        forward: forwarded,
+        forward_attempt_count: priorAttempts + 1,
+        forwarded_at_iso: forwarded.status === "forwarded" ? new Date().toISOString() : null,
+        updated_at_iso: new Date().toISOString(),
+      }, { merge: true });
+      return null;
+    }));
   } catch (error) {
     const code = taskEvaluationLaunchStoreErrorCode(error);
     logger.error({ code, launchId: request.launch_id, runId: request.run_id },
@@ -269,15 +284,16 @@ export async function submitTaskEvaluationLaunch(
       provider_mutation_performed_inside_web_request: false,
     });
   }
+  const status = moved ? moved.terminal_receipt?.status ?? moved.state : state;
   res.set("Cache-Control", "no-store");
-  return res.status(forwarded.status === "forwarded" ? 202 : 503).json({
+  return res.status(status === "forward_blocked" ? 503 : 202).json({
     schema_version: "task_evaluation_launch_web_receipt.v1",
-    status: state,
+    status,
     already_exists: replayed,
     launch_id: request.launch_id,
     run_id: request.run_id,
     request_digest: request.request_digest,
-    forward: forwarded,
+    forward: moved?.forward ?? forwarded,
     provider_mutation_performed_inside_web_request: false,
     submission_channel: priorRecord?.submission?.channel || initialRecord.submission.channel,
   });

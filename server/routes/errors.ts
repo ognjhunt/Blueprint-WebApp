@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { HTTP_STATUS } from "../constants/http-status";
+import { sanitizeTelemetry } from "../../client/src/lib/invitationPrivacy";
 import { logger, attachRequestMeta } from "../logger";
 import { incrementErrorCount } from "./health";
 
@@ -33,7 +34,9 @@ interface ClientError {
  * POST /api/errors
  */
 router.post("/", (req: Request, res: Response) => {
-  const error = req.body as ClientError;
+  // Cleaned here whatever the browser did first (an open page may be an older build): no signed link, query or email
+  // in any field reaches the log.
+  const error = sanitizeTelemetry(req.body ?? {}) as ClientError;
 
   // Validate required fields
   if (!error.message || !error.timestamp) {

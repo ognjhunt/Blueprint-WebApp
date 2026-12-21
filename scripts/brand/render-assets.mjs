@@ -56,8 +56,8 @@ const out = (file) => path.join(publicDir, file);
 
 // The card's words, as the home page says them (`HOME_TITLE`, `HOME_SEO_DESCRIPTION` and `FREE_FOR_EVERYONE` in
 // client/src/lib/publicCopy.ts). Change them here when the home page's change.
-const CARD_TITLE = "Post a job for robots.";
-const CARD_LINE = "Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.";
+const CARD_TITLE = "Could a robot do your job?";
+const CARD_LINE = "Describe one repetitive job and get a private answer.";
 const CARD_FREE = "Free for everyone.";
 // The card's logo is as high as the 2026-12-14 lockup was at 232 px wide; a longer or shorter name makes it wider or
 // narrower, not smaller.
@@ -125,7 +125,7 @@ p b { color: ${ink}; font-weight: 700; }
   --plate-sheet: ${paper}; --plate-shade: #e3decf; --plate-accent: ${accent}; }
 </style></head><body><div class="card">
 <div class="words">${lockupSvg.replace("<svg ", '<svg class="logo" ')}
-<h1>${escapeHtml(CARD_TITLE.replace(/\.$/, "")).replace(" for ", "<br>for ")}${CARD_TITLE.endsWith(".") ? "<span>.</span>" : ""}</h1>
+<h1>${escapeHtml(CARD_TITLE.slice(0, -1)).replace(" do your ", "<br>do your ")}<span>${escapeHtml(CARD_TITLE.slice(-1))}</span></h1>
 <p>${escapeHtml(CARD_LINE)} <b>${escapeHtml(CARD_FREE)}</b></p>
 <div class="host">${escapeHtml(BRAND_HOST)}</div></div>
 <div class="picture"><svg viewBox="-6 -51 383 342" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" fill="none">${plateMarkup}</svg></div>

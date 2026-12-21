@@ -126,8 +126,8 @@ export function transactionJobLedgerReader(store: Store, transaction: Transactio
 
 /**
  * One capture's video readings (2026-11-24): each paid call at the cost its response was priced at where the ledger
- * recorded one, else at its full reservation (in flight, or its usage unknown), as a preparation row is counted. The
- * ledger's running figure (`exposure_usd`: every call's reservation, raised by any cost above it, never lowered) bounds
+ * recorded one, nothing for a call recorded as never billed (`refused`), else at its full reservation (in flight, or its usage unknown), as a preparation row is counted. The
+ * ledger's running figure (`exposure_usd`: every call's reservation, raised by any cost above it, lowered only for a call that was never billed) bounds
  * what its calls hold or spent, so it is what counts when its calls cannot all be read or one cannot be. Unreadable
  * either way: unbounded.
  */
@@ -137,7 +137,8 @@ function videoReadingMicros(ledger: VideoReadingsLedger): { counted: number; rea
   const complete = budget?.capture_id === ledger.capture_id && Number.isSafeInteger(budget.calls)
     && calls.length === budget.calls && calls.length <= VIDEO_READING_CALLS_READ_LIMIT;
   if (complete) {
-    const each = calls.map(call => call?.state === "recorded" && amount(call.cost_estimate_usd) ? micros(call.cost_estimate_usd)
+    const each = calls.map(call => call?.state === "refused" && call.cost_estimate_usd === 0 ? 0
+      : call?.state === "recorded" && amount(call.cost_estimate_usd) ? micros(call.cost_estimate_usd)
       : amount(call?.reserved_usd) && call.reserved_usd > 0 ? micros(call.reserved_usd) : Infinity);
     if (each.every(Number.isFinite)) {
       const sum = each.reduce((total, value) => total + value, 0);

@@ -228,6 +228,7 @@ export function parseTaskEvaluationLaunchReceipt(value: unknown) {
   return { ok: true as const, receipt };
 }
 
+// Never rewrite a sealed value: the digest is checked on what was parsed.
 export const taskEvaluationDirectExecutionAdoptionReceiptSchema = z.object({
   schema_version: z.literal("task_evaluation_native_direct_execution_adoption.v1"),
   status: z.literal("blocked"),
@@ -246,17 +247,17 @@ export const taskEvaluationDirectExecutionAdoptionReceiptSchema = z.object({
   construction_gate_qualified: z.literal(false),
   controls_qualified: z.literal(false),
   evaluation_ready: z.literal(false),
-  blockers: z.array(z.string().trim().min(1)).min(1),
+  blockers: z.array(z.string().regex(/\S/)).min(1),
   website_projection: z.object({
     configured_scene_offering_status: z.literal("configured_controls_pending"),
     native_construction_status: z.literal("blocked"),
-    native_construction_blockers: z.array(z.string().trim().min(1)).min(1),
+    native_construction_blockers: z.array(z.string().regex(/\S/)).min(1),
     controls_qualified: z.literal(false),
     evaluation_ready: z.literal(false),
     qualification_upgrade_performed: z.literal(false),
   }).strict(),
   source_receipts: z.record(z.string(), z.object({
-    path: z.string().trim().min(1),
+    path: z.string().regex(/\S/),
     size_bytes: z.number().int().positive(),
     sha256: digest,
     schema_version: z.string().nullable().optional(),

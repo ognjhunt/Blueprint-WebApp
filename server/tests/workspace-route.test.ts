@@ -308,6 +308,29 @@ async function api(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+describe("a failed account request", () => {
+  it("logs its cause once and tells the browser none of it", async () => {
+    const { logger } = await import("../logger");
+    const logged = vi.spyOn(logger, "error");
+    const read = vi.spyOn(state.records, "get").mockImplementation(() => { throw new Error("14 UNAVAILABLE: store"); });
+    const response = await api("/station", "robot-1");
+    read.mockRestore();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "We could not do that just now. Please try again." });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([expect.objectContaining({ path: "/station",
+      err: expect.objectContaining({ message: "14 UNAVAILABLE: store" }) }), "Workspace request failed"]);
+    logged.mockRestore();
+  });
+
+  it("logs nothing for a refusal", async () => {
+    const { logger } = await import("../logger");
+    const logged = vi.spyOn(logger, "error");
+    expect((await api("/station", "site-1")).status).toBe(403);
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
 // Owner, 2026-11-23: the sign-up page's one tick is the company's agreement too, so no second prompt before a job.
 describe("a deployment company's sign-up", () => {
   it("records the company's Terms with the versions the page showed, and only then", async () => {

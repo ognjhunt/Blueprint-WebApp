@@ -33,7 +33,7 @@ export const changedTo = (email: string) => `Changed. We email ${email} now.`;
 export const CHANGE_EMAIL_PROVEN = "This job's email is confirmed, so it can't be changed here.";
 /** Only the page the job was posted from changes the address (never an emailed link, never an account's job). */
 export const CHANGE_EMAIL_NOT_HERE = "This job's email can be changed only on the page it was posted from.";
-export const CHANGE_EMAIL_TOO_MANY = "This job's email can't be changed again. Post the job again with the right address.";
+export const CHANGE_EMAIL_TOO_MANY = "This job's email can't be changed again. Email hello@tryblueprint.io for help.";
 export const CHANGE_EMAIL_FAILED = "Your email could not be changed just now. Try again.";
 
 /** The refusals of a change the page shows as they come, by code. */

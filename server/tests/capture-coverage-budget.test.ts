@@ -144,6 +144,43 @@ describe("site assessment dollar ceilings",()=>{
  function seedAssessment(){sharedFakeFirestoreState.docs.set("agentRuns/assessment-one",{task_kind:"site_assessment",status:"running",input:{input:{context:{request_id:"one"}}}});}
  const read=(path:string):any=>sharedFakeFirestoreState.docs.get(path);
 });
+describe("giving back the hold of a call that was never billed",()=>{
+ const budgetPath=`captureCoverageReviews/budget-${humanDecisionDigest({capture_id:metadata.capture_id})}`;
+ const read=(path:string):any=>sharedFakeFirestoreState.docs.get(path);
+ const day=(date:string):number=>read(`durableDailyCaps/model_review_spend_micro_usd__all__${date}`)?.used
+  ?? [...sharedFakeFirestoreState.docs.entries()].find(([key,value])=>key.startsWith("durableDailyCaps/model_review_spend")&&(value as any).day===date)?.[1]?.used;
+ it("releases once however often it is asked, and keeps the call in the ledger",async()=>{
+  const first=await reserveCaptureCoverageInference("gemini-3.8-flash",metadata);await first.record(null);
+  const call=await reserveCaptureCoverageInference("gemini-3.8-flash",metadata);
+  await call.release();await call.release();
+  expect(read(budgetPath)).toMatchObject({calls:2,pending_token:null});expect(read(budgetPath).exposure_usd).toBeCloseTo(1.818624);
+  expect(read(`${budgetPath}/calls/${call.receipt.admission_token}`)).toMatchObject({state:"refused",cost_estimate_usd:0,reserved_usd:1.818624});
+  expect(day(call.receipt.daily_cap_day)).toBe(1_818_624);
+  await expect(call.record(usage)).rejects.toThrow("coverage_budget_admission_changed");
+ });
+ it("gives the day's hold back to the day it was taken from, after midnight",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});
+  try{
+   vi.setSystemTime(Date.parse("2026-12-21T23:59:00Z"));
+   const call=await reserveCaptureCoverageInference("gemini-3.8-flash",metadata);
+   vi.setSystemTime(Date.parse("2026-12-22T00:01:00Z"));
+   await call.release();
+   expect(day("2026-12-21")).toBe(0);expect(day("2026-12-22")).toBeUndefined();
+  }finally{vi.useRealTimers();}
+ });
+ it.each([["priced",usage],["answered with no usage",undefined]])("never releases a call already recorded as %s",async(_label,answer)=>{
+  const call=await reserveCaptureCoverageInference("gemini-3.8-flash",metadata);await call.record(answer);
+  const before=structuredClone(read(budgetPath)),held=day(call.receipt.daily_cap_day);
+  await expect(call.release()).rejects.toThrow("coverage_budget_release_refused");
+  expect(read(budgetPath)).toEqual(before);expect(day(call.receipt.daily_cap_day)).toBe(held);
+ });
+ it("keeps the hold of a call another action has since retired",async()=>{
+  const call=await reserveCaptureCoverageInference("gemini-3.8-flash",metadata);
+  read(`${budgetPath}/calls/${call.receipt.admission_token}`).state="unknown";
+  await expect(call.release()).rejects.toThrow("coverage_budget_release_refused");
+  expect(day(call.receipt.daily_cap_day)).toBe(1_818_624);
+ });
+});
 describe("provider usage normalization retains unexplained exposure",()=>{
  it.each([
   [{promptTokenCount:114,candidatesTokenCount:10,totalTokenCount:12400},12286,"unattributed_total_upper_bound"],

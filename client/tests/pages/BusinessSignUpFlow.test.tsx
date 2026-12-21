@@ -15,9 +15,12 @@ describe("intake-first site signup", () => {
   });
   // Stress test 2026-11-29 (C-9): /signup said "Send a video of the job first." A job is posted from its description
   // (owner, 2026-11-29; as detailed as the site likes, 2026-11-30): a description, the place and an email; a video is optional.
-  it("says the job can be saved to an account after, without restating the form, never a video", () => {
+  // Posting is off until both sides are ready (owner, 2026-12-21): an account is only for a job already posted, so the page says none is needed.
+  it("says a check needs no account, without restating the form, never a video", () => {
     render(<BusinessSignUpFlow />);
-    expect(screen.getByText("You can save your job to an account after you post it.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Check my job" })).toBeInTheDocument();
+    expect(screen.getByText("You don’t need an account to check a job.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/post/i);
     expect(document.body).not.toHaveTextContent(/video/i);
   });
   it("preserves intake attribution without forwarding credentials or an arbitrary redirect", () => {

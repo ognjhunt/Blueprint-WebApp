@@ -84,7 +84,7 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-14f.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-21.png", "brand/og-card-2026-12-14f.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
@@ -93,22 +93,23 @@ describe("build output", () => {
       const version = createHash("sha256").update(fs.readFileSync(distPath(file))).digest("hex").slice(0, 8);
       expect(home, file).toContain(`href="/${file}?v=${version}"`);
     }
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-14f.png"');
+    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-21.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });
 
   // The frame of 2026-11-12: How it works says what is in a job packet and where it goes; "Jobs we support" and
   // "About" are not pages any more.
-  it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
+  // Posting is off until both sides are ready (owner, 2026-12-21), and this build is the one that ships.
+  it("prerenders How it works, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
     // The site's three steps (owner, 2026-12-16: describe, estimate, browse), each still what the code does (publicCopy.ts, HOW_STEPS).
     expect(html).toContain("Your own words. No account, no email.");
-    expect(html).toContain("Compare available offers or ask for a private email when a company could help.");
+    expect(html).toContain("Ask for a private email. Companies never see your request.");
     expect(html).toContain("Add a video any time.");
-    // The privacy promise stays on the home page: "Your identity stays private" (TRUST_CARDS).
-    expect(html).toContain("Your identity stays private");
+    // The privacy promise stays on the home page: "Your check stays private" (TRUST_CARDS).
+    expect(html).toContain("Your check stays private");
     expect(html).toContain("Your name and contact details go only to companies you agree to meet.");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
@@ -309,42 +310,27 @@ describe("build output", () => {
     expect(robots).toContain("Allow: /");
     expect(robots).toContain("Disallow: /world-models/*/workspace");
     expect(llms).toContain("## Public pages");
-    expect(llms).toContain("- [Post a job (sites)](https://tryblueprint.io/post)");
+    expect(llms).toContain("- [Check a job (sites)](https://tryblueprint.io/post)");
     expect(llms).toContain("- [For robot providers (deployment companies): request access to jobs](https://tryblueprint.io/jobs)");
     expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Fullshift approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/Evidence boundary|Task Evaluation Run|Pipeline|abstention/);
     // The agent API and its section went on 2026-11-12: nothing in the published text points an agent at it.
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/agent-access|agent-team|Agent interfaces|paid_evaluations_disabled/);
-    expect(llmsFull).toContain("A simulation is a bounded estimate and never certifies physical performance or safety.");
-    // Sharing is the service (2026-11-12): the job packet goes to approved companies; contact details only by introduction.
+    // Posting is off until both sides are ready (owner, 2026-12-21): both files say what a site can do now, what happens
+    // to a job posted earlier, and nothing of what a new posted job would get.
     for (const text of [llms, llmsFull]) {
-      expect(text).toContain("Fullshift adds a first look at which robots could fit when there is enough detail,");
-      // The simulation is built when a deployment company asks for it, and a company can publish a deployment offer (owner, 2026-11-28).
-      // A video is optional (owner, 2026-11-29): the packet holds any video the site added.
-      expect(text).toContain("The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one.");
-      expect(text).not.toMatch(/required video|films one job/);
-      expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it; when the company confirms, they have agreed to meet, and Fullshift emails each side the other's contact details.");
-      expect(text).not.toMatch(/pilot offer/i);
-      expect(text).not.toMatch(/simulation when it is ready|while the simulation is being built/);
+      expect(text).toContain("The answer draws on published examples of similar work; it is not a test at the site and never certifies performance or safety.");
+      expect(text).toContain("A site can ask for a private email when a company could help.");
+      expect(text).toContain("Sites cannot post a job yet.");
+      expect(text).toContain("Once a site and a company agree to meet, each gets the other's name and contact details.");
+      expect(text).not.toMatch(/job packet|shares the description|sends each job|publish a deployment offer/i);
+      expect(text).not.toMatch(/required video|films one job|pilot offer|early trial|Tested it/i);
+      expect(text).not.toMatch(/only the summary the site approved|never sees the video/);
     }
-    expect(llmsFull).not.toMatch(/early trial/i);
-    // The answers the company form offers, as the site sees them, and what agreeing to meet gives each side (review, 2026-11-12).
-    expect(llmsFull).toContain("Fullshift sends each job automatically to the deployment companies it has approved.");
-    expect(llmsFull).toContain("A company answers \"Apply\", \"Not a fit\" or \"Need more details\". Fullshift can't promise any will say yes.");
-    // No company can give a tested answer (owner, 2026-11-25), and the first look is the site's own: companies are not promised one.
-    for (const text of [llms, llmsFull]) {
-      expect(text).not.toMatch(/Tested it/);
-      // A video is optional (owner, 2026-11-29): what is shared names the answers and the place, and any video.
-      expect(text).toContain("Fullshift shares the description, the answers, the city and state, and any video and simulation with the deployment companies it approves");
-    }
-    expect(llmsFull).not.toMatch(/so they can test it/);
-    expect(llmsFull).toContain("Once a site and a company agree to meet, the company gets the site's name, address and contact details, and the site gets the company's name and contact details.");
-    expect(llmsFull).not.toMatch(/approves by hand\. Each job|Some jobs are held/);
-    expect(llmsFull).not.toMatch(/only the summary the site approved|never sees the video/);
     expect(llms).toContain("https://tryblueprint.io/questions");
     // The home page's words (owner, 2026-11-12 ~19:15Z: the outcome, not "job packet"). No early trial is described (dropped 2026-11-14).
-    expect(llms).toContain("Post a job for robots.");
+    expect(llms).toContain("Could a robot do your job?");
     expect(llms).not.toMatch(/early trial|openly available robot software/i);
     expect(llms).toContain("Free for everyone.");
     expect(llms).not.toMatch(/top AI robots|which did best|Which robot could do your job/);
@@ -363,7 +349,8 @@ describe("build output", () => {
     expect(homeHtml).not.toMatch(/data-open-now|See open jobs/);
     expect(homeHtml).toContain("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
     expect(homeHtml).toContain("What do you do, and what would you like to improve?");
-    expect(homeHtml).toContain("Find a company or get notified");
+    expect(homeHtml).toContain("Hear when a company could help");
+    expect(homeHtml).not.toContain("Post a job");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
     // The hero's six example buttons and the "How it works" switch (2026-12-10): the site's three steps and a company's three.
     expect(homeHtml).toContain("Start from an example");
@@ -394,14 +381,15 @@ describe("build output", () => {
     // The start form is in the prerendered page, ready to type in (walk finding F1, 2026-12-02: a slow phone saw only
     // "Loading…" for about 5 s). Static HTML still cannot submit anything: its button is held until the page's script
     // runs, and the device's saved copy is taken up before anything is sent (SiteCaptureStart.tsx).
-    expect(siteHtml).toContain("Post a job");
+    // Posting is off (owner, 2026-12-21): the page is the check, with no address, no email and nothing to post.
+    expect(siteHtml).not.toMatch(/Post a job|Post my job/);
+    for (const id of ["post-details", "start-location", "start-email"]) expect(siteHtml).not.toContain(`id="${id}"`);
     expect(siteHtml).not.toContain("Loading…");
-    expect(siteHtml).toContain('aria-label="Post a job"');
-    expect(siteHtml).toMatch(/<form [^>]*method="post"[^>]*aria-label="Post a job"/);
+    expect(siteHtml).toMatch(/<form [^>]*method="post"[^>]*aria-label="Check your job"/);
     expect(siteHtml).toContain('rel="canonical" href="https://tryblueprint.io/post"');
     expect(siteHtml).toContain('id="start-task"');
     expect(siteHtml).toContain(">Describe the job</label>");
-    expect(siteHtml).toMatch(/<button type="submit" class="bare-button" disabled=""[^>]*>Post my job<\/button>/);
+    expect(siteHtml).toMatch(/<button type="button" class="dj-chip dj-chip-solid" disabled=""[^>]*>Check my job<\/button>/);
     expect(siteHtml).not.toMatch(/<fieldset class="contents"[^>]*disabled/);
     expect(siteHtml).not.toContain("How this works");
     // The country comes from the address; its select opens only to correct it.

@@ -159,7 +159,7 @@ export function serveStatic(
   const distPath =
     distPathOverride ?? path.resolve(__dirname, "..", "dist", "public");
   const indexPath = path.resolve(distPath, "index.html");
-  const htmlCache = new Map<string, string | null>();
+  const htmlCache = new Map<string, string>();
 
   if (!fs.existsSync(distPath)) {
     throw new Error(
@@ -167,17 +167,16 @@ export function serveStatic(
     );
   }
 
+  // Only files that exist are kept: the path comes from the visitor's address, so remembering a miss would let made-up
+  // addresses grow the map without end.
   const readCachedHtml = (filePath: string) => {
-    if (htmlCache.has(filePath)) {
-      return htmlCache.get(filePath) ?? null;
-    }
-
+    const cached = htmlCache.get(filePath);
+    if (cached !== undefined) return cached;
     try {
       const html = fs.readFileSync(filePath, "utf8");
       htmlCache.set(filePath, html);
       return html;
     } catch {
-      htmlCache.set(filePath, null);
       return null;
     }
   };

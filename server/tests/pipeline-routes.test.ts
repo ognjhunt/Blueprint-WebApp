@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parsePipelineAttachmentSyncPayload } from "../utils/pipelineAttachmentContract";
+import { teamJobAccess } from "../utils/teamJobAccess";
 
 process.env.FIREHOSE_BASE_URL = "https://example.com";
 
@@ -28,6 +29,7 @@ const state = vi.hoisted(() => ({
   }>,
   collectionDocData: {} as Record<string, Record<string, Record<string, unknown>>>,
   notesAdds: [] as Array<Record<string, unknown>>,
+  transactions: Promise.resolve() as Promise<unknown>,
   storageText: "",
   storageShouldFail: false,
   signedUrlCalls: [] as Array<{ bucket: string; objectPath: string; options: Record<string, unknown> }>,
@@ -42,17 +44,24 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({
     },
   },
   dbAdmin: {
-    runTransaction: async (callback: (transaction: {
+    // One at a time, as Firestore serialises transactions that touch the same document.
+    runTransaction: (callback: (transaction: {
       get: (ref: { get: () => Promise<unknown> }) => Promise<unknown>;
       set: (ref: { set: (payload: Record<string, unknown>, options?: Record<string, unknown>) => Promise<unknown> }, payload: Record<string, unknown>, options?: Record<string, unknown>) => void;
+      update: (ref: { update: (payload: Record<string, unknown>) => Promise<unknown> }, payload: Record<string, unknown>) => void;
     }) => Promise<unknown>) => {
-      const writes: Array<() => Promise<unknown>> = [];
-      const result = await callback({
-        get: (ref) => ref.get(),
-        set: (ref, payload, options) => { writes.push(() => ref.set(payload, options)); },
+      const run = state.transactions.then(async () => {
+        const writes: Array<() => Promise<unknown>> = [];
+        const result = await callback({
+          get: (ref) => ref.get(),
+          set: (ref, payload, options) => { writes.push(() => ref.set(payload, options)); },
+          update: (ref, payload) => { writes.push(() => ref.update(payload)); },
+        });
+        for (const write of writes) await write();
+        return result;
       });
-      for (const write of writes) await write();
-      return result;
+      state.transactions = run.catch(() => undefined);
+      return run;
     },
     collection: (name: string) => {
       if (name === "inboundRequests") {
@@ -364,9 +373,9 @@ describe("pipeline integration routes", () => {
             },
           },
           pipeline: {
-            scene_id: "scene-0",
-            capture_id: "cap-0",
-            pipeline_prefix: "scenes/scene-0/captures/cap-0/pipeline",
+            scene_id: "scene-1",
+            capture_id: "cap-1",
+            pipeline_prefix: "scenes/scene-1/captures/cap-1/pipeline",
             artifacts: {
               readiness_report_uri: "gs://bucket/existing-readiness.md",
             },
@@ -1215,5 +1224,219 @@ describe("pipeline integration routes", () => {
     } finally {
       await stopServer(server);
     }
+  });
+});
+
+describe("pipeline rights verdict", () => {
+  const previews = {
+    preview_manifest_uri: "gs://bucket/preview.json",
+    worldlabs_launch_url: "https://worlds.example.test/launch",
+  };
+
+  beforeEach(() => {
+    process.env.PIPELINE_SYNC_ALLOWED_GCS_PREFIXES = "gs://bucket/";
+    process.env.PIPELINE_SYNC_TOKEN = "secret";
+  });
+
+  async function readReadiness(record: Record<string, unknown>) {
+    state.docData = record;
+    state.queryDocs = [{ ref: { id: "req-1", update: state.docUpdate }, data: () => record }];
+    const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+    try {
+      const get = async (url: string) => {
+        const response = await fetch(`${baseUrl}${url}`, { headers: signedPipelineRequest({}).headers });
+        expect(response.status).toBe(200);
+        return await response.json() as Record<string, any>;
+      };
+      const status = await get("/status/req-1");
+      const hosted = await get("/hosted-readiness/req-1");
+      return [status.hostedReviewReadiness, { ready: hosted.ready, blockers: hosted.blockers }];
+    } finally {
+      await stopServer(server);
+    }
+  }
+
+  it.each(["blocked", "needs_review"])("is not ready for hosted review while the verdict is %s", async (verdict) => {
+    for (const record of [
+      { pipeline: { artifacts: previews }, evaluation_readiness: { rights_review_status: verdict } },
+      { pipeline: { artifacts: previews, rights_review_status: verdict } },
+    ]) {
+      for (const readiness of await readReadiness(record)) {
+        expect(readiness).toMatchObject({ ready: false, blockers: [`rights_review:${verdict}`] });
+      }
+    }
+  });
+
+  it.each(["cleared", undefined])("is ready as before when the verdict is %s", async (verdict) => {
+    const record = { pipeline: { artifacts: previews }, evaluation_readiness: { rights_review_status: verdict } };
+    for (const readiness of await readReadiness(record)) {
+      expect(readiness).toMatchObject({ ready: true, blockers: [] });
+    }
+  });
+
+  it("stores a blocked verdict, which closes the job and keeps the city event from hosted review", async () => {
+    const record = { request: { buyerType: "site_operator" }, context: { demandCity: "Durham, NC" }, pipeline: { artifacts: previews } };
+    state.queryDocs = [{ ref: { id: "req-1", update: state.docUpdate }, data: () => record }];
+    const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+    try {
+      const response = await fetch(`${baseUrl}/attachments`, {
+        method: "POST",
+        ...signedPipelineRequest({
+          ...pipelineAttachmentFixture,
+          authoritative_state_update: false,
+          evaluation_readiness: { rights_review_status: "blocked" },
+        }),
+      });
+      expect(response.status).toBe(200);
+      const stored = state.docUpdate.mock.calls[0][0] as Record<string, any>;
+      expect(teamJobAccess({ ...record, ...stored }).reason).toBe("rights_blocked");
+      expect(stored.ops.proof_path.hosted_review_ready_at).toBeNull();
+      const events = findCollectionWrites("operatingGraphEvents");
+      expect(events.length).toBeGreaterThan(0);
+      for (const event of events) expect(event.payload.stage).not.toBe("hosted_review_ready");
+    } finally {
+      await stopServer(server);
+    }
+  });
+});
+
+describe("two pipeline syncs for one job at once", () => {
+  beforeEach(() => {
+    process.env.PIPELINE_SYNC_ALLOWED_GCS_PREFIXES = "gs://bucket/";
+    process.env.PIPELINE_SYNC_TOKEN = "secret";
+  });
+
+  const base = {
+    schema_version: "v1",
+    request_id: "req-1",
+    site_submission_id: "req-1",
+    buyer_request_id: "buyer-req-1",
+    capture_job_id: "job-1",
+    capture_id: "cap-1",
+  };
+  const rights = {
+    ...base,
+    artifacts: { preview_manifest_uri: "gs://bucket/preview.json" },
+    evaluation_readiness: { rights_review_status: "blocked" },
+  };
+  const other = { ...base, artifacts: { dashboard_summary_uri: "gs://bucket/dashboard.json" } };
+
+  it.each([["rights first", rights, other], ["rights last", other, rights]])(
+    "keeps both, %s",
+    async (_order, first, second) => {
+      let record: Record<string, any> = { site_submission_id: "req-1" };
+      const update = vi.fn(async (payload: Record<string, unknown>) => {
+        // The write lands late, as a network write does; Firestore replaces each named field whole.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        record = { ...record, ...payload };
+      });
+      state.queryDocs = [{ ref: { id: "req-1", update }, data: () => record }];
+      const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+      try {
+        const responses = await Promise.all([first, second].map((body) =>
+          fetch(`${baseUrl}/attachments`, { method: "POST", ...signedPipelineRequest(body) })));
+        expect(responses.map((response) => response.status)).toEqual([200, 200]);
+        expect(Object.keys(record.pipeline.artifacts).sort())
+          .toEqual(["dashboard_summary_uri", "preview_manifest_uri"]);
+        expect(record.evaluation_readiness.rights_review_status).toBe("blocked");
+      } finally {
+        await stopServer(server);
+      }
+    },
+  );
+});
+
+describe("what a later pipeline sync may replace", () => {
+  beforeEach(() => {
+    process.env.PIPELINE_SYNC_ALLOWED_GCS_PREFIXES = "gs://bucket/";
+    process.env.PIPELINE_SYNC_TOKEN = "secret";
+  });
+
+  async function syncInTurn(start: Record<string, unknown>, ...bodies: Array<Record<string, unknown>>) {
+    let record: Record<string, any> = { site_submission_id: "req-1", ...start };
+    const update = vi.fn(async (payload: Record<string, unknown>) => { record = { ...record, ...payload }; });
+    state.queryDocs = [{ ref: { id: "req-1", update }, data: () => record }];
+    const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+    try {
+      for (const body of bodies) {
+        const response = await fetch(`${baseUrl}/attachments`, {
+          method: "POST",
+          ...signedPipelineRequest({
+            schema_version: "v1",
+            request_id: "req-1",
+            site_submission_id: "req-1",
+            buyer_request_id: "buyer-req-1",
+            capture_job_id: "job-1",
+            ...body,
+          }),
+        });
+        expect(response.status).toBe(200);
+      }
+      return record;
+    } finally {
+      await stopServer(server);
+    }
+  }
+
+  const world = "gs://bucket/cap-1/world.json";
+  const first = (verdict: string) => ({
+    capture_id: "cap-1",
+    scene_id: "scene-1",
+    pipeline_prefix: "scenes/scene-1/captures/cap-1/pipeline",
+    artifacts: { worldlabs_world_manifest_uri: world },
+    derived_assets: { preview_simulation: { status: "generated" } },
+    evaluation_readiness: { rights_review_status: verdict, missing_evidence: ["scale"] },
+  });
+
+  it.each([{ rights_review_status: null }, { preview_status: "queued" }])(
+    "keeps a blocked verdict when the next sync says %o",
+    async (readiness) => {
+      const record = await syncInTurn({}, first("blocked"), { capture_id: "cap-1", evaluation_readiness: readiness });
+      expect(record.evaluation_readiness.rights_review_status).toBe("blocked");
+    },
+  );
+
+  it("lets a stated clearance lift a block", async () => {
+    const record = await syncInTurn({ pipeline: { rights_review_status: "blocked" } }, first("blocked"),
+      { capture_id: "cap-1", evaluation_readiness: { rights_review_status: "cleared" } });
+    expect(record.evaluation_readiness.rights_review_status).toBe("cleared");
+    expect(record.pipeline.rights_review_status).toBeUndefined();
+  });
+
+  it("keeps a verdict stored on the pipeline block through a sync that states none", async () => {
+    const record = await syncInTurn({ pipeline: { capture_id: "cap-1", rights_review_status: "needs_review" } },
+      { capture_id: "cap-2" });
+    expect(record.pipeline.rights_review_status).toBe("needs_review");
+  });
+
+  it("keeps adding to one recording, also from a sync that names none", async () => {
+    const record = await syncInTurn({}, first("cleared"),
+      { capture_id: "", artifacts: { dashboard_summary_uri: "gs://bucket/dashboard.json" } });
+    expect(record.pipeline.capture_id).toBe("cap-1");
+    expect(record.pipeline.artifacts).toEqual({
+      worldlabs_world_manifest_uri: world,
+      dashboard_summary_uri: "gs://bucket/dashboard.json",
+    });
+    expect(record.derived_assets.preview_simulation.status).toBe("generated");
+    expect(record.evaluation_readiness.missing_evidence).toEqual(["scale"]);
+  });
+
+  it.each([{}, { evaluation_readiness: { rights_review_status: null } }])(
+    "shows nothing of the old recording as the new one's, and keeps its hold (%o)",
+    async (readiness) => {
+      const record = await syncInTurn({}, first("blocked"),
+        { capture_id: "cap-2", artifacts: { dashboard_summary_uri: "gs://bucket/cap-2/dashboard.json" }, ...readiness });
+      expect(record.pipeline).toMatchObject({ capture_id: "cap-2", scene_id: "", pipeline_prefix: "" });
+      expect(record.pipeline.artifacts).toEqual({ dashboard_summary_uri: "gs://bucket/cap-2/dashboard.json" });
+      expect(record.derived_assets.preview_simulation).toBeUndefined();
+      expect(record.evaluation_readiness.rights_review_status).toBe("blocked");
+      expect(record.evaluation_readiness.missing_evidence).toBeUndefined();
+      expect(record.evaluation_readiness.preview_status).toBeUndefined();
+    },
+  );
+
+  it("does not carry an old recording's clearance to the new one", async () => {
+    const record = await syncInTurn({}, first("cleared"), { capture_id: "cap-2" });
+    expect(record.evaluation_readiness.rights_review_status).toBeUndefined();
   });
 });

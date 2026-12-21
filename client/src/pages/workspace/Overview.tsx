@@ -5,6 +5,7 @@ import { Frame, ActionLink, Empty, Feedback, Tag } from "@/components/workspace/
 import { CompanyHome, CompanyHomeHeading, useCompanyHome, useCompanyOffers } from "@/components/workspace/CompanyHome";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
 import { jobDrawingFor } from "@/lib/jobDrawings";
+import { SITE_ACTION } from "@/lib/publicCopy";
 import { placeLine, rowTitle } from "@/lib/yourJobsRow";
 import type { WorkspaceTask } from "@/types/workspace";
 import "@/components/workspace/workspaceStyles";
@@ -139,7 +140,7 @@ export default function Overview() {
       title={site ? "Your jobs" : "Overview"}
       heading={company ? <CompanyHomeHeading offers={offers} organization={query.data?.profile.organization ?? ""}
         primaryFindJobs={!publishFirst} /> : undefined}
-      action={site ? <ActionLink href="/post" primary>Post a job</ActionLink> : undefined}
+      action={site ? <ActionLink href="/post" primary>{SITE_ACTION}</ActionLink> : undefined}
     >
       {company && <CompanyHome home={home} offers={offers}>
         {tasks.length > 0 && (
@@ -156,7 +157,7 @@ export default function Overview() {
       ) : currentUser && !currentUser.emailVerified ? (
         <VerifyToSeeJobs />
       ) : (
-        <Empty title="No jobs yet" href="/post" action="Post a job">
+        <Empty title="No jobs yet" href="/post" action={SITE_ACTION}>
           {/* A job is posted from its description (owner, 2026-11-29); a video is optional (stress test C-9). */}
           Jobs saved to your account open from here.
         </Empty>
