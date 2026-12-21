@@ -26,10 +26,21 @@ router.post("/", async (req, res) => {
   // A video the person added, once it has been read: what it shows goes to the review beside the task. One that was not
   // read, or is not held, changes nothing: the check runs on the words alone.
   const video = input.data.video;
-  const seen = video ? await jobCheckVideoReading(video).catch(() => null) : null;
+  let seen: string | null = null;
+  // Not held (never read, past its time, taken back) is one thing; a record that could not be read just now is another,
+  // and the page is told which, so it does not give up a video the server still has (second review, 2026-12-21).
+  let unreachable = false;
+  if (video) {
+    try {
+      seen = await jobCheckVideoReading(video);
+    } catch {
+      unreachable = true;
+    }
+  }
   const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink, seen ? video : undefined, input.data.consent);
   // Said with the answer, so the page claims a video only for an answer that had one.
   if (seen) res.set("X-Job-Check-Video", "used");
+  else if (unreachable) res.set("X-Job-Check-Video", "unavailable");
   // A used video is kept as long as its check, not the one day an unused one gets.
   if (seen && video) void trackBackgroundWork(Promise.resolve(claimJobCheckVideo(video)).catch(() => false));
   if (!getUsableOpenAiApiKey()) {
@@ -103,8 +114,13 @@ router.post("/video", async (req, res, next) => {
 }, async (req: VideoRequest, res) => {
   const file = req.file;
   if (!file) return res.sendStatus(400);
+  // The page can close the connection once the bytes are in: the person pressed "Remove video". The store asks before it
+  // counts, keeps or reads anything, so a video taken back at that moment is not kept.
+  let gone = false;
+  res.once("close", () => { if (!res.writableEnded) gone = true; });
   try {
-    const { id } = await storeJobCheckVideo(file, typeof req.body?.statement === "string" ? req.body.statement : "", clientIpRateLimitKey(req));
+    const { id } = await storeJobCheckVideo(file, typeof req.body?.statement === "string" ? req.body.statement : "", clientIpRateLimitKey(req),
+      undefined, () => !gone && !req.socket?.destroyed);
     res.status(201).json({ video: id });
   } catch (error) {
     refuse(res, error);

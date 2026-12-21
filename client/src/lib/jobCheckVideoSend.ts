@@ -95,13 +95,21 @@ export async function sendJobCheckVideo(file: File, options: {
   return { problem: "unread" };
 }
 
-/** Ask the server to delete a video now. Best effort and silent: one that is not deleted here is deleted at the end of its time. */
-export async function removeJobCheckVideo(id: string): Promise<void> {
-  try {
-    await fetch(`/api/job-check/video/${encodeURIComponent(id)}`, {
-      method: "DELETE", headers: await withAppCheckHeader(await withCsrfHeader({}, { refresh: true })), cache: "no-store", referrerPolicy: "no-referrer",
-    });
-  } catch {
-    // Nothing to tell the person: the video is already out of their checks.
+/**
+ * Ask the server to delete a video now. Silent: the video is already out of the person's checks. An ask that does not
+ * get through is made once more; after that the video is deleted at the end of its time instead.
+ */
+export async function removeJobCheckVideo(id: string, againAfterMs = 1500): Promise<void> {
+  for (let asked = 0; asked < 2; asked++) {
+    if (asked) await new Promise(resolve => window.setTimeout(resolve, againAfterMs));
+    try {
+      const response = await fetch(`/api/job-check/video/${encodeURIComponent(id)}`, {
+        method: "DELETE", headers: await withAppCheckHeader(await withCsrfHeader({}, { refresh: true })), cache: "no-store", referrerPolicy: "no-referrer",
+      });
+      // Deleted, or already gone.
+      if (response.ok || response.status === 404) return;
+    } catch {
+      // Ask again.
+    }
   }
 }

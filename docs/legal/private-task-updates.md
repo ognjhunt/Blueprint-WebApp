@@ -87,8 +87,12 @@ What happens to the video:
   the reading said. The staff pages cannot play the video.
 - **Taken back:** while a video is in play, the line under the result ends with
   **Remove video**. Pressing it takes the video out of every later check from
-  that page and deletes its file and record at once
-  (`DELETE /api/job-check/video/:id`). A result already on the page stays.
+  that page and asks the server to delete its file and record at once
+  (`DELETE /api/job-check/video/:id`). If that request does not get through it
+  is made once more; a video still not deleted then goes at the end of its
+  time. Pressed while the video is still being sent or stored, it stops the
+  upload, and the server keeps and reads nothing of it. A result already on the
+  page stays.
 - **Said truthfully:** the server says with each answer whether it used the
   video. The page says "This result includes your video." only then. If the
   second check fails, the first answer stays on the page untouched.

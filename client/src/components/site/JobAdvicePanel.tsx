@@ -11,8 +11,19 @@ import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
 type Status = "idle" | "busy" | "slow" | "failed" | "timeout" | "local" | "done";
-/** Whether the server made this answer with the video it was sent (`X-Job-Check-Video`). */
-const usedVideo = (response: { headers?: { get?(name: string): string | null } }) => response.headers?.get?.("X-Job-Check-Video") === "used";
+/**
+ * What the server says it did with the video a check was sent (`X-Job-Check-Video`): made the answer with it ("used"),
+ * could not get at it just now ("unavailable": it still has it), or does not hold a reading of it at all ("none").
+ */
+function videoAnswer(response: { headers?: { get?(name: string): string | null } }): "used" | "unavailable" | "none" {
+  const said = response.headers?.get?.("X-Job-Check-Video");
+  return said === "used" || said === "unavailable" ? said : "none";
+}
+/** Whether the person is part-way through typing something: an answer on the page is never swapped under that. */
+function typing() {
+  const field = document.activeElement;
+  return (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value.trim().length > 0;
+}
 
 // A home press covers just the words typed there. Never add saved answers or
 // earlier calculator edits to that request. Later edits need their own press.
@@ -32,8 +43,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   const quiet = useRef<AbortController | null>(null);
   /** The last check that answered: what it sent, for which words, and whether the server used the video. */
   const answered = useRef<{ input: string; revision: string; withVideo: boolean } | null>(null);
-  const live = useRef({ revision, onReviewed });
-  live.current = { revision, onReviewed };
+  const live = useRef({ revision, onReviewed, enabled });
+  live.current = { revision, onReviewed, enabled };
   const exampleOnly = task === description && isUntouchedExample(words);
   const checking = status === "busy" || status === "slow";
   useLayoutEffect(() => {
@@ -86,6 +97,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     while (active.current && !controller.signal.aborted) await new Promise(resolve => window.setTimeout(resolve, 150));
     const last = answered.current;
     if (controller.signal.aborted || !last || last.withVideo || last.revision !== live.current.revision) return;
+    // Not while checks are off for the page (the person has moved on to a company), and not under someone typing.
+    if (!live.current.enabled || typing()) return;
     void checkWithVideo(last.input, last.revision, sent.id);
   }
 
@@ -111,7 +124,11 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (!result.facts && (!result.capability || !result.question)) return;
       // The page moved on while this was out (new words, or the person's own check): leave what it shows.
       if (controller.signal.aborted || active.current || live.current.revision !== forRevision || videoId.current !== id) return;
-      if (!usedVideo(response)) return dropVideo();
+      if (!live.current.enabled || typing()) return;
+      const said = videoAnswer(response);
+      // The server still has the video but could not get at it for this check: it goes with the next one.
+      if (said === "unavailable") return;
+      if (said !== "used") return dropVideo();
       live.current.onReviewed(result);
       answered.current = { input, revision: forRevision, withVideo: true };
       setVideo({ phase: "read", included: true });
@@ -178,10 +195,12 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
         onReviewed(result);
         setStatus("done");
         // The server says whether it used the video: the page claims it only then.
-        const withVideo = Boolean(sentVideo) && usedVideo(response);
+        const said = sentVideo ? videoAnswer(response) : "none";
+        const withVideo = said === "used";
         answered.current = { input, revision, withVideo };
         if (sentVideo && videoId.current === sentVideo) {
           if (withVideo) setVideo({ phase: "read", included: true });
+          else if (said === "unavailable") setVideo({ phase: "read", included: false });
           else dropVideo();
         }
       }
