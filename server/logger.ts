@@ -1,4 +1,6 @@
-import pino from "pino";
+import pino, { stdSerializers } from "pino";
+
+import { redactTelemetryText } from "../client/src/lib/invitationPrivacy";
 
 // Sensitive fields to redact from logs
 const REDACTED_FIELDS = [
@@ -23,6 +25,8 @@ const REDACTED_FIELDS = [
   "error.body",
   "error.config.headers.Authorization",
   "error.config.headers.authorization",
+  "err.config.headers.Authorization",
+  "err.config.headers.authorization",
 ];
 
 // Determine log level based on environment
@@ -35,9 +39,43 @@ const getLogLevel = (): string => {
 
 const isoTimestamp = () => `,"time":"${new Date().toISOString()}"`;
 
+// A Firestore "missing index" message is only useful with its link, which names no person.
+const INDEX_LINK = /(https:\/\/console\.firebase\.google\.com\/[^\s"'<>]+)/;
+
+/** An error's words can quote an address, a link, or the text a parser was given. */
+function scrubbed(value: unknown, seen: WeakSet<object>, depth: number): unknown {
+  if (typeof value === "string") {
+    return value.replace(/"[\s\S]{0,80}?"(?:\.\.\.)? is not valid JSON/g, '"[body]" is not valid JSON')
+      .split(INDEX_LINK).map((part, i) => (i % 2 ? part : redactTelemetryText(part))).join("");
+  }
+  if (value === null || typeof value !== "object") return value;
+  if (ArrayBuffer.isView(value)) return "[bytes]";
+  if (typeof (value as { toJSON?: unknown }).toJSON === "function") {
+    return scrubbed((value as { toJSON: () => unknown }).toJSON(), seen, depth + 1);
+  }
+  if (seen.has(value) || depth > 6) return "[…]";
+  seen.add(value);
+  const copy = Array.isArray(value)
+    ? value.map((item) => scrubbed(item, seen, depth + 1))
+    : Object.fromEntries(Object.entries(value).map(([key, item]) =>
+        [key, key === "body" ? "[REDACTED]" : scrubbed(item, seen, depth + 1)]));
+  seen.delete(value);
+  return copy;
+}
+
+/**
+ * An Error's own fields are not enumerable, so without this it prints as `{}`. Anything that is not an Error is written
+ * as it was. The code logs under both `error` and `err`.
+ */
+function serializeError(value: unknown) {
+  if (!(value instanceof Error)) return value;
+  return scrubbed(stdSerializers.err(value), new WeakSet(), 0);
+}
+
 // Exported so a test can write the same lines to its own stream.
-export const loggerOptions: pino.LoggerOptions = {
+export const loggerOptions: NonNullable<Parameters<typeof pino>[0]> = {
   level: getLogLevel(),
+  serializers: { err: serializeError, error: serializeError },
   redact: {
     paths: REDACTED_FIELDS,
     censor: "[REDACTED]",

@@ -21,6 +21,7 @@ declare module "pino" {
     level?: string;
     redact?: PinoRedactOptions;
     base?: Record<string, unknown>;
+    serializers?: Record<string, (value: unknown) => unknown>;
     timestamp?: boolean | (() => string);
     transport?: {
       target: string;
@@ -28,5 +29,6 @@ declare module "pino" {
     };
   }
 
-  export default function pino(options?: PinoOptions): PinoLogger;
+  export default function pino(options?: PinoOptions, stream?: { write: (line: string) => void }): PinoLogger;
+  export const stdSerializers: { err: (error: Error) => unknown };
 }
