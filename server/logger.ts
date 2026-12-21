@@ -19,6 +19,8 @@ const REDACTED_FIELDS = [
   "contact.email",
   "user.email",
   "req.body.email",
+  "err.body",
+  "error.body",
   "error.config.headers.Authorization",
   "error.config.headers.authorization",
 ];
@@ -33,8 +35,8 @@ const getLogLevel = (): string => {
 
 const isoTimestamp = () => `,"time":"${new Date().toISOString()}"`;
 
-// Create the logger instance
-export const logger = pino({
+// Exported so a test can write the same lines to its own stream.
+export const loggerOptions: pino.LoggerOptions = {
   level: getLogLevel(),
   redact: {
     paths: REDACTED_FIELDS,
@@ -46,6 +48,11 @@ export const logger = pino({
     env: process.env.NODE_ENV || "development",
   },
   timestamp: isoTimestamp,
+};
+
+// Create the logger instance
+export const logger = pino({
+  ...loggerOptions,
   // Format options for development
   ...(process.env.NODE_ENV !== "production" && {
     transport: {

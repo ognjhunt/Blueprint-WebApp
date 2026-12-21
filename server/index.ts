@@ -1,4 +1,4 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express, { type Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import { createServer } from "http";
@@ -6,7 +6,6 @@ import rateLimit from "express-rate-limit";
 import { GLOBAL_RATE_LIMIT_SKIP_PATHS } from "./utils/globalRateLimitPolicy";
 
 import { registerRoutes } from "./routes";
-import { loggedRequestPath } from "./utils/blueprintWorkLogPrivacy";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic } from "./vite";
@@ -14,9 +13,10 @@ import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
-import { attachRequestMeta, logger, logSecurityEvent } from "./logger";
+import { logger, logSecurityEvent } from "./logger";
 import { describeInviteeAllowlist } from "./utils/inviteeAllowlist";
 import { trackRequests } from "./utils/requestTracking";
+import { appErrorHandler } from "./utils/appErrorHandler";
 import { validateEnv } from "./config/env";
 import { createRateLimitRedisStore } from "./utils/rate-limit-redis";
 import {
@@ -319,29 +319,7 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
   let viteHmr = false;
   server.on("upgrade", refuseUpgrades({ viteHmr: () => viteHmr }));
 
-  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    // A browser never sees an exception's own text (it reaches forms word for word): one plain sentence instead,
-    // and the cause stays in the log below.
-    const message = status === 413 ? "That was too large to send." : "Something went wrong on our side. Please try again.";
-
-    if (!res.headersSent) {
-      res.status(status).json({ message });
-    }
-
-    logger.error(
-      {
-        ...attachRequestMeta({
-          requestId: res.locals?.requestId,
-          method: req.method,
-          path: loggedRequestPath(req.originalUrl || req.url),
-          status,
-        }),
-        err,
-      },
-      "Unhandled application error",
-    );
-  });
+  app.use(appErrorHandler);
 
   const publicDir = getPublicAssetDir(isProduction);
   const robotsPath = getPublicAssetPath(isProduction, "robots.txt");
