@@ -251,6 +251,15 @@ describe("the visit forms", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("draws its fields as the page's forms do, and takes one time when recording", async () => {
+    await panel({ state: "none", zone: "America/Chicago", rev: 0 }, "company");
+    click("We already agreed a time");
+    expect(date().closest(".ms-form")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Add another time" })).toBeNull();
+    click("Propose a site visit");
+    expect(screen.getByRole("button", { name: "Add another time" })).toBeTruthy();
+  });
+
   it("says Saved only over the rules that were sent", async () => {
     let answer!: () => void;
     const fetchMock = vi.fn(() => new Promise<Response>(resolve => { answer = () => resolve(new Response("{}", { status: 200 })); }));

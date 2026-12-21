@@ -134,7 +134,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       {!editing && <button type="button" className={recordShown ? "site-job-progress-mark" : "ms-button"} onClick={() => setEditing(true)}>
         {SEND_FINAL_TERMS_AGAIN_LABEL}</button>}
     </>}
-    {editing && <form className="final-terms-form" onSubmit={event => { event.preventDefault(); void send(); }}>
+    {editing && <form className="ms-form final-terms-form" onSubmit={event => { event.preventDefault(); void send(); }}>
       <div className="final-terms-row">
         <label>Start date<input type="date" required value={draft.startDate} onChange={event => set("startDate", event.target.value)} /></label>
         <label>Length<select value={draft.lengthKind} onChange={event => set("lengthKind", event.target.value as "dates" | "weeks")}>

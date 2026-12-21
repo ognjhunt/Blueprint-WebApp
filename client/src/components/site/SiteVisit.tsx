@@ -52,7 +52,7 @@ function TimeFields({ rows, setRows, zone, setZone, hint, label, recording = fal
         onChange={event => setRows(rows.map((item, at) => at === index ? { ...item, time: event.target.value } : item))} /></label>
       {rows.length > 1 && <button type="button" className="site-job-progress-mark" onClick={() => setRows(rows.filter((_, at) => at !== index))}>Remove</button>}
     </div>)}
-    {rows.length < VISIT_MAX_TIMES && <button type="button" className="site-job-progress-mark" onClick={() => setRows([...rows, emptyRow()])}>Add another time</button>}
+    {!recording && rows.length < VISIT_MAX_TIMES && <button type="button" className="site-job-progress-mark" onClick={() => setRows([...rows, emptyRow()])}>Add another time</button>}
     <label>Time zone <select value={zone} onChange={event => isVisitZone(event.target.value) && setZone(event.target.value)}>
       {!zone && <option value="">{VISIT_CHOOSE_ZONE}</option>}
       {VISIT_ZONES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
@@ -157,29 +157,28 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
   }
   const open = (next: Exclude<Mode, null>) => { setMode(mode === next ? null : next); setError(""); };
 
-  const zoneMissing = () => { if (!zone) setError(VISIT_PICK_ZONE); return !zone; };
   function submitProposal() {
-    if (zoneMissing()) return;
+    if (!zone) { setError(VISIT_PICK_ZONE); return; }
     const times = rowsToIso(rows, zone);
     const proposal = times && sanitizeVisitProposal({ zone, times, ...detailsOf(details) });
     if (!proposal) { setError(SITE_VISIT_INVALID); return; }
     void send("propose", { proposal });
   }
   function submitSuggestion() {
-    if (zoneMissing()) return;
+    if (!zone) { setError(VISIT_PICK_ZONE); return; }
     const times = rowsToIso(rows, zone);
     if (!times) { setError(SITE_VISIT_INVALID); return; }
     void send("suggest", { times, ...(picked && picked !== view.zone ? { zone: picked } : {}) });
   }
   function submitRecord() {
-    if (zoneMissing()) return;
+    if (!zone) { setError(VISIT_PICK_ZONE); return; }
     const start = rows[0]?.date ? visitZonedToUtcIso(rows[0].date, rows[0].time, zone) : null;
     const agreed = start && sanitizeVisitAgreed({ zone, start, ...detailsOf(details) });
     if (!agreed) { setError(SITE_VISIT_INVALID); return; }
     void send("record", { agreed });
   }
 
-  const form = <div className="site-visit-form">
+  const form = <div className="ms-form site-visit-form">
     {mode === "propose" && <>
       <TimeFields rows={rows} setRows={setRows} zone={zone} setZone={setZone} hint={zoneHint} label="Times you could visit (up to three)" />
       <DetailsFields draft={details} edit={editDetails} />
