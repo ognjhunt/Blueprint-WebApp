@@ -55,6 +55,10 @@ export function jobCheckVideoProblem(file: { name: string; size: number }): stri
 export type JobCheckVideoProblem = "too_large" | "too_long" | "not_video" | "limit" | "unavailable" | "failed" | "unread";
 /** Where a sent video stands, as the page that sent it shows it. */
 export type JobCheckVideoProgress =
+  /** Chosen on the home page, and no check has run to send it with. */
+  | { phase: "waiting" }
+  /** The page was reloaded before it was sent: a file is held in the page only. */
+  | { phase: "lost" }
   | { phase: "uploading"; percent: number }
   | { phase: "reading" }
   /** `included`: the result on the page came from a check that had the video. */
@@ -74,6 +78,8 @@ export const WORDS_ONLY_RESULT = "This result uses your description only.";
 /** The one line under the result that says where the video stands. A video never holds the answer back. */
 export function jobCheckVideoLine(video: JobCheckVideoProgress): string {
   switch (video.phase) {
+    case "waiting": return "Your video is not sent yet. It goes with your next check.";
+    case "lost": return "Your video was not kept. To use it, add it on the home page again.";
     case "uploading": return `Uploading your video… ${video.percent}%`;
     case "reading": return "Reading your video. This result will update when it is done.";
     case "read": return video.included ? "This result includes your video." : "Your video was read. Your next check will include it.";

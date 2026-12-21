@@ -38,26 +38,69 @@ export function suggestionSearch(): string {
 // One press on the home form starts one check. Only the text can be recovered
 // from history. Refreshing a page or opening a shared link never starts a call.
 // A video chosen in the home box (owner, 2026-12-20) rides with that one press. It is held in the page only: history
-// holds nothing of it, so a reload or a shared link never sends one.
+// holds nothing of it beyond that there was one (`bpVideo`), so a reload or a shared link never sends one.
+// Neither is used up by being looked at: the press when its words are checked or are in the box for the person to go on
+// with (`takeHomeCheck`), the video when it is sent (`takeHomeVideo`) or let go (`dropHomeVideo`).
 let pendingCheck: { id: string; words: string; video?: File } | undefined;
 let handedVideo: File | undefined;
 export function homeJobCheck(words: string, video?: File) {
   pendingCheck = { id: crypto.randomUUID(), words, video };
   handedVideo = undefined;
-  return { [HERO_HANDOFF_KEY]: words, bpReview: pendingCheck.id };
+  return { [HERO_HANDOFF_KEY]: words, bpReview: pendingCheck.id, ...(video ? { bpVideo: true } : {}) };
 }
 
+const historyState = () => window.history.state as Record<string, unknown> | null;
+function forget(key: "bpReview" | "bpVideo") {
+  if (!historyState() || !(key in historyState()!)) return;
+  const { [key]: _used, ...rest } = historyState()!;
+  window.history.replaceState(rest, "");
+}
+
+/** This page's own unused press, while this history entry is still its own. */
+function ownPress() {
+  return pendingCheck && historyState()?.bpReview === pendingCheck.id && jobFromHandoff() === pendingCheck.words ? pendingCheck : undefined;
+}
+
+/** The words of this page's press, not used yet. */
+export function homeCheck() {
+  return ownPress()?.words;
+}
+
+/** The words of a press not used yet, a reload included: the page's memory of it may be gone, history's is not. */
+export function unusedHomeWords() {
+  return historyState()?.bpReview ? jobFromHandoff() : null;
+}
+
+/** Use the press up. Its video, if any, is then held until it is sent. */
 export function takeHomeCheck() {
-  const pending = pendingCheck;
+  const mine = ownPress();
   pendingCheck = undefined;
-  const mine = pending && window.history.state?.bpReview === pending.id && jobFromHandoff() === pending.words ? pending : undefined;
-  handedVideo = mine?.video;
+  if (mine) handedVideo = mine.video;
+  forget("bpReview");
   return mine?.words;
+}
+
+/** The video waiting to be sent, if any. */
+export function heldHomeVideo() {
+  return handedVideo ?? ownPress()?.video;
+}
+
+/** A video was added with these words and the page no longer has the file (a reload). */
+export function homeVideoLost() {
+  return historyState()?.bpVideo === true && !heldHomeVideo();
 }
 
 /** The video that came with the check just taken, once; none when that check was not this page's own press. */
 export function takeHomeVideo() {
   const video = handedVideo;
   handedVideo = undefined;
+  if (video) forget("bpVideo");
   return video;
+}
+
+/** Let a video still waiting go, without using up the press it came with. It never left the device. */
+export function dropHomeVideo() {
+  handedVideo = undefined;
+  if (pendingCheck) pendingCheck.video = undefined;
+  forget("bpVideo");
 }
