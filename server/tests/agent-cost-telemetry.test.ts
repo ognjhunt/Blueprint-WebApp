@@ -363,6 +363,19 @@ describe("agent cost telemetry", () => {
     expect(unknown.cost_status).toBe("model_pricing_unknown");
   });
 
+  it("never records a made-up price as complete for a model with no price row", () => {
+    const run = (provider: string, model: string, at: string) => extractAgentCostTelemetry({ id: "run", provider, model,
+      created_at: at, artifacts: { prompt_tokens: 200_000, completion_tokens: 10_000 } } as never);
+    expect(run("openai_responses", "gpt-unlisted", "2026-12-21T00:00:00Z"))
+      .toMatchObject({ cost_estimate_usd: null, conservative_spend_usd: null, spend_accounting_status: "unresolved",
+        cost_status: "model_pricing_unknown" });
+    // gpt-5.4-mini keeps its own flat line.
+    expect(run("codex_local", "gpt-5.4-mini", "2026-12-21T00:00:00Z")).toMatchObject({ cost_estimate_usd: 0.063 });
+    // The Gemini video model has a price, by the day of the run.
+    expect(run("gemini_video", "gemini-3.8-flash", "2026-12-31T23:59:00Z").cost_estimate_usd).toBe(0.1875);
+    expect(run("gemini_video", "gemini-3.8-flash", "2027-01-01T00:00:00Z").cost_estimate_usd).toBe(0.375);
+  });
+
   it("summarizes rolling 15m/hour/day spend and classifies warn/stop thresholds", () => {
     const summary = summarizeRollingAgentSpend(
       [

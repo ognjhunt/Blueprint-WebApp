@@ -41,6 +41,7 @@
  * made for the upload is a temporary file, deleted when the run ends.
  */
 import { reserveCaptureCoverageInference } from "../../utils/captureCoverageInferenceBudget";
+import { GEMINI_VIDEO_CALL_RESERVATION_USD, GEMINI_VIDEO_PRICED_MODEL, priceSiteAssessmentUsage } from "./site-assessment-budget";
 import { createHash } from "node:crypto";
 import type { ZodType } from "zod";
 
@@ -200,6 +201,8 @@ export async function analyseAgenticVideo(input: {
   maxOutputTokens?: number;
   /** Recheck source/consent after upload, immediately before generation. */
   beforeGenerate?: () => Promise<void>;
+  /** The billable request: "sent" just before it goes, "rejected" when it is answered with an error status. */
+  onGenerate?: (request: "sent" | "rejected") => void;
 }, fetcher: typeof fetch = fetch, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 strip: (video: VideoSource) => Promise<AudioFreeVideo> = (video) => stripVideoAudio(video, { readingCopyAboveBytes: READING_COPY_ABOVE_BYTES })) {
   const owned = isAudioFreeVideo(input.video) ? null : await strip(input.video as VideoSource);
@@ -220,7 +223,7 @@ strip: (video: VideoSource) => Promise<AudioFreeVideo> = (video) => stripVideoAu
 
 async function generateFromVideo(input: { apiKey: string; model: string; prompt: string;
   processingMode?: "AGENTIC" | "STATIC"; samplingFps?: number; maxOutputTokens?: number;
-  beforeGenerate?: () => Promise<void> },
+  beforeGenerate?: () => Promise<void>; onGenerate?: (request: "sent" | "rejected") => void },
   video: UploadedVideo, fetcher: typeof fetch) {
   const processingMode = input.processingMode ?? "AGENTIC";
   const model = input.model, apiKey = input.apiKey;
@@ -238,6 +241,7 @@ async function generateFromVideo(input: { apiKey: string; model: string; prompt:
   };
   const generationBody = JSON.stringify(generationRequest);
   await input.beforeGenerate?.();
+  input.onGenerate?.("sent");
   const response = await fetcher(
     `${GEMINI_API}/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -248,7 +252,10 @@ async function generateFromVideo(input: { apiKey: string; model: string; prompt:
     },
   );
   // Do not include upstream error bodies: they can echo source URLs or tokens.
-  if (!response.ok) throw new GeminiVideoError("gemini_video_provider_failed", `Gemini returned HTTP ${response.status}`);
+  if (!response.ok) {
+    input.onGenerate?.("rejected");
+    throw new GeminiVideoError("gemini_video_provider_failed", `Gemini returned HTTP ${response.status}`);
+  }
   const payload = await response.json() as {
     candidates?: Array<{ finishReason?: string; content?: { parts?: VideoResponsePart[] } }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number };
@@ -565,31 +572,62 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       error: "gemini_video_not_configured",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
 
   let coverageAdmission: Awaited<ReturnType<typeof reserveCaptureCoverageInference>> | undefined;
   const coverageReservations: unknown[] = [];
+  const receipts: Array<Record<string, unknown>> = [], usageSamples: Array<Record<string, unknown>> = [];
+  // One sample for each request that may have been billed. It has no cost until the answer's usage prices it, and then
+  // counts at its full reservation; a model with no price row has neither.
+  const reservation = task.model === GEMINI_VIDEO_PRICED_MODEL ? GEMINI_VIDEO_CALL_RESERVATION_USD : null;
+  // Whether any request was made, and whether the current one may have been billed: sent, and not refused.
+  let requested = false, mayBeBilled = false;
+  const onGenerate = (request: "sent" | "rejected") => {
+    requested = true;
+    mayBeBilled = request === "sent";
+    if (mayBeBilled) usageSamples.push({ estimated_total_cost_usd: null, reserved_max_cost_usd: reservation });
+    else usageSamples.pop();
+  };
   const authorizeCoverage = async () => {
+    mayBeBilled = false;
     if (task.kind !== "capture_coverage") return;
     coverageAdmission = await reserveCaptureCoverageInference(task.model, task.metadata);
     coverageReservations.push(coverageAdmission.receipt);
   };
-  const receipts: Array<Record<string, unknown>> = [], usageSamples: Array<Record<string, unknown>> = [];
   const artifacts: Record<string, unknown> = { output_repairs: receipts, usage_samples: usageSamples, coverage_inference_reservations: coverageReservations };
   let retainedVideo: Awaited<ReturnType<typeof openVideo>> | undefined;
   let providerVideo: AudioFreeVideo | undefined;
   let rawText = "", promptTokens = 0, completionTokens = 0, totalTokens = 0;
   let promptComplete = true, outputComplete = true, totalComplete = true, reasoningTokens = 0;
   const retainUsage = (usage: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number } | undefined) => {
-    usageSamples.push({ ...(usage || {}) });
+    const cost = reservation === null ? null : priceSiteAssessmentUsage("gemini", usage, Date.now()).cost_usd;
+    usageSamples[usageSamples.length - 1] = { ...(usage || {}), estimated_total_cost_usd: cost, reserved_max_cost_usd: reservation };
     const input = usageCount(usage?.promptTokenCount), visibleOutput = usageCount(usage?.candidatesTokenCount), thoughts = usage?.thoughtsTokenCount === undefined ? 0 : usageCount(usage.thoughtsTokenCount), total = usageCount(usage?.totalTokenCount);
     const output = visibleOutput !== null && thoughts !== null ? visibleOutput + thoughts : null;
     reasoningTokens += thoughts ?? 0;
     promptComplete &&= input !== null; outputComplete &&= output !== null; totalComplete &&= total !== null;
     promptTokens += input ?? 0; completionTokens += output ?? 0; totalTokens += total ?? 0;
-    artifacts.usage = { prompt_tokens: promptComplete ? promptTokens : null,
-      completion_tokens: outputComplete ? completionTokens : null, total_tokens: totalComplete ? totalTokens : null, reasoning_tokens: reasoningTokens };
+  };
+  /** The run's cost record, in the shape the other adapters write (`extractAgentCostTelemetry` reads it). */
+  const account = () => {
+    const unknown = usageSamples.filter(sample => typeof sample.estimated_total_cost_usd !== "number").length;
+    // Requests went out and none was answered: how many tokens they used is not known either.
+    const unanswered = usageSamples.length > 0 && usageSamples.every(sample => Object.keys(sample).length === 2);
+    const known = Number(usageSamples.reduce((sum, sample) => sum + Number(sample.estimated_total_cost_usd ?? 0), 0).toFixed(12));
+    const cost = unknown ? null : known;
+    artifacts.usage = { prompt_tokens: promptComplete && !unanswered ? promptTokens : null,
+      completion_tokens: outputComplete && !unanswered ? completionTokens : null,
+      total_tokens: totalComplete && !unanswered ? totalTokens : null, reasoning_tokens: reasoningTokens,
+      calls: usageSamples.length, cost_usd: cost, estimated_total_cost_usd: cost };
+    artifacts.known_usage_subtotals = { estimated_total_cost_usd: known };
+    if (!requested) artifacts.inference_not_invoked = true;
+    if (reservation === null) return;
+    const reserved = Number((unknown * reservation).toFixed(12));
+    artifacts.inference_reservation = { known_reported_cost_usd: known, unknown_usage_reserved_cost_usd: reserved,
+      reconciled_cost_usd: Number((known + reserved).toFixed(12)), projected_max_cost_per_call_usd: unknown ? reservation : null,
+      reconciled_cost_status: unknown ? "includes_worst_case_reservations" : "reported_usage_pricing_estimate" };
   };
   try {
     const videoUrl = readVideoUrl(task.input);
@@ -608,7 +646,7 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       prompt, video: providerVideo,
       processingMode: task.definition.video_processing_mode ?? "AGENTIC",
       samplingFps: task.definition.video_sampling_fps,
-      maxOutputTokens: task.definition.video_max_output_tokens });
+      maxOutputTokens: task.definition.video_max_output_tokens, onGenerate });
     await coverageAdmission?.record(response.usage);
     coverageAdmission = undefined;
     const { bytes: videoBytes, sha256: videoSha256 } = video.receipt();
@@ -625,13 +663,17 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       if (Date.now() >= deadline || remainingOutput <= 0) throw new GeminiVideoError("output_correction_budget_exhausted", "Original runtime or aggregate output budget exhausted");
       await authorizeCoverage();
       try {
+        onGenerate("sent");
         const continuation = await fetch(`${GEMINI_API}/v1beta/models/${encodeURIComponent(task.model)}:generateContent`, {
           method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
           body: JSON.stringify({ contents,
             generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: remainingOutput } }),
         });
-        if (!continuation.ok) throw new GeminiVideoError("gemini_output_correction_provider_failed", `Gemini returned HTTP ${continuation.status}`);
+        if (!continuation.ok) {
+          onGenerate("rejected");
+          throw new GeminiVideoError("gemini_output_correction_provider_failed", `Gemini returned HTTP ${continuation.status}`);
+        }
         const payload = await continuation.json() as { candidates?: Array<{ finishReason?: string; content?: { parts?: VideoResponsePart[] } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number } };
         await coverageAdmission?.record(payload.usageMetadata);
         coverageAdmission = undefined;
@@ -659,6 +701,7 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       }
     }
 
+    account();
     return {
       ...base,
       status: "completed",
@@ -681,6 +724,9 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       await coverageAdmission?.record(error.evidence.usage).catch(() => undefined);
       rawText = error.evidence.text;
       retainUsage(error.evidence.usage);
+    } else if (!mayBeBilled) {
+      // A release that fails leaves the hold whole, and the run still reports what stopped it.
+      await coverageAdmission?.release().catch(() => undefined);
     }
     if (retainedVideo && artifacts.video_sha256 === undefined) {
       const receipt = retainedVideo.receipt();
@@ -690,6 +736,7 @@ export async function runGeminiVideoTask<TInput, TOutput>(
           : { video_partial_bytes: receipt.bytes, video_partial_sha256: receipt.sha256 }),
       });
     }
+    account();
     const code = error instanceof GeminiVideoError || error instanceof AudioStripError ? error.code : "gemini_video_failed";
     return {
       ...base,

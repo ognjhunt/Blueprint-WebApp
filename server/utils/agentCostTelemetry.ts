@@ -1,6 +1,7 @@
 import type { AgentTaskKind } from "../agents/types";
 import { pricingForOpenAIModel } from "./openaiPromptCache";
 import { anthropicPricingForModel } from "./anthropicPricing";
+import { GEMINI_VIDEO_PRICED_MODEL, geminiVideoRates } from "../agents/adapters/site-assessment-budget";
 
 export type AgentTelemetryRun = {
   id?: string | null;
@@ -596,7 +597,11 @@ function deepSeekPricingForModel(model: string): ModelPricing | null {
   return null;
 }
 
-function pricingForModel(model: string): ModelPricing | null {
+function pricingForModel(model: string, atMs: number): ModelPricing | null {
+  if (model === GEMINI_VIDEO_PRICED_MODEL) {
+    const { input, output } = geminiVideoRates(atMs);
+    return { cacheHitInput: input, cacheMissInput: input, cacheWriteInput: input, output };
+  }
   const deepSeek = deepSeekPricingForModel(model);
   if (deepSeek) return deepSeek;
   const anthropic = anthropicPricingForModel(model);
@@ -614,7 +619,12 @@ function pricingForModel(model: string): ModelPricing | null {
   };
 }
 
-function estimateCostPerMillionTokens(model: string) {
+/** Removed providers' runs without a price row keep the flat rate their stored cost was counted at. */
+const REMOVED_PROVIDERS = new Set(["deepseek_chat", "zai_glm", "openrouter"]);
+const REMOVED_PROVIDER_FLAT_RATE = 0.3;
+
+/** A flat rate for a model family with no price row; null when there is none: its cost cannot be told. */
+function estimateCostPerMillionTokens(model: string): number | null {
   const normalized = model.trim().toLowerCase();
   if (!normalized || normalized === "unknown") return 0;
   if (normalized.includes(":free")) return 0;
@@ -624,10 +634,10 @@ function estimateCostPerMillionTokens(model: string) {
   if (normalized.includes("gpt-5.4-mini")) return 0.3;
   if (normalized.includes("gpt-5.4")) return 0.4;
   if (normalized.includes("claude")) return 0.25;
-  return 0.3;
+  return null;
 }
 
-function estimateUsageCost(row: ReturnType<typeof readUsageArtifacts>) {
+function estimateUsageCost(row: ReturnType<typeof readUsageArtifacts>, atMs: number) {
   if (row.cost_explicitly_unknown) {
     const component = (key: string) => optionalNumber(row.raw_cost_components[key]) ?? null;
     return { estimatedTotalCostUsd: null, uncachedInputCostUsd: component("uncached_input_cost_usd"),
@@ -656,13 +666,18 @@ function estimateUsageCost(row: ReturnType<typeof readUsageArtifacts>) {
       costStatus: row.cost_status,
     };
   }
-  const pricing = pricingForModel(row.model);
+  const pricing = pricingForModel(row.model, atMs);
   if (!pricing) {
     const totalTokens =
       asNumber(row.total_tokens) || asNumber(row.prompt_tokens) + asNumber(row.completion_tokens) + asNumber(row.reasoning_tokens);
-    const fallback = Number(
-      ((totalTokens / 1_000_000) * estimateCostPerMillionTokens(row.model)).toFixed(12),
-    );
+    // A run that reported its own cost keeps it; this rate only fills the parts beside it.
+    const rate = estimateCostPerMillionTokens(row.model)
+      ?? (REMOVED_PROVIDERS.has(row.provider) || Number(row.cost_usd) > 0 || !totalTokens ? REMOVED_PROVIDER_FLAT_RATE : null);
+    if (rate === null) {
+      return { estimatedTotalCostUsd: null, uncachedInputCostUsd: null, cacheWriteCostUsd: null, cachedReadCostUsd: null,
+        outputCostUsd: null, estimatedCostWithoutCachingUsd: null, estimatedSavingsUsd: null, costStatus: "model_pricing_unknown" };
+    }
+    const fallback = Number(((totalTokens / 1_000_000) * rate).toFixed(12));
     return {
       estimatedTotalCostUsd: fallback,
       uncachedInputCostUsd: 0,
@@ -856,7 +871,7 @@ export function extractAgentCostTelemetry(run: AgentTelemetryRun): AgentCostTele
   const totalTokens = row.total_tokens;
   const knownUsageSubtotals = Object.fromEntries(Object.entries(asRecord(artifacts.known_usage_subtotals) ?? {})
     .filter(([key, value]) => typeof value === "number" && Number.isFinite(value) && (key === "estimated_savings_usd" || value >= 0))) as Record<string, number>;
-  const cost = estimateUsageCost(row);
+  const cost = estimateUsageCost(row, asTimestampMs(run.created_at ?? run.updated_at) ?? Date.now());
   const costUsd = row.cost_explicitly_unknown || row.cost_usd === null ? null : Number(row.cost_usd.toFixed(12));
   const estimatedCost = row.cost_explicitly_unknown ? null : costUsd !== null && costUsd > 0 ? costUsd : cost.estimatedTotalCostUsd;
   const spendReservation = estimatedCost === null ? readConservativeReservation(artifacts, knownUsageSubtotals) : null;

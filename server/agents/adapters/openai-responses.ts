@@ -187,6 +187,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
         : "OPENAI_API_KEY is not configured",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
 
@@ -239,6 +240,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       error: "OpenAI replay state is stale or violates the explicit breakpoint contract",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
   if (
@@ -255,6 +257,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       error: "Legacy previous_response_id session requires a fresh store-false replay session",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
   const activeCachePolicy = cachePolicy;
@@ -279,6 +282,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       error: "OpenAI input exceeds the declared conservative token ceiling",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
   // A lane's own ceiling applies when it is the smaller one.
@@ -299,6 +303,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       error: "OpenAI worst-case inference reservation exceeds the configured cost cap",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
   // Resolved per lane rather than hardcoded: see getOpenAiReasoningEffort.

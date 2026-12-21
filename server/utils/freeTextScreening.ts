@@ -47,10 +47,10 @@ export type ScreeningWriter = "site" | "company";
  * How many passes may run (a review of PR #1437, 2026-11-24: one shared, never-reset count of 200 let about fifty edits
  * by one company use up a whole job, after which nobody's new words reached the other side). Each writer has a budget
  * of its own (the site, and each company by its id), under a job total; one pass on the lane's default (gpt-6-luna,
- * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most (`passMaximumUsd`: the adapters' 100,000-token input
+ * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most for each request it may make, two where an outage can move it (`passMaximumUsd`: the adapters' 100,000-token input
  * ceiling and the lane's 800-token output ceiling; computed 2026-11-29, when an earlier figure here of $0.0014 was
  * found stale) and settled at the cost its run reports, which for a sentence is a small fraction of that. The job total
- * bounds what a job's passes can hold near $13. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
+ * bounds what a job's passes can hold near $13 for each request. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
  * counts only keep one writer from crowding out the others.
  */
 export const SCREENING_PASSES_PER_JOB = 1_000;
@@ -375,20 +375,16 @@ async function modelPass(input: { writer: ScreeningWriter; text: string; request
 }
 
 /**
- * The most one pass over `text` can cost (`laneCallMaximumUsd`): the adapters' input ceiling or its prompt's size if
- * larger, the lane's 800-token output ceiling, the dearest model the lane may be sent to now. Null when it cannot be bounded (a model with no price): no pass starts.
+ * The most one pass over `text` can cost (`laneRunMaximumUsd`: a second request where an outage can move it to another
+ * provider). Null when it cannot be bounded (a model with no price): no pass starts.
  */
 async function passMaximumUsd(writer: ScreeningWriter, text: string, check: string[] = []): Promise<number | null> {
-  const [{ freeTextRedactionTask }, { laneCallMaximumUsd, laneModels }, { getAgentMaxInputTokens, getTaskModelByProvider }] =
-    await Promise.all([import("../agents/tasks/free-text-redaction"), import("./jobLaneSpend"), import("../agents/provider-config")]);
-  // A scripted pass (tests, the local harness) is held as the lane's default model would be.
-  const models = redactorOverride ? { openai_responses: getTaskModelByProvider("free_text_redaction").openai_responses }
-    : await laneModels("free_text_redaction");
-  if (!models) return null;
+  const [{ freeTextRedactionTask }, { laneRunMaximumUsd }] =
+    await Promise.all([import("../agents/tasks/free-text-redaction"), import("./jobLaneSpend")]);
   // The prompt with the words a confirming pass names, so either pass over this text is held at its most.
   const prompt = freeTextRedactionTask.build_prompt({ writer, text, ...(check.length ? { check } : {}) });
-  return laneCallMaximumUsd({ promptBytes: Buffer.byteLength(prompt, "utf8"),
-    outputTokenCeiling: freeTextRedactionTask.max_output_tokens_ceiling ?? 800, inputTokenCeiling: getAgentMaxInputTokens(), models });
+  // A scripted pass (tests, the local harness) is held as the lane's default model would be.
+  return laneRunMaximumUsd("free_text_redaction", Buffer.byteLength(prompt, "utf8"), { scripted: Boolean(redactorOverride) });
 }
 
 /** Why words cannot be read now and will not be by waiting: a pass count, or the job's spending cap. */
