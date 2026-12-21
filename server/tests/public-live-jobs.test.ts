@@ -66,3 +66,24 @@ describe("the public live-jobs list", () => {
     expect(listed.reads).toBe(2);
   });
 });
+
+// A read in flight when a site withdrew stored its older answer after the cache was emptied.
+describe("the list's one-minute cache", () => {
+  it("is not filled by a read that a withdrawal overtook, is shared by cold callers, and keeps no failure", async () => {
+    const { cachedPublicLiveJobs } = await import("../utils/publicLiveJobsCache");
+    let release!: (value: string[]) => void;
+    const slow = vi.fn(() => new Promise<string[]>(resolve => { release = resolve; }));
+    const before = cachedPublicLiveJobs(slow);
+    const also = cachedPublicLiveJobs(slow);
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    expect(slow).toHaveBeenCalledTimes(1);
+    resetPublicLiveJobsCache();
+    release(["withdrawn"]);
+    expect(await before).toEqual(["withdrawn"]);
+    expect(await also).toEqual(["withdrawn"]);
+    expect(await cachedPublicLiveJobs(async () => [])).toEqual([]);
+    resetPublicLiveJobsCache();
+    await expect(cachedPublicLiveJobs(async () => { throw new Error("unavailable"); })).rejects.toThrow("unavailable");
+    expect(await cachedPublicLiveJobs(async () => ["again"])).toEqual(["again"]);
+  });
+});

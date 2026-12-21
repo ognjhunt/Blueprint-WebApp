@@ -171,6 +171,7 @@ export async function introductionEmailCheck(entry: { kind: string; requestId: s
   const eventRef = store.collection(BILLABLE_EVENTS_COLLECTION).doc(billableEventId(entry.requestId, companyId, attempt));
   const introRef = store.collection("inboundRequests").doc(entry.requestId).collection("introductions").doc(companyId);
   const [sibling, event] = [await tx.get(siblingRef), await tx.get(eventRef)];
+  const cancelledRow = await cancelledIntroductionRow();
   return {
     current: false,
     cancel: write => {
@@ -178,8 +179,7 @@ export async function introductionEmailCheck(entry: { kind: string; requestId: s
       write.set(introRef, { cancelledAtIso: atIso, cancelReason: reason, siteShared: null, companyShared: null }, { merge: true });
       if (event.exists) write.set(eventRef, { status: "void", voidedAtIso: atIso, voidReason: reason }, { merge: true });
       if (sibling.exists && NOT_YET_SENT.has(String(sibling.data()?.status)))
-        write.set(siblingRef, { status: "cancelled", lastError: "introduction_cancelled", subject: "", body: "", replyTo: null,
-          detailsClearedAtIso: atIso }, { merge: true });
+        write.set(siblingRef, cancelledRow(sibling.data()), { merge: true });
     },
   };
 }
@@ -205,6 +205,7 @@ export async function companyIntroductionEmailEnd(entry: { kind: string; request
   const eventRef = store.collection(BILLABLE_EVENTS_COLLECTION).doc(billableEventId(entry.requestId, companyId, attempt));
   const introRef = store.collection("inboundRequests").doc(entry.requestId).collection("introductions").doc(companyId);
   const [site, event, intro] = [await tx.get(siteRef), await tx.get(eventRef), await tx.get(introRef)];
+  const cancelledRow = await cancelledIntroductionRow();
   const siteStatus = site.exists ? String(site.data()?.status) : "";
   return {
     siteRow: siteRef,
@@ -223,10 +224,16 @@ export async function companyIntroductionEmailEnd(entry: { kind: string; request
       const atIso = new Date().toISOString(), reason: IntroductionStopReason = "company_email_failed";
       write.set(introRef, { cancelledAtIso: atIso, cancelReason: reason, siteShared: null, companyShared: null }, { merge: true });
       if (event.exists) write.set(eventRef, { status: "void", voidedAtIso: atIso, voidReason: reason }, { merge: true });
-      if (NOT_YET_SENT.has(siteStatus)) write.set(siteRef, { status: "cancelled", lastError: "introduction_cancelled",
-        subject: "", body: "", replyTo: null, detailsClearedAtIso: atIso }, { merge: true });
+      if (NOT_YET_SENT.has(siteStatus)) write.set(siteRef, cancelledRow(site.data()), { merge: true });
     },
   };
+}
+
+/** An introduction's row, cancelled: it gives up its address and words as every cancelled outbox row does. */
+async function cancelledIntroductionRow() {
+  const { clearedIntroductionDetails } = await import("./captureOutbox");
+  return (row: FirebaseFirestore.DocumentData | undefined) => ({ status: "cancelled", lastError: "introduction_cancelled",
+    ...clearedIntroductionDetails({ to: String(row?.to ?? ""), subject: row?.subject, body: row?.body }) });
 }
 
 /** Reads (call before any write): the writes that cancel an introduction as a whole, for `reason`. */
@@ -241,6 +248,7 @@ async function introductionCancellation(tx: FirebaseFirestore.Transaction, reque
   const intro = await tx.get(introRef), event = await tx.get(eventRef);
   const rows: FirebaseFirestore.DocumentSnapshot[] = [];
   for (const ref of rowRefs) rows.push(await tx.get(ref));
+  const cancelledRow = await cancelledIntroductionRow();
   return write => {
     const atIso = new Date().toISOString();
     if (intro.exists && typeof intro.data()?.cancelledAtIso !== "string" && introductionAttemptOf(intro.data()) === attempt) {
@@ -248,8 +256,7 @@ async function introductionCancellation(tx: FirebaseFirestore.Transaction, reque
       if (event.exists) write.set(eventRef, { status: "void", voidedAtIso: atIso, voidReason: reason }, { merge: true });
     }
     rows.forEach((row, index) => {
-      if (row.exists && NOT_YET_SENT.has(String(row.data()?.status))) write.set(rowRefs[index], { status: "cancelled",
-        lastError: "introduction_cancelled", subject: "", body: "", replyTo: null, detailsClearedAtIso: atIso }, { merge: true });
+      if (row.exists && NOT_YET_SENT.has(String(row.data()?.status))) write.set(rowRefs[index], cancelledRow(row.data()), { merge: true });
     });
   };
 }
@@ -279,8 +286,7 @@ export async function settleHeldSiteIntroductions(limit: number, nowMs: number, 
         const entry = { kind: String(row.kind), requestId: String(row.requestId), idempotencyKey: String(row.idempotencyKey ?? doc.id) };
         const target = introductionEmailTarget(entry);
         if (!target) {
-          tx.set(doc.ref, { status: "cancelled", lastError: "introduction_cancelled", subject: "", body: "", replyTo: null,
-            detailsClearedAtIso: new Date(nowMs).toISOString() }, { merge: true });
+          tx.set(doc.ref, (await cancelledIntroductionRow())(row as never), { merge: true });
           return "cancelled" as const;
         }
         const { companyId, attempt } = target;

@@ -41,6 +41,7 @@ import { earlierDue, OUTCOME_QUESTIONS_DUE_FIELD } from "./dueSweep";
 import { shiftSharingOf, shiftsOf } from "./deploymentShifts";
 import { latestOutcome } from "./jobOutcomes";
 import { publishedOffersOf } from "./companyOffers";
+import { emailAddressBlocked } from "./email-suppression";
 
 type Data = Record<string, any>;
 type Tx = FirebaseFirestore.Transaction;
@@ -90,7 +91,7 @@ export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl:
 export async function mayEmail(tx: Tx, to: string): Promise<boolean> {
   if (!EMAIL.test(to)) return false;
   const blocked = (await tx.get(requireDb().collection("email_suppressions").doc(to))).data();
-  return !(blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all")));
+  return !emailAddressBlocked(blocked);
 }
 
 export const previewOnly = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";

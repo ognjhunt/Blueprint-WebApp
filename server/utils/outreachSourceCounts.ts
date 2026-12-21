@@ -7,12 +7,13 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { sourceCounts, type SourceCounts } from "./goalCounts";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
+import { INTERNAL_TEST_COMPANY_FIELD } from "./internalTestCompany";
 import { INTERNAL_TEST_FIELD } from "./internalTestJob";
 
 export async function readOutreachSourceCounts(): Promise<SourceCounts | null> {
   if (!db) return null;
   const [access, jobs] = await Promise.all([
-    db.collection(ROBOT_TEAM_ACCESS_COLLECTION).select("source", "status", "arrivalSource").get(),
+    db.collection(ROBOT_TEAM_ACCESS_COLLECTION).select("source", "status", "arrivalSource", "partnerRole", INTERNAL_TEST_COMPANY_FIELD).get(),
     // Only site jobs are counted (`sourceCounts`), so only they are read: the automatic single-field index serves it.
     db.collection("inboundRequests").where("request.buyerType", "==", "site_operator")
       .select("context.arrivalSource", "request.buyerType", INTERNAL_TEST_FIELD).get(),

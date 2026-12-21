@@ -254,6 +254,42 @@ describe("Wrong address? Change it", () => {
     expect(JSON.stringify(logged.lines)).not.toMatch(/example\.test|exmaple\.test/);
   });
 
+  // The new address's email held back by the limits left no record, so the page offered a code that was never sent.
+  it("records the new address's email as held, and it goes when the address is proven on another job", async () => {
+    const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
+    const { releaseHeldFirstEmails } = await import("../utils/siteLinkEmail");
+    // The job's first email, to the mistyped address: its row is there already.
+    await enqueueTaskLifecycleNotification({ requestId: ID, milestone: "task_received" });
+    // The corrected address had its two first emails today, for its two earlier jobs.
+    for (const requestId of ["req-earlier-1", "req-earlier-2"])
+      expect(await admitIntakeMessage({ requestId, recipient: RIGHT, kind: "confirmation" })).toEqual({ send: true });
+    const changed = await changeTo(RIGHT);
+    expect(changed.body).toEqual({ ok: true, sentTo: RIGHT });
+    expect(linkRows().filter(row => row.to === RIGHT)).toEqual([]);
+    expect(jobDoc().intake_message_suppression).toMatchObject({ schema_version: "intake_message_suppression.v1",
+      kind: "task_received", reason: "recipient_daily_limit" });
+    expect((await statusRead(postingToken())).body).toMatchObject({ proofCodeEntry: true, proofCodeHeld: true });
+    state.docs.set("inboundRequests/req-earlier-1", { ...describedJob({ contact: { email: `encrypted:${RIGHT}` },
+      poster_email_key: posterEmailKey(RIGHT), poster_email_proof: { key: posterEmailKey(RIGHT), proven_at_iso: AT } }),
+      requestId: "req-earlier-1" });
+    expect(await releaseHeldFirstEmails(RIGHT)).toBe(1);
+    const released = linkRows().find(row => row.to === RIGHT)!;
+    expect(released.body).toMatch(/^Your code: \d{3} \d{3}\./);
+    expect(jobDoc()).not.toHaveProperty("intake_message_suppression");
+  });
+
+  it("records it too when the hour's three have gone to the new address, and sends each of two quick changes", async () => {
+    const { takeSiteLinkEmail } = await import("../utils/siteLinkEmailLimit");
+    for (let n = 0; n < 3; n += 1) expect(await takeSiteLinkEmail(RIGHT)).not.toBeNull();
+    expect((await changeTo(RIGHT)).status).toBe(200);
+    expect(jobDoc().intake_message_suppression).toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
+    for (const next of ["second@example.test", "third@example.test"]) {
+      expect((await changeTo(next)).status).toBe(200);
+      expect(linkRows().filter(row => row.to === next)).toHaveLength(1);
+      expect(jobDoc()).not.toHaveProperty("intake_message_suppression");
+    }
+  });
+
   it("is refused on a job saved to an account, and after three changes", async () => {
     state.docs.set(`inboundRequests/${ID}`, describedJob({ account_owner_uid: "uid-unverified" }));
     expect((await changeTo(RIGHT)).body).toMatchObject({ code: "contact_email_not_here", error: CHANGE_EMAIL_NOT_HERE });

@@ -40,6 +40,23 @@ describe("unknown Pipeline code alerts", () => {
     expect(await noteUnknownPipelineCode("job-1", "screening.flag", "other")).toBe(true);
     expect(markers()).toHaveLength(1);
   });
+  it("sends an alert Slack did not take when the code is met again, and never one recorded before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      seam.alert.mockReset().mockResolvedValueOnce({ sent: false }).mockResolvedValue({ sent: true });
+      const note = () => noteUnknownPipelineCode("job-1", "screening.flag", "late");
+      expect(await note()).toBe(true);
+      expect(await note()).toBe(false);
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      expect(await note()).toBe(true);
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      expect(await note()).toBe(false);
+      expect(seam.alert).toHaveBeenCalledTimes(2);
+      // A marker as stored before, with nothing about delivery.
+      sharedFakeFirestoreState.docs.set(markers()[0], { request_id: "job-1", slot: "screening.flag", code: "late" });
+      expect(await note()).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
   it("alerts at most 5 NEW codes per ingest, one at a time, then one summary alert naming the rest", async () => {
     expect(UNKNOWN_CODE_ALERTS_PER_INGEST).toBe(5);
     const found = Array.from({ length: 12 }, (_, index) => ["screening.flag", `brand_new_${index}`] as [string, string]);

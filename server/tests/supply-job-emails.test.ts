@@ -229,6 +229,33 @@ describe("the daily digest instead of one email per job", () => {
     expect(await sharedFakeFirestore.runTransaction(tx => jobAlertIsCurrent(after as never, tx))).toBe(false);
   });
 
+  it("refused once, then one of its jobs withdrawn: it still goes, with the other job", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await putDescribedJob("req-two", { job_facts: { perHour: "60_300", updatedAtIso: AT } }, { sentence: "Move the totes from receiving to the stockroom." });
+      await sendJobToApprovedCompanies("req-one", day("2026-11-29T09:00:00.000Z"));
+      await sendJobToApprovedCompanies("req-two", day("2026-11-29T18:00:00.000Z"));
+      const { sweepJobDigests } = await import("../utils/jobDigest");
+      const { sendEmail } = await import("../utils/email");
+      const { deliverOutbox } = await import("../utils/captureOutbox");
+      const t0 = Date.parse("2026-11-30T00:05:00.000Z"); vi.setSystemTime(t0);
+      await sweepJobDigests(() => new Date());
+      vi.mocked(sendEmail).mockImplementation(async () => ({ sent: false, provider: "resend", messageId: null, outcome: "not_sent",
+        failure: "transient", error: new Error("429") }) as never);
+      await deliverOutbox({ limit: 10 });
+      expect(to(DIGEST)[0]).toMatchObject({ status: "pending", attempts: 1 });
+      const job = state.docs.get("inboundRequests/req-two") as Record<string, any>;
+      state.docs.set("inboundRequests/req-two", { ...job, capture_withdrawal: { withdrawn_at_iso: "2026-11-30T00:06:00.000Z" } });
+      vi.mocked(sendEmail).mockClear();
+      vi.mocked(sendEmail).mockImplementation(async () => ({ sent: true, provider: "resend", messageId: "ok" }) as never);
+      vi.setSystemTime(t0 + 60 * 60_000);
+      await deliverOutbox({ limit: 10 });
+      const digests = vi.mocked(sendEmail).mock.calls.map(([message]) => message as any).filter(message => /New jobs on Fullshift/.test(message.subject));
+      expect(digests).toHaveLength(1);
+      expect(digests[0].text).toContain("req-one");
+      expect(digests[0].text).not.toContain("stockroom");
+    } finally { vi.useRealTimers(); }
+  });
   it("names at most 25 jobs and counts the rest, with Find jobs; a digest of withdrawn jobs is closed with nothing sent", async () => {
     for (let index = 0; index < 27; index += 1) {
       await putDescribedJob(`req-many-${String(index).padStart(2, "0")}`, { job_facts: { updatedAtIso: AT } });

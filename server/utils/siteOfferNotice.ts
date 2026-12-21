@@ -34,6 +34,7 @@ import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION, PILO
   from "./pilotOffers";
 import { SITE_OFFERS_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
+import { emailAddressBlocked } from "./email-suppression";
 
 export const SITE_OFFER_NOTICE_KIND = "site_offers_fit" as const;
 export const siteOfferNoticeKey = (jobId: string) => `${SITE_OFFER_NOTICE_KIND}:${jobId}`;
@@ -95,8 +96,7 @@ async function noticeHolds(tx: Tx, jobId: string): Promise<{ ok: true; to: strin
   const to = String(await decryptFieldValue(record.contact?.email ?? "")).trim().toLowerCase();
   if (!EMAIL.test(to)) return { ok: false, reason: "no_site_email" };
   const blocked = (await tx.get(store.collection("email_suppressions").doc(to))).data();
-  if (blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all")))
-    return { ok: false, reason: "suppressed" };
+  if (emailAddressBlocked(blocked)) return { ok: false, reason: "suppressed" };
   return { ok: true, to, record };
 }
 

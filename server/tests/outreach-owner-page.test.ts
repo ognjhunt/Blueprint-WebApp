@@ -146,6 +146,29 @@ describe("the counts by source tag", () => {
     expect(JSON.stringify(counts)).not.toMatch(/@|Some One/);
   });
 
+  // Fullshift's own test company and technology partners were counted as approved companies.
+  it("leave the internal test company out of both, and a technology partner out of both company tallies", () => {
+    const counts = sourceCounts({ siteJobs: [], access: [
+      { status: "approved", source: "application", arrivalSource: { ref: "meetup" } },
+      { status: "approved", source: "invite", internal_test_company: { label: "internal" } },
+      { status: "approved", source: "application", partnerRole: "technology" },
+      { status: "applied", source: "application", partnerRole: "technology" },
+      { status: "applied", source: "application", internal_test_company: true },
+    ] });
+    expect(counts).toEqual({ applicationsBySource: { "ref=meetup": 1 }, approvedBySource: { "ref=meetup": 1 }, siteJobsBySource: {} });
+  });
+
+  it("are read with the fields that tell a real deployment company", async () => {
+    const select = vi.fn(() => ({ get: async () => ({ docs: [] }) }));
+    vi.resetModules();
+    vi.doMock("../../client/src/lib/firebaseAdmin", () => ({ default: {}, dbAdmin: { collection: () => ({ select,
+      where: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }) }) } }));
+    const actual = await vi.importActual<typeof import("../utils/outreachSourceCounts")>("../utils/outreachSourceCounts");
+    await actual.readOutreachSourceCounts();
+    expect(select).toHaveBeenCalledWith("source", "status", "arrivalSource", "partnerRole", "internal_test_company");
+    vi.doUnmock("../../client/src/lib/firebaseAdmin");
+  });
+
   it("are served read-only to the owner only", async () => {
     readCounts.mockResolvedValue({ applicationsBySource: { none: 2 }, approvedBySource: { none: 1 }, siteJobsBySource: {} });
     expect((await get("/outreach/sources", "company")).status).toBe(403);

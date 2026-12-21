@@ -82,6 +82,7 @@ import { jobReadingOf } from "./siteRobotFit";
 import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
 import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
+import { emailAddressBlocked } from "./email-suppression";
 import { PILOT_REQUEST_ENDED_SITE_KIND, pilotRequestEndedNoticeIsCurrent, pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND,
   recordPilotRequestWait } from "./pilotRequestWaits";
 
@@ -850,8 +851,7 @@ export async function requestEmailRecipient(tx: Tx, companyId: string, company: 
   const email = String(company?.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || accessRecordId(email) !== companyId) return null;
   const blocked = (await tx.get(store.collection("email_suppressions").doc(email))).data();
-  return blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all"))
-    ? null : email;
+  return emailAddressBlocked(blocked) ? null : email;
 }
 
 /**

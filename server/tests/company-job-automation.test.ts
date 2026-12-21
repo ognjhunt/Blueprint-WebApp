@@ -1045,6 +1045,35 @@ describe("the company's page for one job (E3)", () => {
         .toMatchObject({ status: "pending", subject: "A deployment company said your job is not a fit" });
     });
 
+    // Refused once, the digest was never built again: stuck for good, its companies' answers never told.
+    it("is built again after a refused send, and goes once with the answers true then", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const t0 = Date.parse("2026-12-21T09:00:00.000Z"); vi.setSystemTime(t0);
+      try {
+        expect((await answer(NORTH)).status).toBe(200);
+        expect((await answer(SOUTH)).status).toBe(200);
+        expect((await answer(EAST, { state: "declined", inputs: "Too heavy for us." })).status).toBe(200);
+        const digest = () => answerRows().find(row => /:digest-\d+$/.test(row.key))! as Record<string, any>;
+        vi.setSystemTime(t0 + 16 * 60_000);
+        seams.sendEmail.mockImplementation(async (message: any) => (/more companies/.test(String(message.subject))
+          ? { sent: false, provider: "resend", messageId: null, outcome: "not_sent", failure: "transient", error: new Error("429") }
+          : { sent: true, provider: "resend", messageId: "ok" }) as never);
+        await deliverOutbox({ limit: 50 });
+        expect(digest()).toMatchObject({ status: "pending", attempts: 1 });
+        const refused = seams.sendEmail.mock.calls.map(([message]) => message as any).find(message => /more companies/.test(message.subject))!;
+        seams.sendEmail.mockImplementation(async () => ({ sent: true, provider: "resend", messageId: "ok" }));
+        seams.sendEmail.mockClear();
+        expect((await answer(EAST)).status).toBe(200);
+        vi.setSystemTime(t0 + 30 * 60_000);
+        await deliverOutbox({ limit: 50 });
+        expect(digest()).toMatchObject({ status: "sent", attempts: 2 });
+        const sent = seams.sendEmail.mock.calls.map(([message]) => message as any)
+          .filter(message => message.idempotencyKey === digest().deliveryIdempotencyKey);
+        expect(sent).toHaveLength(1);
+        expect(sent[0].text).not.toBe(refused.text);
+        expect(sent[0].idempotencyKey).not.toBe(refused.idempotencyKey);
+      } finally { vi.useRealTimers(); seams.sendEmail.mockReset().mockImplementation(async () => ({ sent: true, provider: "resend", messageId: "accepted" })); }
+    });
     // X2-4 (owner-approved 2026-11-30): one question waiting for its name check no longer holds back the window's email.
     it("sends the answers that are ready at the window's end; a question still waiting goes later as its own email", async () => {
       const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
@@ -1101,6 +1130,13 @@ describe("the company's page for one job (E3)", () => {
       expect(answerRows().find(row => row.key === `${ID}:company_answered:B-needs_something`))
         .toMatchObject({ status: "pending", lastError: "waiting_for_question_check", subject: "A deployment company asked a question about your job" });
       expect(sentSubjects()).toEqual(["A deployment company applied to your job"]);
+      // Three days on, still not shown: cancelled, and the row keeps neither the address nor the words and link.
+      const questionKey = `captureOutbox/${ID}:company_answered:B-needs_something`;
+      state.docs.set(questionKey, { ...(state.docs.get(questionKey) as object), createdAtIso: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+        nextAttemptAtMs: 0 });
+      await deliverOutbox({ limit: 50 });
+      expect(state.docs.get(questionKey)).toMatchObject({ status: "cancelled", lastError: "question_never_shown", to: "", subject: "",
+        body: "", toDigest: expect.stringMatching(/^[a-f0-9]{64}$/) });
     });
 
     // Owner, 2026-12-02: a proven poster's emails name the company (the name it agreed the site sees with its answer, as the

@@ -13,6 +13,7 @@ import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { logger } from "../logger";
+import { emailAddressBlocked } from "./email-suppression";
 
 type Data = FirebaseFirestore.DocumentData;
 type ClarificationNotice = Pick<OutboxEntry, "kind" | "to" | "requestId" | "idempotencyKey">;
@@ -157,7 +158,7 @@ async function clarificationNoticeStands(tx: FirebaseFirestore.Transaction, jobI
   const reply = replySnap.data(), question = questionOnReply(reply);
   const stored = question ? clarificationOnReply(reply, question.id) : undefined;
   const blocked = suppression.data();
-  const stands = blocked?.global_suppressed !== true && !(Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all"))
+  const stands = !emailAddressBlocked(blocked)
     && access.listed && (internalTestCompany || companyMaySeeJobs(company.data()))
     && String(company.data()?.email ?? "").trim().toLowerCase() === email
     && !!question && stored !== undefined && !!stored

@@ -31,14 +31,18 @@ import { siteSawApplicationIsCurrent } from "./siteSawApplication";
  * | the check before dispatch could not be read | `pending`, deferred with the same       |
  * |                                             | backoff and age bound; nothing was sent |
  *
+ * A `pending` row was definitely never delivered, so the two digests are built again on it, tried or not; words that
+ * differ from those a key was asked with go under another key. An `unknown` row keeps the words and key it went with.
+ *
  * A row that has had an unknown outcome stays `unknown` until a send is
  * confirmed: it is never recast as pending, failed or cancelled, because the
  * site may already have the email. A row left `unknown` by a dispatch that
  * carried no key (every such row from before keys existed) is never sent again.
  *
  * This does not make producer state changes atomic with enqueueOutbox: callers
- * must retain their own pending intent for recovery, and enqueueOutbox still
- * reports both duplicate intent and storage failure as enqueued:false.
+ * must retain their own pending intent for recovery. enqueueOutbox reports both
+ * duplicate intent and storage failure as enqueued:false; the second also as
+ * failed:true.
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -53,14 +57,14 @@ import { logger } from "../logger";
 import { sendEmail } from "./email";
 import { brandedEmail, CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { isValidEmailAddress } from "./validation";
-import { commercialUnsubscribeUrl } from "./email-suppression";
+import { commercialUnsubscribeUrl, emailAddressIsBlocked } from "./email-suppression";
 import { getOpsAutomationLeaderLease } from "./automationLeaderLease";
 import { accountNoticeDigest, accountNoticeDispatchBlocker, type AccountNoticeContext } from "./accountNotice";
 import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext } from "./robotTeamAccessNotificationAuthority";
 import { loadIsInternalTestJob } from "./internalTestJob";
 import { internalTestRowMayBeDelivered } from "./internalTestCompany";
 import { attemptIsDue, MAX_UNDELIVERED_AGE_MS, providerIdempotencyKey, RESEND_WINDOW_MS, retryDelayMs,
-  undeliveredAgeMs, unknownRowState } from "./captureOutboxRetry";
+  undeliveredAgeMs, unknownRowState, WAITING_FOR_QUESTION_CHECK } from "./captureOutboxRetry";
 
 export const CAPTURE_OUTBOX_COLLECTION = "captureOutbox";
 
@@ -195,8 +199,10 @@ export interface OutboxEntry {
   nextAttemptAtMs?: number | null;
   /** Times the check before dispatch could not be evaluated. Nothing was sent on those passes. */
   deliveryDeferrals?: number;
-  /** The provider idempotency key of this row's dispatches (providerIdempotencyKey of the document id). */
+  /** The provider idempotency key of this row's latest dispatch (`providerIdempotencyKey`). */
   deliveryIdempotencyKey?: string;
+  /** `outboxMessageDigest` of the words the key went with. Absent on rows stored before words were built again. */
+  deliveryKeyMessageDigest?: string;
   /** When the first dispatch that carried the key was marked: the start of the provider's window. */
   deliveryKeyFirstUsedAtMs?: number;
   /** `attempts` as of the latest dispatch that carried the key. An `unknown` row is sent again only while this equals `attempts`. */
@@ -215,6 +221,13 @@ export const RETIRED_KINDS: ReadonlySet<string> = new Set(["pilot_recommended", 
   "screening_not_now", "screening_started", "evaluation_outcome", "scene_outcome", "footage_before_account", "answer_ready",
   "video_too_large", "pilot_request", "brief_confirmed", "coverage_shortfall", "assessment_ready", "input_needed",
   "team_run_result", "team_run_no_result", "robot_team_access_received", "robot_team_access_not_yet"]);
+
+/**
+ * The emails a person has just asked for, and Fullshift's own to its ops address: they go even to a blocked address
+ * (`emailAddressBlocked`). Every other kind is stopped there, and so is a new one until it is named here.
+ */
+const ASKED_FOR_KINDS: ReadonlySet<string> = new Set<OutboxKind>(["task_received", "fresh_link", "your_jobs",
+  "robot_team_sign_in_link", "robot_team_application_status", "ops_access_application"]);
 
 const DELIVERY_LEASE_MS = 5 * 60 * 1000;
 
@@ -277,7 +290,7 @@ export function outboxMessageDigest(subject: string, body: string): string {
  * and the reply address. The subject and body are kept only as one digest. Kind, job, status, attempts, times and
  * receipts stay.
  */
-function clearedIntroductionDetails(entry: Pick<OutboxEntry, "to"> & Partial<Pick<OutboxEntry, "subject" | "body">>): Row {
+export function clearedIntroductionDetails(entry: Pick<OutboxEntry, "to"> & Partial<Pick<OutboxEntry, "subject" | "body">>): Row {
   return { to: "", toDigest: outboxRecipientDigest(String(entry.to ?? "")),
     messageDigest: outboxMessageDigest(String(entry.subject ?? ""), String(entry.body ?? "")), subject: "", body: "",
     replyTo: null, attachments: null, detailsClearedAtIso: nowIso() };
@@ -375,7 +388,8 @@ function nowIso() {
  *
  * Returns whether a *new* entry was written. A duplicate key is not an error --
  * it means the event was already recorded, and the caller has done its job by
- * asking. Delivery retries use the same durable intent.
+ * asking. Delivery retries use the same durable intent. A write that failed (or no store) never throws either, and
+ * says `failed`, so a sweep does not move its due time on as if the row were there.
  */
 export type OutboxInput = Pick<OutboxEntry,
   "idempotencyKey" | "requestId" | "kind" | "to" | "subject" | "body" | "replyTo" | "jobAlert" | "accountNotice" | "robotTeamAccessNotice" | "attachments">;
@@ -397,8 +411,8 @@ export function buildOutboxEntry(entry: OutboxInput): OutboxEntry & {
   };
 }
 
-export async function enqueueOutbox(entry: OutboxInput): Promise<{ enqueued: boolean }> {
-  if (!db) return { enqueued: false };
+export async function enqueueOutbox(entry: OutboxInput): Promise<{ enqueued: boolean; failed?: true }> {
+  if (!db) return { enqueued: false, failed: true };
 
   const ref = db.collection(CAPTURE_OUTBOX_COLLECTION).doc(entry.idempotencyKey);
 
@@ -415,7 +429,7 @@ export async function enqueueOutbox(entry: OutboxInput): Promise<{ enqueued: boo
     const code = (error as { code?: number | string }).code;
     if (code === 6 || code === "already-exists") return { enqueued: false };
     logger.warn({ error, key: entry.idempotencyKey }, "Could not enqueue an outbox message");
-    return { enqueued: false };
+    return { enqueued: false, failed: true };
   }
 }
 
@@ -550,10 +564,15 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
     const nowMs = Date.now();
     if (current?.status === "pending") {
       if (!attemptIsDue(current, nowMs)) return null;
-      // Only over the exact words it was read from, on a row still never tried.
-      const entry = messageNow && current.body === queued.body && current.subject === queued.subject && !current.attempts
+      // Only over the exact words it was read from. A digest on any `pending` row (never delivered); the job link's words
+      // only on a row never tried.
+      const entry = messageNow && current.body === queued.body && current.subject === queued.subject
+        && (bodyNow === null || !current.attempts)
         ? { ...current, subject: messageNow.subject ?? current.subject, body: messageNow.body, ...(messageNow.extra ?? {}) } : current;
-      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { subject: entry.subject, body: entry.body, ...(messageNow?.extra ?? {}) }), deliveryToken: token,
+      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { subject: entry.subject, body: entry.body, ...(messageNow?.extra ?? {}),
+        // A key stored without its words: they are the ones being replaced here.
+        ...(current.deliveryIdempotencyKey && !current.deliveryKeyMessageDigest
+          ? { deliveryKeyMessageDigest: outboxMessageDigest(current.subject, current.body) } : {}) }), deliveryToken: token,
         deliveryDigest: messageDigest(entry), deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS }, { merge: true });
       return { entry, uncertain: false };
     }
@@ -586,7 +605,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   const siteVideoAlreadySaved = entry.kind === "site_video_asked"
     ? await import("./videoAsks").then(({ siteVideoSaved }) => siteVideoSaved(entry.requestId)).catch(() => false) : false;
   const claimedStatus = uncertain ? "unknown" : "claimed";
-  const idempotencyKey = providerIdempotencyKey(doc.id);
+  // Set with the dispatch mark below: the key this send carries.
+  let idempotencyKey = providerIdempotencyKey(doc.id);
   const message = outboxEmailParts(entry);
   let dispatched: boolean;
   try {
@@ -616,7 +636,15 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       if (accessNotice === "review_required") return stop({ status: "review_required",
         lastError: "robot_team_access_notice_revision_unverified" }, "robot_team_access_notice_revision_unverified");
       // A retired notice is cancelled without consuming a send attempt, before anything about it is read.
-      if (RETIRED_KINDS.has(entry.kind)) return stop({ status: "cancelled" }, "notice_retired");
+      if (RETIRED_KINDS.has(entry.kind)) return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_retired");
+      // No email to an address marked as spam, bounced or suppressed, unless just asked for. A company's introduction
+      // email stopped here was never sent, so the introduction ends as a definite failure ends it (read before writes).
+      if (!ASKED_FOR_KINDS.has(entry.kind) && await emailAddressIsBlocked(entry.to, tx)) {
+        const end = uncertain ? null : await companyIntroductionEmailEnd(entry, tx);
+        stop({ status: "cancelled", lastError: "recipient_suppressed", ...clearedIntroductionDetails(entry) }, "recipient_suppressed");
+        end?.failed(tx);
+        return false;
+      }
       // Withdrawal can race a retained producer or a claim. Read its current
       // authority before the durable dispatch marker; in-flight receipts below
       // still describe the provider effect and are never recast as cancelled.
@@ -662,7 +690,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
           return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
         }
         if (digest.check === "changed") {
-          tx.set(doc.ref, { status: "pending", lastError: "answers_changed_since_built", nextAttemptAtMs: Date.now() }, { merge: true });
+          // A wait like any other: counted, and ended at the age limit whatever keeps changing.
+          const deferred = { ...current, deliveryDeferrals: (Number(current.deliveryDeferrals) || 0) + 1 };
+          tx.set(doc.ref, { deliveryDeferrals: deferred.deliveryDeferrals,
+            ...retryLaterFields(deferred, Date.now(), "answers_changed_since_built") }, { merge: true });
           return false;
         }
         digestLeaves = digest.leave;
@@ -672,20 +703,26 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       if (!uncertain && await siteQuestionNoticeWaits(entry, tx)) {
         const queuedMs = Date.parse(String((entry as { createdAtIso?: unknown }).createdAtIso ?? ""));
         if (Number.isFinite(queuedMs) && Date.now() - queuedMs < SITE_QUESTION_WAIT_MAX_MS) {
-          tx.set(doc.ref, { status: "pending", lastError: "waiting_for_question_check", nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
+          tx.set(doc.ref, { status: "pending", lastError: WAITING_FOR_QUESTION_CHECK, nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
           return false;
         }
-        return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
+        return stop({ status: "cancelled", lastError: "question_never_shown", ...clearedIntroductionDetails(entry) }, "question_never_shown");
       }
       const nowMs = Date.now();
+      // One provider key never goes with two bodies (the provider refuses it). An unknown outcome is asked again exactly
+      // as it was; words that changed since the key was used get a key of their own, and its window starts here.
+      const words = outboxMessageDigest(entry.subject, entry.body);
+      const changed = !uncertain && typeof current.deliveryKeyMessageDigest === "string" && current.deliveryKeyMessageDigest !== words;
+      const stored = typeof current.deliveryIdempotencyKey === "string" ? current.deliveryIdempotencyKey : null;
+      idempotencyKey = changed ? providerIdempotencyKey(`${doc.id}\n${words}`) : stored ?? idempotencyKey;
       digestLeaves();
       tx.set(doc.ref, { status: "dispatching", attempts: entry.attempts + 1,
         deliveryRuntime: runtime, requestedSender: CUSTOMER_JOB_EMAIL_IDENTITY,
         deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS,
         // The key this dispatch carries, and the attempt it belongs to. The
         // first use starts the provider's window and is never moved later.
-        deliveryIdempotencyKey: idempotencyKey, deliveryKeyAttempt: entry.attempts + 1,
-        deliveryKeyFirstUsedAtMs: typeof current.deliveryKeyFirstUsedAtMs === "number"
+        deliveryIdempotencyKey: idempotencyKey, deliveryKeyAttempt: entry.attempts + 1, deliveryKeyMessageDigest: words,
+        deliveryKeyFirstUsedAtMs: typeof current.deliveryKeyFirstUsedAtMs === "number" && (!stored || stored === idempotencyKey)
           ? current.deliveryKeyFirstUsedAtMs : nowMs }, { merge: true });
       return true;
     });

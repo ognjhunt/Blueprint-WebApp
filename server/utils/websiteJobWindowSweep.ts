@@ -461,10 +461,10 @@ export async function sweepWebsiteJobWindows(options: { limit?: number; now?: ()
       visit: doc => stampDueIfMissing(doc.ref, JOB_WINDOW_SWEEP_DUE_FIELD, passMs) });
   for (const row of await dueDocs(JOBS, JOB_WINDOW_SWEEP_DUE_FIELD, passMs, limit)) {
     const record = row.data();
-    let retry = false;
+    let retry = false, askUnwritten = false;
     // Whatever the clock says: a job that cannot continue without the site is told once per ask (`siteActionNeeded.ts`).
     if (record?.request?.buyerType === "site_operator")
-      await notifySiteActionNeeded(row.id, record, now()).catch(error => {
+      await notifySiteActionNeeded(row.id, record, now()).then(written => { askUnwritten = Boolean(written.failed); }).catch(error => {
         retry = true;
         logger.warn({ err: error, requestId: row.id }, "Could not read a site job's ask; the next pass tries again");
       });
@@ -496,6 +496,8 @@ export async function sweepWebsiteJobWindows(options: { limit?: number; now?: ()
     await setNextDue(row.ref, JOB_WINDOW_SWEEP_DUE_FIELD, record?.[JOB_WINDOW_SWEEP_DUE_FIELD], async (current, tx) => {
       const nowMs = now();
       const next = await nextWebsiteJobWindowSweepAtMs(row.id, current, nowMs, tx);
+      // An ask that could not be written is owed however far off the next look is, or if there is none.
+      if (askUnwritten && current) return Math.min(next ?? Infinity, nowMs + FAILED_RETRY_MS);
       return retry && next !== null ? Math.min(next, nowMs + FAILED_RETRY_MS) : next;
     }).catch(error => logger.warn({ err: error, requestId: row.id }, "Could not set when the job is next looked at; it is due as it was"));
   }

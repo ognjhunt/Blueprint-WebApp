@@ -50,6 +50,17 @@ export function retryDelayMs(failures: number, random: () => number = Math.rando
 type Row = { status?: unknown; attempts?: unknown; createdAtIso?: unknown; nextAttemptAtMs?: unknown;
   deliveryRetryEnded?: unknown; deliveryKeyFirstUsedAtMs?: unknown; deliveryKeyAttempt?: unknown } | undefined;
 
+/** `lastError` of a site's question email held until its page shows the question (`siteQuestionNoticeWaits`). */
+export const WAITING_FOR_QUESTION_CHECK = "waiting_for_question_check";
+
+/**
+ * A `pending` row held on purpose: nothing is stalled, so the backlog alert and `/health/outbox` leave it out. A row
+ * backing off after a refusal is not one.
+ */
+export function deliberateWait(row: Row & { lastError?: unknown }): boolean {
+  return row?.status === "pending" && row.lastError === WAITING_FOR_QUESTION_CHECK;
+}
+
 /** Whether the row's next automatic try is due. A row with no time recorded is due now. */
 export function attemptIsDue(row: Row, nowMs: number): boolean {
   return !(typeof row?.nextAttemptAtMs === "number" && row.nextAttemptAtMs > nowMs);
