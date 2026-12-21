@@ -2704,4 +2704,16 @@ describe("the write reservation", () => {
     });
     await releaseBrowserUpload(held);
   });
+
+  it("does not turn a finished upload into an unconfirmed one when its release fails once", async () => {
+    seedRequest("req-release", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      journalFault.releaseOnce = true;
+      const response = await uploadFor(baseUrl, "req-release", "video");
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ state: "processing_ready" });
+      expect(journalFault.releaseOnce).toBe(false);
+      await waitForUploadRelease("req-release");
+    });
+  });
 });

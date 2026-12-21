@@ -1025,7 +1025,9 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
       await discardParts(storageAdmin.bucket(storageBucketName()) as never, rawPrefix);
     // Do not offer an immediate retry while this write still owns its claim.
     await discardUploadedFile(file);
-    await releaseBrowserUpload(write.reservation);
+    // The outcome is already decided: a failed release is retried below, never reported as a failed upload.
+    await releaseBrowserUpload(write.reservation).catch((error) => logger.warn(
+      { error, captureId: payload.captureId }, "Could not release browser write reservation"));
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error({ error, captureId: payload.captureId }, "Self-capture canonical write failed");
