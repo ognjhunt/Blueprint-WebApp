@@ -74,6 +74,11 @@ it("tells the home page whether to offer a video at all, and nothing else", asyn
 });
 
 it("takes one video in one request: counted first, then stored, and the uploaded file is deleted", async () => {
+  const stillThere: unknown[] = [];
+  vi.mocked(storeJobCheckVideo).mockImplementationOnce(async (_file, _statement, _visitor, _deps, wanted) => {
+    stillThere.push(wanted?.());
+    return { id: VIDEO, done: Promise.resolve() };
+  });
   await serve(async base => {
     const response = await post(base + "/video", { method: "POST", body: form() });
     expect(response.status).toBe(201);
@@ -88,6 +93,9 @@ it("takes one video in one request: counted first, then stored, and the uploaded
   expect(statement).toBe(JOB_CHECK_VIDEO_STATEMENT_VERSION);
   // The video is counted for the same visitor the try was: the address as the server's limiters read it.
   expect(visitor).toBe(vi.mocked(admitJobCheckVideoTry).mock.calls[0][0]);
+  // The store is told how to ask whether the page is still there, so a video taken back mid-request is not kept. Asked
+  // while the request was open, the answer was yes.
+  expect(stillThere).toEqual([true]);
   // The spooled upload does not stay on the server's disk.
   expect(existsSync(file.path)).toBe(false);
 });
@@ -188,6 +196,14 @@ it("runs the check with what the video shows, keeps the video with the check, an
       for (const call of provider.mock.calls.slice(1)) expect(JSON.parse(String(call[1]?.body)).input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
       expect(claimJobCheckVideo).toHaveBeenCalledTimes(1);
 
+      // The video's record could not be read just now. The check still answers from the words, and says the video was
+      // not available rather than not held, so the page keeps it for the next check (second review, 2026-12-21).
+      vi.mocked(jobCheckVideoReading).mockRejectedValueOnce(new Error("store down"));
+      const later = await check(VIDEO);
+      expect(later.status).toBe(200);
+      expect(later.headers.get("x-job-check-video")).toBe("unavailable");
+      expect(JSON.parse(String(provider.mock.calls.at(-1)![1]?.body)).input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
+
       // A page loaded before the notice named a video still sends the earlier version. Its words cover a check without a
       // video, so that check is taken and recorded under the version pressed; with a video it is not.
       const earlier = (video?: string) => post(base, { method: "POST", headers: { "Content-Type": "application/json", "X-Job-Check-Source": "post" },
@@ -195,9 +211,9 @@ it("runs the check with what the video shows, keeps the video with the check, an
       expect((await earlier()).status).toBe(200);
       expect((await earlier(VIDEO)).status).toBe(400);
     });
-    await vi.waitFor(() => expect([...state.docs.values()].filter(row => row.status === "completed")).toHaveLength(4));
+    await vi.waitFor(() => expect([...state.docs.values()].filter(row => row.status === "completed")).toHaveLength(5));
     const notices = [...state.docs.entries()].filter(([key]) => key.startsWith("privateJobChecks/")).map(([, row]) => row.notice).sort();
-    expect(notices).toEqual(["job-advice-2026-12-18.1", ADVICE_VERSION, ADVICE_VERSION, ADVICE_VERSION]);
+    expect(notices).toEqual(["job-advice-2026-12-18.1", ADVICE_VERSION, ADVICE_VERSION, ADVICE_VERSION, ADVICE_VERSION]);
     const records = [...state.docs.entries()].filter(([key]) => key.startsWith("privateJobChecks/")).map(([, row]) => row);
     // The check that used the video remembers which one, and says it came from the video step.
     expect(records.filter(row => row.video === VIDEO)).toHaveLength(1);

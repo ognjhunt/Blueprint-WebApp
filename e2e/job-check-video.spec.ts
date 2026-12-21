@@ -171,3 +171,27 @@ test("Remove video takes the video out of later checks and asks the server to de
   await expect.poll(() => deleted).toEqual([`/api/job-check/video/${VIDEO}`]);
   await shot(page, "post-video-removed", true);
 });
+
+// Found on the live page, 2026-12-21: between about 800 and 1035 pixels wide the three controls did not fit on one line
+// and "I deploy robots" dropped under "Check my job". The two buttons always share a line; "Add video" joins them where
+// there is room and takes the next line where there is not (a phone, and a tablet held upright).
+test("the home box's buttons keep their line at every width, with Add video beside them or under them", async ({ page, baseURL }) => {
+  await server(page, baseURL!);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const row = page.locator(".hero-box-row");
+  await expect(row.getByRole("button", { name: "Add video" })).toBeVisible();
+  const middle = async (name: string, role: "button" | "link") => {
+    const box = (await row.getByRole(role, { name }).boundingBox())!;
+    return Math.round(box.y + box.height / 2);
+  };
+  for (const width of [320, 390, 580, 581, 700, 800, 801, 834, 900, 960, 961, 1000, 1024, 1035, 1036, 1179, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const check = await middle("Check my job", "button"), deploy = await middle("I deploy robots", "link"), video = await middle("Add video", "button");
+    expect(Math.abs(check - deploy), `Check my job and I deploy robots share a line at ${width}px`).toBeLessThanOrEqual(2);
+    const ownLine = width <= 580 || (width >= 801 && width <= 960);
+    if (ownLine) expect(video, `Add video is on the next line at ${width}px`).toBeGreaterThan(check + 30);
+    else expect(Math.abs(video - check), `Add video is beside the buttons at ${width}px`).toBeLessThanOrEqual(6);
+    expect(await fits(page), `nothing runs off the side at ${width}px`).toBe(true);
+  }
+});

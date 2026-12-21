@@ -505,6 +505,17 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .open-now-meta { grid-area: 3 / 1 / 4 / -1; }
   .pp-step { grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
 }
+/* "Add video" sits beside the two buttons wherever all three fit on one line (found on the live page, 2026-12-21: from
+   801 to 1035 px they did not, and "I deploy robots" dropped to a second line). On a tablet held upright (801 to 960 px:
+   two columns, the left one narrow) there is no room, so it takes the next line, as on a phone. Just above that the two
+   buttons take the tighter padding they already have below 961 px, which makes room for all three. Each edge is checked
+   in e2e/job-check-video.spec.ts. */
+@media (min-width: 801px) and (max-width: 960px) {
+  .hero-box-video { order: 3; flex-basis: 100%; justify-content: flex-start; }
+}
+@media (min-width: 961px) and (max-width: 1035px) {
+  .hero-box-row .pp-button { padding-inline: 14px; }
+}
 @media (max-width: 800px) {
   .home-hero-grid { grid-template-columns: minmax(0, 1fr); max-width: 570px; gap: 36px; padding-block: 38px 48px; }
   .home-hero-left { gap: 26px; }

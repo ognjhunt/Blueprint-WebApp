@@ -320,6 +320,29 @@ describe("a video added to a job check", () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
+  // Second review, 2026-12-21: "Remove video" pressed in the seconds after the upload finished only closed the connection,
+  // and the server went on to store the video and have it read.
+  it("stores and reads nothing when the page that sent the video has already gone", async () => {
+    const d = deps({ env: { BLUEPRINT_JOB_CHECK_VIDEO_VISITOR_DAILY_LIMIT: "1" } as never });
+    // Gone before anything was done: nothing is counted, and the sound is never even removed.
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d, () => false)))
+      .toEqual({ status: 400, code: "video_withdrawn" });
+    expect(d.strip).not.toHaveBeenCalled();
+    // Gone while the server was storing it: the file and the record are taken out again, and it is not read.
+    let asked = 0;
+    expect(await refusal(storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, "203.0.113.20", d, () => ++asked < 2)))
+      .toEqual({ status: 400, code: "video_withdrawn" });
+    expect(objects.size).toBe(0);
+    expect(stored()).toEqual([]);
+    expect(d.read).not.toHaveBeenCalled();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    // The first visitor's one video for the day was not used up by the upload that was withdrawn.
+    const kept = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d, () => true);
+    await kept.done;
+    expect(objects.size).toBe(1);
+    expect(d.read).toHaveBeenCalledTimes(1);
+  });
+
   it("deletes a video and its file when the person who sent it takes it back", async () => {
     const d = deps();
     const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);

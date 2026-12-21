@@ -100,7 +100,8 @@ it("keeps untouched short and fuller examples local until the visitor adds their
 const VIDEO = "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11";
 const clip = () => new File(["made-up bytes"], "clip.mp4", { type: "video/mp4" });
 /** An answer from the check; `used` says the server used the video it was sent. */
-const answered = (question: string, used = false) => ({ ok: true, headers: new Headers(used ? { "X-Job-Check-Video": "used" } : {}),
+const answered = (question: string, used: boolean | "unavailable" = false) => ({ ok: true,
+  headers: new Headers(used ? { "X-Job-Check-Video": used === true ? "used" : used } : {}),
   json: async () => ({ capability: "fold towels", question }) });
 const sentBody = (request: ReturnType<typeof vi.fn>, call: number) => JSON.parse(request.mock.calls[call][1].body);
 type Sent = Awaited<ReturnType<typeof sendJobCheckVideo>>;
@@ -254,6 +255,51 @@ it("leaves changed words that were not pressed to their own press, and never che
   // No further check is made for the same video.
   await settle();
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+// Second review, 2026-12-21.
+it("keeps the video for the next check when the server could not get at it just now", async () => {
+  const request = vi.fn().mockResolvedValueOnce(answered("Which sizes?")).mockResolvedValueOnce(answered("Words only", "unavailable"))
+    .mockResolvedValueOnce(answered("With the video", true));
+  const { finish } = await pressedWithVideo(request);
+  await vi.waitFor(() => expect(screen.getByText("Which sizes?")).toBeVisible());
+  await finish({ id: VIDEO });
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await settle();
+  // Not "we couldn't read your video": it was read, the server just could not reach it for this check.
+  expect(screen.getByText("Your video was read. Your next check will include it.")).toBeVisible();
+  expect(screen.getByText("Which sizes?")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Remove video" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Press check" }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(sentBody(request, 2)).toMatchObject({ video: VIDEO });
+  await vi.waitFor(() => expect(screen.getByText("This result includes your video.")).toBeVisible());
+});
+
+it("makes no second check once checks are off for the page, or while the person is typing an answer", async () => {
+  // Checks went off (the person moved on to a company) while the video was being read.
+  const off = vi.fn().mockResolvedValueOnce(answered("Which sizes?"));
+  const first = await pressedWithVideo(off);
+  await vi.waitFor(() => expect(screen.getByText("Which sizes?")).toBeVisible());
+  first.view.rerender(<Panel press ready={false} />);
+  await first.finish({ id: VIDEO });
+  await settle();
+  expect(off).toHaveBeenCalledTimes(1);
+  first.view.unmount();
+
+  // The person is part-way through typing their answer to the question on the page: nothing is swapped under them.
+  const typing = vi.fn().mockResolvedValueOnce(answered("Which sizes?"));
+  const second = await pressedWithVideo(typing);
+  await vi.waitFor(() => expect(screen.getByText("Which sizes?")).toBeVisible());
+  fireEvent.click(screen.getByText("Which sizes?"));
+  const field = screen.getByRole("textbox", { name: "Which sizes?" });
+  field.focus();
+  fireEvent.change(field, { target: { value: "Bath and ha" } });
+  await second.finish({ id: VIDEO });
+  await settle();
+  expect(typing).toHaveBeenCalledTimes(1);
+  expect(field).toHaveValue("Bath and ha");
+  expect(screen.getByText("Your video was read. Your next check will include it.")).toBeVisible();
 });
 
 it("takes the video back on Remove video: it is deleted and no later check uses it", async () => {

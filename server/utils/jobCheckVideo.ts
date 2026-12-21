@@ -62,7 +62,7 @@ export function jobCheckVideoLimits(env: NodeJS.ProcessEnv = process.env) {
 }
 
 type RefusalCode = "video_statement_required" | "video_too_large" | "video_content_not_recognized" | "video_unreadable" | "video_too_long"
-  | "video_daily_limit" | "video_unavailable";
+  | "video_daily_limit" | "video_unavailable" | "video_withdrawn";
 /** A video that was not taken: the status to answer with and a fixed code. Never the file's name or contents. */
 export class JobCheckVideoRefused extends Error {
   constructor(readonly status: 400 | 413 | 415 | 422 | 429 | 503, readonly code: RefusalCode) {
@@ -200,9 +200,12 @@ async function acceptedHeader(path: string): Promise<boolean> {
  * `done` settles when the reading is over, read or not; a request does not wait for it.
  */
 export async function storeJobCheckVideo(file: { path: string; size: number; originalname: string }, statement: string, visitor: string,
-  deps?: Partial<JobCheckVideoDeps>): Promise<{ id: string; done: Promise<void> }> {
+  deps?: Partial<JobCheckVideoDeps>, wanted: () => boolean = () => true): Promise<{ id: string; done: Promise<void> }> {
   const d = resolve(deps);
   if (statement !== JOB_CHECK_VIDEO_STATEMENT_VERSION) throw new JobCheckVideoRefused(400, "video_statement_required");
+  // `wanted` says whether the page that sent the video is still there. One that has gone (the person pressed "Remove
+  // video" once the bytes were in) has taken it back: nothing is counted, kept or read (second review, 2026-12-21).
+  if (!wanted()) throw new JobCheckVideoRefused(400, "video_withdrawn");
   const extension = jobCheckVideoExtension(file.originalname);
   if (!extension || file.size <= 0 || !(await acceptedHeader(file.path))) throw new JobCheckVideoRefused(415, "video_content_not_recognized");
   if (file.size > JOB_CHECK_VIDEO_MAX_BYTES) throw new JobCheckVideoRefused(413, "video_too_large");
@@ -257,6 +260,13 @@ export async function storeJobCheckVideo(file: { path: string; size: number; ori
     await Promise.resolve().then(() => d.bucket().file(object).delete({ ignoreNotFound: true })).catch(() => undefined);
     await record.delete().catch(() => undefined);
     throw new JobCheckVideoRefused(503, "video_unavailable");
+  }
+  if (!wanted()) {
+    // Taken back while it was being stored: out it comes, before any reading starts.
+    await copy.cleanup().catch(() => undefined);
+    await Promise.resolve().then(() => d.bucket().file(object).delete({ ignoreNotFound: true })).catch(() => warning("cleanup"));
+    await record.delete().catch(() => warning("cleanup"));
+    throw new JobCheckVideoRefused(400, "video_withdrawn");
   }
   const done = trackBackgroundWork(readStored(id, copy, d).finally(() => copy.cleanup().catch(() => undefined)));
   return { id, done };

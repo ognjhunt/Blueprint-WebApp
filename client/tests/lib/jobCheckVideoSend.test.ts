@@ -97,8 +97,20 @@ describe("sending a video for a job check", () => {
       await removeJobCheckVideo(VIDEO);
       expect(request).toHaveBeenCalledWith(`/api/job-check/video/${VIDEO}`, expect.objectContaining({ method: "DELETE", cache: "no-store",
         headers: expect.objectContaining({ "X-CSRF-Token": "csrf" }) }));
-      request.mockRejectedValueOnce(new Error("network"));
-      await expect(removeJobCheckVideo(VIDEO)).resolves.toBeUndefined();
+      // A failed ask is made once more; after that it stops, and the video is deleted at the end of its time instead.
+      request.mockClear();
+      request.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ok: true, status: 204 });
+      await expect(removeJobCheckVideo(VIDEO, 0)).resolves.toBeUndefined();
+      expect(request).toHaveBeenCalledTimes(2);
+      request.mockClear();
+      request.mockResolvedValue({ ok: false, status: 503 });
+      await expect(removeJobCheckVideo(VIDEO, 0)).resolves.toBeUndefined();
+      expect(request).toHaveBeenCalledTimes(2);
+      // Already gone is done: not asked again.
+      request.mockClear();
+      request.mockResolvedValue({ ok: false, status: 404 });
+      await removeJobCheckVideo(VIDEO, 0);
+      expect(request).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }
