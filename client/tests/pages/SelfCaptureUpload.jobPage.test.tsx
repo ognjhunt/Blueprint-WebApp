@@ -339,6 +339,25 @@ describe("a held description, reworded in place", () => {
   }
   const box = () => screen.getByRole("textbox", { name: "Describe the job" }) as HTMLTextAreaElement;
 
+  it("fills the box when the words arrive after the status, and keeps what was typed first", async () => {
+    let arrive!: () => void;
+    held(new Promise<void>(resolve => { arrive = resolve; }));
+    await screen.findByRole("textbox", { name: "Describe the job" });
+    expect(box().value).toBe("");
+    await act(async () => arrive());
+    await waitFor(() => expect(box().value).toBe(OLD));
+  });
+
+  it("does not overwrite words typed before the old ones arrived", async () => {
+    let arrive!: () => void;
+    held(new Promise<void>(resolve => { arrive = resolve; }));
+    await screen.findByRole("textbox", { name: "Describe the job" });
+    fireEvent.change(box(), { target: { value: NEW } });
+    await act(async () => arrive());
+    await screen.findByText(`“${OLD}”`);
+    expect(box().value).toBe(NEW);
+  });
+
   it("puts the new words in the heading and in Change my job description", async () => {
     held();
     await screen.findByText(`“${OLD}”`);

@@ -631,7 +631,9 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
   token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
   /** Said under the box once saved, while the form stays on the page. */
   savedLine?: string }) {
-  const [text, setText] = useState(sentence);
+  // Only what the site has typed is held here: the job's words may be read after the form is drawn.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? sentence;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -647,12 +649,13 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
       if (!response.ok) throw new Error();
       setSaved(true);
       onSaved(text.trim());
+      setTyped(current => current?.trim() === text.trim() ? null : current);
     } catch { setError(REWORD_FAILED); }
     finally { setBusy(false); }
   }
   return <form className="dj-reword" onSubmit={save} aria-label={label}>
     <label className="dj-visually-hidden" htmlFor={id}>Describe the job</label>
-    <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
+    <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setTyped(event.target.value); setSaved(false); }} />
     <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : saveLabel}</button>
     {saved && savedLine && <p className="dj-status-line" role="status">{savedLine}</p>}
     {error && <p className="dj-error" role="alert">{error}</p>}
