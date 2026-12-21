@@ -78,8 +78,8 @@ describe("unconfigured account settings", () => {
     expect(screen.getByLabelText("Company")).toHaveValue("Company");
     expect(screen.getByText("For deployment companies we have approved.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Account type"), { target: { value: "site_operator" } });
-    expect(screen.getByRole("heading", { name: "Start with your site and job" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Post a job/ })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("heading", { name: "Start with your job" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByLabelText("Business name")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByLabelText("Account type")).toHaveValue("");

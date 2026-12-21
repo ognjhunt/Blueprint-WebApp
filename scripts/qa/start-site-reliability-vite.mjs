@@ -8,6 +8,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const env = Object.fromEntries(["PATH", "HOME", "TMPDIR"].filter(key => process.env[key]).map(key => [key, process.env[key]]));
 Object.assign(env, {
   RESULT_CONSUMER_QA_OUTPUT: path.join(root, "work/site-reliability"),
+  // These specs post a job, so posting is on whatever the live site does (client-env.ts, POSTING_OPEN).
+  VITE_POSTING_OPEN: "1",
   VITE_FIREBASE_API_KEY: "local-fixture-key",
   VITE_FIREBASE_AUTH_DOMAIN: "fixture.invalid",
   VITE_FIREBASE_PROJECT_ID: "local-site-reliability",

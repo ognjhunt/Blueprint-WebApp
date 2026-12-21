@@ -10,6 +10,8 @@ import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } fro
 import { typedUsAddress } from "@/lib/typedUsAddress";
 import { currentArrivalSource } from "@/lib/arrivalSource";
 import { clearEmailLink, currentEmailLink } from "./JobCheckNotice";
+import { POSTING_OPEN } from "@/lib/client-env";
+import { HERO_BOX_CONTINUE, HERO_EMPTY_PRESS_PHONE } from "@/lib/publicCopy";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
   captureRegionAheadLine,
@@ -187,6 +189,9 @@ const TASK_MISSING = "Say what the robot should do.";
  */
 export const DESCRIBE_LABEL = "Describe the job";
 export const DESCRIBE_HELPER = "The more you tell companies, the better they can answer.";
+/** The same two lines while there is only the check (`POSTING_OPEN`): no company reads the job. */
+export const CHECK_HELPER = "The more you say, the more specific the check.";
+export const CHECK_DETAILS_LINE = "Optional. Each answer makes the check more specific.";
 /**
  * What helps and the worked example open in place from one quiet line under the box (owner, 2026-11-30; friction audit
  * S2-8: they pushed "Post my job" below the fold at 390), and the placeholder is short (`DESCRIBE_PLACEHOLDER`).
@@ -919,6 +924,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const [reviewedJob, setReviewedJob] = useState<{ revision: string; result: JobAdvice }>();
   useEffect(() => { setReviewedJob(old => old?.revision === revision ? old : undefined); }, [revision]);
   const review = reviewedJob?.revision === revision ? reviewedJob.result : undefined;
+  // While posting is off the page is the private check alone. A site that opened a match our staff checked still posts to
+  // meet that company, and a job already saved or on its way is still recovered (`pending`).
+  const canPost = POSTING_OPEN || Boolean(reviewed) || Boolean(pending);
+  const checkOnly = exploring || !canPost;
   const assessment = assessJob(allWords, kind, { priority, answer }, overrides, preview, reading?.goal, review);
   function applyReview(result: JobAdvice) {
     setReviewedJob({ revision, result });
@@ -981,7 +990,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const listings = useJobOffers(kind);
   const summary = jobOfferSummary(listings.rows, assessment.state, check.maximum,
     assessment.limit?.exceeds ? undefined : assessment.targetPace, check.setupMaximum);
-  const offers = review?.facts && exploring ? { ...listings, rows: summary.rows } : listings;
+  const offers = review?.facts && checkOnly ? { ...listings, rows: summary.rows } : listings;
   const [picked, setPicked] = useState<PickedRow | null>(null);
   // A pick holds only while its company is among the rows shown for the kind.
   const pickedShown = picked && offers.rows.some(row => row.slug === picked.slug) ? picked : null;
@@ -997,12 +1006,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const best = bestYear(companyFigures(offers.rows, comparisonNumbers));
   const needsProof = kind === "packing_kitting" && (choice === "Sealing and labeling" || /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps));
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
-  const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
+  const showPostChoice = checkOnly && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
   const { status, checking, exampleOnly, run, recheck, video: checkVideo, removeVideo: removeCheckVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
   const [editingJob, setEditingJob] = useState(false);
+  /** An untouched example checked here: its own picture and answer, with nothing sent, as from the home page. */
+  const [exampleChecked, setExampleChecked] = useState(false);
   const fallback = status === "local" || status === "failed" || status === "timeout";
-  const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
+  const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && (!!jobFromHandoff() || exampleChecked) && !fromLink));
   const shoes = review?.illustration === "shoe_sizes";
   const relevant = !fallback && !shoes && (!review || (review.related === true && !review.uncertain && review.kind === kind));
   const report = relatedExample(relevant ? kind : null);
@@ -1054,7 +1065,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const waiting = !ready && !!jobFromHandoff();
   // The heading names what the visitor is doing ("Check the job first", owner, 2026-12-16); the form's name and the tab's
   // title follow it.
-  const heading = compact ? "Your results" : !pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job";
+  const heading = compact ? "Your results" : !canPost || (!pending && !taskEmpty && !pickedShown) ? "Check your job" : "Post a job";
   useEffect(() => onHeadingChange?.(heading), [heading, onHeadingChange]);
   const suggested = suggestion.current;
   const updateTask = updateFor(assessment, kind,
@@ -1229,7 +1240,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
 
   async function submit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (update || showPostChoice) return;
+    if (update || showPostChoice || !canPost) return;
     // Nothing is sent before the account's saved copy is taken up: a job saved before is only ever sent again as itself.
     if (!ready) return;
     // A saved submission the server has not acknowledged is resent byte for byte only under the statements the form
@@ -1768,11 +1779,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     setupMaximum={check.setupMaximum} capacity={assessment.comparison} disabled={!ready} kind={kind}
     numbers={numbers} touched={touched} onNumber={setNumber} best={showListings && !broadOnly ? best : null} />;
   const companies = (
-        <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={choice => { setUpdate(false); setPicked(choice); }}
+        <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={canPost ? choice => { setUpdate(false); setPicked(choice); } : undefined}
           needsProof={needsProof} target={assessment.targetPace} noHiring={check.noHiring}
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
             {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
-              <p>Just your email. Nothing gets posted.</p></div>}
+              <p>Just your email.{POSTING_OPEN && " Nothing gets posted."}</p></div>}
             <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
               disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
           </div>} />
@@ -1807,14 +1818,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
-          {!showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
+          {canPost && !showPostChoice && <StartProgress step={0} steps={POST_PAGE_STEPS} />}
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
               for now, said above the box rather than only under the button once the form is filled. */}
-          {!showPostChoice && <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>}
+          {canPost && !showPostChoice && <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>}
           {/* Drawn after the form on a phone though it comes first here: until the page's script has taken the form over
               (`interactive`), a phone keeps its place unseen (`dj-privacy-waits`, described-job.css), so a page painted
               while it is still read never shows it under half a form. */}
-          {!showPostChoice && <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>}
+          {canPost && !showPostChoice && <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>}
         </div>
         <div className="dj-post-form">
         <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => { setRestored(false); retainDraft(); }} aria-label={heading}>
@@ -1907,7 +1918,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <details className="dj-describe-more dj-describe-helps-more">
                 <summary><span id="start-task-helps-title">{DESCRIBE_HELPS_TITLE}</span></summary>
                 <div className="bare-helper dj-describe-more-body">
-                  <p>{DESCRIBE_HELPER}</p>
+                  <p>{canPost ? DESCRIBE_HELPER : CHECK_HELPER}</p>
                   <ul className="dj-describe-helps" aria-labelledby="start-task-helps-title">
                     {DESCRIBE_HELPS.map(line => <li key={line}>{line}</li>)}
                   </ul>
@@ -1922,7 +1933,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 <summary><span id="start-details-title">{JOB_DETAILS_TITLE}</span></summary>
                 <div className="dj-reveal">
                 <fieldset className="dj-details" aria-labelledby="start-details-title" aria-describedby="start-details-line">
-                  <p className="bare-helper" id="start-details-line">{JOB_DETAILS_LINE}</p>
+                  <p className="bare-helper" id="start-details-line">{canPost ? JOB_DETAILS_LINE : CHECK_DETAILS_LINE}</p>
                   <p className="dj-details-kind" id="start-details-kind">
                     {choosingKind ? <>
                       <label htmlFor="start-details-kind-select">Questions for</label>
@@ -1949,15 +1960,23 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                   </div>)}
                 </fieldset>
                 {/* The job's start and end date, optional (owner, 2026-12-08): companies read them with the job. */}
-                <JobDatesFields idPrefix="start-dates" startName="startDate" endName="endDate"
+                {canPost && <JobDatesFields idPrefix="start-dates" startName="startDate" endName="endDate"
                   defaultStart={recovery.current.draft.startDate} defaultEnd={recovery.current.draft.endDate}
-                  error={datesError} onInput={() => { if (datesError) setDatesError(null); }} disabled={!interactive} />
+                  error={datesError} onInput={() => { if (datesError) setDatesError(null); }} disabled={!interactive} />}
                 </div>
               </details>
             </div>
           </div>
           </div>
           {panel}
+          {/* Posting off: the page's one button, as in the home box, before there is a job of the person's own to check. */}
+          {!canPost && (taskEmpty || (exampleOnly && !compact && !editingJob)) && <div className="dj-check-start">
+            <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} onClick={() => {
+              if (!taskEmpty) return setExampleChecked(true);
+              setTaskError(HERO_EMPTY_PRESS_PHONE);
+              document.getElementById("start-task")?.focus();
+            }}>{HERO_BOX_CONTINUE}</button>
+          </div>}
           {directUpdates && match && review?.outlook &&
             <p className="dj-outlook"><strong>That could change soon.</strong> {review.outlook}</p>}
           {!directUpdates && relatedDemo}
@@ -1977,10 +1996,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
-        {!checking && !inlineTask && comparison}</>}
+        {!checking && !inlineTask && (canPost || !taskEmpty) && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
-        <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
+        {canPost && <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
           {reviewWords && hasMoney(allWords) && <p>Check the description without pay before posting.</p>}
           {reviewWords && hasMoney(allWords) && <p>{withoutPay(composeJobDescription(reviewWords, details, kind))}</p>}
@@ -2085,7 +2104,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* Not part of the recorded line above (owner, 2026-12-16): the pay typed for the estimate never leaves this browser. */}
           <p className="dj-pay-line">If you post, the crew size, weekly hours and pace you give us go with the job. {POST_PAGE_PRIVACY_LINE_PAY}</p>
         </div>
-        </section>
+        </section>}
         </fieldset>
         </form>
         {inlineTask && !needsTask && <div hidden={checking || editingJob} className="dj-check-extras">
@@ -2117,7 +2136,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {compact ? <>
             {!directUpdates && !hasOffers && <div className="dj-result-private">
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
-              <p>Private. Nothing gets posted.{!match && place ? " We’ll look in " + place + "." : ""}</p>
+              <p>Private.{POSTING_OPEN && " Nothing gets posted."}{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
             {directUpdates && review && <>
               <JobVisual review={review} example={report.current && report.example || undefined} />
@@ -2140,7 +2159,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             </details>}
           </> : comparison}
         </div>}
-        {showPostChoice && !checking && !editingJob && !needsTask && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
+        {canPost && showPostChoice && !checking && !editingJob && !needsTask && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" onClick={() => {
             // Move focus in this press. A delayed focus can close a new address lookup.
             flushSync(() => setExploring(false));

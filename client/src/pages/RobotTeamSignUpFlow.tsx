@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { applicationHref, currentClaimKey } from "@/lib/claimListing";
-import { REQUEST_ACCESS } from "@/lib/publicCopy";
+import { REQUEST_ACCESS, SITE_ACTION } from "@/lib/publicCopy";
 import { signInWithCustomToken, sendEmailVerification, type User } from "firebase/auth";
 import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
@@ -127,7 +127,7 @@ export default function RobotTeamSignUpFlow() {
         {!token && <p className="auth-description">Deployment companies request access first.</p>}
         {!token && <div className="auth-form">
           <a className="auth-primary" href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a>
-          <a className="auth-google" href="/post">Post a job</a>
+          <a className="auth-google" href="/post">{SITE_ACTION}</a>
         </div>}
         {token && <div className="auth-form">{newLinkButton}</div>}
         <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>

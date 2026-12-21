@@ -247,7 +247,7 @@ describe("Not on Fullshift yet", () => {
     serve({ companies: [], total: 0, nextPage: null });
     render(<Companies />);
     expect(await screen.findByText("No approved company is listed for this yet")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByText(/\b0 companies/)).toBeNull();
     // One live line (2026-12-17): the empty sentence, then the companies not on Fullshift yet, linked to their section.
     expect(screen.getAllByRole("status")).toHaveLength(1);

@@ -3,6 +3,7 @@
  * beside one of them, as counts and cards, never its name or address (`server/utils/sitePoster.ts`); a site without an
  * account reaches one list of all its jobs through a link we email to its own address (`server/utils/posterJobsList.ts`).
  */
+import { POSTING_OPEN } from "./client-env";
 import type { JobDrawingKind } from "./jobDrawings";
 
 /** "This site has 9 other jobs": the count line of "More from this site" on a company's job page. */
@@ -34,7 +35,7 @@ export const YOUR_JOBS_FAILED = "We could not send that just now. Try again shor
 
 /** The "Your jobs" page. */
 export const YOUR_JOBS_TITLE = "Your jobs";
-export const POST_ANOTHER_JOB = "Post another job";
+export const POST_ANOTHER_JOB = POSTING_OPEN ? "Post another job" : "Check another job";
 export const OPEN_JOB = "Open";
 export const YOUR_JOBS_EMPTY = "No jobs here yet.";
 export const YOUR_JOBS_LINK_ENDED = "This link has expired. Open any of your jobs and choose Your jobs for a new one.";

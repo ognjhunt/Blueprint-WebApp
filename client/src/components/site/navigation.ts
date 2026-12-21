@@ -1,7 +1,8 @@
 // The public chrome's links, in one place: the header, its phone menu and the footer of `MinimalSiteLayout` (every
 // public page). Launch copy, 2026-11-20: one name per link, "Find jobs" for the company job list. The Bench look
 // (2026-12-11): signed in, the header is the account's own, as the signed-in pages (`AppShell`) draw it.
-import { FIND_JOBS, FIND_JOBS_PATH, FOR_ROBOT_PROVIDERS_LABEL, POST_JOB, POST_PATH, QUESTIONS_PATH } from "@/lib/publicCopy";
+import { FIND_JOBS, FIND_JOBS_PATH, FOR_ROBOT_PROVIDERS_LABEL, SITE_ACTION, POST_PATH, QUESTIONS_PATH } from "@/lib/publicCopy";
+import { POSTING_OPEN } from "@/lib/client-env";
 import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 
 export type NavLink = { href: string; label: string };
@@ -25,7 +26,7 @@ export const SETTINGS_LINK: NavLink = { href: "/settings", label: "Settings" };
 export const OFFERS_LINK: NavLink = { href: "/settings/deployment-offer", label: "Deployment offers" };
 export const SIGN_IN_LABEL = "Sign in";
 /** The header's one filled button (2026-12-06 redesign): the site's action, the same words on every public page. */
-export const POST_JOB_LINK: NavLink = { href: POST_PATH, label: POST_JOB };
+export const SITE_ACTION_LINK: NavLink = { href: POST_PATH, label: SITE_ACTION };
 export const HOME_LINK: NavLink = { href: "/", label: "Home" };
 export const QUESTIONS_LINK: NavLink = { href: QUESTIONS_PATH, label: "Questions" };
 
@@ -40,18 +41,29 @@ export function signedInLinks(buyerType: unknown): NavLink[] {
   return [OVERVIEW_LINK];
 }
 
+/**
+ * Whether the page open is itself where the site's action happens, so the link to it steps aside: the job form, and,
+ * while posting is off, the home page, whose own box is the check (a second "Check my job" would open an empty form and
+ * leave what was typed behind). An empty path is a page that did not say which it is, such as a public job page: not one
+ * of these.
+ */
+export function onActionPage(path: string): boolean {
+  const page = path.replace(/\/$/, "");
+  return page === POST_PATH || page === "/contact/site-operator" || (!POSTING_OPEN && path === "/");
+}
+
 /** The company directory is unlisted during outreach. Staff can open it from Company applications. */
 export function headerLinks(signedIn: boolean, signInHref: string, onPostingForm: boolean, buyerType?: unknown): { main: NavLink[]; account: NavLink[]; post: NavLink | null } {
   return signedIn
     ? { main: signedInLinks(buyerType), account: [SETTINGS_LINK], post: null }
-    : { main: primaryNavLinks(false), account: [{ href: signInHref, label: SIGN_IN_LABEL }], post: onPostingForm ? null : POST_JOB_LINK };
+    : { main: primaryNavLinks(false), account: [{ href: signInHref, label: SIGN_IN_LABEL }], post: onPostingForm ? null : SITE_ACTION_LINK };
 }
 
 /** The phone menu's links (Bench's menu): every page a visitor may want, one per row; a company's offers too. */
 export function menuLinks(signedIn: boolean, signInHref: string, onPostingForm: boolean, buyerType?: unknown): NavLink[] {
   return signedIn
     ? [...signedInLinks(buyerType), ...(buyerType === "robot_team" ? [OFFERS_LINK] : []), SETTINGS_LINK]
-    : [HOME_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [POST_JOB_LINK]), QUESTIONS_LINK, { href: signInHref, label: SIGN_IN_LABEL }];
+    : [HOME_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [SITE_ACTION_LINK]), QUESTIONS_LINK, { href: signInHref, label: SIGN_IN_LABEL }];
 }
 
 export function footerLinks(signedIn: boolean): NavLink[] {

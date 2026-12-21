@@ -6,6 +6,8 @@ import {
 } from "@/lib/workspace";
 import type { WorkspaceAccountSetup } from "@/types/workspace";
 import { TERMS_URL, PRIVACY_URL } from "@/lib/legalAcceptance";
+import { POSTING_OPEN } from "@/lib/client-env";
+import { NO_ACCOUNT_TO_CHECK, SITE_ACTION } from "@/lib/publicCopy";
 
 export function WorkspaceSetup({ manage = false }: { manage?: boolean }) {
   const query = useWorkspaceAccountSetup();
@@ -63,9 +65,9 @@ function SetupForm({
   if (workspaceType === "site_operator" && !account.access.operations
     && (account.siteIntakeRequired === true || !account.workspaceType)) return (
     <section className="ws-account-setup">
-      <h1>Start with your site and job</h1>
-      <p className="ws-muted">Post a job first. We set up your account from it.</p>
-      <Link className="ws-primary" href="/post">Post a job</Link>
+      <h1>{POSTING_OPEN ? "Start with your site and job" : "Start with your job"}</h1>
+      <p className="ws-muted">{POSTING_OPEN ? "Post a job first. We set up your account from it." : NO_ACCOUNT_TO_CHECK}</p>
+      <Link className="ws-primary" href="/post">{SITE_ACTION}</Link>
       <button className="ws-link" type="button" onClick={() => setWorkspaceType("")}>Back</button>
     </section>
   );
@@ -189,7 +191,7 @@ function SetupForm({
             {workspaceType && (
               <small id={`${id}-type-note`}>
                 {workspaceType === "site_operator"
-                  ? "Post a job and follow it here."
+                  ? "Follow your jobs here."
                   : "For deployment companies we have approved."}
               </small>
             )}

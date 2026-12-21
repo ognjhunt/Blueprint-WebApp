@@ -12,8 +12,8 @@ for (const width of [1440, 390]) {
     await expect(page.getByLabel('Work email', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
-    // In the page itself: the public header around it has its own "Post a job" (Bench, 2026-12-11).
-    await expect(page.getByRole('main').getByRole('link', { name: 'Post a job' })).toHaveAttribute('href', '/post');
+    // In the page itself: the public header around it has its own (Bench, 2026-12-11).
+    await expect(page.getByRole('main').getByRole('link', { name: 'Check my job' })).toHaveAttribute('href', '/post');
     await expect(page.getByRole('link', { name: 'Request access' })).toHaveAttribute('href', '/jobs#partner-application');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -23,10 +23,11 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/signup/business?buyerType=site_operator');
     await expect(page).toHaveURL(/\/post$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Post a job' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Check your job' })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
-    // Posted from its description (owner, 2026-11-29): the start form's one button is "Post my job", with no video field.
-    await expect(page.getByRole('button', { name: 'Post my job', exact: true })).toBeVisible();
+    // Posting is off until both sides are ready (owner, 2026-12-21): the page's one button is the check.
+    await expect(page.getByRole('button', { name: 'Check my job', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
     await expect(page.locator('#start-footage')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^(Send video|Next: film the job)$/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

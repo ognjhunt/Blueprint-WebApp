@@ -9,11 +9,15 @@ import { JOBS_JSON_QUERY_PARAMS } from "../../../server/utils/jobsJsonQueryParam
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 describe("llms.txt says what the pages say", () => {
-  // The Questions page says "We post jobs from sites in the United States."; a site elsewhere is saved, never listed
-  // (`server/utils/describedJob.ts`).
-  it.each(["client/public/llms.txt", "client/public/llms-full.txt"])("%s names where jobs are posted from and omits the unlisted directory", file => {
+  // Posting is off until both sides are ready (owner, 2026-12-21): the files say what a site can do now, and that posting
+  // is not it. They are static, so opening posting again means writing them back
+  // (docs/decisions/owner-decisions.md).
+  it.each(["client/public/llms.txt", "client/public/llms-full.txt"])("%s says a job can be checked and not posted, and omits the unlisted directory", file => {
     const text = fs.readFileSync(path.join(ROOT, file), "utf8");
-    expect(text).toContain("Fullshift posts jobs from sites in the United States.");
+    expect(text).toContain("A site in the United States describes one repetitive job and checks privately whether a robot could do it.");
+    expect(text).toContain("A site can ask for a private email when a company could help.");
+    expect(text).toContain("Sites cannot post a job yet.");
+    expect(text).not.toMatch(/\bPost a job\b|Fullshift posts jobs/);
     expect(text).not.toContain("](https://tryblueprint.io/companies)");
   });
 

@@ -4,6 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { JOB_EXAMPLES } from "@/lib/jobExamples";
 
+// The posting form's own tests: posting is off by default until both sides are ready (owner, 2026-12-21), so this file
+// turns it on. What a site sees while it is off is in SiteCaptureStart.postingOff.test.tsx.
+vi.mock("@/lib/client-env", async (original) => ({ ...(await original<typeof import("@/lib/client-env")>()), POSTING_OPEN: true }));
+
 /**
  * A link's example fills the description when the browser's saved copy is checked (`takeUpSavedCopy`, `fillFromLink`),
  * by redrawing the form; it fills only a form nothing was typed in. What is typed between that check and the redraw

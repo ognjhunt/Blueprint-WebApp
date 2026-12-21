@@ -5,6 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SiteCaptureStart } from '@/components/site/SiteCaptureStart';
 import { newSiteCaptureRecovery, siteCaptureDraftKey, SITE_CAPTURE_DRAFT_TTL_MS } from '@/lib/siteCaptureDraft';
 
+// The posting form's own tests: posting is off by default until both sides are ready (owner, 2026-12-21), so this file
+// turns it on. What a site sees while it is off is in SiteCaptureStart.postingOff.test.tsx.
+vi.mock("@/lib/client-env", async (original) => ({ ...(await original<typeof import("@/lib/client-env")>()), POSTING_OPEN: true }));
+
 /**
  * The place, picked from the suggestions for what the address field holds (owner, 2026-12-01: the country comes only from
  * a picked place; the form shows no country select). The keyless provider answers here, outside `fetchMock`, with one

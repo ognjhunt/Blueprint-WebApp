@@ -195,7 +195,7 @@ test("an old buyer review link drops its access token on the way to the home pag
 
 // The 2026-12-06 redesign: /post and /questions are the addresses a person reads; the older ones still open the same pages
 // and still read the suggested task. Remove the query before it can be carried in referrers.
-test("the posting form and Questions answer at their new and old addresses, and /partners lands on /jobs", async ({ page, request }) => {
+test("the job form and Questions answer at their new and old addresses, and /partners lands on /jobs", async ({ page, request }) => {
   const query = "?job=Fold%20towels&ref=mail-1&utm_source=newsletter";
   for (const path of ["/post", "/contact/site-operator"]) {
     await page.goto(`${path}${query}`);
