@@ -24,6 +24,7 @@ import { MAX_CAPTURE_VIDEO_BYTES, videoTooLargeMessage } from "../../client/src/
 import {
   composeParts,
   discardParts,
+  discardRecordingParts,
   savePart,
   storedPartHead,
   storedPartIndices,
@@ -79,20 +80,20 @@ import {
 import { capturedWriteIdentity, type WrittenObject } from "../utils/websiteCaptureDelivery";
 import { browserPendingDecisionKey, storedCapturePrivacyCleared, loadBrowserPending, prepareLegacyBrowserFinish,
   releaseBrowserUpload, reserveBrowserUpload, loadBrowserStoredUpload,
-  reserveBrowserStoredUploadRetry,
+  reserveBrowserStoredUploadRetry, loadBrowserUploadIntent, adoptBrowserUploadIntent, BrowserUploadBusyError,
   type BrowserStoredUpload, type BrowserPending,
   type BrowserWriteReservation } from "../utils/websiteBrowserPending";
 
 import { activateCaptureSupplement, issueCaptureSupplement, validateCaptureSupplement } from "../utils/captureSupplement";
-import { admitUploadBytes, uploadRefusal } from "../utils/betaAbuseCaps";
+import { admitUploadBytes, reserveUploadBytes, uploadRefusal } from "../utils/betaAbuseCaps";
 import { requireAppCheck } from "../middleware/appCheck";
 
 import { isInternalTestJob } from "../utils/internalTestJob";
 import { ALLOWED_EXTENSIONS, resolveStoredObjectPath, verifiedStoredVideo,
   originalManifestConsent, verifiedPendingManifest, verifiedPendingMarker,
-  belongsToLink, describeBrowserUpload } from "../utils/websiteBrowserUploadStatus";
+  belongsToLink, describeBrowserUpload, intendedStoredVideo } from "../utils/websiteBrowserUploadStatus";
 
-import { currentObjectGeneration, finishStoredCapture, processingPendingMessage,
+import { currentObjectGeneration, finishStoredCapture, prepareBrowserUpload, processingPendingMessage,
   retainedProcessingFailure, writeCompletionMarker } from "../utils/browserCaptureProcessing";
 import { parseVideoMetadata, type BrowserVideoMetadata } from "../utils/browserCaptureManifest";
 export { parseVideoMetadata, buildBrowserCaptureManifest } from "../utils/browserCaptureManifest";
@@ -289,6 +290,16 @@ async function beginBrowserCanonicalWrite(
     await releaseBrowserUpload(reservation);
     throw error;
   }
+}
+
+/** Says when to try again, when the claim in the way says when it lapses. */
+function uploadBusyMessage(error: unknown, res: Response): string {
+  const lead = "Another upload for this job is still in progress.";
+  if (!(error instanceof BrowserUploadBusyError)) return `${lead} Wait a minute, then check this page.`;
+  const seconds = Math.max(1, Math.ceil((error.freeAtMs - Date.now()) / 1000));
+  const minutes = Math.ceil(seconds / 60);
+  res.setHeader("Retry-After", String(seconds));
+  return `${lead} Try again in about ${minutes === 1 ? "a minute" : `${minutes} minutes`}, then check this page.`;
 }
 
 /** The page's own control for a second video (`NEW_VIDEO_LABEL`): on the job page, or in Job settings under an answer. */
@@ -700,6 +711,14 @@ router.post("/:token/advisory-retry", (_req: Request, res: Response) => {
   return res.status(410).json({ ok: false, code: "advisory_retry_retired" });
 });
 
+/** A canonical video with an intent and no journal: the journal write failed, or the server stopped before it. */
+async function adoptUnjournaledUpload(payload: CaptureIdentity): Promise<BrowserStoredUpload | null> {
+  const intent = await loadBrowserUploadIntent(payload.captureId);
+  if (!intent || !belongsToLink(intent, payload)) return null;
+  const video = await intendedStoredVideo(intent);
+  return video ? adoptBrowserUploadIntent(intent, video) : null;
+}
+
 /** Replay a retained producer, never upload bytes or grant a new paid run. */
 router.post("/:token/processing-retry", async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
@@ -719,8 +738,9 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
     if (!rights.derived_scene_generation_allowed) return res.status(409).json({ state: "held",
       processingRetryAvailable: false, code: "capture_processing_not_authorized",
       error: "Your video is saved, but we can't use it until its recording permission is confirmed. Email hello@tryblueprint.io if this doesn't change." });
-    const stored = await loadBrowserStoredUpload(payload.captureId);
+    let stored = await loadBrowserStoredUpload(payload.captureId);
     const pending = stored ? null : await loadBrowserPending(payload.captureId);
+    if (!stored && !pending) stored = await adoptUnjournaledUpload(payload);
     source = stored ?? pending;
     if (!source || !belongsToLink(source, payload) || !(await verifiedStoredVideo(source.video))) {
       return res.status(409).json({ code: "capture_source_unverified", processingRetryAvailable: false,
@@ -744,8 +764,11 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
       if (!metadata && original.media_probe_pending !== true) throw new Error("browser_pending_invalid");
       const outcome = await finishStoredCapture({ payload, objectPath: stored.video.object_name,
         rawPrefix: stored.video.object_name.slice(0, stored.video.object_name.lastIndexOf("/")),
-        videoMetadata: metadata, sizeBytes: stored.video.size_bytes, video: stored.video,
+        sizeBytes: stored.video.size_bytes, video: stored.video,
         reservation, storedUpload: stored });
+      if (outcome.status === 201 || outcome.body.state === "held") await discardParts(
+        storageAdmin!.bucket(storageBucketName()) as never,
+        stored.video.object_name.slice(0, stored.video.object_name.lastIndexOf("/")));
       if (outcome.status >= 400 || outcome.body.state === "held") return res.status(outcome.status).json(outcome.body);
     } else if (pending?.state === "held") {
       await resumeStoredCapture(payload);
@@ -830,28 +853,30 @@ router.post("/:token/self-capture", async (req: Request, res: Response) => {
 });
 
 /**
- * Charge a byte-carrying upload against the durable daily upload caps, before
- * any byte is read. The declared length is what is charged (multipart framing
- * included); a request that declares none is charged its route's ceiling. A
- * part is charged once per capture, extension and index, so resending the
- * same part after a dropped connection is free.
+ * Hold a byte-carrying upload against the durable daily upload caps, before
+ * any byte is read. The declared length is held (multipart framing included);
+ * a request that declares none holds its route's ceiling. The hold is settled
+ * to the bytes that arrived. A part pays for its bytes once per capture,
+ * extension, recording and index, so resending a stored part is free.
  */
 async function admitUploadRequest(req: Request, res: Response, kind: "walkthrough" | "part" | "item_image",
-  payload: { requestId: string; captureId: string }): Promise<boolean> {
+  payload: { requestId: string; captureId: string }): Promise<((kept: boolean, received: number) => Promise<void>) | null> {
   const ceiling = kind === "part" ? Number(process.env.SELF_CAPTURE_MAX_PART_BYTES ?? DEFAULT_MAX_PART_BYTES)
     : configuredMaxUploadBytes();
   const declared = Number(req.headers["content-length"]);
   const bytes = Number.isSafeInteger(declared) && declared > 0 ? Math.min(declared, ceiling + 1024 * 1024) : ceiling;
   const index = kind === "part" ? Number(req.params.index) : NaN;
-  if (kind === "part" && (!Number.isInteger(index) || index < 0 || index > 100_000)) return true; // the route refuses it, uncharged
+  if (kind === "part" && (!Number.isInteger(index) || index < 0 || index > 100_000)) return async () => {}; // the route refuses it, uncharged
   const extension = String(req.query.extension || "mp4").toLowerCase();
-  const decision = await admitUploadBytes({ jobId: payload.requestId, bytes, failClosed: process.env.NODE_ENV === "production",
-    idempotencyKey: kind === "part" ? `${payload.captureId}:part:${extension}:${index}` : null });
-  if (decision.allowed) return true;
-  const refusal = uploadRefusal(decision);
+  const hold = await reserveUploadBytes({ jobId: payload.requestId, bytes, failClosed: process.env.NODE_ENV === "production",
+    // A second take is new bytes, so its parts are not the first take's parts.
+    idempotencyKey: kind === "part"
+      ? `${payload.captureId}:part:${extension}:${recordingOf(req.query.recording) ? `${req.query.recording}:` : ""}${index}` : null });
+  if (hold.allowed) return (kept, received) => hold.settle({ used: received, kept });
+  const refusal = uploadRefusal(hold);
   res.set("Retry-After", String(refusal.retryAfterSeconds));
   res.status(refusal.status).json(refusal.body);
-  return false;
+  return null;
 }
 
 /** Check before multipart middleware receives or spools any bytes. */
@@ -866,8 +891,19 @@ function authorizeBeforeCaptureBody(kind: "walkthrough" | "part" | "item_image")
         try { await validateCaptureSupplement(payload); }
         catch { return res.status(409).json({ code: "capture_lineage_unverified", error: "Reopen your job to update its video." }); }
       }
-      if (!(await admitUploadRequest(req, res, kind, payload))) return;
+      const settle = await admitUploadRequest(req, res, kind, payload);
+      if (!settle) return;
+      let received = 0;
+      let settled: Promise<void> | undefined;
+      const settleUpload = (kept: boolean) => (settled ??= settle(kept, received));
+      // The part route settles itself, once it knows whether the part was kept and before it answers.
+      res.locals.settleUpload = settleUpload;
+      const close = () => { if (!res.locals.partBeingStored) void settleUpload(false); };
+      if (res.closed) return close();
+      res.once("close", close);
       res.once("finish", () => { void discardUploadedFile((req as UploadRequest).file); });
+      // Attached in the same turn as the body parser, which reads the same stream.
+      req.on("data", (chunk: Buffer) => { received += chunk.length; });
       next();
     } catch (error) { next(error); }
   };
@@ -962,13 +998,21 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
     if ((error as Error).message === "browser_capture_finalized") return finalizedCaptureResponse(payload, res);
     const conflict = (error as Error).message === "browser_pending_conflict";
     return res.status(conflict ? 409 : 503).json({
-      error: conflict ? "Another upload for this job is still in progress. Wait a minute, then check this page." : "Uploads are unavailable right now.",
+      error: conflict ? uploadBusyMessage(error, res) : "Uploads are unavailable right now.",
       code: conflict ? "capture_delivery_held" : "capture_delivery_unavailable",
     });
   }
 
   let writtenVideo: WrittenObject | null = null;
   try {
+    let intent: Awaited<ReturnType<typeof prepareBrowserUpload>>;
+    try {
+      intent = await prepareBrowserUpload({ payload, objectPath, videoMetadata: null, sizeBytes: file.size,
+        reservation: write.reservation });
+    } catch {
+      return res.status(503).json({ code: "capture_delivery_unavailable",
+        error: "Uploads are unavailable right now. Keep the original file and try again shortly." });
+    }
     writtenVideo = await saveStreamedFile(file, objectPath, {
       captureIdentity: true,
       contentType: storedVideoContentType(extension, file.mimetype),
@@ -987,10 +1031,14 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
     // The shared finish path writes the manifest before that marker and passes
     // both streamed and composed uploads through the same privacy gate.
     const outcome = await finishStoredCapture({ payload, objectPath, rawPrefix,
-      videoMetadata: null, probeFilePath: file.path, sizeBytes: file.size, video: writtenVideo, reservation: write.reservation });
+      probeFilePath: file.path, sizeBytes: file.size, video: writtenVideo, reservation: write.reservation, intent });
+    if (outcome.status === 201 || outcome.body.state === "held")
+      await discardParts(storageAdmin.bucket(storageBucketName()) as never, rawPrefix);
     // Do not offer an immediate retry while this write still owns its claim.
     await discardUploadedFile(file);
-    await releaseBrowserUpload(write.reservation);
+    // The outcome is already decided: a failed release is retried below, never reported as a failed upload.
+    await releaseBrowserUpload(write.reservation).catch((error) => logger.warn(
+      { error, captureId: payload.captureId }, "Could not release browser write reservation"));
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error({ error, captureId: payload.captureId }, "Self-capture canonical write failed");
@@ -1033,6 +1081,15 @@ const partUpload = multer({
   },
 });
 
+/**
+ * The page's id for one press of "Start recording", which names the folder its parts go in. Null when none is sent
+ * (a page opened before recordings had one), undefined when what is sent is not a lower-case uuid.
+ */
+const RECORDING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const recordingOf = (value: unknown): string | null | undefined =>
+  value === undefined ? null : typeof value === "string" && RECORDING_ID.test(value) ? value : undefined;
+const RECORDING_ID_INVALID = { error: "We could not read that upload's details." };
+
 /** Resolve the destination for a token, without trusting the request body. */
 function partsDestination(
   payload: { sceneId: string; captureId: string },
@@ -1060,12 +1117,15 @@ router.get("/:token/parts", async (req: Request, res: Response) => {
     return res.status(415).json({ error: "Record as .mov or .mp4." });
   }
 
+  const recording = recordingOf(req.query.recording);
+  if (recording === undefined) return res.status(400).json(RECORDING_ID_INVALID);
   const { rawPrefix } = partsDestination(payload, extension);
 
   try {
     const stored = await storedPartIndices(
       storageAdmin.bucket(storageBucketName()) as never,
       rawPrefix,
+      recording,
     );
     return res.json({
       ok: true,
@@ -1111,6 +1171,9 @@ router.put(
       return res.status(415).json({ error: "Record as .mov or .mp4." });
     }
 
+    const recording = recordingOf(req.query.recording);
+    if (recording === undefined) return res.status(400).json(RECORDING_ID_INVALID);
+
     const part = req.file;
     if (!part || !part.size) {
       return res.status(400).json({ error: "That part was empty." });
@@ -1126,14 +1189,21 @@ router.put(
 
     const { rawPrefix } = partsDestination(payload, extension);
 
+    // From here the answer to "was it kept?" comes from the write, even if the page has gone.
+    const locals = res.locals ?? {};
+    locals.partBeingStored = true;
     try {
       await savePart({
         bucket: storageAdmin.bucket(storageBucketName()) as never,
         rawPrefix,
         index,
         body: part.buffer,
+        recording,
       });
+      // Before the answer, so the same part sent again finds it already paid for.
+      await locals.settleUpload?.(true);
     } catch (error) {
+      await locals.settleUpload?.(false);
       if (error instanceof Error && error.message === "capture_part_conflict") {
         return res.status(409).json({ code: "capture_part_conflict", retryAllowed: false,
           error: "This recording differs from the upload already saved. Use the original video to resume. If you no longer have the original recording, contact hello@tryblueprint.io with your job link for help." });
@@ -1157,6 +1227,7 @@ const completeSchema = z
     extension: z.string().trim().min(1).max(8),
     metadata: z.unknown().optional(),
     sizeBytes: z.number().int().min(1),
+    recordingId: z.string().regex(RECORDING_ID).optional(),
   })
   .strict();
 
@@ -1187,16 +1258,21 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     return res.status(503).json({ error: "Uploads are unavailable right now." });
   }
 
+  // The single-file upload's limit, and its words. The parts stay where they are.
+  const maxBytes = configuredMaxUploadBytes();
+  const tooLarge = () => res.status(413).json({ error: videoTooLargeMessage(maxBytes), code: "video_too_large" });
+  if (parsed.data.sizeBytes > maxBytes) return tooLarge();
   const { objectPath, rawPrefix } = partsDestination(payload, extension);
   const bucket = storageAdmin.bucket(storageBucketName()) as never;
+  const recording = parsed.data.recordingId ?? null;
 
   // Checked again at completion, from storage, before anything is composed:
   // parts stored before this check existed, or by a client that skipped it,
   // must not become a walkthrough. A non-video's parts are discarded.
   try {
-    const head = await storedPartHead(bucket, rawPrefix, VIDEO_SIGNATURE_BYTES);
+    const head = await storedPartHead(bucket, rawPrefix, VIDEO_SIGNATURE_BYTES, recording);
     if (head && !isAcceptedVideoHeader(head)) {
-      await discardParts(bucket, rawPrefix);
+      await discardRecordingParts(bucket, rawPrefix, recording);
       return res.status(415).json(VIDEO_NOT_RECOGNIZED);
     }
   } catch (error) {
@@ -1211,7 +1287,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     if ((error as Error).message === "browser_capture_finalized") return finalizedCaptureResponse(payload, res);
     const conflict = (error as Error).message === "browser_pending_conflict";
     return res.status(conflict ? 409 : 503).json({
-      error: conflict ? "Another upload for this job is still in progress. Wait a minute, then check this page." : "Uploads are unavailable right now.",
+      error: conflict ? uploadBusyMessage(error, res) : "Uploads are unavailable right now.",
       code: conflict ? "capture_delivery_held" : "capture_delivery_unavailable",
     });
   }
@@ -1224,6 +1300,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
       rawPrefix,
       objectPath: `${rawPrefix}/parts/probe-${randomUUID()}.${extension}`,
       expectedParts: parsed.data.parts,
+      recording,
       ifGenerationMatch: 0,
     });
     if (!composition.ok) {
@@ -1235,12 +1312,15 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
       });
     }
     probeVideo = composition.video;
+    if (composition.video.size_bytes > maxBytes) return tooLarge();
     if (composition.video.size_bytes !== parsed.data.sizeBytes) {
       return res.status(409).json({ code: "video_identity_mismatch", error: "Part of your video didn't arrive. Press Resume upload to send the rest." });
     }
     const videoMetadata = await probeStoredCaptureVideo(composition.video, () =>
       storageAdmin!.bucket(storageBucketName()).file(composition.video.object_name,
         { generation: composition.video.generation }).createReadStream());
+    const intent = await prepareBrowserUpload({ payload, objectPath, videoMetadata,
+      sizeBytes: parsed.data.sizeBytes, reservation: write.reservation });
     const composed = await storageAdmin.bucket(storageBucketName()).combine(
       [storageAdmin.bucket(storageBucketName()).file(composition.video.object_name,
         { generation: composition.video.generation })], objectPath,
@@ -1248,8 +1328,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     writtenVideo = capturedWriteIdentity(objectPath, composed[1]);
 
     const outcome = await finishStoredCapture({ payload, objectPath, rawPrefix,
-      videoMetadata, sizeBytes: parsed.data.sizeBytes, video: writtenVideo,
-      reservation: write.reservation });
+      sizeBytes: parsed.data.sizeBytes, video: writtenVideo, reservation: write.reservation, intent });
 
     // Keep parts after a failed finish so a retry can recover without reupload.
     if (outcome.status === 201 || outcome.body.state === "held") await discardParts(bucket, rawPrefix);
@@ -1257,6 +1336,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
   } catch (error) {
     if (error instanceof VideoProbeError) {
       const unreadable = error.code === "video_unreadable";
+      if (unreadable) await discardRecordingParts(bucket, rawPrefix, recording);
       return res.status(unreadable ? 422 : 503).json({ code: error.code,
         error: unreadable ? "We could not read a complete video stream. Choose the original camera file; you do not need to film the job again."
           : "What you sent is saved. Press Resume upload in a minute to finish." });
@@ -1314,10 +1394,12 @@ export async function landInternalTestFootage(payload: CaptureIdentity,
   try {
     const videoMetadata = await probeStoredCaptureVideo(sourceVideo, () =>
       bucket.file(sourceVideo.object_name, { generation: sourceVideo.generation }).createReadStream());
+    const intent = await prepareBrowserUpload({ payload, objectPath, videoMetadata,
+      sizeBytes: sourceVideo.size_bytes, reservation: write.reservation });
     const composed = await bucket.combine([sourceFile], objectPath, { ifGenerationMatch: write.ifGenerationMatch });
     writtenVideo = capturedWriteIdentity(objectPath, composed[1]);
-    return await finishStoredCapture({ payload, objectPath, rawPrefix, videoMetadata, sizeBytes: sourceVideo.size_bytes,
-      video: writtenVideo, reservation: write.reservation });
+    return await finishStoredCapture({ payload, objectPath, rawPrefix, sizeBytes: sourceVideo.size_bytes,
+      video: writtenVideo, reservation: write.reservation, intent });
   } catch (error) {
     if (error instanceof VideoProbeError)
       return { status: error.code === "video_unreadable" ? 422 : 503, body: { code: error.code } };

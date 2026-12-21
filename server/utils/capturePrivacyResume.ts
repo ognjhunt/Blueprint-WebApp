@@ -30,11 +30,15 @@ export async function resumeHeldPrivacyScreen(params: {
   const snapshot = await db.collection("inboundRequests").doc(params.requestId).get();
   if (!snapshot.exists) return { action: "nothing_held" };
   const data = snapshot.data();
-  const stored = (params.producerSource
+  let stored = (params.producerSource
     ? data?.capture_privacy_source_bound_decision ?? data?.capture_privacy_screen
     : data?.capture_privacy_screen ?? null) as StoredPrivacyScreen | null;
   if (stored?.capture_id && stored.capture_id !== params.captureId) {
-    return { action: "nothing_held" };
+    // The job holds one decision. For an exact source, another capture's is no
+    // decision at all (a second video gets its own screen); the legacy path
+    // has no source to tell them apart and leaves it alone.
+    if (!params.producerSource) return { action: "nothing_held" };
+    stored = null;
   }
   if (params.producerSource) {
     // A saved clearance for this exact immutable producer is replayed by the
@@ -53,7 +57,7 @@ export async function resumeHeldPrivacyScreen(params: {
     // still belong to an in-flight old worker. A later retry still needs a
     // transactional claim and its own fresh decision for this exact source.
     if (priorClearanceForAnotherSource) {
-      const when = Date.parse(stored.screened_at_iso ?? "");
+      const when = Date.parse(stored?.screened_at_iso ?? "");
       if (!Number.isFinite(when) || Date.now() - when < 60 * 60 * 1000)
         return { action: "nothing_held" };
     }
