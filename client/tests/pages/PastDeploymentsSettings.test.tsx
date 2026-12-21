@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PAST_WORK_NOT_CHECKED, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS } from "@/lib/companyProfiles";
+import { PAST_WORK_NOT_CHECKED, PAST_WORK_REFUSED, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS } from "@/lib/companyProfiles";
 import { PAST_DEPLOYMENTS_PUBLISH_FIRST, PAST_DEPLOYMENTS_REASONS, PAST_WORK_MONTHS_REFUSED } from "@/lib/pastDeployments";
 
 /**
@@ -95,5 +95,22 @@ describe("the company's past deployments page", () => {
     expect(await screen.findByText("Saved.")).toBeVisible();
     expect(within(within(form).getByRole("group", { name: "Past deployment 2" }))
       .getByRole("textbox", { name: "One line about the work" })).toHaveValue("Moved totes.");
+  });
+
+  it("asks for the line of a row that has only a length or still running, and leaves an untouched row out", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ page: true, slug: SLUG, entries: [ENTRY] }));
+    render(<PastDeploymentsSettings />);
+    const form = await screen.findByRole("form", { name: "Past deployments" });
+    fireEvent.click(within(form).getByRole("button", { name: "Add a past deployment" }));
+    const added = within(form).getByRole("group", { name: "Past deployment 2" });
+    fireEvent.click(within(added).getByRole("checkbox", { name: "Still running" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(PAST_WORK_REFUSED)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(added).getByRole("checkbox", { name: "Still running" }));
+    fetchMock.mockResolvedValueOnce(answer({ ok: true, view: { page: true, slug: SLUG, entries: [ENTRY] } }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sentBody()).toEqual({ entries: [ENTRY] });
   });
 });
