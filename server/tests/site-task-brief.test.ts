@@ -423,6 +423,37 @@ it("preserves an agreed pilot's brief and does not queue video work for a descri
   expect(sharedFakeFirestoreState.docs.get(`siteTaskBriefs/${REQUEST}`)).toEqual(prior);
 });
 
+it("a gate changed to 'I am not sure' is gone from the job and the brief, and an unchanged press is then accepted", async () => {
+  sharedFakeFirestoreState.docs.set(`inboundRequests/${REQUEST}`, { request: { buyerType: "site_operator", capture_mode: "self_capture" } });
+  await saveBrief(draftBrief({ requestId: REQUEST, summary: "Move one sealed part into its tray", captureMode: "self_capture", proposed: [] }));
+  await confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", operatorUnknown: [],
+    operatorAnswers: { sceneStability: clearValue("sceneStability"), objectVariety: clearValue("objectVariety") } });
+  // What a screening call settled lives beside the answers and is not this writer's to drop.
+  const call = { cleared_field_ids: [], answered_field_ids: [], resolved_by: "ops", resolved_at: "2026-12-01T00:00:00.000Z", note: "Spoke" };
+  const stored = sharedFakeFirestoreState.docs.get(`inboundRequests/${REQUEST}`)!;
+  (stored.site_task_triage as Record<string, unknown>).call_resolution = call;
+  stored.workspace_task = { notes: "kept" };
+
+  await confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", operatorUnknown: ["sceneStability"],
+    pilotIntent: { pilotConsideration: "yes", deploymentPath: "this_site" } });
+
+  const job = sharedFakeFirestoreState.docs.get(`inboundRequests/${REQUEST}`)!;
+  const brief = sharedFakeFirestoreState.docs.get(`siteTaskBriefs/${REQUEST}`)!;
+  expect(job.siteTaskGates).not.toHaveProperty("sceneStability");
+  expect(job.siteTaskGates).toHaveProperty("objectVariety");
+  expect(job.site_task_gate_sources).not.toHaveProperty("sceneStability");
+  expect(brief.operatorAnswers).not.toHaveProperty("sceneStability");
+  expect(brief.operatorUnknown).toEqual(["sceneStability"]);
+  expect((job.site_task_triage as Record<string, unknown>).call_resolution).toEqual(call);
+  expect(job.workspace_task).toMatchObject({ notes: "kept" });
+
+  sharedFakeFirestoreState.docs.set(`inboundRequests/${REQUEST}`, { ...job, job_marketplace: { agreement: { proposalId: "selected-proposal" } } });
+  const before = structuredClone([...sharedFakeFirestoreState.docs.entries()]);
+  const again = await confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", operatorUnknown: ["sceneStability"] });
+  expect(again!.reusedConfirmation).toBe(true);
+  expect([...sharedFakeFirestoreState.docs.entries()]).toEqual(before);
+});
+
 /** Owner decision 2026-11-07, "Confirm at upload": the data-layer rules behind the start form's one box. */
 describe("a brief confirmed at submission", () => {
   const SUBMITTED = "2026-11-07T14:00:00.000Z";
