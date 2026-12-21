@@ -1495,14 +1495,16 @@ describe("the privacy question is asked before anything is derived", () => {
       expect(written.has(markerName)).toBe(false);
       bound.proceeded = true;
       bound.capture_id = "walkthrough-other";
+      // Another capture's decision is no decision: this source is screened itself, and only that answer counts.
+      screenCaptureForPrivacy.mockResolvedValueOnce({ proceed: false, eligibility: "pending",
+        outcome: "review_unavailable", detail: "Hold", evidence: null } as any);
       await fetch(`${baseUrl}/api/self-capture/uploads/${token}/processing-retry`, { method: "POST" });
       expect(written.has(markerName)).toBe(false);
-      bound.capture_id = "walkthrough-req-marker-guard";
       const session = sharedFakeFirestoreState.docs.get("captureUploadSessions/walkthrough-req-marker-guard") as Record<string, any>;
       session.browser_pending_delivery.scene_id = "site-other";
       await fetch(`${baseUrl}/api/self-capture/uploads/${token}/processing-retry`, { method: "POST" });
       expect(written.has(markerName)).toBe(false);
-      expect(screenCaptureForPrivacy).toHaveBeenCalledTimes(1);
+      expect(screenCaptureForPrivacy).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -2547,6 +2549,42 @@ describe("a video we hold can always be processed or replaced", () => {
       expect((await uploadStatus(baseUrl, "req-journal-old")).body).toMatchObject({ captureReceived: true,
         processingRetryAvailable: false });
       expect((await retryProcessing(baseUrl, "req-journal-old")).status).toBe(409);
+    });
+  });
+});
+
+describe("an interrupted second video", () => {
+  it("is processed by one Retry and becomes the job's video, without touching the first until it succeeds", async () => {
+    seedRequest("req-second", { disposition: "qualified" });
+    screenCaptureForPrivacy.mockResolvedValue({ proceed: true, eligibility: "unscreened", outcome: "not_reviewed",
+      detail: null, evidence: null } as any);
+    await withRoutes(async baseUrl => {
+      expect((await uploadFor(baseUrl, "req-second", "first")).status).toBe(201);
+      const request = () => sharedFakeFirestoreState.docs.get("inboundRequests/req-second") as Record<string, any>;
+      const firstDecision = structuredClone(request().capture_privacy_source_bound_decision);
+      const owner = tokenFrom(captureUploadUrlFor("req-second"));
+      const issued = await (await fetch(`${baseUrl}/api/self-capture/uploads/${owner}/supplement`, { method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "replacement", requestId: "00000000-0000-4000-8000-000000000002" }) })).json() as Record<string, any>;
+      const interrupt = async () => {
+        request().capture_privacy_screening_claim.id = "interrupted-claim";
+        return { proceed: true, eligibility: "unscreened", outcome: "not_reviewed", detail: null, evidence: null } as any;
+      };
+      screenCaptureForPrivacy.mockImplementationOnce(interrupt);
+      const form = new FormData();
+      form.append("video", new Blob([quickTime("second")], { type: "video/quicktime" }), "walk.mov");
+      expect((await fetch(`${baseUrl}/api/self-capture/uploads/${issued.token}`, { method: "POST", body: form })).status).toBe(502);
+      const retry = async () => (await fetch(`${baseUrl}/api/self-capture/uploads/${issued.token}/processing-retry`,
+        { method: "POST" })).status;
+      await vi.waitFor(() => expect(sharedFakeFirestoreState.docs.get(`captureUploadSessions/${issued.captureId}`))
+        .toMatchObject({ browser_upload_reservation: null }));
+      request().capture_privacy_screening_claim.expires_at_ms = Date.now() - 1;
+      screenCaptureForPrivacy.mockImplementationOnce(interrupt);
+      expect(await retry()).toBe(502);
+      expect(request().capture_privacy_source_bound_decision).toEqual(firstDecision);
+      request().capture_privacy_screening_claim.expires_at_ms = Date.now() - 1;
+      expect(await retry()).toBe(200);
+      expect(request().active_capture_id).toBe(issued.captureId);
     });
   });
 });
