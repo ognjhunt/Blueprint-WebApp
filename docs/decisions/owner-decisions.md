@@ -9,6 +9,75 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-21: "Add video" sits inside the text box (owner)
+
+Shown the live home page, the owner said the "Add video" button "looks bad"
+between the two buttons, and asked for it "in the bottom left of the actual
+text box container (like how tab to fill is bottom right)", as the V2
+prototype has it.
+
+- **Where it is:** inside the home box at its bottom left, a quiet grey line
+  with a paperclip. The Tab hint keeps the bottom right. The button row is the
+  two buttons it was before there was a video.
+- **Words never run under it:** the box keeps one line at its bottom clear, as
+  padding. Above 580 px the box already rested one line taller than its
+  longest placeholder, for the Tab hint, so its heights there are unchanged and
+  the box now starts to grow one line of typing sooner.
+- **A phone's box is one line taller:** it had no line to spare, so it went from
+  112 px to 135 px, and from 84 px to 107 px on the smallest and shortest
+  screens. "Check my job" and "I deploy robots" are still on the first screen at
+  320 by 640. This changes the 2026-12-17 rule that a phone keeps the box
+  height.
+- **Tab order:** from the box, Tab goes to "Add video" and then to the first
+  example. It used to go straight to the first example.
+
+This also undoes the fix of earlier the same day that made room for a third
+control in the button row at tablet widths: the row has two again.
+
+## 2026-12-21: the check's words cut to the minimum (owner)
+
+With the video on the home box live, the owner asked whether its sentences had
+to be shown on the pages or could go in the Terms and the Privacy Policy. The
+agent's answer: only one of them is new on a page, and that one should stay. A
+check needs no account, so a visitor has agreed to neither document before
+checking, and the line shown with a chosen video is the person being told, at
+the moment they add it, that filming must be theirs to do. The agent offered
+the shortest wording it thought still did the job, and the owner said "cut it
+to the minimum".
+
+What changed:
+
+- **Under the box**, before a check: "We save your check privately for one year
+  to improve job checks." (`job-advice-2026-12-21.1`). It was "We save your
+  description, any video you add and results privately for one year to improve
+  job checks."
+- **With a chosen video**: "Only add video you're allowed to film and share.
+  Companies won't see it." (`job-check-video-2026-12-21.v1`). It was "By adding
+  a video, you confirm you're allowed to film and share this work area.
+  Companies won't see it, and we remove the sound." The sound is still removed.
+- **The Questions page** has no sentence of its own about a video any more.
+
+The earlier versions stay pinned and are still taken from a page loaded before
+the change, each for what its words cover; a check or a video keeps the version
+it was pressed under.
+
+One thing the agent did not cut, and the owner has not yet seen: the Questions
+page's two answers still name the video in a few words ("and any video to
+Google", "any video"). Without them those answers would say that a check goes
+only to OpenAI and that only words are kept, which stopped being true when the
+video went live. The owner can cut them too; the page would then be wrong until
+the Privacy Policy says it.
+
+Owed to the Privacy Policy at its next version, which the owner approves: it
+has no sentence about job checks today. It should say what a check keeps (the
+description, any video without its sound, the results), for how long (a year;
+a video no check used, a day), who reads it (OpenAI the words, Google the
+video, and what the video shows goes to OpenAI with the words), that no
+deployment company sees it, and how to have it deleted.
+
+No lawyer has read this wording. Whether a notice in the policy alone would be
+enough is a question for one.
+
 ## 2026-12-20: a job check can take a video (owner)
 
 Asked whether the home page's box should take a video as the V2 prototype's

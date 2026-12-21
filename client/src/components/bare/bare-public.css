@@ -395,7 +395,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .hero-box { min-width: 0; }
 .hero-box-describe { margin-bottom: 9px; }
 .hero-box-describe label { display: block; font-size: 16px; font-weight: 700; }
-.hero-box textarea { display: block; width: 100%; min-height: 108px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
+.hero-box textarea { display: block; width: 100%; min-height: 108px; padding: 13px 15px calc(13px + 23.2px); border: 1px solid var(--site-control); border-radius: var(--site-radius);
   background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
 .hero-box textarea:focus { border-color: var(--site-action); }
 .hero-box textarea::placeholder { color: var(--site-muted); opacity: 1; }
@@ -419,13 +419,17 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .hero-starter .hero-starter-icon { width: 25px; height: 28px; }
 .hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 13px; }
 .hero-box-row .pp-button { min-width: 156px; }
-/* "Add video" in the row (owner, 2026-12-20): a quiet text button with a paperclip, narrow enough that the row stays on one
-   line beside the two buttons. Its note and its message take their own height only while they show. */
-.hero-box-video { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--site-ink);
-  font: inherit; font-size: 15px; font-weight: 700; line-height: 1.2; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+/* "Add video" sits inside the box at its bottom left, as the Tab hint sits at its bottom right (owner, 2026-12-21: "like how
+   tab to fill is bottom right"; it was first in the button row). The box keeps one line at its bottom clear for the two
+   of them: its bottom padding is one line (23.2 px) more than its top. Above 580 px the box already rested one line
+   taller than its longest placeholder, for the hint, so its heights there are what they were; on a phone it had no line
+   to spare and is one line taller (the two rules below). It has the box's own ground, so words scrolled past the box's
+   last line never show through it. Its note and its message, under the buttons, take their own height only while they show. */
+.hero-box-video { position: absolute; left: 9px; bottom: 6px; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 7px; border: 0;
+  border-radius: 6px; background: var(--site-sheet); color: var(--site-muted); font: inherit; font-size: 14px; font-weight: 700; line-height: 1;
   white-space: nowrap; cursor: pointer; }
-.hero-box-video:hover { text-decoration-thickness: 2px; }
-.hero-box-video .bench-ic { width: 18px; height: 18px; flex: none; }
+.hero-box-video:hover { color: var(--site-ink); }
+.hero-box-video .bench-ic { width: 16px; height: 16px; flex: none; }
 .hero-box-video-note { margin: 0 0 10px; color: var(--site-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .hero-box-video-error { margin: 0 0 10px; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .hero-box .hero-free { font-size: 13px; }
@@ -505,17 +509,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .open-now-meta { grid-area: 3 / 1 / 4 / -1; }
   .pp-step { grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
 }
-/* "Add video" sits beside the two buttons wherever all three fit on one line (found on the live page, 2026-12-21: from
-   801 to 1035 px they did not, and "I deploy robots" dropped to a second line). On a tablet held upright (801 to 960 px:
-   two columns, the left one narrow) there is no room, so it takes the next line, as on a phone. Just above that the two
-   buttons take the tighter padding they already have below 961 px, which makes room for all three. Each edge is checked
-   in e2e/job-check-video.spec.ts. */
-@media (min-width: 801px) and (max-width: 960px) {
-  .hero-box-video { order: 3; flex-basis: 100%; justify-content: flex-start; }
-}
-@media (min-width: 961px) and (max-width: 1035px) {
-  .hero-box-row .pp-button { padding-inline: 14px; }
-}
 @media (max-width: 800px) {
   .home-hero-grid { grid-template-columns: minmax(0, 1fr); max-width: 570px; gap: 36px; padding-block: 38px 48px; }
   .home-hero-left { gap: 26px; }
@@ -539,8 +532,8 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-starter .hero-starter-icon { width: 25px; height: 25px; }
   .hero-box-row { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 8px; margin: 15px 0 12px; }
   .hero-box-row .pp-button { min-width: 0; gap: 6px; padding-inline: 7px; font-size: 15px; }
-  /* On a phone the two buttons keep their row; "Add video" takes the next one. */
-  .hero-box-video { grid-column: 1 / -1; order: 3; justify-self: start; }
+  /* A phone's box had no line to spare for "Add video": one line taller, 112 px and 23. */
+  .hero-box textarea { min-height: 135px; }
   .hero-box-video-note { font-size: 14px; }
   .hero-box .hero-free { font-size: 14px; }
   .open-now-row { gap: 0 8px; }
@@ -570,7 +563,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .home-hero-left { gap: 16px; }
   .pp .home-hero h1 { font-size: clamp(40px, 13.5vw, 56px); }
   .home-hero .pp-hero-sub { margin-top: 12px; font-size: 16px; }
-  .hero-box textarea { min-height: 84px; }
+  .hero-box textarea { min-height: 107px; }
   .hero-examples { margin: 2px -8px -8px; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; }
   .hero-examples::-webkit-scrollbar { display: none; }
   .hero-examples ul { display: flex; gap: 8px; width: max-content; padding-top: 8px; margin-top: 0; }

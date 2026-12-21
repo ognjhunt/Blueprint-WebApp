@@ -6,14 +6,18 @@ import type { Goal } from "./checkModel";
 // new notice and version. Only the reviewed task goes to the model, and beside
 // it what a video the person added shows (`jobCheckVideo.ts`). The
 // optional email link belongs to the private archive, never the model input.
-// 2026-12-20.1 (owner, 2026-12-20): a check can carry a video, read by a second
-// provider and kept with the check, so the notice names it. Both are pinned in
-// `client/tests/recordedStatements.guard.test.ts`.
-export const ADVICE_VERSION = "job-advice-2026-12-20.1";
-export const ADVICE_NOTICE = "We save your description, any video you add and results privately for one year to improve job checks.";
-// The notice before it. Its words cover a check without a video, so a press under it (a page loaded before the change)
-// is still taken for one, and recorded under the version pressed (owner, 2026-12-02: an earlier press stands while its
-// words cover what happens). It never covers a video.
+// 2026-12-21.1 (owner, 2026-12-21, "cut it to the minimum"): the shortest words that still say it. "Your check" is
+// the description, any video added to it and the results. The pair is pinned in
+// `client/tests/recordedStatements.guard.test.ts`, with the two before it.
+export const ADVICE_VERSION = "job-advice-2026-12-21.1";
+export const ADVICE_NOTICE = "We save your check privately for one year to improve job checks.";
+// The notice of 2026-12-20, the first under which a check could carry a video, which it named outright. A page still
+// open from then presses under it; its words cover a check with or without a video, so that check is taken and
+// recorded under the version pressed (owner, 2026-12-02: an earlier press stands while its words cover what happens).
+export const ADVICE_VERSION_2026_12_20 = "job-advice-2026-12-20.1";
+export const ADVICE_NOTICE_2026_12_20 = "We save your description, any video you add and results privately for one year to improve job checks.";
+// The notice before a video could be added. Its words cover a check without a video, so a press under it is still
+// taken for one, and recorded under the version pressed. It never covers a video.
 export const ADVICE_VERSION_BEFORE_VIDEO = "job-advice-2026-12-18.1";
 export const ADVICE_NOTICE_BEFORE_VIDEO = "We save your description and results privately for one year to improve job checks.";
 // "video": the check run again once a video added on the home page has been read (`jobCheckVideo.ts`).

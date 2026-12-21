@@ -13,9 +13,12 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, approach: null, match: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  // The notice names a video since 2026-12-20, so it has a new version; a press under the earlier words is not this consent.
-  const body = { task, consent: "job-advice-2026-12-20.1" };
+  // The notice was cut to its shortest words on 2026-12-21 (owner), under a new version.
+  const body = { task, consent: "job-advice-2026-12-21.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
+  // The notice of the day before named the video outright: a page still open from then is taken, with or without one.
+  expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-20.1" }).success).toBe(true);
+  expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-20.1", video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" }).success).toBe(true);
   // The version before it said "description and results", which still covers a check without a video: a page loaded before
   // the change is not turned away (owner, 2026-12-02: an earlier press stands while its words cover what happens).
   expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-18.1" }).success).toBe(true);
@@ -144,7 +147,7 @@ it("isolates invented targets and unsafe follow-ups without losing a sound requi
 
 it("checks the entire preview including corrections after character five thousand", async () => {
   const words = "Pack cartons. ".repeat(358);
-  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-20.1" };
+  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-21.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   const call = vi.fn();
   for (const tail of ["person@example.test", "12 Market Street", "x".repeat(5512)]) {

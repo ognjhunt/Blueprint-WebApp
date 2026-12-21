@@ -3,18 +3,22 @@
 ## Private job checks
 
 Checking a job is a separate action from posting it, asking for email updates or
-joining the roundup. Starting with notice `job-advice-2026-12-20.1`, Fullshift
+joining the roundup. Starting with notice `job-advice-2026-12-21.1`, Fullshift
 shows this text before a check or recheck.
 
-> We save your description, any video you add and results privately for one year to improve job checks.
+> We save your check privately for one year to improve job checks.
 
-The notice before it, `job-advice-2026-12-18.1`, read "We save your description
-and results privately for one year to improve job checks." The version changed
-because a check can now carry a video (below), read by a second provider and
-kept with the check. The earlier words still cover a check without a video, so a
-page loaded before the change is not turned away: its check is taken without a
-video and its record keeps the version pressed. A press under the earlier
-version never carries a video.
+"Your check" is the description, any video added to it (below) and the results.
+The owner chose these words on 2026-12-21 as the shortest that still say it.
+Two earlier notices are still taken from a page loaded before a change, and a
+check keeps the version it was pressed under:
+
+- `job-advice-2026-12-20.1`: "We save your description, any video you add and
+  results privately for one year to improve job checks." Taken with or without
+  a video.
+- `job-advice-2026-12-18.1`: "We save your description and results privately
+  for one year to improve job checks." From before a check could carry a video,
+  so it is taken only without one.
 
 Each accepted `POST /api/job-check` gets a random ID in `privateJobChecks`. Staff
 can use these records to understand demand and evaluate job checks. A retry
@@ -51,10 +55,15 @@ documents. Never infer ownership from similar work alone.
 
 The home page's box has an optional **Add video** button (owner, 2026-12-20).
 Nothing leaves the device until the person presses **Check my job**. From the
-moment a video is chosen the box shows this statement, and the video is recorded
-under its version, `job-check-video-2026-12-20.v1`.
+moment a video is chosen the box shows this line, and the video is recorded
+under its version, `job-check-video-2026-12-21.v1`.
 
-> By adding a video, you confirm you're allowed to film and share this work area. Companies won't see it, and we remove the sound.
+> Only add video you're allowed to film and share. Companies won't see it.
+
+The line it replaced, `job-check-video-2026-12-20.v1`, read "By adding a video,
+you confirm you're allowed to film and share this work area. Companies won't see
+it, and we remove the sound." A video sent under it from a page still open is
+taken and recorded under that version. The sound is removed either way.
 
 The check answers from the description first, as it does without a video. The
 video is sent beside it with `POST /api/job-check/video`. When it has been read,

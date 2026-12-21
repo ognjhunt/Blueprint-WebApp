@@ -16,12 +16,21 @@ export type JobCheckVideoExtension = typeof JOB_CHECK_VIDEO_EXTENSIONS[number];
 export const JOB_CHECK_VIDEO_ACCEPT = ".mov,.mp4,video/mp4,video/quicktime";
 
 /**
- * What a person confirms by adding a video, shown from the moment one is chosen and recorded with the video under this
- * version. New words need a new version and the owner's approval (`client/tests/recordedStatements.guard.test.ts`).
+ * The one line shown from the moment a video is chosen, recorded with the video under this version. Owner, 2026-12-21
+ * ("cut it to the minimum"): the shortest words that still say whose call it is to film, and who will not see it. New
+ * words need a new version and the owner's approval (`client/tests/recordedStatements.guard.test.ts`).
  */
-export const JOB_CHECK_VIDEO_STATEMENT_VERSION = "job-check-video-2026-12-20.v1";
-export const JOB_CHECK_VIDEO_STATEMENT =
+export const JOB_CHECK_VIDEO_STATEMENT_VERSION = "job-check-video-2026-12-21.v1";
+export const JOB_CHECK_VIDEO_STATEMENT = "Only add video you're allowed to film and share. Companies won't see it.";
+/**
+ * The line it replaced, shown on 2026-12-20 and 21. It says all the shorter one does and more (the sound is still
+ * removed), so a video sent under it from a page still open is taken, and the version pressed is what is recorded.
+ */
+export const JOB_CHECK_VIDEO_STATEMENT_2026_12_20_VERSION = "job-check-video-2026-12-20.v1";
+export const JOB_CHECK_VIDEO_STATEMENT_2026_12_20 =
   "By adding a video, you confirm you're allowed to film and share this work area. Companies won't see it, and we remove the sound.";
+/** Every version an upload may arrive under, the current one first. */
+export const JOB_CHECK_VIDEO_STATEMENT_VERSIONS = [JOB_CHECK_VIDEO_STATEMENT_VERSION, JOB_CHECK_VIDEO_STATEMENT_2026_12_20_VERSION] as const;
 
 export const ADD_VIDEO = "Add video";
 export const REMOVE_VIDEO = "Remove video";

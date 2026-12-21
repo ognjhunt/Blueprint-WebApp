@@ -524,7 +524,7 @@ test("a custom job check shares just the screened task after a press and stays s
   await page.getByRole("button", { name: "Check my job" }).press("Enter");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".dj-advice")).toContainText("What stains");
-  const expected = { body: { consent: "job-advice-2026-12-20.1", task: work + " We pay $26.35 an hour." }, referrer: undefined };
+  const expected = { body: { consent: "job-advice-2026-12-21.1", task: work + " We pay $26.35 an hour." }, referrer: undefined };
   expect(requests).toEqual([{ ...expected, source: "post" }, { ...expected, source: "retry" }]);
   await expect(page.getByLabel("Email for updates")).toHaveValue("private@example.test");
   await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });

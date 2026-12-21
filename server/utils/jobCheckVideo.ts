@@ -23,7 +23,7 @@ import { z } from "zod";
 import { dbAdmin, storageAdmin } from "../../client/src/lib/firebaseAdmin";
 import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
 import {
-  JOB_CHECK_VIDEO_MAX_BYTES, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT_VERSION, jobCheckVideoExtension, type JobCheckVideoState,
+  JOB_CHECK_VIDEO_MAX_BYTES, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT_VERSIONS, jobCheckVideoExtension, type JobCheckVideoState,
 } from "../../client/src/lib/jobCheckVideo";
 import { analyseAgenticVideo } from "../agents/adapters/gemini-video";
 import { audioStripFailureCode, stripVideoAudio, type AudioFreeVideo, type VideoBytes } from "../agents/adapters/video-audio-strip";
@@ -202,7 +202,8 @@ async function acceptedHeader(path: string): Promise<boolean> {
 export async function storeJobCheckVideo(file: { path: string; size: number; originalname: string }, statement: string, visitor: string,
   deps?: Partial<JobCheckVideoDeps>, wanted: () => boolean = () => true): Promise<{ id: string; done: Promise<void> }> {
   const d = resolve(deps);
-  if (statement !== JOB_CHECK_VIDEO_STATEMENT_VERSION) throw new JobCheckVideoRefused(400, "video_statement_required");
+  // The line the person saw when they chose the video, by its version: the current one, or one still in force.
+  if (!JOB_CHECK_VIDEO_STATEMENT_VERSIONS.some(version => version === statement)) throw new JobCheckVideoRefused(400, "video_statement_required");
   // `wanted` says whether the page that sent the video is still there. One that has gone (the person pressed "Remove
   // video" once the bytes were in) has taken it back: nothing is counted, kept or read (second review, 2026-12-21).
   if (!wanted()) throw new JobCheckVideoRefused(400, "video_withdrawn");

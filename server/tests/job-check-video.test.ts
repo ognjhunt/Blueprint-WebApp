@@ -148,6 +148,14 @@ describe("a video added to a job check", () => {
     expect(jobCheckVideoModel({ GEMINI_VIDEO_MODEL: "gemini-3.8-flash", BLUEPRINT_SITE_VIDEO_EVIDENCE_MODEL: "gemini-3.8-flash" } as never)).toBe("gemini-4-neon");
   });
 
+  it("still takes a video sent under the line shown before 2026-12-21, and keeps the version that was pressed", async () => {
+    const d = deps();
+    const { done } = await storeJobCheckVideo(await upload(), "job-check-video-2026-12-20.v1", VISITOR, d);
+    await done;
+    expect(stored()[0][1]).toMatchObject({ status: "read", statement: "job-check-video-2026-12-20.v1" });
+    expect(JOB_CHECK_VIDEO_STATEMENT_VERSION).toBe("job-check-video-2026-12-21.v1");
+  });
+
   it("refuses a file that is not a video by its first bytes, and keeps nothing", async () => {
     const d = deps();
     expect(await refusal(storeJobCheckVideo(await upload(Buffer.from("%PDF-1.7 not a video at all")), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d)))

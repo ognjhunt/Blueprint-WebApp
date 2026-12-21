@@ -104,10 +104,12 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
  * always, and Shift+Tab is never taken, so the box is no trap. While the box is focused and empty, on a device with a
  * keyboard, a quiet hint at its bottom right says so.
  *
- * "Add video" (owner, 2026-12-20) sits in the button row after "Check my job": optional, and nothing leaves the device
- * until that press. Choosing a file checks its kind, size and length here, names it, and says what adding it confirms
- * (`JOB_CHECK_VIDEO_STATEMENT`); the file then rides to /post with the press, held in the page (`homeJobCheck`). The box,
- * the examples and the Tab order before the row are as they were, and the box still needs words.
+ * "Add video" (owner, 2026-12-20) sits inside the box at its bottom left, as the Tab hint sits at its bottom right (owner,
+ * 2026-12-21; it was first in the button row, where it looked wrong and crowded the two buttons). The box keeps one line
+ * at its bottom clear for the two of them (bare-public.css). It is optional, and nothing leaves the device until the press
+ * on "Check my job". Choosing a file checks its kind, size and length here, names it, and says what adding it confirms
+ * (`JOB_CHECK_VIDEO_STATEMENT`); the file then rides to /post with the press, held in the page (`homeJobCheck`). Tab goes
+ * from the box to it and then on to the examples, and the box still needs words.
  */
 export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boolean) => void } = {}) {
   const id = useId().replace(/:/g, "");
@@ -221,6 +223,16 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
           onChange={event => { setText(event.target.value); if (!filling.current) setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
           onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
           aria-describedby={described} aria-invalid={overLimit || emptyPress || undefined} />
+        {/* Inside the box, at its bottom left, as the Tab hint is at its bottom right (owner, 2026-12-21). The box keeps
+            that line clear as padding, so words never run under it. */}
+        {videoOffered && <>
+          <input ref={picker} type="file" hidden tabIndex={-1} accept={JOB_CHECK_VIDEO_ACCEPT} aria-label="Choose a video"
+            onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void chooseVideo(file); }} />
+          <button type="button" className="hero-box-video" aria-describedby={video ? videoNoteId : undefined}
+            onClick={() => video ? removeVideo() : picker.current?.click()}>
+            <LineIcon name={video ? "close" : "clip"} />{video ? REMOVE_VIDEO : ADD_VIDEO}
+          </button>
+        </>}
         {hint && <span className="hero-box-tab-hint" id={hintId}>
           <span className="sr-only">{HERO_TAB_HINT_PRESS} </span><kbd>{HERO_TAB_HINT_KEY}</kbd> {HERO_TAB_HINT}
         </span>}
@@ -231,14 +243,6 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
         <button type="submit" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
-        {videoOffered && <>
-          <input ref={picker} type="file" hidden tabIndex={-1} accept={JOB_CHECK_VIDEO_ACCEPT} aria-label="Choose a video"
-            onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void chooseVideo(file); }} />
-          <button type="button" className="hero-box-video" aria-describedby={video ? videoNoteId : undefined}
-            onClick={() => video ? removeVideo() : picker.current?.click()}>
-            <LineIcon name={video ? "close" : "clip"} />{video ? REMOVE_VIDEO : ADD_VIDEO}
-          </button>
-        </>}
         <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
       </div>
       {video && <p className="hero-box-video-note" id={videoNoteId}>Video added: {video.name}. {JOB_CHECK_VIDEO_STATEMENT}</p>}

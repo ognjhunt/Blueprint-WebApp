@@ -133,6 +133,8 @@ test("the job form stays close to the subtitle even with a tall example card", a
 // and stays in the box; the next Tab moves on. It goes in as typing, so Control+Z empties the box again.
 test("Tab in the empty hero box takes the example shown, and the next Tab moves on", async ({ page }) => {
   const fuller = TYPED_STARTERS.map(fullerTypedExample);
+  // A video can be read here (the test server says it cannot, and the box then drops "Add video" once it is idle).
+  await page.route("**/api/public/job-check-video", route => route.fulfill({ json: { available: true } }));
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
   const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
@@ -145,6 +147,9 @@ test("Tab in the empty hero box takes the example shown, and the next Tab moves 
   await expect(hero.locator(".hero-box-tab-hint")).toHaveCount(0);
   await page.keyboard.type(" Two shifts.");
   await expect(box).toHaveValue(`${value} Two shifts.`);
+  // The next control is "Add video", inside the box (owner, 2026-12-21); the one after it is the first example.
+  await page.keyboard.press("Tab");
+  await expect(hero.getByRole("button", { name: "Add video" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button").first()).toBeFocused();
 
@@ -175,6 +180,7 @@ test("the placeholder types the fuller example where the box has room, at a stea
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const phone = await watch();
-  expect(phone.heights).toEqual([112]);
+  // 112 px and one line at the bottom for "Add video" (owner, 2026-12-21: inside the box).
+  expect(phone.heights).toEqual([135]);
   expect(phone.longest).toBe(`e.g. ${TYPED_STARTERS[0]}`);
 });
