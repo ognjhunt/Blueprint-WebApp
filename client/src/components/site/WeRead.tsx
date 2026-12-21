@@ -13,6 +13,7 @@ import {
   sanitizeJobFacts, typedJobFactNumber, type DescriptionReadKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
 import { descriptionReadsOf } from "@/lib/descriptionFacts";
+import { messageOf } from "@/lib/messageOf";
 
 export const WE_READ_TITLE = "We read from your description";
 export const WE_READ_CHANGE = "Change";
@@ -46,7 +47,7 @@ export function WeRead({ token, facts, reading = null, onStored }: { token: stri
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : "");
       setEditing(null);
       onStored(sanitizeJobFacts(result.jobFacts) ?? { updatedAtIso: new Date().toISOString() } as JobFactsValue);
-    } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : WE_READ_NOT_SAVED); }
+    } catch (cause) { setError(messageOf(cause, WE_READ_NOT_SAVED)); }
     finally { setBusy(false); }
   }
   function submitNumber(event: FormEvent<HTMLFormElement>, key: DescriptionReadKey) {

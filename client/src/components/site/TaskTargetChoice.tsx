@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { messageOf } from "@/lib/messageOf";
 
 export type TaskTargetChoiceView = {
   rejected?: boolean;
@@ -39,7 +40,7 @@ export function TaskTargetChoice({ token, question, onAnswered }: {
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) throw new Error(result?.error || "Your answer could not be saved. Try again shortly.");
       onAnswered();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Your answer could not be saved. Try again shortly."); }
+    } catch (cause) { setError(messageOf(cause, "Your answer could not be saved. Try again shortly.")); }
     finally { setBusy(false); }
   }
   const option = (value: string, text: string) => <label key={value} style={{ display: "flex", gap: "10px", alignItems: "flex-start", margin: "6px 0" }}>

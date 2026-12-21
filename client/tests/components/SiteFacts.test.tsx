@@ -84,3 +84,15 @@ describe("SiteFacts", () => {
     expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as Call)[1].body))).toEqual({ key: "network", code: "unsure" });
   });
 });
+
+describe("an older read of the job", () => {
+  it("does not take back a newer answer, and a newer read still replaces it", () => {
+    const at = (second: number, siteKind: string) => ({ siteKind, updatedAtIso: `2026-12-07T10:00:0${second}.000Z` });
+    const view = render(<SiteFacts token="tok" facts={at(2, "hotel")} />);
+    const hotel = () => screen.getByRole("button", { name: "Hotel" });
+    view.rerender(<SiteFacts token="tok" facts={at(1, "laundry")} />);
+    expect(hotel()).toHaveAttribute("aria-pressed", "true");
+    view.rerender(<SiteFacts token="tok" facts={at(3, "laundry")} />);
+    expect(hotel()).toHaveAttribute("aria-pressed", "false");
+  });
+});

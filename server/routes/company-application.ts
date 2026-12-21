@@ -25,6 +25,7 @@ import { applicationRevision, COMPANY_APPLICATION_TOKEN_PATTERN, OWNER_DECISION_
 import { emailDomain, websiteHost } from "../utils/companyCheck";
 import { accessRecordId, decideAccessApplication, lastDecline, OWNER_EMAIL_LINK_DECIDED_BY, ROBOT_TEAM_ACCESS_COLLECTION,
   type RobotTeamAccessRecord } from "../utils/robotTeamEarlyAccess";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 const router = Router();
 
@@ -41,11 +42,7 @@ export const DECIDES_NOTHING_YET = "Nothing is decided until you press the butto
 const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]!);
 
-const dateWords = (iso: unknown) => {
-  const at = Date.parse(String(iso ?? ""));
-  return Number.isFinite(at) ? new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
-    : "an unknown date";
-};
+const dateWords = (iso: unknown) => momentInWords(String(iso ?? ""), { year: "numeric", month: "long", day: "numeric" }, SERVER_ZONE) ?? "an unknown date";
 
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">

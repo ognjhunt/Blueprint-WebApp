@@ -25,7 +25,7 @@ vi.mock("../utils/email", async importOriginal => ({
 const { sendEmail } = await import("../utils/email");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
-const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate } = await import("../utils/taskUpdates");
+const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate, startTaskUpdateRecovery } = await import("../utils/taskUpdates");
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { publicJobOffers } = await import("../utils/publicJobOffers");
@@ -813,4 +813,84 @@ it("invalidates stale staff approval and prior edit access when matching details
   expect(await stopUpdate(stop)).toBe(true);
   expect(await editMatch(token, changes)).toBe(false);
   expect(record()).toBeUndefined();
+});
+
+/** A request saved when the text rules allowed what they now refuse. */
+async function resave(id: string, patch: object) {
+  const { decryptBoundFieldValue, encryptBoundFieldValue } = await import("../utils/field-encryption");
+  const path = "privateTaskUpdates/" + id, row = state.docs.get(path) as any;
+  const stored = JSON.parse(await decryptBoundFieldValue(row.sealed, path));
+  state.docs.set(path, { ...row, sealed: await encryptBoundFieldValue(JSON.stringify({ ...stored, ...patch }), path) });
+}
+const refusedNow = "Call 512-555-0147 about the $40 cases.";
+
+it("still opens a saved request whose words are refused today, and lets its owner leave the roundup", async () => {
+  const { id, stop } = await savedAndVerified({ ...request, roundup: ROUNDUP_VERSION });
+  await resave(id, { task: refusedNow });
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ id, task: refusedNow })]);
+  const readers: unknown[] = [];
+  for await (const reader of monthlyRoboticsReaders()) readers.push(reader);
+  expect(readers).toHaveLength(1);
+  expect((await post("saved", { token: stop })).body.task).toBe(refusedNow);
+  expect((await post("stop-roundup", { token: stop })).status).toBe(200);
+  expect((await post("saved", { token: stop })).body.roundup).toBeUndefined();
+  for (const task of ["Call 512-555-0147.", "Cases at $40 each."])
+    expect((await post("request", { ...request, task })).status).toBe(400);
+});
+
+it("leaves out a saved request that cannot be opened without stopping the others, and its owner can still leave", async () => {
+  const broken = await savedAndVerified({ ...request, roundup: ROUNDUP_VERSION });
+  await savedAndVerified({ ...request, email: "second@example.test", task: "Wrap each pallet.", roundup: ROUNDUP_VERSION });
+  const path = "privateTaskUpdates/" + broken.id;
+  state.docs.set(path, { ...(state.docs.get(path) as any), sealed: "not a sealed value" });
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ task: "Wrap each pallet." })]);
+  const readers: unknown[] = [];
+  for await (const reader of monthlyRoboticsReaders()) readers.push(reader);
+  expect(readers).toEqual([expect.objectContaining({ email: "second@example.test" })]);
+  const saved = await post("saved", { token: broken.stop });
+  expect(saved.body).toEqual({ unreadable: true, verified: true });
+  expect((await post("stop", { token: broken.stop })).status).toBe(200);
+  expect(vi.mocked(logger.warn).mock.calls.flat().join(" ")).not.toContain("example.test");
+});
+
+it("keeps sending and deleting expired requests when one queued email cannot be opened", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  await requestUpdate(request, "one");
+  await requestUpdate({ ...request, email: "second@example.test" }, "two");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  const saved = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+  await vi.waitFor(() => expect(saved().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  const [first, second] = saved();
+  state.docs.set(first[0], { ...first[1], deliverAt: 1, sealed: "not a sealed value" });
+  state.docs.set(second[0], { ...second[1], deliverAt: 2 });
+  const expired = "privateTaskUpdates/" + "f".repeat(40);
+  state.docs.set(expired, { expires_at: new Date(Date.now() - 1000).toISOString() });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  // The fake store keeps no write times, which the clean-up compares before it deletes, and reads every stored
+  // date as past. So only the expired record is given a write time.
+  const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+  const run = sharedFakeFirestore.runTransaction.bind(sharedFakeFirestore);
+  const times = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation(callback => run(tx => callback({ ...tx,
+    get: async (ref: any) => Object.assign(await tx.get(ref), ref.id === "f".repeat(40)
+      ? { updateTime: { isEqual: () => true } } : {}) } as any)));
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(state.docs.has(expired)).toBe(false);
+  } finally { await stopRecovery(); vi.useRealTimers(); times.mockRestore(); }
+});
+
+it("takes a description typed over two lines as one line, and verifies the code sent for it", async () => {
+  const typed = { ...request, task: "Stack sealed cases.\nWrap each pallet." };
+  expect((await post("request", typed)).status).toBe(202);
+  expect((await post("verify", { request: typed, code: code() })).status).toBe(200);
+  expect((await reviewUpdates({})).rows[0].task).toBe("Stack sealed cases. Wrap each pallet.");
+  expect((await post("request", { ...request, task: "Stack cases.\nbob@example.test" })).status).toBe(400);
 });

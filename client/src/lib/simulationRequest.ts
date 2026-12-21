@@ -6,6 +6,7 @@
  *
  * The words both pages show for it, said the same wherever they appear.
  */
+import { momentInWords } from "./dateWords";
 
 /** On the job record, written once at creation: this job's simulation is built only when a company asks for it. A leaf
  * constant, so the task context projection (`server/utils/websiteTaskContext.ts`) reads it without importing more. */
@@ -28,9 +29,7 @@ export const SIMULATION_ON_REQUEST_STAGE_LABEL = "Simulation on request";
 
 /** The day a request was made, as the company's page says it. Empty when the time does not read. */
 export function simulationAskedOn(iso: string | null | undefined): string {
-  const date = new Date(String(iso ?? ""));
-  return iso && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
+  return iso ? momentInWords(iso, { year: "numeric", month: "long", day: "numeric" }) ?? "" : "";
 }
 
 /**

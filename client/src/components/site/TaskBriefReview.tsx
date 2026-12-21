@@ -65,7 +65,7 @@ type AccountOutcome =
   | { status: "none" }
   | { status: "saved" }
   | { status: "verify"; user: User }
-  | { status: "failed"; message: string; user: User | null };
+  | { status: "failed"; message: string; retry: () => void };
 
 type Verdict = {
   disposition: string;
@@ -118,7 +118,8 @@ export function TaskBriefReview(props: {
   /** Absent or null: the page could not tell, so no account step is shown. */
   account?: SiteAccount | null;
   optionalAccount?: boolean;
-  onConfirmed?: (brief: DraftedBrief) => void;
+  /** `savingAccount`: this box still has the account step's result to say, so it must stay on the page. */
+  onConfirmed?: (brief: DraftedBrief, savingAccount: boolean) => void;
 }) {
   const [state, setState] = useState<State>({ status: "reviewing" });
   const [name, setName] = useState(props.brief.confirmedAtSubmission || props.brief.confirmedBy === SITE_CONFIRMER ? ""
@@ -323,7 +324,7 @@ export function TaskBriefReview(props: {
     }
 
     setState({ status: "confirmed", verdict });
-    props.onConfirmed?.(confirmedBrief);
+    props.onConfirmed?.(confirmedBrief, Boolean(user));
     if (user) await saveToAccount(user);
   }
 
@@ -342,7 +343,8 @@ export function TaskBriefReview(props: {
     } catch (claimError) {
       setAccountOutcome({
         status: "failed",
-        user,
+        // Nothing may have been sent yet, so trying again takes the whole step again.
+        retry: () => void saveToAccount(user),
         message: friendlyAuthError(claimError, "We could not save the site to your account."),
       });
     }
@@ -354,7 +356,7 @@ export function TaskBriefReview(props: {
       if (!user.emailVerified) {
         setAccountOutcome({
           status: "failed",
-          user,
+          retry: () => void checkVerified(user),
           message: "Your email is not verified yet. Open the link we sent, then try again.",
         });
         return;
@@ -365,7 +367,7 @@ export function TaskBriefReview(props: {
     } catch (claimError) {
       setAccountOutcome({
         status: "failed",
-        user,
+        retry: () => void checkVerified(user),
         message: friendlyAuthError(claimError, "We could not save the site to your account."),
       });
     }
@@ -409,11 +411,9 @@ export function TaskBriefReview(props: {
         {accountOutcome.status === "failed" && (
           <div>
             <p role="alert" style={{ color: "var(--ms-alert, #b00)" }}>{accountOutcome.message}</p>
-            {accountOutcome.user && (
-              <button className="ms-button" type="button" onClick={() => checkVerified(accountOutcome.user!)}>
-                Try again
-              </button>
-            )}
+            <button className="ms-button" type="button" onClick={accountOutcome.retry}>
+              Try again
+            </button>
           </div>
         )}
       </div>
@@ -473,7 +473,7 @@ export function TaskBriefReview(props: {
             <span className="ms-field-hint">Change it</span>
             <select
               id={`fix-${answer.fieldId}`}
-              value={unknown.has(answer.fieldId) ? "" : answers[answer.fieldId] ?? answer.value}
+              value={unknown.has(answer.fieldId) ? "__unknown" : answers[answer.fieldId] ?? answer.value}
               onChange={(event) =>
                 event.target.value === "__unknown"
                   ? markUnknown(answer.fieldId)

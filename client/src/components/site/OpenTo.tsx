@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { singleFlightSaves } from "@/lib/singleFlightSaves";
 import { OPEN_TO_CHOICES, OPEN_TO_NOT_SAVED, OPEN_TO_QUESTION, OPEN_TO_SAVED, nextOpenTo, parseOpenTo, type OpenToCode } from "@/lib/openTo";
+import { messageOf } from "@/lib/messageOf";
 
 export function OpenToChoices({ id, token, initial, onSaved }: { id: string; token: string; initial: readonly OpenToCode[];
   onSaved?: (openTo: OpenToCode[]) => void }) {
@@ -32,7 +33,7 @@ export function OpenToChoices({ id, token, initial, onSaved }: { id: string; tok
       onSaved?.(stored);
     } catch (cause) {
       setState("failed");
-      setError(cause instanceof Error && cause.message ? cause.message : OPEN_TO_NOT_SAVED);
+      setError(messageOf(cause, OPEN_TO_NOT_SAVED));
     }
   }
   function press(code: OpenToCode) {

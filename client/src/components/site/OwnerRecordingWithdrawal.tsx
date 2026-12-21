@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { withCsrfHeader } from "@/lib/csrf";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import { STOP_USING_VIDEO_LABEL } from "@/lib/jobOutlook";
+import { messageOf } from "@/lib/messageOf";
 
 export const OWNER_WITHDRAWAL_CONFIRMATION = "withdraw_recording_permission";
 
@@ -134,7 +135,8 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
       setStatus(data.withdrawal as OwnerWithdrawalStatus);
       onWithdrawn?.();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "We could not record your withdrawal. Nothing changed. Try again shortly.");
+      // A lost reply does not say whether it was recorded, so this does not claim that nothing changed.
+      setError(messageOf(cause, "We could not confirm your withdrawal. Try again shortly."));
     } finally {
       setSubmitting(false);
     }

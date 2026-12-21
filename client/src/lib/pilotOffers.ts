@@ -19,6 +19,7 @@ import { JOB_FACT_CHOICES } from "./jobFacts";
 import { sanitizeDeploymentsAgreed } from "./finalTerms";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
+import { momentInWords, SERVER_ZONE } from "./dateWords";
 
 /**
  * The statement a company agrees to when it publishes its offer: a recorded statement, pinned word for word in
@@ -769,11 +770,7 @@ export interface SitePilotOffers {
   waitingForListing?: true;
 }
 
-const pilotDate = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value
-    : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-};
+const pilotDate = (value: string) => momentInWords(value, { year: "numeric", month: "short", day: "numeric" }) ?? value;
 export const pilotRequestedLine = (atIso: string) => `Asked to meet on ${pilotDate(atIso)}. Waiting for the company.`;
 /** A request the company did not answer in time (`ended`): no button on this card, the site asks another company. */
 export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
@@ -1084,7 +1081,7 @@ export const PILOT_REQUEST_ENDS_AFTER_DAYS = 14;
 export const PILOT_REQUEST_REMINDER_SUBJECT = "A site is waiting to hear from you";
 export const pilotRequestReminderSubject = (title: string | null | undefined) =>
   title?.trim() ? `${PILOT_REQUEST_REMINDER_SUBJECT}: ${title.trim()}` : PILOT_REQUEST_REMINDER_SUBJECT;
-const emailDay = (atIso: string) => new Date(atIso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+const emailDay = (atIso: string) => momentInWords(atIso, { month: "long", day: "numeric" }, SERVER_ZONE);
 export const pilotRequestReminderBody = (requestedAtIso: string, endsAtIso: string) => `A site asked for your deployment offer on `
   + `${emailDay(requestedAtIso)} and is waiting to hear from you. Open the job to confirm, ask a question or say it is not a fit. `
   + `If you do not answer by ${emailDay(endsAtIso)}, the request ends.`;

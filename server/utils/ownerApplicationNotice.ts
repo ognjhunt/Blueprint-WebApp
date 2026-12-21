@@ -31,6 +31,7 @@ import { logger } from "../logger";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { adjustDailyCap, consumeDailyCaps, readDailyCapUsage, type DailyCapOptions } from "./durableDailyCaps";
 import { appBaseUrl, opsNoticeRecipient } from "./intakeOpsNotice";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 export type OwnerApplicationNotice = "new_application" | "waiting_reminder";
 export const OWNER_APPLICATION_EMAIL_KIND = "ops_access_application" as const;
@@ -143,9 +144,9 @@ export function ownerDecisionLines(links: { approve: string; decline: string }):
 
 /** "Applied again; declined on <date>.", for an application whose company was declined before. */
 export function appliedAgainLine(declinedAtIso: string | null | undefined): string {
-  const at = Date.parse(String(declinedAtIso ?? ""));
-  return Number.isFinite(at)
-    ? `Applied again; declined on ${new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}.`
+  const day = momentInWords(String(declinedAtIso ?? ""), { year: "numeric", month: "long", day: "numeric" }, SERVER_ZONE);
+  return day
+    ? `Applied again; declined on ${day}.`
     : "Applied again; declined before.";
 }
 

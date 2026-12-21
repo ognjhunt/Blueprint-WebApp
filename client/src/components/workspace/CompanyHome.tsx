@@ -211,14 +211,15 @@ const dayMs = 24 * 60 * 60 * 1000;
 export function whenWords(iso: string | null | undefined, now: Date = new Date()): string | null {
   const at = Date.parse(String(iso ?? ""));
   if (!Number.isFinite(at)) return null;
-  const startOfDay = (ms: number) => { const day = new Date(ms); return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()); };
+  // Days as the reader counts them; in UTC an evening in the US is already tomorrow.
+  const startOfDay = (ms: number) => { const day = new Date(ms); return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()); };
   const days = Math.round((startOfDay(now.getTime()) - startOfDay(at)) / dayMs);
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 7) return `${days} days ago`;
   const date = new Date(at);
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC",
-    ...(date.getUTCFullYear() !== now.getUTCFullYear() ? { year: "numeric" } : {}) });
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric",
+    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 }
 const publishedMs = (item: TaskBrowseCard) => Date.parse(String(item.publishedAtIso ?? "")) || 0;
 const cardTitle = (item: TaskBrowseCard) => item.headline || jobTitleForDisplay(item.title);

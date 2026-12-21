@@ -63,8 +63,19 @@ type RecordData = {
 } & ({ status: "pending"; code: string; tries: number }
   | { status: "verified"; recheck?: Challenge; verifiedAt: number; sent: string[]; failed?: string[] });
 
+async function opened(id: string, row: RecordData): Promise<UpdateRequest> {
+  return JSON.parse(await decryptBoundFieldValue(row.sealed, collection + "/" + id));
+}
 async function unseal(id: string, row: RecordData): Promise<UpdateRequest> {
-  return storedRequest.parse(JSON.parse(await decryptBoundFieldValue(row.sealed, collection + "/" + id)));
+  return storedRequest.parse(await opened(id, row));
+}
+// One record that cannot be read must not stop the others. Only its id is logged: a parse error can quote its text.
+async function readable(id: string, row: RecordData, read = unseal): Promise<UpdateRequest | null> {
+  try { return await read(id, row); }
+  catch {
+    logger.warn({ event: "task_update_record_unreadable", id }, "A saved update request could not be read");
+    return null;
+  }
 }
 
 const YEAR = 365 * 86400000;
@@ -162,8 +173,8 @@ export async function verifyForEditing(r: UpdateRequest, code: string) {
     const edit = { hash: digest(token), until: now + 30 * 60_000 };
     if (row.status === "verified") {
       const { recheck, ...existing } = row;
-      const previous = await unseal(ref.id, row);
-      if (digest(previous) === digest(storedRequest.parse(r))) {
+      const previous = await readable(ref.id, row);
+      if (previous && digest(previous) === digest(storedRequest.parse(r))) {
         tx.set(ref, { ...existing, edit });
       } else {
         const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
@@ -185,7 +196,9 @@ export async function editMatch(token: string, changes: Pick<UpdateRequest, "det
     if (!active(row) || !row.edit || row.edit.until <= Date.now() || !same(row.edit.hash, digest(token))) return false;
     if (row.delivery || row.recheck && canVerify(row)) return false;
     const { details, criterion, state, ...original } = await unseal(ref.id, row);
-    const next = requestSchema.parse({ ...original, ...changes });
+    // The new answers passed today's rules on arrival. The words saved earlier are not judged again.
+    const next = storedRequest.parse({ ...original, ...changes });
+    if (next.criterion?.barrier === "coverage" && !next.state) return false;
     if (await isEmailSuppressed(next.email, "optional_updates", tx)) return false;
     const sealed = await encryptBoundFieldValue(JSON.stringify(next), collection + "/" + ref.id);
     // Invalidate staff previews made before the manager changed the criteria.
@@ -217,7 +230,9 @@ export async function* monthlyRoboticsReaders() {
     for (const doc of page.docs) {
       const row = doc.data() as RecordData;
       if (!active(row)) continue;
-      const { email, roundup } = await unseal(doc.id, row);
+      const request = await readable(doc.id, row);
+      if (!request) continue;
+      const { email, roundup } = request;
       if (roundup !== ROUNDUP_VERSION || seen.has(email)) continue;
       if (await isEmailSuppressed(email, "optional_updates") || await isEmailSuppressed(email, "growth_campaign")) continue;
       seen.add(email);
@@ -236,16 +251,19 @@ export async function stopRoundup(token: string) {
   return store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!active(row) || !same(stopCode(id, row.nonce), token)) return false;
-    const original = await unseal(id, row);
+    // Leaving needs only the address and the permission, so the record is opened without checking the rest.
+    const original = await opened(id, row);
     if (!original.roundup) return false;
     // There is one monthly email per address. Withdraw across verified jobs
     // without deleting their alert settings or exposing any other job.
-    const keys = PILOT_OFFER_JOB_TYPES.map(kind => lookupKey({ ...original, kind }));
+    const keys = [...new Set([...PILOT_OFFER_JOB_TYPES, original.kind])].map(kind => lookupKey({ ...original, kind }));
     const jobs = await tx.get(store.collection(collection).where("lookupKey", "in", keys));
     for (const job of jobs.docs) {
       const record = job.data() as RecordData;
       if (record.version !== UPDATE_VERSION) continue;
-      const { roundup, ...request } = await unseal(job.id, record);
+      const stored = await readable(job.id, record, opened);
+      if (!stored) continue;
+      const { roundup, ...request } = stored;
       if (request.email !== original.email) continue;
       if (record.status === "pending") {
         // A combined code is bound to both choices. A fresh request is needed.
@@ -276,7 +294,9 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
-    const { kind, state, criterion, task, source, email, requirements, context, details } = await unseal(doc.id, row);
+    const request = await readable(doc.id, row);
+    if (!request) continue;
+    const { kind, state, criterion, task, source, email, requirements, context, details } = request;
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
@@ -302,8 +322,11 @@ export async function savedUpdate(token: string) {
   const id = token.split(".")[0];
   const row = (await database().collection(collection).doc(id).get()).data() as RecordData | undefined;
   if (!row || !same(stopCode(id, row.nonce), token)) return null;
-  const { kind, task, state, criterion, requirements, context, roundup, details } = await unseal(id, row);
   const verified = active(row);
+  const request = await readable(id, row, opened);
+  // Still shown as theirs, so they can stop and delete it.
+  if (!request) return { unreadable: true, verified };
+  const { kind, task, state, criterion, requirements, context, roundup, details } = request;
   return { kind, task, ...(requirements ? { requirements } : {}), ...(context ? { context } : {}), ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
     verified, ...(verified && details ? { details } : {}), ...(verified && roundup ? { roundup } : {}), ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
 }
@@ -458,8 +481,20 @@ export function startTaskUpdateRecovery() {
   let running: Promise<void> | undefined;
   async function recover() {
     const store = database(), records = store.collection(collection);
-    const due = await records.where("deliverAt", "<=", Date.now()).limit(1).get();
-    if (due.docs[0]) await deliverOne(due.docs[0].id);
+    const due = (await records.where("deliverAt", "<=", Date.now()).limit(1).get()).docs[0];
+    if (!due) return;
+    try { await deliverOne(due.id); }
+    catch (error) {
+      // Set it aside for a while, so the next one due is not kept waiting behind it.
+      await store.runTransaction(async tx => {
+        const row = (await tx.get(due.ref)).data() as RecordData | undefined;
+        if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
+      });
+      throw error;
+    }
+  }
+  async function cleanUp() {
+    const store = database(), records = store.collection(collection);
     const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
     for (const doc of expired.docs) {
       await store.runTransaction(async tx => {
@@ -469,7 +504,7 @@ export function startTaskUpdateRecovery() {
     }
   }
   const timer = setInterval(() => {
-    if (!running) running = Promise.all([recover().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
+    if (!running) running = Promise.all([recover().catch(reportFailure), cleanUp().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
       .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();

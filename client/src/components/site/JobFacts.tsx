@@ -8,6 +8,7 @@ import {
 import type { SiteJobBrief } from "@/lib/jobBrief";
 import { jobPageQuestions, slotAnswersOf, tapQuestionText, tapSaveBody, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
 import { WeRead } from "@/components/site/WeRead";
+import { messageOf } from "@/lib/messageOf";
 
 export const JOB_FACTS_SAVED = "Saved";
 export const JOB_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
@@ -84,11 +85,18 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
   const [changing, setChanging] = useState<number | null>(null);
   const groupId = useId();
 
-  // A fresh read of the job (the page polls) replaces the answers only when the stored value changed.
+  // A fresh read of the job (the page polls) replaces the answers only when the stored value changed, and never with a
+  // read that began before the newest answers held here were saved.
+  const newest = useRef(stored?.updatedAtIso);
   const factsKey = JSON.stringify(answersOf(facts));
-  useEffect(() => { setAnswers(JSON.parse(factsKey) as Answers); }, [factsKey]);
   const readKey = JSON.stringify(sanitizeJobFacts(facts)?.fromDescription ?? null);
-  useEffect(() => { setStored(sanitizeJobFacts(facts)); }, [factsKey, readKey]);
+  useEffect(() => {
+    const read = sanitizeJobFacts(facts);
+    if (read?.updatedAtIso && newest.current && read.updatedAtIso < newest.current) return;
+    newest.current = read?.updatedAtIso ?? newest.current;
+    setAnswers(JSON.parse(factsKey) as Answers);
+    setStored(read);
+  }, [factsKey, readKey, sanitizeJobFacts(facts)?.updatedAtIso]);
 
   // A job with no video reading names its object as its brief read it from the description.
   const named = reading ?? brief?.reading ?? null;
@@ -139,13 +147,13 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : JOB_FACTS_NOT_SAVED);
       const stored = sanitizeJobFacts(result.jobFacts);
       setAnswers(stored ? answersOf(stored) : { ...answers, [key]: code });
-      if (stored) { setStored(stored); onSaved?.(stored); }
+      if (stored) { newest.current = stored.updatedAtIso ?? newest.current; setStored(stored); onSaved?.(stored); }
       setStatus("saved");
       advance();
     } catch (cause) {
       // A failed save stays on the same question, in Change mode too, and says so.
       setStatus("error");
-      setError(cause instanceof Error && cause.message ? cause.message : JOB_FACTS_NOT_SAVED);
+      setError(messageOf(cause, JOB_FACTS_NOT_SAVED));
     } finally {
       saving.current = false;
     }

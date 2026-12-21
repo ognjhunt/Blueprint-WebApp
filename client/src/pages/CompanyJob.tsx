@@ -64,6 +64,7 @@ import { useLandOnSection } from "@/lib/useLandOnSection";
 import "@/components/workspace/workspaceStyles";
 import { simulationPackageLines } from "@/lib/simulationContents";
 import { COMPANY_NOTE_DRAFT_PREFIX } from "@/lib/companyNoteDraft";
+import { calendarDateInWords, momentInWords } from "@/lib/dateWords";
 // three.js comes with the 3D view, only for a job that has one, and only once a company opens it.
 const SimulationViewer = lazy(() => import("@/components/site/SimulationViewer"));
 
@@ -127,7 +128,7 @@ function PublicJobFacts({ jobId }: { jobId: string }) {
     fetch("/api/public/live-jobs").then(response => response.ok ? response.json() : null).then((data: { jobs?: unknown } | null) => {
       const job = Array.isArray(data?.jobs) ? (data!.jobs as Array<Record<string, unknown>>).find(row => row?.ref === jobId) : undefined;
       if (!active || !job || typeof job.kind !== "string" || typeof job.postedOn !== "string") return;
-      const day = dateInWords(`${job.postedOn}T00:00:00Z`);
+      const day = calendarDateInWords(job.postedOn, { year: "numeric", month: "long", day: "numeric" });
       setFacts([job.kind, typeof job.country === "string" ? job.country : null, day && `Posted ${day}`,
         job.simulationReady === true ? "Simulation ready" : null].filter(Boolean).join(" · "));
     }).catch(() => undefined);
@@ -214,8 +215,7 @@ async function loadCompanyJob(user: User, jobId: string): Promise<LoadedJob> {
 }
 
 function dateInWords(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  return momentInWords(value, { year: "numeric", month: "long", day: "numeric" }) ?? "";
 }
 
 /**

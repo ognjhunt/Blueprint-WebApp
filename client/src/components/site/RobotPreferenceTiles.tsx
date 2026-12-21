@@ -14,6 +14,7 @@ import { ROBOT_PREFERENCE_ANY, ROBOT_PREFERENCE_HINT, ROBOT_PREFERENCE_LEGEND, R
   ROBOT_PREFERENCE_SAVED, parseRobotPreference } from "@/lib/robotPreference";
 import { withCsrfHeader } from "@/lib/csrf";
 import { AnyRobotIcon, RobotIcon } from "@/components/site/RobotDrawing";
+import { messageOf } from "@/lib/messageOf";
 
 /** The next choice after a press: "Any" clears every kind; a kind is added or taken off, in the form's order. */
 export function nextRobotPreference(current: readonly RobotKind[], pressed: RobotKind | "any"): RobotKind[] {
@@ -59,9 +60,15 @@ export function RobotPreferenceEditor({ token, initial, onSaved }: { token: stri
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [error, setError] = useState("");
   const saving = useRef(false);
-  // A newer read of the job (another tab, a refresh) shows its choice while nothing here is being changed.
+  // A newer read of the job (another tab, a refresh) shows its choice while nothing here is being changed: not while a
+  // save is out, and not once the tiles differ from what was last stored.
+  const lastStored = useRef(initial.join(","));
   const initialKey = initial.join(",");
-  useEffect(() => { if (state !== "saving") setKinds([...initial]); }, [initialKey]);
+  useEffect(() => {
+    const was = lastStored.current;
+    lastStored.current = initialKey;
+    if (state !== "saving") setKinds(now => now.join(",") === was ? [...initial] : now);
+  }, [initialKey]);
   async function save() {
     if (saving.current) return;
     saving.current = true;
@@ -74,12 +81,13 @@ export function RobotPreferenceEditor({ token, initial, onSaved }: { token: stri
       const result = await response.json().catch(() => null);
       const stored = result?.ok === true ? parseRobotPreference(result.robotKinds) : null;
       if (!response.ok || !stored) throw new Error(typeof result?.error === "string" ? result.error : ROBOT_PREFERENCE_NOT_SAVED);
+      lastStored.current = stored.join(",");
       setKinds(stored);
       setState("saved");
       onSaved?.(stored);
     } catch (cause) {
       setState("failed");
-      setError(cause instanceof Error && cause.message ? cause.message : ROBOT_PREFERENCE_NOT_SAVED);
+      setError(messageOf(cause, ROBOT_PREFERENCE_NOT_SAVED));
     } finally { saving.current = false; }
   }
   return <div className="rp-editor">

@@ -16,6 +16,7 @@ import { logger } from "../logger";
 import type { OutboxEntry } from "./captureOutbox";
 import { clarificationOnReply, questionOnReply } from "./jobClarifications";
 import { loadCompanyJobAccess } from "./teamJobAccess";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 export const SITE_REPLY_WINDOWS = "siteReplyWindows";
 export const SITE_REPLY_REMINDER_KIND = "site_reply_reminder";
@@ -31,9 +32,8 @@ const PER_PASS = 10;
  * day cannot be read (finding J-29, owner 2026-11-29).
  */
 export function siteReplyReminderCopy(url: string, askedAtIso?: string | null): { subject: string; body: string } {
-  const asked = new Date(String(askedAtIso ?? ""));
-  const day = askedAtIso && !Number.isNaN(asked.getTime())
-    ? ` on ${asked.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}` : "";
+  const asked = askedAtIso ? momentInWords(askedAtIso, { month: "long", day: "numeric" }, SERVER_ZONE) : null;
+  const day = asked ? ` on ${asked}` : "";
   return { subject: "A company is waiting for your reply",
     body: `A deployment company asked a question about your job${day} and is waiting for your reply. `
       + `Answer it on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}` };

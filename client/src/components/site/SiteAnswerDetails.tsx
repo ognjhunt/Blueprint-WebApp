@@ -8,8 +8,9 @@ import type { SimulationProof as SimulationProofView } from "@/lib/simulationPro
 // What it shares with the job page comes from modules every page that can load it already has (`Bare`, which reads
 // `@/lib/siteAnswer`), so downloading it on its own moves nothing else out of the job page's chunk.
 import { BareBack, BareMenu, BareRows } from "@/components/bare/Bare";
-import { dateInWords, isScopeNote, isTight, type AnswerBasis, type AnswerCheck, type AnswerEvidence, type AnswerRobot,
+import { isScopeNote, isTight, type AnswerBasis, type AnswerCheck, type AnswerEvidence, type AnswerRobot,
   type SiteAnswer as SiteAnswerView } from "@/lib/siteAnswer";
+import { calendarDateInWords } from "@/lib/dateWords";
 
 /** Under "Why this robot": the first look is a check of the machine; how it is run is set up when it is installed. */
 export const ROBOT_NOT_SOFTWARE = "This is the first look: it looks at the robot's reach, strength and track record, not the software that runs it.";
@@ -115,7 +116,7 @@ export function SiteAnswerDetail({ answer, robotCheck, screen, onBack }: {
   if (screen === "others") body = <BareRows title="Robots" rows={[
     ...others.map((robot, index) => ({ key: `${robot.manufacturer} ${robot.name}`,
       value: <>{robot.manufacturer} {robot.name}{index === 0 && answer.runnerUp && !allFit && robot.verdict === "possible" && <span className="bare-helper"> · may fit</span>}</> })),
-    ...(answer.state === "ready" ? [{ key: "checked", value: `We checked ${answer.checked.models} robots from ${answer.checked.makers} makers, using their published figures from ${dateInWords(answer.checked.specsRetrievedOn)}.` }] : []),
+    ...(answer.state === "ready" ? [{ key: "checked", value: `We checked ${answer.checked.models} robots from ${answer.checked.makers} makers, using their published figures from ${calendarDateInWords(answer.checked.specsRetrievedOn, { year: "numeric", month: "long", day: "numeric" })}.` }] : []),
   ]} />;
   if (screen === "ruled-out") body = <BareRows title={`${answer.ruledOut.length + answer.ruledOutMore} robots`} rows={[
     ...answer.ruledOut.map(robot => ({ key: `${robot.manufacturer} ${robot.name}`, label: `${robot.manufacturer} ${robot.name}`, value: robot.reason })),

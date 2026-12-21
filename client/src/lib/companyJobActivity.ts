@@ -4,6 +4,7 @@
  */
 import type { IntroductionPath } from "./siteIntroductions";
 import { OFFER_TAG_LABELS, type CompanyPilotRequest, type OfferTag } from "./pilotOffers";
+import { momentInWords } from "./dateWords";
 
 /**
  * What a company already did on a job, in one tag (owner-approved, C-13, 2026-11-30): its Find jobs card and its job
@@ -99,8 +100,8 @@ export const WHAT_YOU_SENT_LABEL = "What you sent";
 
 /** Under a company's response: the site opened its job page and saw its application (owner, 2026-12-07). */
 export const siteSawApplicationLine = (atIso: string) => {
-  const date = new Date(atIso);
-  return Number.isNaN(date.getTime()) ? null : `The site saw your application on ${date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}.`;
+  const day = momentInWords(atIso, { year: "numeric", month: "long", day: "numeric" });
+  return day ? `The site saw your application on ${day}.` : null;
 };
 /** The company's overview marks an application the site saw. */
 export const SITE_SAW_APPLICATION_TAG = "Seen";

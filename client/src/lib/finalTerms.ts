@@ -23,6 +23,7 @@ import type { ShiftRecord, ShiftSharing } from "./deploymentShifts";
 import type { OutcomeState } from "./jobOutcomeStates";
 import type { Problem, ReviewView, StoppedEarlyReason, StoppedEnding } from "./deploymentRecord";
 import { IF_IT_STOPS_LABEL, ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
+import { calendarDateInWords, momentInWords } from "./dateWords";
 
 /* --------------------------------------------------------------------------------------------- statements */
 
@@ -347,11 +348,10 @@ export function localDay(now: Date = new Date()): string {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-export function finalTermsDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+export function finalTermsDate(atIso: string): string {
+  return momentInWords(atIso, { year: "numeric", month: "short", day: "numeric" }) ?? atIso;
 }
-const plainDate = (value: string) => finalTermsDate(`${value}T00:00:00.000Z`);
+const plainDate = (value: string) => calendarDateInWords(value, { year: "numeric", month: "short", day: "numeric" });
 
 export interface FinalTermsFact { key: string; label: string; value: string; more?: string[]; note?: string }
 /** The terms as labelled values, in order, worded for who reads them. `company` is the company's name. */

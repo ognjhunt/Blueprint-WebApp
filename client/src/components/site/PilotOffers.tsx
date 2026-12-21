@@ -64,7 +64,14 @@ export function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?:
   const [requested, setRequested] = useState<Record<string, string>>({});
   // After Accept on a sent offer, or a press on the offer of a company that introduces at once: where the press left it
   // (the introduction made, when, or being emailed; or not made, with the route's sentence why). Each place words it.
-  const [accepted, setAccepted] = useState<Record<string, { state: "confirmed" | "refused"; introducedAtIso?: string; error?: string }>>({});
+  const [results, setAccepted] = useState<Record<string, { state: "confirmed" | "refused"; introducedAtIso?: string; error?: string;
+    /** The request as the page read it when pressed. */
+    seen: string }>>({});
+  // A press's result gives way to a later read that says how the request ended: what the server says then is newer.
+  const accepted = Object.fromEntries(Object.entries(results).filter(([offerRef, result]) => {
+    const request = pilot.offers.find(offer => offer.offerRef === offerRef)?.request;
+    return !(request && (request.state === "confirmed" || request.state === "refused") && JSON.stringify(request) !== result.seen);
+  }));
   const [statementOverride, setStatementOverride] = useState<string | null>(null);
   // The card whose button was just pressed: the line that replaces its button takes focus (the button the keyboard was
   // on is gone; stress test lane H, 2026-11-29).
@@ -79,7 +86,8 @@ export function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?:
   async function request(offerRef: string): Promise<OfferPressOutcome> {
     if (busy) return "busy";
     // The revision of the terms this card shows: an offer the company changed since is refused, and the job read again.
-    const offerRevision = pilot.offers.find(offer => offer.offerRef === offerRef)?.revision;
+    const pressedOn = pilot.offers.find(offer => offer.offerRef === offerRef);
+    const offerRevision = pressedOn?.revision, seen = JSON.stringify(pressedOn?.request);
     setBusy(offerRef); setErrors(current => ({ ...current, [offerRef]: "" }));
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/pilot-requests`, {
@@ -105,9 +113,9 @@ export function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?:
         return "failed";
       }
       focusLineOf.current = offerRef;
-      if (result.introduced === true) setAccepted(current => ({ ...current, [offerRef]: { state: "confirmed",
+      if (result.introduced === true) setAccepted(current => ({ ...current, [offerRef]: { state: "confirmed", seen,
         ...(typeof result.introducedAtIso === "string" ? { introducedAtIso: result.introducedAtIso } : {}) } }));
-      else if (result.introduced === false) setAccepted(current => ({ ...current, [offerRef]: { state: "refused",
+      else if (result.introduced === false) setAccepted(current => ({ ...current, [offerRef]: { state: "refused", seen,
         ...(typeof result.error === "string" && result.error ? { error: result.error } : {}) } }));
       else setRequested(current => ({ ...current, [offerRef]: String(result.requestedAtIso ?? new Date().toISOString()) }));
       onChanged?.();

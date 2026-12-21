@@ -43,6 +43,11 @@ vi.mock("wouter", () => ({ useRoute: () => [true, { token: route.token }], useLo
 /** The existing job's one click (owner decision 2026-11-07): the step that lets Fullshift run it. */
 const CONFIRM_STEP = "Confirm your job description";
 const TOKEN = "tok-e2e";
+// The account step of "confirm and save", with a new address that has still to be verified.
+vi.mock("@/lib/accountAuth", () => ({ watchAuth: async (listener: (user: null) => void) => { listener(null); return () => undefined; },
+  currentAuthUser: async () => null, signInWithGoogleAccount: vi.fn(), signInPasswordAccount: vi.fn(), sendAccountVerification: async () => undefined,
+  createPasswordAccount: async () => ({ email: "owner@example.test", emailVerified: false }) }));
+vi.mock("@/lib/workspaceRequest", () => ({ WorkspaceRequestError: class extends Error {}, workspaceRequest: async () => ({ ok: true }) }));
 const videoUpload = vi.hoisted(() => ({ send: vi.fn(), retry: vi.fn() }));
 vi.mock("@/lib/selfCaptureVideo", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/selfCaptureVideo")>()),
@@ -420,6 +425,27 @@ describe("video first owner return", () => {
     expect(screen.getByRole("button", { name: "This is right — confirm and save" })).toBeInTheDocument();
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
+  it("keeps the account step's result on the page after confirm and save", async () => {
+    const fetcher = ownerFetch(false, true);
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner",
+        account: { claimed: false, email: "owner@example.test", claimToken: "synthetic-claim-token" },
+        brief: { summary: "Pack cartons", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } }) });
+      if (url.endsWith("/confirm")) return Promise.resolve({ ok: true, json: async () => ({ disposition: "advance", stage: "x", nextAction: "Next.", stillNeeded: [], beforeRecording: [] }) });
+      return fetcher(input, init);
+    }));
+    render(<SelfCaptureUpload />);
+    await screen.findByLabelText("Your job description");
+    fireEvent.click(screen.getByText(CONFIRM_STEP));
+    fireEvent.click(screen.getByLabelText("Save to my account"));
+    fireEvent.change(screen.getByLabelText("Choose a password"), { target: { value: "a-long-password-1" } });
+    fireEvent.click(screen.getByLabelText(/I accept the/));
+    fireEvent.click(screen.getByRole("button", { name: "This is right — confirm and save" }));
+    expect(await screen.findByText("Check your inbox.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I’ve verified my email" })).toBeInTheDocument();
+  });
+
   it("preserves saved pilot plans on return, through an interrupted correction and retry", async () => {
     let attempts = 0;
     let savedPilotIntent = { pilotConsideration: "subject_to_review", deploymentPath: "multiple_sites" };

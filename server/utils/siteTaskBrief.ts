@@ -804,7 +804,9 @@ export async function confirmBrief(params: {
       const materialChange = humanDecisionDigest({ summary: brief.summary, taskFamily: brief.taskFamily ?? null, answers: gateAnswersOnFile(previousRequest ?? {}),
         unknown: [...(brief.operatorUnknown ?? [])].sort(), success: brief.successCriteria ?? null }) !== humanDecisionDigest({ summary: confirmed.summary, taskFamily: confirmed.taskFamily ?? null, answers,
         unknown: [...unknown].sort(), success: confirmed.successCriteria ?? null });
-      tx.set(briefRef, confirmed, { merge: true });
+      // Whole, not merged: a merge keeps the key of an answer the site has just taken back. `confirmed` carries
+      // every field of the brief just read, and the job's other fields, a call's resolution among them, still merge.
+      tx.set(briefRef, confirmed);
       tx.set(requestRef,
         {
           ...(requestSnapshot.data()?.capture_coverage_request ? { capture_coverage_pending: true } : {}),
@@ -819,6 +821,8 @@ export async function confirmBrief(params: {
         },
         { merge: true },
       );
+      tx.set(requestRef, { siteTaskGates: answers, site_task_gate_sources: sources },
+        { mergeFields: ["siteTaskGates", "site_task_gate_sources"] });
     });
   }
 

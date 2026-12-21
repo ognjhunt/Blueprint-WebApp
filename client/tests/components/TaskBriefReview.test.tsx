@@ -384,3 +384,30 @@ describe("the job in the site's own sentence", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Describe the job, for example/);
   });
 });
+
+it("shows 'I am not sure' as chosen under a drafted answer, and the first answer can be chosen next", async () => {
+  fetchMock.mockResolvedValueOnce(confirmed());
+  render(<TaskBriefReview token="tok" brief={brief({ unresolved: [], proposed: [
+    { fieldId: "sceneStability", value: "variable", basis: "description", reading: "You said it moves." }] })} />);
+  const box = document.querySelector<HTMLSelectElement>("#fix-sceneStability")!;
+  fireEvent.change(box, { target: { value: "__unknown" } });
+  expect(box.selectedOptions[0]).toHaveTextContent("I am not sure");
+  fireEvent.change(box, { target: { value: box.options[0].value } });
+  fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(lastConfirmBody().answers).toEqual({ sceneStability: box.options[0].value });
+  expect(lastConfirmBody().unknown).toEqual([]);
+});
+
+it("tries the whole account step again when the workspace was refused", async () => {
+  authMocks.createUserWithEmailAndPassword.mockResolvedValueOnce({ email: "dana@acme.example", emailVerified: false });
+  authMocks.workspaceRequest.mockRejectedValueOnce(new Error("Your workspace could not be set up."));
+  fetchMock.mockResolvedValueOnce(confirmed());
+  render(<TaskBriefReview token="tok" brief={brief()} account={{ claimed: false, email: "dana@acme.example", claimToken: "claim-tok" }} />);
+  fireEvent.change(screen.getByLabelText(/choose a password/i), { target: { value: "hunter22" } });
+  fireEvent.click(screen.getByLabelText(/accept the/i));
+  fireEvent.click(screen.getByRole("button", { name: /confirm and save$/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Check your inbox.")).toBeInTheDocument();
+  expect(authMocks.sendEmailVerification).toHaveBeenCalledTimes(1);
+});

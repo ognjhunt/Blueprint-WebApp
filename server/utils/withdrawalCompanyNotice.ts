@@ -17,6 +17,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, storedAnonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { listingDetailsForSentence } from "./taskListingDetails";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 export const WITHDRAWAL_COMPANY_KIND = "job_withdrawn_company";
 export const withdrawalCompanyKey = (requestId: string, companyId: string) => `${requestId}:${WITHDRAWAL_COMPANY_KIND}:${companyId}`;
@@ -51,9 +52,7 @@ export function categoryTitleOf(record: Record<string, any> | null | undefined, 
 
 /** "November 12, 2026", from an ISO instant; never a raw value. */
 function dateInWords(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "an earlier date"
-    : date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  return momentInWords(iso, { year: "numeric", month: "long", day: "numeric" }, SERVER_ZONE) ?? "an earlier date";
 }
 
 /**
