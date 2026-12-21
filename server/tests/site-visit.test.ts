@@ -538,7 +538,7 @@ describe("the time zone of the job's place", () => {
 
   it("reads a lone ZIP code on the other side of its area's line, and states none for one the maps disagree on", async () => {
     expect(await sv.jobZoneReading({ request: typed("IN", "46968") })).toEqual({ zone: "America/Chicago" });
-    expect((await sv.jobZoneReading({ request: typed("ND", "58838") })).zone).toBeUndefined();
+    expect(await sv.jobZoneReading({ request: typed("ND", "58838") })).toEqual({ zone: null, zoneGuess: C });
   });
 
   it("states no zone where the ZIP code's area has both, or none is held, and offers the state's main one to check", async () => {
