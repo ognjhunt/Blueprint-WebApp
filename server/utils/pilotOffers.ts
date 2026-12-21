@@ -42,7 +42,7 @@ import { logger } from "../logger";
 import { CHARGE_MODELS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
-  ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
+  ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_MAX_KG_REFUSED, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, PUBLIC_COMPANY_SLUG, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
@@ -243,7 +243,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
     return issues[0].path[2] === "year" ? PAST_WORK_YEAR_REFUSED : PAST_WORK_REFUSED;
   }
   if (field === "limits") {
-    if (detail === "maxKg") return `Enter the heaviest item in kg, from ${PILOT_MAX_KG_MIN} to ${PILOT_MAX_KG_MAX.toLocaleString("en-US")}, or leave it empty.`;
+    if (detail === "maxKg") return PILOT_MAX_KG_REFUSED;
     if (detail === "states") return "Choose where you work: every US state, or at least one state.";
     return "Choose each limit from its list.";
   }

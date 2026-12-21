@@ -500,3 +500,54 @@ describe("how many an hour the robot does", () => {
     expect(saved().terms).toEqual({ ...TERMS, itemsPerHour: 30 });
   });
 });
+
+/**
+ * The heaviest item is stored as "no limit" only when the box was left empty: what is typed is read as kilograms, or
+ * refused with what to type, and the box then shows what was saved.
+ */
+describe("the heaviest item, as typed", () => {
+  const open = async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1), statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }))
+      .mockImplementation(async (_url: string, init: RequestInit) => answer({ ok: true, offer: { ...view(1), ...JSON.parse(String(init.body)) } }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    return { form, box: within(form).getByRole("textbox", { name: /^Heaviest item you handle, in kg/ }),
+      fold: form.querySelector("details#more") as HTMLDetailsElement,
+      press: () => fireEvent.click(within(form).getByRole("button", { name: "Save changes" })) };
+  };
+
+  it.each([["25 kg", 25], ["25kg", 25], [" 12.5 Kilograms ", 12.5], ["1,000", 1000], ["1,000.5 kgs", 1000.5], ["25", 25]])(
+    "saves %j as %d and shows that number", async (typed, kg) => {
+      const { box, press } = await open();
+      fireEvent.change(box, { target: { value: typed } });
+      press();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(saved().limits.maxKg).toBe(kg);
+      await waitFor(() => expect(box).toHaveValue(String(kg)));
+    });
+
+  it("saves an empty box as no limit", async () => {
+    const { box, press } = await open();
+    fireEvent.change(box, { target: { value: "  " } });
+    press();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().limits.maxKg).toBeNull();
+  });
+
+  it.each(["50 lb", "heavy", "10-20", "10 to 20", "25 30", "1,5", "1,00", "0", "200000", "about 25", "kg"])(
+    "refuses %j at the box, in the folded part, and sends nothing", async typed => {
+      const { form, box, fold, press } = await open();
+      fireEvent.change(box, { target: { value: typed } });
+      fold.open = false;
+      press();
+      expect(within(form).getByRole("alert")).toHaveTextContent("Enter the heaviest item in kg, from 0.1 to 100,000, or leave it empty.");
+      expect(fold.open).toBe(true);
+      expect(box).toHaveFocus();
+      expect(box).toHaveAccessibleDescription("Enter the heaviest item in kg, from 0.1 to 100,000, or leave it empty.");
+      expect(box).toHaveAttribute("aria-invalid", "true");
+      expect(box).toHaveValue(typed);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      fireEvent.change(box, { target: { value: "25" } });
+      expect(within(form).queryByRole("alert")).toBeNull();
+    });
+});

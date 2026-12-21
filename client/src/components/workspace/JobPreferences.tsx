@@ -11,7 +11,7 @@ import {
   jobPreferencesInputSchema, type JobPreferences, type JobPreferencesInput,
 } from "@/lib/jobPreferences";
 import { PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES,
-  type OfferJobType } from "@/lib/pilotOffers";
+  typedWeight, type OfferJobType } from "@/lib/pilotOffers";
 // Loaded on its own on Find jobs (`TaskBrowse`): the workspace set first, then the frame's and the offer form's, as
 // they come after it on every page (`workspaceStyles.ts`).
 import "./workspaceStyles";
@@ -42,9 +42,9 @@ export const WEIGHT_REFUSED = "Enter the heaviest item as a number, or leave it 
 export function inputOf(draft: JobPreferencesDraft): { input: JobPreferencesInput } | { error: string } {
   const hours = draft.hours.trim(), weight = draft.weight.trim();
   if (hours && !/^\d+$/.test(hours)) return { error: HOURS_REFUSED };
-  const pounds = draft.unit === "lb";
-  const kg = weight ? Math.round(Number(weight) * (pounds ? KG_PER_LB : 1) * 100) / 100 : null;
-  if (weight && (!Number.isFinite(kg) || kg! < PILOT_MAX_KG_MIN || kg! > PILOT_MAX_KG_MAX)) return { error: WEIGHT_REFUSED };
+  const typed = weight ? typedWeight(weight, draft.unit) : null;
+  const kg = typed === null ? null : Math.round(typed * (draft.unit === "lb" ? KG_PER_LB : 1) * 100) / 100;
+  if (weight && (kg === null || kg < PILOT_MAX_KG_MIN || kg > PILOT_MAX_KG_MAX)) return { error: WEIGHT_REFUSED };
   const input: JobPreferencesInput = {
     ...(draft.kinds.length ? { kinds: PILOT_OFFER_JOB_TYPES.filter(kind => draft.kinds.includes(kind)) } : {}),
     ...(draft.allStates ? { states: "all_us" as const } : draft.states.length ? { states: US_STATE_CODES.filter(code => draft.states.includes(code)) } : {}),

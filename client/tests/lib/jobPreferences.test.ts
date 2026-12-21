@@ -38,6 +38,11 @@ describe("whether a job matches a company's job preferences", () => {
     it("rules out a typed weight over the limit", () => expect(matches({ maxKg: 10 })).toBe(false));
     it("rules out a weight range whose lower end is over the limit", () =>
       expect(matches({ maxKg: 10 }, { facts: facts({ weight: "over_30kg" }) })).toBe(false));
+    it("still rules out a weight just over a limit in kilograms", () => {
+      expect(matches({ maxKg: 30 }, { facts: facts({ maxLoadedWeightKg: "31" }) })).toBe(false);
+      expect(matches({ maxKg: 30 }, { facts: facts({ maxLoadedWeightKg: "30.01" }) })).toBe(false);
+      expect(matches({ maxKg: 18.14 }, { facts: facts({ maxLoadedWeightKg: "40lb" }) })).toBe(true);
+    });
     it("keeps a range only partly over the limit", () =>
       expect(matches({ maxKg: 10 }, { facts: facts({ weight: "5_15kg" }) })).toBe(true));
     it.each([["no answer", facts({})], ["not sure", facts({ weight: "unsure" })], ["no answers at all", null]])(
