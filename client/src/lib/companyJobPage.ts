@@ -16,6 +16,7 @@ import type { JobSummaryFields } from "./jobSummaryLine";
 import { BUSINESS_JOB_FACT_KEYS, ELSEWHERE_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, PERMISSION_JOB_FACT_KEYS, isBusinessJobFactKey, isSiteJobFactKey,
   jobFactKeysFor, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, withBusinessJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
+import { momentInWords, SERVER_ZONE } from "./dateWords";
 
 /** The words for what the reading saw done to the object (`OTHER_ACTIONS` in `site-video-evidence.ts`), as a verb. */
 const ACTION_VERBS: Readonly<Record<string, string>> = {
@@ -465,16 +466,14 @@ export const SIMULATION_DOWNLOAD_HINT_V2 = "A 3D simulation of the site, to test
  * ("Posted Dec 1, 2026"); null without a date.
  */
 export function postedOnInWords(iso: string): string | null {
-  const date = new Date(iso);
-  return iso && !Number.isNaN(date.getTime())
-    ? `Posted ${date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })}` : null;
+  const day = iso ? momentInWords(iso, { year: "numeric", month: "short", day: "numeric" }) : null;
+  return day ? `Posted ${day}` : null;
 }
 
 /** The day the job was shared, as the job summary's title line says it ("Shared November 12, 2026"); "" without a date. */
 export function sharedOnInWords(iso: string): string {
-  const date = new Date(iso);
-  return iso && !Number.isNaN(date.getTime())
-    ? `Shared ${date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}` : "";
+  const day = iso ? momentInWords(iso, { year: "numeric", month: "long", day: "numeric" }, SERVER_ZONE) : null;
+  return day ? `Shared ${day}` : "";
 }
 
 /**

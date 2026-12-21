@@ -30,6 +30,7 @@ import { noGrantClockEndsAtEpoch, recordedWebsiteJobNoGrantEnding, recordedWebsi
   websiteJobNoGrantClock } from "./websiteJobWindowEnding";
 import { largeVideoAskOutcome, projectAtlasPreparationOutcome, TASK_NOT_NAMED_SENTENCES } from "./taskPreparationOutcome";
 import { pageAskedOutcome, safeSceneViewUrl } from "./taskStatusProjection";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 export const SITE_ACTION_KIND = "site_action_needed" as const;
 /**
@@ -46,10 +47,9 @@ export const siteActionNoticeKey = (requestId: string, ask: Pick<SiteAsk, "key">
 /** How long into the site's wait for its first video the one reminder goes: a day, after the job link email. */
 export const FIRST_VIDEO_REMINDER_AFTER_SECONDS = 86400;
 export const FIRST_VIDEO_REMINDER_TITLE = "Your job is waiting for its video";
-/** The reminder's next step, with the day the job stays open until (UTC, as every date in a site email). */
+/** The reminder's next step, with the day the job stays open until (`SERVER_ZONE`, as every date in a site email). */
 export const firstVideoReminderNextStep = (endsAtEpoch: number) => "Film or upload one full round of the job from "
-  + `this link. Your job stays open until ${new Date(endsAtEpoch * 1000).toLocaleDateString("en-US",
-    { month: "long", day: "numeric", timeZone: "UTC" })}.`;
+  + `this link. Your job stays open until ${momentInWords(endsAtEpoch * 1000, { month: "long", day: "numeric" }, SERVER_ZONE)}.`;
 
 /**
  * One ask, keyed by the capture and the ask's own words: the same ask is the same key, another ask another. The key

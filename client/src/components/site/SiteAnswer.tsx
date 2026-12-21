@@ -51,6 +51,7 @@ import { jobDatesInWords } from "@/lib/jobDates";
 import { agreedFinalTerms, finalTermsDate } from "@/lib/finalTerms";
 import { JobChapter, JobLinks, JobSection, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
+import { momentInWords } from "@/lib/dateWords";
 
 /** The site's description as companies read it: its own words in quotes, folded, then the labelled answers as a list (never in the quotes). */
 function SentenceWithDetails({ text }: { text: string }) {
@@ -413,9 +414,7 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
 
 /** A date in the tracker, short enough to sit on one line under its step ("Dec 1, 2026"). */
 function shortDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  return momentInWords(value, { year: "numeric", month: "short", day: "numeric" }) ?? value;
 }
 
 /**

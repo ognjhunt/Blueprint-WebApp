@@ -208,6 +208,7 @@ import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import { SiteProofCodeContext } from "@/components/site/proofCodeContext";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import "@/components/site/jobPageStyles";
+import { momentInWords } from "@/lib/dateWords";
 
 type LinkState =
   | { status: "checking" }
@@ -1362,8 +1363,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     : taskFamily && taskFamily.toLowerCase() !== "other" ? taskFamily : null;
   const jobMeta = (sharing: { state: string; sharedAtIso?: string | null } | null | undefined) => {
     const postedIso = sharing?.state === "visible" ? sharing.sharedAtIso ?? null : null;
-    return [describedKind, postedIso ? `Posted ${new Date(postedIso).toLocaleDateString("en-US",
-      { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}` : null].filter(Boolean).join(" · ") || null;
+    return [describedKind, postedIso ? `Posted ${momentInWords(postedIso, { month: "short", day: "numeric", year: "numeric" })}` : null].filter(Boolean).join(" · ") || null;
   };
   const describedMeta = jobMeta(companyStatus?.sharing);
   const describedActFirst = describedRespondFirst || (Boolean(describedOffers) && offersToActOn(companyStatus?.pilotOffers, companyStatus?.companies));

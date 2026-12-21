@@ -13,6 +13,7 @@
  */
 
 import type { SiteCompanyActivity } from "./companyResponses";
+import { momentInWords } from "./dateWords";
 
 export const SITE_ANSWER_SCHEMA = "site_answer.v1" as const;
 
@@ -170,14 +171,9 @@ export const TIGHT_FIT_SENTENCE = "This is a tight fit.";
  */
 export const isTight = (check: { text?: string; tight?: boolean }) =>
   check.tight === true || (typeof check.text === "string" && check.text.endsWith(` ${TIGHT_FIT_SENTENCE}`));
-/**
- * A date in words on the site's job page. A bare `YYYY-MM-DD` is read as that calendar day, whatever the viewer's time
- * zone. The first look's detail screens (`SiteAnswerDetails.tsx`, downloaded on their own) read it from here too.
- */
-export function dateInWords(value: string): string {
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+/** A moment (an answer, a reply date) as the day it is for the reader. A calendar date takes `calendarDateInWords`. */
+export function dateInWords(atIso: string): string {
+  return momentInWords(atIso, { year: "numeric", month: "long", day: "numeric" }) ?? atIso;
 }
 /** The stored coverage review says the video does not cover the scene. */
 export const UNKNOWN_SCENE_NOT_COVERED = "Your video does not show the whole work area.";
