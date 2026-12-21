@@ -11,6 +11,8 @@ vi.mock("../agents/adapters/public-video-fetch", () => ({ fetchPublicVideo: publ
 
 import { runGeminiVideoTask } from "../agents/adapters/gemini-video";
 import { captureCoverageTask } from "../agents/tasks/capture-coverage";
+import { accountSpendOverheadMonth } from "../utils/accountSpendOverhead";
+import { extractAgentCostTelemetry } from "../utils/agentCostTelemetry";
 import { modelReviewHeadroom } from "../utils/betaAbuseCaps";
 import { humanDecisionDigest } from "../utils/human-reply-admission";
 import { RECORDING_CONSENT_VERSION } from "../utils/recordingConsent";
@@ -45,6 +47,9 @@ function gemini(steps: { upload?: () => Response; generate?: Array<() => Respons
 const run = (overrides: Record<string, unknown> = {}) => runGeminiVideoTask({ kind: "capture_coverage", model: "gemini-3.8-flash",
   input: { taskVideoUrl: "https://example.com/clip.mp4" }, metadata, tool_policy: { mode: "api" },
   definition: { ...captureCoverageTask, build_prompt: () => "Read it." }, ...overrides } as never);
+/** The run's cost record as the runtime stores it. */
+const record = (result: Awaited<ReturnType<typeof run>>) => extractAgentCostTelemetry({ id: "run", task_kind: "capture_coverage",
+  provider: "gemini_video", model: "gemini-3.8-flash", artifacts: result.artifacts as Record<string, unknown>, created_at: new Date().toISOString() });
 const jobSpend = async () => (await websiteJobSpend({ record: state.docs.get("inboundRequests/one") as Record<string, any>,
   reader: transactionJobLedgerReader(sharedFakeFirestore, { get: (ref: any) => ref.get() }, "one") })).total_micros / 1e6;
 const day = () => ([...state.docs.entries()].find(([key]) => key.startsWith("durableDailyCaps/model_review_spend"))?.[1] as any)?.used / 1e6;
@@ -80,6 +85,7 @@ describe("a reading that was certainly not billed holds nothing", () => {
     expect(day()).toBe(0);
     expect(state.docs.get(budgetPath)).toMatchObject({ calls: 1, exposure_usd: 0, pending_token: null });
     expect(calls()).toMatchObject([{ state: "refused", cost_estimate_usd: 0, reserved_usd: HOLD }]);
+    expect(record(result)).toMatchObject({ conservative_spend_usd: 0, spend_accounting_status: "complete", calls: 0 });
   });
 
   it("so forty retries through an outage leave the reading and the job's scan able to run", async () => {
@@ -100,17 +106,65 @@ describe("a reading that was certainly not billed holds nothing", () => {
     expect(calls().map(call => call.state).sort()).toEqual(["recorded", "refused"]);
     expect(await jobSpend()).toBeCloseTo(0.1875, 9);
     expect(day()).toBeCloseTo(0.1875, 9);
+    expect(record(result)).toMatchObject({ cost_estimate_usd: 0.1875, spend_accounting_status: "complete", calls: 1 });
   });
 });
 
-describe("a request whose outcome is unknown keeps its hold", () => {
+describe("a request whose outcome is unknown counts in full, in every book", () => {
   it.each([
     ["timed out after it was sent", { generate: [timeout] }],
     ["was answered with no usage", { generate: [() => answered(answer, {})] }],
   ])("when the reading %s", async (_label, steps) => {
     gemini(steps);
-    await run();
+    const result = await run();
     expect(await jobSpend()).toBe(HOLD);
     expect(day()).toBe(HOLD);
+    expect(record(result)).toMatchObject({ cost_estimate_usd: null, conservative_spend_usd: HOLD,
+      spend_accounting_status: "reserved_unknown", calls: 1 });
+  });
+
+  it("is in the account's month at its full reservation, not at nothing", async () => {
+    gemini({ generate: [timeout] });
+    const telemetry = record(await run());
+    state.docs.set("agentRuns/timed-out", { task_kind: "capture_coverage", provider: "gemini_video", status: "failed",
+      metadata: { cost_telemetry: telemetry } });
+    expect((await accountSpendOverheadMonth(sharedFakeFirestore, "2026-12")).rows)
+      .toMatchObject([{ runs: 1, unpriced_runs: 0, usd: HOLD }]);
+  });
+
+  it("adds an unanswered correction round to the answered request before it", async () => {
+    gemini({ generate: [() => answered("not json"), timeout] });
+    const result = await run();
+    expect(await jobSpend()).toBeCloseTo(0.1875 + HOLD, 9);
+    expect(record(result).conservative_spend_usd).toBeCloseTo(0.1875 + HOLD, 9);
+    expect(record(result).spend_accounting_status).toBe("reserved_unknown");
+  });
+
+  it("records $0 for a reading that failed while fetching the video", async () => {
+    publicVideoFetch.mockImplementation(async () => new Response("gone", { status: 404 }));
+    const fetcher = gemini({});
+    const result = await run();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.artifacts).toMatchObject({ inference_not_invoked: true });
+    expect(record(result)).toMatchObject({ conservative_spend_usd: 0, spend_accounting_status: "complete", calls: 0 });
+  });
+});
+
+describe("one price for one reading", () => {
+  it.each([["2026-12-31T23:00:00Z", 0.1875], ["2027-01-01T00:00:00Z", 0.375]])("on %s", async (date, cost) => {
+    vi.setSystemTime(Date.parse(date));
+    gemini({});
+    const result = await run();
+    expect(result.status).toBe("completed");
+    expect(calls()[0].cost_estimate_usd).toBe(cost);
+    expect(record(result)).toMatchObject({ cost_estimate_usd: cost, conservative_spend_usd: cost,
+      spend_accounting_status: "complete", prompt_tokens: 200_000, completion_tokens: 10_000, calls: 1 });
+  });
+
+  it("gives a model with no price no price", async () => {
+    gemini({});
+    const result = await run({ kind: "site_video_evidence", model: "gemini-9-unpriced" });
+    expect(extractAgentCostTelemetry({ id: "run", provider: "gemini_video", model: "gemini-9-unpriced", artifacts: result.artifacts as never }))
+      .toMatchObject({ cost_estimate_usd: null, spend_accounting_status: "unresolved" });
   });
 });

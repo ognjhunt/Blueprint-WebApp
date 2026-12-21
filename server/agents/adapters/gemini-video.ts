@@ -41,6 +41,7 @@
  * made for the upload is a temporary file, deleted when the run ends.
  */
 import { reserveCaptureCoverageInference } from "../../utils/captureCoverageInferenceBudget";
+import { GEMINI_VIDEO_CALL_RESERVATION_USD, GEMINI_VIDEO_PRICED_MODEL, priceSiteAssessmentUsage } from "./site-assessment-budget";
 import { createHash } from "node:crypto";
 import type { ZodType } from "zod";
 
@@ -571,35 +572,62 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       error: "gemini_video_not_configured",
       requires_human_review: true,
       requires_approval: false,
+      artifacts: { inference_not_invoked: true },
     };
   }
 
   let coverageAdmission: Awaited<ReturnType<typeof reserveCaptureCoverageInference>> | undefined;
   const coverageReservations: unknown[] = [];
-  // Whether the current request may have been billed: sent, and not answered with an error status.
-  let mayBeBilled = false;
-  const onGenerate = (request: "sent" | "rejected") => { mayBeBilled = request === "sent"; };
+  const receipts: Array<Record<string, unknown>> = [], usageSamples: Array<Record<string, unknown>> = [];
+  // One sample for each request that may have been billed. It has no cost until the answer's usage prices it, and then
+  // counts at its full reservation; a model with no price row has neither.
+  const reservation = task.model === GEMINI_VIDEO_PRICED_MODEL ? GEMINI_VIDEO_CALL_RESERVATION_USD : null;
+  // Whether any request was made, and whether the current one may have been billed: sent, and not refused.
+  let requested = false, mayBeBilled = false;
+  const onGenerate = (request: "sent" | "rejected") => {
+    requested = true;
+    mayBeBilled = request === "sent";
+    if (mayBeBilled) usageSamples.push({ estimated_total_cost_usd: null, reserved_max_cost_usd: reservation });
+    else usageSamples.pop();
+  };
   const authorizeCoverage = async () => {
     mayBeBilled = false;
     if (task.kind !== "capture_coverage") return;
     coverageAdmission = await reserveCaptureCoverageInference(task.model, task.metadata);
     coverageReservations.push(coverageAdmission.receipt);
   };
-  const receipts: Array<Record<string, unknown>> = [], usageSamples: Array<Record<string, unknown>> = [];
   const artifacts: Record<string, unknown> = { output_repairs: receipts, usage_samples: usageSamples, coverage_inference_reservations: coverageReservations };
   let retainedVideo: Awaited<ReturnType<typeof openVideo>> | undefined;
   let providerVideo: AudioFreeVideo | undefined;
   let rawText = "", promptTokens = 0, completionTokens = 0, totalTokens = 0;
   let promptComplete = true, outputComplete = true, totalComplete = true, reasoningTokens = 0;
   const retainUsage = (usage: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number } | undefined) => {
-    usageSamples.push({ ...(usage || {}) });
+    const cost = reservation === null ? null : priceSiteAssessmentUsage("gemini", usage, Date.now()).cost_usd;
+    usageSamples[usageSamples.length - 1] = { ...(usage || {}), estimated_total_cost_usd: cost, reserved_max_cost_usd: reservation };
     const input = usageCount(usage?.promptTokenCount), visibleOutput = usageCount(usage?.candidatesTokenCount), thoughts = usage?.thoughtsTokenCount === undefined ? 0 : usageCount(usage.thoughtsTokenCount), total = usageCount(usage?.totalTokenCount);
     const output = visibleOutput !== null && thoughts !== null ? visibleOutput + thoughts : null;
     reasoningTokens += thoughts ?? 0;
     promptComplete &&= input !== null; outputComplete &&= output !== null; totalComplete &&= total !== null;
     promptTokens += input ?? 0; completionTokens += output ?? 0; totalTokens += total ?? 0;
-    artifacts.usage = { prompt_tokens: promptComplete ? promptTokens : null,
-      completion_tokens: outputComplete ? completionTokens : null, total_tokens: totalComplete ? totalTokens : null, reasoning_tokens: reasoningTokens };
+  };
+  /** The run's cost record, in the shape the other adapters write (`extractAgentCostTelemetry` reads it). */
+  const account = () => {
+    const unknown = usageSamples.filter(sample => typeof sample.estimated_total_cost_usd !== "number").length;
+    // Requests went out and none was answered: how many tokens they used is not known either.
+    const unanswered = usageSamples.length > 0 && usageSamples.every(sample => Object.keys(sample).length === 2);
+    const known = Number(usageSamples.reduce((sum, sample) => sum + Number(sample.estimated_total_cost_usd ?? 0), 0).toFixed(12));
+    const cost = unknown ? null : known;
+    artifacts.usage = { prompt_tokens: promptComplete && !unanswered ? promptTokens : null,
+      completion_tokens: outputComplete && !unanswered ? completionTokens : null,
+      total_tokens: totalComplete && !unanswered ? totalTokens : null, reasoning_tokens: reasoningTokens,
+      calls: usageSamples.length, cost_usd: cost, estimated_total_cost_usd: cost };
+    artifacts.known_usage_subtotals = { estimated_total_cost_usd: known };
+    if (!requested) artifacts.inference_not_invoked = true;
+    if (reservation === null) return;
+    const reserved = Number((unknown * reservation).toFixed(12));
+    artifacts.inference_reservation = { known_reported_cost_usd: known, unknown_usage_reserved_cost_usd: reserved,
+      reconciled_cost_usd: Number((known + reserved).toFixed(12)), projected_max_cost_per_call_usd: unknown ? reservation : null,
+      reconciled_cost_status: unknown ? "includes_worst_case_reservations" : "reported_usage_pricing_estimate" };
   };
   try {
     const videoUrl = readVideoUrl(task.input);
@@ -673,6 +701,7 @@ export async function runGeminiVideoTask<TInput, TOutput>(
       }
     }
 
+    account();
     return {
       ...base,
       status: "completed",
@@ -707,6 +736,7 @@ export async function runGeminiVideoTask<TInput, TOutput>(
           : { video_partial_bytes: receipt.bytes, video_partial_sha256: receipt.sha256 }),
       });
     }
+    account();
     const code = error instanceof GeminiVideoError || error instanceof AudioStripError ? error.code : "gemini_video_failed";
     return {
       ...base,
