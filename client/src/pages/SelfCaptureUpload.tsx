@@ -1533,7 +1533,6 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               ref={inputRef}
               type="file"
               accept={accepts}
-              capture={existingVideoOnly ? undefined : "environment"}
               style={{ display: "none" }}
               onChange={(event) => {
                 const file = event.target.files?.[0];
