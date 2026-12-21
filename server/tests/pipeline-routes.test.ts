@@ -373,9 +373,9 @@ describe("pipeline integration routes", () => {
             },
           },
           pipeline: {
-            scene_id: "scene-0",
-            capture_id: "cap-0",
-            pipeline_prefix: "scenes/scene-0/captures/cap-0/pipeline",
+            scene_id: "scene-1",
+            capture_id: "cap-1",
+            pipeline_prefix: "scenes/scene-1/captures/cap-1/pipeline",
             artifacts: {
               readiness_report_uri: "gs://bucket/existing-readiness.md",
             },
@@ -1344,4 +1344,99 @@ describe("two pipeline syncs for one job at once", () => {
       }
     },
   );
+});
+
+describe("what a later pipeline sync may replace", () => {
+  beforeEach(() => {
+    process.env.PIPELINE_SYNC_ALLOWED_GCS_PREFIXES = "gs://bucket/";
+    process.env.PIPELINE_SYNC_TOKEN = "secret";
+  });
+
+  async function syncInTurn(start: Record<string, unknown>, ...bodies: Array<Record<string, unknown>>) {
+    let record: Record<string, any> = { site_submission_id: "req-1", ...start };
+    const update = vi.fn(async (payload: Record<string, unknown>) => { record = { ...record, ...payload }; });
+    state.queryDocs = [{ ref: { id: "req-1", update }, data: () => record }];
+    const { server, baseUrl } = await startServer(() => import("../routes/internal-pipeline"));
+    try {
+      for (const body of bodies) {
+        const response = await fetch(`${baseUrl}/attachments`, {
+          method: "POST",
+          ...signedPipelineRequest({
+            schema_version: "v1",
+            request_id: "req-1",
+            site_submission_id: "req-1",
+            buyer_request_id: "buyer-req-1",
+            capture_job_id: "job-1",
+            ...body,
+          }),
+        });
+        expect(response.status).toBe(200);
+      }
+      return record;
+    } finally {
+      await stopServer(server);
+    }
+  }
+
+  const world = "gs://bucket/cap-1/world.json";
+  const first = (verdict: string) => ({
+    capture_id: "cap-1",
+    scene_id: "scene-1",
+    pipeline_prefix: "scenes/scene-1/captures/cap-1/pipeline",
+    artifacts: { worldlabs_world_manifest_uri: world },
+    derived_assets: { preview_simulation: { status: "generated" } },
+    evaluation_readiness: { rights_review_status: verdict, missing_evidence: ["scale"] },
+  });
+
+  it.each([{ rights_review_status: null }, { preview_status: "queued" }])(
+    "keeps a blocked verdict when the next sync says %o",
+    async (readiness) => {
+      const record = await syncInTurn({}, first("blocked"), { capture_id: "cap-1", evaluation_readiness: readiness });
+      expect(record.evaluation_readiness.rights_review_status).toBe("blocked");
+    },
+  );
+
+  it("lets a stated clearance lift a block", async () => {
+    const record = await syncInTurn({ pipeline: { rights_review_status: "blocked" } }, first("blocked"),
+      { capture_id: "cap-1", evaluation_readiness: { rights_review_status: "cleared" } });
+    expect(record.evaluation_readiness.rights_review_status).toBe("cleared");
+    expect(record.pipeline.rights_review_status).toBeUndefined();
+  });
+
+  it("keeps a verdict stored on the pipeline block through a sync that states none", async () => {
+    const record = await syncInTurn({ pipeline: { capture_id: "cap-1", rights_review_status: "needs_review" } },
+      { capture_id: "cap-2" });
+    expect(record.pipeline.rights_review_status).toBe("needs_review");
+  });
+
+  it("keeps adding to one recording, also from a sync that names none", async () => {
+    const record = await syncInTurn({}, first("cleared"),
+      { capture_id: "", artifacts: { dashboard_summary_uri: "gs://bucket/dashboard.json" } });
+    expect(record.pipeline.capture_id).toBe("cap-1");
+    expect(record.pipeline.artifacts).toEqual({
+      worldlabs_world_manifest_uri: world,
+      dashboard_summary_uri: "gs://bucket/dashboard.json",
+    });
+    expect(record.derived_assets.preview_simulation.status).toBe("generated");
+    expect(record.evaluation_readiness.missing_evidence).toEqual(["scale"]);
+  });
+
+  it.each([{}, { evaluation_readiness: { rights_review_status: null } }])(
+    "shows nothing of the old recording as the new one's, and keeps its hold (%o)",
+    async (readiness) => {
+      const record = await syncInTurn({}, first("blocked"),
+        { capture_id: "cap-2", artifacts: { dashboard_summary_uri: "gs://bucket/cap-2/dashboard.json" }, ...readiness });
+      expect(record.pipeline).toMatchObject({ capture_id: "cap-2", scene_id: "", pipeline_prefix: "" });
+      expect(record.pipeline.artifacts).toEqual({ dashboard_summary_uri: "gs://bucket/cap-2/dashboard.json" });
+      expect(record.derived_assets.preview_simulation).toBeUndefined();
+      expect(record.evaluation_readiness.rights_review_status).toBe("blocked");
+      expect(record.evaluation_readiness.missing_evidence).toBeUndefined();
+      expect(record.evaluation_readiness.preview_status).toBeUndefined();
+    },
+  );
+
+  it("does not carry an old recording's clearance to the new one", async () => {
+    const record = await syncInTurn({}, first("cleared"), { capture_id: "cap-2" });
+    expect(record.evaluation_readiness.rights_review_status).toBeUndefined();
+  });
 });

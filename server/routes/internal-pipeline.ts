@@ -574,10 +574,35 @@ function requirePipelineToken(req: Request, res: Response, next: () => void) {
   next();
 }
 
+/** Whether a sync names a recording other than the stored one. One that names none keeps adding to it. */
+function namesAnotherRecording(body: PipelineAttachmentSyncPayload, current?: PipelineAttachment): boolean {
+  const stored = String(current?.capture_id || "").trim();
+  const named = body.capture_id.trim();
+  return Boolean(stored && named && stored !== named);
+}
+
+/** Only a stated verdict changes a stored one: a sync that states none keeps what the record holds. */
+function statesRightsVerdict(body: PipelineAttachmentSyncPayload): boolean {
+  return Boolean(body.evaluation_readiness?.rights_review_status);
+}
+
+const isHold = (verdict: unknown): verdict is "blocked" | "needs_review" =>
+  verdict === "blocked" || verdict === "needs_review";
+
 function buildPipelineAttachment(
-  body: Record<string, unknown>,
-  current?: PipelineAttachment
+  body: PipelineAttachmentSyncPayload,
+  stored?: PipelineAttachment
 ): PipelineAttachment {
+  const anotherRecording = namesAnotherRecording(body, stored);
+  // Nothing that described the old recording is carried to a new one, except a rights hold: changing the
+  // recording lifts none.
+  const current: Partial<PipelineAttachment> | undefined = anotherRecording
+    ? { buyer_request_id: stored?.buyer_request_id, capture_job_id: stored?.capture_job_id }
+    : stored;
+  const keptVerdict = !statesRightsVerdict(body)
+    && (!anotherRecording || isHold(stored?.rights_review_status))
+    ? stored?.rights_review_status
+    : undefined;
   const artifacts = body.artifacts && typeof body.artifacts === "object" ? body.artifacts : {};
   return {
     buyer_request_id: String(body.buyer_request_id || current?.buyer_request_id || ""),
@@ -590,6 +615,7 @@ function buildPipelineAttachment(
       ...(artifacts as PipelineArtifacts),
     },
     synced_at: admin.firestore.FieldValue.serverTimestamp() as never,
+    ...(keptVerdict ? { rights_review_status: keptVerdict } : {}),
   };
 }
 
@@ -636,17 +662,26 @@ function buildDerivedAssets(
 }
 
 function buildEvaluationReadiness(
-  body: Record<string, unknown>,
-  current?: EvaluationReadinessSummary
+  body: PipelineAttachmentSyncPayload,
+  current: EvaluationReadinessSummary | undefined,
+  anotherRecording: boolean
 ): EvaluationReadinessSummary | undefined {
-  const readiness = body.evaluation_readiness;
-  if (!readiness || typeof readiness !== "object") {
-    return current;
+  const readiness = body.evaluation_readiness as EvaluationReadinessSummary | undefined;
+  if (!current || (!readiness && !anotherRecording)) {
+    return readiness ? { ...readiness } : current;
   }
-  return {
-    ...(current || {}),
-    ...(readiness as EvaluationReadinessSummary),
+  const next: EvaluationReadinessSummary = {
+    ...(anotherRecording ? {} : current),
+    ...readiness,
   };
+  if (!statesRightsVerdict(body)) {
+    const kept = !anotherRecording || isHold(current.rights_review_status)
+      ? current.rights_review_status
+      : undefined;
+    if (kept === undefined) delete next.rights_review_status;
+    else next.rights_review_status = kept;
+  }
+  return next;
 }
 
 const PIPELINE_FAILURE_STATUSES = new Set([
@@ -1099,14 +1134,17 @@ router.post(
         return { refusal: { status: 400, body: { error: "Invalid opportunity_state" } } };
       }
 
-      const pipeline = buildPipelineAttachment(parsedBody, currentData?.pipeline as PipelineAttachment);
+      const storedPipeline = currentData?.pipeline as PipelineAttachment | undefined;
+      const anotherRecording = namesAnotherRecording(parsedBody, storedPipeline);
+      const pipeline = buildPipelineAttachment(parsedBody, storedPipeline);
       const derivedAssets = buildDerivedAssets(
         parsedBody,
-        currentData?.derived_assets as DerivedAssetsAttachment | undefined
+        anotherRecording ? undefined : currentData?.derived_assets as DerivedAssetsAttachment | undefined
       );
       const evaluationReadiness = buildEvaluationReadiness(
         parsedBody,
-        currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined
+        currentData?.evaluation_readiness as EvaluationReadinessSummary | undefined,
+        anotherRecording
       );
       const nextQualificationState = authoritativeStateUpdate
         ? (nextQualificationStateSource as QualificationState)
