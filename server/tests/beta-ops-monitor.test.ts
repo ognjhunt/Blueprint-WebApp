@@ -2,8 +2,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, authAdmin: null, default: {} }));
+const launchStore = vi.hoisted(() => ({ ready: true }));
+vi.mock("../utils/taskEvaluationLaunchStore", () => ({ probeTaskEvaluationLaunchStore: async () => ({ ready: launchStore.ready,
+  code: launchStore.ready ? "ok" : "task_evaluation_launch_store_timeout", checked_at_iso: new Date().toISOString() }) }));
 vi.mock("../utils/slack", () => ({ sendSlackMessage: vi.fn(async () => ({ sent: true })) }));
-vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => ({ sent: true })) }));
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => ({ sent: true })),
+  getEmailTransportStatus: () => ({ configured: true, provider: "resend" }),
+  getCityLaunchSenderStatus: () => ({ verificationStatus: "verified", fromEmail: "ops@example.invalid" }) }));
 
 import {
   __resetBetaOpsMonitorForTests,
@@ -322,5 +327,20 @@ describe("beta ops monitor loop", () => {
     startBetaOpsMonitor({ lease })();
     delete process.env.BLUEPRINT_BETA_OPS_MONITOR_ENABLED;
     expect(lease.start).not.toHaveBeenCalled();
+  });
+});
+
+describe("launch readiness", () => {
+  // The monitor pass and /health/ready share one remembered status: two definitions posted "recovered" during an outage.
+  it("is one definition for the monitor pass and /health/ready, the launch store included", async () => {
+    const { buildLaunchReadinessWithWorkerFacts } = await import("../utils/launch-readiness");
+    launchStore.ready = false;
+    const down = await buildLaunchReadinessWithWorkerFacts();
+    expect(down).toMatchObject({ status: "not_ready", checks: { taskEvaluationLaunchStore: false } });
+    expect(down.blockers).toContain("taskEvaluationLaunchStore: Task Evaluation launch Firestore probe failed (task_evaluation_launch_store_timeout).");
+    launchStore.ready = true;
+    const up = await buildLaunchReadinessWithWorkerFacts();
+    expect(up.checks.taskEvaluationLaunchStore).toBe(true);
+    expect(up.blockers.join()).not.toContain("taskEvaluationLaunchStore");
   });
 });
