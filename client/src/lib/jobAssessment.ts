@@ -27,13 +27,26 @@ const pattern = new RegExp("\\b(?:" + names.map(([, name]) => name).join("|") + 
 
 // A state must be explicit and unambiguous. Avoid reading "in", "or" and
 // other short words as state codes, or Virginia as part of West Virginia.
+/** Codes that are also everyday capitals: after "in" alone they name no state ("in LA" is Los Angeles). */
+const AMBIGUOUS_CODES = new Set(["LA", "OK", "OR", "ME", "HI", "ID", "IN", "PA"]);
+/** After a state's name: the words that make it part of another place's name ("Kansas City", "Washington County"). */
+const PART_OF_A_NAME = /^\s+(city|county|street|avenue|ave|road|boulevard|drive)\b/i;
+/** A code after a comma that follows a capitalised word ("Austin, TX"), and is not one of a list of capitals. */
+const CODE_AFTER_A_PLACE = /\b[A-Z][A-Za-z.'’-]*,\s*([A-Z]{2})\b(?!,?\s+(?:and|or)\s+[A-Z]{2,}\b)/g;
+
 export function statedState(words: string) {
   const found = new Set<string>();
   for (const m of words.matchAll(pattern)) {
-    if (/(?:,|\b(?:in|near|across|around|throughout|for|and|or))\s*$/i.test(words.slice(0, m.index)))
-      found.add(names.find(([, name]) => name.toLowerCase() === m[0].toLowerCase())![0]);
+    if (!/(?:,|\b(?:in|near|across|around|throughout|for|and|or))\s*$/i.test(words.slice(0, m.index))) continue;
+    const name = m[0].toLowerCase();
+    const after = words.slice(m.index + m[0].length);
+    if (name === "washington" && /^,?\s*D\.?\s?C\b/i.test(after)) { found.add("DC"); continue; }
+    const part = PART_OF_A_NAME.exec(after)?.[1].toLowerCase();
+    if (part && !(part === "city" && (name === "new york" || name === "oklahoma"))) continue;
+    found.add(names.find(([, full]) => full.toLowerCase() === name)![0]);
   }
-  for (const m of words.matchAll(/(?:,|\bin)\s+([A-Z]{2})\b/g)) if (US_STATE_NAMES[m[1]]) found.add(m[1]);
+  for (const m of words.matchAll(CODE_AFTER_A_PLACE)) if (US_STATE_NAMES[m[1]]) found.add(m[1]);
+  for (const m of words.matchAll(/\bin\s+([A-Z]{2})\b/g)) if (US_STATE_NAMES[m[1]] && !AMBIGUOUS_CODES.has(m[1])) found.add(m[1]);
   // A stated work site can disambiguate other states mentioned in passing.
   const sites = names.filter(([, name]) => new RegExp("\\b(?:at|in) (?:our |the )?" + name + " (?:site|facility|plant|warehouse|hotel)\\b", "i").test(words));
   if (sites.length === 1 && found.has(sites[0][0]) && /\b(?:headquarters|corporate office|shipped to)\b/i.test(words)) return sites[0][0];
