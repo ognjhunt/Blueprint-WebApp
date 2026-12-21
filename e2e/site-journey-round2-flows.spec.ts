@@ -7,7 +7,7 @@
  *   npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability \
  *     --config firebase.json "npx playwright test --config playwright.answer-journey.config.ts --trace off e2e/site-journey-round2-flows.spec.ts"
  *
- * The last test approves companies the next day's sweep checks; it stays last.
+ * The last test simulates the next day's checks, then a staff approval.
  */
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { applyAndApprove, companyBrowser, companyFor, listedJob, autoSend, applicants, respond, ORIGIN, outbox, deliverOutbox,
@@ -307,7 +307,7 @@ test("a company's own client write of a Terms acceptance is refused, and it sees
   expect(missing).toEqual([]);
 });
 
-// Last in this file: the next day's sweep approves companies on the emulator.
+// Last in this file: the sweep checks all pending applications on the emulator.
 test("a hundred junk applications do not use up the day's automatic checks, and a real company is checked again the next day", async ({ request }) => {
   test.setTimeout(600_000);
   const stamp = String(Date.now());
@@ -341,5 +341,8 @@ test("a hundred junk applications do not use up the day's automatic checks, and 
       GOOGLE_CLOUD_PROJECT: PROJECT, GCLOUD_PROJECT: PROJECT, FIRESTORE_EMULATOR_HOST: FIRESTORE_EMULATOR, FIREBASE_STORAGE_EMULATOR_HOST: process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? "127.0.0.1:9199",
       FIREBASE_STORAGE_BUCKET: `${PROJECT}.appspot.com`, FIELD_ENCRYPTION_MASTER_KEY: Buffer.alloc(32, 1).toString("base64") } });
   expect(swept.status, swept.stderr.slice(-800)).toBe(0);
-  expect((await firestoreDoc(request, `robotTeamAccess/${id}`))?.status, "checked again the next day and approved").toBe("approved");
+  const reviewed = await firestoreDoc(request, `robotTeamAccess/${id}`);
+  expect(reviewed).toMatchObject({ status: "applied", companyCheck: { outcome: "approved" } });
+  await decide(request, legit.email, "approved");
+  expect((await firestoreDoc(request, `robotTeamAccess/${id}`))?.status).toBe("approved");
 });
