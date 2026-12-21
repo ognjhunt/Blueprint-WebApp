@@ -104,7 +104,7 @@ function kindLine(application: Application): string {
   return [application.partnerRole === "deployment" ? "Deployment company" : application.partnerRole === "technology" ? "Technology provider" : null,
     application.source === "invite" ? "invited by you" : null,
     application.decidedBy?.startsWith("auto:") ? "auto-approved" : null,
-    `applied ${new Date(application.appliedAtIso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`]
+    `applied ${when(application.appliedAtIso)}`]
     .filter(Boolean).join(" · ").replace(/^a/, "A");
 }
 
@@ -343,7 +343,15 @@ export default function AdminRobotTeamAccess() {
     }
   }
 
-  const applications = query.data?.applications ?? [];
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const all = query.data?.applications ?? [];
+  const term = search.trim().toLowerCase();
+  const applications = all.filter(application => {
+    if (status === "invited" ? !application.approvalLink : status !== "all" && application.status !== status) return false;
+    return !term || [application.company, application.name, application.email, application.website]
+      .some(value => value?.toLowerCase().includes(term));
+  });
   const waiting = applications.filter(application => application.status === "applied");
   const notInYet = applications.filter(application => application.status === "approved" && application.approvalLink);
   const decided = applications.filter(application => application.status === "declined" || (application.status === "approved" && !application.approvalLink));
@@ -370,7 +378,23 @@ export default function AdminRobotTeamAccess() {
       {invitationUrl ? <p role="status" className="staff-note"><a href={invitationUrl}>Open approved account invitation</a> · valid for seven days</p> : null}
       {query.isLoading ? <p className="staff-muted staff-group">Loading applications…</p> : null}
       {query.error ? <p className="staff-alert staff-group">{(query.error as Error).message}</p> : null}
-      {!query.isLoading && !query.error && !applications.length ? <p className="staff-muted staff-group">No applications yet.</p> : null}
+      {!query.isLoading && !query.error && !all.length ? <p className="staff-muted staff-group">No applications yet.</p> : null}
+
+      {all.length > 0 && <div className="staff-form staff-form-two staff-group">
+        <label className="staff-field">Search applications
+          <input type="search" placeholder="Company, name, email or website" value={search} onChange={event => setSearch(event.target.value)} />
+        </label>
+        <label className="staff-field">Status
+          <select value={status} onChange={event => setStatus(event.target.value)}>
+            <option value="all">All statuses</option>
+            <option value="applied">Waiting for you</option>
+            <option value="approved">Approved</option>
+            <option value="invited">Approved, not signed in yet</option>
+            <option value="declined">Declined</option>
+          </select>
+        </label>
+      </div>}
+      {all.length > 0 && !applications.length && <p role="status" className="staff-note">No matching applications.</p>}
 
       <div aria-label="Early-access applications" role="region">
         {waiting.length ? <ApplicationGroup title="Waiting for you" count={waiting.length}>
