@@ -5,28 +5,102 @@ import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipSeconds } from "@/lib/exampleClips";
 
-/**
- * The example jobs on the Find jobs page (owner, 2026-12-10: six computer-made clips replaced the five real sample jobs,
- * with made-up details), in the Bench look (2026-12-11): the tabs, then the clip on the left under its "Example job" line
- * ("Computer-made, not a real site") with the previous and next buttons, "1 of 7" and the pause button, and the job on the
- * right: its title and setting, the site's words, what counts as done and its facts. Each is made up (`SAMPLE_JOBS`),
- * worded as a site would post it, led by its clip (`ClipVideo`: muted, looping, the poster under "reduce motion", loaded
- * only for the selected tab). No source, link or credit: none has one. A live job's simulation is named, never imitated.
- * No first look: a company's page does not show one (owner, 2026-11-25). Each example (first-yes design, 2026-12-14, 8; all
- * seven since 2026-12-15) also shows the site's answers, what a visit needs to confirm and the three answers a company can
- * give, as a plain list that presses nothing: it is an example.
- *
- * Owner, 2026-12-10 ("can we loop through these as well?"): the tabs start on the first example and move to the next after
- * the clip's own length (`clipSeconds`, then the first after the last), the way the home card does (`useAutoAdvance`). It
- * moves only while the section is on screen and the browser tab is visible; holds while keyboard focus is inside it (not
- * for the pointer: it would rest over a section this tall almost all the time); stops for good once the visitor picks a
- * tab, Previous, Next or uses a tab key; and does not move while paused (the one button for the moving content, "Pause
- * examples") or under "reduce motion". An automatic move is silent to a screen reader; the visitor's own moves are
- * announced. The panels sit in one grid cell, so the section keeps the tallest one's height and nothing below it
- * moves; only the selected one mounts its clip. The controls sit outside the panels, so a press never loses focus.
- */
+import { ArrowRight, Bookmark, Eye, Info, LockKeyhole, MoveHorizontal, Server, Warehouse, Pill, ShoppingBasket, Hospital, Coffee, Sprout } from "lucide-react";
+import type { SampleJobEntry } from "@/lib/publicCopy";
+
+const icons = { "pack-orders": Warehouse, pharmacy: Pill, "grocery-restock": ShoppingBasket,
+  "hospital-carts": Hospital, "cafe-cups": Coffee, "datacentre-cables": Server, "greenhouse-tomatoes": Sprout };
+type Reply = "interested" | "needs_something" | "declined";
+
+// Each preview keeps its own in-memory choices. No account, storage or live job actions.
+function JobPreview({ entry, active, site, paused, togglePlayback, interact, reset }: {
+  entry: SampleJobEntry; active: boolean; site: boolean; paused: boolean; togglePlayback: () => void; interact: () => void; reset: () => void;
+}) {
+  const [saved, setSaved] = useState(false);
+  const [reply, setReply] = useState<Reply | null>(null);
+  if (!active) return null;
+  const clip = EXAMPLE_CLIPS.find(c => c.slug === entry.slug)!;
+  const Icon = icons[entry.slug as keyof typeof icons] ?? Warehouse;
+  const responses = {
+    interested: "We’d like to review this job with you and confirm the setup on site.",
+    needs_something: entry.question,
+    declined: "This job isn’t a fit for our current equipment.",
+  };
+  const answer = (choice: Reply) => {
+    interact();
+    setReply(reply === choice ? null : choice);
+  };
+  return <>
+    <div className="fj-legend">
+      <div className="fj-meta"><span><Icon />{entry.setting}</span>
+        {!site && <button type="button" aria-pressed={saved} onClick={() => { interact(); setSaved(!saved); }}>
+          <Bookmark fill={saved ? "currentColor" : "none"} />{saved ? "Saved" : "Save job"}
+        </button>}
+      </div>
+      <h3 className="sample-job-name">{entry.title}<span aria-hidden="true">.</span></h3>
+    </div>
+    <section className="fj-layout" aria-label="The job">
+      <figure className="fj-media">
+        <div className="fj-clip">
+          <ClipVideo clip={clip} paused={paused} />
+          <button type="button" className="fj-watch" onClick={togglePlayback}>
+            <LineIcon name={paused ? "play" : "pause"} />{paused ? "Watch example" : "Pause video"}
+            <span>0:{String(Math.round(clipSeconds(clip))).padStart(2, "0")}</span>
+          </button>
+        </div>
+        <figcaption><Info /> Computer-generated example. No site footage is shown.</figcaption>
+      </figure>
+      <aside className="fj-side">
+        <div className="fj-estimate">
+          <h4>{site ? "Your estimate" : "Site estimate"}</h4>
+          <strong>{entry.volume}</strong><span>{entry.unit}</span>
+          <dl>
+            <div><dt>Hours a week</dt><dd>{entry.hours}</dd></div>
+            <div><dt>People on the job</dt><dd>{entry.people}</dd></div>
+            <div><dt>Desired start</dt><dd>{entry.start}</dd></div>
+            <div><dt>Site approval</dt><dd className={entry.approval === "Approved" ? "fj-approved" : ""}>{entry.approval}</dd></div>
+            <div><dt>Trial price</dt><dd>Not set</dd></div>
+          </dl>
+          {site ? <div className="fj-reply">
+            <b>{reply ? "Operator response" : "A question to prepare for"}</b>
+            <p>{responses[reply ?? "needs_something"]}</p>
+          </div> : <>
+            <p><b>Before quoting</b> {entry.question}</p>
+            <div className="fj-actions" role="group" aria-label="Try an example response">
+              <button type="button" aria-pressed={reply === "needs_something"} onClick={() => answer("needs_something")}>{ANSWER.needs_something}<ArrowRight /></button>
+              <button type="button" aria-pressed={reply === "interested"} onClick={() => answer("interested")}>{ANSWER.interested}</button>
+              <button type="button" aria-pressed={reply === "declined"} onClick={() => answer("declined")}>{ANSWER.declined}</button>
+            </div>
+            <div aria-live="polite">{reply && <div role="status" className="fj-reply"><b>Response preview · Nothing sent</b><p>{responses[reply]}</p></div>}</div>
+          </>}
+        </div>
+        <small><LockKeyhole />Site name and exact location stay private until both sides agree to meet.</small>
+      </aside>
+      <div className="fj-story">
+        <h4>{site ? "Your description" : "In the site's words"}</h4>
+        <p>{entry.sentence}</p>
+        <h4>What counts as done</h4><p>{entry.done}</p>
+        <h4>Work area</h4>
+        <dl>{entry.area.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        {entry.area.some(([label]) => label === "Recording") && <small>Agree on recording with the site before filming.</small>}
+        <h4>What a visit needs to confirm</h4>
+        <ul><li><MoveHorizontal />{entry.checks[0]}</li><li><Eye />{entry.checks[1]}</li></ul>
+      </div>
+    </section>
+    <div className="fj-foot">
+      <small>Fictional job · Preview only. Nothing is sent or saved outside this page.</small>
+      <button type="button" onClick={() => {
+        setSaved(false);
+        setReply(null);
+        reset();
+      }}>Reset example</button>
+    </div>
+  </>;
+}
+
 export function SampleJob({ note }: { note?: ReactNode } = {}) {
   const [index, setIndex] = useState(0);
+  const [site, setSite] = useState(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const sample = SAMPLE_JOBS[index]!;
   const clip = EXAMPLE_CLIPS.find(c => c.slug === sample.slug)!;
@@ -69,7 +143,11 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
 
     <div className="fj-player">
       <div className="fj-figtop">
-        <div>
+        <div className="fj-view" role="group" aria-label="View as">
+          <button type="button" aria-pressed={!site} onClick={() => { setChosen(true); setSite(false); }}>Operator</button>
+          <button type="button" aria-pressed={site} onClick={() => { setChosen(true); setSite(true); }}>Site</button>
+        </div>
+        <div className="fj-caption">
           <strong>{EXAMPLE_TAG}</strong>
           <small>{EXAMPLE_CLIPS_HEAD_NOTE}</small>
         </div>
@@ -86,40 +164,12 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
         <span className="sample-job-announce" aria-live="polite">{announced}</span>
       </div>
 
-      {/* All the panels share one grid cell, so the section keeps the tallest one's height as it moves on. A panel that is
-          not selected holds a clip-sized blank instead of the clip, so it is as tall as it would be with one. */}
       <div className="fj-panels">
-        {SAMPLE_JOBS.map((entry, i) => {
-          const selected = i === index;
-          const entryClip = EXAMPLE_CLIPS.find(c => c.slug === entry.slug)!;
-          return <div key={entry.slug} id={`sample-job-panel-${i}`} className="fj-panel-example" role="tabpanel" aria-labelledby={`sample-job-tab-${i}`} hidden={!selected}>
-            {/* The job first (its title, where and which robot, then the site's words); the clip beside it on a wide screen, above it on a phone. */}
-            <div className="fj-copy">
-              <div className="fj-legend">
-                <h3 className="sample-job-name">{entry.title}</h3>
-                <small>{entryClip.line}</small>
-              </div>
-              <section className="fj-example-copy" aria-label="The job">
-                <h4>In the site's words</h4>
-                <p>{entry.sentence}</p>
-                <h4>The site's answers</h4>
-                <dl className="b-facts">{entry.packet.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-                <h4>What counts as done</h4>
-                <p>{entry.done}</p>
-                <h4>What a visit needs to confirm</h4>
-                <p>{entry.visitConfirms}</p>
-                <ul className="fj-facts" aria-label="About the job">{entry.facts.map(line => <li key={line}>{line}</li>)}</ul>
-                <h4>How you answer</h4>
-                <ul className="fj-facts" aria-label="The answers you can give">
-                  {[ANSWER.interested, ANSWER.needs_something, ANSWER.declined].map(label => <li key={label}>{label}</li>)}
-                </ul>
-              </section>
-            </div>
-            <div className="fj-clip">
-              {selected ? <ClipVideo key={entry.slug} clip={entryClip} paused={paused} /> : <div className="clip-media" aria-hidden="true" />}
-            </div>
-          </div>;
-        })}
+        {SAMPLE_JOBS.map((entry, i) => <div key={entry.slug} id={`sample-job-panel-${i}`} className="fj-panel-example"
+          role="tabpanel" aria-labelledby={`sample-job-tab-${i}`} hidden={i !== index}>
+          <JobPreview active={i === index} reset={() => { setChosen(true); setSite(false); }} entry={entry} site={site} paused={paused}
+            interact={() => setChosen(true)} togglePlayback={() => { setChosen(true); setPaused(!paused); }} />
+        </div>)}
       </div>
     </div>
     <p className="fj-preferences"><strong>{SAMPLE_JOB.preferencesTitle}</strong> {SAMPLE_JOB.preferences}</p>
