@@ -63,7 +63,7 @@ const storedVersions = vi.hoisted(() => new Map<string, { body: Buffer; metadata
 const generations = vi.hoisted(() => ({ next: 1 }));
 const writeGate = vi.hoisted(() => ({ current: null as null | { entered(): void; wait: Promise<void> } }));
 const cleanupGate = vi.hoisted(() => ({ current: null as null | { wait: Promise<void>; entered?: () => void } }));
-const journalFault = vi.hoisted(() => ({ intentOnce: false, storedOnce: false }));
+const journalFault = vi.hoisted(() => ({ intentOnce: false, storedOnce: false, releaseOnce: false }));
 vi.mock("../utils/websiteBrowserPending", async importOriginal => {
   const actual = await importOriginal<typeof import("../utils/websiteBrowserPending")>();
   const once = (name: keyof typeof journalFault) => {
@@ -74,6 +74,8 @@ vi.mock("../utils/websiteBrowserPending", async importOriginal => {
       once("intentOnce"); return actual.recordBrowserUploadIntent(...args); },
     recordBrowserStoredUpload: async (...args: Parameters<typeof actual.recordBrowserStoredUpload>) => {
       once("storedOnce"); return actual.recordBrowserStoredUpload(...args); },
+    releaseBrowserUpload: async (...args: Parameters<typeof actual.releaseBrowserUpload>) => {
+      once("releaseOnce"); return actual.releaseBrowserUpload(...args); },
   };
 });
 const writeFault = vi.hoisted(() => ({ manifestOnce: false, markerOnce: false, readUnavailable: false,
@@ -316,6 +318,7 @@ beforeEach(() => {
   cleanupGate.current = null;
   journalFault.intentOnce = false;
   journalFault.storedOnce = false;
+  journalFault.releaseOnce = false;
   writeFault.manifestOnce = false;
   writeFault.markerOnce = false;
   writeFault.readUnavailable = false;
@@ -2659,5 +2662,46 @@ describe("each press of record is its own recording", () => {
       expect((await uploadFor(baseUrl, "req-takes-file", "file", "mov")).status).toBe(201);
       expect(parts()).toEqual([]);
     });
+  });
+});
+
+describe("the write reservation", () => {
+  const identity = { request_id: "req-lease", scene_id: "site-req-lease", capture_id: "walkthrough-req-lease" };
+
+  it("frees itself minutes after its writer stops, and is never shared by two live writers", async () => {
+    const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
+    vi.useFakeTimers();
+    try {
+      await reserveBrowserUpload(identity);
+      await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+      await expect(reserveBrowserUpload(identity)).rejects.toThrow("browser_pending_conflict");
+      const stoppedAt = Date.now();
+      vi.clearAllTimers(); // the server stops: nothing renews and nothing releases
+      vi.setSystemTime(stoppedAt + 6 * 60 * 1000);
+      const next = await reserveBrowserUpload(identity);
+      await releaseBrowserUpload(next);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names a time that is true when it refuses", async () => {
+    seedRequest("req-lease-said", { disposition: "qualified" });
+    const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
+    const held = await reserveBrowserUpload({ request_id: "req-lease-said", scene_id: "site-req-lease-said",
+      capture_id: "walkthrough-req-lease-said" });
+    await withRoutes(async baseUrl => {
+      const form = new FormData();
+      form.append("video", new Blob([quickTime()], { type: "video/quicktime" }), "walk.mov");
+      const response = await fetch(`${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor("req-lease-said"))}`,
+        { method: "POST", body: form });
+      expect(response.status).toBe(409);
+      expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(240);
+      expect(Number(response.headers.get("retry-after"))).toBeLessThanOrEqual(300);
+      expect((await response.json() as { error: string }).error)
+        .toBe("Another upload for this job is still in progress. Try again in about 5 minutes, then check this page.");
+    });
+    await releaseBrowserUpload(held);
   });
 });

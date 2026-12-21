@@ -80,7 +80,7 @@ import {
 import { capturedWriteIdentity, type WrittenObject } from "../utils/websiteCaptureDelivery";
 import { browserPendingDecisionKey, storedCapturePrivacyCleared, loadBrowserPending, prepareLegacyBrowserFinish,
   releaseBrowserUpload, reserveBrowserUpload, loadBrowserStoredUpload,
-  reserveBrowserStoredUploadRetry, loadBrowserUploadIntent, adoptBrowserUploadIntent,
+  reserveBrowserStoredUploadRetry, loadBrowserUploadIntent, adoptBrowserUploadIntent, BrowserUploadBusyError,
   type BrowserStoredUpload, type BrowserPending,
   type BrowserWriteReservation } from "../utils/websiteBrowserPending";
 
@@ -290,6 +290,16 @@ async function beginBrowserCanonicalWrite(
     await releaseBrowserUpload(reservation);
     throw error;
   }
+}
+
+/** Says when to try again, when the claim in the way says when it lapses. */
+function uploadBusyMessage(error: unknown, res: Response): string {
+  const lead = "Another upload for this job is still in progress.";
+  if (!(error instanceof BrowserUploadBusyError)) return `${lead} Wait a minute, then check this page.`;
+  const seconds = Math.max(1, Math.ceil((error.freeAtMs - Date.now()) / 1000));
+  const minutes = Math.ceil(seconds / 60);
+  res.setHeader("Retry-After", String(seconds));
+  return `${lead} Try again in about ${minutes === 1 ? "a minute" : `${minutes} minutes`}, then check this page.`;
 }
 
 /** The page's own control for a second video (`NEW_VIDEO_LABEL`): on the job page, or in Job settings under an answer. */
@@ -977,7 +987,7 @@ router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCap
     if ((error as Error).message === "browser_capture_finalized") return finalizedCaptureResponse(payload, res);
     const conflict = (error as Error).message === "browser_pending_conflict";
     return res.status(conflict ? 409 : 503).json({
-      error: conflict ? "Another upload for this job is still in progress. Wait a minute, then check this page." : "Uploads are unavailable right now.",
+      error: conflict ? uploadBusyMessage(error, res) : "Uploads are unavailable right now.",
       code: conflict ? "capture_delivery_held" : "capture_delivery_unavailable",
     });
   }
@@ -1254,7 +1264,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     if ((error as Error).message === "browser_capture_finalized") return finalizedCaptureResponse(payload, res);
     const conflict = (error as Error).message === "browser_pending_conflict";
     return res.status(conflict ? 409 : 503).json({
-      error: conflict ? "Another upload for this job is still in progress. Wait a minute, then check this page." : "Uploads are unavailable right now.",
+      error: conflict ? uploadBusyMessage(error, res) : "Uploads are unavailable right now.",
       code: conflict ? "capture_delivery_held" : "capture_delivery_unavailable",
     });
   }
