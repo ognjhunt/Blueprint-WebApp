@@ -283,6 +283,16 @@ const UNLOADING_WORDS = new RegExp(String.raw`\b(?:un-?load|off-?load)\w*\b.{0,6
  * sentence moves things ("Floor cleaning in the lobby").
  */
 const CLEANING_WORDS = /\b(?:mop(?:s|ped|ping)?|sweep(?:s|ing)?|swept|vacuum(?:s|ed|ing)?|hoover(?:s|ed|ing)?|scrub(?:s|bed|bing)?|wip(?:e|es|ed|ing)|clean(?:s|ed|ing)?|dust(?:s|ed|ing)?|polish(?:es|ed|ing)?|disinfect\w*|saniti[sz]\w*|wash(?:es|ed|ing)?)\b/;
+/**
+ * "Clean" or "washed" before a thing that the same words fold, sort or carry off says how the thing is ("Fold clean
+ * towels", "Clean linens are folded"), even at the head of a sentence; before a room or a surface it stays the work
+ * ("Clean tables and stack the chairs").
+ */
+const HANDLED = /\b(?:fold\w*|stack\w*|sort\w*|tak(?:e|es|en|ing)|took|put(?:s|ting)?|load\w*|hang\w*|hung|iron\w*)\b/;
+const SURFACE = String.raw`(?:floors?|rooms?|restrooms?|bathrooms?|toilets?|kitchens?|windows?|surfaces?|tables?|counters?|desks?|lobb(?:y|ies)|halls?|hallways?|corridors?|walls?|carpets?|glass|shelves|sinks?|machines?|equipment|offices?|areas?|aisles?)`;
+const STATE_OF_A_THING = new RegExp(String.raw`\b(?:clean|cleaned|washed|laundered) `
+  + String.raw`(?!(?:up|down|off|out|and|or|the|a|an|all|each|every|our|their|its|then|it|them|this|these|those|any|after|before|when|with|in|at|on|of|to|for|by)\b)`
+  + String.raw`(?!(?:\w+ )?${SURFACE}\b(?! (?:linens?|cloths?)\b))(?=[a-z])`, "g");
 const CLEANING_VERB = String.raw`(?:mop(?:ping)?|sweep(?:ing)?|vacuum(?:ing)?|hoover(?:ing)?|scrub(?:bing)?|wip(?:e|ing)|clean(?:ing)?|dust(?:ing)?|polish(?:ing)?|disinfect(?:ing)?|saniti[sz](?:e|ing)|wash(?:ing)?)`;
 const CLEANING_ACTION = new RegExp(String.raw`(?:^\s*|[.;:!?,]\s*|\b(?:and|then|or|to|please|should|must|will|would|can|could)\s+)${CLEANING_VERB}\b`);
 const NOT_CLEANING = /\bclean ?rooms?\b|\bwashing machines?\b/g;
@@ -400,7 +410,8 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   if (CASE_PACKING_WORDS.test(packingText)) return categoryDraft(categories.casePacking);
   if (/\binspect\w*\b|\bquality (?:check|control)\b/.test(text)) return categoryDraft(categories.inspection);
   if (/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.dishes);
-  const cleaningText = text.replace(NOT_CLEANING, " ");
+  const workText = text.replace(NOT_CLEANING, " ");
+  const cleaningText = HANDLED.test(text) ? workText.replace(STATE_OF_A_THING, "") : workText;
   const moving = MOVING_WORDS.test(text);
   // A clause led by a cleaning word is the job's action, so it wins over a pallet or a packing word that only names the
   // room or the things (stress test, 2026-11-29: "Mop the hard floors in the packing hall…" was filed as packaging).
