@@ -926,6 +926,33 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
   max-height: 190px;
   overflow: auto;
 }
+.fleetDetail > div:last-child:has(.robotAI) {
+  max-height: 530px;
+}
+.site-fleet .robotAI {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.site-fleet .robotAI dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.site-fleet .robotAI dt,
+.site-fleet .robotAI small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.site-fleet .robotAI dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
 .fleetDetail b {
   display: block;
   margin-bottom: 8px;
