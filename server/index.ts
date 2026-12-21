@@ -2,8 +2,7 @@ import express, { type Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import { createServer } from "http";
-import rateLimit from "express-rate-limit";
-import { GLOBAL_RATE_LIMIT_SKIP_PATHS } from "./utils/globalRateLimitPolicy";
+import { apiRateLimiters, createRateLimiter } from "./utils/globalRateLimitPolicy";
 
 import { registerRoutes } from "./routes";
 import { startOutboxPump } from "./utils/captureOutbox";
@@ -18,9 +17,7 @@ import { describeInviteeAllowlist } from "./utils/inviteeAllowlist";
 import { trackRequests } from "./utils/requestTracking";
 import { appErrorHandler } from "./utils/appErrorHandler";
 import { validateEnv } from "./config/env";
-import { createRateLimitRedisStore } from "./utils/rate-limit-redis";
 import {
-  clientIpRateLimitKey,
   describeClientIpResolution,
   pinClientIp,
   resolveClientIpConfig,
@@ -164,47 +161,6 @@ function captureRawBody(req: Request & { rawBody?: string }, _res: Response, buf
   }
 }
 
-const createRateLimitStore = (prefix: string) => createRateLimitRedisStore(prefix);
-
-const createRateLimiter = ({
-  windowMs,
-  limit,
-  prefix,
-  skipPaths = [],
-}: {
-  windowMs: number;
-  limit: number;
-  prefix: string;
-  skipPaths?: string[];
-}) =>
-  rateLimit({
-    windowMs,
-    limit,
-    standardHeaders: true,
-    legacyHeaders: false,
-    store: createRateLimitStore(prefix),
-    keyGenerator: clientIpRateLimitKey,
-    skip: (req) =>
-      req.method === "OPTIONS" ||
-      skipPaths.some((path) => req.path.startsWith(path)),
-    handler: (_req, res) => {
-      res.status(429).json({ error: "Too many tries in a short time. Please wait a few minutes and try again." });
-    },
-  });
-
-const globalRateLimitWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000);
-const globalRateLimitMax = Number(process.env.RATE_LIMIT_MAX ?? 300);
-const globalLimiter = createRateLimiter({
-  windowMs: globalRateLimitWindowMs,
-  limit: globalRateLimitMax,
-  prefix: "rl:global:",
-  // Signed result downloads carry a short-lived HMAC ticket and re-check the
-  // immutable per-run artifact registry. HTML video players issue many Range
-  // requests while seeking; counting those chunks against the ordinary API
-  // budget makes valid evidence playback fail partway through a review.
-  skipPaths: [...GLOBAL_RATE_LIMIT_SKIP_PATHS],
-});
-
 const authLimiter = createRateLimiter({
   windowMs: Number(process.env.RATE_LIMIT_AUTH_WINDOW_MS ?? 15 * 60 * 1000),
   limit: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 20),
@@ -296,8 +252,9 @@ app.use((req, res, next) => {
 });
 
 // Apply the baseline limiter to API-style routes without throttling public page loads.
-app.use("/api", globalLimiter);
-app.use("/v1", globalLimiter);
+const apiLimiters = apiRateLimiters();
+app.use("/api", apiLimiters);
+app.use("/v1", apiLimiters);
 
 // Stricter limiters for sensitive routes
 app.use("/api/auth", authLimiter);
