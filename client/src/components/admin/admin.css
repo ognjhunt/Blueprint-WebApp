@@ -116,6 +116,13 @@
 .staff-totals > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--site-line); }
 .staff-totals dt { color: var(--site-ink); }
 .staff-totals dd { margin: 0; font-weight: 700; white-space: nowrap; }
+/* "Collected so far" on the Numbers page: the two sides side by side, each one column; then three small tables. */
+.staff-collected { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; align-items: start; }
+.staff-collected-three { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); margin-top: 24px; }
+/* A long kind of job wraps in its own cell instead of pushing the numbers out of view. */
+.staff-collected .staff-table tbody th { white-space: normal; }
+.staff-collected h3 { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--site-muted); }
+.staff-collected .staff-totals { grid-template-columns: minmax(0, 1fr); }
 
 /* Tables fit their column; on a phone they scroll inside their own box. */
 .staff-table-box { max-width: 100%; overflow-x: auto; }
@@ -200,6 +207,7 @@
   .staff-main { padding: 20px 0 72px; }
   .staff-figures, .staff-figures-wide { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .staff-totals { grid-template-columns: minmax(0, 1fr); }
+  .staff-collected, .staff-collected-three { grid-template-columns: minmax(0, 1fr); }
   .staff-form-two { grid-template-columns: minmax(0, 1fr); }
   .staff-facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .staff-card { padding: 16px; }

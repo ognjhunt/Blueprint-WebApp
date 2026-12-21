@@ -9,6 +9,53 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-20: the staff Numbers page starts with what the site has collected (owner)
+
+With V2 parked, the owner asked for totals of what this website now collects:
+job checks, requests to be told and company applications. The staff Numbers
+page counted posted jobs and what happens after them, and none of these. The
+owner also asked for every sentence, button and step to be questioned before
+it is kept.
+
+The page (`/admin/numbers`, staff only) now starts with **Collected so far**:
+
+- **Sites**: job checks, how many of them came through one of our outreach
+  links, requests to be told and site jobs, each with its last 7 days.
+- **Deployment companies**: applied (with its last 7 days), waiting for a
+  decision, approved but not in yet, and able to see jobs.
+- **Which jobs are being checked**: the job checks by kind of job, by state
+  and by what the site wants, each with its last 7 days. The eight states with
+  the most checks are named and the rest are one row. A check with no value
+  read is counted as "Not read", never dropped.
+
+The rules the checks carry:
+
+- Counts only. No description, assessment, request or email is opened. The
+  breakdown reads the three summary values a job check already stores. This is
+  the use `docs/legal/private-task-updates.md` allows for job checks: to
+  understand demand. A job check still gives no permission to contact anyone.
+- A job check is one attempt, so one site can count more than once, and the
+  page says so. Checks are counted for the 365 days they are kept.
+- A check counts as from an outreach link by the mark the check already
+  carries. The link is never resolved here, so no recipient or message label
+  is read. Staff make these links under **Jobs → Review job checks → Create
+  outreach links**; a check that came any other way is not marked.
+- A request to be told counts once its email is verified, under the current
+  permission and within its year. Its kind of job, state and condition stay
+  sealed inside the request: staff filter them under **Review private
+  requests**, and this page does not open them.
+- Company applications leave out our own invitations, technology partners and
+  the internal test company.
+- Each number is on the page once. Site jobs and approved companies not in yet
+  moved up out of the block below, which is now headed **After a job is
+  posted** (it was "Totals so far") so the two blocks are not read as one.
+- A number that could not be read shows "?", never 0.
+
+This change collects nothing new. It reads what is already stored, and no
+public page changed. The owner has not yet said what number counts as enough
+to go back to V2, so no target is built. The wording on the page is the
+agent's draft until the owner accepts it.
+
 ## 2026-12-20: this website first; V2 is parked, and what it needs to become real (owner)
 
 Fullshift V2 is a private prototype of the next version of this website
