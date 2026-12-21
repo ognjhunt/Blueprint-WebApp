@@ -473,7 +473,7 @@ export function TaskBriefReview(props: {
             <span className="ms-field-hint">Change it</span>
             <select
               id={`fix-${answer.fieldId}`}
-              value={unknown.has(answer.fieldId) ? "" : answers[answer.fieldId] ?? answer.value}
+              value={unknown.has(answer.fieldId) ? "__unknown" : answers[answer.fieldId] ?? answer.value}
               onChange={(event) =>
                 event.target.value === "__unknown"
                   ? markUnknown(answer.fieldId)

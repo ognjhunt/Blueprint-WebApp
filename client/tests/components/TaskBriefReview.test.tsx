@@ -385,6 +385,20 @@ describe("the job in the site's own sentence", () => {
   });
 });
 
+it("shows 'I am not sure' as chosen under a drafted answer, and the first answer can be chosen next", async () => {
+  fetchMock.mockResolvedValueOnce(confirmed());
+  render(<TaskBriefReview token="tok" brief={brief({ unresolved: [], proposed: [
+    { fieldId: "sceneStability", value: "variable", basis: "description", reading: "You said it moves." }] })} />);
+  const box = document.querySelector<HTMLSelectElement>("#fix-sceneStability")!;
+  fireEvent.change(box, { target: { value: "__unknown" } });
+  expect(box.selectedOptions[0]).toHaveTextContent("I am not sure");
+  fireEvent.change(box, { target: { value: box.options[0].value } });
+  fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(lastConfirmBody().answers).toEqual({ sceneStability: box.options[0].value });
+  expect(lastConfirmBody().unknown).toEqual([]);
+});
+
 it("tries the whole account step again when the workspace was refused", async () => {
   authMocks.createUserWithEmailAndPassword.mockResolvedValueOnce({ email: "dana@acme.example", emailVerified: false });
   authMocks.workspaceRequest.mockRejectedValueOnce(new Error("Your workspace could not be set up."));
