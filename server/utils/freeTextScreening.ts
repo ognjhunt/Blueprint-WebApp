@@ -99,8 +99,15 @@ const budgetCapOf = (budget: ScreeningBudget) => budget === "site" ? SCREENING_P
 export const budgetFor = (writer: ScreeningWriter, companyId?: string | null): ScreeningBudget =>
   writer === "site" ? "site" : `company:${companyId && /^[A-Za-z0-9_-]{1,100}$/.test(companyId) ? companyId : "unknown"}`;
 
+/** A character that takes two positions in a string (an emoji, a rare Chinese character). */
+const TWO_POSITIONS = /[\u{10000}-\u{10FFFF}]/u;
+/**
+ * The digest a result is stored and found under: of the writer and the exact text. A text holding such a character has a
+ * digest of its own kind since 2026-12-21: results stored for one before then were cut in the wrong place, so it is read again.
+ */
 export function screeningKey(writer: ScreeningWriter, text: string): string {
-  return createHash("sha256").update(`${FREE_TEXT_SCREENING_SCHEMA}\n${writer}\n${text}`).digest("hex");
+  const schema = TWO_POSITIONS.test(text) ? `${FREE_TEXT_SCREENING_SCHEMA}+positions` : FREE_TEXT_SCREENING_SCHEMA;
+  return createHash("sha256").update(`${schema}\n${writer}\n${text}`).digest("hex");
 }
 
 /** At this many digits a text may hold a phone number however it is written, so it is read by the pass. */
@@ -131,8 +138,9 @@ function foldChar(char: string): string {
     .replace(/[‐-―−﹘﹣－]/g, "-").toLowerCase();
 }
 
-/** The text folded for matching, each folded character with the index and length of the original one it came from;
- * whitespace runs read as one space. */
+/** The text folded for matching, each position in it with the index and length of the original character it came from;
+ * whitespace runs read as one space. A string is searched and cut by position, and an emoji takes two of them, so the map
+ * holds an entry for each position, never one for each character. */
 function foldWithMap(text: string): { folded: string; from: number[]; width: number[] } {
   let folded = "";
   const from: number[] = [], width: number[] = [];
@@ -141,7 +149,8 @@ function foldWithMap(text: string): { folded: string; from: number[]; width: num
     const out = foldChar(char);
     for (const piece of out) {
       if (piece === " " && folded.endsWith(" ")) continue;
-      folded += piece; from.push(index); width.push(char.length);
+      folded += piece;
+      for (let position = 0; position < piece.length; position += 1) { from.push(index); width.push(char.length); }
     }
     index += char.length;
   }
