@@ -24,7 +24,7 @@ import { logger } from "../logger";
 import {
   SITE_VISIT_SECTION, VISIT_RECORD_AHEAD_MS, VISIT_RECORD_PAST_MS, emptySiteVisit, isVisitZone, sanitizeVisitAgreed, sanitizeVisitProposal,
   sanitizeVisitRules, sanitizeVisitTimes, visitAddDays, visitBringInWords, visitInstant, visitInstantInWords, visitLine, visitLocalParts,
-  visitPeopleInWords, visitRuleLines, visitWhen, visitZoneForPlace, visitZoneLabel, visitZonedToUtcIso, VISIT_LENGTH_LABELS,
+  visitPeopleInWords, visitReplacesLine, visitRuleLines, visitWhen, visitZoneForPlace, visitZoneLabel, visitZonedToUtcIso, VISIT_LENGTH_LABELS,
   type CompanySiteVisitData, type SiteVisitDetails, type SiteVisitRules, type SiteVisitState, type SiteVisitView, type VisitLength,
   type VisitZone,
 } from "../../client/src/lib/siteVisit";
@@ -38,7 +38,7 @@ const siteEmailAddress = async (record: Data) => (await ft()).siteEmailAddress(r
 const companyJobLink = async (requestId: string, companyId: string, company: Data, email: string) => (await ft()).companyJobLink(requestId, companyId, company, email);
 const previewOnly = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";
 import { createSiteVisitToken, type VisitAnswer, type VisitSide } from "./siteVisitToken";
-import { buildVisitInvite, visitInviteAttachment, visitUid } from "./siteVisitCalendar";
+import { VISIT_CALENDAR_CONTENT_TYPE_CANCEL, buildVisitInvite, visitInviteAttachment, visitUid } from "./siteVisitCalendar";
 import { appOrigin } from "./appOrigin";
 
 type Data = Record<string, any>;
@@ -70,12 +70,18 @@ function requireDb() {
 
 /* ------------------------------------------------------------------------------------------------ record */
 
+interface CalendarTime { startIso: string; lengthMinutes: VisitLength }
 interface HistoryItem { atIso: string; by: VisitSide; event: string; startIso?: string }
 export interface StoredSiteVisit {
   schemaVersion: 1; no: number; rev: number; uid: string; zone: VisitZone; state: Exclude<SiteVisitState, "none">;
   options?: string[]; suggested?: string[]; details: SiteVisitDetails; start?: string; how?: "picked" | "company_picked" | "recorded";
   recordedBy?: VisitSide; confirmedAtIso?: string; everConfirmed?: boolean; cancelledBy?: VisitSide; cancelledAtIso?: string;
   didNotHappen?: boolean; happened?: { by: VisitSide; atIso: string };
+  /**
+   * The time the calendars hold under this UID: the last confirmed one, until a cancellation is sent for it. A new
+   * proposal or suggestion drops `start` and keeps this, so the event can still be cancelled.
+   */
+  inCalendars?: CalendarTime;
   answers?: Partial<Record<VisitSide, { a: VisitAnswer; atIso: string }>>; history: HistoryItem[];
 }
 
@@ -97,6 +103,7 @@ export function storedVisitOf(intro: Data | null | undefined): StoredSiteVisit |
     if (answer && (answer.a === "yes" || answer.a === "no") && instant(answer.atIso)) answers[who] = { a: answer.a, atIso: answer.atIso };
   }
   const happenedBy = side(raw.happened?.by);
+  const held = calendarTimeOf(raw, (rest as SiteVisitDetails).lengthMinutes);
   return { schemaVersion: 1, no: raw.no, rev: raw.rev, uid: raw.uid, zone: details.zone, state: raw.state,
     ...(times(raw.options) ? { options: times(raw.options) } : {}), ...(times(raw.suggested) ? { suggested: times(raw.suggested) } : {}),
     details: rest as SiteVisitDetails, ...(visitInstant(raw.start) ? { start: raw.start } : {}),
@@ -105,9 +112,25 @@ export function storedVisitOf(intro: Data | null | undefined): StoredSiteVisit |
     ...(raw.everConfirmed === true ? { everConfirmed: true } : {}), ...(side(raw.cancelledBy) ? { cancelledBy: raw.cancelledBy } : {}),
     ...(instant(raw.cancelledAtIso) ? { cancelledAtIso: raw.cancelledAtIso } : {}), ...(raw.didNotHappen === true ? { didNotHappen: true } : {}),
     ...(happenedBy && instant(raw.happened?.atIso) ? { happened: { by: happenedBy, atIso: raw.happened.atIso } } : {}),
-    ...(Object.keys(answers).length ? { answers } : {}),
+    ...(Object.keys(answers).length ? { answers } : {}), ...(held ? { inCalendars: held } : {}),
     history: Array.isArray(raw.history) ? raw.history.filter((item: Data) => item && instant(item.atIso) && side(item.by) && typeof item.event === "string")
       .slice(-HISTORY_MAX).map((item: Data) => ({ atIso: item.atIso, by: item.by, event: item.event, ...(visitInstant(item.startIso) ? { startIso: item.startIso } : {}) })) : [] };
+}
+
+/**
+ * `inCalendars` as stored, or derived for a record from before it was kept: the confirmed time, else the last time the
+ * history says was confirmed (its length is not kept there, so the visit's length now stands in). A record already
+ * cancelled gives none: whether it was sent a cancellation cannot be told.
+ */
+function calendarTimeOf(raw: Data, lengthMinutes: VisitLength): CalendarTime | null {
+  if (raw.state === "cancelled") return null;
+  const stored = raw.inCalendars;
+  if (stored && visitInstant(stored.startIso)) return { startIso: stored.startIso,
+    lengthMinutes: stored.lengthMinutes in VISIT_LENGTH_LABELS ? stored.lengthMinutes as VisitLength : lengthMinutes };
+  if (raw.everConfirmed !== true && raw.state !== "confirmed") return null;
+  const last = raw.state === "confirmed" ? raw.start : (Array.isArray(raw.history) ? raw.history : [])
+    .filter((item: Data) => item?.event === "picked" || item?.event === "recorded").pop()?.startIso;
+  return visitInstant(last) ? { startIso: last as string, lengthMinutes } : null;
 }
 
 /** The visit as a page reads it, for `reader`; `zone` is the job's place's zone for a visit not begun. Pure. */
@@ -123,7 +146,9 @@ export function siteVisitViewOf(stored: StoredSiteVisit | null, reader: VisitSid
       rules: input.rules ?? null } : {}),
     ...(stored.cancelledBy && stored.state === "cancelled" ? { cancelledBy: stored.cancelledBy } : {}),
     ...(stored.didNotHappen && stored.state === "cancelled" ? { didNotHappen: true } : {}),
-    ...(stored.everConfirmed ? { changed: true } : {}), ...(confirmed && stored.happened ? { happened: stored.happened } : {}),
+    ...(stored.everConfirmed ? { changed: true } : {}),
+    ...((stored.state === "proposed" || stored.state === "suggested") && stored.inCalendars
+      ? { replaces: { start: stored.inCalendars.startIso, lengthMinutes: stored.inCalendars.lengthMinutes } } : {}), ...(confirmed && stored.happened ? { happened: stored.happened } : {}),
     ...(mine ? { mine } : {}), ...(over && !mine ? { askHappened: true } : {}) };
 }
 
@@ -198,7 +223,13 @@ export function visitDetailLines(details: SiteVisitDetails): string[] {
  * recorded a time agreed off Fullshift, the email has a "Wrong? Change it" link to the reader's page. No amount.
  */
 export function siteVisitEmail(input: { to: VisitSide; event: VisitEvent; otherName: string; jobUrl: string; zone: VisitZone;
-  length: VisitLength; times?: readonly string[]; start?: string; details?: SiteVisitDetails; actor?: VisitSide; recordedByOther?: boolean }):
+  length: VisitLength; times?: readonly string[]; start?: string; details?: SiteVisitDetails; actor?: VisitSide; recordedByOther?: boolean;
+  /** A confirmation of a time one side typed in as agreed, not one picked from times offered. */
+  recorded?: boolean;
+  /** A proposal made after a confirmed time: the time that no longer stands. */
+  replaces?: { startIso: string; lengthMinutes: VisitLength };
+  /** A cancellation made because the site withdrew its job. */
+  withdrawn?: boolean }):
   { subject: string; body: string } {
   const other = clean(input.otherName) || (input.to === "site" ? "A deployment company" : "The site");
   const when = input.start ? visitWhen(input.start, input.length, input.zone) : "";
@@ -208,20 +239,29 @@ export function siteVisitEmail(input: { to: VisitSide; event: VisitEvent; otherN
   const details = input.details ? visitDetailLines(input.details) : [];
   if (input.event === "proposed")
     return { subject: `${other} wants to visit. Pick a time.`,
-      body: `${other} proposed a site visit to your job. Pick one of these times (${visitZoneLabel(input.zone)}), or say none of them work and suggest others.\n\n${timesList}\n\n${lengthLine}`
+      body: `${input.replaces ? `${visitReplacesLine(visitWhen(input.replaces.startIso, input.replaces.lengthMinutes, input.zone))} `
+        + "Your calendar keeps it until a new time is confirmed or the visit is cancelled.\n\n" : ""}`
+        + `${other} proposed a site visit to your job. Pick one of these times (${visitZoneLabel(input.zone)}), or say none of them work and suggest others.\n\n${timesList}\n\n${lengthLine}`
         + `${details.length ? `\n${details.join("\n")}` : ""}${link}` };
   if (input.event === "suggested")
     return { subject: "The site suggested other times for the visit",
       body: `The site said none of your times work and suggested these (${visitZoneLabel(input.zone)}). Pick one, or propose again.\n\n${timesList}${link}` };
-  if (input.event === "cancelled")
+  if (input.event === "cancelled") {
+    // `start` is given only when calendars hold the visit, and then the invite that cancels it is attached.
+    const removed = when ? " The attached calendar message removes it from your calendar." : "";
+    if (input.withdrawn)
+      return { subject: "Site visit cancelled",
+        body: input.to === "site" ? `You withdrew this job, so the site visit with ${other} planned for ${when} is cancelled.${removed}`
+          : `The site withdrew this job, so the site visit planned for ${when} is cancelled.${removed}` };
     return { subject: "Site visit cancelled",
-      body: `${input.actor === input.to ? "You cancelled" : `${input.to === "site" ? other : "The site"} cancelled`} the site visit that was planned for ${when || "a time"}. `
-        + `The attached calendar message removes it from your calendar. You can propose or record a new time on your job page.${link}` };
+      body: `${input.actor === input.to ? "You cancelled" : `${input.to === "site" ? other : "The site"} cancelled`} the site visit that was `
+        + `${when ? `planned for ${when}` : "being arranged"}.${removed} You can propose or record a new time on your job page.${link}` };
+  }
   const changed = input.event === "changed";
   const recorded = input.recordedByOther === true;
   return { subject: `Site visit ${changed ? "changed" : "confirmed"}: ${when}`,
     body: `${visitLine(when)}\n\n${recorded ? `${input.to === "site" ? other : "The site"} recorded this time as agreed with you outside Fullshift.`
-      : input.actor === input.to && input.actor !== undefined ? "You recorded this time." : changed ? "The time changed." : "The time is confirmed."}`
+      : input.recorded && input.actor === input.to ? "You recorded this time." : changed ? "The time changed." : "The time is confirmed."}`
       + `\n\n${details.length ? `${details.join("\n")}\n\n` : ""}A calendar invite is attached.`
       + `${recorded ? `\n\nWrong? Change it:\n${input.jobUrl}` : ""}${link}` };
 }
@@ -267,7 +307,8 @@ export function visitSchedule(startIso: string, zone: VisitZone, confirmedMs: nu
   return { remindAtIso: remind && Date.parse(remind) > confirmedMs ? remind : null, followUpAtIso: follow };
 }
 
-async function transact(input: { requestId: string; companyId: string; actor: VisitSide; now?: () => Date },
+/** `onWithdrawn`: the one step taken for a withdrawn job, cancelling its visit; every other step is refused there. */
+async function transact(input: { requestId: string; companyId: string; actor: VisitSide; now?: () => Date; onWithdrawn?: boolean },
   decide: (ctx: Ctx) => Promise<Decision> | Decision): Promise<VisitResult> {
   const store = requireDb();
   const now = input.now ?? (() => new Date());
@@ -286,9 +327,10 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
       await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId)), await tx.get(waitRef)];
     const record = job.data() as Data | undefined, intro = introSnap.data();
     if (!record || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
-    if (await withdrawn(record)) return { ok: false, reason: "withdrawn" };
+    if (await withdrawn(record) !== (input.onWithdrawn === true)) return { ok: false, reason: "withdrawn" };
     const date = now();
-    const decision = await decide({ visit: storedVisitOf(intro), intro, record, nowMs: date.getTime(), atIso: date.toISOString(),
+    const before = storedVisitOf(intro);
+    const decision = await decide({ visit: before, intro, record, nowMs: date.getTime(), atIso: date.toISOString(),
       companyId: input.companyId, requestId: input.requestId });
     if (!decision.ok) return decision;
     if (decision.already) return { ok: true, rev: decision.next.rev, already: true };
@@ -315,15 +357,21 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
     for (const mail of decision.mail) {
       if (!allowed[mail.to]) continue;
       const to = addresses[mail.to];
+      // A cancellation names the time the calendars hold, a confirmation the visit's time now.
+      const held = mail.ics === "CANCEL" ? before?.inCalendars : undefined;
+      const start = mail.event === "cancelled" ? held?.startIso : next.start;
+      const lengthMinutes = held?.lengthMinutes ?? next.details.lengthMinutes;
       const message = siteVisitEmail({ to: mail.to, event: mail.event, otherName: mail.to === "site" ? String(company.company ?? "") : "the site",
-        jobUrl: mail.to === "site" ? siteUrl : companyUrl, zone: next.zone, length: next.details.lengthMinutes,
-        times: mail.event === "proposed" ? next.options : mail.event === "suggested" ? next.suggested : undefined, start: next.start,
-        details: next.details, actor: input.actor, recordedByOther: mail.recordedByOther });
+        jobUrl: mail.to === "site" ? siteUrl : companyUrl, zone: next.zone, length: lengthMinutes,
+        times: mail.event === "proposed" ? next.options : mail.event === "suggested" ? next.suggested : undefined, start,
+        details: next.details, actor: input.actor, recordedByOther: mail.recordedByOther, recorded: next.how === "recorded",
+        replaces: mail.event === "proposed" ? next.inCalendars : undefined, withdrawn: input.onWithdrawn });
       const key = `${mail.to === "site" ? SITE_VISIT_SITE_EMAIL_KIND : SITE_VISIT_COMPANY_EMAIL_KIND}:${input.requestId}:${input.companyId}:${next.rev}:${mail.to}`;
-      const attachments = mail.ics && next.start ? [visitInviteAttachment(buildVisitInvite({ method: mail.ics, uid: next.uid, sequence: next.rev,
-        startIso: next.start, lengthMinutes: next.details.lengthMinutes,
+      // A cancellation on a withdrawn job carries nothing of the site: no address, rules or names.
+      const attachments = mail.ics && start ? [visitInviteAttachment(buildVisitInvite({ method: mail.ics, uid: next.uid, sequence: next.rev,
+        startIso: start, lengthMinutes,
         summary: `Site visit with ${mail.to === "site" ? clean(String(company.company ?? "")) || "a deployment company" : "the site"}`,
-        location, lines: visitInviteLines(next.details, visitRulesOf(record)), attendee: to, nowIso: date.toISOString() }), mail.ics)] : undefined;
+        location: input.onWithdrawn ? null : location, lines: input.onWithdrawn ? [] : visitInviteLines(next.details, visitRulesOf(record)), attendee: to, nowIso: date.toISOString() }), mail.ics)] : undefined;
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key), buildOutboxEntry({ idempotencyKey: key, requestId: input.requestId,
         kind: mail.to === "site" ? SITE_VISIT_SITE_EMAIL_KIND : SITE_VISIT_COMPANY_EMAIL_KIND, to, subject: message.subject, body: message.body,
         ...(attachments ? { attachments } : {}) }));
@@ -347,6 +395,8 @@ async function visitOutcomes(intro: Data, sides: readonly VisitSide[], atIso: st
 /* ------------------------------------------------------------------------------------------ operations */
 
 const carriesConfirmed = (visit: StoredSiteVisit | null) => Boolean(visit?.everConfirmed && visit.state !== "cancelled");
+const carriedCalendar = (visit: StoredSiteVisit | null) =>
+  visit && visit.state !== "cancelled" && visit.inCalendars ? { inCalendars: visit.inCalendars } : {};
 const futureOnly = (times: readonly string[], nowMs: number) => times.every(time => Date.parse(time) > nowMs);
 const newVisit = (visit: StoredSiteVisit | null, input: { requestId: string; companyId: string }): { no: number; uid: string; rev: number } => {
   const fresh = !visit || visit.state === "cancelled";
@@ -363,7 +413,7 @@ export function proposeVisit(input: { requestId: string; companyId: string; prop
     const base = newVisit(ctx.visit, input);
     const { times, zone, ...details } = proposal;
     return { ok: true, wait: "close", mail: [{ to: "site", event: "proposed" }], next: { schemaVersion: 1, ...base, zone, state: "proposed", options: times,
-      details, ...(carriesConfirmed(ctx.visit) ? { everConfirmed: true } : {}),
+      details, ...(carriesConfirmed(ctx.visit) ? { everConfirmed: true } : {}), ...carriedCalendar(ctx.visit),
       history: historyWith(ctx.visit, { atIso: ctx.atIso, by: "company", event: "proposed" }) } };
   });
 }
@@ -392,7 +442,7 @@ async function confirmed(ctx: Ctx, base: StoredSiteVisit, by: VisitSide, how: "p
   const { options: _o, suggested: _s, cancelledBy: _c, cancelledAtIso: _ca, didNotHappen: _d, happened: _h, answers: _a, recordedBy: _r, ...rest } = base;
   const changed = base.everConfirmed === true;
   const next: StoredSiteVisit = { ...rest, state: "confirmed", how, ...(how === "recorded" ? { recordedBy: by } : {}), confirmedAtIso: ctx.atIso,
-    everConfirmed: true, history: historyWith(ctx.visit, { atIso: ctx.atIso, by, event: how === "recorded" ? "recorded" : "picked", startIso: base.start }) };
+    everConfirmed: true, inCalendars: { startIso: base.start!, lengthMinutes: base.details.lengthMinutes }, history: historyWith(ctx.visit, { atIso: ctx.atIso, by, event: how === "recorded" ? "recorded" : "picked", startIso: base.start }) };
   const patch = await visitOutcomes(ctx.intro, ["site", "company"], ctx.atIso);
   const event: VisitEvent = changed ? "changed" : "confirmed";
   return { ok: true, wait: "set", next, introPatch: patch ?? undefined,
@@ -427,19 +477,56 @@ export function recordAgreedVisit(input: { requestId: string; companyId: string;
   });
 }
 
-/** Either side cancels a visit that is proposed, suggested or confirmed. A confirmed one is cancelled in both calendars. */
+/** Both sides are sent the calendar cancellation when calendars hold the visit; else only the other side is told. */
+function cancelled(ctx: Ctx, visit: StoredSiteVisit, by: VisitSide): Decision {
+  const other: VisitSide = by === "site" ? "company" : "site";
+  const { options: _o, suggested: _s, inCalendars, ...rest } = visit;
+  return { ok: true, wait: "close", next: { ...rest, rev: visit.rev + 1, state: "cancelled", cancelledBy: by, cancelledAtIso: ctx.atIso,
+    history: historyWith(visit, { atIso: ctx.atIso, by, event: "cancelled" }) },
+  mail: inCalendars ? [{ to: "site", event: "cancelled", ics: "CANCEL" }, { to: "company", event: "cancelled", ics: "CANCEL" }]
+    : [{ to: other, event: "cancelled" }] };
+}
+
+/** Either side cancels a visit that is proposed, suggested or confirmed. One confirmed before is cancelled in both calendars. */
 export function cancelVisit(input: { requestId: string; companyId: string; side: VisitSide; now?: () => Date }): Promise<VisitResult> {
-  return transact({ ...input, actor: input.side }, ctx => {
-    const visit = ctx.visit;
-    if (!visit || visit.state === "cancelled") return { ok: false, reason: "wrong_state" };
-    const wasConfirmed = visit.state === "confirmed";
-    const other: VisitSide = input.side === "site" ? "company" : "site";
-    const { options: _o, suggested: _s, ...rest } = visit;
-    return { ok: true, wait: "close", next: { ...rest, rev: visit.rev + 1, state: "cancelled", cancelledBy: input.side, cancelledAtIso: ctx.atIso,
-      history: historyWith(visit, { atIso: ctx.atIso, by: input.side, event: "cancelled" }) },
-    mail: wasConfirmed ? [{ to: "site", event: "cancelled", ics: "CANCEL" }, { to: "company", event: "cancelled", ics: "CANCEL" }]
-      : [{ to: other, event: "cancelled" }] };
-  });
+  return transact({ ...input, actor: input.side }, ctx => !ctx.visit || ctx.visit.state === "cancelled"
+    ? { ok: false, reason: "wrong_state" } : cancelled(ctx, ctx.visit, input.side));
+}
+
+/** A visit still planned: in the calendars, not yet over and not said to have happened. */
+const stillPlanned = (visit: StoredSiteVisit | null, nowMs: number): visit is StoredSiteVisit =>
+  Boolean(visit && visit.state !== "cancelled" && !visit.happened && visit.inCalendars
+    && Date.parse(visit.inCalendars.startIso) + visit.inCalendars.lengthMinutes * 60_000 > nowMs);
+
+/** On the job while a withdrawn job's visits are still to be cancelled; the withdrawal's own write sets it. */
+export const VISITS_TO_CANCEL_FIELD = "siteVisitCancelPending";
+
+/**
+ * Cancel every planned visit of one withdrawn job (the site's withdrawal cancels them), one transaction per company, then
+ * clear the note on the job. Safe to run again: a visit already cancelled is left alone. Throws when one could not be done,
+ * so the note stays and the worker tries again.
+ */
+export async function cancelVisitsOfWithdrawnJob(requestId: string, now: () => Date = () => new Date()): Promise<void> {
+  const jobRef = requireDb().collection("inboundRequests").doc(requestId);
+  const introductions = await jobRef.collection(INTRODUCTIONS_COLLECTION).orderBy("__name__").get();
+  let failure: unknown;
+  for (const doc of introductions.docs) {
+    if (!stillPlanned(storedVisitOf(doc.data()), now().getTime())) continue;
+    try {
+      await transact({ requestId, companyId: doc.id, actor: "site", now, onWithdrawn: true }, ctx =>
+        stillPlanned(ctx.visit, ctx.nowMs) ? cancelled(ctx, ctx.visit, "site") : { ok: false, reason: "wrong_state" });
+    } catch (error) { failure ??= error; }
+  }
+  if (failure) throw failure;
+  await jobRef.set({ [VISITS_TO_CANCEL_FIELD]: admin.firestore.FieldValue.delete() }, { merge: true });
+}
+
+/** The withdrawal worker's pass: every job whose visits are still to be cancelled. */
+export async function cancelPendingWithdrawnVisits(now: () => Date = () => new Date()): Promise<void> {
+  if (!db) return;
+  const pending = await db.collection("inboundRequests").where(VISITS_TO_CANCEL_FIELD, "==", true).limit(25).get();
+  for (const job of pending.docs) await cancelVisitsOfWithdrawnJob(job.id, now)
+    .catch(error => logger.warn({ error, requestId: job.id }, "A withdrawn job's site visit is not cancelled yet; the next pass tries again"));
 }
 
 /**
@@ -551,8 +638,14 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
           await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(String(wait.companyId)))];
         const record = job.data() as Data | undefined, intro = introSnap.data();
         const visit = storedVisitOf(intro);
+        const jobWithdrawn = !!record && await withdrawn(record);
         if (!record || !intro || typeof intro.cancelledAtIso === "string" || !visit || visit.state !== "confirmed" || visit.rev !== wait.rev || !visit.start
-          || await withdrawn(record)) { tx.set(waitRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString() }, { merge: true }); return 0; }
+          || jobWithdrawn) {
+          tx.set(waitRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString() }, { merge: true });
+          // Also a job withdrawn before its withdrawal cancelled visits.
+          if (jobWithdrawn && stillPlanned(visit, nowMs)) tx.set(jobRef, { [VISITS_TO_CANCEL_FIELD]: true }, { merge: true });
+          return 0;
+        }
         const remind = typeof wait.remindAtIso === "string" && wait.remindedAtIso === undefined && Date.parse(wait.remindAtIso) <= nowMs;
         const follow = typeof wait.followUpAtIso === "string" && wait.followedAtIso === undefined && Date.parse(wait.followUpAtIso) <= nowMs;
         const tooLate = nowMs >= Date.parse(visit.start);
@@ -598,17 +691,20 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
 /**
  * At dispatch (every other kind passes): a visit email is still true only while the introduction stands, the job is not
  * withdrawn and the visit is at the revision the row's key names, so a time that changed or was cancelled since is never sent
- * as the old one. A reminder or question also needs the visit confirmed. Reads only.
+ * as the old one. A reminder or question also needs the visit confirmed. A calendar cancellation is for a UID that is
+ * finished, so it stays true whatever comes after it. Reads only.
  */
-export async function siteVisitEmailIsCurrent(entry: { kind: string; requestId: string; idempotencyKey: string }, tx: Tx): Promise<boolean> {
+export async function siteVisitEmailIsCurrent(entry: { kind: string; requestId: string; idempotencyKey: string;
+  attachments?: ReadonlyArray<{ contentType?: string }> | null }, tx: Tx): Promise<boolean> {
   if (!SITE_VISIT_KINDS.has(entry.kind)) return true;
   const parts = entry.idempotencyKey.split(":");
   const [kind, requestId, companyId, rev] = parts;
   if (!db || parts.length !== 5 || kind !== entry.kind || requestId !== entry.requestId || !companyId || !/^\d+$/.test(rev)) return false;
   const jobRef = db.collection("inboundRequests").doc(requestId);
   const [job, intro] = [(await tx.get(jobRef)).data(), (await tx.get(jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId))).data()];
-  if (!job || !intro || typeof intro.cancelledAtIso === "string" || await withdrawn(job)) return false;
   const visit = storedVisitOf(intro);
+  if (entry.attachments?.some(file => file.contentType === VISIT_CALENDAR_CONTENT_TYPE_CANCEL)) return !!visit && Number(rev) <= visit.rev;
+  if (!job || !intro || typeof intro.cancelledAtIso === "string" || await withdrawn(job)) return false;
   if (!visit || visit.rev !== Number(rev)) return false;
   return entry.kind === SITE_VISIT_REMINDER_KIND || entry.kind === SITE_VISIT_FOLLOWUP_KIND ? visit.state === "confirmed" : true;
 }

@@ -147,3 +147,27 @@ describe("the company's page and the site's rules", () => {
     expect(screen.queryByText("Site's rules for visitors", { selector: "h3" })).toBeNull();
   });
 });
+
+describe("a confirmed visit waiting for a new time", () => {
+  const replaces = { start: "2027-01-06T16:00:00.000Z", lengthMinutes: 60 as const };
+  const views: SiteVisitView[] = [{ ...proposed, changed: true, replaces },
+    { ...proposed, state: "suggested", options: undefined, suggested: ["2027-01-08T16:00:00.000Z"], changed: true, replaces }];
+
+  it("names the time that no longer stands and offers Cancel visit, to both sides", async () => {
+    const { VisitPanel } = await import("@/components/site/SiteVisit");
+    for (const view of views) for (const reader of ["site", "company"] as const) {
+      const press = vi.fn(async () => null);
+      render(<VisitPanel reader={reader} view={view} company="North Robotics" press={press} check="" />);
+      expect(screen.getByText("This replaces the visit planned for Wed 6 Jan, 10:00–11:00 Central Time. That time no longer stands.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel visit" }));
+      await waitFor(() => expect(press).toHaveBeenCalledWith("cancel", {}));
+      cleanup();
+    }
+  });
+
+  it("offers neither for times never confirmed", () => {
+    render(<SiteVisitCard token="tok" alias="A" company="North Robotics" view={proposed} />);
+    expect(screen.queryByText(/no longer stands/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel visit" })).toBeNull();
+  });
+});

@@ -528,6 +528,142 @@ describe("the time zone of the job's place", () => {
   });
 });
 
+const check = (row: any) => (sharedFakeFirestore as any).runTransaction((tx: any) => sv.siteVisitEmailIsCurrent(row, tx)) as Promise<boolean>;
+const uidOf = (row: any) => ics(row).match(/UID:(\S+)/)![1];
+const sequenceOf = (row: any) => Number(ics(row).match(/SEQUENCE:(\d+)/)![1]);
+const cancels = () => outbox().filter(row => row.subject === "Site visit cancelled");
+
+describe("a calendar keeps an event only until it is told the event is off", () => {
+  it("a confirmed visit changed to new times and then cancelled is removed from both calendars", async () => {
+    seed(); await record("site", AGREED);
+    const uid = visit().uid;
+    await propose({ ...PROPOSAL, times: [T2], lengthMinutes: 240 });
+    const proposed = mail("site_visit_site").find(row => row.subject.includes("wants to visit"))!;
+    expect(proposed.body).toContain("This replaces the visit planned for Wed 6 Jan, 10:00–11:00 Central Time");
+    expect((await sv.companySiteVisitFor(REQ, CO, NOW.getTime())).siteVisit!.visit.replaces).toEqual({ start: T1, lengthMinutes: 60 });
+    expect(await sv.cancelVisit({ ...base, side: "site", now: at(0) })).toMatchObject({ ok: true });
+    expect(cancels().map(row => row.to).sort()).toEqual([CO_EMAIL, SITE_EMAIL].sort());
+    for (const row of cancels()) {
+      expect(row.body).toContain("planned for Wed 6 Jan, 10:00–11:00 Central Time. The attached calendar message");
+      expect(ics(row)).toContain("METHOD:CANCEL");
+      expect(ics(row)).toContain("DTSTART:20270106T160000Z");
+      expect(uidOf(row)).toBe(uid);
+      expect(sequenceOf(row)).toBeGreaterThan(1);
+    }
+    expect(visit()).not.toHaveProperty("inCalendars");
+  });
+
+  it("the same after the site suggests other times", async () => {
+    seed(); await record("site", AGREED); await propose();
+    await sv.suggestVisitTimes({ ...base, times: [T3], now: at(0) });
+    await sv.cancelVisit({ ...base, side: "company", now: at(0) });
+    expect(cancels()).toHaveLength(2);
+    for (const row of cancels()) expect(ics(row)).toContain("METHOD:CANCEL");
+  });
+
+  it("reads the time calendars hold from the history of a record stored without it", async () => {
+    seed(); await record("site", AGREED); await propose({ ...PROPOSAL, times: [T2] });
+    const { inCalendars: _gone, ...old } = intro().siteVisit;
+    state.docs.set(INTRO_KEY, { ...intro(), siteVisit: old });
+    await sv.cancelVisit({ ...base, side: "site", now: at(0) });
+    expect(cancels()).toHaveLength(2);
+    for (const row of cancels()) expect(ics(row)).toContain("DTSTART:20270106T160000Z");
+  });
+
+  it("a cancel of times never agreed names no planned time and no attachment", async () => {
+    seed(); await propose();
+    await sv.cancelVisit({ ...base, side: "company", now: at(0) });
+    expect(cancels()[0].body).not.toMatch(/attached|planned for/);
+  });
+
+  it("a cancellation is still sent after the next visit is recorded, and only the cancellation", async () => {
+    seed(); await record("site", AGREED);
+    const confirmations = outbox();
+    await sv.cancelVisit({ ...base, side: "site", now: at(0) });
+    await record("site", { ...AGREED, start: T2 });
+    for (const row of cancels()) expect(await check(row)).toBe(true);
+    for (const row of confirmations) expect(await check(row)).toBe(false);
+    expect(cancels()).toHaveLength(2);
+    state.docs.set(JOB_KEY, { ...(state.docs.get(JOB_KEY) as object), capture_withdrawal: { at: "x" } });
+    for (const row of cancels()) expect(await check(row)).toBe(true);
+  });
+});
+
+describe("withdrawing a job cancels its planned visit", () => {
+  const withdraw = async () => {
+    const { recordWebsiteCaptureWithdrawal } = await import("../utils/websiteCaptureWithdrawal");
+    return recordWebsiteCaptureWithdrawal({ requestId: REQ, requestedBy: "owner", authorize: () => undefined });
+  };
+  const job = () => state.docs.get(JOB_KEY) as Record<string, any>;
+
+  it("tells both sides with a calendar cancellation that carries no address, and leaves nothing to confirm", async () => {
+    seed(); await record("site", AGREED);
+    const uid = visit().uid;
+    state.docs.forEach((_row, key) => { if (key.startsWith("captureOutbox/")) state.docs.delete(key); });
+    expect((await withdraw()).created).toBe(true);
+    await vi.waitFor(() => expect(job().siteVisitCancelPending).toBeUndefined());
+    expect(visit()).toMatchObject({ state: "cancelled", cancelledBy: "site" });
+    expect((state.docs.get(WAIT_KEY) as any).state).toBe("closed");
+    expect(cancels().map(row => row.to).sort()).toEqual([CO_EMAIL, SITE_EMAIL].sort());
+    for (const row of cancels()) {
+      expect(row.body).toContain("withdrew this job, so the site visit");
+      expect(row.body).not.toMatch(/Testfield|propose or record|https:/);
+      expect(ics(row)).not.toMatch(/Testfield|LOCATION|DESCRIPTION/);
+      expect(ics(row)).toContain("METHOD:CANCEL");
+      expect(uidOf(row)).toBe(uid);
+      expect(await check(row)).toBe(true);
+    }
+    expect(await propose()).toEqual({ ok: false, reason: "withdrawn" });
+    expect((await withdraw()).created).toBe(false);
+    await sv.cancelPendingWithdrawnVisits(at(0));
+    expect(cancels()).toHaveLength(2);
+  });
+
+  it("is retried by the worker when it could not be done at the time, for any number of companies", async () => {
+    seed(); await record("site", AGREED);
+    state.docs.set(`${JOB_KEY}/introductions/co-2`, { ...intro() });
+    state.docs.set(JOB_KEY, { ...job(), consent_revoked: true, capture_withdrawal: { at: "x" }, siteVisitCancelPending: true });
+    await sv.cancelPendingWithdrawnVisits(at(0));
+    expect(intro().siteVisit.state).toBe("cancelled");
+    expect((state.docs.get(`${JOB_KEY}/introductions/co-2`) as any).siteVisit.state).toBe("cancelled");
+    expect(job().siteVisitCancelPending).toBeUndefined();
+  });
+
+  it("the sweep hands a job withdrawn without that note to the same step", async () => {
+    seed(); await record("site", AGREED);
+    state.docs.set(JOB_KEY, { ...job(), consent_revoked: true, capture_withdrawal: { at: "x" } });
+    await sv.sweepSiteVisitWaits(Date.parse("2027-01-05T16:00:01.000Z"));
+    await sv.cancelPendingWithdrawnVisits(() => new Date("2027-01-05T16:01:00.000Z"));
+    expect(visit().state).toBe("cancelled");
+    expect(cancels()).toHaveLength(2);
+  });
+
+  it("leaves a visit already past as it is, and a job with no visit withdraws with nothing about a visit", async () => {
+    seed(); await record("site", AGREED);
+    state.docs.set(JOB_KEY, { ...job(), consent_revoked: true, capture_withdrawal: { at: "x" }, siteVisitCancelPending: true });
+    await sv.cancelPendingWithdrawnVisits(() => new Date("2027-02-01T00:00:00.000Z"));
+    expect(visit().state).toBe("confirmed");
+    expect(cancels()).toHaveLength(0);
+    state.docs.clear(); seed();
+    await withdraw();
+    await vi.waitFor(() => expect(job().siteVisitCancelPending).toBeUndefined());
+    expect(cancels()).toHaveLength(0);
+  });
+});
+
+describe("the words", () => {
+  it("says a picked time is confirmed, not recorded, to the side that picked it", async () => {
+    seed(); await propose(); await pick();
+    for (const row of outbox().filter(item => item.subject.startsWith("Site visit confirmed"))) {
+      expect(row.body).toContain("The time is confirmed.");
+      expect(row.body).not.toContain("recorded");
+    }
+    await propose({ ...PROPOSAL, times: [T2] }); await pick(T2);
+    for (const row of outbox().filter(item => item.subject.startsWith("Site visit changed"))) expect(row.body).toContain("The time changed.");
+  });
+
+});
+
 describe("the invite's text", () => {
   it("escapes semicolons in every text value of the invite", () => {
     const file = cal.buildVisitInvite({ method: "REQUEST", uid: "u", sequence: 1, startIso: T1, lengthMinutes: 60, summary: "a; b",

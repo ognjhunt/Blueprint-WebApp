@@ -79,6 +79,7 @@ export const visitLine = (when: string) => `Site visit: ${when} (site's time zon
 export const visitNobodyIsComing = "No names given.";
 export const visitProposedLine = (company: string) => `${company} wants to visit. Pick a time.`;
 export const visitWaitingForSite = "Waiting for the site to pick a time.";
+export const visitReplacesLine = (when: string) => `This replaces the visit planned for ${when}. That time no longer stands.`;
 export const visitWaitingForCompany = (company: string) => `Waiting for ${company} to pick one of your times.`;
 export const visitDidNotHappenLine = "The visit did not happen. Propose or record a new time.";
 export const visitCancelledLine = (by: "site" | "company", company: string) => `${by === "site" ? "The site" : company || "The company"} cancelled the visit.`;
@@ -238,6 +239,8 @@ export interface SiteVisitView {
   didNotHappen?: boolean;
   /** A time was confirmed before (so a new confirmation is a change). */
   changed?: boolean;
+  /** While `proposed` or `suggested` after a confirmed time: that time, which the calendars still hold. */
+  replaces?: { start: string; lengthMinutes: VisitLength };
   /** The visit happened: who said so and when (either side's "Yes"). */
   happened?: { by: "site" | "company"; atIso: string };
   /** The reader's own answer to "Did the visit happen?". */

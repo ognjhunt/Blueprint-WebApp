@@ -9,7 +9,7 @@ import {
   VISIT_PEOPLE_MAX, VISIT_PEOPLE_MIN, VISIT_RULE_CHOICES, VISIT_RULE_LABELS, VISIT_RULES_SAVED, VISIT_RULES_NOT_SAVED, VISIT_RULES_SETTINGS_LABEL,
   VISIT_RULES_SHARED_LINE, VISIT_TIME_ZONE_HINT, VISIT_ZONE_UNKNOWN_HINT, VISIT_ZONES, SITE_VISIT_REFUSALS, isVisitZone, sanitizeVisitAgreed,
   sanitizeVisitProposal, sanitizeVisitTimes, visitBringInWords, visitCancelledLine, visitDidNotHappenLine, visitInstantInWords, visitLine,
-  visitLocalParts, visitPeopleInWords, visitProposedLine, visitRuleLines, visitWaitingForCompany, visitWaitingForSite, visitWhen,
+  visitLocalParts, visitPeopleInWords, visitProposedLine, visitReplacesLine, visitRuleLines, visitWaitingForCompany, visitWaitingForSite, visitWhen,
   visitZonedToUtcIso, type SiteVisitRules, type SiteVisitView, type VisitBring, type VisitLength, type VisitRuleChoice, type VisitZone,
 } from "@/lib/siteVisit";
 // Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
@@ -173,6 +173,10 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
   const proposeButton = (label: string) => reader === "company"
     && <button type="button" className="site-job-progress-mark" aria-expanded={mode === "propose"} onClick={() => open("propose")}>{label}</button>;
   const recordButton = (label: string) => <button type="button" className="site-job-progress-mark" aria-expanded={mode === "record"} onClick={() => open("record")}>{label}</button>;
+  const cancelButton = () => <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => void send("cancel", {})}>{CANCEL_VISIT_LABEL}</button>;
+  // A time confirmed before stands no longer, and calendars still hold it until a new one is confirmed or it is cancelled.
+  const replaced = view.replaces
+    && <p className="ms-field-hint">{visitReplacesLine(visitWhen(view.replaces.start, view.replaces.lengthMinutes, shownZone))}</p>;
   const timeButtons = (times: readonly string[], action: "pick") => <div className="site-visit-times-buttons">
     {times.map(time => <button key={time} type="button" className="ms-button" disabled={busy} onClick={() => void send(action, { start: time })}>
       {visitInstantInWords(time, shownZone)}</button>)}
@@ -188,6 +192,8 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
       {reader === "site" && <p className="ms-field-hint">{company} may propose times. If you already agreed a time on a call, record it here.</p>}
     </>}
 
+    {replaced}
+
     {view.state === "proposed" && view.options && <>
       {reader === "site" ? <>
         <p role="status"><strong>{visitProposedLine(company)}</strong></p>
@@ -201,11 +207,12 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
         <div className="site-visit-buttons">
           <button type="button" className="site-job-progress-mark" aria-expanded={mode === "suggest"} onClick={() => open("suggest")}>{NONE_OF_THESE_LABEL}</button>
           {recordButton(AGREED_ALREADY_LABEL)}
+          {view.replaces && cancelButton()}
         </div>
       </> : <>
         <p className="ms-field-hint" role="status">{visitWaitingForSite}</p>
         <ul className="site-visit-lines">{view.options.map(time => <li key={time}>{visitInstantInWords(time, shownZone)}</li>)}</ul>
-        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL)}{recordButton(AGREED_ALREADY_LABEL)}</div>
+        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL)}{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
       </>}
     </>}
 
@@ -213,11 +220,11 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
       {reader === "company" ? <>
         <p role="status"><strong>The site suggested these times. Pick one.</strong></p>
         {timeButtons(view.suggested, "pick")}
-        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL)}{recordButton(AGREED_ALREADY_LABEL)}</div>
+        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL)}{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
       </> : <>
         <p className="ms-field-hint" role="status">{visitWaitingForCompany(company)}</p>
         <ul className="site-visit-lines">{view.suggested.map(time => <li key={time}>{visitInstantInWords(time, shownZone)}</li>)}</ul>
-        <div className="site-visit-buttons">{recordButton(AGREED_ALREADY_LABEL)}</div>
+        <div className="site-visit-buttons">{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
       </>}
     </>}
 
@@ -232,7 +239,7 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
       {!view.happened && <div className="site-visit-buttons">
         <button type="button" className="site-job-progress-mark" aria-expanded={mode === (reader === "company" ? "propose" : "record")}
           onClick={() => open(reader === "company" ? "propose" : "record")}>{CHANGE_VISIT_TIME_LABEL}</button>
-        <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => void send("cancel", {})}>{CANCEL_VISIT_LABEL}</button>
+        {cancelButton()}
       </div>}
     </>}
 
