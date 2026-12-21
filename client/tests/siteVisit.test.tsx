@@ -171,3 +171,101 @@ describe("a confirmed visit waiting for a new time", () => {
     expect(screen.queryByRole("button", { name: "Cancel visit" })).toBeNull();
   });
 });
+
+describe("the visit forms", () => {
+  const stored: SiteVisitView = { state: "confirmed", zone: "America/Chicago", rev: 2, start: "2027-01-06T16:00:00.000Z",
+    details: { lengthMinutes: 240, people: 3, names: ["Ana", "Bo", "Cy"], check: "Floor flatness", bring: ["tools", "demo"] } };
+  const panel = async (view: SiteVisitView, reader: "site" | "company" = "site") => {
+    const { VisitPanel } = await import("@/components/site/SiteVisit");
+    const press = vi.fn(async (_action: string, _body: Record<string, unknown>) => null as string | null);
+    const element = (next: SiteVisitView) => <VisitPanel reader={reader} view={next} company="North Robotics" press={press} check="" />;
+    const { rerender } = render(element(view));
+    return { press, rerender: (next: SiteVisitView) => rerender(element(next)), body: () => press.mock.calls[0]?.[1] as any };
+  };
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const date = () => screen.getByLabelText("Date") as HTMLInputElement;
+  const zoneField = () => screen.getByLabelText("Time zone") as HTMLSelectElement;
+
+  it("Change time keeps every detail that was not edited", async () => {
+    const { body } = await panel(stored);
+    click("Change time");
+    expect([date().value, (screen.getByLabelText("Time") as HTMLInputElement).value]).toEqual(["2027-01-06", "10:00"]);
+    fireEvent.change(date(), { target: { value: "2027-01-08" } });
+    click("Record this time");
+    expect(body().agreed).toEqual({ zone: "America/Chicago", start: "2027-01-08T16:00:00.000Z", lengthMinutes: 240, people: 3,
+      names: ["Ana", "Bo", "Cy"], check: "Floor flatness", bring: ["tools", "demo"] });
+  });
+
+  it("sends no number of people nobody typed", async () => {
+    const { body } = await panel({ state: "none", zone: "America/Chicago", rev: 0 });
+    click("We already agreed a time");
+    fireEvent.change(date(), { target: { value: "2027-01-06" } });
+    click("Record this time");
+    expect(body().agreed).not.toHaveProperty("people");
+  });
+
+  it("follows a zone that arrives later, and keeps one picked by hand", async () => {
+    const view = await panel({ state: "none", zone: null, rev: 0 });
+    click("We already agreed a time");
+    expect(zoneField().value).toBe("");
+    expect(screen.getByText("Pick the site's time zone: the job holds no place to read it from.")).toBeTruthy();
+    fireEvent.change(date(), { target: { value: "2027-01-06" } });
+    click("Record this time");
+    expect(view.press).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Pick the site's time zone.");
+    view.rerender({ ...proposed, rev: 1 });
+    expect(zoneField().value).toBe("America/Chicago");
+    fireEvent.change(zoneField(), { target: { value: "America/Denver" } });
+    view.rerender({ ...proposed, zone: "America/New_York", rev: 2 });
+    expect(zoneField().value).toBe("America/Denver");
+  });
+
+  it("asks to check the zone of a state with two, never calling it the site's", async () => {
+    await panel({ state: "none", zone: null, zoneGuess: "America/Chicago", rev: 0 });
+    click("We already agreed a time");
+    expect(zoneField().value).toBe("America/Chicago");
+    expect(screen.getByText("Check the site's time zone: this state has two.")).toBeTruthy();
+    expect(screen.queryByText("Times are in the site's time zone.")).toBeNull();
+  });
+
+  it("the site can change the zone it suggests times in", async () => {
+    const { body } = await panel(proposed);
+    click("None of these work");
+    fireEvent.change(zoneField(), { target: { value: "America/New_York" } });
+    expect(zoneField().value).toBe("America/New_York");
+    fireEvent.change(date(), { target: { value: "2027-01-06" } });
+    click("Send these times");
+    expect(body()).toEqual({ times: ["2027-01-06T15:00:00.000Z"], zone: "America/New_York" });
+  });
+
+  it("offers the days the server takes, counted in the site's zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-22T01:30:00.000Z")); // 19:30 on the 21st in Chicago
+      await panel({ state: "none", zone: "America/Chicago", rev: 0 }, "company");
+      click("We already agreed a time");
+      expect([date().min, date().max]).toEqual(["2026-11-21", "2027-12-21"]);
+      click("Propose a site visit");
+      expect(date().min).toBe("2026-12-21");
+      expect(date().max).toBe("");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("says Saved only over the rules that were sent", async () => {
+    let answer!: () => void;
+    const fetchMock = vi.fn(() => new Promise<Response>(resolve => { answer = () => resolve(new Response("{}", { status: 200 })); }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<VisitRulesSetting token="tok" rules={null} />);
+    fireEvent.click(screen.getByLabelText("Safety shoes"));
+    click("Save");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText("Photo ID at the front desk"));
+    answer();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText("Saved.")).toBeNull();
+    click("Save");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    answer();
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
+  });
+});
