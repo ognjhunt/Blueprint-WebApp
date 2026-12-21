@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Posting and the site's job page (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the attribute on the live page); the effect of `capture` on iOS Safari and Android Chrome is the HTML Media Capture behaviour (straight to the camera, no library), not run on a device
 - **Found:** 2026-12-21, on commit `acc0f35`
 

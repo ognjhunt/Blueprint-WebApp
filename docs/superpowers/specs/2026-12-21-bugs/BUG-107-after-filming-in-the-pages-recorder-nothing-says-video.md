@@ -2,7 +2,7 @@
 
 - **Severity:** P3
 - **Area:** Posting and the site's job page (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the page is real; the recorder is stood in for by a button that calls `onSaved`)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

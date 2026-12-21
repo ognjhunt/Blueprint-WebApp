@@ -2,7 +2,7 @@
 
 - **Severity:** P2 (a paid-execution authority is re-sent past its 20-attempt cap; only the Pipeline's own dedup stands between that and a second run)
 - **Area:** Evaluation and Pipeline results
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

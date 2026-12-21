@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Evaluation and Pipeline results
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (interleaving forced)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Outcomes, email and alerts; Security and platform
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (job emails and "Fullshift update" emails separately)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

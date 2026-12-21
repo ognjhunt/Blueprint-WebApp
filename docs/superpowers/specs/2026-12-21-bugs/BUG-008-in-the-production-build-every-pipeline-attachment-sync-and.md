@@ -2,7 +2,7 @@
 
 - **Severity:** P1 (it silences the RIGHTS hold the Pipeline reports; P0 if the Pipeline is known to send `blocked` / `needs_review` verdicts today)
 - **Area:** Evaluation and Pipeline results
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

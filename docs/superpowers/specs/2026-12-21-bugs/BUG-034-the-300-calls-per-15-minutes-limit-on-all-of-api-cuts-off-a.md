@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Security and platform
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (server side); client message by code-reading
 - **Found:** 2026-12-21, on commit `acc0f35`
 

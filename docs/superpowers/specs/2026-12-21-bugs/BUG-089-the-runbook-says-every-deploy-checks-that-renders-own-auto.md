@@ -2,7 +2,7 @@
 
 - **Severity:** P3
 - **Area:** Security and platform
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** code-reading (needs the live Render API to run)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

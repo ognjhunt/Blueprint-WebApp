@@ -2,7 +2,7 @@
 
 - **Severity:** P2 (silent loss of typed edits on a settings page after one short server or network failure)
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

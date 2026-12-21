@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Site's job page, terms and visits
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the dispatch check on the queued rows; the pump itself was not run)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

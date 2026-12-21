@@ -2,7 +2,7 @@
 
 - **Severity:** P3 (staff only; a full reload fixes it)
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

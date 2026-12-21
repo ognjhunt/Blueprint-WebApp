@@ -2,7 +2,7 @@
 
 - **Severity:** P3
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced for Past deployments, code-reading for the offer form
 - **Found:** 2026-12-21, on commit `acc0f35`
 

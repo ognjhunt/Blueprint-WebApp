@@ -2,7 +2,7 @@
 
 - **Severity:** P1 (a published offer then matches jobs heavier than the company's robots can lift, silently)
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 - **Owner decision needed:** offers already saved as "no limit" by this bug cannot be told apart from real ones; ask those companies to check their limit?

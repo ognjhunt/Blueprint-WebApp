@@ -1,31 +1,26 @@
 # Bugs found on 2026-12-21
 
-125 bugs (11 P1, 49 P2, 65 P3) found by reading and running the site at commit `acc0f35`. One file per bug. Nothing has been fixed.
+125 bugs (11 P1, 49 P2, 65 P3) found by reading and running the site at commit `acc0f35`. One file per bug. All 125 were fixed on 2026-12-21; each file says how the site behaved before that.
 
-23 more specs, numbered `SEC-…`, are not in this folder. They describe privacy and security problems that are still open, and this repository is public. The owner holds them. Where a spec here names one, read it before changing that code.
+23 more specs, numbered `SEC-…`, are not in this folder. They are about privacy and security, and this repository is public. The owner holds them. Where a spec here names one, read it before changing that code.
 
 ## How to use a spec
 
-Each spec has the same parts: what happens, what should happen, the cause with file and line, when it happens, the evidence, a proposed fix with its traps, and acceptance checks. The proposed fixes were not built or tested. Line numbers are from commit `acc0f35`.
+Each spec has the same parts: what happens, what should happen, the cause with file and line, when it happens, the evidence, a proposed fix with its traps, and acceptance checks. They are as written before the work, so some fixes differ from the one proposed, and the boxes are not ticked: the tests that came with each fix hold the behaviour now. Line numbers are from commit `acc0f35`.
 
 - **P1**: a main path fails, or work, money or answers are lost, with no way on for the person.
 - **P2**: something is wrong or lost, with a way round it or on a narrower path.
 - **P3**: small, rare or cosmetic, or a wrong record nobody acts on.
 
-## Fix first
+## What mattered most
 
-- [BUG-008](BUG-008-in-the-production-build-every-pipeline-attachment-sync-and.md): in the production build nothing the Pipeline sends to the attachment sync is stored, a "rights blocked" verdict included. Ship it together with [BUG-029](BUG-029-a-site-whose-rights-review-is-blocked-is-reported-ready-for.md), [BUG-030](BUG-030-two-pipeline-syncs-for-one-job-at-the-same-time-lose-one-of.md) and [BUG-031](BUG-031-a-later-sync-that-carries-rights-review-status-null-lifts-a.md), which it hides today.
+- [BUG-008](BUG-008-in-the-production-build-every-pipeline-attachment-sync-and.md): in the production build nothing the Pipeline sent to the attachment sync was stored, a "rights blocked" verdict included. It shipped together with [BUG-029](BUG-029-a-site-whose-rights-review-is-blocked-is-reported-ready-for.md), [BUG-030](BUG-030-two-pipeline-syncs-for-one-job-at-the-same-time-lose-one-of.md) and [BUG-031](BUG-031-a-later-sync-that-carries-rights-review-status-null-lifts-a.md), which it hides today.
 - [BUG-003](BUG-003-a-failed-first-attempt-in-one-video-format-locks-the-job.md), [BUG-004](BUG-004-a-video-that-was-stored-but-whose-journal-write-failed-is-a.md), [BUG-005](BUG-005-an-interrupted-second-video-can-never-be-resumed-retry-is.md), [BUG-006](BUG-006-after-send-a-new-video-no-preparation-status-can-ever-be.md) and [BUG-007](BUG-007-after-an-interrupted-recording-the-site-can-never-record-in.md): a site's video gets stuck with no way on.
 - [BUG-001](BUG-001-an-ordinary-job-description-is-held-as-if-it-held-a-phone.md): ordinary job descriptions are held and not listed.
 - [BUG-002](BUG-002-a-walkthrough-reading-that-gemini-refused-before-generating.md): about nine hours of Gemini being down blocks a job's reading, though no money was spent.
 - [BUG-009](BUG-009-checking-a-second-job-from-the-home-page-loses-its-words-its.md), [BUG-010](BUG-010-an-offers-weight-limit-typed-as-25-kg-50-lb-or-1-000-is.md) and [BUG-011](BUG-011-words-typed-in-the-home-pages-job-box-before-the-scripts-run.md): what a person typed is lost, or saved as something else.
 
-## Dates that matter
-
-- [BUG-048](BUG-048-on-and-after-1-january-every-page-built-in-the-old-year-is.md) starts on **1 January 2027**: pages built in 2026 are redrawn from scratch and the start form loses what was typed. A new build on or after that day also ends it, until the next new year.
-- [BUG-026](BUG-026-every-gemini-video-run-is-priced-at-a-flat-0-30-per-million.md): the gap between the recorded and the real Gemini price about doubles on **1 January 2027**.
-
-## Fix together
+## Bugs that belong together
 
 - Pipeline sync: [BUG-008](BUG-008-in-the-production-build-every-pipeline-attachment-sync-and.md), [BUG-029](BUG-029-a-site-whose-rights-review-is-blocked-is-reported-ready-for.md), [BUG-030](BUG-030-two-pipeline-syncs-for-one-job-at-the-same-time-lose-one-of.md), [BUG-031](BUG-031-a-later-sync-that-carries-rights-review-status-null-lifts-a.md)
 - A video upload that fails part-way: [BUG-004](BUG-004-a-video-that-was-stored-but-whose-journal-write-failed-is-a.md), [BUG-005](BUG-005-an-interrupted-second-video-can-never-be-resumed-retry-is.md), [BUG-006](BUG-006-after-send-a-new-video-no-preparation-status-can-ever-be.md), [BUG-083](BUG-083-a-finished-upload-is-reported-as-we-could-not-confirm-that.md), [BUG-084](BUG-084-after-a-crash-mid-upload-the-site-is-told-wait-a-minute-for.md)
@@ -45,17 +40,15 @@ Each spec has the same parts: what happens, what should happen, the cause with f
 - Release and rollback: [BUG-035](BUG-035-the-documented-rollback-command-always-refuses-because-main.md), [BUG-036](BUG-036-while-production-is-unhealthy-or-web-and-worker-run.md), [BUG-089](BUG-089-the-runbook-says-every-deploy-checks-that-renders-own-auto.md)
 - The company check's reading of a web page: [BUG-073](BUG-073-the-company-check-calls-a-real-companys-quote-not-on-the.md), [BUG-074](BUG-074-one-malformed-number-entity-on-a-companys-home-page-makes.md)
 
-## Decisions the owner needs to make
+## Choices made in the fixes, for the owner to confirm or change
 
-These specs need an answer from the owner:
+- [BUG-010](BUG-010-an-offers-weight-limit-typed-as-25-kg-50-lb-or-1-000-is.md): offers already saved as "no limit" cannot be told apart from real ones, so they are unchanged. Those companies can be asked to check their limit.
+- [BUG-019](BUG-019-withdrawing-a-job-leaves-its-planned-site-visit-in-both.md): withdrawing a job cancels a visit that is planned, and both sides' calendars are told.
+- [BUG-035](BUG-035-the-documented-rollback-command-always-refuses-because-main.md): the rollback script was mended, not dropped.
+- [BUG-036](BUG-036-while-production-is-unhealthy-or-web-and-worker-run.md): whoever may run Deploy by hand may release a repair while nothing healthy is live, by ticking `repair_unhealthy`. It is off by default.
+- [BUG-066](BUG-066-declining-changed-terms-also-stops-the-site-from-marking-the.md): "Not going ahead" on changed terms refuses only the change. The agreed terms stand, and the button says "Keep the current terms".
 
-- [BUG-010](BUG-010-an-offers-weight-limit-typed-as-25-kg-50-lb-or-1-000-is.md): Offers already saved as "no limit" by this bug cannot be told apart from real ones; ask those companies to check their limit?
-- [BUG-019](BUG-019-withdrawing-a-job-leaves-its-planned-site-visit-in-both.md): Does withdrawing a job cancel a visit that is already planned?
-- [BUG-035](BUG-035-the-documented-rollback-command-always-refuses-because-main.md): Mend the rollback script, or drop it and document "run Deploy with the last good commit, then revert the pull request"?
-- [BUG-036](BUG-036-while-production-is-unhealthy-or-web-and-worker-run.md): May an operator release a repair while nothing healthy is live, and who may press it?
-- [BUG-066](BUG-066-declining-changed-terms-also-stops-the-site-from-marking-the.md): Does "Not going ahead" on changed terms end the deployment already running?
-
-Before [BUG-006](BUG-006-after-send-a-new-video-no-preparation-status-can-ever-be.md) is fixed, someone must check what the Pipeline sends for a second video. Open [PR #1507](https://github.com/ognjhunt/Blueprint-WebApp/pull/1507) changes the text rules in [BUG-001](BUG-001-an-ordinary-job-description-is-held-as-if-it-held-a-phone.md); read it first.
+Records written before the fixes were not repaired: jobs that kept an answer the site had changed to "I am not sure" ([BUG-012](BUG-012-a-fact-the-site-changes-to-i-am-not-sure-stays-on-file-as.md)), old holds on refused video readings ([BUG-002](BUG-002-a-walkthrough-reading-that-gemini-refused-before-generating.md)) and Pipeline syncs that were lost ([BUG-008](BUG-008-in-the-production-build-every-pipeline-attachment-sync-and.md)), which have to be sent again.
 
 Two behaviours are pinned by tests, so they are not listed as bugs, but they may not be what the owner wants:
 
@@ -219,7 +212,7 @@ Seen in the code, but not shown to go wrong. Not counted above.
 - `GET /api/site-worlds/tasks` treats a failed read of the company's offer as "no offer".
 - `deploymentCoverage` reads "Texas, Oklahoma" as a city. Nothing uses that answer today.
 
-## What was checked, and what was not
+## What was checked when the bugs were looked for, and what was not
 
 Eleven areas were read, and most bugs were reproduced with a script against the repo's real code, using its in-memory Firestore, the Firebase emulators or a local Chrome. Every script was run a second time and its output compared with the claim. A spec whose confidence line says "code-reading" was not reproduced in full.
 

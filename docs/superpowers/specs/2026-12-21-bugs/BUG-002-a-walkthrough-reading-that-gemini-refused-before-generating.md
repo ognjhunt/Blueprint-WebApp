@@ -2,7 +2,7 @@
 
 - **Severity:** P1 (money ledger wrong and two main flows stop; nothing is overspent, the job is charged for nothing)
 - **Area:** Agents and money
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

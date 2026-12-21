@@ -2,7 +2,7 @@
 
 - **Severity:** P3
 - **Area:** Site's job page, terms and visits; Posting and the site's job page (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the `min` value, twice); that pickers grey out earlier days is standard behaviour and was not run in a real browser
 - **Found:** 2026-12-21, on commit `acc0f35`
 

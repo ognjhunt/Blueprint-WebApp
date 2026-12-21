@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Agents and money
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

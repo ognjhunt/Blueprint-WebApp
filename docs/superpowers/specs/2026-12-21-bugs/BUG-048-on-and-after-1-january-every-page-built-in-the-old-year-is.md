@@ -2,7 +2,7 @@
 
 - **Severity:** P2 (brings back a fixed bug on the main form for every visitor on a slow load, until the next build)
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (component, and the built site in Chrome)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

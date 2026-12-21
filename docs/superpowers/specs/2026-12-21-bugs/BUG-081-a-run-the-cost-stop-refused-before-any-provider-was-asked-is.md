@@ -2,7 +2,7 @@
 
 - **Severity:** P3 ($0.013 to $0.031 for each refused run; it also uses up the lane's tries)
 - **Area:** Agents and money
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the cost stop); code-reading (the adapter's early returns)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

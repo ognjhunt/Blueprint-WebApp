@@ -2,7 +2,7 @@
 
 - **Severity:** P1 (the site's first press; the box is on screen for seconds before it is safe to type in)
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the built site in Chrome)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

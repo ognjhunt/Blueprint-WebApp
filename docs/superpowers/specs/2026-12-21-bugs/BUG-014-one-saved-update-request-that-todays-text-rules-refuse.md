@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Job intake and text rules
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the staff page, the roundup, the retry loop); `stopRoundup`, `savedUpdate` and the expired-record clean-up by reading
 - **Found:** 2026-12-21, on commit `acc0f35`
 

@@ -2,7 +2,7 @@
 
 - **Severity:** P3 (about one cent a pass; the cap can be passed by that much)
 - **Area:** Agents and money
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced
 - **Found:** 2026-12-21, on commit `acc0f35`
 

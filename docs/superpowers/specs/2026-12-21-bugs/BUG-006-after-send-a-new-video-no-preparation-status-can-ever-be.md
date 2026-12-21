@@ -2,7 +2,7 @@
 
 - **Severity:** P1
 - **Area:** Video capture and Pipeline delivery
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the WebApp side; whether the Pipeline prepares second videos cannot be seen from this repository)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

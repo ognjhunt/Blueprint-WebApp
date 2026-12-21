@@ -2,7 +2,7 @@
 
 - **Severity:** P1
 - **Area:** Video capture and Pipeline delivery; Posting and the site's job page (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (server and page separately, then the real recorder against the real `savePart`)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

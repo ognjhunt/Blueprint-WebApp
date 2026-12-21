@@ -2,7 +2,7 @@
 
 - **Severity:** P2 (the only place a company sends its final terms and visit times; it works but is hard to read and fill in)
 - **Area:** Company pages, sign-in and staff (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (page rendered with the built stylesheets in Chrome)
 - **Found:** 2026-12-21, on commit `acc0f35`
 

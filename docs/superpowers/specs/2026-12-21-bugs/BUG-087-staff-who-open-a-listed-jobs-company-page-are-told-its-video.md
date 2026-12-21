@@ -2,7 +2,7 @@
 
 - **Severity:** P3
 - **Area:** Evaluation and Pipeline results
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced for the video; the 3D view and the simulation file call the same `companyMediaRefusal` with the same viewer id (company-media.ts:142 and :188, website-atlas-preview-views.ts:66, site-worlds.ts:606), read in code only
 - **Found:** 2026-12-21, on commit `acc0f35`
 

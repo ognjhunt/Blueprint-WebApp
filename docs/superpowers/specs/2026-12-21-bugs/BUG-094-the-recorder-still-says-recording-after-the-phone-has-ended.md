@@ -2,7 +2,7 @@
 
 - **Severity:** P3
 - **Area:** Posting and the site's job page (browser)
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (component with a recorder that stops by itself); that phones end the track on a call or when another app takes the camera is from the MediaRecorder/MediaStreamTrack specs, not run on a device
 - **Found:** 2026-12-21, on commit `acc0f35`
 

@@ -2,7 +2,7 @@
 
 - **Severity:** P2
 - **Area:** Shared reading and wording rules
-- **Status:** open, nothing changed yet
+- **Status:** fixed on 2026-12-21
 - **Confidence:** reproduced (the category, title, public row, fit and questions by the real functions)
 - **Found:** 2026-12-21, on commit `acc0f35`
 
