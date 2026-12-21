@@ -36,7 +36,7 @@ async function postJson(url: string, body: unknown, authorization?: string) {
   } catch {
     // Errors and vendor response bodies can contain credentials or event data.
   }
-  throw new Error("Measurement vendor delivery failed");
+  throw new Error("Measurement delivery failed");
 }
 
 function bounded(value: unknown, min: number, max: number): value is number {

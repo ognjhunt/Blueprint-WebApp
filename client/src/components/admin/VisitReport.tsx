@@ -119,7 +119,7 @@ export function VisitReportBody({ data }: { data: VisitReportData }) {
       <Table title="Session funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={data.funnel.filter(row => POSTING_OPEN || !row.label.startsWith("Job posting") || row.reached > 0).map(row =>
         [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
       <h3>All observed actions</h3><p className="staff-small">Share of all sessions with each action, including visits that began partway through a check.</p>
-      <Table title="Observed actions" columns={["Action", "Sessions", "Share"]} rows={data.interactions.filter(row =>
+      <Table title="Observed steps" columns={["Action", "Sessions", "Share"]} rows={data.interactions.filter(row =>
         POSTING_OPEN || !row.label.startsWith("Job posting") || row.sessions > 0).map(row =>
         [row.label, row.sessions, rate(row.sessions, totals.sessions)])} /></Panel>
     <Panel title="Campaigns and ads"><p className="staff-small">Up to 50 groups by session count. Outcomes as a share of sessions. Campaign and ad reflect the session’s first observed attribution.</p>

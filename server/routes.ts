@@ -58,7 +58,8 @@ import { requireAppCheck } from "./middleware/appCheck";
 import internalTaskEvaluationLaunchSubmissionsRouter from "./routes/internal-task-evaluation-launch-submissions";
 import { registerRetiredCapturerRoutes } from "./utils/retiredCapturerRoutes";
 
-import { adminMeasurementRouter, measurementRouter } from "./routes/measurement";
+import { adminMeasurementRouter } from "./routes/admin-measurement";
+import { measurementRouter } from "./routes/measurement";
 
 export function registerRoutes(app: Express) {
   // Capturer money and account routes are switched off (owner, 2026-11-11).

@@ -13,7 +13,8 @@ vi.mock("../utils/measurement", () => ({ readMeasurementWindow: read, ingestMeas
 vi.mock("../utils/access-control", () => ({
   hasAnyRole: async (res: express.Response, roles: string[]) => roles.includes(res.locals.firebaseUser.role),
 }));
-import { adminMeasurementRouter, measurementRequestGuard, measurementRouter } from "../routes/measurement";
+import { adminMeasurementRouter } from "../routes/admin-measurement";
+import { measurementRequestGuard, measurementRouter } from "../routes/measurement";
 
 let server: Server, base: string;
 beforeAll(async () => {

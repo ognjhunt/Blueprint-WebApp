@@ -114,6 +114,6 @@ describe("optional measurement vendors", () => {
 
   it("exposes only generic delivery failures", async () => {
     fetchMock.mockRejectedValue(new Error("private-fixture"));
-    await expect(forwardMeasurement(event)).rejects.toThrow(/^Measurement vendor delivery failed$/);
+    await expect(forwardMeasurement(event)).rejects.toThrow(/^Measurement delivery failed$/);
   });
 });
