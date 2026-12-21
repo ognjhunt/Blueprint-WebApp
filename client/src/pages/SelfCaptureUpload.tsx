@@ -1479,7 +1479,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {link.status === "unreachable" && (
         <div role="alert">
-          <p style={{ color: "var(--ms-muted)" }}>{link.message}</p>
+          <p style={{ color: "var(--ms-muted)", marginBottom: 16 }}>{link.message}</p>
           <button type="button" className="ms-button" onClick={() => {
             setLinkAttempt(value => value + 1); setStatusRefresh(value => value + 1); }}>{STATUS_READ_RETRY}</button>
         </div>
