@@ -477,3 +477,27 @@ describe("the record helpers", () => {
     expect(ft.markTime("junk", NOW)).toBeNull();
   });
 });
+
+describe("two marks of one day keep the order they were recorded in", () => {
+  const press = (input: Record<string, unknown>, iso: string) => ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", ...input } as any,
+    () => new Date(iso));
+
+  it("a stop dated that day, pressed the next day, stands after that day's earlier mark", async () => {
+    seed(); await send(); await agree();
+    await press({ state: "robot_working" }, "2026-12-21T15:00:00.000Z");
+    expect(await press({ state: "robot_stopped", date: "2026-12-21" }, "2026-12-22T09:00:00.000Z"))
+      .toEqual({ ok: true, atIso: "2026-12-21T15:00:00.001Z" });
+    expect(rec.currentStopOf(rec.deploymentMarksOf(intro()))).toHaveLength(1);
+    expect(await press({ state: "robot_working", date: "2026-12-21" }, "2026-12-22T09:01:00.000Z"))
+      .toEqual({ ok: true, atIso: "2026-12-21T15:00:00.002Z" });
+    expect(rec.currentStopOf(rec.deploymentMarksOf(intro()))).toHaveLength(0);
+  });
+
+  it("a mark dated before the day of a later mark still sorts before it", async () => {
+    seed(); await send(); await agree();
+    await press({ state: "robot_working" }, "2026-12-21T15:00:00.000Z");
+    expect(await press({ state: "robot_on_site", date: "2026-12-20" }, "2026-12-22T09:00:00.000Z"))
+      .toEqual({ ok: true, atIso: "2026-12-20T12:00:00.000Z" });
+    expect(rec.deploymentMarksOf(intro()).map(mark => mark.state)).toEqual(["robot_on_site", "robot_working"]);
+  });
+});

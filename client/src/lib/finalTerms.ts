@@ -332,6 +332,11 @@ export const DEPLOYMENTS_NONE = "No deployment agreed on Fullshift yet.";
 export const deploymentsAgreedCount = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed on Fullshift`;
 export const siteAgreedCount = (count: number) => `This site has agreed ${count} ${count === 1 ? "deployment" : "deployments"} through Fullshift`;
 
+/** The browser's own day, as a date field takes it. */
+export function localDay(now: Date = new Date()): string {
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
 export function finalTermsDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });

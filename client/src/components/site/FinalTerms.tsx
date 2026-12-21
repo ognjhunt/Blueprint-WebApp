@@ -7,6 +7,7 @@ import {
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, finalTermsStatementShown, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
   type DeploymentMarkState, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
 } from "@/lib/finalTerms";
+import { localDay } from "@/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASONS, NOT_GOING_AHEAD_REASON_LABELS, RATHER_NOT_SAY_LABEL } from "@/lib/jobOutcomeStates";
 import {
   STOPPED_EARLY_QUESTION, STOPPED_EARLY_REASONS, STOPPED_ENDINGS, STOPPED_ENDING_QUESTION, type StoppedEarlyReason, type StoppedEnding,
@@ -32,9 +33,6 @@ export function FinalTermsFacts({ terms, company, reader }: { terms: FinalTerms;
   </div>;
 }
 
-/** Today as the date field starts: the browser's own day. */
-const today = () => new Date().toISOString().slice(0, 10);
-
 /** How a stopped deployment ended, sent with a "Stopped" mark under `.2` terms. */
 export type StoppedMark = { ending: StoppedEnding; stoppedReason?: StoppedEarlyReason };
 
@@ -52,14 +50,15 @@ export function DeploymentMarks({ marks, company, reader, press, onChanged, show
   primary?: DeploymentMarkState | null;
   /** False where the page lists the marks elsewhere (the deployment record's "What has happened"). */
   listed?: boolean }) {
-  const [date, setDate] = useState(today());
+  // Empty means today, worked out when it is read: a page left open overnight sends the day of the press.
+  const [date, setDate] = useState("");
   const [busy, setBusy] = useState<DeploymentMarkState | null>(null);
   const [error, setError] = useState("");
   const [asking, setAsking] = useState<"ending" | "early" | null>(null);
   async function mark(state: DeploymentMarkState, stopped?: StoppedMark) {
     if (busy) return;
     setBusy(state); setError("");
-    const refused = await press(state, date, stopped);
+    const refused = await press(state, date || localDay(), stopped);
     setBusy(null);
     if (refused) setError(refused); else { setAsking(null); onChanged?.(); }
   }
@@ -69,7 +68,7 @@ export function DeploymentMarks({ marks, company, reader, press, onChanged, show
     <h4>{FINAL_TERMS_MARK_HEADING}</h4>
     {listed && marks.length > 0 && <ul>{marks.map((mark, index) => <li key={`${mark.state}-${mark.atIso}-${index}`}>
       {markWords(mark, company, reader)}, <time dateTime={mark.atIso}>{finalTermsDate(mark.atIso)}</time></li>)}</ul>}
-    <label className="final-terms-date">Date <input type="date" value={date} max={today()} onChange={event => setDate(event.target.value)} /></label>
+    <label className="final-terms-date">Date <input type="date" value={date || localDay()} max={localDay()} onChange={event => setDate(event.target.value)} /></label>
     <div className="final-terms-mark-buttons">
       {DEPLOYMENT_MARK_STATES.map(state => <button key={state} type="button" className={state === primary ? "ms-button" : "site-job-progress-mark"}
         disabled={busy !== null}

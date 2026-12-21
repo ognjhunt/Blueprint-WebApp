@@ -286,14 +286,17 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
 
 export type MarkDeploymentResult = { ok: true; atIso: string } | { ok: false; reason: "invalid" | "not_agreed" | "not_met" | "withdrawn" | "closed" };
 
-/** A date as the mark's time: today's moment, or midday UTC of an earlier day; never a later day. */
-export function markTime(date: string | undefined, now: Date): string | null {
+/** A date as the mark's time: today's moment, or midday UTC of an earlier day (later if need be); never a later day. */
+export function markTime(date: string | undefined, now: Date, recorded: readonly DeploymentMark[] = []): string | null {
   if (!date) return now.toISOString();
   const ms = isoDateMs(date);
   if (ms === null) return null;
   const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
   if (ms > today + 86_400_000) return null;
-  return ms >= today ? now.toISOString() : `${date}T12:00:00.000Z`;
+  if (ms >= today) return now.toISOString();
+  // A day has no time of its own: this mark stands after every mark already recorded for that day.
+  const after = recorded.map(mark => Date.parse(mark.atIso) + 1).filter(at => new Date(at).toISOString().startsWith(date));
+  return new Date(Math.max(Date.parse(`${date}T12:00:00.000Z`), ...after)).toISOString();
 }
 
 export type AgreedDeploymentRefusal = "not_met" | "withdrawn" | "not_agreed";
@@ -326,8 +329,8 @@ export async function markDeployment(input: { requestId: string; companyId: stri
   date?: string; ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
   const store = requireDb();
   if (!isDeploymentMarkState(input.state)) return { ok: false, reason: "invalid" };
-  const atIso = markTime(input.date, now());
-  if (!atIso) return { ok: false, reason: "invalid" };
+  const pressed = now();
+  if (!markTime(input.date, pressed)) return { ok: false, reason: "invalid" };
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
   let asksOtherSide = false;
   const result = await store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
@@ -335,6 +338,7 @@ export async function markDeployment(input: { requestId: string; companyId: stri
     if (!deployment.ok) return deployment;
     const { intro, introRef } = deployment;
     if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
+    const atIso = markTime(input.date, pressed, deploymentMarksOf(intro))!;
     const showsEnding = agreementShowsEnding(intro);
     const ended = showsEnding ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
     const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
