@@ -32,7 +32,8 @@ describe("know from the job packet whether a site visit is worth it", () => {
   it("is said on Find jobs, and no company page says a company decides without a visit", () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ jobs: [] }) });
     render(<Partners />);
-    expect(screen.getByText(VISIT_WORTH_IT_LINE, { exact: false })).toBeVisible();
+    expect(screen.getByText("See what businesses need before you make a site visit.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What a visit needs to confirm" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/without (?:a )?visit/i);
   });
 
