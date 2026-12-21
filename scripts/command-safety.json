@@ -70,7 +70,7 @@
     },
     "deploy:rollback": {
       "class": "live",
-      "effect": "Creates git revert commits on the current branch for every commit after --target (refuses a dirty tree or merges), runs a verify command and optionally GETs a health URL; it does not push or deploy."
+      "effect": "Creates git revert commits on the current branch for every pull request and direct commit after --target (refuses a dirty tree), then runs a verify command; it does not push or deploy."
     },
     "doctrine:verify": {
       "class": "local",
@@ -176,7 +176,7 @@
     },
     "scripts/deploy-rollback.mjs": {
       "class": "live",
-      "effect": "Creates git revert commits on the current branch for every commit after --target (refuses a dirty tree or merges); it does not push or deploy."
+      "effect": "Creates git revert commits on the current branch for every pull request and direct commit after --target (refuses a dirty tree); it does not push or deploy."
     },
     "scripts/release/render-rollback.mjs": {
       "class": "live",
