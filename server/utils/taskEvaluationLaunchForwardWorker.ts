@@ -144,6 +144,18 @@ export async function processTaskEvaluationLaunchForwardQueue(limit = 10) {
   let processed = 0;
   for (const { doc } of docs.slice(0, limit)) {
     const record = doc.data() as Record<string, any>;
+    // A launch the Pipeline has ended is never forwarded again. One left in the queue takes its receipt's state.
+    if (record.terminal_receipt) {
+      await withTaskEvaluationLaunchStoreTimeout(db.runTransaction(async transaction => {
+        const current = (await transaction.get(doc.ref)).data();
+        if (current?.state !== record.state || !current?.terminal_receipt) return;
+        transaction.set(doc.ref, {
+          state: current.terminal_receipt.status,
+          updated_at_iso: new Date().toISOString(),
+        }, { merge: true });
+      }));
+      continue;
+    }
     const result = await forwardStoredTaskEvaluationLaunch(record);
     if (result.skipped) continue;
     // Forwarding is an asynchronous, digest-bound intake operation. A Pipeline
