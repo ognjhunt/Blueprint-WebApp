@@ -76,16 +76,19 @@ export function jobDetailHints(kind: OfferJobType | null | undefined, exampleKey
  * that matches wins, and each is a verb or a noun of that kind of work: "linens" or "clean" alone say nothing ("Bring
  * clean linens to each floor" is a delivery, not laundry or cleaning).
  */
+// A truck or a trailer alone says nothing either: unloading needs its own word, or things coming off or out of one.
 const RULES: ReadonlyArray<[OfferJobType, RegExp]> = [
-  ["unloading", /\bunload\w*|\bdepalleti[sz]\w*|\btrailers?\b|\bshipping containers?\b|\bcontainers? (?:from|off)\b|\btrucks?\b/i],
+  ["unloading", /\b(?:un|off)-?load\w*|\bdepalleti[sz]\w*|\bcontainers? off\b|\b(?:off|from|out of)\s+(?:(?:the|a|an|our|each|every|incoming)\s+)?(?:\w+\s+)?(?:trucks?|trailers?|lorr(?:y|ies)|shipping containers?)\b|\bempty(?:ing)?\s+(?:(?:the|a|our|each|every)\s+(?:\w+\s+)?(?:trucks?|trailers?)|(?:(?:the|a|our|each|every)\s+)?shipping containers?)\b/i],
+  // Pallets put into a vehicle are carried there, not stacked.
+  ["transport", /\bload(?:s|ed|ing)?\s+(?:(?:the|full|our)\s+)?pallets?\s+(?:into|onto|on)\s+(?:(?:the|a|our)\s+)?(?:trucks?|trailers?|vans?|containers?)\b/i],
   ["palletizing", /\bpalleti[sz]\w*|\bpallets?\b/i],
   ["machine_tending", /\bcnc\b|\blathes?\b|\bmilling\b|\binjection[- ]mold\w*|\bpress brakes?\b|\bstamping\b|\bmachine[- ]tend\w*|\btend(?:s|ing)?\s+(?:the |a |each )?machines?\b|\bload(?:s|ing)?\s+(?:the |a |each |every )?(?:machine|press|lathe|mill|oven|fixture)s?\b|\b(?:power|hydraulic|punch) press\b/i],
-  ["cleaning", /\bmop\w*|\bvacuum\w*|\bscrub\w*|\bsweep\w*|\bwip(?:e|es|ed|ing)\b|\bdisinfect\w*|\bsaniti[sz]\w*|\bcleaning\b|\bclean(?:s|ed)?\s+(?:the|up|down|all|each|every|floors?|rooms?|restrooms?|bathrooms?|windows?|surfaces?|tables?|counters?|lobbies|lobby|halls?|hallways?)\b/i],
+  ["cleaning", /\bmop\w*|\bvacuum\w*|\bscrub\w*|\bsweep\w*|\bwip(?:e|es|ed|ing)\b|\bdisinfect\w*|\bsaniti[sz]\w*|\bcleaning\b|\bwash(?:es|ing)?\s+(?:(?:the|our|all|each|every)\s+)?(?:\w+\s+)?(?:trucks?|vans?|trailers?|vehicles?|windows?|floors?|walls?)\b|\bclean(?:s|ed)?\s+(?:the|up|down|all|each|every|floors?|rooms?|restrooms?|bathrooms?|windows?|surfaces?|tables?|counters?|lobbies|lobby|halls?|hallways?)\b/i],
   ["food_portioning", /\bportion(?:s|ing|ed)?\b/i],
   ["laundry_folding", /\bfold(?:s|ed|ing)?\b/i],
   ["sorting", /\bsort(?:s|ed|ing)?\b/i],
   ["packing_kitting", /\bpack(?:s|ed|ing)?\b|\bkit(?:s|ting)?\b|\bmailer\w*|\b(?:bottles?|slips?|tape|label)\b[^.!?]*\bcartons?\b|\bcartons?\b[^.!?]*\b(?:slips?|tape|label)\b/i],
-  ["transport", /\bdeliver\w*|\bbring(?:s|ing)?\b|\bcarry(?:ing)?\b|\bcarries\b|\bcarried\b|\btransport\w*|\bshuttl\w*|\bfetch\w*|\bhaul\w*|\bbetween (?:floors|rooms|departments|buildings|stations|areas)\b|\belevators?\b|\broutes?\b|\bcarts?\b|\btotes?\b/i],
+  ["transport", /\bdeliver\w*|\bbring(?:s|ing)?\b|\bcarry(?:ing)?\b|\bcarries\b|\bcarried\b|\btransport\w*|\bshuttl\w*|\bfetch\w*|\bhaul\w*|\bbetween (?:floors|rooms|departments|buildings|stations|areas)\b|\belevators?\b|\broutes?\b|\bcarts?\b|\btotes?\b|\bload(?:s|ed|ing)?\b[^.!?]*\b(?:into|onto|on|in)\s+(?:(?:the|a|an|our|each|every)\s+)?(?:\w+\s+)?(?:trucks?|trailers?|vans?|containers?)\b|\bload(?:s|ing)?\s+(?:(?:the|a|our|each|every)\s+)?(?:\w+\s+)?(?:trucks?|trailers?|vans?|shipping containers?)\b/i],
 ];
 
 export function jobKindFromWords(words: string): OfferJobType | null {

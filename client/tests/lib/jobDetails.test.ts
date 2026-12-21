@@ -114,6 +114,20 @@ describe("the kind of job read from the words", () => {
     ["Press the green button to start", null],
     ["Clean linens are stacked on the left", null],
     ["", null],
+    // A truck or a trailer alone says no kind, and loading one is not unloading it.
+    ["Load parcels from the conveyor into a trailer, stacked floor to ceiling.", "transport"],
+    ["Load boxes onto the truck", "transport"],
+    ["Loading shipping containers at the dock", "transport"],
+    ["Pack orders and load them on the truck.", "packing_kitting"],
+    ["Mop the floors in our warehouse after the trucks leave.", "cleaning"],
+    ["Wash our delivery trucks", "cleaning"],
+    ["Our trucks arrive at 6am", null],
+    ["Take cartons off the truck", "unloading"],
+    ["Cartons come out of the trailer onto the belt", "unloading"],
+    ["Empty the shipping containers", "unloading"],
+    ["Unload floor stacked cartons from trailers", "unloading"],
+    ["Offload the delivery van", "unloading"],
+    ["Truck unloading at bay 4", "unloading"],
   ];
   it.each(cases)("%s -> %s", (words, kind) => expect(jobKindFromWords(words)).toBe(kind));
 
