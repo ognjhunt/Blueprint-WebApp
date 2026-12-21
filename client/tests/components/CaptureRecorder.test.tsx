@@ -21,6 +21,13 @@ vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, st
 const fetchMock = vi.fn();
 let recorders: FakeRecorder[] = [];
 let trackSettings: MediaTrackSettings = {};
+let tracks: FakeTrack[] = [];
+type FakeTrack = { getSettings: () => MediaTrackSettings; stop: ReturnType<typeof vi.fn>; onended: (() => void) | null };
+const camera = () => {
+  const track: FakeTrack = { getSettings: () => trackSettings, stop: vi.fn(), onended: null };
+  tracks.push(track);
+  return { getVideoTracks: () => [track], getTracks: () => [track] };
+};
 
 class FakeRecorder {
   static isTypeSupported() { return true; }
@@ -48,10 +55,10 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("MediaRecorder", FakeRecorder);
-  const track = { getSettings: () => trackSettings, stop: () => undefined };
+  tracks = [];
   Object.defineProperty(window.navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: async () => ({ getVideoTracks: () => [track], getTracks: () => [track] }) },
+    value: { getUserMedia: async () => camera() },
   });
   Object.defineProperty(HTMLMediaElement.prototype, "play", { configurable: true, value: () => Promise.resolve() });
 });
@@ -257,4 +264,76 @@ it.each([404, 415, 422])("offers no Resume that cannot work after the finish is 
 
   expect(screen.getByRole("alert")).toHaveTextContent("Refused for good.");
   expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+});
+
+const STOPPED = "The camera stopped. Press Finish to send what you filmed, or film again.";
+
+it("says so when the phone ends the camera, and Finish sends what was filmed", async () => {
+  await startRecording();
+  await chunk("one");
+  // A call or another app takes the camera: the recorder stops on its own.
+  await act(async () => { recorders[0]!.stop(); });
+  await flush();
+  expect(screen.queryByText(/^Recording\./)).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(STOPPED);
+  expect(tracks[0]!.stop).toHaveBeenCalled();
+  expect(completions()).toHaveLength(0);
+
+  await press("Finish");
+  expect(completions()[0]).toMatchObject({ parts: 2 });
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+});
+
+it("can film again after the camera stops, as a new recording", async () => {
+  await startRecording();
+  await chunk("one");
+  await act(async () => { recorders[0]!.stop(); });
+  await flush();
+  await press("Open the camera");
+  await press("Start recording");
+  await chunk("two");
+  await press("Finish");
+
+  expect(completions()).toHaveLength(1);
+  expect(completions()[0]).toMatchObject({ parts: 2, sizeBytes: "two".length + "frames".length });
+});
+
+it("says the camera stopped when it goes before recording starts", async () => {
+  vi.useFakeTimers();
+  render(<CaptureRecorder token="tok" checklist={[]} />);
+  await flush();
+  await press("Open the camera");
+  await act(async () => { tracks[0]!.onended?.(); });
+  expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("The camera stopped.");
+});
+
+it("stops the recorder when the camera track ends first", async () => {
+  await startRecording();
+  await act(async () => { tracks[0]!.onended?.(); });
+  await flush();
+  expect(recorders[0]!.state).toBe("inactive");
+  expect(screen.getByRole("alert")).toHaveTextContent(STOPPED);
+});
+
+it("shows no camera notice after an ordinary Finish", async () => {
+  await startRecording();
+  await press("Finish");
+  expect(screen.queryByText(/camera stopped/)).toBeNull();
+});
+
+it("sends nothing more from a take once another is started", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(offline);
+  await chunk("old");
+  await act(async () => { recorders[0]!.stop(); });
+  await flush();
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(async () => reply(200));
+  await press("Open the camera");
+  await press("Start recording");
+  await flush(20_000);
+
+  expect(sent("PUT")).toHaveLength(0);
+  expect(screen.queryByText(/connection dropped/)).toBeNull();
 });

@@ -105,12 +105,13 @@ function supportedMp4Type(): string | null {
 type Take = {
   id: string;
   recorder: MediaRecorder;
+  stream: MediaStream;
   /** Resolves once the recorder has stopped and handed over its last piece. */
   stopped: Promise<void>;
   /** A finish is under way; another press or a second one must not start. */
   finishing: boolean;
-  /** The server refused this video: nothing more is sent. */
-  refused: boolean;
+  /** Refused by the server, or replaced by a new take: nothing more is sent. */
+  closed: boolean;
   /** Pieces still to send, and the index the first of them will take. */
   queue: Blob[];
   nextIndex: number;
@@ -150,6 +151,8 @@ type State =
   /** `notice`: the last piece did not send. Filming goes on regardless. */
   | { status: "recording"; sentParts: number; pendingParts: number; notice?: string }
   | { status: "uploading"; sentParts: number; pendingParts: number }
+  /** The phone ended the camera mid-take; what was filmed is still here. */
+  | { status: "camera_stopped" }
   /** Server has the whole recording. Distinct from "accepted". */
   | { status: "saved"; message: string }
   /** Saved, and something in it needs a person or a retry. */
@@ -197,7 +200,7 @@ export function CaptureRecorder(props: {
     take.sending = true;
 
     try {
-      while (!take.refused && take.queue.length) {
+      while (!take.closed && take.queue.length) {
         const part = take.queue[0]!;
         const index = take.nextIndex;
         const body = new FormData();
@@ -212,6 +215,7 @@ export function CaptureRecorder(props: {
         // into "0 pieces saved, connection dropped".
         for (let attempt = 0; attempt < MAX_PART_ATTEMPTS && !ok; attempt += 1) {
           if (attempt > 0) await sleep(1000 * 2 ** (attempt - 1));
+          if (take.closed) return;
           const controller = new AbortController();
           const timer = window.setTimeout(() => controller.abort(), PART_TIMEOUT_MS);
           try {
@@ -223,7 +227,7 @@ export function CaptureRecorder(props: {
             const { status } = response;
             if (!ok && status >= 400 && status < 500 && !PASSING_STATUSES.has(status)) {
               // Permission withdrawn, link expired, not a video. Stop rather than retry.
-              take.refused = true;
+              take.closed = true;
               const detail = (await response.json().catch(() => ({}))) as { error?: string };
               setState({
                 status: "failed",
@@ -237,6 +241,7 @@ export function CaptureRecorder(props: {
           } finally {
             window.clearTimeout(timer);
           }
+          if (take.closed) return;
         }
 
         if (!ok) {
@@ -272,6 +277,18 @@ export function CaptureRecorder(props: {
     if (!take.sending) take.drain = sendQueued(take);
     return take.drain;
   }, [sendQueued]);
+
+  const cameraEnded = useCallback((stream: MediaStream) => {
+    if (streamRef.current !== stream) return;
+    const take = takeRef.current;
+    if (take?.stream === stream) {
+      // The recorder's stop handler takes it from here.
+      if (take.recorder.state !== "inactive") take.recorder.stop();
+      return;
+    }
+    stopStream();
+    setState({ status: "failed", message: "The camera stopped.", recoverable: false });
+  }, [stopStream]);
 
   const start = useCallback(async () => {
     const mime = supportedMp4Type();
@@ -309,6 +326,8 @@ export function CaptureRecorder(props: {
     }
 
     streamRef.current = stream;
+    // A call, another app or a withdrawn permission ends the track.
+    stream.getTracks().forEach((track) => { track.onended = () => cameraEnded(stream); });
     if (videoRef.current) {
       videoRef.current.srcObject = stream;
       videoRef.current.play().catch(() => undefined);
@@ -326,8 +345,9 @@ export function CaptureRecorder(props: {
       wakeLockRef.current = null;
     }
 
-    setState({ status: "ready" });
-  }, []);
+    // Unless the camera ended while the lock was being asked for.
+    if (streamRef.current === stream) setState({ status: "ready" });
+  }, [cameraEnded]);
 
   const record = useCallback(() => {
     const stream = streamRef.current;
@@ -344,9 +364,18 @@ export function CaptureRecorder(props: {
     const take: Take = {
       id: crypto.randomUUID(),
       recorder,
-      stopped: new Promise<void>((resolve) => { recorder.onstop = () => resolve(); }),
+      stream,
+      stopped: new Promise<void>((resolve) => {
+        recorder.onstop = () => {
+          resolve();
+          // Stopped without Finish: the phone did it. Never go on saying "Recording."
+          if (take.finishing || take.closed) return;
+          stopStream();
+          setState({ status: "camera_stopped" });
+        };
+      }),
       finishing: false,
-      refused: false,
+      closed: false,
       queue: [],
       nextIndex: 0,
       sentBytes: 0,
@@ -358,6 +387,7 @@ export function CaptureRecorder(props: {
       startedAt: Date.now(),
       dimensions: widthPx && heightPx ? { widthPx, heightPx } : null,
     };
+    if (takeRef.current) takeRef.current.closed = true;
     takeRef.current = take;
 
     recorder.ondataavailable = (event) => {
@@ -369,7 +399,7 @@ export function CaptureRecorder(props: {
 
     recorder.start(TIMESLICE_MS);
     setState({ status: "recording", sentParts: 0, pendingParts: 0 });
-  }, [drainQueue]);
+  }, [drainQueue, stopStream]);
 
   /** The end of a take: the last piece, the rest of the queue, then `complete`. */
   const completeTake = useCallback(async (take: Take) => {
@@ -395,7 +425,7 @@ export function CaptureRecorder(props: {
     await take.drain;
     await drainQueue(take);
     // The refusal is already on screen, in the server's words.
-    if (take.refused) return;
+    if (take.closed) return;
 
     if (take.queue.length) {
       setState({
@@ -519,7 +549,7 @@ export function CaptureRecorder(props: {
     // deciding that nothing is left to send.
     await take.drain;
     await drainQueue(take);
-    if (!take.refused && !take.queue.length) await finish();
+    if (!take.closed && !take.queue.length) await finish();
   }, [drainQueue, finish, props.token]);
 
   if (state.status === "unsupported") {
@@ -580,6 +610,20 @@ export function CaptureRecorder(props: {
           </p>
           {state.notice && <p className="ms-field-hint">{state.notice}</p>}
           {shotLine}
+        </>
+      )}
+
+      {state.status === "camera_stopped" && (
+        <>
+          <p role="alert" style={{ color: "var(--ms-alert, #b00)" }}>
+            The camera stopped. Press Finish to send what you filmed, or film again.
+          </p>
+          <button className="ms-button ms-button-large" type="button" onClick={finish}>
+            Finish
+          </button>
+          <button className="ms-button" type="button" onClick={start}>
+            Open the camera
+          </button>
         </>
       )}
 
