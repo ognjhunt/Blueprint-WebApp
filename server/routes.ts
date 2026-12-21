@@ -49,6 +49,7 @@ import publicLiveJobsRouter from "./routes/public-live-jobs";
 import publicOpenNowRouter from "./routes/public-open-now";
 import publicCompaniesRouter from "./routes/public-companies";
 import publicJobOffersRouter from "./routes/public-job-offers";
+import publicJobCheckVideoRouter from "./routes/public-job-check-video";
 import verifyFirebaseToken from "./middleware/verifyFirebaseToken";
 import { requireAdminRole } from "./middleware/requireAdminRole";
 import { csrfCookieHandler, csrfProtection } from "./middleware/csrf";
@@ -126,6 +127,7 @@ export function registerRoutes(app: Express) {
   app.use("/api/public/companies", publicCompaniesRouter);
   // A listed company's offer for a kind of job, once a person has described one (owner, 2026-12-16).
   app.use("/api/public/job-offers", publicJobOffersRouter);
+  app.use("/api/public/job-check-video", publicJobCheckVideoRouter);
   app.use("/api/public/job-demo-preview", jobDemoPreviewRouter);
   app.use("/api/website-atlas-preview-downloads", websiteAtlasPreviewDownloadsRouter);
   app.use("/api/website-atlas-preview-views", websiteAtlasPreviewViewsRouter);

@@ -999,7 +999,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, run, recheck } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
+  const { status, checking, exampleOnly, run, recheck, video: checkVideo, removeVideo: removeCheckVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
   const [editingJob, setEditingJob] = useState(false);
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && !!jobFromHandoff() && !fromLink));
@@ -1754,7 +1754,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} check={check} clarify={directUpdates ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} check={check} clarify={directUpdates ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 

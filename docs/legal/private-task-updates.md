@@ -3,10 +3,18 @@
 ## Private job checks
 
 Checking a job is a separate action from posting it, asking for email updates or
-joining the roundup. Starting with notice `job-advice-2026-12-18.1`, Fullshift
+joining the roundup. Starting with notice `job-advice-2026-12-20.1`, Fullshift
 shows this text before a check or recheck.
 
-> We save your description and results privately for one year to improve job checks.
+> We save your description, any video you add and results privately for one year to improve job checks.
+
+The notice before it, `job-advice-2026-12-18.1`, read "We save your description
+and results privately for one year to improve job checks." The version changed
+because a check can now carry a video (below), read by a second provider and
+kept with the check. The earlier words still cover a check without a video, so a
+page loaded before the change is not turned away: its check is taken without a
+video and its record keeps the version pressed. A press under the earlier
+version never carries a video.
 
 Each accepted `POST /api/job-check` gets a random ID in `privateJobChecks`. Staff
 can use these records to understand demand and evaluate job checks. A retry
@@ -38,6 +46,72 @@ a privacy request, use the approximate submission time and work description to
 identify the relevant checks. Follow the existing identity and legal hold
 procedure before an authorized administrator deletes the matching Firestore
 documents. Never infer ownership from similar work alone.
+
+### A video added to a check
+
+The home page's box has an optional **Add video** button (owner, 2026-12-20).
+Nothing leaves the device until the person presses **Check my job**. From the
+moment a video is chosen the box shows this statement, and the video is recorded
+under its version, `job-check-video-2026-12-20.v1`.
+
+> By adding a video, you confirm you're allowed to film and share this work area. Companies won't see it, and we remove the sound.
+
+The check answers from the description first, as it does without a video. The
+video is sent beside it with `POST /api/job-check/video`. When it has been read,
+the check runs once more with what the video shows. A video that cannot be taken
+or read never holds the answer back: the page says so and the first result
+stands.
+
+What happens to the video:
+
+- **Taken:** MP4 or MOV, up to 150 MB and two minutes. The server checks the
+  first bytes and the length, removes the sound, and stores only that copy
+  without sound, under `jobCheckVideos/` in the storage bucket. The uploaded
+  original is deleted from the server's disk in the same request.
+- **Not a job's video:** the prefix is its own. Frame extraction and the
+  Pipeline never receive it, and no deployment company can see it or its
+  reading.
+- **Read once:** the video model at Google reads the copy without sound against
+  fixed instructions. It is asked for a summary, the steps, the items handled
+  and what looks hard for a robot. It is asked for no person, name, written text
+  or figure. The copy sent for reading is deleted there when the reading ends.
+- **Screened and sealed:** the reading passes the same screen as a description.
+  A line with contact details is dropped. What remains is encrypted with the
+  video's record in `privateJobCheckVideos`; no plain field holds it.
+- **Used by the check:** the reading travels beside the description. Quotes and
+  figures in a result still come from the description alone.
+- **Kept:** a video no check used is deleted after one day. A video a check used
+  is kept as long as that check, 365 days, then deleted with its file by the
+  worker that deletes expired checks.
+- **Staff:** a check's row says it used a video, and opening the check shows what
+  the reading said. The staff pages cannot play the video.
+- **Taken back:** while a video is in play, the line under the result ends with
+  **Remove video**. Pressing it takes the video out of every later check from
+  that page and deletes its file and record at once
+  (`DELETE /api/job-check/video/:id`). A result already on the page stays.
+- **Said truthfully:** the server says with each answer whether it used the
+  video. The page says "This result includes your video." only then. If the
+  second check fails, the first answer stays on the page untouched.
+- **Out of logs:** a video is reached by its id alone, so request logs record
+  `/api/job-check/video/[id]`, never the id.
+
+Limits: 100 videos a day in all and 5 a day from one visitor
+(`BLUEPRINT_JOB_CHECK_VIDEO_DAILY_LIMIT`, `BLUEPRINT_JOB_CHECK_VIDEO_VISITOR_DAILY_LIMIT`).
+A video is counted once it is known to be one the box takes, before it is stored
+or read, so a paid reading is never started uncounted and a refused file costs
+the visitor nothing. Before any bytes are read, only the visitor's own tries are
+counted, 20 a day, so empty or broken uploads from one address close nothing for
+anyone else. One IPv6 allocation counts as one visitor.
+Setting the daily limit to `0` turns videos off. Once the home page is idle it
+asks `GET /api/public/job-check-video` whether a video can be read right now, and
+takes the button away on a plain no, so a visitor is not offered a video that
+could not be read. That answer is the same for every visitor and counts nothing.
+`BLUEPRINT_JOB_CHECK_VIDEO_MODEL` names another reading model. The job check's
+own route still has no limit.
+
+For a privacy request, the check's `video` field names the
+`privateJobCheckVideos` document; its `object` field names the file. Delete the
+file, then the document, then the check.
 
 ### Personalized outreach links
 

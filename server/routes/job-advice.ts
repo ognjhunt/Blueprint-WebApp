@@ -1,5 +1,14 @@
+import { randomUUID } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import os from "node:os";
+import multer from "multer";
 import { logger } from "../logger";
-import { Router } from "express";
+import { Router, type Request } from "express";
+import { JOB_CHECK_VIDEO_MAX_BYTES } from "../../client/src/lib/jobCheckVideo";
+import { JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoReading, jobCheckVideoStatus,
+  storeJobCheckVideo } from "../utils/jobCheckVideo";
+import { trackBackgroundWork } from "../utils/gracefulShutdown";
+import { clientIpRateLimitKey } from "../utils/clientIp";
 import { productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { getUsableOpenAiApiKey } from "../utils/openaiApiHost";
 import { adviceRequest, getJobAdvice, reviewFailure } from "../utils/jobAdvice";
@@ -14,7 +23,15 @@ router.post("/", async (req, res) => {
   const input = adviceRequest.safeParse(req.body);
   if (!input.success || Object.keys(req.query).length) return res.sendStatus(400);
   if (!productionUpdatesEnabled()) return res.sendStatus(503);
-  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink);
+  // A video the person added, once it has been read: what it shows goes to the review beside the task. One that was not
+  // read, or is not held, changes nothing: the check runs on the words alone.
+  const video = input.data.video;
+  const seen = video ? await jobCheckVideoReading(video).catch(() => null) : null;
+  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink, seen ? video : undefined, input.data.consent);
+  // Said with the answer, so the page claims a video only for an answer that had one.
+  if (seen) res.set("X-Job-Check-Video", "used");
+  // A used video is kept as long as its check, not the one day an unused one gets.
+  if (seen && video) void trackBackgroundWork(Promise.resolve(claimJobCheckVideo(video)).catch(() => false));
   if (!getUsableOpenAiApiKey()) {
     void check.finish({ failure: { reason: "disabled" } });
     logger.warn({ event: "job_review_failed", reason: "disabled" }, "Job review unavailable");
@@ -26,7 +43,7 @@ router.post("/", async (req, res) => {
   const start = performance.now();
   let advice;
   try {
-    advice = await getJobAdvice(input.data.task, controller.signal, undefined, flags, telemetry);
+    advice = await getJobAdvice(input.data.task, controller.signal, undefined, flags, telemetry, seen ?? undefined);
   } catch (error) {
     // Only a coarse failure class. Never log the provider response or task.
     const failure = controller.signal.aborted ? { reason: "disconnected" } : reviewFailure(error);
@@ -41,5 +58,83 @@ router.post("/", async (req, res) => {
   logger.info({ event: "job_review_completed", flags: [...flags], clarification: !!advice.uncertain,
     overTenSeconds: performance.now() - start >= 10_000 }, "Job review completed");
   res.json(advice);
+});
+
+/**
+ * A video added to a job check on the home page (owner, 2026-12-20): `POST /api/job-check/video` takes one file in one
+ * request and answers with its id once the sound-free copy is stored; reading it goes on after the answer, and
+ * `GET /api/job-check/video/:id` says where that stands. The check then takes the id (`video` above).
+ *
+ * The job check has no limit of its own, and reading a video is a second paid service, so videos have their own limits.
+ * A visitor's try is counted before a byte is read (`admitJobCheckVideoTry`); the video itself is counted against the
+ * day once it is known to be one the box takes, before it is stored or read (`storeJobCheckVideo`). The upload is
+ * spooled to disk, never held in memory, and the spooled file is deleted whatever happens.
+ */
+const upload = multer({
+  storage: multer.diskStorage({ destination: os.tmpdir(), filename: (_req, _file, done) => done(null, `job-check-video-${randomUUID()}`) }),
+  limits: { fileSize: JOB_CHECK_VIDEO_MAX_BYTES, files: 1, fields: 2, fieldSize: 200 },
+});
+type VideoRequest = Request & { file?: { path: string; size: number; originalname: string } };
+const refuse = (res: { status(code: number): { json(body: unknown): unknown } }, error: unknown) => {
+  const refused = error instanceof JobCheckVideoRefused ? error : new JobCheckVideoRefused(503, "video_unavailable");
+  if (!(error instanceof JobCheckVideoRefused)) logger.warn({ event: "job_check_video_failed", phase: "route" }, "Job check video unavailable");
+  res.status(refused.status).json({ code: refused.code });
+};
+
+router.post("/video", async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (Object.keys(req.query).length) return res.sendStatus(400);
+  if (!productionUpdatesEnabled()) return res.sendStatus(503);
+  // A body that says it is larger than a video may be is turned away before it is read (the form adds a few hundred bytes).
+  if (Number(req.get("Content-Length")) > JOB_CHECK_VIDEO_MAX_BYTES + 65_536) return refuse(res, new JobCheckVideoRefused(413, "video_too_large"));
+  try {
+    // The visitor as the server's own limiters key one (the address behind the proxy; one IPv6 allocation is one visitor).
+    await admitJobCheckVideoTry(clientIpRateLimitKey(req));
+  } catch (error) {
+    return refuse(res, error);
+  }
+  next();
+}, (req, res, next) => {
+  upload.single("video")(req, res, (error: unknown) => {
+    if (!error) return next();
+    const tooLarge = (error as { code?: unknown } | null)?.code === "LIMIT_FILE_SIZE";
+    return tooLarge ? refuse(res, new JobCheckVideoRefused(413, "video_too_large")) : res.sendStatus(400);
+  });
+}, async (req: VideoRequest, res) => {
+  const file = req.file;
+  if (!file) return res.sendStatus(400);
+  try {
+    const { id } = await storeJobCheckVideo(file, typeof req.body?.statement === "string" ? req.body.statement : "", clientIpRateLimitKey(req));
+    res.status(201).json({ video: id });
+  } catch (error) {
+    refuse(res, error);
+  } finally {
+    await unlink(file.path).catch(() => undefined);
+  }
+});
+
+router.get("/video/:id", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!productionUpdatesEnabled()) return res.sendStatus(503);
+  // A record that could not be read just now is not "no such video": the page asks again (review, 2026-12-20).
+  let status;
+  try {
+    status = await jobCheckVideoStatus(req.params.id);
+  } catch {
+    return res.sendStatus(503);
+  }
+  return status ? res.json({ status }) : res.sendStatus(404);
+});
+
+/** The page that sent a video takes it back: its file and record are deleted now, not at the end of their time. */
+router.delete("/video/:id", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!productionUpdatesEnabled()) return res.sendStatus(503);
+  try {
+    return res.sendStatus(await deleteJobCheckVideo(req.params.id) ? 204 : 404);
+  } catch {
+    logger.warn({ event: "job_check_video_failed", phase: "delete" }, "Job check video could not be deleted");
+    return res.sendStatus(503);
+  }
 });
 export default router;

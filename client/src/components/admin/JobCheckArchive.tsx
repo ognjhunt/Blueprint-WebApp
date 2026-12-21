@@ -11,10 +11,14 @@ type Cursor = { startedAt: number; id: string };
 type Row = Pick<JobAdvice, "kind" | "goal"> & {
   id: string; source: string; startedAt: number; durationMs?: number; characters: number;
   status: string; state?: string; reason?: string; flags?: string[]; viaEmail?: boolean;
+  /** Set when the check used a video the person added on the home page (owner, 2026-12-20). */
+  video?: string;
 };
 type Page = { rows: Row[]; next: Cursor | null };
 type Check = {
   id: string; task: string; advice: JobAdvice | null; metadata: Record<string, unknown>;
+  /** What the check was told the video shows, while the video is still kept. Never the video itself. */
+  video?: string | null;
   outreach?: { recipient: string; label: string; createdAt: number; reference: string } | null;
 };
 
@@ -67,7 +71,7 @@ export function JobCheckArchive() {
             onClick={() => open ? select(undefined) : void load({ id: row.id })}>
             <span className="admin-job-row">
               <strong>{[row.kind && jobKindLabel(row.kind), row.state, row.goal, row.status, row.reason].filter(Boolean).join(" · ")}</strong>
-              <span className="staff-row-meta">{new Date(row.startedAt).toLocaleString()} · {row.viaEmail && "Email link · "}{row.source} · {row.characters.toLocaleString()} characters
+              <span className="staff-row-meta">{new Date(row.startedAt).toLocaleString()} · {row.viaEmail && "Email link · "}{row.video && "Video · "}{row.source} · {row.characters.toLocaleString()} characters
                 {row.durationMs != null && " · " + (row.durationMs / 1000).toFixed(1) + " s"}</span>
               {!!row.flags?.length && <span>Check flagged fields · {row.flags.join(", ")}</span>}
             </span>
@@ -81,6 +85,10 @@ export function JobCheckArchive() {
             </div> : row.viaEmail && <p>Original email details unavailable.</p>}
             <strong>Submitted description</strong>
             <p style={{ whiteSpace: "pre-wrap" }}>{selected.task}</p>
+            {selected.video && <>
+              <strong>What the video showed</strong>
+              <p style={{ whiteSpace: "pre-wrap" }}>{selected.video}</p>
+            </>}
             {selected.advice && <>
               <strong>Assessment</strong>
               <p>{[selected.advice.approach ?? selected.advice.capability, selected.advice.limitation, selected.advice.outlook].filter(Boolean).join(" ")}</p>

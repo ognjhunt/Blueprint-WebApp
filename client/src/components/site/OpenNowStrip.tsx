@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { afterIdle } from "@/lib/afterIdle";
 import { FIND_JOBS_PATH } from "@/lib/publicCopy";
 import { OPEN_JOBS_LINK_LABEL, publicJobHref, publicJobMeta, publicJobsListRead, type PublicJobView } from "@/lib/publicJobs";
 
@@ -6,23 +7,6 @@ export const OPEN_NOW_LABEL = "Open now";
 
 /** The newest public job's meta line, worded as its card on Find jobs words it: kind of robot, state, when posted. */
 export const openNowMeta = (job: Pick<PublicJobView, "robot" | "state" | "postedAgo">) => publicJobMeta(job);
-
-/** Runs `work` once the page has loaded and the browser is idle, so it is never in the first paint's way. */
-function afterIdle(work: () => void): () => void {
-  let idle: number | undefined;
-  let timer: number | undefined;
-  const schedule = () => {
-    if (typeof window.requestIdleCallback === "function") idle = window.requestIdleCallback(work, { timeout: 4000 });
-    else timer = window.setTimeout(work, 1500);
-  };
-  if (document.readyState === "complete") schedule();
-  else window.addEventListener("load", schedule, { once: true });
-  return () => {
-    window.removeEventListener("load", schedule);
-    if (idle !== undefined) window.cancelIdleCallback?.(idle);
-    if (timer !== undefined) window.clearTimeout(timer);
-  };
-}
 
 /**
  * The home page's "Open now" strip under the hero (direction A, 2026-12-11): the newest open job that has a public page,

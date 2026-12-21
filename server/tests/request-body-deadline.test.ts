@@ -38,8 +38,14 @@ function slowPost(port: number, path: string, gapMs: number): Promise<number> {
 }
 
 describe("per-route request body deadline", () => {
-  it("keeps the 300 s default everywhere and gives only the whole-video upload an hour", () => {
+  it("keeps the 300 s default everywhere and gives only the two whole-video uploads an hour", () => {
     expect(requestBodyTimeoutMs("POST", "/api/self-capture/uploads/tok")).toBe(60 * 60_000);
+    // A video added to a job check on the home page (owner, 2026-12-20) is one request from a phone too.
+    expect(requestBodyTimeoutMs("POST", "/api/job-check/video")).toBe(60 * 60_000);
+    expect(requestBodyTimeoutMs("POST", "/api/job-check/video/")).toBe(60 * 60_000);
+    expect(requestBodyTimeoutMs("POST", "/api/job-check")).toBe(300_000);
+    expect(requestBodyTimeoutMs("GET", "/api/job-check/video")).toBe(300_000);
+    expect(requestBodyTimeoutMs("POST", "/api/job-check/video/7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11")).toBe(300_000);
     expect(requestBodyTimeoutMs("POST", "/api/self-capture/uploads/tok/parts/complete")).toBe(300_000);
     expect(requestBodyTimeoutMs("PUT", "/api/self-capture/uploads/tok")).toBe(300_000);
     expect(requestBodyTimeoutMs("POST", "/api/inbound-request")).toBe(300_000);

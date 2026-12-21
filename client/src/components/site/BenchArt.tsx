@@ -47,7 +47,8 @@ const LINE_PATHS = {
   "warn": "M12 3l10 17H2ZM12 9v4m0 3v.5",
   "up": "M5 15l7-7 7 7",
   "edit": "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
-  "doc": "M5 2h10l4 4v16H5zM9 10h6M9 14h6M9 18h4"
+  "doc": "M5 2h10l4 4v16H5zM9 10h6M9 14h6M9 18h4",
+  "clip": "M21.4 11l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"
 } as const;
 export type LineIconName = keyof typeof LINE_PATHS;
 

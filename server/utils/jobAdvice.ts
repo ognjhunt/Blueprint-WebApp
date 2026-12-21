@@ -8,16 +8,20 @@ import { containsContactDetails, identifyingDetailsRemoved } from "../../client/
 import { z } from "zod";
 import { measure, readMeasures } from "./jobMeasures";
 import { hasMoney, withoutPay } from "../../client/src/lib/jobMoney";
-import { activities, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSION, REVIEW_LIMIT, goalValues, safeAdviceText, type JobAdvice } from "../../client/src/lib/jobAdvice";
+import { activities, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSION, ADVICE_VERSION_BEFORE_VIDEO, REVIEW_LIMIT, goalValues, safeAdviceText, type JobAdvice } from "../../client/src/lib/jobAdvice";
 import { PILOT_OFFER_JOB_TYPES, usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "./openaiApiHost";
 
 export const screened = (s: string) => safeAdviceText(s) && !containsContactDetails(s)
   && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] });
 export const adviceRequest = z.object({
-  consent: z.literal(ADVICE_VERSION), task: z.string().trim().max(REVIEW_LIMIT).refine(screened),
+  consent: z.enum([ADVICE_VERSION, ADVICE_VERSION_BEFORE_VIDEO]), task: z.string().trim().max(REVIEW_LIMIT).refine(screened),
   emailLink: z.string().regex(/^[a-f0-9]{48}$/).optional().catch(undefined),
-}).strict();
+  // A video added on the home page (owner, 2026-12-20), by the id its upload returned. Anything else is dropped: the check
+  // then runs on the words alone.
+  video: z.string().uuid().optional().catch(undefined),
+  // The earlier notice says nothing of a video, so a press under it never carries one.
+}).strict().refine(body => body.consent === ADVICE_VERSION || !body.video);
 // Suppliers, figures and actions stay under application control. Screen all
 // generated display text independently of the user's original quotes.
 const line = z.string().trim().max(600).refine(s => screened(s) && !hasMoney(s) &&
@@ -193,7 +197,12 @@ const usageSchema = z.object({ usage: z.object({
   output_tokens_details: z.object({ reasoning_tokens: tokens }).nullish(),
 }) });
 
-export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>, telemetry?: ReviewTelemetry): Promise<JobAdvice> {
+/**
+ * `video` is what a video the person added shows, as the video reader described it (`jobCheckVideo.ts`). It travels beside
+ * the task, never inside it: every quote and figure below is still checked against the task alone.
+ */
+export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>, telemetry?: ReviewTelemetry,
+  video?: string): Promise<JobAdvice> {
   if (!screened(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
@@ -201,13 +210,13 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const stop = AbortSignal.timeout(reviewBudgetMs(task));
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
-  const instructions = jobAdviceInstructions(demos, evidence, answered);
+  const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video));
   if (telemetry) telemetry.promptHash = createHash("sha256").update(JSON.stringify([instructions, schema])).digest("hex");
   const raw = await call("responses", {
     ...reviewModel, store: false, max_output_tokens: detailedJob(task) ? 2400 : 1500,
     text: { format: { type: "json_schema", name: "job_review", strict: true, schema } },
     instructions,
-    input: "Return JSON. Task: " + JSON.stringify({ task }),
+    input: "Return JSON. Task: " + JSON.stringify(video ? { task, video } : { task }),
   }, budget);
   if (telemetry) {
     const usage = usageSchema.safeParse(raw).data?.usage;

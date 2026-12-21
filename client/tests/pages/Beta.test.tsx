@@ -22,6 +22,17 @@ describe("the questions page", () => {
     expect(document.body.textContent).not.toMatch(/\$\s?\d|per introduction|fee on/i);
   });
 
+  // A video can be added to a check on the home page (owner, 2026-12-20): the page says where it goes and what is kept.
+  it("says what happens to a video added to a job check", () => {
+    render(<Beta />);
+    const checking = screen.getByRole("region", { name: "Checking a job" });
+    expect(checking).toHaveTextContent("When you check a job, we send the description and any follow-up response to OpenAI. "
+      + "If you add a video, we send it to Google without its sound, and what it shows goes to OpenAI with your description.");
+    expect(checking).toHaveTextContent("we privately keep the submitted description, any video you added without its sound, the result and technical details for one year");
+    expect(checking).toHaveTextContent("A video that no check used is deleted after a day.");
+    expect(checking).toHaveTextContent("Companies cannot see them.");
+  });
+
   it("says what is in the job packet and what it is not", () => {
     render(<Beta />);
     const packet = screen.getByRole("region", { name: "Your job packet" });

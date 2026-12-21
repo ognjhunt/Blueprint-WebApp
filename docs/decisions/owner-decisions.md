@@ -9,6 +9,89 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-20: a job check can take a video (owner)
+
+Asked whether the home page's box should take a video as the V2 prototype's
+does, the agent first answered that a video needs a posted job. The owner
+answered that the same check could read the video and add what it shows to the
+analysis, and that a site which checks a job now would otherwise be asked for a
+video later. The agent laid out what that takes and the owner said "Build it".
+Asked which model should read the video, the owner chose Gemini Neon ("i think
+gemini neon is the move"). The owner then asked for the work to be merged and
+deployed when complete.
+
+What changed:
+
+- **The home box** has an optional **Add video** button in its button row,
+  after "Check my job". The box, the examples and the Tab order before the row
+  are as they were, and the box still needs words. Nothing leaves the device
+  before the press.
+- **The first answer is from the words**, exactly as without a video. The video
+  goes up beside it. When it has been read the check runs once more with what
+  the video shows, and one line under the result says where the video stands.
+  A video that cannot be taken or read never holds the answer back.
+- **The server** takes MP4 or MOV up to 150 MB and two minutes, removes the
+  sound, stores only that copy, has it read once, and seals the reading with the
+  video's record. A used video is kept as long as its check, one year; an unused
+  one is deleted after a day.
+- **Staff** see on a check that it used a video and what the reading said.
+
+The rules the checks carry:
+
+- A check's video is not a job's video. It has its own storage prefix, which
+  frame extraction does not act on, so nothing downstream receives it. A job's
+  video is still added on the job page, and the posting form still takes none.
+- No deployment company sees a check's video or its reading. Showing one to a
+  company needs the site's own press at that time, which is not built.
+- Quotes and figures in a result still come from the person's words alone. The
+  reading travels beside the description and is never quoted as the person's.
+- The reader is asked for no times and no counts. Counting repetitions from
+  video is unreliable in every general model the owner compared, and a wrong
+  cycle count becomes a wrong throughput. The video is kept, so cycles can be
+  measured properly later.
+- Money: the job check has no limit of its own (owner, 2026-12-18) and reading
+  a video is a second paid service, so videos have their own limits, counted
+  before any bytes are accepted: 100 a day in all and 5 a day from one visitor.
+  A daily limit of 0 turns videos off. The reading model is its own setting, so
+  the model and spending guard for a posted job's video are untouched.
+- The button is offered from the first draw. Once the page is idle it asks the
+  server whether a video can be read right now, and a plain no takes the button
+  away, so no visitor is offered a video that could not be read.
+- The notice shown before a check names the video and has a new version,
+  `job-advice-2026-12-20.1`. The statement shown with a chosen video is recorded
+  with the video as `job-check-video-2026-12-20.v1`. Both are pinned in
+  `client/tests/recordedStatements.guard.test.ts`.
+
+Changed the same night, after a review by a second agent that had not seen the
+first one's reasoning and before anything was deployed:
+
+- The second check, with the video, is quiet. The first answer stays on the page
+  while it is out and stays for good unless the second one comes back made with
+  the video. As first written, a second check that failed replaced a good answer
+  with a failed one.
+- The server says with each answer whether it used the video, and the page says
+  a result includes the video only then.
+- The line under the result ends with **Remove video**, which takes the video
+  out of later checks and deletes it at once.
+- A video counts against the day's limits only once it is known to be one the
+  box takes. Before that only the visitor's own tries are counted, so empty
+  uploads from one address cannot use up the day for everyone.
+- A video's record is written before its file, so the worker that deletes by
+  record can never miss a file. A video's id never enters a request log.
+- A page loaded before the notice changed still presses under the earlier
+  version. Its words cover a check without a video, so that check is taken and
+  recorded under the version pressed (owner, 2026-12-02: an earlier press stands
+  while its words cover what happens).
+
+Not built: carrying the video onto a request to be told, so it is there when a
+site is written to later, and any way for a company to see it. The Privacy
+Policy and Terms pages are unchanged; the Questions page says what happens to a
+video.
+
+The three new sentences a visitor reads (the notice, the statement, and the
+lines under the result) are the agent's draft. The owner asked for the work to
+be deployed without first reading them, so they are live as drafts until the
+owner accepts or changes them.
 ## 2026-12-20: the staff Numbers page starts with what the site has collected (owner)
 
 With V2 parked, the owner asked for totals of what this website now collects:

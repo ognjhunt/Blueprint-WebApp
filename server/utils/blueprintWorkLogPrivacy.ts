@@ -24,6 +24,8 @@ const SIGNED_LINK_PATH_ROUTES = ["/api/site-task-brief/", "/api/self-capture/upl
 export function privateWorkLogPath(url: string): string {
   const path = url.split("?", 1)[0];
   const lowered = path.toLowerCase();
+  // A job check's video is reached by its id alone, so the id never enters a log (review, 2026-12-20).
+  if (/^\/api\/job-check\/video\/[^/]+\/?$/.test(lowered)) return "/api/job-check/video/[id]";
   if (/^\/(?:post|contact\/site-operator)\/?$/.test(lowered) || lowered.startsWith("/api/job-check") || lowered.startsWith("/api/task-updates")) return path;
   const linkRoute = SIGNED_LINK_PATH_ROUTES.find(prefix => lowered.startsWith(prefix));
   if (linkRoute) return `${linkRoute}[link]${path.slice(linkRoute.length).replace(/^[^/]*/, "")}`;
