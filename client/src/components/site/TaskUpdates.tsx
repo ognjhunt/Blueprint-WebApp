@@ -77,6 +77,9 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
   const [changed, setChanged] = useState<{ original?: number; text: string }>();
   const pace = barrier === "pace" || barrier === "price" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
   const [pending, setPending] = useState<UpdateRequest | null>(null);
+  // The server sends one code a minute for a task, and a code fits only the answers it was asked for with.
+  // It cannot say so (its receipt is the same for everyone), so the page remembers what it last asked.
+  const coded = useRef(new Map<string, { at: number; answers: string }>());
   const shownTask = pending?.task ?? brief;
   const [omit, setOmit] = useState(false);
   const requirements = !omit && brief === task.task ? task.requirements : undefined;
@@ -151,8 +154,15 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
         email, ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
         ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields) }), consent: UPDATE_VERSION };
+      const answers = JSON.stringify(request);
+      const same = JSON.stringify([email.toLowerCase(), request.kind, request.task.toLowerCase().replace(/[.?!]+$/, "")]);
+      const last = coded.current.get(same);
+      const recent = last && Date.now() - last.at < 60_000;
+      if (recent && last.answers !== answers)
+        return setError("Your last code only fits your earlier answers. Wait a minute, then send again.");
       const requested = await send("request", request);
       if (revision !== current.current) return;
+      if (requested && !recent) coded.current.set(same, { at: Date.now(), answers });
       if (requested) setPending(request);
       else setError("Check your answers. Leave addresses, contact details and pay out of written answers.");
     } catch (error) {

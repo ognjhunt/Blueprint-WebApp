@@ -26,6 +26,7 @@ async function send() {
   fireEvent.change(screen.getByLabelText("Email for updates"), { target: { value: "me@fixture.example" } });
   await act(async () => { fireEvent.submit(screen.getByLabelText("Email for updates").closest("form")!); });
 }
+const retry = () => fireEvent.click(screen.getByRole("button", { name: "Review answers or retry" }));
 
 it("sends a description typed over two lines as one line", async () => {
   form();
@@ -34,3 +35,21 @@ it("sends a description typed over two lines as one line", async () => {
   expect(sent[0].task).toBe("Stack sealed cases. Wrap each pallet.");
 });
 
+it("says to wait when answers change right after a code was sent, which would not fit them", async () => {
+  form();
+  write("Stack sealed cases.");
+  await send();
+  retry();
+  await send();
+  expect(sent).toHaveLength(2);
+  expect(screen.getByLabelText("Verification code")).toBeInTheDocument();
+  retry();
+  fireEvent.change(screen.getByLabelText("Job state (optional)"), { target: { value: "TX" } });
+  await send();
+  expect(sent).toHaveLength(2);
+  expect(screen.getByRole("alert")).toHaveTextContent("Wait a minute, then send again.");
+  vi.setSystemTime(new Date("2026-12-21T12:01:01Z"));
+  await send();
+  expect(sent).toHaveLength(3);
+  expect(sent[2].state).toBe("TX");
+});
