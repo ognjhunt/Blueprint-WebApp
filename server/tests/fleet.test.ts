@@ -124,6 +124,18 @@ with tempfile.TemporaryDirectory() as folder:
   expect(JSON.stringify(row)).not.toContain("private");
 });
 
+it("tells a technician that a station is already connected apart from a refusal", async () => {
+  const {posterEmailKey} = await import("../utils/sitePoster");
+  const email = "second-tech@example.com", tech = createPosterJobsToken(posterEmailKey(email)!);
+  const owner = createPosterJobsToken("e1-"+"f".repeat(64));
+  await post("stations",owner,{action:"add",name:"Connected"});
+  const [{id}] = await list(owner);
+  expect((await post("stations",owner,{action:"access",id,email,role:"technician"})).status).toBe(204);
+  const {code} = await (await post("stations",tech,{action:"repair",id})).json();
+  expect((await post("pair",code,{})).status).toBe(200);
+  expect((await post("stations",tech,{action:"repair",id})).status).toBe(409);
+});
+
 it("limits team grants to one station and revokes even pending technician codes", async () => {
   const {posterEmailKey} = await import("../utils/sitePoster");
   const email = "tech@example.com", tech = createPosterJobsToken(posterEmailKey(email)!);
