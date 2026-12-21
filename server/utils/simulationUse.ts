@@ -20,6 +20,7 @@ import { FieldValue } from "firebase-admin/firestore";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { STAFF_MEDIA_VIEWER_ID } from "./staffViewer";
 
 export const SIMULATION_USE_COLLECTION = "simulationUse";
 export const SIMULATION_USE_KINDS = ["viewer_open", "download"] as const;
@@ -45,6 +46,8 @@ export function startsSimulationDownload(range: string | undefined | null): bool
  */
 export function recordSimulationUse(jobId: string, companyId: string, kind: SimulationUseKind): void {
   if (!db || !JOB_ID.test(jobId) || !COMPANY_ID.test(companyId) || !SIMULATION_USE_KINDS.includes(kind)) return;
+  // These count companies' use; a staff view is not one.
+  if (companyId === STAFF_MEDIA_VIEWER_ID) return;
   try {
     const ref = db.collection("inboundRequests").doc(jobId).collection(SIMULATION_USE_COLLECTION).doc(simulationUseDocId(companyId, kind));
     Promise.resolve(ref.set({ companyId, kind, count: FieldValue.increment(1), lastAtIso: new Date().toISOString() }, { merge: true }))
