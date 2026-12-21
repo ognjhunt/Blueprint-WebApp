@@ -51,7 +51,11 @@ export function Frame({
    */
   held?: boolean;
 }) {
-  const ready = !query.isLoading && !query.error;
+  // A page already drawn keeps what it has, and what is being typed, when a later read fails; a refusal to this account
+  // (signed out, no access) still replaces it.
+  const refused = query.error instanceof WorkspaceRequestError && (query.error.status === 401 || query.error.status === 403);
+  const failure = !query.data || refused ? query.error : null;
+  const ready = !query.isLoading && !failure;
   const width = layout === "narrow" || query.needsSetup ? "cw-narrow cw-pad cw-stack" : "cw-width cw-workspace";
   return (
     <AppShell
@@ -91,11 +95,11 @@ export function Frame({
               <p className={holdWhileLoading ? "ws-loading bare-site-loading" : "ws-loading"} role="status">
                 Loading…
               </p>
-            ) : query.error ? (
+            ) : failure ? (
               <div className="ws-alert" role="alert">
-                <p>{query.error.message}</p>
-                {query.error instanceof WorkspaceRequestError &&
-                query.error.status === 401 ? (
+                <p>{failure.message}</p>
+                {failure instanceof WorkspaceRequestError &&
+                failure.status === 401 ? (
                   <Link className="ws-link" href="/sign-in">
                     Sign in again
                   </Link>
