@@ -8,7 +8,9 @@
  * routes.tsx), so no other page downloads or runs it.
  */
 import { StrictMode, Suspense, type ComponentType, type ReactNode } from "react";
-import { Route, Router as WouterRouter, Switch } from "wouter";
+import { Route, Router as WouterRouter, Switch, useLocation } from "wouter";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { isLoadFailure, reloadOnceForCode } from "./loadFailures";
 import { HelmetProvider, type HelmetServerState } from "@/lib/helmet";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { LoadingScreen } from "@/components/site/LoadingScreen";
@@ -52,19 +54,34 @@ const shellRoutes = appRoutes.map((route, index) => ({
   }),
 }));
 
+/** What a page that cannot be drawn says, in place of a blank one (`ProtectedRoute`'s words). */
+const pageFailed = (
+  <div className="app-error">
+    <div role="alert" className="app-error-box">
+      <p>Something went wrong. Reload the page to try again. If it keeps happening, email hello@tryblueprint.io.</p>
+      <div className="app-error-actions">
+        <button type="button" onClick={() => window.location.reload()}>Reload</button>
+      </div>
+    </div>
+  </div>
+);
+
 function AppRoutes() {
+  const [location] = useLocation();
   return (
-    <Suspense fallback={<LoadingScreen />}>
-      <Switch>
-        {shellRoutes.map((route) =>
-          route.path ? (
-            <Route key={route.key} path={route.path} component={route.component} />
-          ) : (
-            <Route key={route.key} component={route.component} />
-          ),
-        )}
-      </Switch>
-    </Suspense>
+    <ErrorBoundary resetKey={location} fallback={pageFailed} onError={error => { if (isLoadFailure(error)) reloadOnceForCode(); }}>
+      <Suspense fallback={<LoadingScreen />}>
+        <Switch>
+          {shellRoutes.map((route) =>
+            route.path ? (
+              <Route key={route.key} path={route.path} component={route.component} />
+            ) : (
+              <Route key={route.key} component={route.component} />
+            ),
+          )}
+        </Switch>
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

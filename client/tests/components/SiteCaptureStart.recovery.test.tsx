@@ -2,6 +2,7 @@
 import { act, fireEvent, render as renderView, screen, cleanup, waitFor } from "@testing-library/react";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { DRAFT_MIRROR_PAUSE_MS, STATEMENTS_CHANGED, SiteCaptureStart, pendingStatementsCurrent } from "@/components/site/SiteCaptureStart";
+import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 
 // The posting form's own tests: posting is off by default until both sides are ready (owner, 2026-12-21), so this file
 // turns it on. What a site sees while it is off is in SiteCaptureStart.postingOff.test.tsx.
@@ -354,4 +355,28 @@ it("RETURN-005: a 409 on 'Recover saved job' opens the saved job with its emaile
   fireEvent.click(screen.getByRole("button", {name: /Start a new job/}));
   await vi.waitFor(() => expect(document.querySelector("#start-task")).not.toBeDisabled());
   expect(document.querySelector("#start-task")).toHaveValue("");
+});
+
+// Pay is taken out of what is sent, never out of what the site typed: a refusal leaves the draft as it was.
+it("RETURN-006: after a refusal the draft is as typed, and the body sent held no amount", async () => {
+  const words = "Fold hotel towels into stacks of ten. We pay $18 an hour.";
+  fetchMock.mockImplementation(async (_url: string, init?: any) => {
+    if (init?.method !== "POST") return { ok: true, status: 200, json: async () => ({ features: [] }) };
+    sent.push({ url: _url, body: JSON.parse(init.body) });
+    // The server takes a moment, as a real one does: the page draws while it waits.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    return { ok: false, status: 400, json: async () => ({ error: "Check the job and try again." }) };
+  });
+  await renderReady(<SiteCaptureStart />);
+  await fill(words);
+  fireEvent.change(document.querySelector<HTMLTextAreaElement>(".dj-detail textarea")!, { target: { value: "About 200 a day" } });
+  const key = siteCaptureDraftKey(null, "default");
+  const typed = () => JSON.parse(localStorage.getItem(key)!).draft;
+  await waitFor(() => expect(typed().details).toBeDefined());
+  const before = typed();
+  await act(async () => { submit(); });
+  await screen.findByText("Check the job and try again.");
+  expect(sent[0]!.body.taskStatement).not.toContain("18");
+  expect(JSON.parse(localStorage.getItem(key)!).pending).toBeNull();
+  expect(typed()).toEqual(before);
 });

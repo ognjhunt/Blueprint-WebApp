@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
+import { carryArrivalTagsOnLinks,
   ARRIVAL_SOURCE_STORAGE_KEY,
   ARRIVAL_TAG_MAX_LENGTH,
   allowedArrivalSource,
@@ -89,6 +89,26 @@ describe("where a job or an application came from", () => {
     expect(withArrivalTags("/?ref=own", origin, tags)).toBe("/?ref=own");
     expect(withArrivalTags("/start", origin, null)).toBe("/start");
     expect(withArrivalTags("/start", origin, { referrerHost: "news.example" })).toBe("/start");
+  });
+
+  it("leaves an in-page anchor alone and reads any other link from the page it is on", () => {
+    land("/companies?ref=meetup", "", false);
+    carryArrivalTagsOnLinks();
+    const press = (href: string) => {
+      const anchor = document.body.appendChild(Object.assign(document.createElement("a"), { textContent: href }));
+      anchor.setAttribute("href", href);
+      anchor.addEventListener("click", event => event.preventDefault());
+      anchor.click();
+      const after = anchor.getAttribute("href")!;
+      anchor.remove();
+      return after;
+    };
+    expect(press("#main-content")).toBe("#main-content");
+    expect(window.location.pathname).toBe("/companies");
+    expect(new URL(press("?page=2"), window.location.href).pathname).toBe("/companies");
+    expect(new URL(press("?page=2"), window.location.href).searchParams.get("ref")).toBe("meetup");
+    expect(new URL(press("/start"), window.location.href).search).toBe("?ref=meetup");
+    for (const other of ["mailto:hello@tryblueprint.io", "tel:+15550100", "https://other.example/x"]) expect(press(other)).toBe(other);
   });
 
   it("with the switch on, holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in", () => {

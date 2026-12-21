@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
 
@@ -421,7 +422,7 @@ export function RobotScene() {
   const [inView, setInView] = useState(true);
   const [paused, setPaused] = useState(false);
   const [active, setActive] = useState(0);
-  const [reducedMotion] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+  const reducedMotion = useReducedMotion();
   // Seconds left in the current example's loop. The first loop starts at the still frame.
   const remaining = useRef(LOOP - STILL);
 

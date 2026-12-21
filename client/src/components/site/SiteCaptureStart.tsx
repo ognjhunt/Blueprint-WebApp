@@ -31,12 +31,12 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
-import { COMPANIES_PATH, CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
+import { COMPANIES_PATH, CompaniesSection, EstimateSection, KindReadLine, useKindList, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
 import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, numbersWithExample, paceMeaning, type EstimateNumbers } from "@/lib/jobEstimate";
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
-import { JobAdvicePanel, useJobReview } from "./JobAdvicePanel";
+import { JobAdvicePanel, JobVideoLine, useJobReview } from "./JobAdvicePanel";
 import { jobOfferSummary, publishedRate } from "@/lib/jobOfferSummary";
 import { rememberCheck } from "@/lib/checkedDraft";
 import type { JobAdvice } from "@/lib/jobAdvice";
@@ -55,7 +55,7 @@ import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, Bare
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
-import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
+import { exampleFromLink, heldHomeVideo, homeCheck, homeVideoLost, jobFromHandoff, jobFromLink, suggestionSearch, takeHomeCheck, unusedHomeWords } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
@@ -269,6 +269,18 @@ export const DRAFT_NOT_SENT_HERE = "What you typed in this tab was not sent. The
 
 /** A job a daily limit refused was not saved: said first, before the server's sentence (finding B-09). */
 export const JOB_NOT_SAVED = "Your job was not saved.";
+
+/** Said on a saved job's screen when the home page handed over another job: what happens to it. */
+export const NEW_JOB_KEPT = "Your new job is kept. It starts with “Start a new job”.";
+export const NEW_JOB_AFTER_RECOVERY = "Your new job is kept. Recover the saved job first.";
+/** The same words as the saved job, with a video: nothing here sends it. */
+export const VIDEO_NOT_SENT_SAVED = "Your new video was not sent. You can add it on your job page.";
+
+/** The words a home press handed over that are not the saved job's own; null when there are none. */
+function newHomeWords(saved: SiteCaptureDraft): string | null {
+  const words = unusedHomeWords();
+  return words && withoutPay(words) !== withoutPay(saved.task.trim()) ? words : null;
+}
 
 /** Said under the description box when its words came from the link the person opened (`jobFromLink`; owner, 2026-12-05). */
 export const JOB_FROM_LINK_LINE = "Suggested from your link. Is this the work you have in mind?";
@@ -573,12 +585,21 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       requestId.current = saved.requestId; retryToken.current = saved.retryToken;
     }
     if (saved?.pending) {
-      typedBeforeSavedJob.current = draftFromForm();
+      const typed = draftFromForm();
+      // An address or an email alone is no new job: words a home press handed over still are (`startNewJob`).
+      typedBeforeSavedJob.current = typed.task.trim() || !unusedHomeWords() ? typed : null;
       adoptRecovery(saved, false);
       void retain(saved);
       return;
     }
     const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: draftFromForm() };
+    // Something else was typed before the home page's words could be put in: they still go in an empty box.
+    if (!next.draft.task.trim() && jobFromHandoff() && fillFromLink(next)) return;
+    // The person's own words stay. Their home press still waits, so the page offers the check.
+    if (homeCheck() && next.draft.task.trim()) {
+      setReviewWords(next.draft.task.trim());
+      setExploring(true);
+    }
     void retain(siteCaptureRecoveryFits(next) ? next : recovery.current);
   }
   /**
@@ -716,6 +737,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     return () => onSavedChange?.(false);
   }, [state.status, pending?.acknowledged, onSavedChange]);
   const operationInFlight = useRef(false);
+  /** The draft as typed, behind the copy frozen for sending: what a refusal puts back. Never sent. */
+  const typedBeforeSending = useRef<{ requestId: string; draft: SiteCaptureDraft } | null>(null);
   const [retryingProcessing, setRetryingProcessing] = useState(false);
   const [retryingVideo, setRetryingVideo] = useState(false);
 
@@ -831,10 +854,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const kindNow = useRef<OfferJobType | null>(kind);
   const [kindByHand, setKindByHandShown] = useState(() => initial.draft.kindByHand === true);
   const kindByHandNow = useRef(kindByHand);
-  const [choosingKind, setChoosingKind] = useState(false);
   // A change of task must clear conditions attached to the old category.
   // A late AI result for the same text must preserve an in-progress verification.
   const [updateScope, setUpdateScope] = useState(0);
+  const detailsKind = useKindList(next => { setKind(next, true); retainDraft(); });
   function setKind(next: OfferJobType | null, byHand = false, fromReview = false) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
     if (next !== kindNow.current) {
@@ -1008,7 +1031,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = checkOnly && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, run, recheck, video: checkVideo, removeVideo: removeCheckVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview);
+  const { status, checking, exampleOnly, run, recheck, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
+    forgetWaitingVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview, reviewWords);
   const [editingJob, setEditingJob] = useState(false);
   /** An untouched example checked here: its own picture and answer, with nothing sent, as from the home page. */
   const [exampleChecked, setExampleChecked] = useState(false);
@@ -1185,6 +1209,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [storageKey]);
+  /** The old job's words leave this tab's history and address, so a reload cannot put them back. */
+  function forgetOldJob() {
+    const { bpJob, bpReview, bpSuggestion, bpExploring, bpVideo, ...rest } = window.history.state ?? {};
+    const url = new URL(window.location.href);
+    url.searchParams.delete("job");
+    url.searchParams.delete("example");
+    window.history.replaceState(rest, "", `${url.pathname}${url.search}${url.hash}`);
+  }
   // A job this browser already saved stays one button away. Starting a different one replaces only this device's copy
   // of it: the saved job is not touched, and its private link still opens it. Nothing is shown until both stores hold
   // the fresh draft, and a failure part way puts the saved job's copy back, so "Return to saved job" still works.
@@ -1198,7 +1230,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     const fresh = newSiteCaptureRecovery();
     // What was typed here before this saved job was found (`takeUpSavedCopy`) starts the new job, never lost.
     const typed = typedBeforeSavedJob.current;
-    if (typed && siteCaptureRecoveryFits({ ...fresh, draft: typed })) fresh.draft = typed;
+    // Else the words the home page handed over beside a saved job.
+    const home = !typed && recovery.current.pending ? newHomeWords(recovery.current.draft) : null;
+    const kindOfHome = home ? jobKindFromWords(home) : null;
+    const draft = typed ?? (home ? { ...fresh.draft, task: home, ...(kindOfHome ? { kind: kindOfHome } : {}) } : null);
+    if (draft && siteCaptureRecoveryFits({ ...fresh, draft })) fresh.draft = draft;
     try {
       const saved = await withSiteCaptureRecoveryLock(storageKey,
         () => active.current && replaceSiteCaptureRecoveryDurably(storageKey, recovery.current, fresh));
@@ -1224,6 +1260,20 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       setMethod("phone"); setRegion(restoredRegion(fresh.draft)); setRegionManuallySet(fresh.draft.regionManuallySet);
       setRegionPlace(restoredPlace(fresh.draft)); setPlaceParts(restoredPlaceParts(fresh.draft)); setPlaceError(null);
       setFootage(null); setFootageError(null); setCaptureReceived(false);
+      setFromLink(false); setLinkOffer(null); setPicked(null);
+      if (home) {
+        // Its words are in the box now. The press stays for the check this page then runs; after a reload there is none.
+        if (!homeCheck()) takeHomeCheck();
+        window.history.replaceState({ ...window.history.state, bpExploring: true }, "");
+        setExploring(true);
+        setReviewWords(home);
+      } else {
+        // What was typed here starts the new job, and a video the home press brought goes with its first check. An empty
+        // form takes nothing over.
+        if (typed && homeCheck()) takeHomeCheck();
+        else if (!typed) forgetWaitingVideo();
+        forgetOldJob();
+      }
       setResetVersion(value => value + 1);
     } catch {
       if (active.current) { setStorageAvailable(false); setRestored(false); }
@@ -1332,6 +1382,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     setTaskError(null);
     setPlaceError(null);
     setDatesError(null);
+    // Posting the job in the box deals with the home page's press.
+    if (!retained) takeHomeCheck();
     // A job saved before the sentence was asked here (a retained submission) is sent as it was: the server still
     // accepts a job with no sentence and its page asks for one.
     if (!retained && footageWanted && !footage) return;
@@ -1468,6 +1520,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       }
       if (!active.current) return;
       const recoveredSubmission = Boolean(retained) || frozen.adopted;
+      if (!recoveredSubmission) typedBeforeSending.current = { requestId: frozen.value.requestId, draft: operationRecovery.draft };
       adoptRecovery(frozen.value, frozen.adopted);
       body = frozen.value.pending!.body; endpoint = frozen.value.pending!.endpoint;
       savedAnswers = JSON.parse(body); email = String(savedAnswers!.email ?? "");
@@ -1503,7 +1556,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         // server made nothing, so the form is not held as "may already be saved" (stress test 2026-11-29, lane B).
         const dailyLimit = response.status === 429 && typeof result.code === "string" && /_daily_limit$/.test(result.code);
         if ([400, 401, 403, 422].includes(response.status) || dailyLimit) {
-          await retain({ ...frozen.value, pending: null }, body); setPending(recovery.current.pending);
+          // The frozen copy leaves pay out and joins the answers in: the draft goes back to what the site typed.
+          const kept = typedBeforeSending.current;
+          const typed = kept && kept.requestId === frozen.value.requestId ? kept.draft : frozen.value.draft;
+          await retain({ ...frozen.value, draft: typed, pending: null }, body); setPending(recovery.current.pending);
         }
         // 409: the server already holds this job (started from another page or signed in elsewhere) and emailed its
         // private link. The saved submission is treated as the saved job, so "Start a new job" is offered and the
@@ -1613,6 +1669,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         // only under that same version, so the request records the sentence the person saw.
         writePickedCompany({ slug: pickedCompany.slug, name: pickedCompany.name, requestId: operationRecovery.requestId,
           statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      }
+      // A recovered job with a new one waiting beside it stays here, where "Start a new job" is.
+      if (retained && !retained.acknowledged && newHomeWords(frozen.value.draft)) {
+        setState({ status: "idle" });
+        return;
       }
       // Posted (owner, 2026-11-29): the job page opens at once, on its few quick questions the first time.
       if (regionApproved && !submissionFootageWanted && captureUrl) {
@@ -1765,7 +1826,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} check={check} clarify={directUpdates ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} clarify={directUpdates ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
@@ -1832,6 +1893,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
+          {newHomeWords(recovery.current.draft) ? <p role="status" className="bare-helper">{pending.acknowledged ? NEW_JOB_KEPT : NEW_JOB_AFTER_RECOVERY}</p>
+            : heldHomeVideo() && <p role="status" className="bare-helper">{VIDEO_NOT_SENT_SAVED}</p>}
+          {homeVideoLost() && <JobVideoLine video={{ phase: "lost" }} />}
           <BareButton onClick={() => void submit()} disabled={!interactive || loading || startingNew}>
             {pending.acknowledged ? "Return to saved job" : "Recover saved job"}
           </BareButton>
@@ -1935,15 +1999,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 <fieldset className="dj-details" aria-labelledby="start-details-title" aria-describedby="start-details-line">
                   <p className="bare-helper" id="start-details-line">{canPost ? JOB_DETAILS_LINE : CHECK_DETAILS_LINE}</p>
                   <p className="dj-details-kind" id="start-details-kind">
-                    {choosingKind ? <>
+                    {detailsKind.choosing ? <>
                       <label htmlFor="start-details-kind-select">Questions for</label>
-                      <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} autoFocus
-                        onChange={event => { setKind(event.target.value as OfferJobType, true); setChoosingKind(false); retainDraft(); }}
-                        onBlur={() => setChoosingKind(false)}>
+                      <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} {...detailsKind.list}>
                         {PILOT_OFFER_JOB_TYPES.map(item => <option key={item} value={item}>{jobKindLabel(item)}</option>)}
                       </select></>
                       : <><span>Questions for: <strong>{jobKindLabel(kind ?? "other")}</strong></span>
-                        <button type="button" onClick={() => setChoosingKind(true)}>Change</button></>}
+                        <button {...detailsKind.button}>Change</button></>}
                   </p>
                   {fields.map((field, index) => <div className="bare-field dj-detail" key={field.key}>
                     <label className="bare-label" htmlFor={`start-detail-${field.key}`}>{field.label}</label>
@@ -1968,7 +2030,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             </div>
           </div>
           </div>
-          {panel}
+          {panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
+            checkAgain={review ? checkAgain : undefined} />)}
           {/* Posting off: the page's one button, as in the home box, before there is a job of the person's own to check. */}
           {!canPost && (taskEmpty || (exampleOnly && !compact && !editingJob)) && <div className="dj-check-start">
             <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} onClick={() => {

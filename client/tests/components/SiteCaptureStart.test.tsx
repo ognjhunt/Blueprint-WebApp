@@ -3579,6 +3579,27 @@ describe("describe, estimate, companies", () => {
       numbers: { people: 2, weekHours: 40, payAnHour: 23, perHour: null } });
   });
 
+  it("a keyboard can step through the kinds, on both lists, and lands back on Change", async () => {
+    answerOffers([]);
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pick the items for each order and pack them into a box.");
+    for (const [name, label] of [[/Change the kind of job/, "We read this as"], ["Change", "Questions for"]] as const) {
+      const within_ = label === "Questions for" ? within(document.querySelector<HTMLElement>("#start-details-kind")!) : screen;
+      await waitFor(() => expect(within_.getByRole("button", { name })).toBeInTheDocument());
+      fireEvent.click(within_.getByRole("button", { name }));
+      const list = screen.getByLabelText(label);
+      // On a closed list each arrow key is a change (Windows and Linux).
+      for (const value of ["machine_tending", "cleaning"]) {
+        fireEvent.keyDown(list, { key: "ArrowDown" });
+        fireEvent.change(list, { target: { value } });
+        expect(screen.getByLabelText(label)).toBe(list);
+      }
+      fireEvent.keyDown(list, { key: label === "Questions for" ? "Escape" : "Enter" });
+      expect(screen.queryByLabelText(label)).toBeNull();
+      expect(document.activeElement).toHaveTextContent("Change");
+    }
+  });
+
   it("never sends the pay, and keeps the pick in this tab for the job page", async () => {
     answerOffers([COMPANY_A]);
     await renderReady(<SiteCaptureStart />);

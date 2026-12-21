@@ -1,5 +1,6 @@
 import type { JobAdvice, JobBasis } from "@/lib/jobAdvice";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode, useRef, type ChangeEvent, type KeyboardEvent } from "react";
+import { useFocusAfterPress } from "@/lib/keepFocus";
 import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { POSTING_OPEN } from "@/lib/client-env";
@@ -48,20 +49,49 @@ export function PostSectionHeading({ n, id, children }: { n: number; id: string;
   return <h2 id={id} className="dj-section-head"><span className="dj-section-n" aria-hidden="true">{n}</span>{children}</h2>;
 }
 
+/**
+ * A "Change" button that opens a list of kinds. On a closed list every arrow key is a change (Windows, Linux), so a
+ * keyboard's list stays until Enter, Escape or leaving it; a pointer's pick closes it. Focus goes back to "Change".
+ */
+export function useKindList(pick: (kind: OfferJobType) => void) {
+  const [choosing, setChoosing] = useState(false);
+  const byKeyboard = useRef(false);
+  const { arm, target } = useFocusAfterPress<HTMLButtonElement>(!choosing);
+  const done = () => { arm(); setChoosing(false); };
+  return {
+    choosing,
+    button: { ref: target, type: "button" as const, onClick: () => { byKeyboard.current = false; setChoosing(true); } },
+    list: {
+      autoFocus: true,
+      onPointerDown: () => { byKeyboard.current = false; },
+      onKeyDown: (event: KeyboardEvent<HTMLSelectElement>) => {
+        byKeyboard.current = true;
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        event.preventDefault();
+        done();
+      },
+      onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+        pick(event.target.value as OfferJobType);
+        if (!byKeyboard.current) done();
+      },
+      onBlur: () => setChoosing(false),
+    },
+  };
+}
+
 /** "We read this as Packing and kitting. Change": the same kind the "Add more about the job" questions use. */
 export function KindReadLine({ kind, onChange }: { kind: OfferJobType; onChange: (kind: OfferJobType) => void }) {
-  const [choosing, setChoosing] = useState(false);
+  const { choosing, button, list } = useKindList(onChange);
   const id = useId();
   return (
     <p className="bare-helper dj-kind-read" id="start-kind-read">
       {choosing ? <>
         <label htmlFor={id}>We read this as</label>{" "}
-        <select id={id} className="bare-select" value={kind} autoFocus
-          onChange={event => { onChange(event.target.value as OfferJobType); setChoosing(false); }} onBlur={() => setChoosing(false)}>
+        <select id={id} className="bare-select" value={kind} {...list}>
           {PILOT_OFFER_JOB_TYPES.map(item => <option key={item} value={item}>{jobKindLabel(item)}</option>)}
         </select></>
         : <>We read this as <strong>{jobKindLabel(kind)}</strong>.{" "}
-          <button type="button" className="dj-kind-change" onClick={() => setChoosing(true)} aria-label={`Change the kind of job (${jobKindLabel(kind)})`}>Change</button></>}
+          <button {...button} className="dj-kind-change" aria-label={`Change the kind of job (${jobKindLabel(kind)})`}>Change</button></>}
     </p>
   );
 }

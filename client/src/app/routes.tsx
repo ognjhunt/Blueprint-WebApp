@@ -5,6 +5,7 @@ import { PUBLIC_JOB_SLUG } from "../lib/publicJobSlug";
 import type { ComponentType, LazyExoticComponent } from "react";
 import { MarketingRedirect } from "../pages/MarketingRedirect";
 import type { AccessRole } from "../lib/adminAccess";
+import { markLoadFailure } from "./loadFailures";
 import { routePatternMatches, routePatternParams } from "./routeMatch";
 import { invitationFromSearch } from "../lib/accountInvitation";
 
@@ -42,7 +43,10 @@ function lazyRoute<P = any>(
   let modulePromise: Promise<{ default: ComponentType<P> }> | undefined;
   const load = () => {
     if (!modulePromise) {
-      modulePromise = loader();
+      modulePromise = loader().catch((error: unknown) => {
+        markLoadFailure(error);
+        throw error;
+      });
     }
     return modulePromise;
   };

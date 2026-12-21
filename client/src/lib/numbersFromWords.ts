@@ -60,6 +60,8 @@ const NOT_A_THING = new Set([
 ]);
 /** A bare number an hour with nothing named is read as a pace only above this: no hourly pay for these jobs is above 100. */
 const BARE_PACE_MIN = 100;
+/** Whether "N an hour" with no thing named may be pay. Posted words leave such a number out (`jobMoney.ts`). */
+export const bareNumberMayBePay = (value: number, written: string) => value <= BARE_PACE_MIN || /\.\d\d$/.test(written);
 
 /** "N [thing [thing]] an hour" / "per hour" / "/hour", "/hr", "/h"; the same "a minute". Group 1: the thing; 2: hour or minute. */
 const PACE_AFTER = /^\s*(?:([a-z]+(?:\s+[a-z]+)?)\s*)?(?:\/\s*(hour|hr|h|minute|min)\b|\s(?:an?|per)\s+(hour|hr|minute|min)\b)/;
@@ -125,8 +127,8 @@ function readDigits(segment: string, start: number, end: number, reading: Readin
   } else {
     // No thing named ("300 an hour"): never pay. Not after pay words, not before them, not a sum with cents, and not a
     // small number ("18 an hour"), which is as likely pay as pace.
-    if (PAY_BEFORE.test(before) || PAY_AFTER.test(after.slice(pace[0].length)) || /\.\d\d$/.test(segment.slice(start, end))) return;
-    if (value <= BARE_PACE_MIN) return;
+    if (PAY_BEFORE.test(before) || PAY_AFTER.test(after.slice(pace[0].length))) return;
+    if (bareNumberMayBePay(value, segment.slice(start, end))) return;
   }
   const unit = pace[2] ?? pace[3];
   // The box is the team's pace, and one worker's is not multiplied by the crew: shifts differ, so that is a guess.
