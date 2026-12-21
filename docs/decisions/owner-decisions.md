@@ -9,6 +9,31 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-21: "Add video" sits inside the text box (owner)
+
+Shown the live home page, the owner said the "Add video" button "looks bad"
+between the two buttons, and asked for it "in the bottom left of the actual
+text box container (like how tab to fill is bottom right)", as the V2
+prototype has it.
+
+- **Where it is:** inside the home box at its bottom left, a quiet grey line
+  with a paperclip. The Tab hint keeps the bottom right. The button row is the
+  two buttons it was before there was a video.
+- **Words never run under it:** the box keeps one line at its bottom clear, as
+  padding. Above 580 px the box already rested one line taller than its
+  longest placeholder, for the Tab hint, so its heights there are unchanged and
+  the box now starts to grow one line of typing sooner.
+- **A phone's box is one line taller:** it had no line to spare, so it went from
+  112 px to 135 px, and from 84 px to 107 px on the smallest and shortest
+  screens. "Check my job" and "I deploy robots" are still on the first screen at
+  320 by 640. This changes the 2026-12-17 rule that a phone keeps the box
+  height.
+- **Tab order:** from the box, Tab goes to "Add video" and then to the first
+  example. It used to go straight to the first example.
+
+This also undoes the fix of earlier the same day that made room for a third
+control in the button row at tablet widths: the row has two again.
+
 ## 2026-12-21: the check's words cut to the minimum (owner)
 
 With the video on the home box live, the owner asked whether its sentences had
