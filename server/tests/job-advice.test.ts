@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
-import { safeAdviceText } from "../../client/src/lib/jobAdvice";
+import { ADVICE_VERSION, safeAdviceText } from "../../client/src/lib/jobAdvice";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
 vi.mock("../utils/durableDailyCaps", () => ({ consumeDailyCaps: vi.fn() }));
 const { getJobAdvice, adviceRequest } = await import("../routes/job-advice");
@@ -13,13 +13,40 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, approach: null, match: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  const body = { task, consent: "job-advice-2026-12-18.1" };
+  // The notice names a video since 2026-12-20, so it has a new version; a press under the earlier words is not this consent.
+  const body = { task, consent: "job-advice-2026-12-20.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
-  for (const patch of [{ consent: "job-advice-2026-12-17.2" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
+  for (const patch of [{ consent: "job-advice-2026-12-18.1" }, { consent: "job-advice-2026-12-17.2" }, { draft: {} }, { email: "t@example.test" }, { payAnHour: 28 }, { consent: undefined }])
     expect(adviceRequest.safeParse({ ...body, ...patch }).success).toBe(false);
   for (const term of ["owner@example.test", "555-222-9111", "12 Market Street", "https://site.test"])
     expect(safeAdviceText(task + " " + term), term).toBe(false);
   expect(privateWorkLogPath("/api/job-check?job=secret")).toBe("/api/job-check");
+});
+it("takes an optional video by its id and quietly drops anything that is not one", () => {
+  const body = { task, consent: ADVICE_VERSION };
+  const video = "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11";
+  expect(adviceRequest.parse({ ...body, video }).video).toBe(video);
+  for (const bad of ["../privateJobChecks/x", "", 7, null, { id: video }]) {
+    const parsed = adviceRequest.safeParse({ ...body, video: bad });
+    expect(parsed.success, String(bad)).toBe(true);
+    expect(parsed.data?.video, String(bad)).toBeUndefined();
+  }
+});
+it("hands what a video shows to the review as observations, apart from the task", async () => {
+  const seen = "A person places glass jars into cartons from a moving belt.";
+  const withVideo = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
+  await getJobAdvice(task, signal, withVideo, undefined, undefined, seen);
+  expect(withVideo.mock.calls[0][1].input).toBe("Return JSON. Task: " + JSON.stringify({ task, video: seen }));
+  // The instructions say what the extra field is and that it is never the source of a quote or a figure. They never hold it.
+  expect(withVideo.mock.calls[0][1].instructions).toContain("written by another model");
+  expect(withVideo.mock.calls[0][1].instructions).toContain("must come from task");
+  expect(withVideo.mock.calls[0][1].instructions).not.toContain(seen);
+  // Without a video the request is what it was before videos existed: the same instructions, with nothing added.
+  const plain = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
+  await getJobAdvice(task, signal, plain);
+  expect(plain.mock.calls[0][1].input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
+  expect(plain.mock.calls[0][1].instructions).not.toContain("written by another model");
+  expect(withVideo.mock.calls[0][1].instructions.startsWith(plain.mock.calls[0][1].instructions)).toBe(true);
 });
 it("uses a single low-effort review and no stored response", async () => {
   const call = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
@@ -109,7 +136,7 @@ it("isolates invented targets and unsafe follow-ups without losing a sound requi
 
 it("checks the entire preview including corrections after character five thousand", async () => {
   const words = "Pack cartons. ".repeat(358);
-  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-18.1" };
+  const body = { task: words + "Only seal the intact ones.", consent: "job-advice-2026-12-20.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
   const call = vi.fn();
   for (const tail of ["person@example.test", "12 Market Street", "x".repeat(5512)]) {

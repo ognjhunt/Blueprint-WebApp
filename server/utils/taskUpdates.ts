@@ -14,6 +14,7 @@ import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
 import { purgeJobChecks } from "./jobCheckArchive";
+import { purgeJobCheckVideos } from "./jobCheckVideo";
 import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
 
 import { requestSchema, storedRequest } from "./taskUpdateInput";
@@ -468,7 +469,7 @@ export function startTaskUpdateRecovery() {
     }
   }
   const timer = setInterval(() => {
-    if (!running) running = Promise.all([recover().catch(reportFailure), purgeJobChecks()])
+    if (!running) running = Promise.all([recover().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
       .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();

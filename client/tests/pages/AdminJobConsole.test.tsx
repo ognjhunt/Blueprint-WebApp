@@ -102,18 +102,24 @@ describe("the job list", () => {
     const load = await screen.findByRole("button", { name: "Load checks" });
     expect(fetchMock.mock.calls.some(([path]) => String(path).includes("/staff/check"))).toBe(false);
     const row = { id: "43ae6783-bfe8-4dc6-bc3b-5cb9210163ab", source: "home", status: "completed",
-      kind: "packing_kitting", characters: 42, startedAt: Date.now(), viaEmail: true };
+      kind: "packing_kitting", characters: 42, startedAt: Date.now(), viaEmail: true, video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" };
     const cursor = { id: row.id, startedAt: row.startedAt };
     fetchMock.mockResolvedValueOnce(json({ rows: [row], next: cursor }));
     fireEvent.click(load);
     const check = await screen.findByRole("button", { name: /completed.*home/ });
+    // A check that used a video says so in its row (owner, 2026-12-20).
+    expect(check).toHaveTextContent("Video · ");
     const task = "Pack fragile glass ornaments.";
     expect(screen.queryByText(task)).toBeNull();
     fetchMock.mockResolvedValueOnce(json({ id: row.id, task, advice: { approach: "Try a padded tray." }, metadata: row,
+      video: "A person wraps each ornament in tissue. Items handled: glass ornaments.",
       outreach: { recipient: "original@example.test", label: "Follow-up", reference: "0123456789ab", createdAt: Date.now() } }));
     fireEvent.click(check);
     expect(await screen.findByText(task)).toBeInTheDocument();
     expect(screen.getByText("Try a padded tray.")).toBeInTheDocument();
+    // What the check was told its video shows, under the description it came with.
+    expect(screen.getByText("What the video showed")).toBeInTheDocument();
+    expect(screen.getByText("A person wraps each ornament in tissue. Items handled: glass ornaments.")).toBeInTheDocument();
     expect(screen.getByText("original@example.test")).toBeInTheDocument();
     expect(screen.getByText(/may have been forwarded/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/check", expect.objectContaining({

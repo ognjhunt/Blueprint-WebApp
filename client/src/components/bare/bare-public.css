@@ -419,6 +419,15 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .hero-starter .hero-starter-icon { width: 25px; height: 28px; }
 .hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 13px; }
 .hero-box-row .pp-button { min-width: 156px; }
+/* "Add video" in the row (owner, 2026-12-20): a quiet text button with a paperclip, narrow enough that the row stays on one
+   line beside the two buttons. Its note and its message take their own height only while they show. */
+.hero-box-video { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--site-ink);
+  font: inherit; font-size: 15px; font-weight: 700; line-height: 1.2; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  white-space: nowrap; cursor: pointer; }
+.hero-box-video:hover { text-decoration-thickness: 2px; }
+.hero-box-video .bench-ic { width: 18px; height: 18px; flex: none; }
+.hero-box-video-note { margin: 0 0 10px; color: var(--site-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.hero-box-video-error { margin: 0 0 10px; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .hero-box .hero-free { font-size: 13px; }
 
 /* Under the hero: the newest open job (Bench's `.open`), on the pale ground between two rules. The strip keeps one height
@@ -519,6 +528,9 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-starter .hero-starter-icon { width: 25px; height: 25px; }
   .hero-box-row { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 8px; margin: 15px 0 12px; }
   .hero-box-row .pp-button { min-width: 0; gap: 6px; padding-inline: 7px; font-size: 15px; }
+  /* On a phone the two buttons keep their row; "Add video" takes the next one. */
+  .hero-box-video { grid-column: 1 / -1; order: 3; justify-self: start; }
+  .hero-box-video-note { font-size: 14px; }
   .hero-box .hero-free { font-size: 14px; }
   .open-now-row { gap: 0 8px; }
   .open-now-job { grid-area: 2 / 1 / 3 / -1; font-size: 17px; }

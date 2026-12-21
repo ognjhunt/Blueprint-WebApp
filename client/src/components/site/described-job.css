@@ -522,6 +522,8 @@
 .dj-advice #ai-notice { font-size: .875rem; color: #585b56; }
 .dj-advice button { margin-top: .25rem; }
 .dj-thinking { display: inline-flex; align-items: center; gap: 12px; font-size: 20px; }
+/* Where a video added on the home page stands (owner, 2026-12-20): one quiet line under the result. */
+.dj-video { margin: -.25rem 0 1rem; font-size: .875rem; line-height: 1.45; color: #585b56; }
 .dj-advice h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; }
 .dj-check-extras:not([hidden]) { display: grid; gap: 21px; min-width: 0; }
 .bare-screen.dj-post.dj-await { display: none; }

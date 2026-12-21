@@ -3,11 +3,16 @@ import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Goal } from "./checkModel";
 
 // Independent of posting and email consent. A new purpose or provider needs a
-// new notice and version. Only the reviewed task goes to the model. The
+// new notice and version. Only the reviewed task goes to the model, and beside
+// it what a video the person added shows (`jobCheckVideo.ts`). The
 // optional email link belongs to the private archive, never the model input.
-export const ADVICE_VERSION = "job-advice-2026-12-18.1";
-export const ADVICE_NOTICE = "We save your description and results privately for one year to improve job checks.";
-export const checkSources = ["home", "post", "retry", "clarification"] as const;
+// 2026-12-20.1 (owner, 2026-12-20): a check can carry a video, read by a second
+// provider and kept with the check, so the notice names it. Both are pinned in
+// `client/tests/recordedStatements.guard.test.ts`.
+export const ADVICE_VERSION = "job-advice-2026-12-20.1";
+export const ADVICE_NOTICE = "We save your description, any video you add and results privately for one year to improve job checks.";
+// "video": the check run again once a video added on the home page has been read (`jobCheckVideo.ts`).
+export const checkSources = ["home", "post", "retry", "clarification", "video"] as const;
 export type CheckSource = typeof checkSources[number];
 // Leave room for the reviewed answers and explicit corrections on a full-length job.
 export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;

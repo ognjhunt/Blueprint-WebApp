@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
+import { LineIcon, TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
+import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, REMOVE_VIDEO, VIDEO_TOO_LONG, jobCheckVideoProblem } from "@/lib/jobCheckVideo";
+import { videoSeconds } from "@/lib/videoSeconds";
+import { afterIdle } from "@/lib/afterIdle";
 import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
@@ -100,6 +103,11 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
  * the browser allows (`execCommand`), so Ctrl/Cmd+Z empties the box again. Once the box holds words, Tab moves on as
  * always, and Shift+Tab is never taken, so the box is no trap. While the box is focused and empty, on a device with a
  * keyboard, a quiet hint at its bottom right says so.
+ *
+ * "Add video" (owner, 2026-12-20) sits in the button row after "Check my job": optional, and nothing leaves the device
+ * until that press. Choosing a file checks its kind, size and length here, names it, and says what adding it confirms
+ * (`JOB_CHECK_VIDEO_STATEMENT`); the file then rides to /post with the press, held in the page (`homeJobCheck`). The box,
+ * the examples and the Tab order before the row are as they were, and the box still needs words.
  */
 export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boolean) => void } = {}) {
   const id = useId().replace(/:/g, "");
@@ -123,6 +131,39 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   // Set by a press with an empty box; cleared once the box holds words, so it shows only after a press.
   const [emptyPress, setEmptyPress] = useState(false);
   const emptyId = `${boxId}-empty`;
+  // A video to send with the check, once chosen and found to be one the box takes; or what to do about one it cannot.
+  const [video, setVideo] = useState<File | null>(null);
+  const [videoProblem, setVideoProblem] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const chosen = useRef(0);
+  const videoNoteId = `${boxId}-video`;
+  async function chooseVideo(file: File | undefined) {
+    if (!file) return;
+    const mine = ++chosen.current;
+    const problem = jobCheckVideoProblem(file);
+    setVideo(problem ? null : file);
+    setVideoProblem(problem ?? "");
+    if (problem) return;
+    // Length needs the file opened; a browser that cannot open it leaves that to the server.
+    const seconds = await videoSeconds(file);
+    if (mine !== chosen.current || seconds === null || seconds <= JOB_CHECK_VIDEO_MAX_SECONDS) return;
+    setVideo(null);
+    setVideoProblem(VIDEO_TOO_LONG);
+  }
+  function removeVideo() {
+    chosen.current += 1;
+    setVideo(null);
+    setVideoProblem("");
+  }
+  // Offered from the first draw, so nothing moves for a visitor who can use it. Once the page is idle the server is asked
+  // whether a video can be read right now; only a plain no takes the button (and any chosen video) away.
+  const [videoOffered, setVideoOffered] = useState(true);
+  useEffect(() => afterIdle(() => {
+    if (typeof fetch !== "function") return;
+    fetch("/api/public/job-check-video").then(response => response.ok ? response.json() : null)
+      .then(answer => { if (answer?.available === false) { setVideoOffered(false); removeVideo(); } })
+      .catch(() => undefined);
+  }), []);
   function onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return;
     const el = event.currentTarget;
@@ -167,7 +208,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     const tagged = withArrivalTags(POST_PATH, window.location.origin, currentArrivalSource(false));
     const url = new URL(tagged, window.location.origin);
     const to = `${url.pathname}${url.search}`;
-    navigate(to, { state: homeJobCheck(words) });
+    navigate(to, { state: homeJobCheck(words, video ?? undefined) });
   }
   const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}home-free home-us`;
   return (
@@ -190,8 +231,18 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
         <button type="submit" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
+        {videoOffered && <>
+          <input ref={picker} type="file" hidden tabIndex={-1} accept={JOB_CHECK_VIDEO_ACCEPT} aria-label="Choose a video"
+            onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void chooseVideo(file); }} />
+          <button type="button" className="hero-box-video" aria-describedby={video ? videoNoteId : undefined}
+            onClick={() => video ? removeVideo() : picker.current?.click()}>
+            <LineIcon name={video ? "close" : "clip"} />{video ? REMOVE_VIDEO : ADD_VIDEO}
+          </button>
+        </>}
         <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
       </div>
+      {video && <p className="hero-box-video-note" id={videoNoteId}>Video added: {video.name}. {JOB_CHECK_VIDEO_STATEMENT}</p>}
+      {videoProblem && <p className="hero-box-video-error" role="alert">{videoProblem}</p>}
       <p className="pp-note hero-free"><span id="home-check"><JobCheckNotice /></span> <span id="home-free">{FREE_FOR_BOTH}</span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
     </form>
   );

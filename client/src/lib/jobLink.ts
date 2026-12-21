@@ -37,15 +37,27 @@ export function suggestionSearch(): string {
 
 // One press on the home form starts one check. Only the text can be recovered
 // from history. Refreshing a page or opening a shared link never starts a call.
-let pendingCheck: { id: string; words: string } | undefined;
-export function homeJobCheck(words: string) {
-  pendingCheck = { id: crypto.randomUUID(), words };
+// A video chosen in the home box (owner, 2026-12-20) rides with that one press. It is held in the page only: history
+// holds nothing of it, so a reload or a shared link never sends one.
+let pendingCheck: { id: string; words: string; video?: File } | undefined;
+let handedVideo: File | undefined;
+export function homeJobCheck(words: string, video?: File) {
+  pendingCheck = { id: crypto.randomUUID(), words, video };
+  handedVideo = undefined;
   return { [HERO_HANDOFF_KEY]: words, bpReview: pendingCheck.id };
 }
 
 export function takeHomeCheck() {
   const pending = pendingCheck;
   pendingCheck = undefined;
-  return pending && window.history.state?.bpReview === pending.id && jobFromHandoff() === pending.words
-    ? pending.words : undefined;
+  const mine = pending && window.history.state?.bpReview === pending.id && jobFromHandoff() === pending.words ? pending : undefined;
+  handedVideo = mine?.video;
+  return mine?.words;
+}
+
+/** The video that came with the check just taken, once; none when that check was not this page's own press. */
+export function takeHomeVideo() {
+  const video = handedVideo;
+  handedVideo = undefined;
+  return video;
 }

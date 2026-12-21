@@ -4,7 +4,8 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
-import { takeHomeCheck } from "@/lib/jobLink";
+import { takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
+import { jobCheckVideoLine, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
@@ -17,6 +18,12 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   task: string, description: string, onReviewed: (result: JobAdvice) => void) {
   const [status, setStatus] = useState<Status>("idle");
   const active = useRef<AbortController | null>(null);
+  // A video chosen in the home box (owner, 2026-12-20). It goes up beside the first check and never holds it back; once
+  // read, its id rides with every later check from this page.
+  const [video, setVideo] = useState<JobCheckVideoProgress | null>(null);
+  const videoId = useRef<string>();
+  const sending = useRef<AbortController | null>(null);
+  const live = useRef({ revision, check: (_input: string, _source: CheckSource) => Promise.resolve() });
   const exampleOnly = task === description && isUntouchedExample(words);
   const checking = status === "busy" || status === "slow";
   useLayoutEffect(() => {
@@ -29,13 +36,36 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   useLayoutEffect(() => {
     if (!ready) return;
     const home = takeHomeCheck();
-    if (enabled && home && home === words) void check(description, "home");
+    const file = takeHomeVideo();
+    if (enabled && home && home === words) {
+      void check(description, "home");
+      if (file && !exampleOnly) void sendVideo(file, revision);
+    }
   }, [ready]);
+  // A send still going when the page goes away is stopped.
+  useEffect(() => () => sending.current?.abort(), []);
   useEffect(() => {
     if (status !== "busy") return;
     const delay = window.setTimeout(() => setStatus(current => current === "busy" ? "slow" : current), 4000);
     return () => window.clearTimeout(delay);
   }, [status]);
+
+  /**
+   * Send the video and wait for it to be read, then run the check once more with it: after the first check has answered,
+   * and only if the words are still the ones that press sent. Changed words wait for their own press, which carries it.
+   */
+  async function sendVideo(file: File, pressed: string) {
+    const controller = new AbortController();
+    sending.current = controller;
+    const { sendJobCheckVideo } = await import("@/lib/jobCheckVideoSend");
+    const sent = await sendJobCheckVideo(file, { signal: controller.signal, onProgress: step => { if (!controller.signal.aborted) setVideo(step); } });
+    if (controller.signal.aborted) return;
+    if ("problem" in sent) return setVideo({ phase: "unread", problem: sent.problem });
+    videoId.current = sent.id;
+    setVideo({ phase: "read", included: false });
+    while (active.current && !controller.signal.aborted) await new Promise(resolve => window.setTimeout(resolve, 150));
+    if (!controller.signal.aborted && live.current.revision === pressed) void live.current.check(description, "video");
+  }
 
   async function check(input: string, source: CheckSource) {
     if (!enabled || exampleOnly || active.current) return;
@@ -60,10 +90,12 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       const headers = await withAppCheckHeader(await withCsrfHeader({
         "Content-Type": "application/json", "X-Job-Check-Source": source,
       }, { refresh: true }));
+      // A video that has been read goes with this check, by its id. None, and the request is as it always was.
+      const sentVideo = videoId.current;
       if (signal.aborted) return;
       const response = await fetch("/api/job-check", {
         method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal,
-        body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink() }),
+        body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: sentVideo }),
       });
       if (signal.aborted) return;
       if (response.status === 504) return setStatus("timeout");
@@ -73,6 +105,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (!signal.aborted) {
         onReviewed(result);
         setStatus("done");
+        if (sentVideo) setVideo({ phase: "read", included: true });
       }
     } catch {
       if (!signal.aborted) setStatus("failed");
@@ -81,7 +114,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, exampleOnly,
+  live.current = { revision, check };
+  return { status, checking, exampleOnly, video,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
     recheck: () => void check(task, "clarification") };
 }
@@ -98,11 +132,21 @@ function JobSnapshot({ check }: { check?: Check }) {
   return known.length ? <p className="dj-known">{known.join(" · ")}</p> : null;
 }
 
-export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, check }: {
+type PanelProps = {
   check?: Check;
   clarify?: (answer: string) => string | void; status: Status; run: () => void; advice?: JobAdvice;
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
-}) {
+};
+
+/** The result panel, and under it one line saying where a video added on the home page stands (owner, 2026-12-20). */
+export function JobAdvicePanel({ video, ...panel }: PanelProps & { video?: JobCheckVideoProgress | null }) {
+  return <>
+    <AdvicePanel {...panel} />
+    {video && <p className="dj-video" role="status">{jobCheckVideoLine(video)}</p>}
+  </>;
+}
+
+function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: PanelProps) {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   function submitAnswer() {

@@ -6,6 +6,7 @@ import { logger } from "../logger";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { trackBackgroundWork } from "./gracefulShutdown";
 import { jobCheckLifetime as lifetime, jobLinkCollection, originalRecipient, resolveJobEmailLink } from "./jobEmailLinks";
+import { jobCheckVideoReading } from "./jobCheckVideo";
 import { reviewModel, type ReviewFlag, type ReviewTelemetry, type reviewFailure } from "./jobAdvice";
 
 // Separate from privateTaskUpdates. The optional lookup key identifies an
@@ -21,7 +22,8 @@ const warning = (phase: "start" | "finish" | "cleanup" | "link") =>
 
 // Start in parallel with the model. Keep the accepted task on abandonment or a process
 // restart. An initial write failure gets another chance with the complete record.
-export function beginJobCheck(task: string, source: string | undefined, emailLink?: string) {
+/** `video` is the id of a video whose reading this check used (`jobCheckVideo.ts`); the reading itself stays with the video. */
+export function beginJobCheck(task: string, source: string | undefined, emailLink?: string, video?: string) {
   const id = randomUUID();
   const path = collection + "/" + id;
   const startedAt = Date.now();
@@ -33,6 +35,7 @@ export function beginJobCheck(task: string, source: string | undefined, emailLin
     characters: task.length, words: task.split(/\s+/).length, detailed: detailedJob(task),
     model: reviewModel.model, effort: reviewModel.reasoning.effort, budgetMs: reviewBudgetMs(task),
     revision: sha && /^[a-f0-9]{40}$/.test(sha) ? sha : null,
+    ...(video ? { video } : {}),
   };
   const flags = new Set<ReviewFlag>();
   const telemetry: ReviewTelemetry = {};
@@ -87,7 +90,7 @@ export async function listJobChecks(cursor?: Cursor) {
   let query = records().where("startedAt", ">", Date.now() - lifetime).orderBy("startedAt", "desc")
     .orderBy(FieldPath.documentId(), "desc");
   if (cursor) query = query.startAfter(cursor.startedAt, cursor.id);
-  const fields = ["startedAt", "status", "reason", "source", "durationMs", "characters", "kind", "goal", "state", "flags", "viaEmail"];
+  const fields = ["startedAt", "status", "reason", "source", "durationMs", "characters", "kind", "goal", "state", "flags", "viaEmail", "video"];
   const { docs } = await query.select(...fields).limit(limit + 1).get();
   const rows = docs.slice(0, limit).map(doc => {
     const data = doc.data();
@@ -105,7 +108,9 @@ export async function readJobCheck(id: string) {
   const task = await decryptBoundFieldValue(sealedTask, path + "/task");
   const advice = sealedAdvice ? JSON.parse(await decryptBoundFieldValue(sealedAdvice, path + "/advice")) : null;
   const outreach = emailRef ? await originalRecipient(emailRef).catch(() => { warning("link"); return null; }) : null;
-  return { id, task, advice, outreach, metadata: { ...metadata, expiresAt: row.startedAt + lifetime } };
+  // What the check was told the video shows, when it used one and the video is still kept.
+  const video = typeof row.video === "string" ? await jobCheckVideoReading(row.video).catch(() => null) : null;
+  return { id, task, advice, outreach, video, metadata: { ...metadata, expiresAt: row.startedAt + lifetime } };
 }
 
 // Fixed expiry, independent of signup, retry and staff reads. No TTL configuration
