@@ -422,7 +422,6 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       const record = { ...prior, bookingUrl, ...profile.fields, moreOffers, morePublished,
         ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}) };
       tx.set(ref, record);
-      resetPublicCompaniesCache();
       if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
       return { ok: true, offer: pilotOfferViewOf(record, index)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
     }
@@ -435,13 +434,12 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       // Offers 2 and 3 stay as they were (owner, 2026-11-30).
       ...(priorMore.length ? { moreOffers: priorMore, morePublished } : {}) };
     tx.set(ref, stored);
-    // The public list reads again on its next request (`companyProfiles.ts`).
-    resetPublicCompaniesCache();
     // A published offer may now fit jobs that no offer fit before: the sweep walks the jobs (`siteOfferNotice.ts`).
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
     return { ok: true, offer: pilotOfferViewOf(stored)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
-  // The site's pages read the published offers again at once.
-  }).finally(forgetPublishedOffers);
+  // Once committed, the site's pages read the published offers again at once, and the public list on its next request
+  // (`companyProfiles.ts`).
+  }).finally(() => { forgetPublishedOffers(); resetPublicCompaniesCache(); });
 }
 
 /**

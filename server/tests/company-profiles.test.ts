@@ -1061,3 +1061,31 @@ describe("listing where only some of a company's offers were published under a s
     expect((await publicPage(slugOf(NORTH))).status).toBe(404);
   });
 });
+
+// A company that pauses its offer leaves the cached list at once (`companyProfileCache.ts`).
+describe("the public list's cache around a save", () => {
+  const listedNames = async () => (await list()).body.companies.map((card: { name: string }) => card.name);
+
+  it("keeps nothing read between a pause's write and its commit", async () => {
+    await putOffer(NORTH, V2);
+    expect(await listedNames()).toEqual(["North Robotics"]);
+    const real = sharedFakeFirestore.runTransaction;
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation((async (fn: (tx: unknown) => Promise<any>) =>
+      real(async tx => { const value = await fn(tx); if (value?.offer) await listedNames(); return value; })) as never);
+    try { expect((await putOffer(NORTH, { ...V2, published: false })).status).toBe(200); } finally { spy.mockRestore(); }
+    expect(await listedNames()).toEqual([]);
+  });
+
+  it("does not keep a load that began before the cache was emptied", async () => {
+    const { cachedPublicCompanies, cachedPublicJobOffers } = await import("../utils/companyProfileCache");
+    for (const cached of [cachedPublicCompanies, cachedPublicJobOffers]) {
+      resetPublicCompaniesCache();
+      let finish!: (value: string) => void;
+      const slow = cached(() => new Promise<string>(resolve => { finish = resolve; }));
+      resetPublicCompaniesCache();
+      finish("before");
+      expect(await slow).toBe("before");
+      expect(await cached(async () => "after")).toBe("after");
+    }
+  });
+});
