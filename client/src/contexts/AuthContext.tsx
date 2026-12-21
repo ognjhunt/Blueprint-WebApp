@@ -11,6 +11,7 @@ const clearSiteCaptureRecoveryForAccount = (uid: string) =>
 import { BROWSE_JOBS_PATH, isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { schedulePostLoadIdleTask } from "@/lib/idleTask";
+import { clearCompanyNoteDrafts } from "@/lib/companyNoteDraft";
 
 interface AuthContextType {
   currentUser: FirebaseUser | null;
@@ -884,6 +885,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setCurrentUser(null);
       setUserData(null);
       setTokenClaims(null);
+      clearCompanyNoteDrafts();
       if (leavingAccount) {
         const cleared = await clearSiteCaptureRecoveryForAccount(leavingAccount).catch(() => false);
         if (!cleared) {

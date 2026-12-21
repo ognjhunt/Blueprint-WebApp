@@ -63,6 +63,7 @@ import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import "@/components/workspace/workspaceStyles";
 import { simulationPackageLines } from "@/lib/simulationContents";
+import { COMPANY_NOTE_DRAFT_PREFIX } from "@/lib/companyNoteDraft";
 // three.js comes with the 3D view, only for a job that has one, and only once a company opens it.
 const SimulationViewer = lazy(() => import("@/components/site/SimulationViewer"));
 
@@ -557,7 +558,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
         </section>
       </div>
 
-      {user && <CompanyAnswerForm key={page.id} jobId={page.id} user={user} page={page} />}
+      {user && <CompanyAnswerForm key={`${user.uid}:${page.id}`} jobId={page.id} user={user} page={page} />}
     </div>
     {page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />}
   </div>;
@@ -847,15 +848,16 @@ function CompanyJobVideo({ url, poster, width, height, onTicketEnded }: { url: s
 
 /**
  * A note typed and not sent yet, kept for this tab (sessionStorage) so a reload does not lose it (finding H-15, owner
- * 2026-11-29); dropped once the answer is saved. A browser that keeps nothing simply starts from the answer on record.
+ * 2026-11-29); dropped once the answer is saved, and at sign-out. It is one account's own words, so it is kept under that
+ * account. A browser that keeps nothing simply starts from the answer on record.
  */
-const noteDraftKey = (jobId: string) => `company-answer-note:${jobId}`;
-function readNoteDraft(jobId: string): string | null {
-  try { const value = window.sessionStorage.getItem(noteDraftKey(jobId)); return typeof value === "string" ? value.slice(0, 2000) : null; }
+const noteDraftKey = (uid: string, jobId: string) => `${COMPANY_NOTE_DRAFT_PREFIX}${uid}:${jobId}`;
+function readNoteDraft(uid: string, jobId: string): string | null {
+  try { const value = window.sessionStorage.getItem(noteDraftKey(uid, jobId)); return typeof value === "string" ? value.slice(0, 2000) : null; }
   catch { return null; }
 }
-function writeNoteDraft(jobId: string, value: string) {
-  try { if (value) window.sessionStorage.setItem(noteDraftKey(jobId), value); else window.sessionStorage.removeItem(noteDraftKey(jobId)); }
+function writeNoteDraft(uid: string, jobId: string, value: string) {
+  try { if (value) window.sessionStorage.setItem(noteDraftKey(uid, jobId), value); else window.sessionStorage.removeItem(noteDraftKey(uid, jobId)); }
   catch { /* the note is kept only on the page */ }
 }
 
@@ -870,7 +872,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const [saving, setSaving] = useState(false);
   const prior = page.myAnswer;
   const [answer, setAnswer] = useState<CompanyResponseState | null>(prior && FIT_RESPONSE_STATES.includes(prior.state) ? prior.state : null);
-  const [inputs, setInputs] = useState(() => readNoteDraft(jobId) ?? prior?.inputs ?? "");
+  const [inputs, setInputs] = useState(() => readNoteDraft(user.uid, jobId) ?? prior?.inputs ?? "");
   const [details, setDetails] = useState<CompanyReplyDetails>(prior?.details ?? {});
   // The estimate's two ends as typed (dollars and cents; a dollar sign and thousands commas allowed), kept apart from the
   // stored numbers until sent.
@@ -881,7 +883,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const [savedHere, setSavedHere] = useState<{ answer: NonNullable<CompanyJobPage["myAnswer"]>; replaced: string | undefined } | null>(null);
   const mine = savedHere && savedHere.replaced === prior?.updatedAtIso ? savedHere.answer : prior;
   // A form nobody has typed in follows a new record; one being filled in is left as it is.
-  const touched = useRef(readNoteDraft(jobId) !== null);
+  const touched = useRef(readNoteDraft(user.uid, jobId) !== null);
   const drawnFrom = useRef(prior?.updatedAtIso);
   useEffect(() => {
     if (drawnFrom.current === prior?.updatedAtIso) return;
@@ -986,7 +988,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       if (response.ok) { saved = true; setSavedHere({ replaced: prior?.updatedAtIso, answer: { state: answer, inputs, details: sent,
         updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
         ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) } });
-        writeNoteDraft(jobId, ""); }
+        writeNoteDraft(user.uid, jobId, ""); }
     } catch { setMessage("We could not reach Fullshift. Check your connection and try again."); }
     finally { if (!saved) touched.current = true; setSaving(false); }
   }
@@ -1042,7 +1044,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       </fieldset>
       <label>{noteLabel}
         <textarea ref={fieldRefs.inputs} name="inputs" required={noteRequired} minLength={noteRequired ? COMPANY_WORDS_MIN : undefined} maxLength={2000} value={inputs}
-          onChange={event => { setInputs(event.target.value); writeNoteDraft(jobId, event.target.value); edited("inputs"); }}
+          onChange={event => { setInputs(event.target.value); writeNoteDraft(user.uid, jobId, event.target.value); edited("inputs"); }}
           {...invalidProps("inputs", approachAsked ? "company-approach-hint company-answer-words-hint" : "company-answer-words-hint")} /></label>
       {approachAsked && <p className="ms-field-hint" id="company-approach-hint">{APPROACH_HINT}</p>}
       <p className="ms-field-hint" id="company-answer-words-hint">{WORDS_REACH_SITE}</p>
