@@ -241,3 +241,13 @@ describe("Email me a link: one box for any address", () => {
     expect(rows()).toEqual([]);
   });
 });
+
+it("sends a private fleet link on explicit request even without a job", async () => {
+  const answer = await ask({ email: NEITHER, fleet: true });
+  expect(answer.status).toBe(202);
+  await settleEmailMeALinkForTests();
+  const row = rows().find(r => r.to === NEITHER);
+  expect(row?.subject).toMatch(/fleet/);
+  const token = row?.body.match(/your-jobs\/([^?]+)\?fleet=1/)?.[1] ?? "";
+  expect(openPosterJobsToken(token)?.posterKey).toBe(posterEmailKey(NEITHER));
+});

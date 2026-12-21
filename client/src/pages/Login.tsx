@@ -31,6 +31,7 @@ function validatePassword(password: string): string | undefined {
 }
 
 export default function Login() {
+  const fleetEntry = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fleet") === "1";
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
@@ -103,7 +104,7 @@ export default function Login() {
     }
   };
 
-  const requestSignInLink = async (from: "top" | "password" = "top") => {
+  const requestSignInLink = async (from: "top" | "password" = "top", fleet = false) => {
     const emailError = validateEmail(formData.email);
     setErrors((current) => ({ ...current, email: emailError, password: undefined }));
     setTouched((current) => ({ ...current, email: true }));
@@ -117,7 +118,7 @@ export default function Login() {
       // One ask for any address (S2-4, X2-5): the server emails a company's address its sign-in link and an address with
       // jobs its "Your jobs" email, and answers the same for every address. The page this sign-in returns to goes with the
       // ask: a job's page is the job a company's link opens, on any device (C-3).
-      setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath) || null);
+      setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath, fleet) || null);
     } catch (error) {
       setLinkError(error instanceof Error ? error.message : LINK_ASK_FAILED);
     } finally {
@@ -239,9 +240,9 @@ export default function Login() {
     <AuthLayout path="/sign-in">
       <SEO title="Sign in | Fullshift" description="Sign in to your Fullshift account." canonical="/sign-in" noIndex />
       <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
-      <h1>Sign in</h1>
+      <h1>{fleetEntry ? "Sign in to Fleet" : "Sign in"}</h1>
       {/* Bench's line (2026-12-11), true of the one box below: a company's address gets its sign-in link, a site's its jobs. */}
-      <p className="auth-description">Use your company email or the address you posted with.</p>
+      <p className="auth-description">{fleetEntry ? "Use your site email to connect stations and see live reports." : "Use your company email or the address you posted with."}</p>
       {pendingLink && <div className="auth-form">
         <p className="auth-account-link">You opened a sign-in link from your email. It works once.</p>
         <button type="button" className="auth-primary" onClick={() => void spendSignInLink()} disabled={isLoading}>{isLoading
@@ -251,11 +252,12 @@ export default function Login() {
       {/* The emailed link leads (owner-approved, C-1, 2026-11-30), in one box for any address (S2-4, X2-5): a deployment
           company's account has no password, and a site that lost its job link types the address it posted with. The
           server sends what the address holds, and the answer is the same for any address. */}
-      <form method="post" onSubmit={(event) => { event.preventDefault(); void requestSignInLink("top"); }} className="auth-form auth-link-form"
+      <form method="post" onSubmit={(event) => { event.preventDefault(); void requestSignInLink("top", fleetEntry); }} className="auth-form auth-link-form"
         noValidate aria-label={EMAIL_ME_A_LINK_LABEL}>
         {linkError && linkFrom === "top" && <p className="auth-error" role="alert">{linkError}</p>}
         <div className="auth-field"><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
         <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}</button>
+        {!fleetEntry && <button type="button" className="auth-account-link" disabled={isLoading} onClick={() => void requestSignInLink("top", true)}>Email my fleet sign-in link</button>}
         <p role="status" className="auth-account-link">{linkStatus && linkFrom === "top" ? linkStatus : ""}</p>
       </form>
       {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the

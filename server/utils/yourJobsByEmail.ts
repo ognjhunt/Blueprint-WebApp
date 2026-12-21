@@ -5,6 +5,7 @@
  * existing "Your jobs" email (`posterJobsToken.ts`: one line and the sealed link to the list of the address's jobs, each
  * with its own fresh private link), only to that address, never to the asker's browser.
  *
+ * A fleet request uses the same private link and limits even before the first job.
  * The asker is answered first, the same words whatever happens (`EMAIL_ME_A_LINK_ANSWER`), so the page tells nobody whether
  * an address has jobs; the work below runs after the answer. It is bounded by a network's asks an hour (durable, keyed by
  * a keyed hash of the network address, never stored in the clear) and by the three emails an hour one address may get from
@@ -28,7 +29,7 @@ const inFlight = new Set<Promise<void>>();
 export async function settleYourJobsAsksForTests(): Promise<void> { await Promise.all([...inFlight]); }
 
 /** After the asker was answered: email the address its "Your jobs" link, when it has jobs and its limits allow. */
-export function emailYourJobsSoon(input: { email: unknown; network: string }, now: () => Date = () => new Date()): void {
+export function emailYourJobsSoon(input: { email: unknown; network: string; fleet?: boolean }, now: () => Date = () => new Date()): void {
   const work = emailYourJobs(input, now).catch(() => {
     logger.warn({ event: "your_jobs_by_email_failed" }, "A lost-link ask by email could not be completed");
   });
@@ -36,7 +37,7 @@ export function emailYourJobsSoon(input: { email: unknown; network: string }, no
   void work.finally(() => inFlight.delete(work));
 }
 
-async function emailYourJobs(input: { email: unknown; network: string }, now: () => Date): Promise<void> {
+async function emailYourJobs(input: { email: unknown; network: string; fleet?: boolean }, now: () => Date): Promise<void> {
   if (!db) return;
   const at = now();
   // The network's cap counts every ask, whatever address it carries.
@@ -50,8 +51,8 @@ async function emailYourJobs(input: { email: unknown; network: string }, now: ()
   // Every record of the address, paged, before withdrawn ones are left out (review of #1484: a limit of 20 taken first let
   // withdrawn jobs hide a live one).
   const { posterOwnedJobs } = await import("./posterJobsList");
-  const newest = (await posterOwnedJobs(key))[0];
-  if (!newest) return;
+  const requestId = input.fleet ? `fleet-${key}` : (await posterOwnedJobs(key))[0]?.id;
+  if (!requestId) return;
   const giveBack = await takeSiteLinkEmail(checked.email);
   if (!giveBack) return;
   const { deliverOutbox, enqueueOutbox } = await import("./captureOutbox");
@@ -59,12 +60,14 @@ async function emailYourJobs(input: { email: unknown; network: string }, now: ()
   // are one email.
   const slot = `${at.toISOString().slice(0, 13)}-${Math.floor(at.getUTCMinutes() / 20)}`;
   const { enqueued } = await enqueueOutbox({
-    idempotencyKey: `${newest.id}:your_jobs:${slot}`,
-    requestId: newest.id,
+    idempotencyKey: `${requestId}:your_jobs:${slot}`,
+    requestId,
     kind: "your_jobs",
     to: checked.email,
-    subject: YOUR_JOBS_EMAIL_SUBJECT,
-    body: [YOUR_JOBS_EMAIL_LINE, `Open all your jobs:\n${posterJobsUrlFor(key)}`].join("\n\n"),
+    subject: input.fleet ? "Your fleet on Fullshift" : YOUR_JOBS_EMAIL_SUBJECT,
+    body: input.fleet
+      ? `This private link opens your fleet and any jobs at this email address for 30 days. Please don’t forward it.\n\n${posterJobsUrlFor(key)}?fleet=1`
+      : [YOUR_JOBS_EMAIL_LINE, `Open all your jobs:\n${posterJobsUrlFor(key)}`].join("\n\n"),
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
   if (!enqueued) { await giveBack(); return; }

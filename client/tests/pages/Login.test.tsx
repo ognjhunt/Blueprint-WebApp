@@ -180,6 +180,19 @@ describe("Minimal sign in", () => {
 
   // S2-4, X2-5 (owner-approved, 2026-11-30): one box for any address. The server sends an approved company's address its
   // sign-in link and an address with jobs its "Your jobs" email (both when both); the page shows the server's one answer.
+  it("keeps the regular sign-in action distinct from fleet access", async () => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ message: "Check your inbox." }));
+    render(<Login />);
+    expect(screen.getByRole("button", { name: /Email me a link/i })).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "owner@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email my fleet sign-in link" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Check your inbox."));
+    expect(request).toHaveBeenCalledWith("/api/robot-team-access/email-link", expect.objectContaining({
+      body: JSON.stringify({ email: "owner@example.com", fleet: true })
+    }));
+    request.mockRestore();
+  });
+
   it("emails a link for any address through one ask, and shows the server's one answer", async () => {
     const message = "If that address has a Fullshift account, an application or jobs, we've emailed it a link. Check your inbox.";
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message }), { status: 202 }));
