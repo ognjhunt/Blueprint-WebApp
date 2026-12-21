@@ -221,3 +221,40 @@ it("finishes once however often Finish is pressed, with the last seconds include
   expect(completions()[0]).toMatchObject({ parts: 2, sizeBytes: "one".length + "last-seconds".length });
   expect(sent("PUT")).toHaveLength(2);
 });
+
+it.each([
+  [409, "Recording permission was withdrawn."],
+  [404, "This job link is not valid or has expired."],
+  [413, "This part of your video is too large to upload. Reload the page and try again."],
+])("shows a %i refusal on the last piece, sends it once and offers no Resume", async (status, sentence) => {
+  await startRecording();
+  fetchMock.mockImplementation(async () => reply(status, { error: sentence }));
+  await press("Finish");
+  await flush(20_000);
+
+  expect(screen.getByRole("alert")).toHaveTextContent(sentence);
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(sent("PUT")).toHaveLength(1);
+  expect(completions()).toHaveLength(0);
+});
+
+it.each([401, 500, 503, 408])("tries a %i again and offers Resume, keeping the film", async (status) => {
+  await startRecording();
+  fetchMock.mockImplementation(async () => reply(status, { error: "Not just now." }));
+  await press("Finish");
+  await flush(20_000);
+
+  expect(sent("PUT").length).toBeGreaterThan(1);
+  expect(screen.getByRole("button", { name: "Resume upload" })).toBeVisible();
+  expect(completions()).toHaveLength(0);
+});
+
+it.each([404, 415, 422])("offers no Resume that cannot work after the finish is refused with %i", async (status) => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(status, { error: "Refused for good." }) : reply(200));
+  await press("Finish");
+
+  expect(screen.getByRole("alert")).toHaveTextContent("Refused for good.");
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+});

@@ -62,6 +62,13 @@ const MAX_PART_ATTEMPTS = 4;
 
 const STILL_FILMING_OFFLINE = "Your connection dropped. Keep filming; we send the rest when it is back.";
 
+/**
+ * Client errors that say nothing about this video: a request check that may pass
+ * next time (401, 403), a slow request (408) and a request limit (429). Any
+ * other 4xx refuses the video, and sending it again cannot help.
+ */
+const PASSING_STATUSES = new Set([401, 403, 408, 429]);
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -102,6 +109,8 @@ type Take = {
   stopped: Promise<void>;
   /** A finish is under way; another press or a second one must not start. */
   finishing: boolean;
+  /** The server refused this video: nothing more is sent. */
+  refused: boolean;
   /** Pieces still to send, and the index the first of them will take. */
   queue: Blob[];
   nextIndex: number;
@@ -188,7 +197,7 @@ export function CaptureRecorder(props: {
     take.sending = true;
 
     try {
-      while (take.queue.length) {
+      while (!take.refused && take.queue.length) {
         const part = take.queue[0]!;
         const index = take.nextIndex;
         const body = new FormData();
@@ -211,8 +220,10 @@ export function CaptureRecorder(props: {
               { method: "PUT", credentials: "include", headers: await withAppCheckHeader(), body, signal: controller.signal },
             );
             ok = response.ok;
-            if (!ok && response.status === 409) {
-              // Permission was withdrawn mid-upload. Stop rather than retry.
+            const { status } = response;
+            if (!ok && status >= 400 && status < 500 && !PASSING_STATUSES.has(status)) {
+              // Permission withdrawn, link expired, not a video. Stop rather than retry.
+              take.refused = true;
               const detail = (await response.json().catch(() => ({}))) as { error?: string };
               setState({
                 status: "failed",
@@ -335,6 +346,7 @@ export function CaptureRecorder(props: {
       recorder,
       stopped: new Promise<void>((resolve) => { recorder.onstop = () => resolve(); }),
       finishing: false,
+      refused: false,
       queue: [],
       nextIndex: 0,
       sentBytes: 0,
@@ -382,6 +394,8 @@ export function CaptureRecorder(props: {
     // for the recorder's final chunk.
     await take.drain;
     await drainQueue(take);
+    // The refusal is already on screen, in the server's words.
+    if (take.refused) return;
 
     if (take.queue.length) {
       setState({
@@ -433,7 +447,9 @@ export function CaptureRecorder(props: {
         message:
           body?.error
           || "We could not finish your upload. What we have is saved — press resume to retry.",
-        recoverable: true,
+        // Expired link, not a video, or unreadable: the same request would be
+        // refused again.
+        recoverable: ![404, 415, 422].includes(response?.status ?? 0),
       });
       return;
     }
@@ -503,7 +519,7 @@ export function CaptureRecorder(props: {
     // deciding that nothing is left to send.
     await take.drain;
     await drainQueue(take);
-    if (!take.queue.length) await finish();
+    if (!take.refused && !take.queue.length) await finish();
   }, [drainQueue, finish, props.token]);
 
   if (state.status === "unsupported") {
