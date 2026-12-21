@@ -4,7 +4,31 @@ import { pathToFileURL } from 'node:url';
 const shaPattern = /^[a-f0-9]{40}$/;
 const active = new Set(['created','build_in_progress','pre_deploy_in_progress','update_in_progress']);
 
-export async function captureRollbackTarget(services, api, probe) {
+/** Why there may be nothing healthy to go back to. Anything else (a deploy under way, an unreadable list) always refuses. */
+const noTarget = new Set(['healthy_predecessor_missing','predecessor_pair_diverged','release_health_failed','release_live_sha_mismatch']);
+
+/**
+ * The release to go back to if this one fails. Without one nothing is released, except by a repair an operator starts:
+ * when what is live is already broken, refusing its repair protects nothing.
+ */
+export async function captureRollbackTarget(services, api, probe, {repair=false} = {}) {
+  try { return await healthyPair(services, api, probe); }
+  catch (error) {
+    if (!repair || !noTarget.has(error?.message)) throw error;
+    return {schema:'blueprint.release-no-rollback-target.v1',reason:error.message,capturedAt:new Date().toISOString()};
+  }
+}
+
+/** This workflow is the only way to production, so Render's own auto-deploy must be off on both services. */
+export async function verifyAutoDeployOff(services, api) {
+  for (const service of services) {
+    const settings = await api(service, '');
+    if (settings?.autoDeploy !== 'yes' && settings?.autoDeploy !== 'no') throw Error(`native_auto_deploy_unreadable:${service}`);
+    if (settings.autoDeploy !== 'no') throw Error(`native_auto_deploy_on:${service}`);
+  }
+}
+
+async function healthyPair(services, api, probe) {
   const records = await Promise.all(services.map(async service => {
     const entries = await api(service, 'deploys?limit=20');
     if (!Array.isArray(entries)) throw Error('deploy_inventory_invalid');
@@ -82,7 +106,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const file = process.env.ROLLBACK_TARGET_FILE;
   if (!file) throw Error('rollback_target_file_missing');
   const api = async (service,path,body) => {
-    const response = await fetch(`https://api.render.com/v1/services/${service}/${path}`, {
+    const response = await fetch(`https://api.render.com/v1/services/${service}${path && `/${path}`}`, {
       method:body ? 'POST':'GET',redirect:'error',signal:AbortSignal.timeout(20000),
       headers:{Authorization:`Bearer ${key}`,Accept:'application/json',...(body ? {'Content-Type':'application/json'}:{})},
       ...(body ? {body:JSON.stringify(body)}:{}),
@@ -95,16 +119,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const probe = async sha => {
     const base = 'https://tryblueprint.io';
     const responses = await Promise.all(['/version.json','/health','/health/ready'].map(path =>
-      fetch(`${base}${path}`,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)})));
+      fetch(`${base}${path}`,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)})))
+      .catch(()=>{throw Error('release_health_failed')});
     if (responses.some(response => response.status !== 200)) throw Error('release_health_failed');
     if ((await responses[0].json()).git_sha !== sha) throw Error('release_live_sha_mismatch');
   };
   const start = Date.now();
   if (process.argv[2] === 'snapshot') {
-    const snapshot = await captureRollbackTarget(services,api,probe);
+    const repair = process.env.REPAIR_UNHEALTHY === 'true';
+    try { await verifyAutoDeployOff(services,api); }
+    catch (error) {
+      if (!repair) throw error;
+      console.log(`::warning::${error.message}. This repair goes on; turn Render's own auto-deploy off.`);
+    }
+    const snapshot = await captureRollbackTarget(services,api,probe,{repair});
     mkdirSync(dirname(file),{recursive:true});
-    writeFileSync(file,JSON.stringify(snapshot,null,2)+'\n',{mode:0o600,flag:'wx'});
-    appendFileSync(process.env.GITHUB_OUTPUT,`previous_sha=${snapshot.sha}\n`);
+    // Its own file, so a restore can never read it as a release to go back to.
+    writeFileSync(snapshot.sha ? file : `${dirname(file)}/no-rollback-target.json`,JSON.stringify(snapshot,null,2)+'\n',{mode:0o600,flag:'wx'});
+    if (snapshot.sha) appendFileSync(process.env.GITHUB_OUTPUT,`previous_sha=${snapshot.sha}\n`);
   } else if (process.argv[2] === 'restore') {
     const snapshot = JSON.parse(readFileSync(file,'utf8'));
     const result = await restorePreviousRelease(snapshot,services,api,probe,ms=>new Promise(resolve=>setTimeout(resolve,ms)),
