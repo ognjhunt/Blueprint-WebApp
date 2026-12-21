@@ -35,13 +35,7 @@ Rollback preparation:
 npm run deploy:rollback -- --target <last-known-good-sha> --verify-command "npm run check"
 ```
 
-After the rollback commit is deployed, verify the live service:
-
-```bash
-npm run deploy:rollback -- --target <last-known-good-sha> --health-url https://tryblueprint.io --verify-command "npm run check"
-```
-
-The rollback helper creates non-destructive revert commits and refuses to run on a dirty worktree. Incident owner, customer-comms, takedown, and closeout requirements are in [docs/beta-ops-incident-runbook-2026-07-08.md](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
+The rollback helper creates non-destructive revert commits, merged pull requests included, and refuses to run on a dirty worktree. It deploys nothing: open a pull request with the commits, and once it is live check that `https://tryblueprint.io/version.json` names the rollback commit and `https://tryblueprint.io/health/ready` answers 200. Incident owner, customer-comms, takedown, and closeout requirements are in [docs/beta-ops-incident-runbook-2026-07-08.md](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
 
 - Client build: Vite (`dist/public`)
 - Server build: esbuild bundle from `server/index.ts` (`dist/index.js`)

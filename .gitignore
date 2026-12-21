@@ -9,6 +9,7 @@ vite.config.ts.*
 .env.*.local
 .env
 functions/.env*
+render.*.env
 *firebase-adminsdk-*.json
 
 # Generated thumbnail mapping artifacts

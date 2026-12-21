@@ -20,6 +20,9 @@
  * 1 = could not run.
  */
 import { pathToFileURL } from "node:url";
+import { FieldPath } from "firebase-admin/firestore";
+
+import { rolesFromEmailAllowlist, rolesFromFirebaseUser, rolesFromUserDoc } from "../../server/utils/access-control";
 
 type Role = "admin" | "ops";
 
@@ -30,31 +33,9 @@ export type RoleAuditRow = {
   claimRoles: Role[];
   allowlistRoles: Role[];
   docOnlyRoles: Role[];
-  authAccount: "found" | "missing" | "disabled";
+  /** `unreadable`: the lookup failed, so what its claims cover is not known. */
+  authAccount: "found" | "missing" | "disabled" | "unreadable";
 };
-
-function asRole(value: unknown): Role | null {
-  const normalized = String(value || "").trim().toLowerCase();
-  return normalized === "admin" || normalized === "ops" ? normalized : null;
-}
-
-export function rolesFromRecord(record: Record<string, unknown> | null | undefined): Role[] {
-  if (!record) return [];
-  const roles = new Set<Role>();
-  for (const value of [record.roles, record.role, record.accessRoles]) {
-    for (const entry of Array.isArray(value) ? value : [value]) {
-      const role = asRole(entry);
-      if (role) roles.add(role);
-    }
-  }
-  if (record.admin === true) roles.add("admin");
-  if (record.ops === true) roles.add("ops");
-  return [...roles].sort();
-}
-
-function allowlist(value: string | undefined) {
-  return new Set(String(value || "").split(",").map((entry) => entry.trim().toLowerCase()).filter(Boolean));
-}
 
 export function buildAuditRow(params: {
   uid: string;
@@ -65,15 +46,10 @@ export function buildAuditRow(params: {
   authAccount: RoleAuditRow["authAccount"];
   env?: NodeJS.ProcessEnv;
 }): RoleAuditRow {
-  const env = params.env || process.env;
-  const docRoles = rolesFromRecord(params.doc);
-  const claimRoles = rolesFromRecord(params.claims);
+  const docRoles = rolesFromUserDoc(params.doc).sort();
+  const claimRoles = rolesFromFirebaseUser(params.claims).sort();
   const email = params.email?.toLowerCase() || null;
-  const allowlistRoles: Role[] = [];
-  if (email && params.emailVerified) {
-    if (allowlist(env.BLUEPRINT_ADMIN_EMAIL_ALLOWLIST).has(email)) allowlistRoles.push("admin");
-    if (allowlist(env.BLUEPRINT_OPS_EMAIL_ALLOWLIST).has(email)) allowlistRoles.push("ops");
-  }
+  const allowlistRoles = rolesFromEmailAllowlist({ email, email_verified: params.emailVerified }, params.env);
   const covered = new Set<Role>([...claimRoles, ...allowlistRoles]);
   return {
     uid: params.uid,
@@ -86,6 +62,39 @@ export function buildAuditRow(params: {
   };
 }
 
+const PAGE = 500;
+
+/** Every `users` record the server would take a role from. Roles are stored as words or lists, in any case: no query finds them all. */
+export async function auditAdminRoles(db: FirebaseFirestore.Firestore, auth: Pick<import("firebase-admin/auth").Auth, "getUser">, env: NodeJS.ProcessEnv = process.env) {
+  const query = db.collection("users").select("admin", "ops", "role", "roles", "accessRoles", "email").orderBy(FieldPath.documentId()).limit(PAGE);
+  const rows: RoleAuditRow[] = [];
+  let scanned = 0;
+  let page = await query.get();
+  for (;;) {
+    scanned += page.docs.length;
+    for (const doc of page.docs) {
+      const data = (doc.data() || {}) as Record<string, unknown>;
+      if (!rolesFromUserDoc(data).length) continue;
+      let claims: Record<string, unknown> | null = null;
+      let email: string | null = typeof data.email === "string" ? data.email : null;
+      let emailVerified = false;
+      let authAccount: RoleAuditRow["authAccount"];
+      try {
+        const user = await auth.getUser(doc.id);
+        claims = (user.customClaims || null) as Record<string, unknown> | null;
+        email = user.email || email;
+        emailVerified = user.emailVerified === true;
+        authAccount = user.disabled ? "disabled" : "found";
+      } catch (error) {
+        authAccount = (error as { code?: unknown } | null)?.code === "auth/user-not-found" ? "missing" : "unreadable";
+      }
+      rows.push(buildAuditRow({ uid: doc.id, doc: data, claims, email, emailVerified, authAccount, env }));
+    }
+    if (page.docs.length < PAGE) return { rows, scanned };
+    page = await query.startAfter(page.docs[page.docs.length - 1]).get();
+  }
+}
+
 async function main() {
   const json = process.argv.includes("--json");
   const { dbAdmin, authAdmin } = await import("../../client/src/lib/firebaseAdmin");
@@ -93,43 +102,13 @@ async function main() {
     console.error("Firebase Admin is not configured (set FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS).");
     process.exit(1);
   }
-  const rows: RoleAuditRow[] = [];
-  const seen = new Set<string>();
-  // Firestore cannot OR across fields; query each elevation field separately.
-  const queries = [
-    dbAdmin.collection("users").where("admin", "==", true),
-    dbAdmin.collection("users").where("ops", "==", true),
-    dbAdmin.collection("users").where("role", "in", ["admin", "ops", "Admin", "Ops", "ADMIN", "OPS"]),
-    dbAdmin.collection("users").where("roles", "array-contains-any", ["admin", "ops"]),
-    dbAdmin.collection("users").where("accessRoles", "array-contains-any", ["admin", "ops"]),
-  ];
-  for (const query of queries) {
-    const snapshot = await query.get();
-    for (const doc of snapshot.docs) {
-      if (seen.has(doc.id)) continue;
-      seen.add(doc.id);
-      const data = (doc.data() || {}) as Record<string, unknown>;
-      let claims: Record<string, unknown> | null = null;
-      let email: string | null = typeof data.email === "string" ? data.email : null;
-      let emailVerified = false;
-      let authAccount: RoleAuditRow["authAccount"] = "missing";
-      try {
-        const user = await authAdmin.getUser(doc.id);
-        claims = (user.customClaims || null) as Record<string, unknown> | null;
-        email = user.email || email;
-        emailVerified = user.emailVerified === true;
-        authAccount = user.disabled ? "disabled" : "found";
-      } catch {
-        authAccount = "missing";
-      }
-      rows.push(buildAuditRow({ uid: doc.id, doc: data, claims, email, emailVerified, authAccount }));
-    }
-  }
+  const { rows, scanned } = await auditAdminRoles(dbAdmin, authAdmin);
   const docOnly = rows.filter((row) => row.docOnlyRoles.length > 0);
+  const unreadable = rows.filter((row) => row.authAccount === "unreadable").length;
   if (json) {
-    console.log(JSON.stringify({ scanned: rows.length, doc_only_grants: docOnly.length, rows }, null, 2));
+    console.log(JSON.stringify({ scanned, with_roles: rows.length, doc_only_grants: docOnly.length, rows }, null, 2));
   } else {
-    console.log(`Users docs with admin/ops elevation fields: ${rows.length}`);
+    console.log(`Users docs read: ${scanned}. With admin/ops elevation fields: ${rows.length}`);
     for (const row of rows) {
       console.log(
         [
@@ -143,6 +122,7 @@ async function main() {
         ].join("  "),
       );
     }
+    if (unreadable) console.log(`\n${unreadable} account(s) could not be read, so what covers them is not known. Run this again.`);
     console.log(
       docOnly.length
         ? `\n${docOnly.length} account(s) hold admin/ops only through their users doc. Grant a custom claim (or add to BLUEPRINT_ADMIN_EMAIL_ALLOWLIST) for legitimate operators, remove the field for everyone else, then set BLUEPRINT_ADMIN_ROLE_DOC_FALLBACK=0.`
