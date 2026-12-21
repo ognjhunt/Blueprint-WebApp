@@ -26,3 +26,6 @@ Fullshift introduces the two when both have pressed.
   who may post a job or apply.
 - The most capable model plans and analyses; the working goes to the next
   model down.
+- Fullshift V2, the next version of this site, is a private prototype and is
+  parked while this site comes first. The entry dated 2026-12-20 in
+  `docs/decisions/owner-decisions.md` says why, and what V2 needs first.

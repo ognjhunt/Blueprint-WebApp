@@ -9,6 +9,45 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-20: this website first; V2 is parked, and what it needs to become real (owner)
+
+Fullshift V2 is a private prototype of the next version of this website
+(repository `ognjhunt/Fullshift-V2`): one offline file that simulates the whole
+flow for a site and for an operator. Asked whether a "Set up your station"
+block for operators belonged on this website or in V2, the owner said V2: "V1
+is all about just doing the initial outreach and getting a sense if a robot
+currently can do your site's job", and "we don't really have to worry about
+the operator setting anything up in V1". Later the same day the owner said
+they will "focus on v1 and then come to v2", once this website has enough
+traction and operators ask to pilot or deploy.
+
+So this website comes first and V2 is parked. Nothing in the product changed
+with this entry. Pull request 1633, which adds hints for operators about the
+Fullshift Station folder, was made a draft and put on hold the same day for
+the same reason.
+
+The owner asked for the list below to be kept where any agent will find it. It
+is the agent's list, not a decision: what V2 needs to become real, in the order
+the first paid job would hit them. The same list is at the end of `PRODUCT.md`
+in the V2 repository.
+
+1. **A shared job record.** Accounts, and the agreed job: what one unit is,
+   what does not count, the price. This website already has that machinery for
+   real: accounts, job posts, agreed terms, a deployment record, shift reports.
+2. **An inbox for station results.** The Fullshift Station folder
+   (`github.com/ognjhunt/fullshift-station`) produces the count and the
+   pictures behind it, and nothing receives them. This is the biggest missing
+   piece.
+3. **The site's own receipts.** V2 says proof at volume comes from the site's
+   records, but there is no real way to bring them in and compare.
+4. **The job as a link an agent can read, and a place an agent can submit to.**
+   It matters more each month, as operators and sites both work through agents.
+5. **Getting paid.** A statement first, then real collection later. The
+   business model is still marked undecided in `VISION.md`, so this is a
+   decision before it is a feature.
+6. **The bridge from this website.** Matching the jobs collected here to an
+   operator's proven record, so a site hears when a robot can do its job.
+
 ## 2026-12-17: the site audit's wording, the company pitch, the saved-request page and weekly research (owner)
 
 The owner attached the 17 December live-site audit and asked to implement its
