@@ -3,7 +3,8 @@ import { BareButton } from "@/components/bare/Bare";
 import { LineIcon } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
 import { COMPANY } from "@/data/company";
-import { EVERYDAY_ANSWERS, FREE_FOR_EVERYONE, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, POST_JOB, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { POSTING_OPEN } from "@/lib/client-env";
+import { EVERYDAY_ANSWERS, FREE_FOR_EVERYONE, HOME_US_ONLY, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, SITE_ACTION, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/seoStructuredData";
 import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 
@@ -15,34 +16,7 @@ type Group = { id: string; title: string; rows: Array<{ key: string; label: stri
  * index of the groups on the left, each group's rows on the right; the footer's About lands on "Who we are".
  */
 export default function Beta() {
-  const groups: Group[] = [
-    // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
-    // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
-    // staff after the six-digit code, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
-    // the job check sends screened task text on the visitor’s press (`ADVICE_NOTICE`);
-    // a stop code from any email at /post#stop-updates deletes the request; verified requests last 365 days, unverified
-    // ones expire within 24 hours.
-    { id: "checking", title: "Checking a job", rows: [
-      { key: "posts", label: "Does checking post my job?",
-        value: "No. Checking is private and needs no email or account. A job is posted only if you later press “Post my job”." },
-      { key: "private-request", label: "Who sees my private request?",
-        value: "Only Fullshift staff, and only after you verify your email with a six-digit code. Companies never see it." },
-      { key: "ai", label: "What goes to AI?",
-        value: "When you check a job, we send the description and any follow-up response to OpenAI, and any video to Google. Pay entered only in the calculator stays in your browser unless you choose to save it for matching. Leave out names, contact details and confidential information." },
-      { key: "check-storage", label: "What does Fullshift save when I check a job?",
-        value: `Even without an account or email, we privately keep the submitted description, any video, result and technical details for one year, including failed checks. Authorized staff use them to understand demand and improve job checks. Companies cannot see them. Deleting an email request leaves the check in place. For help deleting a check, contact ${COMPANY.emails.privacy} with the approximate time and a description of the work.` },
-      { key: "invitation", label: "What if I use an email invitation?",
-        value: "If you submit a check from a personalized link, authorized staff can see which message and original recipient it came from. This includes forwarded links. We keep the invitation details separately for one year. Opening a link alone creates no job check and signing up for updates is optional." },
-      { key: "emails", label: "What will trigger an email?",
-        value: "Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
-      { key: "stop", label: "How do I stop updates?",
-        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop the monthly roundup or delete the request. Verified requests are kept for a year, unverified ones for a day.</> },
-    ] },
-    { id: "scope", title: "For sites", rows: [
-      { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },
-      { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
-      { key: "where", label: "Where", value: "We post jobs from sites in the United States." },
-    ] },
+  const postedJobGroups: Group[] = [
     { id: "job-packet", title: "Your job packet", rows: [
       { key: "packet", label: "What's in it", value: "Your description and answers, a first look and any video you add. With a video, a company can ask for a simulation." },
       { key: "first-look", label: "First look", value: "An estimate of which robots could fit, based on published specs and prior use." },
@@ -62,6 +36,40 @@ export default function Beta() {
       { key: "sharing", label: "Sharing", value: "Posting a job means we share it. You agree to that once, when you post." },
       { key: "stop", label: "Stopping", value: "Withdraw your job or video any time from your job page. It leaves every company's view at once." },
     ] },
+  ];
+  const groups: Group[] = [
+    // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
+    // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
+    // staff after the six-digit code, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
+    // the job check sends screened task text on the visitor’s press (`ADVICE_NOTICE`);
+    // a stop code from any email at /post#stop-updates deletes the request; verified requests last 365 days, unverified
+    // ones expire within 24 hours.
+    { id: "checking", title: "Checking a job", rows: [
+      { key: "posts", label: "Does checking post my job?",
+        value: `No. Checking is private and needs no email or account.${POSTING_OPEN ? " A job is posted only if you later press “Post my job”." : ""}` },
+      { key: "private-request", label: "Who sees my private request?",
+        value: "Only Fullshift staff, and only after you verify your email with a six-digit code. Companies never see it." },
+      { key: "ai", label: "What goes to AI?",
+        value: "When you check a job, we send the description and any follow-up response to OpenAI, and any video to Google. Pay entered only in the calculator stays in your browser unless you choose to save it for matching. Leave out names, contact details and confidential information." },
+      { key: "check-storage", label: "What does Fullshift save when I check a job?",
+        value: `Even without an account or email, we privately keep the submitted description, any video, result and technical details for one year, including failed checks. Authorized staff use them to understand demand and improve job checks. Companies cannot see them. Deleting an email request leaves the check in place. For help deleting a check, contact ${COMPANY.emails.privacy} with the approximate time and a description of the work.` },
+      { key: "invitation", label: "What if I use an email invitation?",
+        value: "If you submit a check from a personalized link, authorized staff can see which message and original recipient it came from. This includes forwarded links. We keep the invitation details separately for one year. Opening a link alone creates no job check and signing up for updates is optional." },
+      { key: "emails", label: "What will trigger an email?",
+        value: "Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
+      { key: "stop", label: "How do I stop updates?",
+        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop the monthly roundup or delete the request. Verified requests are kept for a year, unverified ones for a day.</> },
+    ] },
+    { id: "scope", title: "For sites", rows: [
+      { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },
+      { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
+      POSTING_OPEN ? { key: "where", label: "Where", value: "We post jobs from sites in the United States." }
+        : { key: "where", label: "Where", value: `${HOME_US_ONLY}.` },
+      ...(POSTING_OPEN ? [] : [{ key: "posting", label: "Can I post my job?",
+        value: "Not yet. Check it, then ask for an email when a company could help." }]),
+    ] },
+    // What a posted job holds, who answers it and who sees it: only while a job can be posted.
+    ...(POSTING_OPEN ? postedJobGroups : []),
     { id: "who-we-are", title: "Who we are", rows: [
       { key: "company", label: "Company", value: COMPANY.legalName },
       { key: "address", label: "Address", value: COMPANY.mailingAddress },
@@ -99,7 +107,7 @@ export default function Beta() {
             <h2 id={`${group.id}-title`}>{group.title}</h2>
             <dl className="b-facts">{group.rows.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
           </section>)}
-          <BareButton href={`${POST_PATH}?source=beta`}>{POST_JOB}</BareButton>
+          <BareButton href={`${POST_PATH}?source=beta`}>{SITE_ACTION}</BareButton>
         </div>
       </div>
     </>

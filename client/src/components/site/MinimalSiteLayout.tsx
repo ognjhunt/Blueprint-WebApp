@@ -5,7 +5,7 @@ import { useOptionalAuth } from "@/contexts/AuthContext";
 import { LegalUpdateBanner } from "./LegalVersionNotes";
 import { BrandLogo } from "./BrandLogo";
 import { LineIcon } from "./BenchArt";
-import { footerLinks, headerLinks, menuLinks, type NavLink } from "./navigation";
+import { footerLinks, headerLinks, menuLinks, onActionPage, type NavLink } from "./navigation";
 
 const MENU_ID = "site-menu";
 
@@ -78,9 +78,9 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
   // draws no links, then the account's own as new elements (`key`): nothing in it moves, and nothing of the account
   // shows before it is known. A browser with no session gets a visitor's links from the first render, as before.
   const accountPending = auth?.loading === true && !auth.userData && (signedIn || auth.sessionHeld === true);
-  // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there, and
+  // On the page the site's action opens, the header's button would lead to the page already open; it steps aside there, and
   // Sign in stays on a phone in its place (Bench's post route).
-  const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
+  const onPostingForm = onActionPage(path);
   const buyerType = auth?.userData?.buyerType;
   const links = headerLinks(signedIn, signInHref, onPostingForm, buyerType);
   const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href) ? "page" : undefined;

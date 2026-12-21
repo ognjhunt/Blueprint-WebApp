@@ -9,6 +9,37 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-21: posting a job is off until both sides are ready (owner)
+
+After a set of redesign mockups, the owner said: "idt there's actually a need
+to even allow posting of jobs yet UNLESS we start getting data from our
+outreach saying both sides are ready - let's stick with current design but
+change this".
+
+- **What a site can do now:** check a job privately, add a video to the check,
+  and ask for a private email when a company could help. The site's design is
+  the one it had. Every "Post a job" button and link reads "Check my job", and
+  `/post` is the check alone: no address, no email to post with, no "Post my
+  job", no "Ask to meet". On the home page the header has no button, because
+  the box on the page is the check.
+- **One switch:** `POSTING_OPEN` in `client/src/lib/client-env.ts`, on only when
+  `VITE_POSTING_OPEN` is "1". The posting code and its words are kept, and
+  their tests run with it on (`playwright.fixtures.config.ts`, project
+  `posting`; the `SiteCaptureStart` tests).
+- **Who can still post:** a site that opens a match email our staff checked and
+  sent, to meet that company, and a site whose job was already on its way. The
+  server still takes posts for those two; the switch is on the pages, not on
+  `/api/inbound-request`.
+- **Jobs already posted** are untouched: their pages, answers and introductions
+  work as before.
+- **To open posting again:** set `VITE_POSTING_OPEN=1` where the site is built
+  and run, and deploy. Three things are files, not on the switch, and say
+  posting is closed or name only the check: `client/public/llms.txt`,
+  `client/public/llms-full.txt` and the share picture
+  (`scripts/brand/render-assets.mjs`).
+
+The "For robot providers" page was left as it was.
+
 ## 2026-12-21: "Add video" sits inside the text box (owner)
 
 Shown the live home page, the owner said the "Add video" button "looks bad"

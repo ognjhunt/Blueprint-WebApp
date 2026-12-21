@@ -2,7 +2,7 @@
 import express from "express";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 async function startServer() {
   const { default: siteContentRouter } = await import("../routes/site-content");
@@ -24,8 +24,32 @@ async function stopServer(server: Server) {
   await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
 }
 
+type SiteContent = { summary: string; pages: Array<{ path: string; title: string }>; definitions: Array<{ term: string; definition: string }>; safety: string };
+
 describe("site-content route", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+
+  // Posting is off until both sides are ready (owner, 2026-12-21): an agent reading this is told what a site can do now.
+  it("describes the check, and says a job cannot be posted yet, while posting is off", async () => {
+    vi.stubEnv("VITE_POSTING_OPEN", "");
+    vi.resetModules();
+    const { server, baseUrl } = await startServer();
+    try {
+      const payload = (await (await fetch(`${baseUrl}/api/site-content`)).json()) as SiteContent;
+      expect(payload.summary).toContain("checks privately whether a robot could do it");
+      expect(payload.summary).toContain("Sites cannot post a job yet.");
+      expect(payload.definitions.map(({ term }) => term)).toEqual(["Fullshift", "Site sign-up"]);
+      expect(payload.pages.find(page => page.path === "/post")?.title).toBe("Check my job");
+      expect(JSON.stringify(payload)).not.toMatch(/job packet|can post a job|\bpilot\b|\$\s?\d/i);
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  // The words below describe a posted job, so they are read with posting on.
   it("returns capture-grounded public summaries without upgrading support signals into operational proof", async () => {
+    vi.stubEnv("VITE_POSTING_OPEN", "1");
+    vi.resetModules();
     const { server, baseUrl } = await startServer();
     try {
       const response = await fetch(`${baseUrl}/api/site-content`);

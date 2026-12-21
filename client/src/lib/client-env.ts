@@ -32,5 +32,15 @@ export function resetClientEnvCacheForTests() {
   cache.clear();
 }
 
+/**
+ * Whether a site can post a job. Off unless VITE_POSTING_OPEN is "1" when the site is built and served: posting waits
+ * until outreach shows that sites and deployment companies are both ready (owner, 2026-12-21). While it is off the site
+ * offers the private check and the private email when a company could help; every job already posted works as before.
+ * The server and the prerender run outside Vite and read the same value from the process.
+ */
+export const POSTING_OPEN: boolean = typeof import.meta.env === "object"
+  ? import.meta.env.VITE_POSTING_OPEN === "1"
+  : typeof process === "object" && process.env.VITE_POSTING_OPEN === "1";
+
 /** Vite supplies DEV in local development. Node prerendering and production builds leave the demo off. */
 export const isDevelopmentBuild = typeof import.meta.env === "object" && import.meta.env.DEV === true;

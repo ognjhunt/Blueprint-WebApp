@@ -2,6 +2,7 @@ import type { JobAdvice, JobBasis } from "@/lib/jobAdvice";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
+import { POSTING_OPEN } from "@/lib/client-env";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import {
   breakEvenAnHour, breakEvenAnItem, customerNumbers, hoursAMonth, itemNoun, perHourLabel, savingInWords, showsExampleNumbers, todayAMonth,
@@ -34,7 +35,7 @@ export const PACE_PLACEHOLDER = "e.g. 40";
 export const ESTIMATE_PRIVATE_NOTE = "Companies don’t see the pay you enter here.";
 export const ESTIMATE_ASSUMES = "Assumes a robot takes over the whole job. If someone still has to help it, you save less.";
 export const COMPANIES_BEFORE_KIND = "Describe your job above to see the companies that take it.";
-export const COMPANIES_FAILED = "We could not load the companies. You can still post your job.";
+export const COMPANIES_FAILED = POSTING_OPEN ? "We could not load the companies. You can still post your job." : "We could not load the companies.";
 export const COMPANIES_NONE = "No offer is available here for this kind of job yet.";
 export const COMPANIES_TERMS_NOTE = "Rates are each company's own terms, not a quote. Fullshift does not check them.";
 export const NOT_JOINED_TITLE = "Not on Fullshift yet";
@@ -305,7 +306,7 @@ export interface PickedRow { slug: string; name: string }
 
 function CompanyRow({ item, numbers, kind, picked, onPick, target, noHiring }: {
   target?: number; noHiring?: boolean; item: CompanyFigure; numbers: EstimateNumbers; kind: OfferJobType | null;
-  picked: boolean; onPick: () => void }) {
+  picked: boolean; onPick?: () => void }) {
   const { row, figure, saving } = item;
   const terms = row.offer.terms;
   const rate = rateWords(terms, itemNoun(kind));
@@ -341,8 +342,8 @@ function CompanyRow({ item, numbers, kind, picked, onPick, target, noHiring }: {
         <p className={said?.tone === "costs" ? "dj-company-saving dj-costs" : "dj-company-saving"}>
           {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : terms.siteProvides.includes("a_person") ? "Allow for help" : !terms.itemsPerHour ? "Check output first" : "Add your numbers"}
         </p>
-        <button type="button" className={picked ? "dj-pick dj-picked" : "dj-pick"} aria-pressed={picked} onClick={onPick}
-          aria-label={picked ? `Picked: ${row.name}` : `Ask to meet ${row.name}`}>{picked ? "Picked" : "Ask to meet"}</button>
+        {onPick && <button type="button" className={picked ? "dj-pick dj-picked" : "dj-pick"} aria-pressed={picked} onClick={onPick}
+          aria-label={picked ? `Picked: ${row.name}` : `Ask to meet ${row.name}`}>{picked ? "Picked" : "Ask to meet"}</button>}
       </div>
     </li>
   );
@@ -357,7 +358,8 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
   offers: OffersState;
   numbers: EstimateNumbers;
   picked: PickedRow | null;
-  onPick: (row: PickedRow | null) => void;
+  /** Absent while posting is off: a company is shown, and asking to meet it waits. */
+  onPick?: (row: PickedRow | null) => void;
 }) {
   const shownKind = offers.kind ?? kind;
   const figures = sortFigures(companyFigures(offers.rows, numbers));
@@ -404,7 +406,7 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
     <ul className="dj-companies">
       {figures.map(item => (
         <CompanyRow target={target} noHiring={noHiring} key={item.row.slug} item={item} numbers={numbers} kind={kind} picked={picked?.slug === item.row.slug}
-          onPick={() => onPick(picked?.slug === item.row.slug ? null : { slug: item.row.slug, name: item.row.name })} />
+          onPick={onPick && (() => onPick(picked?.slug === item.row.slug ? null : { slug: item.row.slug, name: item.row.name }))} />
       ))}
     </ul>
     <p className="bare-helper">{COMPANIES_TERMS_NOTE}</p>

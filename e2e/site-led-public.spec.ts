@@ -26,9 +26,9 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
 test("on a small phone both entry points are visible before scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
-  // The header's "Post a job" and the hero's box with its Continue button (2026-12-10); the header's is checked here.
-  const start = page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job", exact: true });
-  await expect(page.locator("main .pp-hero").getByRole("button", { name: "Check my job" })).toBeInViewport({ ratio: 1 });
+  // The hero's box with its button is a site's way in; the header has no second one here while posting is off (owner,
+  // 2026-12-21).
+  const start = page.locator("main .pp-hero").getByRole("button", { name: "Check my job" });
   // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
   // 2026-12-09; it is in the footer).
   const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();
@@ -36,8 +36,10 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(companies).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
+  await page.locator("main .pp-hero").getByRole("textbox").fill("Stack each sealed carton on the pallet by the dock door");
   await start.click();
-  await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
+  await expect(page).toHaveURL(/\/post$/);
+  await expect(page.locator("#start-task")).toHaveValue("Stack each sealed carton on the pallet by the dock door");
   await page.goto("/");
   await companies.click();
   // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Request access", to the application, and
@@ -70,18 +72,22 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });
 
-// The phone header (Bench, 2026-12-11): one row, the brand, "Post a job" and the menu button; the menu, a modal panel,
+// The phone header (Bench, 2026-12-11): one row, the brand, the site's button and the menu button; the menu, a modal panel,
 // has every link. The site's steps are on the home page, a deployment company's on Find jobs.
 test("on a phone the header is one row with a menu, Find jobs is in the menu and the footer, and examples follow signup", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
   const header = page.locator("header.bare-site-head");
+  // On the home page the box is the check, so the site's button is not in the header; on every other page it is.
+  await page.goto("/");
+  await expect(header.getByRole("button", { name: "Open menu" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Check my job", exact: true })).toHaveCount(0);
+  await page.goto("/questions");
   await expect(header.getByRole("link", { name: "How it works" })).toHaveCount(0);
   await expect(header.getByRole("link", { name: "For robot providers" })).toBeHidden();
   await expect(header.getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
   const menuButton = header.getByRole("button", { name: "Open menu" });
   const brand = await header.getByRole("link", { name: "Fullshift home" }).boundingBox();
-  for (const target of [header.getByRole("link", { name: "Post a job", exact: true }), menuButton]) {
+  for (const target of [header.getByRole("link", { name: "Check my job", exact: true }), menuButton]) {
     const box = (await target.boundingBox())!;
     expect(Math.abs(box.y + box.height / 2 - (brand!.y + brand!.height / 2))).toBeLessThan(4);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -97,7 +103,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(menu).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   // Owner, 2026-12-16: the company list is in the header for everyone, before Find jobs.
-  await expect(menu.getByRole("link")).toHaveText(["Home", "For robot providers", "Post a job", "Questions", "Sign in"]);
+  await expect(menu.getByRole("link")).toHaveText(["Home", "For robot providers", "Check my job", "Questions", "Sign in"]);
   await expect(menu.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Escape");
@@ -109,6 +115,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
   await expect(menuButton).toBeFocused();
 
+  await page.goto("/");
   await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
   await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" }).click();
   await expect(page).toHaveURL(/\/jobs$/);
@@ -129,20 +136,20 @@ test("the site page is the start form alone, on a phone too", async ({ page }) =
   for (const viewport of [{ width: 1536, height: 1024 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto("/contact/site-operator");
-    await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
+    await expect(page.getByRole("form", { name: "Check your job" })).toBeVisible();
     await expect(page.getByText("How this works", { exact: true })).toHaveCount(0);
     await expect(page.locator("#gate-sceneStability")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Send inquiry" })).toHaveCount(0);
   }
 });
 
-test("the public pages show how sites post video and companies review jobs", async ({ page }) => {
+test("the public pages show how a site checks a job and how companies review jobs", async ({ page }) => {
   await page.goto("/");
   const siteSteps = page.getByRole("list", { name: "How it works for sites" });
   await expect(siteSteps).toContainText("Describe your job");
   // Owner, 2026-12-16 (describe, estimate, browse); the privacy promise is the first of "What you can count on".
   await expect(siteSteps).toContainText("Your own words. No account, no email.");
-  await expect(siteSteps).toContainText("Compare available offers or ask for a private email when a company could help.");
+  await expect(siteSteps).toContainText("Ask for a private email. Companies never see your request.");
   await expect(page.getByRole("list", { name: "What you can count on" }))
     .toContainText("Your name and contact details go only to companies you agree to meet.");
 
@@ -160,9 +167,9 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await expect(page).toHaveURL(/\/questions\?source=legacy-review#scope$/);
   await expect(page.locator("h1")).toHaveText("Questions");
   await expect(page.locator("main")).toContainText("Free for everyone.");
-  await expect(page.getByText("You agree any work and its terms with the company directly.")).toBeVisible();
+  await expect(page.getByText("Not yet. Check it, then ask for an email when a company could help.")).toBeVisible();
   await expect(page.locator("main .bare-button")).toHaveCount(1);
-  await expect(page.locator("main").getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=beta");
+  await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post?source=beta");
   await expect(page.locator("main")).not.toContainText("$2,500");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/questions");
 });

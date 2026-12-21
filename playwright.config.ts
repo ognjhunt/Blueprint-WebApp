@@ -25,6 +25,8 @@ const webServerEnvPrefix = [
 
 export default defineConfig({
   testDir: './e2e',
+  // The posting form's own tests need a build with posting on: `npm run test:fixtures:browser`, project `posting`.
+  grepInvert: /@posting/,
   // job-companies.spec.ts renders an authenticated admin surface and requires
   // VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH=1 (no real Firebase credentials exist
   // in CI or most dev setups) plus its own isolated server/port — both set up

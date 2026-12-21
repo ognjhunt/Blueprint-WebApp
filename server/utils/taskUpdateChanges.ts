@@ -1,5 +1,6 @@
 import { publishedRate } from "../../client/src/lib/jobOfferSummary";
 import { z } from "zod";
+import { POSTING_OPEN } from "../../client/src/lib/client-env";
 import { COMPANY_SLUG } from "../../client/src/lib/companySlug";
 import { createHash } from "node:crypto";
 import { pilotOfferStatementShowsBeforePosting, type OfferJobType } from "../../client/src/lib/pilotOffers";
@@ -127,7 +128,7 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   const company = profile.name;
   const summary = offerRateWords(terms) + ".";
   const next = change.plain
-    ? `Still interested? Describe your job at ${appOrigin()}/post and choose “Ask to meet”.`
+    ? `Still interested? ${POSTING_OPEN ? `Describe your job at ${appOrigin()}/post and choose “Ask to meet”.` : "Email hello@tryblueprint.io."}`
     : `Fullshift checked this offer against your request. The company hasn’t seen your job. Review the offer:\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {
     company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : reason + summary,

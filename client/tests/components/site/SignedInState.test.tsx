@@ -16,17 +16,17 @@ describe("signed-in state on public pages", () => {
     const { rerender } = render(<MinimalSiteLayout>page</MinimalSiteLayout>);
     expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/sign-in");
     // The header's one button (2026-12-06 redesign), signed out and in.
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
 
     // Signed in, the header is the account's own as the signed-in pages draw it (Bench, 2026-12-11): a deployment
-    // company's Overview, Find jobs and Settings, and no "Post a job".
+    // company's Overview, Find jobs and Settings, and no button for a site.
     auth.currentUser = { uid: "u1", email: "ops@example.test" };
     auth.userData = { buyerType: "robot_team", finishedOnboarding: true };
     rerender(<MinimalSiteLayout>page</MinimalSiteLayout>);
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/app");
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
-    expect(screen.queryByRole("link", { name: "Post a job" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Check my job" })).toBeNull();
     // The footer's Find jobs is the header's own link (2026-12-09): signed in, both go to the job list.
     expect(screen.getAllByRole("link", { name: "Find jobs" }).map(link => link.getAttribute("href")))
       .toEqual(["/contact/robot-team", "/contact/robot-team"]);

@@ -174,11 +174,11 @@ describe("the company's page for a site whose job fits", () => {
 });
 
 describe("the public company page", () => {
-  it("shows the company without terms or a request button; its one button is Post a job", async () => {
+  it("shows the company without terms or a request button; its one button is the site's", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     const { container } = render(<CompanyPublicPage params={{ slug: SLUG }} />);
     expect(await screen.findByRole("heading", { level: 1, name: "North Robotics" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByRole("button", { name: /Request|Accept/ })).toBeNull();
     expect(container.textContent).not.toMatch(/\$|First stage|Cost to you|Earliest start|pilot/i);
     // How the robot does the job is for a site whose job fits, never the public page.
@@ -243,20 +243,20 @@ describe("the list of companies", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing&robot=humanoid&state=TX"));
   });
 
-  it("with no company: one line and the Post a job button; and pages with Show more", async () => {
+  it("with no company: one line and the site's button; and pages with Show more", async () => {
     // The filters live in the page's address: start from a clean one.
     window.history.replaceState(null, "", "/companies");
     vi.stubGlobal("fetch", vi.fn(async () => json({ companies: [], total: 0, nextPage: null })));
     const view = render(<Companies />);
     expect(await screen.findByText(COMPANIES_EMPTY)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
     const apply = screen.getByRole("link", { name: COMPANIES_APPLY_LINK });
     expect(apply).toHaveAttribute("href", "/jobs#partner-application");
-    // Owner, 2026-12-16: the link says who it is for, on its own line, apart from the site's "Post a job".
+    // Owner, 2026-12-16: the link says who it is for, on its own line, apart from the site's own.
     expect(apply.parentElement).toHaveTextContent(`${COMPANIES_APPLY_LEAD} ${COMPANIES_APPLY_LINK}`);
     expect(COMPANIES_APPLY_LEAD).toBe("Deploy robots?");
     expect(apply.parentElement?.tagName).toBe("P");
-    expect(apply.parentElement).not.toContainElement(screen.getByRole("link", { name: "Post a job" }));
+    expect(apply.parentElement).not.toContainElement(screen.getByRole("link", { name: "Check my job" }));
     // With none listed: no "0 companies" (2026-12-06 redesign). Owner, 2026-12-16: the filters stay, since they also
     // choose the companies not on Fullshift yet, listed below.
     expect(screen.getByRole("group", { name: "Kind of job" })).toBeInTheDocument();

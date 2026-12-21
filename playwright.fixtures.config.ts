@@ -10,6 +10,7 @@ import path from "node:path";
  *   site-reliability    site-private-link-reliability, site-intake-first   result-consumer Vite, fixture project, :31874
  *   reliability-intake  reliability-program-intake               result-consumer Vite :28879, and signed in :28880
  *   intake-recovery     site-intake-recovery                     plain Vite, no fixture sign-in, :4181
+ *   posting             the tests tagged @posting                the same server as intake-recovery
  *   privacy             account-deletion, cookie-consent, privacy-pages    plain Vite, fixture sign-in, analytics on, :5197
  */
 
@@ -81,6 +82,14 @@ export default defineConfig({
       use: { baseURL: "http://127.0.0.1:4181", trace: "on-first-retry", ...launchOptions },
     },
     {
+      name: "posting",
+      testMatch: ["contact.spec.ts", "description-first-intake.spec.ts", "onboarding-p1.spec.ts"],
+      grep: /@posting/,
+      timeout: 60_000,
+      expect: { timeout: 10_000 },
+      use: { baseURL: "http://127.0.0.1:4181", trace: "on-first-retry", ...launchOptions },
+    },
+    {
       name: "privacy",
       testMatch: ["account-deletion.spec.ts", "cookie-consent.spec.ts", "privacy-pages.spec.ts"],
       timeout: 60_000,
@@ -108,7 +117,7 @@ export default defineConfig({
     {
       // reliability-intake. Frontend only, no dotenv files (existing result-consumer Vite config),
       // no inherited provider credentials; every API is intercepted by the spec.
-      command: `env -i PATH="$PATH" HOME="$HOME" RESULT_CONSUMER_QA_OUTPUT="${intakeOutput}" VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH=0 node node_modules/vite/bin/vite.js --config vite.result-consumer.config.ts --host 127.0.0.1 --port ${intakePort} --strictPort`,
+      command: `env -i PATH="$PATH" HOME="$HOME" RESULT_CONSUMER_QA_OUTPUT="${intakeOutput}" VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH=0 VITE_POSTING_OPEN=1 node node_modules/vite/bin/vite.js --config vite.result-consumer.config.ts --host 127.0.0.1 --port ${intakePort} --strictPort`,
       url: `http://127.0.0.1:${intakePort}`,
       reuseExistingServer: false,
       timeout: 90_000,
@@ -117,14 +126,14 @@ export default defineConfig({
       // reliability-intake. The same frontend with the dev-only operator QA account signed in. Still
       // no credentials: the account is local, and every API is intercepted.
       // Its own output, so the two dev servers never share a Vite cache.
-      command: `env -i PATH="$PATH" HOME="$HOME" RESULT_CONSUMER_QA_OUTPUT="${intakeOutput}/site-account" VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH=1 node node_modules/vite/bin/vite.js --config vite.result-consumer.config.ts --host 127.0.0.1 --port ${intakeSitePort} --strictPort`,
+      command: `env -i PATH="$PATH" HOME="$HOME" RESULT_CONSUMER_QA_OUTPUT="${intakeOutput}/site-account" VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH=1 VITE_POSTING_OPEN=1 node node_modules/vite/bin/vite.js --config vite.result-consumer.config.ts --host 127.0.0.1 --port ${intakeSitePort} --strictPort`,
       url: `http://127.0.0.1:${intakeSitePort}`,
       reuseExistingServer: false,
       timeout: 90_000,
     },
     {
       // intake-recovery. The spec intercepts every API call; no fixture sign-in.
-      command: "env -u VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH npx vite --host 127.0.0.1 --port 4181",
+      command: "env -u VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH VITE_POSTING_OPEN=1 npx vite --host 127.0.0.1 --port 4181",
       url: "http://127.0.0.1:4181",
       reuseExistingServer: false,
     },
