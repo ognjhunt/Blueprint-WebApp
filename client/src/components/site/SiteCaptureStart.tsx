@@ -1557,7 +1557,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         const dailyLimit = response.status === 429 && typeof result.code === "string" && /_daily_limit$/.test(result.code);
         if ([400, 401, 403, 422].includes(response.status) || dailyLimit) {
           // The frozen copy leaves pay out and joins the answers in: the draft goes back to what the site typed.
-          const typed = typedBeforeSending.current?.requestId === frozen.value.requestId ? typedBeforeSending.current.draft : frozen.value.draft;
+          const kept = typedBeforeSending.current;
+          const typed = kept && kept.requestId === frozen.value.requestId ? kept.draft : frozen.value.draft;
           await retain({ ...frozen.value, draft: typed, pending: null }, body); setPending(recovery.current.pending);
         }
         // 409: the server already holds this job (started from another page or signed in elsewhere) and emailed its
