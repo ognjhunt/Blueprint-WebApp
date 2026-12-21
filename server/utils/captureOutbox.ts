@@ -290,7 +290,7 @@ export function outboxMessageDigest(subject: string, body: string): string {
  * and the reply address. The subject and body are kept only as one digest. Kind, job, status, attempts, times and
  * receipts stay.
  */
-function clearedIntroductionDetails(entry: Pick<OutboxEntry, "to"> & Partial<Pick<OutboxEntry, "subject" | "body">>): Row {
+export function clearedIntroductionDetails(entry: Pick<OutboxEntry, "to"> & Partial<Pick<OutboxEntry, "subject" | "body">>): Row {
   return { to: "", toDigest: outboxRecipientDigest(String(entry.to ?? "")),
     messageDigest: outboxMessageDigest(String(entry.subject ?? ""), String(entry.body ?? "")), subject: "", body: "",
     replyTo: null, attachments: null, detailsClearedAtIso: nowIso() };
@@ -636,7 +636,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       if (accessNotice === "review_required") return stop({ status: "review_required",
         lastError: "robot_team_access_notice_revision_unverified" }, "robot_team_access_notice_revision_unverified");
       // A retired notice is cancelled without consuming a send attempt, before anything about it is read.
-      if (RETIRED_KINDS.has(entry.kind)) return stop({ status: "cancelled" }, "notice_retired");
+      if (RETIRED_KINDS.has(entry.kind)) return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_retired");
       // No email to an address marked as spam, bounced or suppressed, unless just asked for. A company's introduction
       // email stopped here was never sent, so the introduction ends as a definite failure ends it (read before writes).
       if (!ASKED_FOR_KINDS.has(entry.kind) && await emailAddressIsBlocked(entry.to, tx)) {
@@ -706,7 +706,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
           tx.set(doc.ref, { status: "pending", lastError: WAITING_FOR_QUESTION_CHECK, nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
           return false;
         }
-        return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
+        return stop({ status: "cancelled", lastError: "question_never_shown", ...clearedIntroductionDetails(entry) }, "question_never_shown");
       }
       const nowMs = Date.now();
       // One provider key never goes with two bodies (the provider refuses it). An unknown outcome is asked again exactly

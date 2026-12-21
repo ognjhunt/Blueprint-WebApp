@@ -131,7 +131,8 @@ it("a company introduction stopped this way ends the introduction: nothing intro
   await deliverOutbox();
   expect(seam.send).not.toHaveBeenCalled();
   expect(row(companyKey)).toMatchObject({ status: "cancelled", lastError: "recipient_suppressed", to: "" });
-  expect(row(siteKey)).toMatchObject({ status: "cancelled", lastError: "introduction_cancelled" });
+  expect(row(siteKey)).toMatchObject({ status: "cancelled", lastError: "introduction_cancelled", to: "", subject: "", body: "",
+    toDigest: expect.stringMatching(/^[a-f0-9]{64}$/) });
   expect(store.docs.get(intro)).toMatchObject({ cancelReason: "company_email_failed", siteShared: null, companyShared: null });
   expect(store.docs.get(event)).toMatchObject({ status: "void" });
 });

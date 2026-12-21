@@ -1130,6 +1130,13 @@ describe("the company's page for one job (E3)", () => {
       expect(answerRows().find(row => row.key === `${ID}:company_answered:B-needs_something`))
         .toMatchObject({ status: "pending", lastError: "waiting_for_question_check", subject: "A deployment company asked a question about your job" });
       expect(sentSubjects()).toEqual(["A deployment company applied to your job"]);
+      // Three days on, still not shown: cancelled, and the row keeps neither the address nor the words and link.
+      const questionKey = `captureOutbox/${ID}:company_answered:B-needs_something`;
+      state.docs.set(questionKey, { ...(state.docs.get(questionKey) as object), createdAtIso: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+        nextAttemptAtMs: 0 });
+      await deliverOutbox({ limit: 50 });
+      expect(state.docs.get(questionKey)).toMatchObject({ status: "cancelled", lastError: "question_never_shown", to: "", subject: "",
+        body: "", toDigest: expect.stringMatching(/^[a-f0-9]{64}$/) });
     });
 
     // Owner, 2026-12-02: a proven poster's emails name the company (the name it agreed the site sees with its answer, as the

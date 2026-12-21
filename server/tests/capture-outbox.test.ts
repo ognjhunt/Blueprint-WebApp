@@ -592,7 +592,8 @@ describe("retired pilot notices", () => {
     "cancels a stored %s row without sending it", async kind => {
       await enqueueOutbox(entry({ kind }));
       await deliverOutbox();
-      expect(row()).toMatchObject({ status: "cancelled", attempts: 0 });
+      expect(row()).toMatchObject({ status: "cancelled", attempts: 0, to: "", subject: "", body: "" });
+      expect(row().toDigest).toMatch(/^[a-f0-9]{64}$/);
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 });
