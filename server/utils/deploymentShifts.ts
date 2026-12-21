@@ -3,8 +3,6 @@
  * There is no automatic outcome, payment, review, public listing or notification from these actions.
  * Shared reads strip the company's optional station reference. Job-level readers must exclude withdrawn jobs.
  */
-import { companyMaySeeJobs } from "./companyTerms";
-import { isInternalTestCompanyRow } from "./internalTestCompany";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
@@ -167,6 +165,8 @@ export async function pressShift(target: Target, body: unknown, now = () => new 
     if (input.termsVersion !== termsVersion) return refuse("stale");
 
     if (device) {
+      const {companyMaySeeJobs}=await import("./companyTerms");
+      const {isInternalTestCompanyRow}=await import("./internalTestCompany");
       if (input.action !== "report" || target.side !== "company" || input.revision !== 0 ||
           intro.stationReportKey !== device.id) return refuse("permissions");
       const key = (await tx.get(dbAdmin!.collection(JOB_KEYS).doc(device.id))).data();
