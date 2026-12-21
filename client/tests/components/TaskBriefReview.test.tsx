@@ -384,3 +384,16 @@ describe("the job in the site's own sentence", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Describe the job, for example/);
   });
 });
+
+it("tries the whole account step again when the workspace was refused", async () => {
+  authMocks.createUserWithEmailAndPassword.mockResolvedValueOnce({ email: "dana@acme.example", emailVerified: false });
+  authMocks.workspaceRequest.mockRejectedValueOnce(new Error("Your workspace could not be set up."));
+  fetchMock.mockResolvedValueOnce(confirmed());
+  render(<TaskBriefReview token="tok" brief={brief()} account={{ claimed: false, email: "dana@acme.example", claimToken: "claim-tok" }} />);
+  fireEvent.change(screen.getByLabelText(/choose a password/i), { target: { value: "hunter22" } });
+  fireEvent.click(screen.getByLabelText(/accept the/i));
+  fireEvent.click(screen.getByRole("button", { name: /confirm and save$/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Check your inbox.")).toBeInTheDocument();
+  expect(authMocks.sendEmailVerification).toHaveBeenCalledTimes(1);
+});

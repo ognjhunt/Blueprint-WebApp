@@ -325,6 +325,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     return "main";
   };
   const [view, setView] = useState<View>(viewOf);
+  const confirmedInPlace = useRef(false);
+  useEffect(() => {
+    if (!confirmedInPlace.current) return;
+    confirmedInPlace.current = false;
+    setBriefConfirmed(true);
+  }, [view]);
   // Whether "Stop using my video" is open (finding D-13; `OwnerRecordingWithdrawal`).
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
   const viewRef = useRef(view);
@@ -1051,7 +1057,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // page: before filming, after it, while processing and during a Fullshift
   // stop. It is never "optional": it is the step that lets Fullshift run the
   // job. A confirmed brief stays read-only while Fullshift's own step is open.
-  const onBriefConfirmed = (confirmed: DraftedBrief) => { setBrief(confirmed); setBriefConfirmed(true); setEditingBrief(false); };
+  // While the review still has the account step's result to say, it keeps its place until the site moves on (`view`).
+  const onBriefConfirmed = (confirmed: DraftedBrief, savingAccount: boolean) => {
+    setBrief(confirmed);
+    if (savingAccount) { confirmedInPlace.current = true; setStatusRefresh(value => value + 1); return; }
+    setBriefConfirmed(true); setEditingBrief(false);
+  };
   // A job posted from its description (owner, 2026-11-29), with or without a video since: "Change my job description" is
   // the one box its page uses to reword the sentence, with "Save", and never asks a name (owner, 2026-11-30; S-4). Its
   // other answers stay with the job page's quick questions. An older video job keeps the longer editor, its name optional.
