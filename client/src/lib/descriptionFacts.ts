@@ -255,10 +255,12 @@ export function sizeFromWords(allWords: string): string | null {
 
 /* ----------------------------------------------------------------------------------------------------------- rate */
 
-const RATE = new RegExp(String.raw`(${NUMBER})(?:\s*(?:-|–|to)\s*(${NUMBER}))?\s*((?:[\p{L}'’-]+\s+){0,3}?)(?:an?|per|each|every|\/)\s*(hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?)(?![\p{L}\p{N}])`, "giu");
+/** "k" or "thousand" after a figure is part of it: "1.2k per hour" is 1,200. */
+const THOUSANDS = String.raw`(\s*(?:k|thousand)(?![\p{L}\p{N}]))?`;
+const RATE = new RegExp(String.raw`(${NUMBER})${THOUSANDS}(?:\s*(?:-|–|to)\s*(${NUMBER})${THOUSANDS})?\s*((?:[\p{L}'’-]+\s+){0,3}?)(?:an?|per|each|every|\/)\s*(hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?)(?![\p{L}\p{N}])`, "giu");
 const EVERY = new RegExp(String.raw`\bevery\s+(${NUMBER})\s*(seconds?|secs?|minutes?|mins?)(?![\p{L}\p{N}])`, "giu");
 /** Words between a count and its time that make it no count of the job ("8 hours a day", "30 lb an hour"). */
-const NOT_A_COUNT = /\b(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|cm|mm|in|inch(?:es)?|ft|feet|metres?|meters?)\b/i;
+const NOT_A_COUNT = /\b(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|cm|mm|m|km|in|inch(?:es)?|ft|feet|metres?|meters?|million)\b/i;
 
 /** Per hour, from a count per this time: a shift or a day is read as anything from one hour to 24 hours long. */
 function perHour(unit: string): { low: number; high: number } {
@@ -269,6 +271,35 @@ function perHour(unit: string): { low: number; high: number } {
 }
 const RATE_BAND = (low: number, high: number) => high < 60 ? "under_60" : low >= 60 && high <= 300 ? "60_300" : low > 300 ? "over_300" : null;
 const PLANNED_RATE = /\b(?:target|goal|aim|want|need|require|must|plan|would|should|will|future|desired|expected|estimate|forecast|capacity|per (?:worker|robot|person|line))\b/i;
+
+const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+const FIGURE = new RegExp(String.raw`(${NUMBER}|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b)`, "giu");
+/** After a figure: it measures something or times it, so it counts no things. */
+const MEASURE_AFTER = /^\s*-?\s*(?:(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|shifts?|days?|nights?|weeks?|lbs?|pounds?|kgs?|kilos?|g|grams?|oz|ounces?|cm|mm|ft|feet|foot|inch(?:es)?|metres?|meters?|x)(?![\p{L}])|×|["”″])/iu;
+/** Before a figure: it names a thing ("conveyor 3"). */
+const LABEL_BEFORE = /\b(?:conveyor|line|dock|station|machine|cell|door|number|no\.?)\s*#?\s*$/i;
+/** A count that is said but not given. */
+const VAGUE_COUNT = /\b(?:dozens?|couple|few|several|many|multiple|handful|hundreds?|thousands?|pairs?|half|batch(?:es)?)\b/i;
+/** A few words between a count and "every", none of which hands the figure to people or joins a second count. */
+const TIED = /^\s*(?:(?!(?:people|persons?|workers?|staff|operators?|employees?|and|or)\b)[\p{L}'’-]+\s+){0,4}$/iu;
+
+/**
+ * How many things "every N minutes" counts, from the same sentence: one when no count is said, the count just before
+ * "every" ("10 boxes every 5 minutes"), and null when a count is there that cannot be tied to it.
+ */
+function countEvery(words: string, at: number, length: number): number | null {
+  const before = words.slice(0, at).split(/[.;!?](?=\s|$)/).pop()!;
+  const after = words.slice(at + length).split(/[.;!?](?=\s|$)/)[0];
+  const counts = (text: string) => [...text.matchAll(FIGURE)].filter(match =>
+    !MEASURE_AFTER.test(text.slice(match.index! + match[0].length)) && !LABEL_BEFORE.test(text.slice(0, match.index)));
+  const [first, ...rest] = counts(before);
+  if (counts(after).length || rest.length) return null;
+  if (!first) return VAGUE_COUNT.test(`${before} ${after}`) ? null : 1;
+  const between = before.slice(first.index! + first[0].length);
+  if (!TIED.test(between) || VAGUE_COUNT.test(between)) return null;
+  return /^\d/.test(first[0]) ? numberOf(first[0]) : COUNT_WORDS[first[0].toLowerCase()];
+}
 
 /** The times-an-hour band the words settle, whatever the length of a shift or a day; null when they do not. */
 export function rateFromWords(allWords: string): string | null {
@@ -285,9 +316,12 @@ export function rateFromWords(allWords: string): string | null {
   }
   const bands: Array<string | null> = [];
   for (const match of words.matchAll(RATE)) {
-    if (NOT_A_COUNT.test(match[3] ?? "")) continue;
-    const per = perHour(match[4]);
-    const [first, second] = [numberOf(match[1]), match[2] ? numberOf(match[2]) : null];
+    if (NOT_A_COUNT.test(match[5] ?? "")) continue;
+    // "1 to 2k" may mean one to two thousand or one to two: not read.
+    if (match[4] && !match[2]) { bands.push(null); continue; }
+    const per = perHour(match[6]);
+    const first = numberOf(match[1]) * (match[2] ? 1000 : 1);
+    const second = match[3] ? numberOf(match[3]) * (match[4] ? 1000 : 1) : null;
     let low = Math.min(first, second ?? first), high = Math.max(first, second ?? first);
     const before = words.slice(0, match.index);
     if (!second && MORE_THAN_BEFORE.test(before)) { low = first + 1e-9; high = Infinity; }
@@ -298,7 +332,9 @@ export function rateFromWords(allWords: string): string | null {
   for (const match of words.matchAll(EVERY)) {
     const each = numberOf(match[1]);
     if (!(each > 0)) { bands.push(null); continue; }
-    const times = (/^s/i.test(match[2]) ? 3600 : 60) / each;
+    const count = countEvery(words, match.index!, match[0].length);
+    if (count === null) { bands.push(null); continue; }
+    const times = count * (/^s/i.test(match[2]) ? 3600 : 60) / each;
     bands.push(RATE_BAND(times, times));
   }
   return bands.length && bands.every(band => band !== null && band === bands[0]) ? bands[0] : null;
@@ -404,8 +440,6 @@ export function deciderFromWords(words: string): string | null {
   return onlyCode(words, DECIDER);
 }
 
-const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
 const COUNT = String.raw`\d{1,4}|${Object.keys(COUNT_WORDS).join("|")}`;
 /** The people who do the job: only these nouns, with at most one plain word before ("3 trained operators"). */
 const PEOPLE_ADJECTIVE = String.raw`(?:(?:full[- ]time|part[- ]time|trained|skilled|dedicated|temp(?:orary)?|human|manual|regular)\s+)?`;

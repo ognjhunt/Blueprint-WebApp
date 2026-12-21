@@ -217,3 +217,20 @@ describe("a figure written with a fraction is that figure, never its tail", () =
   it.each([["1 1/2 pallets a minute", "60_300"], ["every 1/2 minute", "60_300"], ["1/2 pallet an hour", "under_60"]])(
     "rate: %j", (words, band) => expect(rateFromWords(words)).toBe(band));
 });
+
+describe("a rate counts what the words count", () => {
+  it.each([
+    ["We stack 10 boxes every 5 minutes onto a pallet.", "60_300"], ["We stack 100 parts every 10 minutes.", "over_300"],
+    ["2 pallets every 30 minutes", "under_60"], ["3 cases every 15 seconds", "over_300"], ["ten cartons every 2 minutes", "60_300"],
+    ["one box every 30 seconds", "60_300"], ["every 30 seconds", "60_300"], ["A carton arrives every 30 seconds.", "60_300"],
+    ["a 30 lb carton every 30 seconds", "60_300"], ["from conveyor 3, one carton every 30 seconds", "60_300"],
+    ["1.2k per hour", "over_300"], ["We pack about 1k an hour.", "over_300"], ["2 thousand parts an hour", "over_300"],
+    ["about 200 an hour", "60_300"], ["12 cases per minute", "over_300"], ["40 kg an hour", null],
+  ])("%j", (words, band) => expect(rateFromWords(words)).toBe(band));
+
+  // A count that cannot be tied to the time: the site is asked.
+  it.each(["Every 5 minutes we stack 10 boxes.", "We stack a dozen boxes every 5 minutes.", "Several cartons every 30 seconds",
+    "a batch every 10 minutes", "2 people each pick an item every 30 seconds", "Our 2 lines fill one case every 30 seconds",
+    "1 to 2k an hour", "3 million parts a day", "The belt runs 2 m per second"])(
+    "leaves %j unread", words => expect(rateFromWords(words)).toBeNull());
+});
