@@ -19,6 +19,7 @@
  * to a blocked site could be POSTed to, the whole screen would be advisory —
  * so the refusal is tested on the server, not on the page.
  */
+import { request as httpRequest } from "node:http";
 import express from "express";
 import { FULLSHIFT_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { createServer } from "node:http";
@@ -2715,5 +2716,52 @@ describe("the write reservation", () => {
       expect(journalFault.releaseOnce).toBe(false);
       await waitForUploadRelease("req-release");
     });
+  });
+});
+
+describe("the daily byte caps count what arrived", () => {
+  const used = (name: "upload_bytes_global" | "upload_bytes_job") => [...sharedFakeFirestoreState.docs.entries()]
+    .filter(([key]) => key.startsWith(`durableDailyCaps/${name}__`)).reduce((sum, [, value]) => sum + (value.used as number), 0);
+  const big = () => quickTime(Buffer.alloc(600 * 1024, 1));
+
+  it("charges a full part in full after an empty or refused one at the same place", async () => {
+    seedRequest("req-empty-first", { disposition: "qualified" });
+    vi.stubEnv("BLUEPRINT_UPLOAD_PER_JOB_DAILY_MB_LIMIT", "1");
+    try {
+      await withRoutes(async baseUrl => {
+        for (const index of [0, 1]) expect((await sendPart(baseUrl, "req-empty-first", index, Buffer.alloc(0), "mov")).status).toBe(400);
+        expect(used("upload_bytes_job")).toBeLessThan(2 * 1024);
+        expect((await sendPart(baseUrl, "req-empty-first", 0, big(), "mov")).status).toBe(200);
+        expect(used("upload_bytes_job")).toBeGreaterThan(600 * 1024);
+        const refused = await sendPart(baseUrl, "req-empty-first", 1, big(), "mov");
+        expect(refused.status).toBe(429);
+        // Sent again unchanged, the stored part is still free.
+        const before = used("upload_bytes_job");
+        expect((await sendPart(baseUrl, "req-empty-first", 0, big(), "mov")).status).toBe(200);
+        expect(used("upload_bytes_job")).toBe(before);
+      });
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("gives back what a dropped upload never sent, so it cannot use up the day", async () => {
+    seedRequest("req-dropped", { disposition: "qualified" });
+    seedRequest("req-other-site", { disposition: "qualified" });
+    vi.stubEnv("BLUEPRINT_UPLOAD_DAILY_MB_LIMIT", "2");
+    try {
+      await withRoutes(async baseUrl => {
+        const url = new URL(`${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor("req-dropped"))}`);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const dropped = httpRequest(url, { method: "POST", headers: {
+            "content-type": "multipart/form-data; boundary=x", "content-length": String(1536 * 1024) } });
+          dropped.on("error", () => {});
+          dropped.write('--x\r\nContent-Disposition: form-data; name="video"; filename="a.mov"\r\n\r\nabc');
+          await vi.waitFor(() => expect(used("upload_bytes_global")).toBeGreaterThan(1024 * 1024));
+          dropped.destroy();
+          await vi.waitFor(() => expect(used("upload_bytes_global")).toBeLessThan((attempt + 1) * 1024));
+        }
+        expect(used("upload_bytes_job")).toBeLessThan(3 * 1024);
+        expect((await sendPart(baseUrl, "req-other-site", 0, big(), "mov")).status).toBe(200);
+      });
+    } finally { vi.unstubAllEnvs(); }
   });
 });

@@ -85,7 +85,7 @@ import { browserPendingDecisionKey, storedCapturePrivacyCleared, loadBrowserPend
   type BrowserWriteReservation } from "../utils/websiteBrowserPending";
 
 import { activateCaptureSupplement, issueCaptureSupplement, validateCaptureSupplement } from "../utils/captureSupplement";
-import { admitUploadBytes, uploadRefusal } from "../utils/betaAbuseCaps";
+import { admitUploadBytes, reserveUploadBytes, uploadRefusal } from "../utils/betaAbuseCaps";
 import { requireAppCheck } from "../middleware/appCheck";
 
 import { isInternalTestJob } from "../utils/internalTestJob";
@@ -853,30 +853,30 @@ router.post("/:token/self-capture", async (req: Request, res: Response) => {
 });
 
 /**
- * Charge a byte-carrying upload against the durable daily upload caps, before
- * any byte is read. The declared length is what is charged (multipart framing
- * included); a request that declares none is charged its route's ceiling. A
- * part is charged once per capture, extension and index, so resending the
- * same part after a dropped connection is free.
+ * Hold a byte-carrying upload against the durable daily upload caps, before
+ * any byte is read. The declared length is held (multipart framing included);
+ * a request that declares none holds its route's ceiling. The hold is settled
+ * to the bytes that arrived. A part pays for its bytes once per capture,
+ * extension, recording and index, so resending a stored part is free.
  */
 async function admitUploadRequest(req: Request, res: Response, kind: "walkthrough" | "part" | "item_image",
-  payload: { requestId: string; captureId: string }): Promise<boolean> {
+  payload: { requestId: string; captureId: string }): Promise<((kept: boolean, received: number) => Promise<void>) | null> {
   const ceiling = kind === "part" ? Number(process.env.SELF_CAPTURE_MAX_PART_BYTES ?? DEFAULT_MAX_PART_BYTES)
     : configuredMaxUploadBytes();
   const declared = Number(req.headers["content-length"]);
   const bytes = Number.isSafeInteger(declared) && declared > 0 ? Math.min(declared, ceiling + 1024 * 1024) : ceiling;
   const index = kind === "part" ? Number(req.params.index) : NaN;
-  if (kind === "part" && (!Number.isInteger(index) || index < 0 || index > 100_000)) return true; // the route refuses it, uncharged
+  if (kind === "part" && (!Number.isInteger(index) || index < 0 || index > 100_000)) return async () => {}; // the route refuses it, uncharged
   const extension = String(req.query.extension || "mp4").toLowerCase();
-  const decision = await admitUploadBytes({ jobId: payload.requestId, bytes, failClosed: process.env.NODE_ENV === "production",
+  const hold = await reserveUploadBytes({ jobId: payload.requestId, bytes, failClosed: process.env.NODE_ENV === "production",
     // A second take is new bytes, so its parts are not the first take's parts.
     idempotencyKey: kind === "part"
       ? `${payload.captureId}:part:${extension}:${recordingOf(req.query.recording) ? `${req.query.recording}:` : ""}${index}` : null });
-  if (decision.allowed) return true;
-  const refusal = uploadRefusal(decision);
+  if (hold.allowed) return (kept, received) => hold.settle({ used: received, kept });
+  const refusal = uploadRefusal(hold);
   res.set("Retry-After", String(refusal.retryAfterSeconds));
   res.status(refusal.status).json(refusal.body);
-  return false;
+  return null;
 }
 
 /** Check before multipart middleware receives or spools any bytes. */
@@ -891,8 +891,19 @@ function authorizeBeforeCaptureBody(kind: "walkthrough" | "part" | "item_image")
         try { await validateCaptureSupplement(payload); }
         catch { return res.status(409).json({ code: "capture_lineage_unverified", error: "Reopen your job to update its video." }); }
       }
-      if (!(await admitUploadRequest(req, res, kind, payload))) return;
+      const settle = await admitUploadRequest(req, res, kind, payload);
+      if (!settle) return;
+      let received = 0;
+      let settled: Promise<void> | undefined;
+      const settleUpload = (kept: boolean) => (settled ??= settle(kept, received));
+      // The part route settles itself, once it knows whether the part was kept and before it answers.
+      res.locals.settleUpload = settleUpload;
+      const close = () => { if (!res.locals.partBeingStored) void settleUpload(false); };
+      if (res.closed) return close();
+      res.once("close", close);
       res.once("finish", () => { void discardUploadedFile((req as UploadRequest).file); });
+      // Attached in the same turn as the body parser, which reads the same stream.
+      req.on("data", (chunk: Buffer) => { received += chunk.length; });
       next();
     } catch (error) { next(error); }
   };
@@ -1178,6 +1189,9 @@ router.put(
 
     const { rawPrefix } = partsDestination(payload, extension);
 
+    // From here the answer to "was it kept?" comes from the write, even if the page has gone.
+    const locals = res.locals ?? {};
+    locals.partBeingStored = true;
     try {
       await savePart({
         bucket: storageAdmin.bucket(storageBucketName()) as never,
@@ -1186,7 +1200,10 @@ router.put(
         body: part.buffer,
         recording,
       });
+      // Before the answer, so the same part sent again finds it already paid for.
+      await locals.settleUpload?.(true);
     } catch (error) {
+      await locals.settleUpload?.(false);
       if (error instanceof Error && error.message === "capture_part_conflict") {
         return res.status(409).json({ code: "capture_part_conflict", retryAllowed: false,
           error: "This recording differs from the upload already saved. Use the original video to resume. If you no longer have the original recording, contact hello@tryblueprint.io with your job link for help." });

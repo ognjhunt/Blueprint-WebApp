@@ -18,6 +18,8 @@ import { logger } from "../logger";
  *   its per-IP cap does not use up the global cap.
  * - An idempotency key makes a consumption count once per UTC day. A retried
  *   request with the same key is admitted without being charged again.
+ * - `reserveDailyCaps` is for an amount only known afterwards: hold the most it
+ *   could be, then settle to what it was.
  * - Every document carries `expires_at` for the Firestore TTL policy applied
  *   by `scripts/apply_firestore_ttl_policies.sh`.
  *
@@ -140,12 +142,12 @@ function defaultStore(): DailyCapStore | null {
 /* ------------------------------------------------------------ in-process fallback */
 
 const localUsed = new Map<string, number>();
-const localReceipts = new Set<string>();
+const localReceipts = new Map<string, number>();
 
 function pruneLocal(day: string) {
   if (localUsed.size + localReceipts.size <= LOCAL_MAX_ENTRIES) return;
   for (const key of [...localUsed.keys()]) if (!key.includes(`__${day}`)) localUsed.delete(key);
-  for (const key of [...localReceipts]) if (!key.endsWith(`:${day}`)) localReceipts.delete(key);
+  for (const key of [...localReceipts.keys()]) if (!key.endsWith(`:${day}`)) localReceipts.delete(key);
 }
 
 export function __resetDurableDailyCapsForTests() {
@@ -197,7 +199,7 @@ export async function consumeDailyCaps(input: {
       }
     }
     for (const { id } of ids) localUsed.set(id, (localUsed.get(id) ?? 0) + amount);
-    if (receipt) localReceipts.add(`${receipt}:${day}`);
+    if (receipt) localReceipts.set(`${receipt}:${day}`, amount);
     return { allowed: true, day, counted: true, degraded: true };
   };
 
@@ -247,6 +249,137 @@ export async function consumeDailyCaps(input: {
         "Durable daily cap reached");
     }
     return decision;
+  } catch (error) {
+    if (input.failClosed) {
+      logger.error({ err: error, scope: input.scope }, "Daily cap transaction failed; refusing");
+      return unavailable();
+    }
+    logger.warn({ err: error, scope: input.scope }, "Daily cap transaction failed; using the in-process counter");
+    return local();
+  }
+}
+
+export type DailyCapSettlement = {
+  /** What the request really used. */
+  used: number;
+  /** It was kept, so this key has now paid for that much. */
+  kept: boolean;
+};
+export type DailyCapHold = { allowed: true; settle(outcome: DailyCapSettlement): Promise<void> };
+
+/**
+ * Hold `amount` against every cap before the work, and settle to what was used afterwards. With an idempotency key the
+ * hold is only for what the key has not paid for today, and the key pays by difference for anything larger: a small
+ * or refused first try never makes a later, larger one free. A hold that is never settled stands.
+ */
+export async function reserveDailyCaps(input: {
+  scope: string;
+  caps: DailyCapSpec[];
+  amount: number;
+  idempotencyKey?: string | null;
+  failClosed: boolean;
+}, options: DailyCapOptions = {}): Promise<DailyCapHold | DailyCapDenied> {
+  const env = options.env ?? process.env;
+  const now = options.now ? options.now() : new Date();
+  const day = utcDay(now);
+  validate(input.caps, input.amount);
+  if (!CAP_NAME.test(input.scope)) throw new Error("daily_cap_scope_invalid");
+  const retryAfterSeconds = secondsUntilNextUtcDay(now);
+  const unavailable = (): DailyCapDenied => ({ allowed: false, day, reason: "store_unavailable", cap: null,
+    retryAfterSeconds: STORE_UNAVAILABLE_RETRY_AFTER_SECONDS });
+  const reached = (cap: DailyCapSpec, used: number): DailyCapDenied =>
+    ({ allowed: false, day, reason: "limit_reached", cap: cap.name, used, limit: cap.limit, retryAfterSeconds });
+  // What the request costs once it is over, and what its key will then have paid.
+  const settlement = (held: number, paid: number, outcome: DailyCapSettlement) => outcome.kept
+    ? { charge: Math.max(0, outcome.used - paid), paid: Math.max(paid, outcome.used) }
+    : { charge: Math.min(held, outcome.used), paid };
+
+  let ids: Array<{ cap: DailyCapSpec; id: string; subjectKey: string | null }>;
+  try {
+    ids = input.caps.map((cap) => ({ cap, ...counterId(cap, day, env) }));
+  } catch (error) {
+    logger.error({ err: error, scope: input.scope }, "Daily cap subject keying unavailable");
+    return unavailable();
+  }
+  const receipt = input.idempotencyKey ? receiptId(input.scope, day, input.idempotencyKey) : null;
+
+  const local = (): DailyCapHold | DailyCapDenied => {
+    pruneLocal(day);
+    const paidKey = `${receipt}:${day}`;
+    const held = Math.max(0, input.amount - (receipt ? localReceipts.get(paidKey) ?? 0 : 0));
+    for (const { cap, id } of ids) {
+      const used = localUsed.get(id) ?? 0;
+      if (held && used + held > cap.limit) return reached(cap, used);
+    }
+    for (const { id } of ids) localUsed.set(id, (localUsed.get(id) ?? 0) + held);
+    return { allowed: true, settle: async (outcome) => {
+      const next = settlement(held, receipt ? localReceipts.get(paidKey) ?? 0 : 0, outcome);
+      for (const { id } of ids) localUsed.set(id, Math.max(0, (localUsed.get(id) ?? 0) + next.charge - held));
+      if (receipt && outcome.kept) localReceipts.set(paidKey, next.paid);
+    } };
+  };
+
+  const store = options.store === undefined ? defaultStore() : options.store;
+  if (!store) {
+    if (input.failClosed) {
+      logger.error({ scope: input.scope }, "Daily cap store unavailable; refusing");
+      return unavailable();
+    }
+    return local();
+  }
+
+  const collection = store.collection(DURABLE_DAILY_CAPS_COLLECTION);
+  const refs = ids.map(({ id }) => collection.doc(id));
+  const receiptRef = receipt ? store.collection(DURABLE_DAILY_CAP_RECEIPTS_COLLECTION).doc(receipt) : null;
+  const read = async (tx: Tx) => {
+    const [receiptSnap, ...snaps] = await Promise.all([
+      receiptRef ? tx.get(receiptRef) : Promise.resolve(null),
+      ...refs.map((ref) => tx.get(ref)),
+    ]);
+    const count = (value: unknown) => Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
+    return { paid: count(receiptSnap?.data()?.amount), used: snaps.map((snap) => count(snap.data()?.used)) };
+  };
+  const write = (tx: Tx, used: number[], delta: number) => {
+    if (!delta) return;
+    for (const [index, { cap, subjectKey }] of ids.entries()) {
+      tx.set(refs[index], { schema_version: "durable_daily_cap.v1", cap: cap.name, day, subject_key: subjectKey,
+        used: Math.max(0, used[index] + delta), limit: cap.limit, updated_at_iso: new Date().toISOString(),
+        expires_at: expiresAt(day) }, { merge: true });
+    }
+  };
+
+  try {
+    const decision = await store.runTransaction(async (tx) => {
+      const current = await read(tx);
+      const held = Math.max(0, input.amount - current.paid);
+      for (const [index, { cap }] of ids.entries()) {
+        if (held && current.used[index] + held > cap.limit) return reached(cap, current.used[index]);
+      }
+      write(tx, current.used, held);
+      return { allowed: true as const, held };
+    });
+    if (!decision.allowed) {
+      if (decision.reason === "limit_reached") logger.warn({ scope: input.scope, cap: decision.cap, day,
+        used: decision.used, limit: decision.limit }, "Durable daily cap reached");
+      return decision;
+    }
+    const { held } = decision;
+    return { allowed: true, settle: async (outcome) => {
+      try {
+        await store.runTransaction(async (tx) => {
+          const current = await read(tx);
+          const next = settlement(held, current.paid, outcome);
+          write(tx, current.used, next.charge - held);
+          if (receiptRef && next.paid > current.paid) {
+            tx.set(receiptRef, { schema_version: "durable_daily_cap_receipt.v1", scope: input.scope, day,
+              amount: next.paid, caps: ids.map(({ id }) => id), created_at_iso: new Date().toISOString(),
+              expires_at: expiresAt(day) });
+          }
+        });
+      } catch (error) {
+        logger.warn({ err: error, scope: input.scope, day }, "Daily cap settlement failed; the hold stands");
+      }
+    } };
   } catch (error) {
     if (input.failClosed) {
       logger.error({ err: error, scope: input.scope }, "Daily cap transaction failed; refusing");
