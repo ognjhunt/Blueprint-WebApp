@@ -1,3 +1,5 @@
+import { isUntouchedExample } from "../../client/src/lib/jobExamples";
+import { opportunityDecision, type SavedDecision, type Decision } from "../../client/src/lib/opportunityReview";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
@@ -52,6 +54,8 @@ type ReviewLink = {
 };
 type Challenge = { code: string; tries: number; consentAt: number; jobOnly?: boolean };
 type RecordData = {
+  firstVerifiedAt?: number;
+  qualification?: SavedDecision | null;
   lookupKey?: string;
   edit?: { hash: string; until: number };
   matchRevision?: string;
@@ -155,7 +159,7 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
 
 // The verified tab gets a write-only capability for this job. No personal
 // information in the token. A fresh verification invalidates older tabs.
-export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVerified?: (id: string) => void) {
+export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVerified?: (id: string, at: number) => void) {
   const result = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     if (!row) return false;
@@ -179,34 +183,36 @@ export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVe
         tx.set(ref, { ...existing, edit });
       } else {
         const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
-        tx.set(ref, { ...existing, edit, matchRevision: randomBytes(16).toString("hex"), lookupKey: lookupKey(r), sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
+        tx.set(ref, { ...existing, edit, qualification: null, firstVerifiedAt: row.firstVerifiedAt ?? row.verifiedAt, matchRevision: randomBytes(16).toString("hex"), lookupKey: lookupKey(r), sealed, consentAt: challenge.consentAt, verifiedAt: now, expires_at: new Date(now + YEAR) });
       }
     } else {
       const verified: RecordData = { edit, sealed: row.sealed, lookupKey: lookupKey(r), nonce, consentAt: challenge.consentAt, version,
-        status: "verified", verifiedAt: now, expires_at: new Date(now + YEAR), sent: [] };
+        status: "verified", firstVerifiedAt: now, verifiedAt: now, expires_at: new Date(now + YEAR), sent: [] };
       tx.set(ref, verified);
     }
-    return { token, id: ref.id, first: row.status !== "verified" };
+    return { token, id: ref.id, at: now, first: row.status !== "verified" };
   });
   if (!result) return false;
-  if (result.first) onFirstVerified?.(result.id);
+  if (result.first) onFirstVerified?.(result.id, result.at);
   return result.token;
 }
 
-export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state">) {
+export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state"> & { city?: string | null }) {
   const ref = database().collection(collection).doc(token.split(".")[0]);
   return database().runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!active(row) || !row.edit || row.edit.until <= Date.now() || !same(row.edit.hash, digest(token))) return false;
     if (row.delivery || row.recheck && canVerify(row)) return false;
-    const { details, criterion, state, ...original } = await unseal(ref.id, row);
+    const { details, criterion, state, city, ...original } = await unseal(ref.id, row);
+    // An older client omits city. Only an explicit clear should remove it.
+    const nextCity = changes.city === undefined ? city : changes.city ?? undefined;
     // The new answers passed today's rules on arrival. The words saved earlier are not judged again.
-    const next = storedRequest.parse({ ...original, ...changes });
+    const next = storedRequest.parse({ ...original, ...changes, city: nextCity });
     if (next.criterion?.barrier === "coverage" && !next.state) return false;
     if (await isEmailSuppressed(next.email, "optional_updates", tx)) return false;
     const sealed = await encryptBoundFieldValue(JSON.stringify(next), collection + "/" + ref.id);
     // Invalidate staff previews made before the manager changed the criteria.
-    tx.update(ref, { sealed, matchRevision: randomBytes(16).toString("hex") });
+    tx.update(ref, { sealed, qualification: null, matchRevision: randomBytes(16).toString("hex") });
     return true;
   });
 }
@@ -290,21 +296,46 @@ export async function stopRoundup(token: string) {
   });
 }
 
+// Bound to the answers and previous review, so stale staff tabs cannot overwrite a
+// more recent decision. The review expires and is deleted with the request.
+function reviewVersion(row: RecordData) {
+  const review = row.qualification;
+  return digest([row.nonce, row.matchRevision ?? "", review?.reviewedAt, review?.stage, review?.reason,
+    review?.responsibility, review?.evidence, review?.facility, review?.horizon, review?.mechanism,
+    review?.gain, review?.constraintsChecked]);
+}
+
+export async function qualifyUpdate(id: string, version: string, input: Decision) {
+  const decision = opportunityDecision.parse(input);
+  const store = database(), ref = store.collection(collection).doc(id);
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!active(row) || reviewVersion(row) !== version) return null;
+    const request = await readable(id, row);
+    if (!request || await isEmailSuppressed(request.email, "optional_updates", tx)) return null;
+    if (decision.stage !== "excluded" && decision.stage !== "unreviewed"
+      && (isUntouchedExample(request.task) || request.task === jobKindLabel(request.kind))) return null;
+    const qualification = { ...decision, reviewedAt: Date.now() };
+    tx.update(ref, { qualification });
+    return { qualification, version: reviewVersion({ ...row, qualification }) };
+  });
+}
+
 export async function reviewUpdates(filters: { kind?: string; state?: string; barrier?: string; cursor?: string }) {
   let query = database().collection(collection).where("status", "==", "verified").orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
-  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; verifiedAt: number; alerts: number; queued: boolean; failed: number })[] = [];
+  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; verifiedAt: number; alerts: number; queued: boolean; failed: number })[] = [];
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
     const request = await readable(doc.id, row);
     if (!request) continue;
-    const { kind, state, criterion, task, source, email, requirements, context, details } = request;
+    const { kind, state, city, criterion, task, source, email, requirements, context, details } = request;
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, kind, task, state, criterion, source, requirements, context, details, verifiedAt: row.verifiedAt,
+      rows.push({ id: doc.id, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details, verifiedAt: row.verifiedAt,
         alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
     }
   }
@@ -330,9 +361,9 @@ export async function savedUpdate(token: string) {
   const request = await readable(id, row, opened);
   // Still shown as theirs, so they can stop and delete it.
   if (!request) return { unreadable: true, verified };
-  const { kind, task, state, criterion, requirements, context, roundup, details } = request;
+  const { kind, task, state, city, criterion, requirements, context, roundup, details } = request;
   return { kind, task, ...(requirements ? { requirements } : {}), ...(context ? { context } : {}), ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
-    verified, ...(verified && details ? { details } : {}), ...(verified && roundup ? { roundup } : {}), ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
+    verified, ...(verified && city ? { city } : {}), ...(verified && details ? { details } : {}), ...(verified && roundup ? { roundup } : {}), ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
 }
 
 const subjectFor = (request: UpdateRequest) => `Fullshift update · ${jobKindLabel(request.kind)}`;

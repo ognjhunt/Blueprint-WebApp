@@ -121,6 +121,9 @@ function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; a
     <div className="clip-media" ref={box}>
       {clips.map((clip, i) => {
         const shown = i === active;
+        if (clip.still) return shown
+          ? <img key={clip.slug} className="clip-video clip-stacked" src={clip.still} alt={clipLabel(clip)} onLoad={() => markReady(i)} />
+          : null;
         const has = gets(i);
         return (
           <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
@@ -275,6 +278,12 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
                 <h2 className="bare-example-name">{item.title}</h2>
                 <p className="clip-card-line">{item.line}</p>
               </div>
+              {item.checks && <div className="clip-checks">
+                <p>What to test at your site</p>
+                <ul className="bare-example-answers">
+                  {item.checks.map(check => <li key={check}>{check}</li>)}
+                </ul>
+              </div>}
               {estimateFor(item.slug) && <ClipEstimateRows estimate={estimateFor(item.slug)!} />}
               {showAnswers && (item.answers.length > 0
                 ? <ul className="bare-example-answers" aria-label="Example responses">

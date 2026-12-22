@@ -23,3 +23,32 @@
 .visit-cost-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
 .visit-cost-inputs label { display: grid; align-content: end; gap: 4px; }
 .visit-cost-inputs input, .visit-cost-inputs select { max-width: 100%; min-width: 0; }
+.visit-report .visit-cost-inputs { border: 0; margin: 12px 0; padding: 0; min-width: 0; }
+.visit-report .visit-cost-inputs :is(select, input) { padding: 8px; min-height: 44px; width: 100%; border: 1px solid var(--site-control); background: var(--site-sheet); font: inherit; color: inherit; border-radius: var(--site-radius); }
+.visit-id { display: block; font-weight: 400; }
+.visit-report .visit-table { max-width: 100%; min-width: 0; }
+.visit-report .visit-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.visit-report .visit-ad-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.visit-report .visit-ad-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.visit-report .visit-ad-form label:first-child { grid-column: span 2; }
+.visit-report .visit-ad-form button { align-self: end; }
+.visit-report > h3 { font-size: 20px; margin-top: 24px; }
+.visit-report > p { margin-block: 8px; }
+.visit-report .visit-metrics { margin-block: 16px; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .visit-report .visit-metrics, .visit-report .visit-ad-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 460px) {
+  .visit-report .visit-ad-form :is(label, button) { grid-column: span 2; }
+}
+
+/* Keep ad names and their acquisition costs together on compact staff screens. */
+.visit-facilities { container-type: inline-size; }
+@container (max-width: 840px) {
+  .visit-facilities table, .visit-facilities tbody { display: block; }
+  .visit-facilities thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .visit-facilities tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-bottom: 18px; }
+  .visit-facilities tbody tr th { grid-column: 1 / -1; padding: 8px 0; font-size: 17px; font-weight: 700; border-top: 1px solid var(--site-line); }
+  .visit-facilities tbody tr td { padding: 0; border-bottom: 0; font-size: 16px; font-weight: 700; white-space: normal; }
+  .visit-facilities td::before { content: attr(data-label); display: block; font-size: 14px; font-weight: 400; color: var(--site-muted); }
+}

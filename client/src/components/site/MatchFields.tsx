@@ -3,7 +3,7 @@ import { ChevronDown, Minus, Plus } from "lucide-react";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { hoursAMonth, usd } from "@/lib/jobEstimate";
-import { PAY_NOTICE, PAY_PERMISSION, periods, priorities, timelines, type MatchDetails } from "@/lib/matchDetails";
+import { PAY_NOTICE, PAY_PERMISSION, jobRoles, periods, priorities, timelines, type MatchDetails } from "@/lib/matchDetails";
 import { ROUNDUP_CONSENT, type Criterion } from "@/lib/taskUpdates";
 
 export type Watch = {
@@ -22,6 +22,7 @@ export function matchingFields(fields: FormData, watch: Watch, original?: Criter
   const str = (key: string) => String(fields.get(key) ?? "").trim().replace(/\s+/g, " ");
   const num = (key: string) => Number(str(key)) || undefined;
   const details: MatchDetails = {
+    role: str("role") as MatchDetails["role"] || undefined,
     people: num("people"), teamHours: num("teamHours"),
     priority: str("priority") as MatchDetails["priority"] || undefined,
     timeline: str("timeline") as MatchDetails["timeline"] || undefined,
@@ -70,10 +71,15 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
   const pace = suggested?.barrier === "pace" ? suggested.minimum : price?.minimum;
   const maxHours = Number(people) > 0 ? Math.min(1000000, Number(people) * 168) : 1000000;
   return <details className="dj-match-fields dj-preferences">
-    <summary><span>Improve your match<small>Optional job details and budget</small></span>
+    <summary><span>Improve your match<small>Your role, job details and budget</small></span>
       <Plus aria-hidden="true" /><Minus aria-hidden="true" /></summary>
     <div className="dj-match-body">
-      <p>Share what matters to you. Only Fullshift staff can see these details.</p>
+      <p>Optional details help Fullshift staff find a better match.</p>
+      <label>How are you involved in this job?
+        <select className="bare-select" name="role">
+          <option value="">Choose a role (optional)</option>{options(jobRoles)}
+        </select>
+      </label>
       {watch.question && <div>
         <label>{watch.question}
           <input className="bare-input" name="clarification" maxLength={300} value={reply}

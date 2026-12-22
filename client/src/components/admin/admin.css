@@ -278,3 +278,16 @@ ul.staff-steps, ol.staff-steps { list-style: none; padding-left: 0; }
 .staff-pilot summary { cursor: pointer; padding: 14px 0; font-weight: 700; }
 .staff-pilot details > * + * { margin-top: 12px; }
 .staff-pilot details .staff-totals dd { white-space: normal; text-align: right; }
+
+/* Private review uses the same spacing and controls as the staff console. */
+.staff .opportunity-review { margin-block: 16px; border-block: 1px solid var(--site-line); }
+.staff .opportunity-review summary { min-height: 48px; padding: 12px 0; font-weight: 700; cursor: pointer; }
+.staff .opportunity-review form { display: grid; gap: 12px; padding: 12px 0 20px; }
+.opportunity-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 24px; }
+.staff .opportunity-columns fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.opportunity-columns legend { font-size: 18px; font-weight: 700; margin-bottom: 8px; letter-spacing: -.025em; }
+.staff .opportunity-columns label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 400; cursor: pointer; }
+.staff .opportunity-columns :is(select, input.bare-input) { width: 100%; min-width: 0; max-width: 100%; }
+.staff .opportunity-columns label:has(select), .staff .opportunity-columns fieldset:last-child label { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 700; }
+.staff .opportunity-review p { color: var(--site-muted); font-size: 15px; }
+.staff .opportunity-review [role=status] { color: var(--site-ink); font-weight: 700; }

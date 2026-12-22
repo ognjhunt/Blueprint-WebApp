@@ -300,7 +300,7 @@ export default function Companies() {
       </>}</p>
       {companies !== null && <>
         {companies.length === 0 ? <div className="cd-empty">
-          {filters.kind && <TaskUpdates key={queryOf(filters)} initialState={filters.state || checked?.state} suggested={checked?.suggested}
+          {filters.kind && <TaskUpdates route="direct_signup" key={queryOf(filters)} initialState={filters.state || checked?.state} suggested={checked?.suggested}
             task={checked?.task ?? { kind: filters.kind, task: jobKindLabel(filters.kind), source: "accepted" }} />}
           <div className="b-actions cd-none-actions">
             <a className="cd-button" href={POST_PATH}>{SITE_ACTION}</a>

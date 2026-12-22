@@ -41,11 +41,11 @@ describe("measurement reporting", () => {
   });
   it("separates ordered pathways from observed outcomes and groups campaign attribution by session", () => {
     const events = [event("page_view", { tags: { campaign: "test_01", source: "meta", medium: "paid", ad: "123" } }), event("check_started"),
-      event("check_completed"), event("check_result"), event("email_requested"), event("email_verified"), event("email_verified"),
+      event("check_completed"), event("check_result"), event("signup_shown"), event("email_started"), event("email_requested"), event("email_verified"), event("email_verified"),
       event("job_posted", { session: "other" }), event("post_started", { session: "other" })];
     const r = report(events.reverse());
     expect(r.totals).toMatchObject({ sessions: 2, checks: 1, verified: 1, jobs: 1 });
-    expect(r.funnel.find(row => row.label === "Verified email")).toMatchObject({ eligible: 1, reached: 1 });
+    expect(r.analysis.signup.find(row => row.label === "Verified in order")).toMatchObject({ eligible: 1, reached: 1 });
     expect(r.funnel.find(row => row.label === "Job posting completed")).toMatchObject({ eligible: 0, reached: 0 });
     expect(r.campaigns).toContainEqual({ source: "meta", medium: "paid", campaign: "test_01", ad: "123", sessions: 1, videosSelected: 0, videosUploaded: 0, checks: 1, verified: 1, jobs: 0 });
   });
@@ -70,4 +70,58 @@ describe("measurement reporting", () => {
     expect(r.devices[0]).toMatchObject({ sessions: 2, verified: 1, videosUploaded: 1 });
     expect(r.pages.some(page => page.page === "Job check")).toBe(true);
   });
+});
+
+it("reconciles direct, example, checked and incomplete signups and excludes entire test sessions", () => {
+  const path = (session: string, actions: MeasurementEvent["name"][]) =>
+    actions.map(name => event(name, { session, visitor: session, page: "post" }));
+  const r = report([
+    ...path("direct", ["page_view", "signup_shown", "email_started", "direct_signup", "email_requested", "email_verified"]),
+    ...path("example", ["page_view", "check_clicked", "example_preview", "example_signup", "email_verified"]),
+    ...path("checked", ["page_view", "check_clicked", "check_started", "check_completed", "check_result", "result_visible", "email_verified"]),
+    ...path("partial", ["email_verified"]), event("page_view", { session: "q", page: "questions" }),
+    event("page_view", { session: "qa", visitor: "test", tags: { campaign: "fullshift_qa_20261222" } }),
+    event("email_verified", { session: "qa", visitor: "test" }),
+    event("page_view", { session: "sample", tags: { ad: "123456789012345678" } }),
+  ]);
+  expect(r.totals).toMatchObject({ sessions: 5, visitors: 5, verified: 4 });
+  expect(r.analysis.paths).toEqual({ afterCheck: 1, direct: 1, example: 1, unknown: 1 });
+  expect(r.analysis.excluded).toBe(2);
+  expect(r.analysis.signup[2]).toMatchObject({ eligible: 1, reached: 1 });
+  expect(r.funnel[0]).toMatchObject({ eligible: 3, reached: 2 });
+  expect(r.funnel[1]).toMatchObject({ eligible: 1, reached: 1 });
+  expect(r.funnel[4].reached).toBe(1);
+  expect(r.analysis.attribution.unknown.verified).toBe(4);
+});
+
+it("credits one browser per page only for a later verification in the same session", () => {
+  const tags = { campaign: "120252725030740564", ad: "120252725164200564", source: "ig", medium: "paid_social" };
+  const data = report([
+    event("page_view", { tags }), event("page_view", { tags }), event("email_verified"),
+    event("result_visible", { page: "post" }), event("page_view", { session: "second" }),
+    event("page_view", { session: "third", visitor: "second" }),
+    event("email_verified", { session: "fourth", visitor: "second" }),
+  ]);
+  expect(data.analysis.baselines).toMatchObject([
+    { browsers: 2, verified: 1 }, { browsers: 1, verified: 1 }, { browsers: 1, verified: 0 },
+  ]);
+  expect(data.analysis.adDevices[0]).toMatchObject({ device: "mobile", verified: 1 });
+});
+
+it("keeps local checks and unobserved server starts distinct", () => {
+  const data = report([event("page_view"), event("check_clicked"), event("check_local"),
+    event("page_view", { session: "lost" }), event("check_clicked", { session: "lost" })]);
+  expect(data.funnel[0]).toMatchObject({ eligible: 2, reached: 2 });
+  expect(data.funnel[1]).toMatchObject({ eligible: 1, reached: 0 });
+});
+
+it("separates code entry from verification and leaves pre-field city coverage unknown", () => {
+  const result = report([
+    event("verification_started"), event("verification_started"), event("email_verified", { cityProvided: true }),
+    event("email_verified", { cityProvided: true }), event("email_verified", { session: "blank", cityProvided: false }),
+    event("email_verified", { session: "old" }), event("verification_started", { session: "partial" }),
+    event("email_verified", { session: "test", cityProvided: true, tags: { campaign: "fullshift_qa_20261222" } }),
+  ]);
+  expect(result.totals.verified).toBe(3);
+  expect(result.analysis.signupDetails).toEqual({ codeStarted: 2, verifiedAfterCode: 1, withCity: 1, cityKnown: 2 });
 });

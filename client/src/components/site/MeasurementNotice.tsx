@@ -16,9 +16,14 @@ export function MeasurementNotice() {
         for cross-context behavioral advertising. Meta describes its use and retention of data in the{" "}
         <a href="https://www.facebook.com/privacy/policy/" rel="noreferrer">Meta Privacy Policy</a>.</p>
       <p><strong>Website analytics.</strong> With this separate choice we count visits, active time, scroll depth,
-        selected actions and outcomes. We use random browser and session IDs, screen size categories and campaign
+        selected actions and outcomes. This includes whether you started entering a code and whether a verified signup
+        included a city. The code, city name and job role stay out of analytics. We use random browser and session IDs, screen size categories and campaign
         labels or ad IDs. We schedule our event records for deletion after 30 days. Deletion can take longer.
         This schedule does not cover data Meta has already received.</p>
+      <p><strong>Ad results at Fullshift.</strong> With website analytics on, you can separately let us count whether a verified request
+        qualifies for a robot at your facility. For up to 30 days after first verification, we can connect its staff review
+        to the ad that brought you here. We count a facility once per report. We never send this review or its facility code to advertisers.
+        Leave the box unchecked to get the same updates. Deleting your request with its stop code removes it from future review counts.</p>
       <p>We save your choices and, if allowed, our analytics browser ID for up to 180 days. A detected Global Privacy
         Control or Do Not Track signal keeps optional measurement off. To stop new sharing, clear Meta advertising
         and save your preferences in{" "}

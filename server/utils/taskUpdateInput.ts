@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { PAY_PERMISSION, periods, priorities, timelines } from "../../client/src/lib/matchDetails";
+import { PAY_PERMISSION, jobRoles, periods, priorities, timelines } from "../../client/src/lib/matchDetails";
 import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
 import { checkEmail } from "../../client/src/lib/emailAddress";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilotOffers";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
-import { ROUNDUP_VERSION, UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { CITY_MAX, cleanCity, validCity, ROUNDUP_VERSION, UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
 
 // A record is read by its shape alone. The rules on its words apply when a person writes them: a rule
 // tightened later must not make a saved request unreadable to staff, the roundup or its owner.
@@ -17,6 +17,7 @@ const brief: Words = max => z.string().trim().min(1).max(max).refine(s => /[a-z]
   && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] }));
 const amount = z.number().finite().positive().max(1_000_000);
 export const stateCode = z.string().refine(code => US_STATE_CODES.includes(code));
+const cityName = z.string().max(CITY_MAX).transform(cleanCity).refine(validCity);
 const quotes = z.array(z.string().trim().min(2).max(240)).max(12);
 const requirements = z.strictObject({
   primary: z.enum(goalValues).optional(), secondary: z.array(z.enum(goalValues)).max(goalValues.length),
@@ -32,6 +33,7 @@ const keys = <T extends object>(labels: T) => z.enum(Object.keys(labels) as [key
 /** One saved request: `task` is the job's own words, `answer` every other written answer. */
 function fields(task: Words, answer: Words) {
   const details = z.strictObject({
+    role: keys(jobRoles).optional(),
     followUp: z.strictObject({ question: answer(512), answer: answer(300) }).optional(),
     volume: z.strictObject({ value: amount, unit: answer(60).optional(), period: keys(periods) }).optional(),
     people: amount.int().optional(), teamHours: amount.optional(),
@@ -40,7 +42,7 @@ function fields(task: Words, answer: Words) {
     priority: keys(priorities).optional(), timeline: keys(timelines).optional(), notes: answer(512).optional(),
   }).refine(d => !(d.teamHours && d.people && d.teamHours > 168 * d.people));
   return {
-    details: details.optional(),
+    details: details.optional(), city: shape(CITY_MAX).optional(),
     email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/")),
     task: task(JOB_DESCRIPTION_MAX_LENGTH), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
     context: task(512).optional(), requirements: requirements.optional(),
@@ -62,6 +64,7 @@ export const storedRequest = z.object(fields(shape, shape)).strict();
 const oneLine: Words = max => z.string().transform(s => s.replace(/\s+/g, " ")).pipe(brief(max));
 const writtenRequest = z.object({
   ...fields(brief, text),
+  city: cityName.optional(),
   email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/") && checkEmail(s).ok),
   task: oneLine(JOB_DESCRIPTION_MAX_LENGTH),
 }).strict();
@@ -81,5 +84,6 @@ export const requestSchema = writtenRequest.refine(r => r.criterion?.barrier !==
 // A short-lived edit can replace only matching preferences. It cannot change
 // the mailbox, original job, verification, expiry or newsletter permission.
 export const editSchema = writtenRequest.pick({ details: true, state: true, criterion: true }).extend({
+  city: cityName.nullable().optional(),
   token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/),
 }).strict().refine(({ criterion }) => criterion?.barrier !== "step" || !hasMoney(criterion.step ?? ""));

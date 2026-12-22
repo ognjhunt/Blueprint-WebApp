@@ -19,7 +19,7 @@ test("legacy environments route redirects to proof instead of the removed catalo
 
   await expect(page).toHaveURL(/\/#how-it-works$/);
   await expect(
-    page.getByRole("heading", { name: /Could a robot do your job\?/i }),
+    page.getByRole("heading", { name: /Could a robot handle this task\?/i }),
   ).toBeVisible();
 });
 
@@ -95,7 +95,7 @@ test("public routes work with trailing slashes", async ({ page }) => {
   await expect(page).toHaveURL(/\/#how-it-works$/);
   await expect(
     page.getByRole("heading", {
-      name: /Could a robot do your job\?/i,
+      name: /Could a robot handle this task\?/i,
     }),
   ).toBeVisible();
 });

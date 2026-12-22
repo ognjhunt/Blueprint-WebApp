@@ -13,6 +13,14 @@ export function useAdminFetch() {
   const { currentUser } = useAuth();
   return {
     currentUser,
+    post: async (path: string, body: object) => {
+      const response = await fetch(path, {
+        method: "POST", credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
+        headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
+        body: JSON.stringify(body),
+      });
+      return response.ok && (await response.json()).ok === true;
+    },
     get: async <T,>(path: string): Promise<T> => {
       const response = await fetch(path, {
         credentials: "include",

@@ -1,4 +1,7 @@
-import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
+import { useMeasuredView } from "@/lib/useMeasuredView";
+import { REVIEW_PERMISSION } from "@/lib/paidSource";
+import { CHOICES_CHANGED } from "@/lib/measurementConsent";
+import { measure, measurementHeaders, measureResponse, reviewAd } from "@/lib/visitMetrics";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { factLabels } from "@/lib/jobAdvice";
 import { hasMoney } from "@/lib/jobCheck";
@@ -10,7 +13,7 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { LineIcon } from "./BenchArt";
 import { MatchFields, matchingFields, type Watch } from "./MatchFields";
-import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
+import { BARRIERS, CITY_MAX, cleanCity, validCity, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_PRIVACY, UPDATE_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
 async function api(action: "request" | "verify" | "stop" | "match" | "details", body: object) {
@@ -47,8 +50,8 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, compact, watch, close, initialState = "", suggested }: {
-  watch?: Watch; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
+export function TaskUpdates({ task, route, compact, watch, close, initialState = "", suggested }: {
+  route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
 }) {
   const [editToken, setEditToken] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -60,6 +63,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
   const editing = opened || compact || long || !brief;
   const source = task.source === "accepted" && brief.trim() !== task.task ? "edited" : task.source;
   const [selectedArea, setArea] = useState<string>();
+  const [city, setCity] = useState("");
   // The reviewed state belongs to the original job. Never infer a new one from
   // an email address or send edits to the provider from this private form.
   const knownState = brief === task.task ? initialState : "";
@@ -89,10 +93,12 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
   // Keep its exact snapshot until the customer edits their words or starts over.
   const revision = JSON.stringify([task.task, task.context]);
   const emailStarted = useRef(false);
+  const codeStarted = useRef(false);
   const current = useRef(revision);
   current.current = revision;
   useEffect(() => {
     setPending(null);
+    setCity("");
     setError("");
     setDone(false);
     setVerifyAgain(false);
@@ -102,10 +108,24 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [ad, setAd] = useState<string>();
+  useEffect(() => {
+    if (!pending || done) { setAd(undefined); return; }
+    const refresh = () => setAd(reviewAd());
+    refresh();
+    window.addEventListener(CHOICES_CHANGED, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(CHOICES_CHANGED, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [pending, done]);
   const heading = useRef<HTMLHeadingElement>(null);
   const emailField = useRef<HTMLInputElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) notice.current?.focus(); }, [error]);
+  useMeasuredView(emailField, "signup_shown", !pending && !done);
+  const retrying = useRef(false);
   const codeField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (done) heading.current?.focus();
@@ -117,11 +137,16 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
     if (busy || (done && !editToken)) return;
     setError("");
     const fields = new FormData(event.currentTarget);
+    const jobCity = cleanCity(String(fields.get("city") ?? ""));
+    if (jobCity && !validCity(jobCity)) {
+      measure("validation_failed");
+      return setError("Enter just the city name, or leave it blank.");
+    }
     setBusy(true);
     setSaved(false);
     try {
       if (done && watch) {
-        const response = await api("details", { token: editToken, ...matchingFields(fields, watch, suggested) });
+        const response = await api("details", { token: editToken, city: jobCity || null, ...matchingFields(fields, watch, suggested) });
         if (revision !== current.current) return;
         if (response.ok) {
           setSaved(true);
@@ -135,7 +160,9 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         return;
       }
       if (pending) {
-        const response = await api("verify", { request: pending, code: fields.get("code") });
+        const credit = ad && fields.has("reviewPermission") && reviewAd() === ad;
+        const response = await api("verify", { request: pending, code: fields.get("code"),
+          ...(credit ? { reviewPermission: REVIEW_PERMISSION } : {}) });
         if (!response.ok && response.status !== 400) throw new UpdateFailure(response.status);
         const result = await response.json();
         if (revision !== current.current) return;
@@ -144,7 +171,10 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
           setEditToken(result.editToken);
           setDone(true);
         }
-        else setError("Check the code and task. If your code expired, request another.");
+        else {
+          measure("verification_failed");
+          setError("Check the code and task. If your code expired, request another.");
+        }
         return;
       }
       const email = String(fields.get("email")).trim();
@@ -156,7 +186,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         return setError("Leave pay out of written answers. Enter service prices in the budget fields.");
       const request: UpdateRequest = { kind: task.kind, task: brief.trim().replace(/\s+/g, " "), source,
         ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
-        email, ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
+        email, ...(jobCity ? { city: jobCity } : {}), ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
         ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields) }), consent: UPDATE_VERSION };
       const answers = JSON.stringify(request);
       const same = JSON.stringify([email.toLowerCase(), request.kind, request.task.toLowerCase().replace(/[.?!]+$/, "")]);
@@ -164,6 +194,9 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
       const recent = last && Date.now() - last.at < 60_000;
       if (recent && last.answers !== answers)
         return setError("Your last code only fits your earlier answers. Wait a minute, then send again.");
+      if (route) measure(route);
+      if (last || retrying.current) measure("verification_retry");
+      retrying.current = false;
       const requested = await send("request", request);
       if (revision !== current.current) return;
       if (requested && !recent) coded.current.set(same, { at: Date.now(), answers });
@@ -171,6 +204,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
       else setError("Check your answers. Leave addresses, contact details and pay out of written answers.");
     } catch (error) {
       if (revision !== current.current) return;
+      if (pending && !done) measure("verification_failed");
       const status = error instanceof UpdateFailure && error.status;
       setError(status === 503 ? "Email verification is temporarily unavailable. Please try again later."
         : status === 429 ? "Too many attempts. Wait a minute and try again."
@@ -179,6 +213,10 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
     }
     finally { setBusy(false); }
   }
+  const cityField = <label>Job site city (optional)
+    <input className="bare-input" name="city" value={city} onChange={e => setCity(e.target.value)}
+      autoComplete="off" autoCapitalize="words" maxLength={CITY_MAX} />
+  </label>;
   const stateField = <label>Job state {barrier === "coverage" ? "(required)" : "(optional)"}
     <select className="bare-select" name="state" value={area} onChange={event => setArea(event.target.value)} required={barrier === "coverage"}>
       <option value="">{barrier === "coverage" ? "Choose a state" : "Any state"}</option>
@@ -254,11 +292,9 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         <p>{UPDATE_CONSENT}</p>
         {compact && <p>The monthly roundup is optional. You can stop it separately with your stop code.</p>}
         {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
-        <p>Leave names, addresses and pay out of written answers. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
-          Verifying the same task again replaces its optional answers. A different task gets its own updates.
-          Match emails may include a private link. Anyone with it can see your task for seven days.
-          We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
-          We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
+        <p>We save your email, task, its source, optional answers (including job site city and role) and consent. Leave names, street addresses and pay out of written answers. No job will be posted.</p>
+        <p>Verifying the same task again replaces your answers. A different task gets separate updates. Anyone with a match link can see the task for seven days.</p>
+        <p>We keep unverified requests for up to a day and verified ones for a year. Use your stop code to delete sooner. Lost it? Contact privacy@tryblueprint.io. We keep separate records to prevent abuse and honor unsubscribes.</p>
       </details>
     </div>
 
@@ -266,6 +302,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
   return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit}
     onChange={() => setSaved(false)}
     onInvalid={event => {
+      measure("validation_failed");
       for (let section = (event.target as HTMLElement).closest("details"); section; section = section.parentElement?.closest("details") ?? null)
         section.open = true;
     }} autoComplete="off" method="post">
@@ -276,10 +313,19 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>}
       {done && <p role="status">We’ll email you about relevant changes. {pending?.roundup && "You’re also on the monthly robotics list. "}No job was posted. Keep the stop code in your email.{watch && editToken && " You can edit matching details here for 30 minutes."}</p>}
       {verifying && pending && <>
-        <p id="how-to-verify">Enter the latest six-digit code for this task.{pending.roundup && " This also confirms the monthly roundup."} If it hasn’t arrived, check spam or retry after a minute.</p>
-        <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
+        <p id="how-to-verify">Return to this tab and enter the latest six-digit code. Keep this page open while you check your inbox.{pending.roundup && " This also confirms the monthly roundup."} Check spam or retry after a minute. If you reload, request a new code with the same job details.</p>
+        <label>Verification code<input className="bare-input" name="code" ref={codeField}
+          onInput={() => {
+            if (codeStarted.current) return;
+            codeStarted.current = true;
+            measure("verification_started");
+          }} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
+        {ad && <label key={ad} className="dj-roundup" data-measure-ignore="">
+          <input type="checkbox" name="reviewPermission" disabled={busy} />
+          Allow Fullshift to link this job’s review to the ad I came from for up to 30 days. Optional. We keep the review private.
+        </label>}
         <button type="submit" disabled={busy} data-measure-target="verify_email" className="dj-chip dj-chip-solid">Verify my email</button>
-        <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
+        <button type="button" disabled={busy} className="dj-skip" onClick={() => { retrying.current = true; setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
         {!compact && taskFields}
@@ -293,6 +339,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
               }
             }} className="bare-input" placeholder={watch ? "you@company.com" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
           </label>
+          {!done && cityField}
           {watch && <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid"><LineIcon name="mail" />{busy ? "Sending…" : MATCH_BUTTON}</button>}
         </div>
         {watch ? <p className="dj-watch-privacy">{UPDATE_PRIVACY}</p> : <>
@@ -305,7 +352,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
       {error && !done && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
     </div>
     {watch && (!done || editToken) && <fieldset hidden={verifying} disabled={verifying || busy}>
-      <MatchFields key={revision} watch={watch} suggested={suggested} stateField={stateField}
+      <MatchFields key={revision} watch={watch} suggested={suggested} stateField={<>{done && cityField}{stateField}</>}
         consent={consent} busy={busy} verified={done} roundup={!!pending?.roundup} />
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
       {done && verifyAgain && <button type="button" className="dj-skip" disabled={busy} onClick={() => {

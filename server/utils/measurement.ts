@@ -1,3 +1,4 @@
+import { paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
@@ -20,14 +21,13 @@ export function measurementEnabled() {
 // All fields crossing the browser boundary use closed enums, bounded numbers or opaque identifiers.
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const tag = z.string().regex(/^[a-z0-9_-]{1,64}$/);
-const paidId = z.string().regex(/^[1-9][0-9]{5,24}$/);
+const paidId = z.string().regex(numericAd);
 const tags = z.strictObject({
   source: tag.optional(), medium: tag.optional(), campaign: tag.optional(), ref: tag.optional(),
   ad: paidId.optional(), adset: paidId.optional(),
 }).refine(value => {
   if (!value.ad && !value.adset) return true;
-  return ["meta", "facebook", "instagram", "fb", "ig", "msg", "an"].includes(value.source ?? "") &&
-    ["paid_social", "paid-social", "cpc", "paid"].includes(value.medium ?? "");
+  return paidSource(value.source, value.medium);
 });
 const visit = z.strictObject({
   analytics: z.boolean(), marketing: z.boolean(), replay: z.boolean(), page: z.enum(MEASURE_PAGES),
@@ -109,14 +109,15 @@ export async function ingestMeasurement(req: Request) {
     delete event.x;
     delete event.y;
   }
-  if (await createEvent("client_" + event.id, event)) background(forwardMeasurement(event));
+  if (await createEvent("client_" + event.id, event) && event.name !== "verification_started")
+    background(forwardMeasurement(event));
   return "accepted";
 }
 
 const META_OUTCOMES: ReadonlySet<OutcomeName> = new Set(["email_verified", "job_posted", "check_completed"]);
 
 // Called on the server's successful business path. Measurement must never change its result.
-export function recordOutcome(req: Request, res: Response, name: OutcomeName, stableKey?: string): void {
+export function recordOutcome(req: Request, res: Response, name: OutcomeName, stableKey?: string, signup?: { cityProvided: boolean; reviewPermission?: typeof REVIEW_PERMISSION; at?: number }): void {
   try {
     if (!permitsMeasurement(req) || !OUTCOMES.includes(name)) return;
     const raw = req.get("x-fullshift-visit");
@@ -134,8 +135,13 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
       if (meta) background(forwardMeta(req, name, id, ctx.page));
       return;
     }
-    const event = { ...ctx, id, name, at: Date.now() };
-    background(createEvent("outcome_" + id, event).then(created => {
+    const event = { ...ctx, id, name, at: name === "email_verified" && signup?.at ? signup.at : Date.now() };
+    // Keep field completion on the first-party record only. Never forward it.
+    const stored: MeasurementEvent = name === "email_verified" && typeof signup?.cityProvided === "boolean"
+      ? { ...event, cityProvided: signup.cityProvided,
+          ...(signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
+            ? { reviewPermission: REVIEW_PERMISSION } : {}) } : event;
+    background(createEvent("outcome_" + id, stored).then(created => {
       if (!created) return;
       background(forwardMeasurement(event));
       if (meta) background(forwardMeta(req, name, id, ctx.page));
@@ -148,6 +154,13 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
 export async function readMeasurementWindow(days: number, now = Date.now()) {
   if (!Number.isInteger(days) || days < 1 || days > RETENTION_DAYS) throw new Error("Invalid measurement window");
   const from = Math.floor(now / DAY_MS) * DAY_MS - (days - 1) * DAY_MS;
+  return readMeasurementRange(from, now + 1);
+}
+
+export async function readMeasurementRange(from: number, end: number) {
+  const now = end - 1;
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(end) || end <= from || end - from > RETENTION_DAYS * DAY_MS)
+    throw new Error("Invalid measurement window");
   const result = await collection().where("at", ">=", from).where("at", "<=", now)
     .orderBy("at", "desc").limit(MAX_REPORT_ROWS + 1).get();
   const events = result.docs.slice(0, MAX_REPORT_ROWS).map(doc => {

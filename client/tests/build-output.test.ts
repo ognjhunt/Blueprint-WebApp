@@ -106,7 +106,7 @@ describe("build output", () => {
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
     // The site's three steps (owner, 2026-12-16: describe, estimate, browse), each still what the code does (publicCopy.ts, HOW_STEPS).
     expect(html).toContain("Your own words. No account, no email.");
-    expect(html).toContain("Ask for a private email. Companies never see your request.");
+    expect(html).toContain("Get an email when there’s a match for your job.");
     expect(html).toContain("Add a video any time.");
     // The privacy promise stays on the home page: "Your check stays private" (TRUST_CARDS).
     expect(html).toContain("Your check stays private");
@@ -330,7 +330,7 @@ describe("build output", () => {
     }
     expect(llms).toContain("https://tryblueprint.io/questions");
     // The home page's words (owner, 2026-11-12 ~19:15Z: the outcome, not "job packet"). No early trial is described (dropped 2026-11-14).
-    expect(llms).toContain("Could a robot do your job?");
+    expect(llms).toContain("Could a robot handle this task?");
     expect(llms).not.toMatch(/early trial|openly available robot software/i);
     expect(llms).toContain("Free for everyone.");
     expect(llms).not.toMatch(/top AI robots|which did best|Which robot could do your job/);
@@ -345,9 +345,9 @@ describe("build output", () => {
     const homeHtml = fs.readFileSync(distPath("index.html"), "utf8");
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
-    expect(homeHtml).toContain("Could a robot do your job?");
+    expect(homeHtml).toContain("Could a robot handle this task?");
     expect(homeHtml).not.toMatch(/data-open-now|See open jobs/);
-    expect(homeHtml).toContain("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
+    expect(homeHtml).toContain("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
     expect(homeHtml).toContain("What do you do, and what would you like to improve?");
     expect(homeHtml).toContain("Hear when a company could help");
     expect(homeHtml).not.toContain("Post a job");
@@ -441,7 +441,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
+    expect(browserJavaScript).toContain("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });

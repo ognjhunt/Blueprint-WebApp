@@ -111,6 +111,12 @@ export const TYPED_IMPROVEMENTS = {
   "trailer-loading": "It is our bottleneck and we want to speed up output.",
 } as const;
 
+// A paid warehouse landing has one additional starter. Keep this out of the
+// ordinary homepage rotation, but give it the same free example-preview path.
+export const shelfStarter = {
+  key: "pick", title: "Pick items", starter: "Pick bagged shirts from shelves and put them in order totes.",
+} as const;
+
 const TYPED_BY_SENTENCE = new Map<string, string>([
   ...JOB_EXAMPLES.map(example => [example.starter, example.key] as const),
   ...Object.entries(MORE_TYPED_STARTERS).map(([key, sentence]) => [sentence, key] as const),
@@ -118,6 +124,7 @@ const TYPED_BY_SENTENCE = new Map<string, string>([
 
 /** A typed sentence and what its site wants to improve, one space between; any other words come back as they are. */
 export function fullerTypedExample(sentence: string): string {
+  if (sentence === shelfStarter.starter) return sentence + " We want fewer picking mistakes when sizes look alike.";
   const key = TYPED_BY_SENTENCE.get(sentence) as keyof typeof TYPED_IMPROVEMENTS | undefined;
   return key ? `${sentence} ${TYPED_IMPROVEMENTS[key]}` : sentence;
 }
@@ -129,7 +136,7 @@ export function fullerTypedExample(sentence: string): string {
  */
 export function isUntouchedExample(words: string): boolean {
   const trimmed = words.trim();
-  return JOB_EXAMPLES.some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
+  return [shelfStarter, ...JOB_EXAMPLES].some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
 }
 
 /** The example with this key, or null. */

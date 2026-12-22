@@ -9,8 +9,13 @@ import { requireAdminRole } from "../middleware/requireAdminRole";
 
 const read = vi.hoisted(() => vi.fn(async () => ({ truncated: false, events: [] })));
 const ingest = vi.hoisted(() => vi.fn(async () => "accepted"));
-vi.mock("../utils/measurement", () => ({ readMeasurementWindow: read, ingestMeasurement: ingest }));
+const rangeRead = vi.hoisted(() => vi.fn(async () => ({ truncated: false, events: [] })));
+vi.mock("../utils/measurement", () => ({ readMeasurementRange: rangeRead, readMeasurementWindow: read, ingestMeasurement: ingest }));
+vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
+  dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
+}));
 vi.mock("../utils/access-control", () => ({
+  resolveExecutionAccessContext: async (res: express.Response) => ({ isOps: res.locals.firebaseUser.role === "ops" }),
   hasAnyRole: async (res: express.Response, roles: string[]) => roles.includes(res.locals.firebaseUser.role),
 }));
 import { adminMeasurementRouter } from "../routes/admin-measurement";
@@ -21,8 +26,9 @@ beforeAll(async () => {
   const app = express();
   app.post("/api/measurement", ...measurementRequestGuard);
   app.use("/api/measurement", csrfProtection, measurementRouter);
-  app.use("/api/admin/measurement", csrfProtection, (req, res, next) => {
-    if (req.get("authorization")) res.locals.firebaseUser = { role: req.get("authorization") };
+  app.use("/api/admin/measurement", express.json(), csrfProtection, (req, res, next) => {
+    if (req.get("authorization")) res.locals.firebaseUser = { role: req.get("authorization"), uid: "staff",
+      email_verified: req.get("verified") === "yes", localRouteProof: req.get("proof") === "local" };
     next();
   }, requireAdminRole, adminMeasurementRouter);
   await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", resolve); });
@@ -73,4 +79,27 @@ describe("measurement HTTP boundaries", () => {
     expect(failure.status).toBe(503);
     expect(await failure.text()).not.toContain("private service error");
   });
+});
+
+it("checks verified operator access and protects stored spend from stale edits or unexpected fields", async () => {
+  const midnight = Math.floor(Date.now() / 86400000) * 86400000;
+  const range = { from: new Date(midnight - 86400000).toISOString().slice(0, 16),
+    until: new Date(midnight).toISOString().slice(0, 16), zone: "UTC" };
+  const entry = { ad: "120252725030760564", cents: 12345, revision: 0 };
+  const path = base + "/api/admin/measurement";
+  const save = (headers = {}, row = {}) => fetch(path + "/costs", {
+    method: "POST", body: JSON.stringify({ range, entry: { ...entry, ...row } }),
+    headers: { authorization: "ops", verified: "yes", "content-type": "application/json",
+      cookie: "csrf_token=valid", "x-csrf-token": "valid", ...headers },
+  });
+  for (const headers of [{ authorization: "admin" }, { verified: "no" }, { proof: "local" }, { "x-csrf-token": "invalid" }]) {
+    expect((await save(headers)).status).toBe(403);
+  }
+  expect((await save({}, { description: "forbidden" })).status).toBe(400);
+  expect((await save()).status).toBe(200);
+  expect((await save()).status).toBe(409);
+  const result = await fetch(path + "?" + new URLSearchParams(range), { headers: { authorization: "ops", verified: "yes" } });
+  expect(result.status).toBe(200);
+  expect(rangeRead).toHaveBeenCalledWith(midnight - 86400000, midnight);
+  expect(await result.json()).toMatchObject({ costs: { entries: [{ ...entry, revision: 1 }] } });
 });

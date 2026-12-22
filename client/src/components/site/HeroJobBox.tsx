@@ -1,5 +1,7 @@
+import type { AdStarters } from "@/lib/adLanding";
+import { checkDestination } from "@/lib/campaignTags";
 import { measure } from "@/lib/visitMetrics";
-import { useEffect, useId, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useLocation } from "wouter";
 import { LineIcon, TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
 import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT, VIDEO_TOO_LONG, jobCheckVideoProblem } from "@/lib/jobCheckVideo";
@@ -7,7 +9,7 @@ import { VideoAttachment } from "./VideoAttachment";
 import { videoSeconds } from "@/lib/videoSeconds";
 import { afterIdle } from "@/lib/afterIdle";
 import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, isUntouchedExample, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
@@ -34,7 +36,7 @@ export const HERO_FULLER_PLACEHOLDER_MEDIA = "(min-width: 581px)";
 
 /** Each example's drawn task (Bench's starters, 2026-12-11), by the example's key. */
 const STARTER_ICONS: Record<string, TaskIconKey> = {
-  pack: "pack-orders", fold: "fold-towels", palletize: "stack-cases", portion: "portion-food", totes: "move-totes", sort: "sort-items",
+  pick: "pick-shelves", pack: "pack-orders", fold: "fold-towels", palletize: "stack-cases", portion: "portion-food", totes: "move-totes", sort: "sort-items",
 };
 
 /**
@@ -67,7 +69,9 @@ function useMedia(media: string) {
  * sentence too"), the same words Tab takes, and puts the cursor at its end.
  */
 type ExampleFill = "tab" | "button" | null;
-function HeroExamples({ textareaId, filling }: { textareaId: string; filling: MutableRefObject<ExampleFill> }) {
+// Lead with tasks where the mix of items or how they sit changes between repetitions.
+const campaignExamples = [...JOB_EXAMPLES].sort((a, b) => Number(a.key === "palletize") - Number(b.key === "palletize"));
+function HeroExamples({ textareaId, filling, starters }: { starters: AdStarters | typeof JOB_EXAMPLES; textareaId: string; filling: MutableRefObject<ExampleFill> }) {
   function fill(words: string) {
     const box = document.getElementById(textareaId);
     if (!(box instanceof HTMLTextAreaElement)) return;
@@ -82,7 +86,7 @@ function HeroExamples({ textareaId, filling }: { textareaId: string; filling: Mu
   }
   return <div className="hero-examples" role="group" aria-label={JOB_EXAMPLES_TITLE}>
     <ul>
-      {JOB_EXAMPLES.map(example => <li key={example.key}>
+      {starters.map(example => <li key={example.key}>
         <button type="button" data-measure-target="example" className="hero-starter" onClick={() => fill(fullerTypedExample(example.starter))} title={example.title}>
           {STARTER_ICONS[example.key] && <TaskIcon kind={STARTER_ICONS[example.key]} className="bench-task hero-starter-icon" />}
           <span className="hero-example-title">{HERO_EXAMPLE_SHORT_TITLES[example.key] ?? example.title}</span>
@@ -118,7 +122,7 @@ function HeroExamples({ textareaId, filling }: { textareaId: string; filling: Mu
  * (`JOB_CHECK_VIDEO_STATEMENT`); the file then rides to /post with the press, held in the page (`homeJobCheck`). Tab goes
  * from the box to it and then on to the examples, and the box still needs words.
  */
-export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boolean) => void } = {}) {
+export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean; starters?: AdStarters; onTypingChange?: (typing: boolean) => void } = {}) {
   const id = useId().replace(/:/g, "");
   const boxId = `hero-job-${id}`;
   const typed = useRef(false);
@@ -132,7 +136,10 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   heard.current = onTypingChange;
   useEffect(() => { heard.current?.(typing); }, [typing]);
   const roomy = useMedia(HERO_FULLER_PLACEHOLDER_MEDIA);
-  const shownSentence = useTypingPlaceholder(box, roomy ? FULLER_SENTENCES : TYPED_SENTENCES, text.length > 0);
+  const lead = starters?.[0]?.starter;
+  const sentences = useMemo(() => lead ? [roomy ? fullerTypedExample(lead) : lead]
+    : roomy ? FULLER_SENTENCES : TYPED_SENTENCES, [roomy, lead]);
+  const shownSentence = useTypingPlaceholder(box, sentences, text.length > 0);
   const hintMedia = useMedia(HERO_TAB_HINT_MEDIA);
   const hint = hintMedia && focused && text.length === 0;
   const hintId = `${boxId}-tab`;
@@ -213,28 +220,31 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   const overLimit = text.trim().length > JOB_DESCRIPTION_MAX_LENGTH;
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (overLimit) return box.current?.focus();
+    if (overLimit) { measure("validation_failed"); return box.current?.focus(); }
     const words = text.trim();
     if (!words) {
+      measure("validation_failed");
       setEmptyPress(true);
       box.current?.focus();
       return;
     }
     measure("check_clicked");
+    if (isUntouchedExample(words)) measure("example_preview");
     const tagged = withArrivalTags(POST_PATH, window.location.origin, currentArrivalSource(false));
     const url = new URL(tagged, window.location.origin);
-    const to = `${url.pathname}${url.search}`;
+    const to = checkDestination(url);
     navigate(to, { state: homeJobCheck(words, video ?? undefined) });
   }
-  const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}home-free home-us`;
+  const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}${paid ? "home-summary" : "home-free"} home-us`;
   return (
     <form className="hero-box" onSubmit={submit}>
       <div className="hero-box-describe">
-        <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
+        <label htmlFor={boxId}>{paid ? "What do you do by hand, how often, and what changes?" : HERO_BOX_LABEL}</label>
       </div>
       <div className={video ? "hero-box-field has-video" : "hero-box-field"}>
         <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
           onChange={event => {
+            if (!filling.current && isUntouchedExample(text) && event.target.value.trim()) measure("example_edited");
             if (!typed.current && !filling.current && event.target.value.trim()) {
               typed.current = true;
               measure("job_typing");
@@ -259,14 +269,14 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
       </div>
       {emptyPress && <p className="hero-box-empty" id={emptyId} role="alert">{hintMedia ? HERO_EMPTY_PRESS_TAB : HERO_EMPTY_PRESS_PHONE}</p>}
       {overLimit && <p className="bare-field-error" role="alert" id={boxId + "-error"}>{jobDescriptionTooLong(text.trim().length)}</p>}
-      <HeroExamples textareaId={boxId} filling={filling} />
+      <HeroExamples starters={starters ?? (paid ? campaignExamples : JOB_EXAMPLES)} textareaId={boxId} filling={filling} />
       <div className="hero-box-row">
         <button type="submit" data-measure-target="check_job" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
-        <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
+        {!paid && <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>}
       </div>
       {video && <p className="hero-box-video-note" id={videoNoteId}>Video added: {video.name}. {JOB_CHECK_VIDEO_STATEMENT}</p>}
       {videoProblem && <p className="hero-box-video-error" role="alert">{videoProblem}</p>}
-      <p className="pp-note hero-free"><span id="home-check"><JobCheckNotice /></span> <span id="home-free">{FREE_FOR_BOTH}</span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
+      <p className="pp-note hero-free"><span id="home-check"><JobCheckNotice /></span> {!paid && <span id="home-free">{FREE_FOR_BOTH}</span>}{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
     </form>
   );
 }

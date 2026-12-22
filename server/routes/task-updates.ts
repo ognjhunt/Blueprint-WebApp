@@ -1,3 +1,5 @@
+import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
+import { opportunityDecision } from "../../client/src/lib/opportunityReview";
 import { recordOutcome } from "../utils/measurement";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -10,7 +12,7 @@ import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
+import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch } from "../utils/taskUpdates";
 import { editSchema } from "../utils/taskUpdateInput";
 import { listJobChecks, readJobCheck } from "../utils/jobCheckArchive";
@@ -49,11 +51,11 @@ router.post("/request", handle(async (req, res) => {
   res.status(202).json({ ok: true });
 }));
 
-const verify = z.object({ request: requestSchema, code: z.string().regex(/^\d{6}$/) }).strict();
+const verify = z.object({ request: requestSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional(), code: z.string().regex(/^\d{6}$/) }).strict();
 router.post("/verify", handle(async (req, res) => {
-  const { request, code } = verify.parse(req.body);
-  const editToken = await padded(verifyForEditing(request, code, id => {
-    if (!demoUpdatesEnabled()) recordOutcome(req, res, "email_verified", id);
+  const { request, code, reviewPermission } = verify.parse(req.body);
+  const editToken = await padded(verifyForEditing(request, code, (id, at) => {
+    if (!demoUpdatesEnabled()) recordOutcome(req, res, "email_verified", id, { cityProvided: !!request.city, reviewPermission, at });
   }));
   res.status(editToken ? 200 : 400).json(editToken ? { ok: true, editToken } : { ok: false });
 }));
@@ -115,6 +117,11 @@ router.post("/staff/roundup-count", handle(async (req, res) => {
   let count = 0;
   for await (const _reader of monthlyRoboticsReaders()) count++;
   res.json({ count });
+}));
+router.post("/staff/qualify", handle(async (req, res) => {
+  const input = z.strictObject({ id, version: z.string().regex(/^[a-f0-9]{64}$/), decision: opportunityDecision }).parse(req.body);
+  const result = await qualifyUpdate(input.id, input.version, input.decision);
+  res.status(result ? 200 : 409).json(result ?? { ok: false });
 }));
 router.post("/staff/review", handle(async (req, res) => {
   res.json(await reviewUpdates(filters.parse(req.body)));

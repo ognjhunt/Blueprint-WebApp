@@ -65,7 +65,7 @@ function SiteMenu({ links, signOut, current }: { links: NavLink[]; signOut?: () 
   </>;
 }
 
-export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "" }: PropsWithChildren<{
+export function MinimalSiteLayout({ children, signInHref, browseCurrent = false, path = "" }: PropsWithChildren<{
   signInHref?: string; browseCurrent?: boolean; path?: string;
 }>) {
   const auth = useOptionalAuth();
@@ -78,8 +78,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
   // draws no links, then the account's own as new elements (`key`): nothing in it moves, and nothing of the account
   // shows before it is known. A browser with no session gets a visitor's links from the first render, as before.
   const accountPending = auth?.loading === true && !auth.userData && (signedIn || auth.sessionHeld === true);
-  // On the page the site's action opens, the header's button would lead to the page already open; it steps aside there, and
-  // Sign in stays on a phone in its place (Bench's post route).
+  // The check itself needs no account. Only gated routes supply a sign-in destination.
   const onPostingForm = onActionPage(path);
   const buyerType = auth?.userData?.buyerType;
   const links = headerLinks(signedIn, signInHref, onPostingForm, buyerType);
@@ -97,11 +96,11 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
               <nav className="bare-site-nav" aria-label="Main navigation">
                 {links.main.map(link => <a key={link.label} className="bare-site-head-link bare-site-wide" href={link.href} aria-current={current(link)}>{link.label}</a>)}
               </nav>
-              <nav className="bare-site-account" aria-label="Account">
+              {(links.post || links.account.length > 0) && <nav className="bare-site-account" aria-label="Account">
                 {links.account.map(link => <a key={link.label} className={`bare-site-head-link bare-site-navlink${!signedIn && !links.post ? " bare-site-keep" : ""}`}
                   href={link.href} aria-current={current(link)}>{link.label}</a>)}
                 {links.post && <a className="bare-site-head-post" href={links.post.href}>{links.post.label}</a>}
-              </nav>
+              </nav>}
               <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} signOut={signedIn ? auth?.logout : undefined} current={current} />
             </>}
           </div>

@@ -97,7 +97,7 @@ async function replay(s: Scenario) {
     const cta = page.locator(direct ? ".dj-update-address button" : ".dj-result-updates > summary");
     await expect(cta).toBeVisible();
     if (direct) {
-      await expect(page.locator(".dj-result h1")).toHaveText("No match on Fullshift yet.");
+      await expect(page.locator(".dj-result h1")).toHaveText("What’s possible today");
       if (advice?.focus) await expect(page.locator(".dj-match-context")).toContainText(advice.focus, { ignoreCase: true });
       if (advice?.match && !advice.uncertain) await expect(page.locator(".dj-match-card")).toContainText(advice.match);
       await expect(page.getByText("Compare costs")).toHaveCount(0);

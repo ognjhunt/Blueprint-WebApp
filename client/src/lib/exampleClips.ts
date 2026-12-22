@@ -20,7 +20,7 @@ const APPLIED = answer("interested");
 const MORE = answer("needs_something");
 const NOT_A_FIT = answer("declined");
 
-export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number };
+export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number; still?: string; checks?: readonly string[] };
 
 /** A clip's length unless it says otherwise; the card moves on after `clipSeconds`, so no clip has to be exactly this long. */
 export const EXAMPLE_CLIP_LOOP_SECONDS = 11;

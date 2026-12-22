@@ -9,7 +9,8 @@ const { config, firePixel, clearPixel, getCsrfToken } = vi.hoisted(() => ({
 }));
 vi.mock("./client-env", () => ({ measurementConfig: () => config }));
 vi.mock("./metaPixel", () => ({ firePixel, clearPixel }));
-vi.mock("./campaignTags", () => ({ getCampaignTags: () => ({ campaign: "launch", source: "bad@email.example", referrerHost: "private" }) }));
+vi.mock("./campaignTags", async importOriginal => ({
+  ...await importOriginal<typeof import("./campaignTags")>(), getCampaignTags: () => ({ campaign: "launch", source: "bad@email.example", referrerHost: "private" }) }));
 vi.mock("./csrf", () => ({ getCsrfToken }));
 const post = vi.fn(async (_url: string, _options: RequestInit) => ({ status: 200 }));
 let stop: ReturnType<typeof installVisitMetrics>;
@@ -30,6 +31,21 @@ afterEach(() => {
 });
 
 describe("optional public visit measurement", () => {
+  it("allows just the paid shelf hint and never measures the hint itself", () => {
+    const link = "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=6789123456&fs_example=pick";
+    navigate(link);
+    expect(measurementPage()).toBe("home");
+    expect(measurementHeaders()).toEqual({});
+    saveChoices({ ...declined, analytics: true });
+    expect(visit().page).toBe("home");
+    expect(JSON.stringify(visit())).not.toMatch(/fs_example|pick/);
+    for (const path of ["/?fs_example=pick", "/post" + link.slice(1), link + "&fs_example=pick",
+      link + "&private=token", link + "#private", link + "x", link.replace("paid_social", "organic")]) {
+      navigate(path);
+      expect(measurementPage()).toBeUndefined();
+    }
+  });
+
   it("preserves prior analytics choices without granting a new advertising permission", () => {
     localStorage.setItem(CHOICES_KEY, JSON.stringify({
       analytics: true, marketing: true, replay: false, until: Date.now() + 60000,
@@ -116,4 +132,16 @@ describe("optional public visit measurement", () => {
     expect(currentChoices()).toEqual({ ...declined, decided: false });
     expect(sessionStorage.length).toBe(0);
   });
+});
+
+it("permits only defined directory choices on the directory without sending those values", () => {
+  saveChoices({ ...declined, analytics: true });
+  navigate("/companies?kind=packing_kitting&robot=arm&state=CA");
+  expect(measurementPage()).toBe("companies");
+  expect(JSON.stringify(visit())).not.toMatch(/packing_kitting|arm|CA/);
+  for (const path of ["/?kind=packing_kitting", "/companies?kind=private", "/companies?robot=secret",
+    "/companies?state=ZZ", "/companies?state=CA&state=TX", "/companies?state=CA&email=x"]) {
+    navigate(path);
+    expect(measurementHeaders()).toEqual({});
+  }
 });

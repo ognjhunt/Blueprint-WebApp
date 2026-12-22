@@ -1,6 +1,6 @@
 # Fullshift
 
-> Could a robot do your job? A site in the United States describes one repetitive job and checks privately whether a robot could do it. Checking needs no account or email, and companies cannot see a check. The answer draws on published examples of similar work; it is not a test at the site and never certifies performance or safety. A site can ask for a private email when a company could help. Free for everyone.
+> Could a robot handle this task? A site in the United States describes one repetitive job and checks privately whether a robot could do it. Checking needs no account or email, and companies cannot see a check. The answer draws on published examples of similar work; it is not a test at the site and never certifies performance or safety. A site can ask for a private email when a company could help. Free for everyone.
 
 Sites cannot post a job yet. Jobs posted earlier have public pages at tryblueprint.io/jobs, with the site's name, address and contact details left out; the list is at tryblueprint.io/jobs.json. A company answers "Apply", "Not a fit" or "Need more details". Once a site and a company agree to meet, each gets the other's name and contact details. Any work is agreed between the site and the company. Nothing is charged today.
 

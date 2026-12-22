@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dailySummary, queryForDay } from "./website-report";
+import { completedDays, dailySummary, queryForDay } from "./website-report";
 
 it("reads one bounded UTC day from the measurement collection only", () => {
   const query = queryForDay(86400000);
@@ -20,4 +20,51 @@ it("reports a verified session once and strips identifiers and free text", () =>
   expect(result.totals).toMatchObject({ sessions: 1, verified: 1, views: 1 });
   expect(result.metaAds?.[0]).toMatchObject({ ad: "123456789", verified: 1 });
   expect(JSON.stringify(result)).not.toMatch(/unique-|private|recordings|heatmaps/);
+});
+
+it("excludes known QA campaigns before summarizing without exposing the campaign string", () => {
+  const rows = ["fullshift_qa_20261222", "another_campaign"].map((tag, i) => ({ document: { fields: {
+    id: { stringValue: String(i) }, at: { integerValue: "23" }, name: { stringValue: "email_verified" },
+    session: { stringValue: String(i) }, visitor: { stringValue: "browser" }, page: { stringValue: "post" },
+    analytics: { booleanValue: true }, tags: { mapValue: { fields: { campaign: { stringValue: tag } } } },
+  } } }));
+  const report = dailySummary(rows, 0);
+  expect(report.totals?.verified).toBe(1);
+  expect(report.analysis?.excluded).toBe(1);
+  expect(report.analysis?.attribution.campaign.verified).toBe(1);
+  expect(JSON.stringify(report)).not.toMatch(/another_campaign|fullshift_qa/);
+  expect(dailySummary(rows.slice(0, 1), 0).status).toContain("unknown");
+});
+
+it("reports the two completed UTC days and withholds comparisons when a day is missing", async () => {
+  const day = 86400000;
+  const starts: number[] = [];
+  const [today, prior] = await completedDays(day * 3 + 1, async query => {
+    const start = Number(query.where.compositeFilter.filters[0].fieldFilter.value.integerValue);
+    starts.push(start);
+    return (start === day ? ["page_view"] : ["page_view", "email_verified"]).map((name, i) => ({
+      document: { fields: { name: { stringValue: name }, page: { stringValue: "home" }, id: { stringValue: String(i) },
+        at: { integerValue: String(start + i) }, visitor: { stringValue: "fiction" }, session: { stringValue: "fixture" },
+        analytics: { booleanValue: true } } },
+    }));
+  });
+  expect(starts).toEqual([day * 2, day]);
+  expect(today.dateUTC).toBe("1970-01-03");
+  expect(prior.dateUTC).toBe("1970-01-02");
+  expect(today.changeVsPriorDay).toEqual({ sessions: 0, checks: 0, verified: 1, unknownSource: 0 });
+  expect((await completedDays(day * 3, async () => []))[0].changeVsPriorDay).toBeNull();
+});
+
+it("reports optional city completion without projecting the city, email, role or code", () => {
+  const fields = queryForDay(0).select.fields.map(field => field.fieldPath);
+  expect(fields).toContain("cityProvided");
+  for (const key of ["city", "role", "code", "email"]) expect(fields).not.toContain(key);
+  const rows = ["verification_started", "email_verified"].map((name, i) => ({ document: { fields: {
+    name: { stringValue: name }, id: { stringValue: String(i) }, at: { integerValue: String(200 + i) },
+    analytics: { booleanValue: true }, visitor: { stringValue: "visitor" }, session: { stringValue: "visit" },
+    page: { stringValue: "post" }, cityProvided: { booleanValue: true }, city: { stringValue: "Plano" },
+  } } }));
+  const result = dailySummary(rows, 0);
+  expect(result.analysis?.signupDetails).toEqual({ cityKnown: 1, withCity: 1, codeStarted: 1, verifiedAfterCode: 1 });
+  expect(JSON.stringify(result)).not.toContain("Plano");
 });

@@ -1,3 +1,5 @@
+import { campaignLanding, testCampaign } from "../../client/src/lib/paidSource";
+import { wallTime, type ReportWindow } from "../../client/src/lib/reportWindow";
 import {
   CLIENT_EVENTS, CLICK_TARGETS, DEVICES, MEASURE_PAGES, OUTCOMES,
   type MeasurementEvent, type MeasurePage,
@@ -21,40 +23,94 @@ function addSession(group: VisitOutcomes, seen: Set<string>) {
 }
 
 const stages = [
-  ["Started a check", "check_started", -1],
-  ["Check completed", "check_completed", 0],
-  ["Result shown", "check_result", 1],
-  ["Requested an email", "email_requested", 2],
-  ["Verified email", "email_verified", 3],
-  ["Job posting started", "post_started", 2],
+  ["Requested a check", "check_clicked", -1],
+  ["Started a check", "check_started", 0],
+  ["Check completed", "check_completed", 1],
+  ["Result received", "check_result", 2],
+  ["Result in view", "result_visible", 3],
+  ["Job posting started", "post_started", 3],
   ["Job posting completed", "job_posted", 5],
 ] as const;
-
+const signupStages = [
+  ["Form in view", "signup_shown"], ["Started typing", "email_started"],
+  ["First request", "email_requested"], ["Verified in order", "email_verified"],
+] as const;
 const interactions = [
+  ["example_preview", "Untouched example preview"], ["example_edited", "Customized example"],
+  ["signup_shown", "Signup form in view"], ["signup_opened", "Expanded signup form"],
+  ["verification_started", "Started entering a code"], ["verification_retry", "Retried code request"], ["verification_failed", "Verification unsuccessful"],
+  ["validation_failed", "Form validation problem"], ["check_local", "Local estimate only"],
+  ["result_visible", "Result in view"],
   ["job_typing", "Typed a job description"], ["video_selected", "Selected a video"], ["video_uploaded", "Uploaded a video"],
   ["check_clicked", "Pressed check"], ["check_started", "Check started"], ["check_failed", "Check failed"],
-  ["check_completed", "Check completed"], ["check_result", "Saw the result"], ["email_started", "Started an email signup"],
+  ["check_completed", "Check completed"], ["check_result", "Received the result"], ["email_started", "Started an email signup"],
   ["email_requested", "Requested an email"], ["email_verified", "Verified email"], ["post_started", "Job posting started"],
   ["job_posted", "Job posting completed"],
 ] as const;
 
+// Include an exposure once per browser, and only credit a verification observed
+// later in the same session. Never infer assignment to an experiment.
+const exposures: [string, (e: MeasurementEvent) => boolean][] = [
+  ["Home · all", e => e.name === "page_view" && e.page === "home"],
+  ["Home · campaign", e => e.name === "page_view" && e.page === "home" && campaignLanding(e.tags)],
+  ["Result in view", e => e.name === "result_visible" && e.page === "post"],
+];
+
 function summarizeFunnel(report: VisitReportData, events: MeasurementEvent[]) {
+  const opened = events.findIndex(e => e.name === "page_view" && (e.page === "home" || e.page === "post"));
   const positions: number[] = [];
   stages.forEach(([, name, parent], i) => {
-    const from = parent === -1 ? 0 : positions[parent] + 1;
-    const eligible = parent === -1 || positions[parent] >= 0;
-    positions[i] = eligible ? events.findIndex((event, j) => j >= from && event.name === name) : -1;
-    if (eligible) report.funnel[i].eligible++;
+    const prior = parent === -1 ? opened : positions[parent];
+    positions[i] = prior < 0 ? -1 : events.findIndex((event, j) => j > prior && event.name === name);
+    // The public example and local-only paths deliberately skip server work.
+    // Keep an unexplained missing start in the denominator.
+    const bypass = name === "check_started" && positions[i] < 0 &&
+      events.some((e, j) => j > prior && (e.name === "example_preview" || e.name === "check_local"));
+    if (prior >= 0 && !bypass) report.funnel[i].eligible++;
     if (positions[i] >= 0) report.funnel[i].reached++;
   });
+  // The signup route is independent of check eligibility. Include partial observations
+  // in the outcome totals even when an earlier step is outside the observed window.
+  const offered = events.findIndex(e => e.name === "signup_shown");
+  let prior = offered;
+  if (offered >= 0) {
+    for (let i = 1; i < signupStages.length; i++) {
+      const row = report.analysis.signup[i - 1];
+      row.eligible++;
+      prior = events.findIndex((event, j) => j > prior && event.name === signupStages[i][1]);
+      if (prior < 0) break;
+      row.reached++;
+    }
+  }
+  const details = report.analysis.signupDetails;
+  const started = events.findIndex(e => e.name === "verification_started");
+  if (started >= 0) {
+    details.codeStarted++;
+    if (events.some((e, i) => i > started && e.name === "email_verified")) details.verifiedAfterCode++;
+  }
+  const verified = events.findIndex(e => e.name === "email_verified");
+  if (verified >= 0) {
+    // Earlier releases didn't record this field. Keep those sessions unknown.
+    if (typeof events[verified].cityProvided === "boolean") {
+      details.cityKnown++;
+      if (events[verified].cityProvided) details.withCity++;
+    }
+    const before = events.slice(0, verified);
+    const path = before.reverse().find(e => ["result_signup", "direct_signup", "example_signup"].includes(e.name));
+    const key = path?.name === "direct_signup" ? "direct" : path?.name === "example_signup" ? "example"
+      : path?.name === "result_signup" || (!path && before.some(e => e.name === "check_result")) ? "afterCheck" : "unknown";
+    report.analysis.paths[key]++;
+  }
 }
 
 function summarizeFindings(report: VisitReportData) {
   if (!report.totals.sessions) return ["No consenting visits were observed in this window."];
   const latest = report.daily[report.daily.length - 1];
   const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
-  const result = [`So far today, we observed ${count(latest.sessions, "session")}, ${count(latest.checks, "completed check")} and ${count(latest.verified, "verified email")}.`];
-  const comparable = [...report.typingFunnel, ...report.funnel.slice(0, 5)].filter(row => row.eligible >= 20);
+  const result = [`On ${latest.date}, we observed ${count(latest.sessions, "session")}, ${count(latest.checks, "completed check")} and ${count(latest.verified, "verified email")}.`];
+  // Describing a job, requesting a check and starting an optional signup are
+  // choices. Direct signups, for example, can succeed without a check.
+  const comparable = [...report.funnel.slice(1, 5), ...report.analysis.signup.slice(1)].filter(row => row.eligible >= 20);
   if (!comparable.length || report.truncated) {
     result.push(report.truncated ? "The partial sample limits comparisons." : "Interpret small counts cautiously. A drop-off comparison needs at least 20 eligible sessions per step.");
   } else {
@@ -68,15 +124,24 @@ function summarizeFindings(report: VisitReportData) {
   return result;
 }
 
-export function buildMeasurementReport({ events, truncated, days, now }: {
-  events: readonly MeasurementEvent[]; truncated: boolean; days: number; now: number;
+export function buildMeasurementReport({ events, truncated, days, now, range }: {
+  events: readonly MeasurementEvent[]; truncated: boolean; days: number; now: number; range?: ReportWindow;
 }): VisitReportData {
-  const length = days === 1 || days === 30 ? days : 7;
-  const start = Math.floor(now / DAY) * DAY - (length - 1) * DAY;
+  const zone = range?.zone ?? "UTC";
+  const start = range?.start ?? Math.floor(now / DAY) * DAY - (days === 1 ? 0 : days === 30 ? 29 : 6) * DAY;
+  const end = range?.end ?? now + 1;
+  const dayOf = (at: number) => wallTime(at, zone).slice(0, 10);
+  const firstDay = Date.parse(dayOf(start));
+  const length = (Date.parse(dayOf(end - 1)) - firstDay) / DAY + 1;
   const report: VisitReportData = {
-    from: date(start), through: date(now), truncated,
+    from: dayOf(start), through: dayOf(end - 1), truncated, range,
+    analysis: { excluded: 0, signupDetails: { cityKnown: 0, withCity: 0, codeStarted: 0, verifiedAfterCode: 0 },
+      baselines: exposures.map(([label]) => ({ label, browsers: 0, verified: 0 })), paths: { afterCheck: 0, direct: 0, example: 0, unknown: 0 },
+      attribution: { ad: empty(), campaign: empty(), other: empty(), unknown: empty() },
+      signup: signupStages.slice(1).map(([label]) => ({ label, eligible: 0, reached: 0 })),
+      first: empty(), returning: empty(), bySet: [], adDevices: [] },
     totals: { ...empty(), visitors: 0, returning: 0, bounced: 0, views: 0, activeSeconds: 0 },
-    daily: Array.from({ length }, (_, i) => ({ date: date(start + i * DAY), views: 0, ...empty() })),
+    daily: Array.from({ length }, (_, i) => ({ date: date(firstDay + i * DAY), views: 0, ...empty() })),
     funnel: stages.map(([name]) => ({ label: name, eligible: 0, reached: 0 })),
     typingFunnel: [{ label: "Typed a description after opening Home or Job check", eligible: 0, reached: 0 },
       { label: "Pressed check after typing", eligible: 0, reached: 0 }],
@@ -86,8 +151,9 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
   };
   const sessions = new Map<string, MeasurementEvent[]>();
   const visitors = new Map<string, { sessions: Set<string>; returning: boolean }>();
+  const baselineVisitors = exposures.map(() => new Map<string, boolean>());
   const duplicates = new Set<string>();
-  const sorted = events.filter(e => e?.analytics === true && e.at >= start && e.at <= now && e.visitor && e.session &&
+  const sorted = events.filter(e => e?.analytics === true && e.at >= start && e.at < end && e.visitor && e.session &&
     MEASURE_PAGES.includes(e.page) && names.has(e.name)).sort((a, b) => a.at - b.at);
   for (const event of sorted) {
     const key = JSON.stringify([event.visitor, event.session]);
@@ -97,10 +163,6 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
     const session = sessions.get(key) ?? [];
     session.push(event);
     sessions.set(key, session);
-    const visitor = visitors.get(event.visitor!) ?? { sessions: new Set<string>(), returning: false };
-    visitor.sessions.add(key);
-    visitor.returning ||= event.returning === true;
-    visitors.set(event.visitor!, visitor);
   }
   const campaigns = new Map<string, VisitReportData["campaigns"][number]>();
   const pageRows = new Map<MeasurePage, { views: number; sessions: number; activeMs: number; deepScrolls: number }>();
@@ -109,17 +171,27 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
   const clicks = new Map<string, VisitReportData["clicks"][number]>();
   const maps = new Map<string, number[]>();
   let allActiveMs = 0;
+  const sets = new Map<string, VisitOutcomes>();
+  const adDevices = new Map<string, VisitReportData["analysis"]["adDevices"][number]>();
   for (const session of sessions.values()) {
+    if (session.some(e => testCampaign(e.tags))) {
+      report.analysis.excluded++;
+      continue;
+    }
     const first = session[0];
+    const visitor = visitors.get(first.visitor!) ?? { sessions: new Set<string>(), returning: false };
+    visitor.sessions.add(first.session!);
+    visitor.returning ||= first.returning === true;
+    visitors.set(first.visitor!, visitor);
     const seen = new Set(session.map(e => e.name));
-    // One session can contribute to more than one UTC day. Deduplicate each
+    // One session can contribute to more than one calendar day. Deduplicate each
     // step per active day while counting the session only once for the window.
     const byDay = new Map<number, Set<string>>();
     const touched = new Set<MeasurePage>();
     const deep = new Set<MeasurePage>();
     let views = 0, activeMs = 0;
     for (const e of session) {
-      const index = Math.floor((e.at - start) / DAY);
+      const index = (Date.parse(dayOf(e.at)) - firstDay) / DAY;
       const steps = byDay.get(index) ?? new Set<string>();
       steps.add(e.name);
       byDay.set(index, steps);
@@ -165,11 +237,31 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
     const row = campaigns.get(key) ?? { source, medium, campaign, ad, ...empty() };
     addSession(row, seen);
     campaigns.set(key, row);
-    if (/^[0-9]{1,32}$/.test(ad) && ["meta", "facebook", "instagram", "fb", "ig", "an", "msg", "messenger"].includes(source)) {
+    const hasAd = /^[0-9]{1,32}$/.test(ad) && ["meta", "facebook", "instagram", "fb", "ig", "an", "msg", "messenger", "threads", "th"].includes(source);
+    const bucket = hasAd ? "ad" : campaign !== "Untagged" ? "campaign" : tags?.source || tags?.ref ? "other" : "unknown";
+    addSession(report.analysis.attribution[bucket], seen);
+    addSession(first.returning ? report.analysis.returning : report.analysis.first, seen);
+    if (tags?.adset && /^[0-9]{6,25}$/.test(tags.adset)) {
+      const group = sets.get(tags.adset) ?? empty();
+      addSession(group, seen);
+      sets.set(tags.adset, group);
+    }
+    if (hasAd) {
+      const deviceKey = ad + "/" + device;
+      const combined = adDevices.get(deviceKey) ?? { ad, device, ...empty() };
+      addSession(combined, seen);
+      adDevices.set(deviceKey, combined);
       const adRow = ads.get(ad) ?? empty();
       addSession(adRow, seen);
       ads.set(ad, adRow);
     }
+    exposures.forEach(([, eligible], index) => {
+      const exposure = session.findIndex(eligible);
+      if (exposure < 0) return;
+      const browsers = baselineVisitors[index];
+      const verified = session.some((e, j) => j > exposure && e.name === "email_verified");
+      browsers.set(first.visitor!, verified || browsers.get(first.visitor!) === true);
+    });
     summarizeFunnel(report, session);
     const opened = session.findIndex(e => e.name === "page_view" && (e.page === "home" || e.page === "post"));
     if (opened !== -1) {
@@ -191,6 +283,12 @@ export function buildMeasurementReport({ events, truncated, days, now }: {
       if (report.recordings.length > 8) report.recordings.shift();
     }
   }
+  report.analysis.baselines.forEach((item, i) => {
+    item.browsers = baselineVisitors[i].size;
+    item.verified = [...baselineVisitors[i].values()].filter(Boolean).length;
+  });
+  report.analysis.bySet = [...sets].map(([adset, values]) => ({ adset, ...values })).slice(0, 50);
+  report.analysis.adDevices = [...adDevices.values()].slice(0, 150);
   report.totals.visitors = visitors.size;
   report.totals.returning = [...visitors.values()].filter(v => v.returning || v.sessions.size > 1).length;
   report.totals.activeSeconds = Math.round(allActiveMs / 1000);

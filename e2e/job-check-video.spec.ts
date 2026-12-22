@@ -149,7 +149,7 @@ test("a second check that fails leaves the first answer and everything under it 
   await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
   // The page settles by itself a moment after the first answer: with no company listed for this work, the heading goes
   // from "A robot could help…" to this once the list of companies has loaded. Wait for that before taking it as "before".
-  const heading = "No match on Fullshift yet.";
+  const heading = "What’s possible today";
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   // The line reads the same while the second check is out and after it has failed, so wait for the check itself to
   // have been made and answered before looking at the page (checking the list straight after the line raced on CI).

@@ -1,7 +1,10 @@
+import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "./pilotOffers";
+import { isRobotKind } from "./robotKinds";
 import { getCsrfToken } from "./csrf";
 import { clearPixel, firePixel } from "./metaPixel";
 import { MEASUREMENT_ID } from "./metaMeasurement";
-import { getCampaignTags } from "./campaignTags";
+import { eligibleReviewAd } from "./paidSource";
+import { getCampaignTags, landingExample } from "./campaignTags";
 import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
 import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
 
@@ -26,6 +29,14 @@ export function measurementPage(): MeasurePage | undefined {
   if (!page) return;
   const params = new URLSearchParams(location.search);
   for (const [key, value] of params) {
+    if (params.getAll(key).length !== 1) return;
+    // The shelf draft has one display-only hint. Never include it in event tags.
+    if (page === "home" && key === "fs_example" && value === "pick" && landingExample(location.search) === "pick") continue;
+    // Only validate directory facets. They never enter event tags.
+    if (page === "companies" && (
+      (key === "kind" && (PILOT_OFFER_JOB_TYPES as readonly string[]).includes(value)) ||
+      (key === "robot" && isRobotKind(value)) ||
+      (key === "state" && US_STATE_CODES.includes(value)))) continue;
     if (!campaignKeys.has(key) || !/^[a-zA-Z0-9_.-]{1,512}$/.test(value)) return;
   }
   return page;
@@ -69,6 +80,18 @@ function context(page: MeasurePage): VisitContext | undefined {
   } catch {
     return marketing ? { ...result, analytics: false, replay: false } : undefined;
   }
+}
+
+// Read the existing first-touch session without creating or extending it.
+export function reviewAd() {
+  try {
+    if (!currentChoices().analytics || !measurementPage()) return;
+    const session = JSON.parse(sessionStorage.getItem(SESSION) || "null");
+    const visitor = JSON.parse(localStorage.getItem(VISITOR) || "null");
+    const now = Date.now();
+    if (visitor?.until > now && session?.visitor === visitor.id && uuid.test(session.id) &&
+        session.last <= now && session.last > now - SESSION_IDLE) return eligibleReviewAd(session.tags);
+  } catch { /* Private browsing or unavailable storage leaves the choice off. */ }
 }
 
 export function measurementHeaders(): Record<string, string> {

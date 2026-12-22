@@ -306,7 +306,7 @@
 .dj-updates .dj-match-card h3 { font-size: clamp(22px, 3vw, 26px); letter-spacing: -.032em; line-height: 1.15; }
 .dj-match-card p, .dj-match-body p { margin: 0; line-height: 1.48; }
 .dj-match-card p { font-size: 16px; text-wrap: pretty; }
-.dj-match-card .dj-update-address { display: grid; gap: 12px; }
+.dj-updates .dj-update-address { display: grid; gap: 12px; min-width: 0; }
 .dj-watch-updates .dj-match-card .bare-input { background: var(--site-sheet); min-height: 48px; }
 .dj-match-card .dj-chip, .dj-match-body .dj-chip { gap: 9px; font-size: 16px; min-height: 50px; padding-inline: 10px; }
 .dj-match-card .bench-ic { width: 20px; height: 20px; flex: none; }

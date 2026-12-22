@@ -52,6 +52,9 @@ for (const width of [390, 1440]) {
       if (path === "/api/analytics/ingest") return route.fulfill({ status: 204, body: "" });
       if (path === "/api/workspace/setup") return route.fulfill({ json: { workspaceType: "robot_team" } });
       // The footer asks once whether `/companies` lists a company (`useCompaniesListed`, 2026-12-09): none here.
+      // The described carton task looks up the public terms for this kind only.
+      if (route.request().method() === "GET" && path === "/api/public/job-offers" && url.search === "?kind=palletizing")
+        return route.fulfill({ json: { companies: [] } });
       if (path === "/api/public/companies" && !post) return route.fulfill({ json: { companies: [], total: 0 } });
       if (path === "/api/inbound-request" && post) {
         expect(body).toMatchObject({ descriptionOnly: true, consentAttestation: null, accountSignup: false,

@@ -802,7 +802,7 @@ it("invalidates stale staff approval and prior edit access when matching details
   const converted = vi.fn();
   const token = await verifyForEditing(request, code(), converted);
   expect(await verifyForEditing(request, code(), converted)).toBe(false);
-  expect(converted.mock.calls).toEqual([[record()[0].split("/")[1]]]);
+  expect(converted.mock.calls).toEqual([[record()[0].split("/")[1], record()[1].firstVerifiedAt]]);
   if (!token) throw Error("Expected a verified tab");
   await new Promise(resolve => setTimeout(resolve, 5));
   publish();
@@ -896,4 +896,95 @@ it("takes a description typed over two lines as one line, and verifies the code 
   expect((await post("verify", { request: typed, code: code() })).status).toBe(200);
   expect((await reviewUpdates({})).rows[0].task).toBe("Stack sealed cases. Wrap each pallet.");
   expect((await post("request", { ...request, task: "Stack cases.\nbob@example.test" })).status).toBe(400);
+});
+
+it("protects qualifications, requires evidence, rejects stale edits and deletes with the subscription", async () => {
+  await requestUpdate(request, "qualification");
+  expect(await verifyUpdate(request, code())).toBe(true);
+  const { id, version } = (await reviewUpdates({})).rows[0];
+  const decision = { stage: "qualified", facility: "FS-1234567890abcdef", mechanism: "arm", gain: "pose", horizon: "near", constraintsChecked: true, evidence: ["recurring", "item", "volume", "workflow"], reason: "confirmed", responsibility: "confirmed" };
+  const payload = { id, version, decision };
+  const save = (body: object) => post("staff/qualify", body, "reviewer");
+  expect((await post("staff/qualify", payload, "company")).status).toBe(403);
+  expect((await save({ ...payload, decision: { ...decision, evidence: ["state"] } })).status).toBe(400);
+  expect((await save({ ...payload, decision: { ...decision, responsibility: "unknown" } })).status).toBe(400);
+  for (const invalid of [{ facility: undefined }, { facility: "Site name" }, { horizon: "later" }, { gain: "none" },
+    { mechanism: "unknown" }, { constraintsChecked: false }]) {
+    expect((await save({ ...payload, decision: { ...decision, ...invalid } })).status).toBe(400);
+  }
+  const result = await save(payload);
+  expect(result.status).toBe(200);
+  expect(result.raw).not.toContain(request.email);
+  expect((await save(payload)).status).toBe(409);
+  expect((await reviewUpdates({})).rows[0].qualification).toMatchObject(decision);
+  expect(sendEmail).not.toHaveBeenCalled();
+  const stop = mail().match(/[a-f0-9]{40}\.[a-f0-9]{64}/)![0];
+  await stopUpdate(stop);
+  expect(state.docs.has("privateTaskUpdates/" + id)).toBe(false);
+});
+
+it("stores an optional city with the verified task, keeps it out of notifications and supports corrections", async () => {
+  const city = "San José";
+  const signup = { ...request, city: "  San  José  ", details: { role: "responsible" } };
+  expect(requestSchema.parse(signup).city).toBe(city);
+  for (const invalid of ["123 Main Street", "boss@example.test", "example.com", "A".repeat(81)]) {
+    expect(requestSchema.safeParse({ ...request, city: invalid }).success).toBe(false);
+  }
+  expect(requestSchema.safeParse({ ...request, details: { role: "free text" } }).success).toBe(false);
+  expect((await post("request", signup)).status).toBe(202);
+  const stop = mail().split("\n").at(-1)!;
+  expect(mail()).not.toContain(city);
+  expect(JSON.stringify(record()[1])).not.toContain(city);
+  expect((await post("saved", { token: stop })).body).not.toHaveProperty("city");
+  const proof = code();
+  expect((await post("verify", { request: { ...signup, city: "Oakland" }, code: proof })).status).toBe(400);
+  const verify = await post("verify", { request: signup, code: proof });
+  expect(verify.status).toBe(200);
+  expect(verify.raw).not.toContain(city);
+  expect((await reviewUpdates({})).rows[0]).toMatchObject({ city, details: { role: "responsible" } });
+  expect((await post("saved", { token: stop })).body.city).toBe(city);
+  const params = { token: verify.body.editToken, state: "CA", details: { role: "team" } };
+  expect((await post("details", params)).status).toBe(200);
+  expect((await reviewUpdates({})).rows[0].city).toBe(city);
+  expect((await post("details", { ...params, city: "St. Louis" })).status).toBe(200);
+  expect((await reviewUpdates({})).rows[0].city).toBe("St. Louis");
+  expect((await post("details", { ...params, city: null })).status).toBe(200);
+  expect((await post("saved", { token: stop })).body).not.toHaveProperty("city");
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("credits only a first, permitted verification and removes the facility after deletion", async () => {
+  const { verifyForEditing, qualifyUpdate } = await import("../utils/taskUpdates");
+  const { recordOutcome, readMeasurementRange } = await import("../utils/measurement");
+  const { readFacilities } = await import("../utils/facilityAttribution");
+  const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+  const { REVIEW_PERMISSION } = await import("../../client/src/lib/paidSource");
+  vi.stubEnv("FULLSHIFT_ANALYTICS", "on");
+  const atStart = Date.now() - 500;
+  await requestUpdate(request, "facility");
+  const stop = mail().match(/[a-f0-9]{40}\.[a-f0-9]{64}/)![0];
+  const ad = "120252725030760564";
+  const context = JSON.stringify({ analytics: true, marketing: false, replay: false, page: "post",
+    visitor: "1bbf6880-99f2-4937-9ac1-ec953bc965c6", session: "440367a2-6c14-4d6b-bcad-33eef70163c1",
+    returning: false, device: "mobile", tags: { source: "ig", medium: "paid_social", ad } });
+  const visit = { get: (name: string) => name === "x-fullshift-visit" ? context : undefined };
+  const converted = vi.fn((id: string, at: number) => recordOutcome(visit as express.Request, {} as express.Response,
+    "email_verified", id, { at, reviewPermission: REVIEW_PERMISSION, cityProvided: false }));
+  expect(await verifyForEditing(request, code(), converted)).toBeTruthy();
+  const { id, version } = (await reviewUpdates({})).rows[0];
+  const now = Date.now() + 1;
+  const range = { start: atStart, end: now, from: "", until: "", zone: "UTC" as const };
+  const sample = await readMeasurementRange(range.start, range.end);
+  expect(sample.events).toHaveLength(1);
+  expect(JSON.stringify(sample)).not.toContain(request.email);
+  expect(JSON.stringify(record()[1])).not.toContain(ad);
+  const counts = () => readFacilities(sharedFakeFirestore as unknown as FirebaseFirestore.Firestore, sample, range, now);
+  expect(await counts()).toEqual([{ ad, linked: 1, qualified: 0, pending: 1, arms: 0 }]);
+  expect(await qualifyUpdate(id, version, { stage: "qualified", reason: "confirmed", responsibility: "confirmed",
+    evidence: ["item", "recurring", "volume", "workflow"], facility: "FS-1111222233334444", mechanism: "arm",
+    gain: "plan", horizon: "near", constraintsChecked: true })).toBeTruthy();
+  expect(await counts()).toEqual([{ ad, linked: 1, qualified: 1, pending: 0, arms: 1 }]);
+  await stopUpdate(stop);
+  expect(await counts()).toEqual([]);
+  expect(sendEmail).not.toHaveBeenCalled();
 });

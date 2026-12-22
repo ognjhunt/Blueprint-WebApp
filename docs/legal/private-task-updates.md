@@ -175,11 +175,13 @@ new version. Existing accounts, jobs, test records and marketing choices grant n
 This notice supplements the existing Privacy Policy for a new, voluntary service.
 The acceptance pair for accounts and the job posting statement stay unchanged.
 The service receives the email, reviewed task and answers, kind, suggestion source,
-optional state and optional matching conditions, with consent, verification,
+optional job site city, state, role and matching conditions, with consent, verification,
 abuse limits and delivery metadata. The editable description keeps up to 10,000
 characters. Up to 512 additional characters carry reviewed answers and
 corrections when they would overflow the description. Quoted requirements must occur in the screened description or answers.
-Managers can review or correct optional location, work volume, follow-up, staffing, priorities, timing, limits and notes.
+The city and role are self-reported and stored in the encrypted request. State still controls coverage.
+Staff review responsibility separately before qualifying an opportunity. City names and roles stay out of analytics and provider emails.
+Managers can review or correct optional location, role, work volume, follow-up, staffing, priorities, timing, limits and notes.
 Use the latest matching details when they correct the original description. If both price and pace are requested, staff must verify both.
 Current monthly wages are calculated locally from combined weekly hours and average hourly pay. The numeric wage field
 is included in the encrypted private request only if the manager selects the separate, initially unchecked
@@ -319,7 +321,7 @@ A challenge expires within 24 hours. Verified requests expire after 365 days.
 The web process removes expired records every minute in bounded batches.
 Stopping takes two steps at `/post#stop-updates`. First the person enters the stop
 code from any email and chooses **Show my saved request**: the page shows the saved
-kind, task, state and condition, and whether the request is verified and until when.
+kind, task, optional city and state, matching details and condition, along with verification and expiration.
 This read changes nothing and never shows the email. Then **Stop updates and delete my
 request** deletes the record and any queued letter; **Keep my request** leaves it.
 A wrong code shows nothing about any request. The stop code is typed or pasted only and
@@ -337,16 +339,48 @@ Read all review pages until the cursor is null and count distinct request IDs by
 kind, state and barrier (use `unspecified` when absent). Each ID represents one
 normalized mailbox, kind and reviewed task. Case, extra whitespace and trailing
 sentence punctuation do not distinguish tasks. A repeat save, suggestion, click
-or pending challenge adds zero. For the primary qualified count, count an ID once
-if it has a state or a specific barrier (price, minimum, pace, step, reliability,
-coverage or timing). Keep blank, exploring and other answers without a state
-out of that subtotal. Separate active verified requests from published jobs
-and from actual mutual introductions. A mailbox cannot identify a distinct business.
+or pending challenge adds zero. A state or specific barrier can help staff match
+a task, but neither proves that someone is responsible for that site.
+
+In **Jobs → Review private requests → Review opportunity**, mark only information
+supported by the request. Use **Credible task** for a recurring task with a known
+item. **Qualified opportunity** also needs a workflow, frequency or volume and
+evidence that the requester is responsible for the site. A role selection alone cannot establish responsibility.
+Check whether a robot could plausibly handle a specific physical step within the next 6–18 months.
+This is a screening judgment. It does not establish that a product will be available or safe to deploy.
+
+1. Start with arms at a station or on a mobile base. For another robot, identify the physical action.
+2. Identify what must adapt between cycles, such as selecting a grasp, deciding which part to pick next
+   or recovering from a miss. Fixed automation by itself is outside this outreach effort.
+3. Review handling, payload, reach, pace, safety and the response to exceptions. For example, decide
+   whether a person can take over damaged cartons if an arm can handle normal cartons.
+4. Record whether this looks feasible today or within six months, plausible at 6–18 months, blocked
+   beyond 18 months or unknown. The first two can qualify. If the evidence is incomplete, keep the
+   task credible and leave the uncertain fields unknown. **Match ready** also needs a state,
+   exceptions and objective. Avoid claims about deployment dates.
+5. For a confirmed physical facility use **Create code for a new facility** once, then reuse that code
+   on other verified tasks at that site. Check the other requests first. Never put an address or contact
+   in a code. One person can oversee multiple facilities. Two people can represent the same site.
+   When uncertain, leave the code blank and defer qualification. Review again if a manager edits the details.
+
+The points describe completeness. Staff decide qualification. Exclude unchanged
+examples, duplicates, tests and out-of-scope requests. Record only the structured
+decision and evidence flags. The decision stays with the private request, clears
+when matching details change, and disappears with the request. Saving a review
+does not send a message or disclose anything to a provider.
+
+The page subtotal includes match-ready requests in the qualified count. It counts
+requests, which may include several jobs from the same facility. Keep these
+separate from the website's opt-in session counts, published jobs and actual
+introductions. Weekly new requests use the first verification when available.
+Older records can have only the latest verification date.
 
 For a manual pilot, compare compatible reviewed requests to the qualified cohort
 and record a meeting outcome only when a real mutual introduction is confirmed.
-Keep unknown outcomes unknown. No open pixels, click identifiers, automatic joins
-to posted jobs or claims of campaign attribution. Never publish these counts.
+Keep unknown outcomes unknown. Do not use open pixels, click identifiers or automatic joins to posted jobs.
+Never publish these counts. The separate, optional facility reporting choice applies only to the
+[internal campaign report](../runbooks/fullshift-website-measurement.md#qualified-facilities-by-ad).
+It grants no permission to send email, contact a provider or publish a task.
 
 ## Browser examples
 

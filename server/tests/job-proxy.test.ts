@@ -95,10 +95,10 @@ it("keeps advice that repeats the owner's own plain number and drops invented or
 });
 
 it("makes the no-match status and email trigger explicit without promising a solution date", () => {
-  expect(MATCH_HEADING).toBe("No match on Fullshift yet.");
-  expect(MATCH_BUTTON).toBe("Email me when there’s a match");
-  expect(matchPromise("stack mixed cases", "Oregon")).toBe("We’ll email you when we find a team serving Oregon that can stack mixed cases.");
-  expect(matchPromise(null)).toBe("We’ll email you when we find a team that can handle this job.");
+  expect(MATCH_HEADING).toBe("What’s possible today");
+  expect(MATCH_BUTTON).toBe("Notify me when there’s a match");
+  expect(matchPromise("stack mixed cases", "Oregon")).toBe("No match on Fullshift yet. We’ll email you when we find a team serving Oregon that can stack mixed cases.");
+  expect(matchPromise(null)).toBe("No match on Fullshift yet. We’ll email you when we find a team that can handle this job.");
   const prompt = jobAdviceInstructions([], {}, undefined);
   expect(prompt).toContain("We’ll email you when we find a team that can");
   expect(prompt).toContain("Return null when the evidence is weak");
@@ -179,7 +179,7 @@ it("renders the page and the private request from a valid reply, with pay kept o
   const page = renderPage(job, attempt);
   expect(page.mode).toBe("reviewed");
   expect(page.visible!.answer).toContain(MATCH_HEADING);
-  expect(page.visible!.answer).toContain("That could change soon. Robots already scrape flat surfaces clean.");
+  expect(page.visible!.answer).toContain("What’s changing? Robots already scrape flat surfaces clean.");
   expect(page.visible!.answer).toContain("clear baked glaze from warped shelves without gouging them.");
   expect(page.visible!.answer).toContain(MATCH_BUTTON);
   expect(page.visible!.answer).not.toMatch(/6 to 18|Compare costs|\$520|Monthly roundup/);

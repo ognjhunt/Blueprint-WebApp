@@ -531,3 +531,21 @@ describe("an address with no page", () => {
     expect(await (await fetch(`${base}/later`)).text()).toBe("later page");
   });
 });
+
+it("selects the matching home HTML before the client loads, without exposing the templates", async () => {
+  const site = await createBuiltServer({ patterns: ["/"], beside: {
+    "home-pack.html": "packing", "home-pick.html": "picking", "home-palletize.html": "stacking",
+  } });
+  const base = "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=";
+  for (const [id, text] of [["120252725164200564", "packing"], ["120252725030760564", "stacking"], ["6789123456&fs_example=pick", "picking"]]) {
+    const response = await fetch(site + base + id);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.text()).toBe(text);
+  }
+  for (const path of ["/", base + "6789123456", base + "6789123456&fs_example=../../private", "/?fs_example=pick"]) {
+    expect(await (await fetch(site + path)).text()).toBe("home page");
+  }
+  expect((await fetch(site + "/home-pick.html")).status).toBe(404);
+  const older = await createBuiltServer();
+  expect(await (await fetch(older + base + "120252725164200564")).text()).toBe("home page");
+});

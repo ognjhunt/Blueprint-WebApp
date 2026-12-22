@@ -93,7 +93,7 @@ function evaluate(s: Scenario, row: Attempt) {
   }
   const match = !a.uncertain && a.match;
   const answer = [a.focus, US_STATE_NAMES[state], MATCH_HEADING, [a.approach, a.limitation].filter(Boolean).join(" "),
-    match && a.outlook && "That could change soon. " + a.outlook, limit?.exceeds && goals, MATCH_INVITE,
+    match && a.outlook && "What’s changing? " + a.outlook, limit?.exceeds && goals, MATCH_INVITE,
     matchPromise(match, US_STATE_NAMES[state]), "[Your email] [" + MATCH_BUTTON + "]", UPDATE_PRIVACY,
     "[Improve your match, optional]", demo, !limit?.exceeds && goals].filter(Boolean).join("\n");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram } };

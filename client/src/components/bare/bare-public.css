@@ -7,9 +7,7 @@
 .bare-page .bare-screen h1:focus { outline: none; }
 /* The Questions page (`Beta.tsx`) is drawn in Bench's docs layout, in `partners.css` (2026-12-11). */
 
-/* The public header (Bench, 2026-12-11): a rule under it, the brand on the left; Find jobs, Sign in and the filled
-   "Post a job" on the right. Signed in: Overview, Find jobs and Settings. On a phone (580 px and under) the brand,
-   "Post a job" and the menu button; the menu (`MinimalSiteLayout`) holds every link. The navs are laid out as one row. */
+/* The public header keeps the brand and menu on phones. Job checks need no account. */
 .bare-site-head { border-bottom: 1px solid var(--site-line); }
 .bare-site-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 88px;
   width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
@@ -349,11 +347,9 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-hero-left { display: flex; flex-direction: column; gap: 29px; min-width: 0; }
 /* The headline's closing full stop in the accent (Fullshift concept screen): a mark, not text to read. */
 .pp-stop { color: var(--site-accent); }
-/* The headline holds two lines at every width, "Could a robot" over "do your job?", because it is sized from its own
-   column: that line is 5.68 em wide, so 16.2cqi sets it at about 92% of the column. It stops at 85 px, its size at
-   1280. The vw size before it is for browsers without container units (owner, 2026-12-17). */
+/* Keep “handle this task?” together in the hero's own column. */
 .home-headline { container-type: inline-size; }
-.pp .home-hero h1 { max-width: 22ch; font-size: clamp(40px, 6.6vw, 85px); font-size: clamp(36px, 16.2cqi, 85px); font-weight: 760; line-height: 0.97; letter-spacing: -0.073em; }
+.pp .home-hero h1 { max-width: 22ch; font-size: clamp(36px, 6vw, 79px); font-size: clamp(36px, 13.4cqi, 79px); font-weight: 760; line-height: 1; letter-spacing: -.066em; }
 .home-hero .pp-hero-sub { max-width: 46ch; margin-top: 21px; color: var(--site-ink); font-size: clamp(18px, 1.4vw, 21px); line-height: 1.44; letter-spacing: -0.018em; }
 
 /* Find jobs is laid out in `partners.css` (the Bench look, 2026-12-11). */
@@ -588,7 +584,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 @media (max-width: 372px), (max-width: 580px) and (max-height: 700px) {
   .home-hero-grid { padding-top: 20px; }
   .home-hero-left { gap: 16px; }
-  .pp .home-hero h1 { font-size: clamp(40px, 13.5vw, 56px); }
+  .pp .home-hero h1 { font-size: clamp(33px, 11vw, 45px); }
   .home-hero .pp-hero-sub { margin-top: 12px; font-size: 16px; }
   .hero-box textarea { min-height: 107px; }
   .hero-examples { margin: 2px -8px -8px; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; }
@@ -596,6 +592,37 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-examples ul { display: flex; gap: 8px; width: max-content; padding-top: 8px; margin-top: 0; }
   .hero-examples li { flex: none; }
   .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
+}
+/* The campaign has a single call to action and keeps all six examples. */
+.home-hero.paid-landing .home-hero-grid {padding-top: clamp(22px,4vw,60px)}
+.paid-landing .pp-hero-sub {margin-top:16px}
+.paid-landing .hero-box-row {display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:12px 0 8px}
+.paid-landing .hero-free {margin:0}
+@media (max-width:580px) {
+ .paid-landing .home-hero-left {gap:16px}
+ .home-hero.paid-landing .pp-hero-sub {font-size:16px;line-height:1.4;margin-top:12px}
+ .home-hero.paid-landing .hero-box textarea {min-height:124px}
+ .paid-landing .hero-examples {margin:2px -6px -8px;padding:0 6px 8px;overflow-x:auto}
+ .paid-landing .hero-examples ul {display:flex;gap:7px;width:max-content;padding-top:8px;margin-top:0}
+ .paid-landing .hero-examples li {flex:none}
+ .paid-landing .hero-starter {gap:5px;padding:6px 8px;white-space:nowrap}
+ .paid-landing .hero-box .pp-button {width:100%}
+}
+@media (max-width:372px), (max-width:580px) and (max-height:710px) {
+ .home-hero.paid-landing .home-hero-grid {padding-top:12px}
+ .home-hero.paid-landing .pp-hero-sub {margin-top:8px}
+ .paid-landing .home-hero-left {gap:10px}
+ .paid-landing .hero-box-row {margin-top:8px}
+ .paid-landing .hero-starter {font-size:13px;padding-inline:6px}
+}
+@media (min-width:373px) and (max-width:580px) and (min-height:780px) {
+ .paid-landing .hero-examples ul {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+ .paid-landing .hero-starter {flex-direction:column;gap:3px;font-size:13px;white-space:normal;line-height:1.15;padding:6px 2px}
+ .paid-landing .hero-starter .hero-starter-icon {height:22px}
+}
+@media (max-width:372px), (max-width:580px) and (max-height:710px) {
+ .minimal-site:has(.paid-landing) .bare-site-row {min-height:54px}
+ .ms-measure-notice:has(~ * .paid-landing) {padding:.35rem .5rem;row-gap:4px}
 }
 /* Where the placeholder types the fuller example (owner, 2026-12-17: "just add the second sentence in genreal for the
    placeholders"), the box rests tall enough for the longest of the twelve with "e.g. " and one free line under it for the
@@ -623,6 +650,11 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 
 /* The home card's example estimate (owner, 2026-12-16): the answer rows' look, a figure that costs more in rust, and a
    small note under a rule. */
+.bare-example-panel:has(.clip-checks) { justify-content: flex-start; }
+.clip-checks { margin-top: 18px; }
+.clip-checks p { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
+.clip-checks .bare-example-answers > li { justify-content: flex-start; padding: 10px 0; }
+.clip-checks li::before { content: ""; flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--site-accent); }
 .clip-assumptions { margin: 8px 0; color: var(--site-muted); font-size: 14px; line-height: 1.4; }
 .clip-estimate .bare-example-answers { min-height: 0; }
 .clip-estimate .bare-example-answers > li { font-size: 15px; line-height: 1.5; }

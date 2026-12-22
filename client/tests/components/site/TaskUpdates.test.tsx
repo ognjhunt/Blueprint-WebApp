@@ -53,3 +53,29 @@ it("says to wait when answers change right after a code was sent, which would no
   expect(sent).toHaveLength(3);
   expect(sent[2].state).toBe("TX");
 });
+
+it("puts the optional city with email and binds it to the verification request", async () => {
+  form();
+  const city = screen.getByLabelText("Job site city (optional)");
+  expect(city).not.toBeRequired();
+  fireEvent.change(city, { target: { value: "  Coeur   d’Alene " } });
+  await send();
+  expect(sent[0].city).toBe("Coeur d’Alene");
+  retry();
+  fireEvent.change(city, { target: { value: "Boise" } });
+  await send();
+  expect(sent).toHaveLength(1);
+  expect(screen.getByRole("alert")).toHaveTextContent("Wait a minute");
+});
+
+it("accepts a blank city and explains how to correct invalid input", async () => {
+  form();
+  const city = screen.getByLabelText("Job site city (optional)");
+  fireEvent.change(city, { target: { value: "21 Warehouse Road" } });
+  await send();
+  expect(sent).toHaveLength(0);
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter just the city name");
+  fireEvent.change(city, { target: { value: "  " } });
+  await send();
+  expect(sent[0]).not.toHaveProperty("city");
+});
