@@ -7,7 +7,6 @@ import { PAY_NOTICE, PAY_PERMISSION, jobRoles, periods, priorities, timelines, t
 import { ROUNDUP_CONSENT, type Criterion } from "@/lib/taskUpdates";
 
 export type Watch = {
-  match?: string | false;
   question?: string | null;
   clarify: (answer: string) => string | void;
   baseline?: JobAdvice["baseline"];

@@ -64,7 +64,14 @@ export type JobBasis = {
   maximum?: { unit: "usd_item" | "usd_robot_hour"; value: number }; setupMaximum?: number;
   payroll: "unchanged" | "partial" | "unknown";
 };
+// The assessment describes feasibility at this site, independently of provider availability.
+export const jobVerdicts = ["likely", "partial", "not_yet", "longer_term", "unclear"] as const;
+export type JobVerdict = typeof jobVerdicts[number];
 export type JobAdvice = {
+  verdict?: JobVerdict;
+  scope?: string;
+  benefit?: string;
+  siteCity?: string;
   capacity?: { mode: "line_rate" | "fixed_cycle"; parallel: number; batch: number; seconds: number; quotes: string[] };
   basis?: JobBasis;
   demoId?: string;

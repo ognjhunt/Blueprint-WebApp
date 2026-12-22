@@ -8,7 +8,8 @@ import { containsContactDetails, identifyingDetailsRemoved } from "../../client/
 import { z } from "zod";
 import { measure, readMeasures } from "./jobMeasures";
 import { hasMoney, withoutPay } from "../../client/src/lib/jobMoney";
-import { activities, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO, REVIEW_LIMIT, goalValues, safeAdviceText, type JobAdvice } from "../../client/src/lib/jobAdvice";
+import { cleanCity, validCity } from "../../client/src/lib/taskUpdates";
+import { activities, jobVerdicts, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO, REVIEW_LIMIT, goalValues, safeAdviceText, type JobAdvice } from "../../client/src/lib/jobAdvice";
 import { PILOT_OFFER_JOB_TYPES, usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "./openaiApiHost";
 
@@ -51,6 +52,11 @@ const visual = z.strictObject({
 });
 const focus = z.strictObject({ label: z.string(), quote: z.string() }).nullable();
 const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.string() }).nullable();
+// New display fields are independent of the matching requirements and optional on old records.
+const decision = z.strictObject({
+  verdict: z.enum(jobVerdicts), scope: focus, benefit: focus, siteCity: z.string().nullable(),
+  progress: z.strictObject({ kind: z.enum(PILOT_OFFER_JOB_TYPES), stepQuote: z.string() }).nullable(),
+});
 // Generate the sourced record before the advice. This lets a single response
 // use the same goal, staffing, limits and exceptions for each recommendation.
 // A reply recorded before the outlook existed still reads. So does one from when the
@@ -59,7 +65,7 @@ const extraction = job.extend({ target: output, ...assessment.shape, outlook: as
   limitation: z.string().nullable().optional() });
 const schema = z.toJSONSchema(job.extend({
   priorityQuote: z.string().nullable(), basis: basisSchema.required(), baseline: output, target: output,
-  capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...assessment.shape,
+  capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...decision.shape, ...assessment.shape,
 }));
 
 // A short quote may also occur inside a larger amount. Verify each
@@ -76,6 +82,20 @@ function hasOutputValue(text: string, quote: string, value: number, from = 0) {
     }
   }
   return false;
+}
+
+// Accept a city only as part of a stated work location. A selected state on its
+// own, a destination, a device location or an unrelated mention is insufficient.
+function readSiteCity(task: string, raw: unknown, state: string) {
+  if (typeof raw !== "string") return;
+  const city = cleanCity(raw);
+  if (!validCity(city)) return;
+  const at = task.toLowerCase().indexOf((city + ", " + state).toLowerCase());
+  if (at < 0 || !/^($|[\s.,!?])/u.test(task.slice(at + city.length + state.length + 2))) return;
+  const before = task.slice(0, at);
+  if (!/(?:^|\b(?:in|at|based in|located in|site:|location:) )$/i.test(before)
+      || /\b(?:ship(?:ping|ped)?|deliver(?:y|ed)?|headquarters|customer|office|destination|future|moving to)\b[^.!?]*$/i.test(before)) return;
+  return task.slice(at, at + city.length);
 }
 
 // The quote anchors the opportunity to this job. A heading can use ordinary
@@ -230,7 +250,8 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
-  const { capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
+  const { verdict: rawVerdict, scope, benefit, siteCity: rawCity, progress: rawProgress,
+    capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
   // Quotes can travel to a match request. Keep only excerpts that also
   // exist in its wage-free copy, even if the model repeats a price.
@@ -332,8 +353,26 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const match = explain(parsed.match)?.replace(/^(?:we[’']ll look for a provider that can|(?:your bar:\s*)?a robot that can)\s+/i, "").replace(/[.?!]+$/, "")
     .replace(/^[A-Z](?=[a-z])/, first => first.toLowerCase()) ||
     (focus && limit && !parsed.uncertain ? `help with ${focus} within your ${limit}` : undefined);
-  // Where this job is heading. Shown above the email box, and only with a bar.
-  const outlook = match && !parsed.uncertain ? explain(parsed.outlook ?? null) : undefined;
+  const selectedVerdict = decision.shape.verdict.safeParse(rawVerdict).data;
+  const related = parsed.related && !!evidence[parsed.kind];
+  const verdict = selectedVerdict && (parsed.uncertain || !approach ||
+    (selectedVerdict === "likely" && !related && !demoId) ? "unclear" : selectedVerdict);
+  // Anchor both phrases in the wage-free job, never a video or another review.
+  const phrase = (value: unknown, max: number) => {
+    const label = readFocus(shareable, value);
+    return label && label.length <= max && !/[{}.!?;:]/.test(label) ? label : undefined;
+  };
+  const scopeLabel = verdict && !parsed.uncertain ? phrase(scope, 48) : undefined;
+  const outcome = verdict && !parsed.uncertain && match && parsed.goal !== "unknown" ? phrase(benefit, 84) : undefined;
+  // Only a current report about a specific step or a reviewed demonstration
+  // can support a near-term outlook. A delivery date is never a model output.
+  const progress = decision.shape.progress.safeParse(rawProgress).data;
+  const citedStep = progress?.stepQuote.trim().toLowerCase();
+  const supported = demoId || (progress && evidence[progress.kind] && citedStep &&
+    facts.steps.some(s => s.toLowerCase() === citedStep) && !facts.future.some(s => s.toLowerCase().includes(citedStep)));
+  const future = match && !parsed.uncertain && (rawVerdict === undefined ||
+    (supported && (verdict === "partial" || verdict === "not_yet"))) ? explain(parsed.outlook ?? null) : undefined;
+  const outlook = future && !/\d|\b(?:will|guaranteed|within|months?|years?|weeks?|by next)\b/i.test(future) ? future : undefined;
   const result = { focus, approach, limitation, match, ...(outlook ? { outlook } : {}), question: explain(parsed.question) ?? null };
   if (!focus && !approach && !limitation && !facts.steps.length && !parsed.uncertain)
     throw new Error("Missing assessment");
@@ -347,6 +386,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   // since "in", "or" and "me" are also words.
   const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b", quoted.length > 2 ? "i" : "").test(task)
     && (quoted.length > 2 || quoted === code) ? code : null;
+  const siteCity = siteState && quoted ? readSiteCity(shareable, rawCity, quoted) : undefined;
   if (flags) {
     if (rawBaseline && !baseline) flags.add("baseline");
     if (next && !target) flags.add("target");
@@ -365,6 +405,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
       if (!match) flags.add("match");
     }
   }
-  return { ...result, ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
+  return { ...result, ...(verdict ? { verdict } : {}), ...(scopeLabel ? { scope: scopeLabel } : {}),
+    ...(outcome ? { benefit: outcome } : {}), ...(siteCity ? { siteCity } : {}), ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related, ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain };
 }

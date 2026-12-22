@@ -50,8 +50,9 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, route, compact, watch, close, initialState = "", suggested }: {
-  route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
+export function TaskUpdates({ task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: {
+  invitation?: { match: string; benefit?: string };
+  route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string; initialCity?: string;
 }) {
   const [editToken, setEditToken] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -63,11 +64,13 @@ export function TaskUpdates({ task, route, compact, watch, close, initialState =
   const editing = opened || compact || long || !brief;
   const source = task.source === "accepted" && brief.trim() !== task.task ? "edited" : task.source;
   const [selectedArea, setArea] = useState<string>();
-  const [city, setCity] = useState("");
+  // A late review may suggest a city, but must never undo a correction or an explicit clear.
+  const [cityEdit, setCity] = useState<string>();
   // The reviewed state belongs to the original job. Never infer a new one from
   // an email address or send edits to the provider from this private form.
   const knownState = brief === task.task ? initialState : "";
   const area = selectedArea ?? knownState;
+  const city = cityEdit ?? (area && area === knownState ? initialCity : undefined) ?? "";
   const maximum = suggested?.barrier === "price" ? suggested.maximum : undefined;
   const priceKey = JSON.stringify(maximum);
   const [editPrice, setPrice] = useState<{ key?: string; value: string; unit: string }>();
@@ -98,7 +101,7 @@ export function TaskUpdates({ task, route, compact, watch, close, initialState =
   current.current = revision;
   useEffect(() => {
     setPending(null);
-    setCity("");
+    setCity(undefined);
     setError("");
     setDone(false);
     setVerifyAgain(false);
@@ -200,7 +203,10 @@ export function TaskUpdates({ task, route, compact, watch, close, initialState =
       const requested = await send("request", request);
       if (revision !== current.current) return;
       if (requested && !recent) coded.current.set(same, { at: Date.now(), answers });
-      if (requested) setPending(request);
+      if (requested) {
+        setCity(jobCity);
+        setPending(request);
+      }
       else setError("Check your answers. Leave addresses, contact details and pay out of written answers.");
     } catch (error) {
       if (revision !== current.current) return;
@@ -329,7 +335,7 @@ export function TaskUpdates({ task, route, compact, watch, close, initialState =
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
         {!compact && taskFields}
-        {watch && <p>{matchPromise(watch.match, US_STATE_NAMES[area])}</p>}
+        {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit)}</p>}
         <div className="dj-update-address">
           <label>Email for updates
             <input ref={emailField} onInput={() => {

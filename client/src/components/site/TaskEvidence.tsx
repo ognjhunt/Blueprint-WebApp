@@ -62,17 +62,17 @@ export function supportedHeading(kind: OfferJobType | null, related?: boolean, u
   return !uncertain && !!(kind && work[kind]) && !!example && current && related !== false;
 }
 
-export function ResultHeading({ kind, uncertain, related, focus, targetPace }: { targetPace?: number; focus?: string; kind: OfferJobType | null; uncertain?: boolean; related?: boolean }) {
+export function ResultHeading({ headline, kind, uncertain, related, focus, targetPace }: { headline?: string; targetPace?: number; focus?: string; kind: OfferJobType | null; uncertain?: boolean; related?: boolean }) {
   const { example, current } = relatedExample(kind);
   const operation = kind && work[kind];
   // This is the required average across the line, never a robot cycle time.
   const seconds = targetPace && targetPace > 0 && Number.isFinite(targetPace)
     ? (3600 / targetPace).toLocaleString("en-US", { maximumSignificantDigits: 3 }) : null;
-  if (uncertain) return <h1>This job needs a closer look.</h1>;
+  if (uncertain) return <h1>{headline || "This job needs a closer look."}</h1>;
   if (!operation || !example || !current || !supportedHeading(kind, related))
-    return <h1>We haven’t verified a robot for {focus || "this work"} yet.</h1>;
+    return <h1>{headline || <>We haven’t verified a robot for {focus || "this work"} yet.</>}</h1>;
   return <>
-    <h1>A robot could help with {operation}.</h1>
+    <h1>{headline || <>A robot could help with {operation}.</>}</h1>
     <p className="dj-result-source"><a href={example.source} target="_blank" rel="noreferrer">{example.company}</a>{" "}
       {example.summary ?? "describes a related step. See the research below."}
       {seconds && <> Your goal averages {seconds} {seconds === "1" ? "second" : "seconds"} per unit, including stops. We haven’t verified that pace for your job.</>}</p>
