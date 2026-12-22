@@ -1,4 +1,4 @@
-import type { JobFacts } from "./jobAdvice";
+import type { JobAdvice, JobFacts } from "./jobAdvice";
 import type { Goal } from "./checkModel";
 import type { OfferJobType } from "./pilotOffers";
 
@@ -9,6 +9,22 @@ export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your
 export const ROUNDUP_VERSION = "robotics-monthly-2026-12-18.v1";
 export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
 export const MATCH_HEADING = "What’s possible today";
+
+// The answer belongs to the reviewed task, never to a count of available offers.
+// Older checks carry no verdict. Do not try to infer one from free-form prose.
+export function jobHeadline(advice?: JobAdvice, exceedsCapacity = false) {
+  if (!advice?.verdict) return;
+  const scope = advice.scope || advice.focus;
+  if (advice.uncertain || advice.verdict === "unclear")
+    return scope ? `We need more detail about ${scope}.` : "We need a little more detail.";
+  if (exceedsCapacity) return advice.focus ? `Not at that pace for ${advice.focus}.` : "Not at that pace with your current setup.";
+  switch (advice.verdict) {
+    case "likely": return scope ? `Yes, ${scope} looks feasible.` : "Yes, this looks feasible.";
+    case "partial": return scope ? `Partly. ${scope[0].toUpperCase() + scope.slice(1)} looks feasible.` : "A robot could do part of this job.";
+    case "not_yet": return scope ? `Not yet for ${scope}.` : "Not quite yet.";
+    case "longer_term": return scope ? `Probably not soon for ${scope}.` : "Probably not anytime soon.";
+  }
+}
 export const MATCH_BUTTON = "Notify me when there’s a match";
 export const MATCH_INVITE = "Be among the first to know";
 export const UPDATE_PRIVACY = "Unsubscribe anytime.";
@@ -21,9 +37,10 @@ export const validCity = (value: string) => value.length <= CITY_MAX &&
   /^\p{L}(?:[\p{L}\p{M} ’'‐‑-]|\.(?= |$))*$/u.test(value);
 export const UPDATE_BUTTON = "Get updates";
 
-export function matchPromise(match?: string | false | null, place?: string) {
+export function matchPromise(match?: string | false | null, place?: string, benefit?: string) {
   const where = place ? " serving " + place : "";
-  return `No match on Fullshift yet. We’ll email you when we find a team${where} that can ${match || "handle this job"}.`;
+  const lead = benefit && match ? `Want to ${benefit}?` : "No match on Fullshift yet.";
+  return `${lead} We’ll email you when we find a team${where} that can ${match || "handle this job"}.`;
 }
 
 export const BARRIERS = {

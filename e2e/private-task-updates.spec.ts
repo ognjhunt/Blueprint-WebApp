@@ -1244,3 +1244,61 @@ for (const width of [390, 1440, 320]) test(`a private match can be improved befo
   } });
   expect(errors).toEqual([]);
 });
+
+test("a job-specific answer suggests the stated site city and respects a correction or clear", async ({ page, baseURL }) => {
+  const { writes, leaks } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const task = "We pack mixed orders in Ontario, California. We want to keep up in busy months without a third packer.";
+  await page.route("**/api/job-check", route => route.fulfill({ json: {
+    kind: "packing_kitting", related: false, uncertain: false, focus: "packing orders",
+    verdict: "not_yet", scope: "your busiest packing shifts", siteState: "CA", siteCity: "Ontario", goal: "staffing",
+    approach: "An arm could load boxes. The speed needed during a rush is unconfirmed.",
+    match: "pack mixed orders at peak speed", benefit: "handle peak season without a third packer",
+    outlook: "An arm that adjusts its grip could switch items faster.", question: null,
+    facts: { steps: ["pack mixed orders"], constraints: [], quantities: [], exceptions: [],
+      bottlenecks: [], secondary: [], future: [], retained: null },
+  } }));
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(task);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.locator(".dj-result h1")).toHaveText("Not yet for your busiest packing shifts.");
+  await expect(page.locator(".dj-outlook")).toContainText("We think that could change soon.");
+  await expect(page.locator(".dj-match-card")).toContainText("Want to handle peak season without a third packer?");
+  const city = page.getByLabel("Job site city (optional)");
+  await expect(city).toHaveValue("Ontario");
+  await city.clear();
+  await page.getByLabel("Email for updates").fill("updates@example.test");
+  const action = page.getByRole("button", { name: "Notify me when there’s a match" });
+  await action.click();
+  await expect(page.getByRole("alert")).toContainText("try again");
+  expect(writes[0].body).not.toHaveProperty("city");
+  await expect(city).toHaveValue("");
+  await city.fill("Chino");
+  await action.click();
+  await expect(page.getByLabel("Verification code")).toBeVisible();
+  expect(writes[1]).toMatchObject({ path: "/api/task-updates/request", body: { task, city: "Chino", state: "CA" } });
+  expect(JSON.stringify(writes)).not.toMatch(/peak season|busiest packing shifts|adjusts its grip/);
+  expect(leaks).toEqual([]);
+});
+
+test("a related offer preserves the assessment and a personal reason to hear about more matches", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  const task = "We stack identical cases on pallets in Waco, Texas. We want to spare the crew the heavy lifting.";
+  await page.route("**/api/job-check", route => route.fulfill({ json: {
+    kind: "palletizing", related: true, uncertain: false, focus: "stacking cases", verdict: "likely",
+    scope: "stacking these cases", siteState: "TX", siteCity: "Waco", goal: "staffing",
+    approach: "An arm can repeat the same lift. The top layer must be within reach.",
+    match: "lift your cases to the top layer", benefit: "spare your crew the heavy lifting", question: null,
+    facts: { steps: ["stack identical cases on pallets"], constraints: [], quantities: [], exceptions: [],
+      bottlenecks: [], secondary: [], future: [], retained: null },
+  } }));
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(task);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.locator(".dj-result h1")).toHaveText("Yes, stacking these cases looks feasible.");
+  await page.getByText("Email me about new matches", { exact: true }).click();
+  await expect(page.getByText(/Want to spare your crew the heavy lifting/)).toBeVisible();
+  await expect(page.getByLabel("Job site city (optional)")).toHaveValue("Waco");
+  await expect(page.getByText(/No match on Fullshift yet/)).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

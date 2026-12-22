@@ -695,6 +695,12 @@
 .dj-unmatched .dj-advice p, .dj-unmatched .dj-outlook { margin: 0; font-size: clamp(16px, 1.5vw, 18px); line-height: 1.47; }
 .dj-unmatched .dj-outlook { margin-top: 16px; text-wrap: pretty; }
 .dj-unmatched .dj-check-extras:not([hidden]) { margin-top: 24px; }
+@media (max-width: 599px) {
+  .dj-unmatched .dj-advice { padding-top: 12px; }
+  .dj-unmatched .dj-advice p, .dj-unmatched .dj-outlook { line-height: 1.4; }
+  .dj-unmatched .dj-outlook { margin-top: 12px; }
+  .dj-unmatched .dj-check-extras:not([hidden]) { margin-top: 16px; }
+}
 .dj-watch-updates > summary[hidden] { display: none; }
 .dj-watch-updates .dj-updates { padding: 0; margin: 0; border: 0; background: transparent; gap: 24px; }
 .dj-result .dj-goals-summary > p { margin: 16px 0 0; }

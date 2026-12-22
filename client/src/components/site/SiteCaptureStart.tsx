@@ -62,7 +62,7 @@ import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import { MATCH_HEADING, type ReviewedTask } from "@/lib/taskUpdates";
+import { jobHeadline, MATCH_HEADING, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -1077,7 +1077,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const staff = overrides.people ?? check.figures.people;
   const hours = overrides.weekHours ?? check.figures.weekHours;
   const work = review?.focus?.trim();
-  const matchContext = [work && work[0].toUpperCase() + work.slice(1), place].filter(Boolean).join(" · ");
+  const sameJob = review?.kind === kind;
+  const headline = sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
+  const siteCity = review?.siteState === assessment.state ? review?.siteCity : undefined;
+  const jobPlace = [siteCity, place].filter(Boolean).join(", ");
+  const matchContext = [work && work[0].toUpperCase() + work.slice(1), jobPlace].filter(Boolean).join(" · ");
+  const clarifyFirst = review?.verdict === "unclear" && !!review.question;
 
   // Apply a clarification to the original draft, then check the new revision once.
   // The same length and privacy checks apply to answers and descriptions.
@@ -1847,7 +1852,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} clarify={directUpdates ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
@@ -1893,9 +1898,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {hideEditor ? compact && <>
             {directUpdates ? <>
               {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
-              <h1>{MATCH_HEADING}</h1>
+              <h1>{headline || MATCH_HEADING}</h1>
             </> : fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
-              <ResultHeading kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
+              <ResultHeading headline={headline} kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
             {exampleOnly && <StarterVisual kind={kind} />}
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
@@ -2070,8 +2075,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               document.getElementById("start-task")?.focus();
             }}>{HERO_BOX_CONTINUE}</button>
           </div>}
-          {directUpdates && match && review?.outlook &&
-            <p className="dj-outlook"><strong>What’s changing?</strong> {review.outlook}</p>}
+          {match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
+            <p className="dj-outlook"><strong>{headline ? "We think that could change soon." : "What’s changing?"}</strong> {review.outlook}</p>}
           {!directUpdates && relatedDemo}
           {(!directUpdates || assessment.limit?.exceeds) && goals}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
@@ -2218,9 +2223,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}
+            <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} task={inlineTask} suggested={suggestedCondition}
+              invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ? { match, benefit: review?.benefit } : undefined}
               watch={directUpdates ? {
-                match, goal, question: review?.question, clarify,
+                goal, question: clarifyFirst ? undefined : review?.question, clarify,
                 baseline: check.conflict ? undefined : review?.baseline,
                 currentPace: check.conflict ? undefined : overrides.perHour ?? check.figures.perHour,
                 people: staff, teamHours: staff && hours ? staff * hours : undefined,

@@ -6,6 +6,7 @@ import { chromium, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { ADVICE_VERSION, type JobAdvice } from "../../client/src/lib/jobAdvice";
+import { jobHeadline, MATCH_HEADING } from "../../client/src/lib/taskUpdates";
 import { currentDemos } from "../../client/src/data/jobDemos";
 import { requestSchema } from "../../server/utils/taskUpdateInput";
 import { casesFor, type Scenario } from "./job-advice-cases";
@@ -97,7 +98,7 @@ async function replay(s: Scenario) {
     const cta = page.locator(direct ? ".dj-update-address button" : ".dj-result-updates > summary");
     await expect(cta).toBeVisible();
     if (direct) {
-      await expect(page.locator(".dj-result h1")).toHaveText("What’s possible today");
+      await expect(page.locator(".dj-result h1")).toHaveText(jobHeadline(advice, !!beyond) ?? MATCH_HEADING);
       if (advice?.focus) await expect(page.locator(".dj-match-context")).toContainText(advice.focus, { ignoreCase: true });
       if (advice?.match && !advice.uncertain) await expect(page.locator(".dj-match-card")).toContainText(advice.match);
       await expect(page.getByText("Compare costs")).toHaveCount(0);

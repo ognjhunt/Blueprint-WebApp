@@ -327,9 +327,10 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
     <JobSnapshot check={check} />
   </div>;
   if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;
+  const needsDetail = advice?.uncertain || advice?.verdict === "unclear";
   const clarification = advice?.question && clarify && <div className="dj-clarify">
-      <label>{advice.uncertain && advice.question}
-        <input aria-label={advice.question} className="bare-input" placeholder={advice.uncertain ? undefined : "Optional"} value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
+      <label>{needsDetail && advice.question}
+        <input aria-label={advice.question} className="bare-input" placeholder={needsDetail ? undefined : "Optional"} value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -346,7 +347,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
   if (advice) return <div ref={result} className="dj-advice" aria-live="polite">
     {advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
       advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
-    {clarification && (advice.uncertain ? clarification : <details className="dj-refine">
+    {clarification && (needsDetail ? clarification : <details className="dj-refine">
       <summary>{advice.question}</summary>
       {clarification}
     </details>)}

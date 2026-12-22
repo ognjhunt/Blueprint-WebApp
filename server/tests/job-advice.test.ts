@@ -66,7 +66,7 @@ it("uses a single low-effort review and no stored response", async () => {
   expect(call.mock.calls[0][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
   const schema = call.mock.calls[0][1].text.format.schema.properties;
   const order = Object.keys(schema);
-  for (const field of ["facts", "basis", "baseline", "target", "capacity", "metrics"]) {
+  for (const field of ["facts", "basis", "baseline", "target", "capacity", "metrics", "verdict", "scope", "benefit", "progress", "siteCity"]) {
     expect(order).toContain(field);
     expect(order.indexOf(field)).toBeLessThan(order.indexOf("approach"));
   }
@@ -519,3 +519,51 @@ it("does not take a date written with dots for a phone number", () => {
 });
 it.each(["12 Market Street", "123 main st", "about 12 elm drive", "400 West 42nd St", "12 N Elm Drive", "555-222-9111", "5552229111"])(
   "the quick screen alone refuses %s", term => expect(safeAdviceText(`${task} ${term}`), term).toBe(false));
+
+it("grounds a verdict, a possible change and a reason to subscribe in separate parts of the job", async () => {
+  const words = "We pack orders in Ontario, California. We pick jars from totes and want to avoid a third packer at peak times.";
+  const review = {
+    siteState: "California", siteCity: "Ontario", goal: "staffing", related: false,
+    facts: { ...facts, steps: ["pick jars from totes"] },
+    verdict: "not_yet", scope: { label: "peak packing shifts", quote: "at peak times" },
+    approach: "An arm could load jars, but the speed at peak times is unproven.",
+    benefit: { label: "get through peak season with your current crew", quote: "avoid a third packer" },
+    match: "pack jars at peak speed", question: null,
+    progress: { kind: "pick_and_place", stepQuote: "pick jars from totes" },
+    outlook: "More reliable grips could help when the jars shift inside a tote.",
+  };
+  const run = (extra = {}, input = words) => getJobAdvice(input, signal, vi.fn().mockResolvedValue(answer({ ...review, ...extra })));
+  const result = await run();
+  expect(result).toMatchObject({ verdict: review.verdict, scope: review.scope.label, benefit: review.benefit.label,
+    approach: review.approach, outlook: review.outlook, match: review.match, siteCity: "Ontario", siteState: "CA", related: false });
+  expect(JSON.stringify(result.facts)).not.toContain(review.benefit.label);
+  expect((await run({ progress: null })).outlook).toBeUndefined();
+  expect((await run({ progress: { kind: "pick_and_place", stepQuote: "sort wood" } })).outlook).toBeUndefined();
+  expect((await run({ outlook: "Your job will be automated in six months." })).outlook).toBeUndefined();
+  expect((await run({ verdict: "longer_term" })).outlook).toBeUndefined();
+  expect((await run({ goal: "unknown" })).benefit).toBeUndefined();
+  const unclear = await run({ uncertain: true });
+  expect(unclear.verdict).toBe("unclear");
+  expect(unclear.benefit).toBeUndefined();
+  expect(unclear.outlook).toBeUndefined();
+  const unsafe = await run({ scope: { label: "call us at 5551234567", quote: "at peak times" },
+    benefit: { label: "save half your time", quote: "cut labor in half" } });
+  expect(unsafe.scope).toBeUndefined();
+  expect(unsafe.benefit).toBeUndefined();
+  expect(unsafe.approach).toBe(review.approach);
+  expect((await run({ siteCity: "Riverside" })).siteCity).toBeUndefined();
+  expect((await run({}, words.replace("orders in", "orders for delivery in"))).siteCity).toBeUndefined();
+  expect((await run({ benefit: { label: "guaranteed savings", quote: "avoid a third packer" } })).benefit).toBeUndefined();
+  expect((await run({ siteState: null })).siteCity).toBeUndefined();
+  expect((await run({}, words.replace("orders in", "orders for a customer in"))).siteCity).toBeUndefined();
+});
+
+it("does not promote an unsupported yes or treat a partial step as a full solution", async () => {
+  const run = (verdict: string, related: boolean) => getJobAdvice(task, signal, vi.fn().mockResolvedValue(answer({
+    question: null, verdict, related, approach: "An arm could load the mailers.", match: "pack shirts",
+    scope: { label: "loading the mailers", quote: "into mailers" },
+  })));
+  expect((await run("likely", false)).verdict).toBe("unclear");
+  expect((await run("partial", false)).verdict).toBe("partial");
+  expect((await run("likely", true)).verdict).toBe("likely");
+});

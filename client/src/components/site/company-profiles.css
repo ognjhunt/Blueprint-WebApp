@@ -309,6 +309,15 @@
 .dj-updates .dj-update-address { display: grid; gap: 12px; min-width: 0; }
 .dj-watch-updates .dj-match-card .bare-input { background: var(--site-sheet); min-height: 48px; }
 .dj-match-card .dj-chip, .dj-match-body .dj-chip { gap: 9px; font-size: 16px; min-height: 50px; padding-inline: 10px; }
+@media (min-width: 600px) {
+  .dj-match-card .dj-update-address { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: end; }
+  .dj-match-card .dj-update-address .dj-chip { grid-column: 1 / -1; }
+}
+@media (max-width: 599px) {
+  .dj-watch-updates .dj-match-card, .dj-match-card .dj-update-address { gap: 10px; }
+  .dj-match-card fieldset:not([hidden]) { gap: 12px; }
+  .dj-match-card p { line-height: 1.38; }
+}
 .dj-match-card .bench-ic { width: 20px; height: 20px; flex: none; }
 .dj-match-card .dj-watch-privacy { text-align: center; font-size: 14px; color: var(--site-muted); }
 .dj-watch-updates .dj-match-fields { border-block: 1px solid var(--site-line); }
