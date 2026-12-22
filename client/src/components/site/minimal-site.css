@@ -271,3 +271,13 @@ button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid
   .ms-brief-page a { color: inherit; }
   .ms-brief-page .ms-task-interest { break-inside: avoid-page; }
 }
+
+/* Normal document flow keeps the consent choice clear of the job form on small screens. */
+.ms-measure-notice { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding: .55rem 1rem; color: var(--site-ink, #20251e); background: var(--site-panel, #f8f6ef); border-bottom: 1px solid var(--site-control, #ccc); font-size: .9rem; }
+.ms-measure-notice p { margin: 0; text-align: center; }
+.ms-measure-notice div { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+.ms-measure-notice button { border: 1px solid currentColor; padding: .45rem .75rem; min-height: 44px; border-radius: .4rem; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+.ms-measure-notice button:hover { background: var(--site-paper, white); }
+.ms-measure-choices { margin: 1rem 0; border: 0; padding: 0; }
+.ms-measure-choices legend { font-weight: bold; }
+.ms-measure-choices label { display: flex; align-items: baseline; gap: .55rem; margin-top: .8rem; }

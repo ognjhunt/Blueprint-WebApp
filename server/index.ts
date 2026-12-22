@@ -6,6 +6,7 @@ import rateLimit from "express-rate-limit";
 import { GLOBAL_RATE_LIMIT_SKIP_PATHS } from "./utils/globalRateLimitPolicy";
 
 import { registerRoutes } from "./routes";
+import { measurementRequestGuard } from "./routes/measurement";
 import { privateWorkLogPath } from "./utils/blueprintWorkLogPrivacy";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
@@ -34,6 +35,8 @@ import {
 } from "./utils/public-artifacts";
 import { publicJobPagesRouter } from "./routes/public-job-pages";
 import { buildContentSecurityPolicy } from "./utils/contentSecurityPolicy";
+import { serveMetaPixelFrame } from "./utils/metaPixelFrame";
+import { META_FRAME_PATH } from "../client/src/lib/metaMeasurement";
 import { permissionsPolicyForPath } from "./utils/permissionsPolicy";
 import { describeSiteVideoEvidenceConfig } from "./utils/siteVideoEvidenceConfig";
 import { firebaseAuthProxy } from "./utils/firebaseAuthProxy";
@@ -116,6 +119,7 @@ app.use((req, _res, next) => {
   // without logging every forwarded chain.
   if (
     !clientIpSampleLogged &&
+    !/^\/api\/measurement\/?$/i.test(req.path) &&
     typeof req.headers["x-forwarded-for"] === "string" &&
     !req.path.startsWith("/health")
   ) {
@@ -233,6 +237,8 @@ app.use(
   /^\/api\/self-capture\/uploads\/[^/]+\/bundle$/,
   express.json({ limit: process.env.SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT || "8mb", verify: captureRawBody }),
 );
+// Bound even chunked measurement bodies and avoid retaining a second, raw copy.
+app.post("/api/measurement", ...measurementRequestGuard);
 app.use(captureOwnerRawBody);
 app.use(websitePreparationRawBody);
 const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });
@@ -261,6 +267,8 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+app.get(META_FRAME_PATH, serveMetaPixelFrame);
 
 // Configure CORS - restrict in production. Without ALLOWED_ORIGINS the
 // production default is the two public hostnames only; localhost origins are
@@ -297,7 +305,11 @@ app.use((req, res, next) => {
 });
 
 // Apply the baseline limiter to API-style routes without throttling public page loads.
-app.use("/api", globalLimiter);
+app.use("/api", (req, res, next) => {
+  // Optional telemetry has dedicated rate buckets and cannot exhaust business quotas.
+  if (req.method === "POST" && /^\/measurement\/?$/i.test(req.path)) return next();
+  return globalLimiter(req, res, next);
+});
 app.use("/v1", globalLimiter);
 
 // Stricter limiters for sensitive routes
@@ -327,6 +339,8 @@ app.use((req, res, next) => {
     if (!req.path.startsWith("/health")) {
       serverErrorRateMonitor.record(res.statusCode, privateWorkLogPath(req.path));
     }
+    // Measurement traffic must not create an access log containing the visitor IP, query or user agent.
+    if (/^\/api\/measurement\/?$/i.test(req.path)) return;
     // Skip logging for non-API routes and health checks
     if (!req.path.startsWith("/api") && !req.path.startsWith("/health")) {
       return;

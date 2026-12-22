@@ -11,6 +11,8 @@ import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoAvailable, jobCheckVideoReading, jobCheckVideoStatus,
   storeJobCheckVideo } from "../utils/jobCheckVideo";
 
+const outcomes = vi.hoisted(() => ({ recordOutcome: vi.fn() }));
+vi.mock("../utils/measurement", () => outcomes);
 const runtime = vi.hoisted(() => ({ production: true }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore, storageAdmin: null,
@@ -45,6 +47,7 @@ function form(statement: string | null = JOB_CHECK_VIDEO_STATEMENT_VERSION, with
 }
 
 beforeEach(() => {
+  outcomes.recordOutcome.mockClear();
   state.docs.clear();
   runtime.production = true;
   vi.mocked(admitJobCheckVideoTry).mockReset().mockResolvedValue(undefined);
@@ -82,6 +85,7 @@ it("takes one video in one request: counted first, then stored, and the uploaded
   await serve(async base => {
     const response = await post(base + "/video", { method: "POST", body: form() });
     expect(response.status).toBe(201);
+    expect(outcomes.recordOutcome.mock.calls.map(call => call.slice(2))).toEqual([["video_uploaded", VIDEO]]);
     expect(await response.json()).toEqual({ video: VIDEO });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
@@ -105,6 +109,7 @@ it("answers a refusal with its status and fixed code, and still deletes the uplo
   await serve(async base => {
     const response = await post(base + "/video", { method: "POST", body: form() });
     expect(response.status).toBe(422);
+    expect(outcomes.recordOutcome).not.toHaveBeenCalled();
     expect(await response.json()).toEqual({ code: "video_too_long" });
   });
   expect(existsSync(vi.mocked(storeJobCheckVideo).mock.calls[0][0].path)).toBe(false);
@@ -210,6 +215,8 @@ it("runs the check with what the video shows, keeps the video with the check, an
         body: JSON.stringify({ consent: "job-advice-2026-12-18.1", task, video }) });
       expect((await earlier()).status).toBe(200);
       expect((await earlier(VIDEO)).status).toBe(400);
+      const events = outcomes.recordOutcome.mock.calls.map(call => call.slice(2));
+      expect(events).toEqual([["check_started", expect.any(String)], ["check_completed", events[0][1]]]);
     });
     await vi.waitFor(() => expect([...state.docs.values()].filter(row => row.status === "completed")).toHaveLength(5));
     const notices = [...state.docs.entries()].filter(([key]) => key.startsWith("privateJobChecks/")).map(([, row]) => row.notice).sort();

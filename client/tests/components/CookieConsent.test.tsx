@@ -49,3 +49,39 @@ describe("cookie settings", () => {
     expect(window.localStorage.length).toBe(0);
   });
 });
+
+describe("enabled optional measurement", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("offers independent choices and shows replay only with its deployment flag", () => {
+    vi.stubEnv("VITE_FULLSHIFT_ANALYTICS", "on");
+    vi.stubEnv("VITE_META_PIXEL_ID", "12345678");
+    vi.stubEnv("VITE_FULLSHIFT_REPLAY", "on");
+    window.history.pushState({}, "", "/post");
+    renderAndElapse();
+    fireEvent.click(screen.getByRole("button", { name: "Choose settings" }));
+    const analytics = screen.getByRole("checkbox", { name: /Website analytics/ });
+    const marketing = screen.getByRole("checkbox", { name: /Meta advertising/ });
+    const replay = screen.getByRole("checkbox", { name: /Interaction replay/ });
+    expect(analytics).not.toBeChecked();
+    expect(marketing).not.toBeChecked();
+    expect(replay).toBeDisabled();
+    fireEvent.click(analytics);
+    expect(replay).toBeEnabled();
+    expect(replay).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+    expect(screen.queryByRole("complementary", { name: "Optional cookies" })).not.toBeInTheDocument();
+    act(() => openCookieSettings());
+    expect(screen.getByRole("checkbox", { name: /Website analytics/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Meta advertising/ })).not.toBeChecked();
+  });
+
+  it("keeps private routes free of a banner and hides disabled products", () => {
+    vi.stubEnv("VITE_FULLSHIFT_ANALYTICS", "on");
+    window.history.pushState({}, "", "/your-jobs/private-token");
+    renderAndElapse();
+    expect(screen.queryByRole("button", { name: "Choose settings" })).not.toBeInTheDocument();
+    act(() => openCookieSettings());
+    expect(screen.queryByRole("checkbox", { name: /Interaction replay|Meta advertising/ })).not.toBeInTheDocument();
+  });
+});

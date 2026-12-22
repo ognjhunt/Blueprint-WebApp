@@ -124,9 +124,10 @@ export async function requestUpdate(r: UpdateRequest, ip: string) {
       tx.set(ref, { sealed, lookupKey: lookupKey(r), nonce, status: "pending", version: r.consent, ...challenge,
         expires_at: new Date(now + POSTER_EMAIL_CODE_TTL_MS), ...queuedLetter });
     }
-    return id;
+    return { id, first: !row };
   });
-  if (queued) await dispatch(queued);
+  if (queued) await dispatch(queued.id);
+  return queued?.first ? queued.id : undefined;
 }
 
 function challengeOf(row: RecordData) {
@@ -143,8 +144,8 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
 
 // The verified tab gets a write-only capability for this job. No personal
 // information in the token. A fresh verification invalidates older tabs.
-export async function verifyForEditing(r: UpdateRequest, code: string) {
-  return database().runTransaction(async tx => {
+export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVerified?: (id: string) => void) {
+  const result = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     if (!row) return false;
     const challenge = challengeOf(row);
@@ -174,8 +175,11 @@ export async function verifyForEditing(r: UpdateRequest, code: string) {
         status: "verified", verifiedAt: now, expires_at: new Date(now + YEAR), sent: [] };
       tx.set(ref, verified);
     }
-    return token;
+    return { token, id: ref.id, first: row.status !== "verified" };
   });
+  if (!result) return false;
+  if (result.first) onFirstVerified?.(result.id);
+  return result.token;
 }
 
 export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state">) {

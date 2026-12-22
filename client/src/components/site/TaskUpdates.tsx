@@ -1,3 +1,4 @@
+import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { factLabels } from "@/lib/jobAdvice";
 import { hasMoney } from "@/lib/jobCheck";
@@ -15,7 +16,8 @@ import { BARRIERS, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON,
 async function api(action: "request" | "verify" | "stop" | "match" | "details", body: object) {
   return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
-    headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
+    headers: { ...await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
+      ...(action === "request" || action === "verify" ? measurementHeaders() : {}) },
     body: JSON.stringify(body),
   });
 }
@@ -83,6 +85,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
   // A late AI review cannot replace a request already submitted for verification.
   // Keep its exact snapshot until the customer edits their words or starts over.
   const revision = JSON.stringify([task.task, task.context]);
+  const emailStarted = useRef(false);
   const current = useRef(revision);
   current.current = revision;
   useEffect(() => {
@@ -134,6 +137,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         const result = await response.json();
         if (revision !== current.current) return;
         if (response.ok && result.ok) {
+          measureResponse(response);
           setEditToken(result.editToken);
           setDone(true);
         }
@@ -264,7 +268,7 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
       {verifying && pending && <>
         <p id="how-to-verify">Enter the latest six-digit code for this task.{pending.roundup && " This also confirms the monthly roundup."} If it hasn’t arrived, check spam or retry after a minute.</p>
         <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
-        <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
+        <button type="submit" disabled={busy} data-measure-target="verify_email" className="dj-chip dj-chip-solid">Verify my email</button>
         <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
@@ -272,15 +276,20 @@ export function TaskUpdates({ task, compact, watch, close, initialState = "", su
         {watch && <p>{matchPromise(watch.match, US_STATE_NAMES[area])}</p>}
         <div className="dj-update-address">
           <label>Email for updates
-            <input ref={emailField} className="bare-input" placeholder={watch ? "you@company.com" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
+            <input ref={emailField} onInput={() => {
+              if (!emailStarted.current) {
+                emailStarted.current = true;
+                measure("email_started");
+              }
+            }} className="bare-input" placeholder={watch ? "you@company.com" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
           </label>
-          {watch && <button type="submit" disabled={busy} className="dj-chip dj-chip-solid"><LineIcon name="mail" />{busy ? "Sending…" : MATCH_BUTTON}</button>}
+          {watch && <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid"><LineIcon name="mail" />{busy ? "Sending…" : MATCH_BUTTON}</button>}
         </div>
         {watch ? <p className="dj-watch-privacy">{UPDATE_PRIVACY}</p> : <>
           {compact && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
           {!knownState && stateField}
           {details}{consent}
-          <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
+          <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
         </>}
       </fieldset>
       {error && !done && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}

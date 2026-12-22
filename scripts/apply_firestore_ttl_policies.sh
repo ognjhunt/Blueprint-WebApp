@@ -8,6 +8,7 @@
 # in the past.
 #
 # Covered collections:
+#   - websiteMeasurements.expiresAt       (consented website events, 30 days)
 #   - creatorClientTelemetry.expires_at  (stamped by POST /v1/creator/client-telemetry,
 #     default 90 days, tunable via BLUEPRINT_CREATOR_TELEMETRY_RETENTION_DAYS)
 #   - idempotencyKeys.expiresAt          (already stamped by server/utils/idempotency.ts)
@@ -58,6 +59,7 @@ apply_ttl() {
 
 apply_ttl "creatorClientTelemetry" "expires_at"
 apply_ttl "idempotencyKeys" "expiresAt"
+apply_ttl "websiteMeasurements" "expiresAt"
 apply_ttl "stripeWebhookEvents" "expires_at"
 apply_ttl "durableDailyCaps" "expires_at"
 apply_ttl "durableDailyCapReceipts" "expires_at"
