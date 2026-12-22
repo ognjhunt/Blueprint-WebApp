@@ -7,7 +7,8 @@ import { act } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LegalDocs, legalSectionTitles, setPrerenderedLegalSections } from "@/components/site/LegalDocs";
+import { LegalDocs, legalSectionTitles, setPrerenderedLegalSections, withLegalIndex } from "@/components/site/LegalDocs";
+import { META_NOTICE } from "@/lib/measurementConsent";
 import Privacy from "@/pages/Privacy";
 import Terms from "@/pages/Terms";
 
@@ -65,6 +66,17 @@ describe("LegalDocs index at the first paint", () => {
 });
 
 describe("legalSectionTitles", () => {
+  it("presents the dated opt-in notice separately from the accepted policy and leaves its index intact", () => {
+    const WithNotice = withLegalIndex(Privacy, true);
+    const WithoutNotice = withLegalIndex(Privacy);
+    const current = serverMarkup(<WithNotice />);
+    const original = serverMarkup(<WithoutNotice />);
+    expect(current).toContain(`data-notice="${META_NOTICE}"`);
+    expect(current).toContain("Meta Pixel");
+    expect(original).not.toContain(META_NOTICE);
+    expect(legalSectionTitles(current)).toEqual(legalSectionTitles(original));
+  });
+
   it("is null for a page without the docs body", () => {
     expect(legalSectionTitles("<main><h2>x</h2></main>")).toBeNull();
   });

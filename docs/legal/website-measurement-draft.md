@@ -1,5 +1,7 @@
 # Fullshift website measurement · proposed privacy language
 
+The separate [website notice](../../client/src/components/site/MeasurementNotice.tsx) dated December 22, 2026 covers the browser Pixel and website analytics. The Conversions API, PostHog and interaction replay described below are outside that release.
+
 **For the owner to review. This draft is unpublished.** Use the parts that match the actual launch. Review applicable US notice, sharing, opt-out and service-provider terms, including California requirements and vendor retention, before enabling advertising or interaction timelines. Keep the current policy and its historical versions intact until the text, effective date and publication process are approved.
 
 ## Analytics choice

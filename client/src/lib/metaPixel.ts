@@ -7,6 +7,9 @@ let frame: HTMLIFrameElement | undefined;
 let ready = false;
 type PixelCall = { pixel: string; event: string; id: string };
 let pending: PixelCall[] = [];
+// A retried success response carries the same server event ID. Keep this
+// bounded and in memory only, for the lifetime of the consented frame.
+const sentOutcomes = new Set<string>();
 
 function privacySignal() {
   return (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true
@@ -14,6 +17,7 @@ function privacySignal() {
 }
 
 export function clearPixel(): void {
+  sentOutcomes.clear();
   pending = [];
   ready = false;
   frame?.remove();
@@ -32,11 +36,18 @@ export function firePixel(name: "page_view" | OutcomeName, id: string, page: Mea
     || window.location.protocol !== "https:" || !BRAND.hosts.some(host => host === window.location.hostname)) return;
 
   const message = { pixel, event, id };
+  if (!ready && pending.length >= 32) return;
+  if (name !== "page_view") {
+    const key = event + ":" + id;
+    if (sentOutcomes.has(key)) return;
+    sentOutcomes.add(key);
+    if (sentOutcomes.size > 64) sentOutcomes.delete(sentOutcomes.values().next().value!);
+  }
   if (ready && frame) {
     frame.contentWindow?.postMessage(message, "*"); // sandbox has an opaque origin
     return;
   }
-  if (pending.length < 32) pending.push(message);
+  pending.push(message);
   if (frame || !document.body) return;
   const child = document.createElement("iframe");
   frame = child;

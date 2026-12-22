@@ -53,6 +53,15 @@ describe("cookie settings", () => {
 describe("enabled optional measurement", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it("does not offer an inactive Pixel when only the ID remains in a disabled build", () => {
+    vi.stubEnv("VITE_FULLSHIFT_ANALYTICS", "off");
+    vi.stubEnv("VITE_META_PIXEL_ID", "12345678");
+    window.history.pushState({}, "", "/");
+    renderAndElapse();
+    act(() => openCookieSettings());
+    expect(screen.queryByRole("checkbox", { name: /Meta advertising/ })).not.toBeInTheDocument();
+  });
+
   it("offers independent choices and shows replay only with its deployment flag", () => {
     vi.stubEnv("VITE_FULLSHIFT_ANALYTICS", "on");
     vi.stubEnv("VITE_META_PIXEL_ID", "12345678");

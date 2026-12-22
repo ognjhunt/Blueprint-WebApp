@@ -52,6 +52,6 @@ export function measurementConfig() {
   return {
     analytics: env?.VITE_FULLSHIFT_ANALYTICS === "on",
     replay: env?.VITE_FULLSHIFT_REPLAY === "on",
-    pixelId: /^[1-9][0-9]{5,24}$/.test(pixelId) ? pixelId : "",
+    pixelId: env?.VITE_FULLSHIFT_ANALYTICS === "on" && /^[1-9][0-9]{5,24}$/.test(pixelId) ? pixelId : "",
   };
 }

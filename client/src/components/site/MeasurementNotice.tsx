@@ -1,0 +1,29 @@
+import { openCookieSettings } from "@/components/CookieConsent";
+import { META_NOTICE } from "@/lib/measurementConsent";
+
+/** A separate, optional choice alongside the policy. No account or job agreement grants it. */
+export function MeasurementNotice() {
+  return <aside className="ms-legal" data-measure-ignore="" data-notice={META_NOTICE} aria-label="Website measurement">
+    <details className="ms-legal-versions">
+      <summary>Optional website analytics and Meta advertising notice</summary>
+      <p>Effective December 22, 2026. Each choice starts off. You can use the site with both off.
+        Accepting the Privacy Policy or choosing website analytics does not turn on Meta advertising.</p>
+      <p><strong>Meta advertising.</strong> If you opt in, the Meta Pixel tells Meta when you visit a public page,
+        complete a job check, verify your email for updates or post a job. This helps us see which ads work.
+        Your browser sends the event name, time, event ID, a fixed measurement page address, your IP address
+        and browser information. We leave out form entries, email addresses, verification codes, video and private links.</p>
+      <p>Meta may use its own identifiers to match events to ads or accounts. This may count as sharing
+        for cross-context behavioral advertising. Meta describes its use and retention of data in the{" "}
+        <a href="https://www.facebook.com/privacy/policy/" rel="noreferrer">Meta Privacy Policy</a>.</p>
+      <p><strong>Website analytics.</strong> With this separate choice we count visits, active time, scroll depth,
+        selected actions and outcomes. We use random browser and session IDs, screen size categories and campaign
+        labels or ad IDs. We schedule our event records for deletion after 30 days. Deletion can take longer.
+        This schedule does not cover data Meta has already received.</p>
+      <p>We save your choices and, if allowed, our analytics browser ID for up to 180 days. A detected Global Privacy
+        Control or Do Not Track signal keeps optional measurement off. To stop new sharing, clear Meta advertising
+        and save your preferences in{" "}
+        <button type="button" className="ms-inline-link" onClick={openCookieSettings}>Cookie settings</button>.
+        For privacy requests, email <a href="mailto:privacy@tryblueprint.io">privacy@tryblueprint.io</a>.</p>
+    </details>
+  </aside>;
+}
