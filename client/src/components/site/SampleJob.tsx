@@ -4,7 +4,7 @@ import { ClipVideo, useAutoAdvance } from "./ExampleClips";
 import { LineIcon } from "./BenchArt";
 import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "@/lib/companyResponses";
-import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipSeconds } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipDisplaySeconds, clipSeconds } from "@/lib/exampleClips";
 
 import type { SampleJobEntry } from "@/lib/publicCopy";
 
@@ -106,7 +106,7 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
   const [chosen, setChosen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [announced, setAnnounced] = useState("");
-  useAutoAdvance(root, { delayMs: clipSeconds(clip) * 1000, stopped: reduced || paused || chosen || focused, key: index,
+  useAutoAdvance(root, { delayMs: clipDisplaySeconds(clip) * 1000, stopped: reduced || paused || chosen || focused, key: index,
     onAdvance: () => setIndex(i => (i === last ? 0 : i + 1)) });
   /** The visitor's own move: stops the rotation for good and is announced (an automatic one is not). */
   const select = (next: number, focus = false) => {

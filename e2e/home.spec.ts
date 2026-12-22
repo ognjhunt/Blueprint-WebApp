@@ -213,10 +213,14 @@ for (const [ad, kind, title, prompt] of [
     await expect(box).toHaveValue("");
     await expect(page.locator(".hero-starter").first()).toHaveText(title);
     await expect(page.locator(".bare-example-name:visible")).toContainText(title);
-    if (kind === "pick") {
-      await expect(page.locator(".clip-media img")).toHaveJSProperty("complete", true);
-      expect(await page.locator(".clip-media img").evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    }
+    const slug = { pack: "pack-orders", pick: "pick-shelves", fold: "fold-towels", palletize: "palletize" }[kind];
+    const video = page.locator(".clip-media video:not([aria-hidden])");
+    await expect(video).toHaveAttribute("poster", `/example-clip-posters/${slug}.webp`);
+    await video.scrollIntoViewIfNeeded();
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.videoWidth)).toBeGreaterThan(0);
+    const source = await video.evaluate((el: HTMLVideoElement) => new URL(el.currentSrc).pathname);
+    expect([`/example-clips/${slug}.av1.mp4`, `/example-clips/${slug}.mp4`]).toContain(source);
+    await expect(video).toHaveJSProperty("paused", true);
     await page.locator(".hero-starter").first().click();
     await expect(box).toHaveValue(new RegExp(prompt));
     expect(errors).toEqual([]);

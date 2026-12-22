@@ -1,5 +1,5 @@
 /**
- * The twelve computer-made example clips (muted loops, 730x450) and where they go (owner, 2026-12-10: the clips in the
+ * Computer-made example clips (muted, 73:45) and where they go (owner, 2026-12-10: the clips in the
  * hero card, six here and seven on /jobs, the packing clip on both): the home page's hero card shows `HOME_CLIPS`, the six kinds of its "Start from an
  * example" tiles, in that order; Find jobs shows `JOBS_CLIPS` in a section of its own. The files are `client/public/example-clips/`
  * (web copies of the masters in `example-scenes/clips/photoreal/`, encoded by `scripts/media/encode-example-clips.sh`) with a poster each in `example-clip-posters/`.
@@ -20,11 +20,13 @@ const APPLIED = answer("interested");
 const MORE = answer("needs_something");
 const NOT_A_FIT = answer("declined");
 
-export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number; still?: string; checks?: readonly string[] };
+export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number; checks?: readonly string[] };
 
-/** A clip's length unless it says otherwise; the card moves on after `clipSeconds`, so no clip has to be exactly this long. */
+/** Default for the original loops. Short actions finish before the reader is done with the card. */
 export const EXAMPLE_CLIP_LOOP_SECONDS = 11;
 export const clipSeconds = (clip: ExampleClip) => clip.seconds ?? EXAMPLE_CLIP_LOOP_SECONDS;
+export const isShortAction = (clip: ExampleClip) => clipSeconds(clip) < 5;
+export const clipDisplaySeconds = (clip: ExampleClip) => isShortAction(clip) ? EXAMPLE_CLIP_LOOP_SECONDS : clipSeconds(clip);
 /** The small second line under the "Example job" tag in the card's head row: every clip is labelled as an example. */
 export const EXAMPLE_CLIPS_HEAD_NOTE = "Computer-made, not a real site";
 /** The H.264 copy, which every browser plays (its address is the one old links use). */
@@ -42,13 +44,13 @@ export const clipSources = (slug: string): readonly { src: string; type: string 
 export const clipPoster = (slug: string) => `/example-clip-posters/${slug}.webp`;
 
 export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
-  { slug: "pack-orders", title: "Pack orders into cartons", line: "Warehouse packing station. Two fixed arms.", answers: [SENT_OFFER, APPLIED, MORE] },
-  { slug: "palletize", title: "Stack cases on a pallet", line: "Plant end of line. Arm on a mobile base.", answers: [CONFIRMED, APPLIED, MORE] },
+  { slug: "pack-orders", title: "Pack orders into cartons", line: "Two arms pack a different mix of bottles, tubes and small boxes for each order.", seconds: 3.5, answers: [SENT_OFFER, APPLIED, MORE] },
+  { slug: "palletize", title: "Stack cases on a pallet", line: "An arm lifts sealed cases from the end of the line and stacks them on a pallet.", seconds: 3.5, answers: [CONFIRMED, APPLIED, MORE] },
   { slug: "move-totes", title: "Move totes onto a conveyor", line: "Warehouse transfer point. Legged humanoid.", answers: [APPLIED, MORE] },
   { slug: "pharmacy", title: "Pick a medicine box for a pickup order", line: "Pharmacy back room. Wheeled humanoid with two arms and a lift.", answers: [] },
   { slug: "grocery-restock", title: "Restock the dairy shelves overnight", line: "Grocery store at night. Wheeled humanoid with two hands.", answers: [MORE, NOT_A_FIT] },
   { slug: "hospital-carts", title: "Move a supply cart into its bay", line: "Hospital service corridor. Wheeled humanoid.", answers: [APPLIED] },
-  { slug: "fold-towels", title: "Fold towels and linens", line: "Hotel laundry room. Two fixed arms.", answers: [SENT_OFFER, APPLIED] },
+  { slug: "fold-towels", title: "Fold towels and linens", line: "Two arms fold a clean towel at a commercial laundry station.", seconds: 4.3, answers: [SENT_OFFER, APPLIED] },
   { slug: "portion-food", title: "Portion food into meal trays", line: "Food plant. Fixed arm with a scoop.", answers: [] },
   { slug: "sort-parcels", title: "Feed parcels onto a sorter", line: "Parcel sorter. Humanoid on two legs.", answers: [SENT_OFFER, MORE] },
   { slug: "cafe-cups", title: "Fill cups from a tap dispenser", line: "Café counter. Wheeled humanoid with two hands.", answers: [NOT_A_FIT, MORE] },

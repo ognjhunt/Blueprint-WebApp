@@ -61,7 +61,7 @@ export default function Home() {
         webPageJsonLd({ path: "/", name: "Fullshift", description: HOME_SEO_DESCRIPTION })]} />
       {/* The hero card's first poster is the page's largest paint: ask for it from the head, before the scripts reach the card. */}
       <Helmet>
-        <link rel="preload" as="image" href={clips[0].still ?? clipPoster(clips[0].slug)} {...{ fetchpriority: "high" }} />
+        <link rel="preload" as="image" href={clipPoster(clips[0].slug)} {...{ fetchpriority: "high" }} />
       </Helmet>
       <div className="pp home">
         <section className={paid ? "pp-hero home-hero paid-landing" : "pp-hero home-hero"} aria-labelledby="home-title">
