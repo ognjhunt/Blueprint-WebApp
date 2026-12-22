@@ -41,6 +41,26 @@ beforeEach(() => { sent.length = 0; });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a company's Apply form and its published offer", () => {
+  it.each([
+    ["no earliest start", { earliestStart: undefined }, "Monthly subscription", "Not specified", "How you charge"],
+    ["a way of charging it does not know", { afterPilot: "barter" }, "Not specified", "In 1–3 months", "Earliest start"],
+  ])("fills each field on its own: an offer with %s", async (_label, missing, charged, starts, hinted) => {
+    const published = offer(true);
+    serve(item(), { ...published, terms: { ...published.terms, ...missing } });
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.click(within(form).getByLabelText("Apply", { exact: true }));
+    const charge = within(form).getByLabelText("How you charge");
+    const start = within(form).getAllByLabelText("Earliest start")[0];
+    const line = await within(form).findByText(`${hinted} is filled in from your deployment offer. Change it for this job if you need to.`);
+    expect(line).toHaveAttribute("id", "company-from-offer-hint");
+    expect(within(form).queryByText(FROM_YOUR_OFFER)).toBeNull();
+    expect(selected(charge)).toBe(charged);
+    expect(selected(start)).toBe(starts);
+    for (const [label, select] of [["How you charge", charge], ["Earliest start", start]] as const)
+      expect(select.getAttribute("aria-describedby")).toBe(label === hinted ? "company-from-offer-hint" : null);
+  });
+
   it("starts How you charge and Earliest start from the offer, says so, and sends what the company leaves or changes", async () => {
     serve(item(), offer(true));
     render(<CompanyJob />);

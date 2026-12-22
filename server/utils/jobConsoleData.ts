@@ -16,7 +16,8 @@ import { ADMIN_PHASE_WORDS, STANDING_NO_VIDEO, STANDING_ON_HOLD, STANDING_PACKAG
 import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
 import { OUTLOOK_HOLDS, READING_LINE, SIMULATION_BUILDING, SIMULATION_READY } from "../../client/src/lib/jobOutlook";
 import { projectWebsiteCaptureWithdrawal } from "./websiteCaptureWithdrawal";
-import { decryptInboundRequestForAdmin } from "./field-encryption";
+import { decryptFieldValue, decryptInboundRequestForAdmin } from "./field-encryption";
+import { emailAddressIsBlocked } from "./email-suppression";
 import { givenSitePlace } from "./sitePlace";
 import { iso, object, text } from "./workspace-projection";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
@@ -477,7 +478,7 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
   } : undefined;
 
   const videoAtIso = videoReceivedAtIso(session);
-  const [outlook, site, companies, money, cost, siteCompany] = await Promise.all([
+  const [outlook, site, companies, money, cost, siteCompany, emailStopped] = await Promise.all([
     readOutlook(requestId, known),
     internalTest ? Promise.resolve(null) : siteOf(record),
     internalTest ? Promise.resolve(null)
@@ -487,6 +488,9 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
     // The private research of the site's company: its flags for staff, never a stop (owner, 2026-12-01).
     internalTest ? Promise.resolve(null)
       : optional(() => import("./siteCompanyResearch").then(({ siteCompanyResearchForStaff }) => siteCompanyResearchForStaff(record))),
+    // Email may be the site's only channel, so staff are told when it is stopped (`emailAddressBlocked`); no address.
+    internalTest ? Promise.resolve(null)
+      : optional(async () => emailAddressIsBlocked(await decryptFieldValue(record.contact?.email ?? ""))),
   ]);
 
   const stored = storedCompanySimulation(session ?? undefined, captureId);
@@ -514,7 +518,8 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
     waitsOnBlueprint: blueprintWaits(stops) });
   return {
     requestId,
-    job: { sentence, drafted, site: internalTest ? null : site, internalTest, ...(siteCompany ? { siteCompany } : {}) },
+    job: { sentence, drafted, site: internalTest ? null : site, internalTest, ...(siteCompany ? { siteCompany } : {}),
+      ...(emailStopped ? { emailStopped: true as const } : {}) },
     standing: { phase, phrase, siteSees,
       companies: companies && !revoked ? companies.sharing.words : null, pipeline: pipelineWords(preparation, scene) },
     simulationPackageUrl: packageReady ? `/api/admin/jobs/${encodeURIComponent(requestId)}/simulation.zip` : null,

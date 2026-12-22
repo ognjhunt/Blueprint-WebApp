@@ -6,6 +6,8 @@ interface Props {
   children: ReactNode;
   fallback?: ReactNode;
   onError?: (error: Error, errorInfo: ErrorInfo) => void;
+  /** When this changes (the page's address, say), a shown error is left behind and the children drawn again. */
+  resetKey?: string;
 }
 
 interface State {
@@ -25,6 +27,12 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public static getDerivedStateFromError(error: Error): Partial<State> {
     return { hasError: true, error };
+  }
+
+  public componentDidUpdate(previous: Props) {
+    if (this.state.hasError && previous.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: null, errorInfo: null, eventId: null });
+    }
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {

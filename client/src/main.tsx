@@ -130,9 +130,9 @@ startFirebaseEarly(window.location.pathname);
 const routePreload = hasPrerenderedMarkup ? preloadMatchedRoute(window.location.pathname) : null;
 if (routePreload) {
   const timeout = new Promise((resolve) => setTimeout(resolve, ROUTE_PRELOAD_TIMEOUT_MS));
+  // The page's own code could not be loaded: the built page stays on screen, readable. Mounting would blank it.
   Promise.race([Promise.all([routePreload, siteStylesheetsLoaded()]), timeout])
-    .catch(() => {})
-    .then(mountApp);
+    .then(mountApp, () => {});
 } else {
   if (!hasPrerenderedMarkup) {
     // Not awaited: the page mounts now. If the download fails, React.lazy

@@ -129,12 +129,12 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
     {!latest && <p className="ms-field-hint">{FINAL_TERMS_COMPANY_LEAD}</p>}
     {latest && <>
       {!inRecord && <><FinalTermsFacts terms={latest.terms} company="" reader="company" />
-        <VersionStatus version={latest} /></>}
+        <VersionStatus version={latest} versions={data.versions} /></>}
       {open && <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => void withdraw()}>{WITHDRAW_FINAL_TERMS_LABEL}</button>}
       {!editing && <button type="button" className={recordShown ? "site-job-progress-mark" : "ms-button"} onClick={() => setEditing(true)}>
         {SEND_FINAL_TERMS_AGAIN_LABEL}</button>}
     </>}
-    {editing && <form className="final-terms-form" onSubmit={event => { event.preventDefault(); void send(); }}>
+    {editing && <form className="ms-form final-terms-form" onSubmit={event => { event.preventDefault(); void send(); }}>
       <div className="final-terms-row">
         <label>Start date<input type="date" required value={draft.startDate} onChange={event => set("startDate", event.target.value)} /></label>
         <label>Length<select value={draft.lengthKind} onChange={event => set("lengthKind", event.target.value as "dates" | "weeks")}>

@@ -1,13 +1,11 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express, { type Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import { createServer } from "http";
-import rateLimit from "express-rate-limit";
-import { GLOBAL_RATE_LIMIT_SKIP_PATHS } from "./utils/globalRateLimitPolicy";
+import { apiRateLimiters, createRateLimiter } from "./utils/globalRateLimitPolicy";
 
 import { registerRoutes } from "./routes";
 import { measurementRequestGuard } from "./routes/measurement";
-import { privateWorkLogPath } from "./utils/blueprintWorkLogPrivacy";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic } from "./vite";
@@ -15,14 +13,12 @@ import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
-import { attachRequestMeta, logger, generateTraceId, logSecurityEvent } from "./logger";
+import { logger, logSecurityEvent } from "./logger";
 import { describeInviteeAllowlist } from "./utils/inviteeAllowlist";
-import { incrementRequestCount, incrementErrorCount } from "./routes/health";
+import { trackRequests } from "./utils/requestTracking";
+import { appErrorHandler } from "./utils/appErrorHandler";
 import { validateEnv } from "./config/env";
-import { createRateLimitRedisStore } from "./utils/rate-limit-redis";
 import {
-  clientIp,
-  clientIpRateLimitKey,
   describeClientIpResolution,
   pinClientIp,
   resolveClientIpConfig,
@@ -169,47 +165,6 @@ function captureRawBody(req: Request & { rawBody?: string }, _res: Response, buf
   }
 }
 
-const createRateLimitStore = (prefix: string) => createRateLimitRedisStore(prefix);
-
-const createRateLimiter = ({
-  windowMs,
-  limit,
-  prefix,
-  skipPaths = [],
-}: {
-  windowMs: number;
-  limit: number;
-  prefix: string;
-  skipPaths?: string[];
-}) =>
-  rateLimit({
-    windowMs,
-    limit,
-    standardHeaders: true,
-    legacyHeaders: false,
-    store: createRateLimitStore(prefix),
-    keyGenerator: clientIpRateLimitKey,
-    skip: (req) =>
-      req.method === "OPTIONS" ||
-      skipPaths.some((path) => req.path.startsWith(path)),
-    handler: (_req, res) => {
-      res.status(429).json({ error: "Too many tries in a short time. Please wait a few minutes and try again." });
-    },
-  });
-
-const globalRateLimitWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000);
-const globalRateLimitMax = Number(process.env.RATE_LIMIT_MAX ?? 300);
-const globalLimiter = createRateLimiter({
-  windowMs: globalRateLimitWindowMs,
-  limit: globalRateLimitMax,
-  prefix: "rl:global:",
-  // Signed result downloads carry a short-lived HMAC ticket and re-check the
-  // immutable per-run artifact registry. HTML video players issue many Range
-  // requests while seeking; counting those chunks against the ordinary API
-  // budget makes valid evidence playback fail partway through a review.
-  skipPaths: [...GLOBAL_RATE_LIMIT_SKIP_PATHS],
-});
-
 const authLimiter = createRateLimiter({
   windowMs: Number(process.env.RATE_LIMIT_AUTH_WINDOW_MS ?? 15 * 60 * 1000),
   limit: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 20),
@@ -305,12 +260,9 @@ app.use((req, res, next) => {
 });
 
 // Apply the baseline limiter to API-style routes without throttling public page loads.
-app.use("/api", (req, res, next) => {
-  // Optional telemetry has dedicated rate buckets and cannot exhaust business quotas.
-  if (req.method === "POST" && /^\/measurement\/?$/i.test(req.path)) return next();
-  return globalLimiter(req, res, next);
-});
-app.use("/v1", globalLimiter);
+const apiLimiters = apiRateLimiters();
+app.use("/api", apiLimiters);
+app.use("/v1", apiLimiters);
 
 // Stricter limiters for sensitive routes
 app.use("/api/auth", authLimiter);
@@ -321,71 +273,7 @@ app.use("/api/auth", authLimiter);
 const serverErrorRateMonitor = createServerErrorRateMonitor();
 
 // Request tracking middleware
-app.use((req, res, next) => {
-  const startTime = process.hrtime.bigint();
-
-  // Generate or use existing trace ID
-  const traceId = (req.headers["x-trace-id"] as string) || generateTraceId();
-  res.locals.requestId = traceId;
-  res.locals.traceId = traceId;
-
-  // Set trace ID in response header for client debugging
-  res.setHeader("X-Trace-ID", traceId);
-
-  // Track request count for metrics
-  incrementRequestCount();
-
-  res.on("finish", () => {
-    if (!req.path.startsWith("/health")) {
-      serverErrorRateMonitor.record(res.statusCode, privateWorkLogPath(req.path));
-    }
-    // Measurement traffic must not create an access log containing the visitor IP, query or user agent.
-    if (/^\/api\/measurement\/?$/i.test(req.path)) return;
-    // Skip logging for non-API routes and health checks
-    if (!req.path.startsWith("/api") && !req.path.startsWith("/health")) {
-      return;
-    }
-
-    // Skip verbose health check logging
-    if (req.path.startsWith("/health") && res.statusCode === 200) {
-      return;
-    }
-
-    const endTime = process.hrtime.bigint();
-    const durationMs = Number(endTime - startTime) / 1_000_000;
-
-    const logLevel = res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info";
-
-    if (res.statusCode >= 500) {
-      incrementErrorCount();
-    }
-
-    logger[logLevel](
-      attachRequestMeta({
-        traceId,
-        requestId: traceId,
-        method: req.method,
-        path: privateWorkLogPath(req.originalUrl || req.path),
-        statusCode: res.statusCode,
-        durationMs: Number.isFinite(durationMs) ? Math.round(durationMs) : undefined,
-        contentLength: req.headers["content-length"],
-        userAgent: req.headers["user-agent"],
-        ip: clientIp(req, clientIpConfig),
-      }),
-      `${req.method} ${privateWorkLogPath(req.originalUrl || req.path)} ${res.statusCode} - ${durationMs.toFixed(2)}ms`,
-    );
-
-    // Log slow requests
-    if (durationMs > 5000) {
-      logger.warn(
-        { traceId, path: privateWorkLogPath(req.path), durationMs },
-        `Slow request detected: ${privateWorkLogPath(req.path)} took ${durationMs.toFixed(2)}ms`
-      );
-    }
-  });
-
-  next();
-});
+app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
 
 (async () => {
   registerRoutes(app);
@@ -395,30 +283,6 @@ app.use((req, res, next) => {
   // Every WebSocket upgrade is refused, except the Vite dev server's HMR socket in development (`websocketUpgrades.ts`).
   let viteHmr = false;
   server.on("upgrade", refuseUpgrades({ viteHmr: () => viteHmr }));
-
-  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    // A browser never sees an exception's own text (it reaches forms word for word): one plain sentence instead,
-    // and the cause stays in the log below.
-    const message = status === 413 ? "That was too large to send." : "Something went wrong on our side. Please try again.";
-
-    if (!res.headersSent) {
-      res.status(status).json({ message });
-    }
-
-    logger.error(
-      {
-        ...attachRequestMeta({
-          requestId: res.locals?.requestId,
-          method: req.method,
-          path: privateWorkLogPath(req.originalUrl || req.path),
-          status,
-        }),
-        err,
-      },
-      "Unhandled application error",
-    );
-  });
 
   const publicDir = getPublicAssetDir(isProduction);
   const robotsPath = getPublicAssetPath(isProduction, "robots.txt");
@@ -489,6 +353,9 @@ app.use((req, res, next) => {
         : undefined,
     );
   }
+
+  // Last: an error handler only sees what was registered before it.
+  app.use(appErrorHandler);
 
   const PORT = env.PORT;
   // Customer email is delivered from this process; local QA that disables

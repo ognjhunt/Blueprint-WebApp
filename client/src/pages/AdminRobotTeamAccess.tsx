@@ -251,7 +251,8 @@ const DECLINE_NOTE_PROMPT = "Note for the company (optional). It is shown on its
 export default function AdminRobotTeamAccess() {
   const { currentUser } = useAuth();
   const queryClient = useQueryClient();
-  const [invitationUrl, setInvitationUrl] = useState<string | null>(null);
+  // The last invitation link asked for, and the application it is for: it is shown on that company's card alone.
+  const [invitation, setInvitation] = useState<{ id: string; url: string } | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const query = useQuery({
@@ -293,11 +294,12 @@ export default function AdminRobotTeamAccess() {
 
   async function refreshInvitation(application: Application) {
     setError(null);
+    setInvitation(null);
     try {
       const response = await fetch(`/api/admin/robot-team-access/${application.id}/invitation`, { method: "POST", credentials: "include", headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({})) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not refresh the invitation.");
-      setInvitationUrl(data.invitationUrl);
+      setInvitation({ id: application.id, url: data.invitationUrl });
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not refresh the invitation."); }
   }
 
@@ -359,6 +361,8 @@ export default function AdminRobotTeamAccess() {
   const saving = (application: Application) => <>
     {busy(application) ? <span className="staff-muted" role="status">Saving…</span> : null}
     {linkNote?.id === application.id ? <span role="status" className="staff-muted">{linkNote.text}</span> : null}
+    {invitation?.id === application.id ? <span role="status" className="staff-muted">
+      <a href={invitation.url}>Open approved account invitation</a> · valid for seven days</span> : null}
   </>;
 
   return (
@@ -375,7 +379,6 @@ export default function AdminRobotTeamAccess() {
       </header>
 
       {error ? <p className="staff-alert" role="alert">{error}</p> : null}
-      {invitationUrl ? <p role="status" className="staff-note"><a href={invitationUrl}>Open approved account invitation</a> · valid for seven days</p> : null}
       {query.isLoading ? <p className="staff-muted staff-group">Loading applications…</p> : null}
       {query.error ? <p className="staff-alert staff-group">{(query.error as Error).message}</p> : null}
       {!query.isLoading && !query.error && !all.length ? <p className="staff-muted staff-group">No applications yet.</p> : null}

@@ -638,7 +638,7 @@ router.post("/:token/site-visit/:action", csrfProtection, async (req, res) => {
   const action = String(req.params.action);
   if (!["pick", "suggest", "record", "cancel", "happened"].includes(action)) return res.status(404).json({ error: "Not found." });
   const body = z.object({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/), start: z.string().max(40).optional(),
-    times: z.unknown().optional(), agreed: z.unknown().optional(), answer: z.enum(["yes", "no"]).optional() }).strict().safeParse(req.body ?? {});
+    times: z.unknown().optional(), zone: z.string().max(40).optional(), agreed: z.unknown().optional(), answer: z.enum(["yes", "no"]).optional() }).strict().safeParse(req.body ?? {});
   if (!body.success) return res.status(400).json({ code: "site_visit_invalid", error: SITE_VISIT_INVALID });
   try {
     const visit = await import("../utils/siteVisit");
@@ -646,7 +646,7 @@ router.post("/:token/site-visit/:action", csrfProtection, async (req, res) => {
     if (!companyId) return res.status(409).json({ ok: false, code: "site_visit_refused", reason: "not_met", error: SITE_VISIT_REFUSALS.not_met });
     const base = { requestId: verified.requestId, companyId };
     const result = action === "pick" ? await visit.pickVisitTime({ ...base, startIso: body.data.start ?? "" })
-      : action === "suggest" ? await visit.suggestVisitTimes({ ...base, times: body.data.times })
+      : action === "suggest" ? await visit.suggestVisitTimes({ ...base, times: body.data.times, zone: body.data.zone })
       : action === "record" ? await visit.recordAgreedVisit({ ...base, side: "site", agreed: body.data.agreed })
       : action === "cancel" ? await visit.cancelVisit({ ...base, side: "site" })
       : await visit.answerVisitHappened({ ...base, side: "site", answer: body.data.answer ?? "yes" });

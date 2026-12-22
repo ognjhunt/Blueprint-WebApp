@@ -3,8 +3,9 @@
  * An email to a site is neither lost silently nor sent twice.
  *
  * The provider here behaves as Resend documents its idempotency keys: a key is
- * kept for 24 hours, and a repeat of a request it already accepted returns the
- * first answer without sending again. After 24 hours the key is forgotten and
+ * kept for 24 hours, a repeat of a request it already accepted returns the
+ * first answer without sending again, and a key asked again with other words is
+ * refused (here even after a refusal, the strictest reading). After 24 hours the key is forgotten and
  * the same request sends a second email. `provider.state.delivered` is every
  * email that really left; no test may leave two for one recipient.
  */
@@ -18,14 +19,21 @@ const provider = vi.hoisted(() => {
     delivered: [] as Array<{ to: string; key: string | undefined; atMs: number }>,
     calls: [] as Array<{ to: string; key: string | undefined; atMs: number }>,
     keys: new Map<string, { id: string; atMs: number }>(),
+    /** The words each key was first asked with. */
+    bodies: new Map<string, string>(),
     /** What the provider does with a call: accept, accept_but_lose_answer, error_500, throw, rate_limited, invalid_recipient, unconfigured. */
     behaviour: (_call: { to: string; number: number }): string => "accept",
   };
   const refusal = (failure: string, message: string) => ({ sent: false, provider: "resend", messageId: null,
     outcome: failure === "unknown" ? "unknown" : "not_sent", failure, error: new Error(`Resend rejected email: ${message}`) });
-  const send = async (options: { to: string; idempotencyKey?: string }) => {
+  const send = async (options: { to: string; idempotencyKey?: string; text?: string }) => {
     const atMs = Date.now();
     state.calls.push({ to: options.to, key: options.idempotencyKey, atMs });
+    if (options.idempotencyKey) {
+      const first = state.bodies.get(options.idempotencyKey);
+      if (first !== undefined && first !== options.text) return refusal("permanent", "invalid_idempotent_request");
+      state.bodies.set(options.idempotencyKey, String(options.text));
+    }
     const behaviour = state.behaviour({ to: options.to, number: state.calls.filter(call => call.to === options.to).length });
     if (behaviour === "rate_limited") return refusal("transient", "Too many requests");
     if (behaviour === "invalid_recipient") return refusal("permanent", "Invalid `to` field");
@@ -47,6 +55,15 @@ const provider = vi.hoisted(() => {
 });
 const authority = vi.hoisted(() => vi.fn(async (_entry: { idempotencyKey: string }): Promise<"current" | "obsolete" | "review_required"> => "current"));
 
+// An answers' digest (a key ending `:digest-…`): what it says now, and what the check before dispatch finds. What
+// makes a real one change is company-job-automation.test.ts's.
+const digest = vi.hoisted(() => ({ now: null as null | { subject: string; body: string }, check: "current" as "current" | "changed" }));
+vi.mock("../utils/siteAnswerDigest", () => ({
+  isAnswersDigestKey: (_requestId: string, key?: string) => Boolean(key?.includes(":digest-")),
+  answersDigestNow: async () => digest.now,
+  answersDigestCheck: async (entry: { idempotencyKey: string }) =>
+    ({ check: entry.idempotencyKey.includes(":digest-") ? digest.check : "not_digest", leave: () => undefined }),
+}));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" } } },
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
@@ -110,7 +127,9 @@ beforeEach(() => {
   provider.state.delivered.length = 0;
   provider.state.calls.length = 0;
   provider.state.keys.clear();
+  provider.state.bodies.clear();
   provider.state.behaviour = () => "accept";
+  Object.assign(digest, { now: null, check: "current" });
   authority.mockReset().mockResolvedValue("current");
   __resetBetaOpsMonitorForTests();
 });
@@ -561,5 +580,63 @@ describe("consent withdrawal still stops the email at dispatch", () => {
     expect(deliveredTo()).toHaveLength(0);
     expect(row()).toMatchObject({ status: "unknown", attempts: 1, deliveryRetryEnded: "notice_not_current",
       lastError: "delivery_outcome_unknown_notice_not_current" });
+  });
+});
+
+describe("an email whose words are built again after a refusal", () => {
+  const digestKey = "req-d:company_answered:digest-1";
+  const digestRow = () => store.docs.get(`captureOutbox/${digestKey}`) as Record<string, any>;
+  const queueDigest = () => enqueueOutbox({ idempotencyKey: digestKey, requestId: "req-d", kind: "company_answered",
+    to: "d@site.example", subject: "2 companies answered", body: "Both applied." });
+  const newWords = { subject: "1 company answered", body: "One applied." };
+  const keys = () => callsTo("d").map(call => call.key);
+
+  it("goes with the new words under another key, never one key with two bodies", async () => {
+    await queueDigest();
+    provider.state.behaviour = ({ number }) => number === 1 ? "rate_limited" : "accept";
+    await deliverOutbox();
+    expect(digestRow()).toMatchObject({ status: "pending", attempts: 1 });
+    digest.now = newWords;
+    await pump(5 * MINUTE);
+    expect(digestRow()).toMatchObject({ status: "sent", attempts: 2 });
+    expect(keys()[0]).toBe(providerIdempotencyKey(digestKey));
+    expect(keys()[1]).not.toBe(keys()[0]);
+    expect(deliveredTo("d")).toHaveLength(1);
+    // The new key's window starts with its own first use.
+    expect(digestRow()).toMatchObject({ deliveryIdempotencyKey: keys()[1], deliveryKeyFirstUsedAtMs: callsTo("d")[1].atMs });
+  });
+
+  it("works for a row the running version stored: tried under the key from the row's id alone", async () => {
+    await queueDigest();
+    provider.state.bodies.set(providerIdempotencyKey(digestKey), "another body");
+    store.docs.set(`captureOutbox/${digestKey}`, { ...digestRow(), attempts: 1, nextAttemptAtMs: null,
+      deliveryIdempotencyKey: providerIdempotencyKey(digestKey), deliveryKeyAttempt: 1, deliveryKeyFirstUsedAtMs: START });
+    digest.now = newWords;
+    await pump(2 * MINUTE);
+    expect(digestRow()).toMatchObject({ status: "sent", attempts: 2 });
+    expect(keys()[0]).not.toBe(providerIdempotencyKey(digestKey));
+  });
+
+  it("re-sends an unknown outcome with the exact words and key of that dispatch", async () => {
+    await queueDigest();
+    provider.state.behaviour = ({ number }) => number === 1 ? "rate_limited" : number === 2 ? "accept_but_lose_answer" : "accept";
+    await deliverOutbox();
+    digest.now = newWords;
+    await pump(5 * MINUTE);
+    digest.now = { subject: "0", body: "Changed again." };
+    await pump(10 * MINUTE);
+    expect(digestRow()).toMatchObject({ status: "sent", attempts: 3 });
+    expect(keys()[2]).toBe(keys()[1]);
+    expect(deliveredTo("d")).toHaveLength(1);
+  });
+
+  it("fails by 36 hours, and is alerted, when its words are out of date on every pass", async () => {
+    await queueDigest();
+    digest.check = "changed";
+    await pump(MAX_UNDELIVERED_AGE_MS + HOUR, 10 * MINUTE);
+    expect(digestRow()).toMatchObject({ status: "failed", attempts: 0,
+      lastError: "delivery_retry_age_exceeded: answers_changed_since_built" });
+    expect((await monitor()).failed).toMatchObject({ newlyAlerted: 1 });
+    expect(callsTo("d")).toHaveLength(0);
   });
 });

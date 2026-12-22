@@ -23,9 +23,10 @@ import { buildBrowserDelivery } from "./websiteCaptureDelivery";
 import { verifiedPendingManifest, verifiedPendingMarker } from "./websiteBrowserUploadStatus";
 import type { BrowserPending } from "./websiteBrowserPending";
 import { retainedWebsiteScenePurpose, currentWebsitePreparationStatusContext } from "./websiteSceneSponsorship";
-import { parseWebsitePreparationWatch, stuckAlertMs, WEBSITE_PREPARATION_WATCH_DUE_FIELD,
+import { isWebsitePreparationCapture, parseWebsitePreparationWatch, stuckAlertMs, WEBSITE_PREPARATION_WATCH_DUE_FIELD,
   WEBSITE_PREPARATION_WATCH_FIELD, type WebsitePreparationWatch } from "./websitePreparationWatch";
 import { taskContextSiteIdentity } from "./websiteTaskContext";
+import { siteWalkthroughIdentity } from "./siteWalkthrough";
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/);
 const sceneId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,124}$/);
@@ -465,7 +466,8 @@ function sourceFingerprint(session: Record<string, any>): string {
     identity: session.immutable_upload_identity ?? null, bundle: session.site_capture_bundle ?? null});
 }
 async function verifyCurrent(selector: WebsitePreparationSelector, transaction?: FirebaseFirestore.Transaction, signal?: AbortSignal): Promise<PreparationAuthority> {
-  if (!db || !storageAdmin || selector.capture_id !== `walkthrough-${selector.request_id}`) throw unavailable();
+  // The job's first video or a later one; only the job's current capture can report (checked below).
+  if (!db || !storageAdmin || !isWebsitePreparationCapture(selector.request_id, selector.scene_id, selector.capture_id)) throw unavailable();
   const get = async (collection: string, key: string) => {
     const ref = db!.collection(collection).doc(key);
     return (transaction ? await transaction.get(ref) : await ref.get()).data();
@@ -473,6 +475,7 @@ async function verifyCurrent(selector: WebsitePreparationSelector, transaction?:
   const session = await get("captureUploadSessions", selector.capture_id);
   if (!session || session.browser_upload_reservation || session.browser_stored_upload) throw unavailable();
   const request = await get("inboundRequests", selector.request_id);
+  if (selector.capture_id !== siteWalkthroughIdentity(selector.request_id, request).captureId) throw unavailable();
   const purpose = retainedWebsiteScenePurpose(request);
   const observed = await withWebsiteOwnerDeps(3_000, deps => observeWebsiteCaptureOwner({
     request_id: selector.request_id, scene_id: selector.scene_id, capture_id: selector.capture_id,
@@ -536,6 +539,7 @@ const defaultDeps: WebsitePreparationDeps = {
       const sourceOwner = websiteCaptureOwnerUid(request);
       const owner = typeof sourceOwner === "string" ? sourceOwner : null;
       if (!session || sourceFingerprint(session) !== authority.fingerprint || !brief
+        || selector.capture_id !== siteWalkthroughIdentity(selector.request_id, request).captureId
         || owner !== authority.owner || !projectWebsiteCaptureRights(request).derived_scene_generation_allowed
         || authority.sponsorshipDigest !== undefined && request?.website_scene_sponsorship?.authority_digest !== authority.sponsorshipDigest
         || currentWebsitePreparationStatusContext({requestId: selector.request_id, brief, record: request ?? {}, inventory,

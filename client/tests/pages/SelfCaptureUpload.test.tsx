@@ -43,6 +43,11 @@ vi.mock("wouter", () => ({ useRoute: () => [true, { token: route.token }], useLo
 /** The existing job's one click (owner decision 2026-11-07): the step that lets Fullshift run it. */
 const CONFIRM_STEP = "Confirm your job description";
 const TOKEN = "tok-e2e";
+// The account step of "confirm and save", with a new address that has still to be verified.
+vi.mock("@/lib/accountAuth", () => ({ watchAuth: async (listener: (user: null) => void) => { listener(null); return () => undefined; },
+  currentAuthUser: async () => null, signInWithGoogleAccount: vi.fn(), signInPasswordAccount: vi.fn(), sendAccountVerification: async () => undefined,
+  createPasswordAccount: async () => ({ email: "owner@example.test", emailVerified: false }) }));
+vi.mock("@/lib/workspaceRequest", () => ({ WorkspaceRequestError: class extends Error {}, workspaceRequest: async () => ({ ok: true }) }));
 const videoUpload = vi.hoisted(() => ({ send: vi.fn(), retry: vi.fn() }));
 vi.mock("@/lib/selfCaptureVideo", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/selfCaptureVideo")>()),
@@ -420,6 +425,27 @@ describe("video first owner return", () => {
     expect(screen.getByRole("button", { name: "This is right — confirm and save" })).toBeInTheDocument();
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
+  it("keeps the account step's result on the page after confirm and save", async () => {
+    const fetcher = ownerFetch(false, true);
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner",
+        account: { claimed: false, email: "owner@example.test", claimToken: "synthetic-claim-token" },
+        brief: { summary: "Pack cartons", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } }) });
+      if (url.endsWith("/confirm")) return Promise.resolve({ ok: true, json: async () => ({ disposition: "advance", stage: "x", nextAction: "Next.", stillNeeded: [], beforeRecording: [] }) });
+      return fetcher(input, init);
+    }));
+    render(<SelfCaptureUpload />);
+    await screen.findByLabelText("Your job description");
+    fireEvent.click(screen.getByText(CONFIRM_STEP));
+    fireEvent.click(screen.getByLabelText("Save to my account"));
+    fireEvent.change(screen.getByLabelText("Choose a password"), { target: { value: "a-long-password-1" } });
+    fireEvent.click(screen.getByLabelText(/I accept the/));
+    fireEvent.click(screen.getByRole("button", { name: "This is right — confirm and save" }));
+    expect(await screen.findByText("Check your inbox.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I’ve verified my email" })).toBeInTheDocument();
+  });
+
   it("preserves saved pilot plans on return, through an interrupted correction and retry", async () => {
     let attempts = 0;
     let savedPilotIntent = { pilotConsideration: "subject_to_review", deploymentPath: "multiple_sites" };
@@ -774,6 +800,13 @@ describe("retained video processing recovery", () => {
     expect(screen.queryByRole("button", { name: "Open the camera" })).not.toBeInTheDocument();
     expect(screen.queryByText("Ask someone else to film")).not.toBeInTheDocument();
     expect(screen.getByText("Video on another device?").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("lets a phone pick a video it already has, not only open the camera", async () => {
+    setUserAgent(PHONE_UA);
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Choose or record a video" });
+    expect(document.querySelector('input[type="file"]')).not.toHaveAttribute("capture");
   });
 
   it.each([
@@ -2155,7 +2188,9 @@ describe("a described job's page", () => {
         vi.stubGlobal("fetch", reads.read);
         render(<SelfCaptureUpload />);
         const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-        expect([...place.classList]).toEqual(scope === "owner" ? ["bare-screen", "jp-screen", "bare-site-loading"] : ["bare-screen", "bare-site-loading"]);
+        // The page is drawn as the owner's until the job's own read says whose link this is.
+        await waitFor(() => expect([...place.classList]).toEqual(scope === "owner"
+          ? ["bare-screen", "jp-screen", "bare-site-loading"] : ["bare-screen", "bare-site-loading"]));
         await reads.answer(LINK);
         await reads.answer(STATUS);
         expect(screen.queryByText("Checking your link…")).toBeNull();

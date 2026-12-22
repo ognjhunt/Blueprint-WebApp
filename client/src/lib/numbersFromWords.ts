@@ -60,6 +60,8 @@ const NOT_A_THING = new Set([
 ]);
 /** A bare number an hour with nothing named is read as a pace only above this: no hourly pay for these jobs is above 100. */
 const BARE_PACE_MIN = 100;
+/** Whether "N an hour" with no thing named may be pay. Posted words leave such a number out (`jobMoney.ts`). */
+export const bareNumberMayBePay = (value: number, written: string) => value <= BARE_PACE_MIN || /\.\d\d$/.test(written);
 
 /** "N [thing [thing]] an hour" / "per hour" / "/hour", "/hr", "/h"; the same "a minute". Group 1: the thing; 2: hour or minute. */
 const PACE_AFTER = /^\s*(?:([a-z]+(?:\s+[a-z]+)?)\s*)?(?:\/\s*(hour|hr|h|minute|min)\b|\s(?:an?|per)\s+(hour|hr|minute|min)\b)/;
@@ -71,6 +73,20 @@ const WEEK_HOURS_AFTER = /^(?:\s*(?:hours?|hrs?|h)\s*(?:\/\s*(?:week|wk)\b|\s(?:
 const PEOPLE_AFTER = /^(?:\s+(?:people|persons?|workers?|staff|employees?|operators?|packers?|pickers?|associates?|team\s+members?|folders?|sorters?|cleaners?|loaders?|unloaders?|temps?)\b|-(?:person|people|worker|man)\b)/;
 /** "a team of 4", "a crew of four". */
 const TEAM_OF_BEFORE = /\b(?:team|crew|group)\s+of\s+$/;
+
+/** One of the people doing the job, as the thing a figure is said for. */
+const ONE_WORKER = "(?:person|worker|packer|picker|sorter|folder|cleaner|loader|unloader|operator|employee|associate|temp|head)";
+/** Before a figure, in its sentence: "each worker packs", "4 workers each pack", "per person, about". */
+const PER_WORKER_BEFORE = new RegExp(String.raw`(?:\b(?:each|every)\s+(?:of\s+(?:us|them)\b|(?:of\s+(?:our|the)\s+)?(?:(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\s+)?(?:\w+\s+)?${ONE_WORKER}s?\b)`
+  + String.raw`|\b(?:${ONE_WORKER}s|people|staff|they|we)\s+each\b|\b(?:per|for\s+each)\s+${ONE_WORKER}\b)[^.;!?\n]*$`, "i");
+/** Right after a pace: "an hour each", "an hour apiece", "per person", "for each worker", "an hour a person". */
+const PER_WORKER_AFTER = new RegExp(String.raw`^\s*(?:,?\s*(?:each|apiece)(?=\s*(?:$|[.,;:!?)\n]|and\b|so\b))`
+  + String.raw`|,?\s*(?:per|for\s+(?:each|every))\s+${ONE_WORKER}\b|(?:a|an|each|every)\s+${ONE_WORKER}(?=\s*(?:$|[.,;:!?)\n])))`, "i");
+
+/** Whether a figure is said for each worker, not for the team: the words before it, and those after its time. */
+export function saidPerWorker(before: string, after: string): boolean {
+  return PER_WORKER_BEFORE.test(before) || PER_WORKER_AFTER.test(after);
+}
 
 interface Reading { values: Map<Box, Set<number>>; unclear: Set<Box> }
 
@@ -111,11 +127,13 @@ function readDigits(segment: string, start: number, end: number, reading: Readin
   } else {
     // No thing named ("300 an hour"): never pay. Not after pay words, not before them, not a sum with cents, and not a
     // small number ("18 an hour"), which is as likely pay as pace.
-    if (PAY_BEFORE.test(before) || PAY_AFTER.test(after.slice(pace[0].length)) || /\.\d\d$/.test(segment.slice(start, end))) return;
-    if (value <= BARE_PACE_MIN) return;
+    if (PAY_BEFORE.test(before) || PAY_AFTER.test(after.slice(pace[0].length))) return;
+    if (bareNumberMayBePay(value, segment.slice(start, end))) return;
   }
   const unit = pace[2] ?? pace[3];
-  note(reading, "perHour", unit === "minute" || unit === "min" ? value * 60 : value, unclear);
+  // The box is the team's pace, and one worker's is not multiplied by the crew: shifts differ, so that is a guess.
+  const perWorker = saidPerWorker(segment.slice(0, start), segment.slice(end + pace[0].length));
+  note(reading, "perHour", unit === "minute" || unit === "min" ? value * 60 : value, unclear || perWorker);
 }
 
 function readWords(segment: string, start: number, end: number, word: string, reading: Reading) {

@@ -2,8 +2,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, authAdmin: null, default: {} }));
+const launchStore = vi.hoisted(() => ({ ready: true }));
+vi.mock("../utils/taskEvaluationLaunchStore", () => ({ probeTaskEvaluationLaunchStore: async () => ({ ready: launchStore.ready,
+  code: launchStore.ready ? "ok" : "task_evaluation_launch_store_timeout", checked_at_iso: new Date().toISOString() }) }));
 vi.mock("../utils/slack", () => ({ sendSlackMessage: vi.fn(async () => ({ sent: true })) }));
-vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => ({ sent: true })) }));
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => ({ sent: true })),
+  getEmailTransportStatus: () => ({ configured: true, provider: "resend" }),
+  getCityLaunchSenderStatus: () => ({ verificationStatus: "verified", fromEmail: "ops@example.invalid" }) }));
 
 import {
   __resetBetaOpsMonitorForTests,
@@ -21,6 +26,8 @@ function outboxStore(entries: Array<{ id: string; data: Record<string, unknown> 
   return {
     markers,
     reads,
+    runTransaction: async <T>(run: (tx: any) => Promise<T>) => run({ get: (ref: any) => ref.get(),
+      set: (ref: any, data: Record<string, unknown>) => { void ref.set(data); } }),
     collection: (name: string) => ({
       where: (_field: string, _op: string, value: unknown) => ({
         limit: (n: number) => ({
@@ -31,7 +38,8 @@ function outboxStore(entries: Array<{ id: string; data: Record<string, unknown> 
         }),
       }),
       doc: (id: string) => ({
-        get: async () => ({ exists: name === "opsOutboxFailureAlerts" && markers.has(id) }),
+        get: async () => ({ exists: name === "opsOutboxFailureAlerts" && markers.has(id), data: () => markers.get(id) }),
+        set: async (data: Record<string, unknown>) => { markers.set(id, { ...markers.get(id), ...data }); },
         create: async (data: Record<string, unknown>) => {
           if (markers.has(id)) throw Object.assign(new Error("exists"), { code: 6 });
           markers.set(id, data);
@@ -74,6 +82,27 @@ describe("terminal outbox failure scan", () => {
     const third = await scanTerminalOutboxFailures({ store: store as never, alert, email: email as never });
     expect(third.newlyAlerted).toBe(0);
     expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a row again when neither Slack nor the email took it, and never one reported before", async () => {
+    const failed = (id: string) => ({ id: `${id}:task_received`, data: { status: "failed", requestId: id, kind: "task_received" } });
+    const store = outboxStore([failed("req-0"), failed("req-1")]);
+    // A marker as stored before: written when the row was taken, with nothing about delivery.
+    store.markers.set("req-0:task_received", { outbox_key: "req-0:task_received", alerted_at_iso: "2026-12-01T00:00:00.000Z" });
+    const alert = vi.fn(async (_key: string, _text: string) => ({ sent: false }));
+    const email = vi.fn(async () => ({ sent: false }));
+    const start = Date.parse("2026-11-10T12:00:00Z");
+    const scan = (minutes: number) => scanTerminalOutboxFailures({ store: store as never, alert, email: email as never,
+      now: () => start + minutes * 60_000 });
+    expect(await scan(0)).toEqual({ failed: 2, newlyAlerted: 0 });
+    // Slack takes it this time; the key is new, so the 15-minute limit on one key does not swallow it.
+    alert.mockResolvedValue({ sent: true });
+    expect(await scan(5)).toEqual({ failed: 2, newlyAlerted: 1 });
+    expect(new Set(alert.mock.calls.map(call => call[0])).size).toBe(2);
+    expect(String(alert.mock.calls[1][1])).not.toContain("req-0");
+    __resetBetaOpsMonitorForTests();
+    expect(await scan(10)).toEqual({ failed: 2, newlyAlerted: 0 });
+    expect(alert).toHaveBeenCalledTimes(2);
   });
 
   it("is a no-op without Firestore", async () => {
@@ -165,6 +194,24 @@ describe("outbox delivery visibility", () => {
     const backlog = await scanOutboxBacklog({ store: outboxStore(settled) as never, alert, email: vi.fn() as never, now: () => now, maxPending: 50, maxAgeMs: minutes(30) });
     expect(backlog).toEqual({ pending: 0, undelivered: 0, oldestUndeliveredAgeMs: null, unknownRetrying: 0, unknownNeedsPerson: 2, alerting: false });
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  // A company's question whose name check has not succeeded: the site's email is held for up to three days on purpose.
+  it("leaves out an email held on purpose, and still reports a stuck one beside it", async () => {
+    const question = { id: "req-8:company_answered:A-needs_something", data: { status: "pending", lastError: "waiting_for_question_check",
+      nextAttemptAtMs: now + minutes(1), createdAtIso: ago(hours(3)) } };
+    const alert = vi.fn(async (_key: string, _text: string) => undefined);
+    const email = vi.fn(async () => ({ sent: true }));
+    const scan = (rows: Parameters<typeof outboxStore>[0]) => scanOutboxBacklog({ store: outboxStore(rows) as never, alert,
+      email: email as never, now: () => now, maxPending: 2, maxAgeMs: minutes(30) });
+    expect(await scan([question])).toMatchObject({ undelivered: 0, oldestUndeliveredAgeMs: null, heldOnPurpose: 1, alerting: false });
+    expect(await readOutboxStall({ store: outboxStore([question]) as never, now: () => now })).toMatchObject({ status: "moving" });
+    expect(alert).not.toHaveBeenCalled();
+    // Held rows do not use up the read: the refused row behind two of them is still seen.
+    const refused = { id: "req-9:job_sent", data: { status: "pending", attempts: 1, nextAttemptAtMs: now + minutes(5),
+      lastError: "rate_limit_exceeded", createdAtIso: ago(minutes(31)) } };
+    expect(await scan([question, { ...question, id: "q2" }, refused])).toMatchObject({ undelivered: 1, heldOnPurpose: 2, alerting: true });
+    expect(email).toHaveBeenCalledTimes(1);
   });
 
   it("answers the health endpoint from the oldest undelivered age alone", async () => {
@@ -280,5 +327,20 @@ describe("beta ops monitor loop", () => {
     startBetaOpsMonitor({ lease })();
     delete process.env.BLUEPRINT_BETA_OPS_MONITOR_ENABLED;
     expect(lease.start).not.toHaveBeenCalled();
+  });
+});
+
+describe("launch readiness", () => {
+  // The monitor pass and /health/ready share one remembered status: two definitions posted "recovered" during an outage.
+  it("is one definition for the monitor pass and /health/ready, the launch store included", async () => {
+    const { buildLaunchReadinessWithWorkerFacts } = await import("../utils/launch-readiness");
+    launchStore.ready = false;
+    const down = await buildLaunchReadinessWithWorkerFacts();
+    expect(down).toMatchObject({ status: "not_ready", checks: { taskEvaluationLaunchStore: false } });
+    expect(down.blockers).toContain("taskEvaluationLaunchStore: Task Evaluation launch Firestore probe failed (task_evaluation_launch_store_timeout).");
+    launchStore.ready = true;
+    const up = await buildLaunchReadinessWithWorkerFacts();
+    expect(up.checks.taskEvaluationLaunchStore).toBe(true);
+    expect(up.blockers.join()).not.toContain("taskEvaluationLaunchStore");
   });
 });

@@ -188,11 +188,13 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
   const detail = useQuery({
     queryKey: ["admin-job-console", "detail", requestId],
     enabled: Boolean(api.currentUser),
+    // A live console: opening a view reads it (the app's default, never stale, is for pages one visit long).
+    staleTime: 0,
     queryFn: () => api.get<AdminJobDetail>(`/api/admin/jobs/${encodeURIComponent(requestId)}`),
   });
   const data = detail.data;
   const back = <BareBack onClick={onBack}>‹ All jobs</BareBack>;
-  if (detail.error) return <>{back}<h1>Job</h1><BareNotice role="alert">{(detail.error as Error).message}</BareNotice></>;
+  if (detail.error && !data) return <>{back}<h1>Job</h1><BareNotice role="alert">{(detail.error as Error).message}</BareNotice></>;
   if (!data) return <>{back}<h1>Job</h1><p className="bare-helper" role="status">Loading the job…</p></>;
 
   const { job, standing } = data;
@@ -206,6 +208,8 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
 
   return <>
     {back}
+    {/* A later read that fails leaves the page, and a hold being written, as it was. */}
+    {detail.error ? <BareNotice role="alert">{(detail.error as Error).message}</BareNotice> : null}
     {/* 1. The job. */}
     <h1>{title}</h1>
     {sub ? <p className="bare-sub">{sub}</p> : null}
@@ -215,6 +219,7 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
     <p className="bare-helper">Job {data.requestId}</p>
     {/* The private research of the site's company: two flags for staff, never shown to a company, never a stop. */}
     {job.siteCompany ? <p className="bare-helper">{job.siteCompany.line}</p> : null}
+    {job.emailStopped ? <p className="bare-helper">Email to this site is stopped: a spam report, a bounce or the provider blocked its address.</p> : null}
 
     {/* 2. Where it stands: the outlook the site's own page shows, and the records beside it. */}
     <BareRows title="Where it stands">
@@ -279,6 +284,7 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
   const jobs = useInfiniteQuery({
     queryKey: ["admin-job-console", "list"],
     enabled: Boolean(api.currentUser),
+    staleTime: 0,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();

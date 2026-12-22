@@ -895,6 +895,8 @@ export interface PipelineAttachment {
   pipeline_prefix: string;
   artifacts: PipelineArtifacts;
   synced_at?: FirebaseFirestore.Timestamp | string | null;
+  /** Older records carry the verdict here; the Pipeline now reports it on `evaluation_readiness`. */
+  rights_review_status?: "cleared" | "needs_review" | "blocked" | null;
 }
 
 // The full inbound request document stored in Firestore

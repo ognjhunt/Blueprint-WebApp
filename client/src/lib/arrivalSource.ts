@@ -159,10 +159,11 @@ export function currentArrivalSource(on = arrivalSourceTabStorageOn()): ArrivalS
 }
 
 /** A link on Fullshift's own site with this page's `ref` and `utm_*` added, where the link has none of its own. */
-export function withArrivalTags(href: string, origin: string, source: ArrivalSource | null): string {
-  if (!source) return href;
+export function withArrivalTags(href: string, origin: string, source: ArrivalSource | null, page: string = origin): string {
+  // An anchor within the page only scrolls: rewritten, it would open another page.
+  if (!source || href.startsWith("#")) return href;
   let url: URL;
-  try { url = new URL(href, origin); } catch { return href; }
+  try { url = new URL(href, page); } catch { return href; }
   if (url.origin !== origin || url.pathname.startsWith("/api/")) return href;
   if (LINK_TAGS.some(([, name]) => url.searchParams.has(name))) return href;
   let added = false;
@@ -184,7 +185,7 @@ export function carryArrivalTagsOnLinks(): void {
     if (!anchor || anchor.hasAttribute("download")) return;
     const source = currentArrivalSource(false);
     const href = anchor.getAttribute("href") ?? "";
-    const next = withArrivalTags(href, window.location.origin, source);
+    const next = withArrivalTags(href, window.location.origin, source, window.location.href);
     if (next !== href) anchor.setAttribute("href", next);
   }, true);
 }

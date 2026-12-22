@@ -1,5 +1,5 @@
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
-import { undeliveredAgeMs, unknownRowState } from "./captureOutboxRetry";
+import { deliberateWait, undeliveredAgeMs, unknownRowState } from "./captureOutboxRetry";
 
 /**
  * Counts and ages of the customer email outbox. Read-only, and numbers only:
@@ -33,6 +33,8 @@ export type OutboxDeliveryHealth = {
   unknownRetrying: number;
   /** `unknown` rows that are not sent again automatically. */
   unknownNeedsPerson: number;
+  /** Rows held on purpose (`deliberateWait`), in none of the counts above; absent when there are none. */
+  heldOnPurpose?: number;
 };
 
 /** Reads at most `maxPerStatus` rows of each waiting status; below that the counts and the oldest age are exact. */
@@ -40,9 +42,11 @@ export async function readOutboxDeliveryHealth(store: OutboxHealthStore, nowMs: 
   const read = async (status: string, limit: number) =>
     (await store.collection(CAPTURE_OUTBOX_COLLECTION).where("status", "==", status).limit(limit).get())
       .docs.map((doc) => doc.data() || {});
-  const [pending, claimed, dispatching, unknown] = await Promise.all([
-    read("pending", maxPerStatus), read("claimed", maxPerStatus), read("dispatching", maxPerStatus), read("unknown", UNKNOWN_READ_LIMIT),
+  const [allPending, claimed, dispatching, unknown] = await Promise.all([
+    // Read past the threshold, so rows held on purpose do not push a stuck one out of the read.
+    read("pending", Math.max(maxPerStatus, UNKNOWN_READ_LIMIT)), read("claimed", maxPerStatus), read("dispatching", maxPerStatus), read("unknown", UNKNOWN_READ_LIMIT),
   ]);
+  const pending = allPending.filter((row) => !deliberateWait(row));
   const retrying = unknown.filter((row) => unknownRowState(row, nowMs) === "retrying");
   const waiting = [...pending, ...claimed, ...dispatching, ...retrying];
   const ages = waiting.map((row) => undeliveredAgeMs(row, nowMs)).filter((age) => Number.isFinite(age));
@@ -52,6 +56,7 @@ export async function readOutboxDeliveryHealth(store: OutboxHealthStore, nowMs: 
     oldestUndeliveredAgeMs: ages.length ? Math.max(...ages) : null,
     unknownRetrying: retrying.length,
     unknownNeedsPerson: unknown.length - retrying.length,
+    ...(allPending.length > pending.length ? { heldOnPurpose: allPending.length - pending.length } : {}),
   };
 }
 

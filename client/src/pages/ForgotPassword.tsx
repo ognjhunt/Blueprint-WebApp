@@ -1,18 +1,22 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { LineIcon } from "@/components/site/BenchArt";
 import { withCsrfHeader } from "@/lib/csrf";
+import { useTypedBeforeReady } from "@/lib/useTypedBeforeReady";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  useTypedBeforeReady(field, setEmail);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (isLoading) return;
+    // Nothing is asked for, and nothing confirmed, without an address.
+    if (isLoading || !email.trim()) return void field.current?.focus();
     setIsLoading(true);
     try {
       await fetch("/api/password-reset", {
@@ -32,7 +36,7 @@ export default function ForgotPassword() {
       <a className="auth-back" href="/sign-in"><LineIcon name="prev" />Back to sign in</a>
       <h1>Reset your password</h1>
       <form method="post" className="auth-form auth-reset-form" onSubmit={handleSubmit} aria-label="Reset password" aria-busy={isLoading}>
-        <div className="auth-field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" required disabled={isLoading} /></div>
+        <div className="auth-field"><label htmlFor="email">Email</label><input ref={field} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" required disabled={isLoading} /></div>
         <button type="submit" className="auth-primary" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Sending…</> : "Send reset link"}</button>
       </form>
     </>}

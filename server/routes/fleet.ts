@@ -150,13 +150,15 @@ router.post("/stations", async (req, res) => {
       if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) return res.sendStatus(400);
       const ref = stations.doc(id), grant = db.collection("fleetMembers").doc(hash(id + ":" + posterKey));
       const code = randomBytes(8).toString("hex").toUpperCase();
-      const ok = await db.runTransaction(async tx => {
+      const refused = await db.runTransaction(async tx => {
         const current = (await tx.get(ref)).data(), allowed = (await tx.get(grant)).data();
-        if (!current || current.secretHash || allowed?.role !== "technician" || current.posterKey !== allowed.posterKey) return false;
+        if (!current || allowed?.role !== "technician" || current.posterKey !== allowed.posterKey) return 403;
+        // Allowed, but someone connected it first: not the same answer as a refusal.
+        if (current.secretHash) return 409;
         tx.update(ref,{codeFor:posterKey,pairHash:hash(code), expires:Date.now()+600000});
-        return true;
+        return null;
       });
-      return ok ? res.json({code}) : res.sendStatus(403);
+      return refused ? res.sendStatus(refused) : res.json({code});
     }
     const parsed = action.safeParse(req.body);
     if (!parsed.success) return res.sendStatus(400);

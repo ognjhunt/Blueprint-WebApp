@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareGrowingTextarea } from "@/components/bare/BareForm";
 import { SUCCESS_RULE_DRAFTED, SUCCESS_RULE_EMPTY, SUCCESS_RULE_MAX, SUCCESS_RULE_NOT_SAVED, SUCCESS_RULE_SAVE, SUCCESS_RULE_SAVED } from "@/lib/successQuestion";
+import { messageOf } from "@/lib/messageOf";
 
 /** The job's success rule on file, as the page's brief read has it. */
 export type SuccessCriteriaOnFile = { successDefinition: string | null; successRate: number | null; cycleTimeSeconds: number | null;
@@ -62,7 +63,7 @@ export function SuccessRuleForm({ id, token, question, criteria, draft = null, h
       onSaved?.(answer);
     } catch (cause) {
       setState("failed");
-      setError(cause instanceof Error && cause.message ? cause.message : SUCCESS_RULE_NOT_SAVED);
+      setError(messageOf(cause, SUCCESS_RULE_NOT_SAVED));
     }
   }
   return <form className="dj-success-rule" onSubmit={event => void save(event)} aria-labelledby={`${id}-question`}>

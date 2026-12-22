@@ -19,6 +19,7 @@ import { JOB_FACT_CHOICES } from "./jobFacts";
 import { sanitizeDeploymentsAgreed } from "./finalTerms";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
+import { momentInWords, SERVER_ZONE } from "./dateWords";
 
 /**
  * The statement a company agrees to when it publishes its offer: a recorded statement, pinned word for word in
@@ -234,6 +235,19 @@ export const PILOT_WEEKS_MAX = 26;
 /** The heaviest-item limit's bounds, in kg, as the quick questions take a typed weight. */
 export const PILOT_MAX_KG_MIN = 0.1;
 export const PILOT_MAX_KG_MAX = 100_000;
+/** Said by the form and by the server for a limit that is not a number of kilograms in those bounds. */
+export const PILOT_MAX_KG_REFUSED = `Enter the heaviest item in kg, from ${PILOT_MAX_KG_MIN} to ${PILOT_MAX_KG_MAX.toLocaleString("en-US")}, or leave it empty.`;
+// Commas only between groups of three, so "1,5" is refused rather than read as 15.
+const TYPED_WEIGHT = /^((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*([a-z]*)\.?$/i;
+const WEIGHT_UNIT_WORDS = { kg: /^(?:|kg|kgs|kilo|kilos|kilogram|kilograms)$/i, lb: /^(?:|lb|lbs|pound|pounds)$/i };
+/**
+ * A weight as typed into a box for `unit`: one number, which may be followed by that unit. Null for anything else (the
+ * other unit, a range, two numbers, words): null is never "no limit", which only an empty box says.
+ */
+export function typedWeight(text: string, unit: "kg" | "lb"): number | null {
+  const read = TYPED_WEIGHT.exec(text.trim());
+  return read && WEIGHT_UNIT_WORDS[unit].test(read[2]) ? Number(read[1].replace(/,/g, "")) : null;
+}
 /** The robot's pace an offer may state (`PilotOfferTerms.itemsPerHour`): a whole number of items an hour, 1 to this. */
 export const ITEMS_PER_HOUR_MAX = 100_000;
 /** Whether a value is a pace an offer may state: a whole number from 1 to `ITEMS_PER_HOUR_MAX`. */
@@ -358,6 +372,8 @@ export interface PilotOfferView extends PilotOfferBody {
 export interface PilotOfferLine {
   index: 1 | 2 | 3;
   published: boolean;
+  /** Published under a statement that lists the company for anyone to see. */
+  lists?: true;
   kinds: OfferJobType[];
   robotKinds?: import("./companyProfiles").RobotKind[];
   updatedAtIso?: string;
@@ -754,11 +770,7 @@ export interface SitePilotOffers {
   waitingForListing?: true;
 }
 
-const pilotDate = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value
-    : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-};
+const pilotDate = (value: string) => momentInWords(value, { year: "numeric", month: "short", day: "numeric" }) ?? value;
 export const pilotRequestedLine = (atIso: string) => `Asked to meet on ${pilotDate(atIso)}. Waiting for the company.`;
 /** A request the company did not answer in time (`ended`): no button on this card, the site asks another company. */
 export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
@@ -1069,7 +1081,7 @@ export const PILOT_REQUEST_ENDS_AFTER_DAYS = 14;
 export const PILOT_REQUEST_REMINDER_SUBJECT = "A site is waiting to hear from you";
 export const pilotRequestReminderSubject = (title: string | null | undefined) =>
   title?.trim() ? `${PILOT_REQUEST_REMINDER_SUBJECT}: ${title.trim()}` : PILOT_REQUEST_REMINDER_SUBJECT;
-const emailDay = (atIso: string) => new Date(atIso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+const emailDay = (atIso: string) => momentInWords(atIso, { month: "long", day: "numeric" }, SERVER_ZONE);
 export const pilotRequestReminderBody = (requestedAtIso: string, endsAtIso: string) => `A site asked for your deployment offer on `
   + `${emailDay(requestedAtIso)} and is waiting to hear from you. Open the job to confirm, ask a question or say it is not a fit. `
   + `If you do not answer by ${emailDay(endsAtIso)}, the request ends.`;

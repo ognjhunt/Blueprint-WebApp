@@ -3,6 +3,7 @@ import { isTruthyEnvValue } from "../config/env";
 import { getCityLaunchSenderStatus, getEmailTransportStatus } from "./email";
 import { getHostedSessionLiveStoreStatus } from "./hosted-session-live-store";
 import { describeSiteVideoEvidenceConfig } from "./siteVideoEvidenceConfig";
+import { probeTaskEvaluationLaunchStore } from "./taskEvaluationLaunchStore";
 import { readWorkerHeartbeat, type WorkerHeartbeatReading, type WorkerWithdrawalNoticeReport } from "./workerHeartbeat";
 
 type LaunchCheck = {
@@ -260,19 +261,35 @@ export function withdrawalNoticeLaunchCheck(report: WorkerWithdrawalNoticeReport
 }
 
 /**
- * The launch readiness snapshot with the facts only the worker knows. `/health/ready` and the ops monitor's readiness
- * pass both use it, so the blocker reaches Slack even when nothing polls `/health/ready`.
+ * The launch readiness snapshot with the facts only the worker knows and the launch store probed (the probe has its
+ * own timeout). `/health/ready` and the ops monitor's readiness pass both use it: one definition, so the blocker reaches
+ * Slack even when nothing polls `/health/ready`, and neither says "recovered" while the other still sees it.
  */
 export async function buildLaunchReadinessWithWorkerFacts(options: { readWorker?: () => Promise<WorkerHeartbeatReading> } = {}) {
   const base = buildLaunchReadinessSnapshot();
   const reading = await (options.readWorker || readWorkerHeartbeat)().catch(() => null);
   const withdrawalNotice = withdrawalNoticeLaunchCheck(reading?.withdrawalNotice ?? null);
   const blocked = withdrawalNotice.required && !withdrawalNotice.ready;
+  const smoke = isLocalLaunchSmokeProfile();
+  const launchStore = smoke
+    ? { ready: true, code: "local_smoke", checked_at_iso: new Date().toISOString() }
+    : await probeTaskEvaluationLaunchStore();
+  const launchStoreCheck = {
+    required: !smoke,
+    ready: launchStore.ready,
+    detail: launchStore.ready
+      ? "Task Evaluation launch Firestore is reachable."
+      : `Task Evaluation launch Firestore probe failed (${launchStore.code}).`,
+  };
+  const storeBlocked = launchStoreCheck.required && !launchStoreCheck.ready;
   return {
     ...base,
-    status: blocked ? ("not_ready" as const) : base.status,
-    checks: { ...base.checks, withdrawalNotice: !blocked },
-    blockers: blocked ? [...base.blockers, launchBlockerMessage("withdrawalNotice", withdrawalNotice)] : base.blockers,
-    dependencies: { ...base.dependencies, launchChecks: { ...base.dependencies.launchChecks, withdrawalNotice } },
+    status: blocked || !launchStore.ready ? ("not_ready" as const) : base.status,
+    checks: { ...base.checks, withdrawalNotice: !blocked, taskEvaluationLaunchStore: launchStore.ready },
+    blockers: [...base.blockers,
+      ...(blocked ? [launchBlockerMessage("withdrawalNotice", withdrawalNotice)] : []),
+      ...(storeBlocked ? [launchBlockerMessage("taskEvaluationLaunchStore", launchStoreCheck)] : [])],
+    dependencies: { ...base.dependencies, taskEvaluationLaunchStore: launchStore,
+      launchChecks: { ...base.dependencies.launchChecks, withdrawalNotice, taskEvaluationLaunchStore: launchStoreCheck } },
   };
 }

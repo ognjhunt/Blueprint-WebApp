@@ -368,6 +368,31 @@ describe("request races and accessible options", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
+  it("keeps the list when content loading above moves the page under a field that stays where it is, and closes on the next real scroll", async () => {
+    fetchMock.mockResolvedValue(photon([{ name: "Austin", state: "Texas", country: "United States" }]));
+    let top = 300;
+    const rect = vi.spyOn(HTMLInputElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top, bottom: top + 48, left: 0, right: 300,
+      width: 300, height: 48, x: 0, y: top, toJSON: () => ({}) }));
+    const scrolledTo = (y: number) => { Object.defineProperty(window, "scrollY", { configurable: true, value: y }); fireEvent.scroll(window); };
+    try {
+      fireEvent.change(field(), { target: { value: "austin" } });
+      // The browser holds what is on screen in place: the page's offset grows, the field has not moved. The first time
+      // it does so just before the list opens, and the page hears of it after.
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 40 });
+      await screen.findByRole("listbox");
+      scrolledTo(40);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      scrolledTo(75);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      top = 260;
+      scrolledTo(115);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    } finally {
+      rect.mockRestore();
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+    }
+  });
+
   it("does not cancel suggestions when scrolling the options", async () => {
     fetchMock.mockResolvedValue(photon([{ name: "Durham" }]));
     const input = field();

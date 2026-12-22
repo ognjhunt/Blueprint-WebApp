@@ -110,7 +110,10 @@ export async function recordWebsiteCaptureWithdrawal(params: {
       request: { consent_attestation: { granted: false, revoked_at_iso: withdrawal.requestedAtIso } },
       workspace_task: { paused: true }, briefReviewPending: false,
       capture_coverage_pending: false, coverageReviewPending: false,
-      capture_withdrawal: withdrawal, captureWithdrawalPending: true, captureDeletionPending: true }, { merge: true });
+      capture_withdrawal: withdrawal, captureWithdrawalPending: true, captureDeletionPending: true,
+      // A planned site visit is cancelled after this commits (`cancelVisitsOfWithdrawnJob`), so nothing about a visit can
+      // hold the withdrawal back; the worker retries until it is done.
+      siteVisitCancelPending: true }, { merge: true });
     for (const notice of notices) transaction.set(notice.ref, notice.data);
     for (const run of runs.docs) if (run.data().state === "requested") transaction.set(run.ref, {
       cancellationRequested: true, dispatchPending: false,
@@ -128,6 +131,9 @@ export async function recordWebsiteCaptureWithdrawal(params: {
   resetOpenNowDemandCache();
   // Its public page answers 410 at once (`publicJobPages.ts`); loaded here so this module does not import the page index.
   await import("./publicJobPages").then(({ forgetPublicJobIndex }) => forgetPublicJobIndex()).catch(() => undefined);
+  // Not awaited: the worker does it again if this instance does not finish.
+  if (recorded.created) void import("./siteVisit").then(({ cancelVisitsOfWithdrawnJob }) => cancelVisitsOfWithdrawnJob(params.requestId))
+    .catch(error => logger.warn({ error, requestId: params.requestId }, "A withdrawn job's site visit is not cancelled yet; the worker tries again"));
   // The Pipeline takes its company copies back within a minute rather than at its next read. Best effort, not awaited.
   if (recorded.created) {
     try {
@@ -245,6 +251,8 @@ export function startWebsiteCaptureWithdrawalWorker() {
     if (stopped) return;
     try { await forwardWebsiteCaptureWithdrawals(); await recordWorkerLoopPass("withdrawal"); }
     catch (error) { logger.error({ error }, "Website withdrawal handoff remains pending"); }
+    try { await (await import("./siteVisit")).cancelPendingWithdrawnVisits(); }
+    catch (error) { logger.error({ error }, "A withdrawn job's site visit remains to be cancelled"); }
     if (!stopped) { timer = setTimeout(run, 60_000); timer.unref(); }
   };
   timer = setTimeout(run, 5_000); timer.unref();

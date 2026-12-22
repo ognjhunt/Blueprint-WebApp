@@ -49,12 +49,27 @@ describe("OpenAI host pin", () => {
     expect(result.status).toBe("failed");
     expect(result.error).toContain("openai_base_url_names_another_host");
     expect(JSON.stringify(result)).not.toContain("other-company");
+    expect(result.artifacts).toMatchObject({ inference_not_invoked: true });
     expect(created).not.toHaveBeenCalled();
     vi.stubEnv("OPENAI_BASE_URL", "");
     vi.resetModules();
     await import("../agents/adapters/openai-responses");
     expect(constructed.at(-1)).toMatchObject({ baseURL: "https://api.openai.com/v1" });
   });
+
+  it.each([["BLUEPRINT_OPENAI_AGENT_MAX_INPUT_TOKENS", "input exceeds"],
+    ["BLUEPRINT_OPENAI_AGENT_MAX_INFERENCE_COST_USD", "exceeds the configured cost cap"]])(
+    "says no request was made when %s refuses the run before it", async (setting, error) => {
+      vi.stubEnv(setting, "0.000001");
+      const { runOpenAIResponsesTask } = await import("../agents/adapters/openai-responses");
+      const { freeTextRedactionTask } = await import("../agents/tasks/free-text-redaction");
+      const result = await runOpenAIResponsesTask({ kind: "free_text_redaction", provider: "openai_responses",
+        runtime: "openai_responses", model: "gpt-6-luna", input: {}, tool_policy: { mode: "api" }, session_policy: {},
+        definition: { ...freeTextRedactionTask, build_prompt: () => "Sort this." } } as never);
+      expect(result.error).toContain(error);
+      expect(result.artifacts).toMatchObject({ inference_not_invoked: true });
+      expect(created).not.toHaveBeenCalled();
+    });
 
   it("the follow-up picker builds no OpenAI client of its own", async () => {
     // It goes through the runtime's pinned adapter.

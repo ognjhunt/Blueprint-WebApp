@@ -398,66 +398,92 @@ export async function upsertRobotTeamFromIntake(params: {
 }): Promise<RobotTeamRecord | null> {
   if (!db) return null;
 
-  const id = `team_${params.company
+  const slug = params.company
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
-    .slice(0, 60)}`;
+    .slice(0, 60);
+  const base = `team_${slug || "team"}`;
+  const sender = params.contactEmail?.trim().toLowerCase() || null;
+  // The company's name is typed, so it names no record of its own: an intake returns only to a row an intake made with
+  // the same contact email, never to one somebody else created.
+  const isSenders = (row: RobotTeamRecord | undefined) => Boolean(sender && row?.inboundRequestId && !row.registrationSource
+    && (!row.accountUid || row.accountUid === params.accountUid) && row.contactEmail?.trim().toLowerCase() === sender);
+  const accountTeamId = await findAccountTeamForIntake({ accountUid: params.accountUid ?? null, contactEmail: sender })
+    .catch((error) => {
+      logger.warn({ error }, "Robot-team identity linking failed; continuing unlinked");
+      return null;
+    });
+  const teams = db.collection(ROBOT_TEAMS_COLLECTION);
 
-  const existing = (await getRobotTeam(id)) ?? {
-    id,
-    name: params.company,
-    status: "applied" as RobotTeamStatus,
-    capability: {},
-    fieldProvenance: {},
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  };
+  // One transaction, so two first intakes under one name cannot both take the bare id.
+  const { record, priorCanonical, changed } = await db.runTransaction(async (tx) => {
+    const bare = await tx.get(teams.doc(base));
+    let found = bare.exists && isSenders(bare.data() as RobotTeamRecord) ? (bare.data() as RobotTeamRecord) : null;
+    let id = base;
+    if (!found && sender) {
+      const suffixed = new RegExp(`^${base}_[0-9a-f]{10}$`);
+      const own = (await tx.get(teams.where("contactEmail", "==", sender).limit(50))).docs
+        .find((doc) => suffixed.test(doc.id) && isSenders(doc.data() as RobotTeamRecord));
+      if (own) {
+        found = own.data() as RobotTeamRecord;
+        id = own.id;
+      }
+    }
+    if (!found && bare.exists) id = `${base}_${crypto.randomBytes(5).toString("hex")}`;
+    const existing: RobotTeamRecord = found ? readTeamRecord(found) : {
+      id,
+      name: params.company,
+      status: "applied" as RobotTeamStatus,
+      capability: {},
+      fieldProvenance: {},
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
 
-  const { capability, fieldProvenance, changed } = mergeCapability(
-    existing,
-    {
-      payloadCapacity: params.spec.payloadCapacity,
-      humanProximity: params.spec.humanProximity,
-      cycleTime: params.spec.cycleTime,
-      dutyCycle: params.spec.dutyCycle,
-      demonstratedSuccessRate: params.spec.demonstratedSuccessRate,
-      lighting: params.spec.lighting,
-      budgetBand: params.spec.budgetBand,
-      objectHandling: params.spec.objectHandling,
-      taskFamily: params.spec.taskFamily,
-      deploymentGeography: params.gates.deploymentGeography,
-    },
-    { grade: "self_reported", source: `inboundRequest:${params.requestId}` },
-  );
+    const { capability, fieldProvenance, changed } = mergeCapability(
+      existing,
+      {
+        payloadCapacity: params.spec.payloadCapacity,
+        humanProximity: params.spec.humanProximity,
+        cycleTime: params.spec.cycleTime,
+        dutyCycle: params.spec.dutyCycle,
+        demonstratedSuccessRate: params.spec.demonstratedSuccessRate,
+        lighting: params.spec.lighting,
+        budgetBand: params.spec.budgetBand,
+        objectHandling: params.spec.objectHandling,
+        taskFamily: params.spec.taskFamily,
+        deploymentGeography: params.gates.deploymentGeography,
+      },
+      { grade: "self_reported", source: `inboundRequest:${params.requestId}` },
+    );
 
-  const record: RobotTeamRecord = {
-    ...existing,
-    name: params.company,
-    inboundRequestId: params.requestId,
-    contactEmail: params.contactEmail ?? existing.contactEmail ?? null,
-    // An application is an application. It never promotes a team to engaged.
-    status: existing.status === "declined" ? "declined" : existing.status || "applied",
-    capability,
-    fieldProvenance,
-    capabilityDescription: params.capabilityDescription ?? existing.capabilityDescription ?? null,
-    evidenceBar: params.evidenceBar ?? existing.evidenceBar ?? null,
-    updatedAt: nowIso(),
-  };
+    const record: RobotTeamRecord = {
+      ...existing,
+      id,
+      name: params.company,
+      inboundRequestId: params.requestId,
+      contactEmail: sender ?? existing.contactEmail ?? null,
+      // An application is an application. It never promotes a team to engaged.
+      status: existing.status === "declined" ? "declined" : existing.status || "applied",
+      capability,
+      fieldProvenance,
+      capabilityDescription: params.capabilityDescription ?? existing.capabilityDescription ?? null,
+      evidenceBar: params.evidenceBar ?? existing.evidenceBar ?? null,
+      updatedAt: nowIso(),
+    };
 
-  // Point this intake row at the account-bound team that runs evaluations,
-  // so the team that is measured and the team that is recommended resolve to
-  // one identity. Pointers only, never a merge; an existing link is kept.
-  const priorCanonical = (existing as RobotTeamRecord).canonicalTeamId ?? null;
-  const canonicalTeamId = priorCanonical
-    ?? await findAccountTeamForIntake({ accountUid: params.accountUid ?? null, contactEmail: record.contactEmail ?? null })
-      .catch((error) => {
-        logger.warn({ robotTeamId: id, error }, "Robot-team identity linking failed; continuing unlinked");
-        return null;
-      });
-  if (canonicalTeamId && canonicalTeamId !== id) record.canonicalTeamId = canonicalTeamId;
+    // Point this intake row at the account-bound team that runs evaluations,
+    // so the team that is measured and the team that is recommended resolve to
+    // one identity. Pointers only, never a merge; an existing link is kept.
+    const priorCanonical = existing.canonicalTeamId ?? null;
+    const canonicalTeamId = priorCanonical ?? accountTeamId;
+    if (canonicalTeamId && canonicalTeamId !== id) record.canonicalTeamId = canonicalTeamId;
 
-  await writeRecord(record);
+    tx.set(teams.doc(id), { ...record, updatedAt: nowIso() }, { merge: true });
+    return { record, priorCanonical, changed };
+  });
+  const id = record.id;
   if (record.canonicalTeamId && !priorCanonical) {
     await db
       .collection(ROBOT_TEAMS_COLLECTION)

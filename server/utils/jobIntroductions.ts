@@ -326,9 +326,11 @@ export async function siteProgressMark(intro: Record<string, any>, step: Introdu
   const { OUTCOME_OF_PAGE_MARK } = await import("./jobOutcomes");
   const { outcomeQuestionsEnded } = await import("./jobOutcomeGate");
   const fresh = done && (typeof prior[field] !== "string" || options.alwaysAnswer === true);
-  const answered = fresh && (options.alwaysAnswer === true || !outcomeQuestionsEnded({ outcomes: intro.outcomes }, "site"));
+  const answered = fresh && (options.alwaysAnswer === true || !outcomeQuestionsEnded({ outcomes: intro.outcomes, finalTerms: intro.finalTerms }, "site"));
   const outcomes = answered ? [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
-    { by: "site", state: OUTCOME_OF_PAGE_MARK[step], atIso: String(progress[field]), source: "page" }] : null;
+    // An answer asked for afresh is dated now; the progress mark keeps its first date.
+    { by: "site", state: OUTCOME_OF_PAGE_MARK[step], atIso: options.alwaysAnswer ? options.atIso ?? now().toISOString() : String(progress[field]),
+      source: "page" }] : null;
   return { progress, outcomes, field };
 }
 
@@ -351,7 +353,7 @@ export async function markIntroductionProgress(input: { requestId: string; alias
     const { progress, outcomes } = await siteProgressMark(intro, input.step, input.done, now);
     const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
     tx.update(ref, { progress: { ...progress, updatedAtIso: now().toISOString(), markedBy: "site" },
-      ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) } : {}) });
+      ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes, intro.finalTerms) } : {}) });
     return { ok: true, progress: Object.fromEntries(Object.entries(progress).filter(([key]) => key === "visitAtIso" || key === "pilotAtIso")) };
   });
 }

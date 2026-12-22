@@ -51,3 +51,21 @@ it("shows neither the status nor the button for an approved company that is in, 
   expect(approvalLinkLine({ notYetIn: true, lastLinkAtIso: null, lapsesAtIso: null, lapsed: null }))
     .toBe("When its set-up link lapses is not on record.");
 });
+
+it("shows an invitation link on its own company's card, and none after a failed press for another", async () => {
+  const approved = (key: string, company: string) => ({ ...waiting, id: key.repeat(64), company, status: "approved",
+    approvalLink: { queuedAtIso: "2026-11-01T00:00:00.000Z" } });
+  const [first, second] = [approved("b", "First company"), approved("c", "Second company")];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes(`${second.id}/invitation`)
+    ? { ok: false, json: async () => ({ error: "Could not refresh the invitation." }) }
+    : { ok: true, json: async () => url.includes("/invitation") ? { invitationUrl: "https://example.invalid/first" }
+      : { applications: [first, second], count: 2 } }));
+  render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
+  const cardOf = async (company: string) => (await screen.findByText(`Fixture applicant · ${company}`)).closest<HTMLElement>("[id^='application-']")!;
+  const firstCard = await cardOf("First company");
+  fireEvent.click(within(firstCard).getByRole("button", { name: "Get invitation link" }));
+  expect(await within(firstCard).findByRole("link", { name: "Open approved account invitation" })).toHaveAttribute("href", "https://example.invalid/first");
+  fireEvent.click(within(await cardOf("Second company")).getByRole("button", { name: "Get invitation link" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh the invitation.");
+  expect(screen.queryByRole("link", { name: "Open approved account invitation" })).toBeNull();
+});

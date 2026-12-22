@@ -6,6 +6,7 @@
  */
 import { dbAdmin as db } from '../../client/src/lib/firebaseAdmin';
 import type { OutboxEntry } from './captureOutbox';
+import { emailAddressBlocked } from './email-suppression';
 import { savedUpdatePreferences } from './updatePreferences';
 import { accessRecordId, type RobotTeamAccessRecord } from './robotTeamEarlyAccess';
 import { loadCompanyJobAccess } from './teamJobAccess';
@@ -66,8 +67,8 @@ export function companyJobEmailChoice(record: { preferencesAccountUid?: string |
 
 /** The suppression scopes that stop an optional job email. */
 export function suppressedForJobAlerts(blocked: Record<string, any> | undefined): boolean {
-  return blocked?.global_suppressed === true || (blocked?.suppressed_scopes ?? []).some((scope: string) =>
-    ['all', 'lifecycle', 'growth_campaign', 'optional_updates'].includes(scope));
+  return emailAddressBlocked(blocked) || (blocked?.suppressed_scopes ?? []).some((scope: string) =>
+    ['lifecycle', 'growth_campaign', 'optional_updates'].includes(scope));
 }
 
 /** Shared dispatch gate. Every read participates in the transaction. Other kinds pass. */

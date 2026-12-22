@@ -55,8 +55,9 @@ Create one Resend webhook endpoint at
 `email.sent`, `email.delivered`, `email.bounced`, `email.complained`,
 `email.failed`, and `email.suppressed`. Store its `whsec_...` signing secret as
 `RESEND_WEBHOOK_SECRET` in Render. The endpoint verifies the original request
-body with Svix headers, records events idempotently, and applies complaint
-suppression to lifecycle and growth campaigns.
+body with Svix headers and records events idempotently. A complaint, a permanent
+bounce or a provider suppression stops later email to that address, but for mail
+its owner has just asked for and the request to delete a withdrawn job's copies.
 
 Remove `SENDGRID_*` and `SMTP_*` variables from Render only after the Resend
 release is live and a controlled send plus webhook delivery proof has passed.

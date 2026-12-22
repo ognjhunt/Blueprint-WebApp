@@ -29,24 +29,36 @@ export default function YourJobs() {
   useEffect(() => {
     if (fleet) return;
     let active = true;
-    setState("loading");
+    // A list already on screen stays while it is read again, and a read that fails leaves it.
+    const failed = () => setState(now => now === "ready" ? now : "error");
+    setState(now => now === "ready" ? now : "loading");
     fetch(`/api/your-jobs/${encodeURIComponent(token)}`, { referrerPolicy: "no-referrer" }).then(async response => {
       if (!active) return;
       if (response.status === 404) { setState("ended"); return; }
       const body = await response.json().catch(() => null) as { jobs?: unknown } | null;
-      if (!response.ok || !Array.isArray(body?.jobs)) { setState("error"); return; }
+      if (!response.ok || !Array.isArray(body?.jobs)) { failed(); return; }
       setJobs(body!.jobs as PosterJobRow[]); setState("ready");
-    }).catch(() => { if (active) setState("error"); });
+    }).catch(() => { if (active) failed(); });
     return () => { active = false; };
   }, [token, retry, fleet]);
+  // Back from a job, a browser may restore this page as it was left, mid-"Opening…": the list is read again.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setOpening(null); setRetry(value => value + 1);
+    };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
   async function open(jobId: string) {
     if (opening) return;
     setOpening(jobId); setOpenFailed(null);
     try {
       const response = await fetch(`/api/your-jobs/${encodeURIComponent(token)}/open`, { method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId }), referrerPolicy: "no-referrer" });
-      const body = await response.json().catch(() => null) as { url?: unknown } | null;
-      if (response.status === 404 && !jobs.some(job => job.id === jobId)) { setState("ended"); return; }
+      const body = await response.json().catch(() => null) as { url?: unknown; code?: unknown } | null;
+      // The other 404 is one job gone from the list, said on its own row below.
+      if (response.status === 404 && body?.code === "poster_jobs_link_invalid") { setState("ended"); return; }
       if (!response.ok || typeof body?.url !== "string") throw new Error("open_failed");
       window.location.assign(body.url);
     } catch { setOpenFailed(jobId); setOpening(null); }

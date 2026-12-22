@@ -20,6 +20,7 @@ import {
 } from "@/lib/textAlerts";
 // Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
 import "./jobPageStyles";
+import { messageOf } from "@/lib/messageOf";
 
 type Send = (method: "POST" | "DELETE", path: "" | "/confirm", body?: unknown) => Promise<Response>;
 
@@ -34,7 +35,9 @@ export function TextAlertsRow({ view: given, title, statement, statementVersion,
   // "Turn texts on again" after a STOP opens the phone field; it starts over with a new code.
   const [again, setAgain] = useState(false);
   const statementId = useId();
-  useEffect(() => { setView(given); }, [given.state, given.ending, given.stopReason]);
+  // Texts turned on here stay on: a "waiting for the code" read that lands afterwards was taken before the confirmation.
+  useEffect(() => { setView(held => held.state === "on" && given.state === "code_sent" ? held : given); },
+    [given.state, given.ending, given.stopReason]);
 
   async function call(method: "POST" | "DELETE", path: "" | "/confirm", body?: unknown, fallback = TEXT_ALERTS_FAILED) {
     if (busy) return;
@@ -45,7 +48,7 @@ export function TextAlertsRow({ view: given, title, statement, statementVersion,
       const next = sanitizeTextAlertsView(result?.textAlerts);
       if (!response.ok || !next) throw new Error(typeof result?.error === "string" ? result.error : fallback);
       setView(next); setPhone(""); setCode(""); setAgain(false);
-    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : fallback); }
+    } catch (failure) { setError(messageOf(failure, fallback)); }
     finally { setBusy(false); }
   }
   function start(event: FormEvent<HTMLFormElement>) {

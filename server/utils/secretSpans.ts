@@ -3,13 +3,14 @@ import { REMOVED } from "../../client/src/lib/contactRedaction";
 /**
  * Secrets in a site's own words, taken out span by span where a company reads them (stress test, 2026-12-08): a payment card
  * number (13 to 19 digits that pass the Luhn check), an IBAN (its mod-97 check passes), and the value after a label for an
- * access code or a password ("door code 4512", "wifi password is Pelican-88"). Only the span goes, as "[removed]"; the job is
+ * access code or a password ("door code 4512", "lockbox code is 4512", "wifi password is Pelican-88", "wifi pw Pelican88"). Only the span goes, as "[removed]"; the job is
  * never held for it. "code" alone (barcode, QR code, error code) is no label, and an ordinary number (a weight, a rate, a
  * SKU, a count) is not a card because it does not pass the check.
  */
 
-const CODE_LABEL = /(?<![\p{L}\p{N}])((?:door|gate|alarm|entry|access|lock|garage|keypad|security|building|safe)\s*(?:code|pin|passcode|combination)(?![\p{L}])\s*)((?:[:=]\s*|\bis\b\s*|\bare\b\s*|-\s*)?)#?([\p{L}\p{N}*#-]+)/giu;
-const PASSWORD_LABEL = /(?<![\p{L}\p{N}])(pass(?:word|code|phrase)s?(?![\p{L}])\s*)((?:[:=]\s*|\bis\b\s*|\bare\b\s*|-\s*)?)([\p{L}\p{N}*#!@$%^&_-]+)/giu;
+const CODE_LABEL = /(?<![\p{L}\p{N}])((?:door|gate|alarm|entry|access|lock\s?box|key\s?box|lock|garage|keypad|security|building|safe)\s*(?:code|pin|passcode|combination)(?![\p{L}])\s*)((?:[:=]\s*|\bis\b\s*|\bare\b\s*|-\s*)?)#?([\p{L}\p{N}*#-]+)/giu;
+// "pw" and "pass" are a password's label only after the network or account they open ("PW 4512 valves", "each pass").
+const PASSWORD_LABEL = /(?<![\p{L}\p{N}])((?:pass(?:word|code|phrase)s?|(?:wi-?fi|wlan|network|guest|login)\s+(?:pw|pwd|pass)|pwd)(?![\p{L}])\s*)((?:[:=]\s*|\bis\b\s*|\bare\b\s*|-\s*)?)([\p{L}\p{N}*#!@$%^&_-]+)/giu;
 const NOT_A_SECRET_WORD = new Set(["the", "a", "an", "to", "and", "or", "so", "at", "in", "on", "for", "will", "must", "can", "may", "is", "are", "was",
   "has", "have", "of", "that", "which", "who", "when", "if", "it", "we", "you", "they", "changes", "change", "needed", "required", "reader", "panel",
   "keypad", "system", "ask", "call", "see", "check", "none", "unknown", "tbd", "varies", "different", "manager", "protected", "reset", "expires"]);

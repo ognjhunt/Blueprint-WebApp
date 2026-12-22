@@ -2,6 +2,8 @@ import { recordOutcome } from "../utils/measurement";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
+import { logger } from "../logger";
+import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
 import { changeSchema } from "../utils/taskUpdateChanges";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { BARRIERS } from "../../client/src/lib/taskUpdates";
@@ -27,6 +29,8 @@ function handle(run: (req: Request, res: Response) => Promise<unknown>) {
   return async (req: Request, res: Response) => {
     try { await run(req, res); }
     catch (error) {
+      if (!(error instanceof z.ZodError))
+        logger.error({ err: error, path: loggedRequestPath(req.originalUrl) }, "Update request failed");
       res.status(error instanceof z.ZodError ? 400 : 503).json({ ok: false });
     }
   };

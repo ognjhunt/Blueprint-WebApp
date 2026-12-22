@@ -4,6 +4,7 @@ import { automationBatch } from "./automationBatch";
 import { getOpsAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { readOutboxDeliveryHealth, type OutboxDeliveryHealth } from "./captureOutboxHealth";
 import { unknownRowState } from "./captureOutboxRetry";
+import { claimOpsAlert, opsAlertSendKey } from "./opsAlertClaim";
 import { sendEmail } from "./email";
 import { appBaseUrl, opsNoticeRecipient, sweepIntakeOpsNotices } from "./intakeOpsNotice";
 import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
@@ -34,7 +35,8 @@ import {
  *  6. alerts once per website capture whose preparation went quiet (no status
  *     since upload, or one state too long) or ended, and once per website
  *     scene that stopped after hand-off (websitePreparationOpsAlerts), and once
- *     per job safety-limit or unreadable-spend marker (scanOverBudgetWebsiteJobs);
+ *     per job safety-limit or unreadable-spend marker (scanOverBudgetWebsiteJobs), and once per website video held for
+ *     an hour without reaching processing (scanUnpublishedWebsiteVideos);
  *  7. reminds the owner once per deployment company application that waited
  *     three working days without an answer (accessApplicationReminder).
  *  8. checks a deployment company application the automatic check missed
@@ -59,13 +61,13 @@ const OUTBOX_ALERT_COLLECTION = "opsOutboxFailureAlerts";
 
 type OutboxDoc = { id: string; data: () => Record<string, unknown> | undefined };
 type OutboxStore = {
+  runTransaction: (run: (tx: any) => Promise<number>) => Promise<number>;
   collection: (name: string) => {
     where: (field: string, op: FirebaseFirestore.WhereFilterOp, value: unknown) => {
       limit: (n: number) => { get: () => Promise<{ docs: OutboxDoc[] }> };
     };
     doc: (id: string) => {
-      get: () => Promise<{ exists: boolean }>;
-      create: (data: Record<string, unknown>) => Promise<unknown>;
+      set: (data: Record<string, unknown>, options: { merge: true }) => Promise<unknown>;
     };
   };
 };
@@ -238,37 +240,33 @@ type OutboxRowAlert = {
 
 /**
  * Report each of `docs` once, by Slack and ops email. Read-only on the outbox:
- * the "already alerted" marker is a create-only doc in a separate collection,
- * so concurrent passes cannot double-alert and the outbox contract is untouched.
+ * the "already alerted" marker is a doc in a separate collection, claimed in a
+ * transaction (`opsAlertClaim.ts`), so concurrent passes cannot double-alert and
+ * the outbox contract is untouched. An alert neither channel took goes out again.
  */
 async function alertOutboxRowsOnce(store: OutboxStore, docs: OutboxDoc[], kind: OutboxRowAlert, options: {
   alert?: (key: string, message: string) => Promise<unknown>;
   email?: typeof sendEmail;
+  now?: () => number;
 }): Promise<number> {
+  const nowMs = (options.now || Date.now)();
   const fresh: Array<{ key: string; requestId: string; kind: string; lastError: string }> = [];
+  let sends = 1;
   for (const doc of docs) {
     if (alertedOutboxKeys.has(doc.id)) continue;
     const data = doc.data() || {};
-    const marker = store.collection(OUTBOX_ALERT_COLLECTION).doc(doc.id);
     try {
-      if ((await marker.get()).exists) {
-        alertedOutboxKeys.add(doc.id);
-        continue;
-      }
-      await marker.create({
+      const send = await claimOpsAlert(store, store.collection(OUTBOX_ALERT_COLLECTION).doc(doc.id), {
         outbox_key: doc.id,
         request_id: String(data.requestId || ""),
         kind: String(data.kind || ""),
         status: String(data.status || ""),
-        alerted_at_iso: new Date().toISOString(),
-      });
-      alertedOutboxKeys.add(doc.id);
+        alerted_at_iso: new Date(nowMs).toISOString(),
+      }, nowMs);
+      if (send < 0) alertedOutboxKeys.add(doc.id);
+      if (send <= 0) continue;
+      sends = Math.max(sends, send);
     } catch (error) {
-      const code = (error as { code?: unknown })?.code;
-      if (code === 6 || code === "already-exists" || code === "ALREADY_EXISTS") {
-        alertedOutboxKeys.add(doc.id);
-        continue;
-      }
       logger.warn({ err: error, key: doc.id }, "Could not record an outbox failure alert marker");
       continue;
     }
@@ -295,13 +293,26 @@ async function alertOutboxRowsOnce(store: OutboxStore, docs: OutboxDoc[], kind: 
   const text = [`:rotating_light: Fullshift: ${title}`, ...lines, ...more, ...(kind.advice ? [kind.advice] : [])].join("\n");
   const alert = options.alert || sendRateLimitedOpsAlert;
   // A distinct key per batch: each newly reported set is news, and the marker
-  // collection already guarantees an entry is only ever reported once.
-  await Promise.resolve(alert(`${kind.alertKey}:${fresh[0].key}`, text)).catch(() => undefined);
-  await (options.email || sendEmail)({
-    to: opsNoticeRecipient(),
-    subject: `[ALERT] ${title}`,
-    text: text.replace(/^:rotating_light: /, ""),
-  }).catch(() => undefined);
+  // collection already guarantees an entry is delivered only once.
+  const [slack, mail] = await Promise.all([
+    Promise.resolve(alert(opsAlertSendKey(`${kind.alertKey}:${fresh[0].key}`, sends), text)).catch(() => undefined),
+    (options.email || sendEmail)({
+      to: opsNoticeRecipient(),
+      subject: `[ALERT] ${title}`,
+      text: text.replace(/^:rotating_light: /, ""),
+    }).catch(() => undefined),
+  ]);
+  if ((slack as { sent?: unknown } | undefined)?.sent !== true && mail?.sent !== true) {
+    logger.error({ event: `${kind.event}_alert_undelivered`, keys: fresh.map((item) => item.key) },
+      "The outbox alert reached neither Slack nor the ops email; the next pass sends it again");
+    return 0;
+  }
+  const delivered = { delivered_at_iso: new Date(nowMs).toISOString() };
+  await Promise.all(fresh.map((item) => store.collection(OUTBOX_ALERT_COLLECTION).doc(item.key)
+    .set(delivered, { merge: true })
+    .then(() => { alertedOutboxKeys.add(item.key); })
+    // Not recorded: it is sent once more, which is better than the owner never hearing.
+    .catch((error) => logger.warn({ err: error, key: item.key }, "Could not record a delivered outbox alert"))));
   return fresh.length;
 }
 
@@ -328,6 +339,7 @@ export async function scanTerminalOutboxFailures(options: {
   limit?: number;
   alert?: (key: string, message: string) => Promise<unknown>;
   email?: typeof sendEmail;
+  now?: () => number;
 } = {}): Promise<OutboxFailureScanSummary> {
   const store = options.store === undefined ? (dbAdmin as unknown as OutboxStore | null) : options.store;
   const summary: OutboxFailureScanSummary = { failed: 0, newlyAlerted: 0 };
@@ -388,7 +400,8 @@ async function checkLaunchReadiness() {
 
 async function scanWebsitePreparations() {
   const { backfillWebsitePreparationWatches, scanWebsitePreparationWatch, scanEndedWebsiteSceneIntakes,
-    scanHeldOwnerSuccessThresholds, scanHeldWebsiteEvaluations, scanOverBudgetWebsiteJobs } = await import("./websitePreparationOpsAlerts");
+    scanHeldOwnerSuccessThresholds, scanHeldWebsiteEvaluations, scanOverBudgetWebsiteJobs,
+    scanUnpublishedWebsiteVideos } = await import("./websitePreparationOpsAlerts");
   // Uploads recorded before the watch existed get one first, so a capture
   // already stuck is reported by the same pass.
   const backfill = await backfillWebsitePreparationWatches();
@@ -398,7 +411,9 @@ async function scanWebsitePreparations() {
     // A job evaluation that finished held on our side: it does not restart by itself.
     evaluations: await scanHeldWebsiteEvaluations(),
     // A job that reached its safety limit, or whose spend cannot be read: told once.
-    overBudget: await scanOverBudgetWebsiteJobs() };
+    overBudget: await scanOverBudgetWebsiteJobs(),
+    // A video we hold that never reached processing.
+    unpublished: await scanUnpublishedWebsiteVideos() };
 }
 
 export async function runBetaOpsMonitorPass() {

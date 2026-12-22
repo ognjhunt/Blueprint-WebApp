@@ -8,7 +8,8 @@ import { confirmedTaskSuccessContractSchema } from "./articulatedTaskSuccessCont
 
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/);
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
-const nonEmpty = z.string().trim().min(1).max(512);
+// Never rewrite a sealed value: the digest is checked on what was parsed.
+const nonEmpty = z.string().regex(/\S/).max(512);
 
 const pipelineArtifactSchema = z.object({
   digest,
@@ -19,12 +20,12 @@ const pipelineArtifactSchema = z.object({
 
 export const pipelineEpisodeInterpretationSchema = z.object({
   status: z.enum(["completed", "abstained"]),
-  abstention_reason: z.string().trim().min(1).max(128).nullable(),
+  abstention_reason: z.string().regex(/\S/).max(128).nullable(),
   episode_outcome: z.enum(["appears_complete", "appears_incomplete", "unclear"]),
-  summary: z.string().trim().min(1).max(8_000),
+  summary: z.string().regex(/\S/).max(8_000),
   events: z.array(z.unknown()).max(200),
   possible_missed_events: z.array(z.unknown()).max(100),
-  contract_considerations: z.array(z.string().trim().min(1).max(2_000)).max(100),
+  contract_considerations: z.array(z.string().regex(/\S/).max(2_000)).max(100),
   confidence: z.number().min(0).max(1),
   deterministic_agreement: z.enum(["agrees", "disagrees", "abstains"]),
   receipt: pipelineArtifactSchema,
@@ -47,8 +48,8 @@ const pipelineEpisodeInterpretationSummaryV1Schema = z.object({
   input_bundle_unavailable_count: z.number().int().min(0).max(20),
   interpreter: z.record(z.string(), z.unknown()).nullable().optional(),
   interpreter_profile_digest: digest.nullable().optional(),
-  official_cost_completion_error_type: z.string().trim().min(1).max(256).nullable().optional(),
-  closeout_error_type: z.string().trim().min(1).max(256).nullable().optional(),
+  official_cost_completion_error_type: z.string().regex(/\S/).max(256).nullable().optional(),
+  closeout_error_type: z.string().regex(/\S/).max(256).nullable().optional(),
   authoritative_deterministic_result_unchanged: z.literal(true),
   score_overwrite_performed: z.literal(false),
   ranking_or_promotion_effect: z.literal("none"),
@@ -73,8 +74,8 @@ const pipelineNotificationSchema = z.object({
   terminal_state: z.enum(["completed", "blocked", "cancelled"]),
   status: z.enum(["pending", "delivered", "failed"]),
   attempts: z.number().int().nonnegative(),
-  provider: z.string().trim().min(1).max(128),
-  message_id: z.string().trim().max(512).nullable(),
+  provider: z.string().regex(/\S/).max(128),
+  message_id: z.string().max(512).nullable(),
   delivered_at: z.string().datetime({ offset: true }).nullable(),
   run_result_digest: digest,
 }).strict();
@@ -93,8 +94,8 @@ const pipelineEpisodeEvidenceSchema = z.object({
   contact_force_trace: pipelineArtifactSchema.nullable(),
   task_object_trajectory: pipelineArtifactSchema.nullable(),
   score_receipt: pipelineArtifactSchema.nullable(),
-  evidence_gaps: z.array(z.string().trim().min(1).max(128)),
-  typed_media_gap: z.string().trim().min(1).max(512).optional(),
+  evidence_gaps: z.array(z.string().regex(/\S/).max(128)),
+  typed_media_gap: z.string().regex(/\S/).max(512).optional(),
 }).strict();
 
 const policyCandidateResultSchema = z.object({
@@ -118,9 +119,9 @@ export const pipelinePolicyCanaryResultProjectionSchema = z.object({
   reproducibility: z.object({
     scene_revision_digest: digest,
     runtime_container_digest: digest.nullable(),
-    scoring_version: z.string().trim().min(1).max(128).nullable(),
-    observation_schema_id: z.string().trim().min(1).max(192).nullable(),
-    action_schema_id: z.string().trim().min(1).max(192).nullable(),
+    scoring_version: z.string().regex(/\S/).max(128).nullable(),
+    observation_schema_id: z.string().regex(/\S/).max(192).nullable(),
+    action_schema_id: z.string().regex(/\S/).max(192).nullable(),
     evidence_manifest: pipelineArtifactSchema,
     billing_receipt: pipelineArtifactSchema,
     teardown_receipt: pipelineArtifactSchema,
@@ -129,7 +130,7 @@ export const pipelinePolicyCanaryResultProjectionSchema = z.object({
     started_at_iso: z.string().datetime({ offset: true }).nullable(),
     completed_at_iso: z.string().datetime({ offset: true }).nullable(),
     duration_seconds: z.number().nonnegative().nullable(),
-    provider: z.string().trim().min(1).max(64).nullable(),
+    provider: z.string().regex(/\S/).max(64).nullable(),
     provider_instance_ids: z.array(z.number().int().positive()).max(1).nullable(),
   }).strict().optional(),
   run_kind: z.literal("internal_policy_canary"),
@@ -163,7 +164,7 @@ export const pipelinePolicyCanaryResultProjectionSchema = z.object({
     actions_reached_robot: z.boolean().nullable(),
     arm_moved: z.boolean().nullable(),
     policy_outcome_interpretable: z.boolean(),
-    failure_taxonomy: z.string().trim().max(128).nullable(),
+    failure_taxonomy: z.string().max(128).nullable(),
     runtime_coverage_gaps: z.array(z.string().min(1).max(256)).max(64).optional(),
     interpretation: pipelineEpisodeInterpretationSchema.nullable().optional(),
     evidence: pipelineEpisodeEvidenceSchema,

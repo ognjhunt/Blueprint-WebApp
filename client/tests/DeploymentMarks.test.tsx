@@ -70,3 +70,19 @@ it("sends the other marks at once, under .2 terms too", async () => {
   expect(press.mock.calls[0][0]).toBe("robot_working");
   expect(press.mock.calls[0][2]).toBeUndefined();
 });
+
+it("sends the browser's own day, read at the press", async () => {
+  vi.stubEnv("TZ", "America/Los_Angeles");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-12-22T01:30:00.000Z")); // 5:30 pm on the 21st there
+    const press = setUp(false);
+    const field = screen.getByLabelText("Date") as HTMLInputElement;
+    expect([field.value, field.max]).toEqual(["2026-12-21", "2026-12-21"]);
+    // Left open past midnight.
+    vi.setSystemTime(new Date("2026-12-22T18:00:00.000Z"));
+    fireEvent.click(screen.getByRole("button", { name: "Robots on site" }));
+    await waitFor(() => expect(press).toHaveBeenCalledTimes(1));
+    expect(press.mock.calls[0][1]).toBe("2026-12-22");
+  } finally { vi.useRealTimers(); vi.unstubAllEnvs(); }
+});

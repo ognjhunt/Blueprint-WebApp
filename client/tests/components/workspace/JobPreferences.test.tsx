@@ -13,6 +13,7 @@ vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth }));
 vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (_user: unknown, headers: Record<string, string> = {}) => headers }));
 vi.mock("@/lib/workspaceRequest", () => ({ workspaceRequest: requests.send }));
 
+const { jobMatchesPreferences } = await import("@/lib/jobPreferences");
 const { TaskBrowse } = await import("@/components/site/TaskBrowse");
 const { JobPreferencesSettings, inputOf, draftOf } = await import("@/components/workspace/JobPreferences");
 
@@ -142,5 +143,27 @@ describe("job preferences in Settings", () => {
     expect(inputOf({ ...draftOf(null), weight: "heavy", unit: "kg" })).toEqual({ error: "Enter the heaviest item as a number, or leave it empty." });
     expect(inputOf({ ...draftOf(null), weight: "0", unit: "kg" })).toHaveProperty("error");
     expect(inputOf({ ...draftOf(null), hours: "169" })).toHaveProperty("error");
+  });
+
+  it("reads a unit or a thousands comma written after the number, and refuses the other unit", () => {
+    expect(inputOf({ ...draftOf(null), weight: "25 kg", unit: "kg" })).toEqual({ input: { maxKg: 25 } });
+    expect(inputOf({ ...draftOf(null), weight: "1,000", unit: "kg" })).toEqual({ input: { maxKg: 1000 } });
+    expect(inputOf({ ...draftOf(null), weight: "50 lbs", unit: "lb" })).toEqual({ input: { maxKg: 22.68 } });
+    for (const [weight, unit] of [["25 kg", "lb"], ["50 lb", "kg"], ["10-20", "kg"], ["1e3", "kg"], ["1,5", "kg"]] as const)
+      expect(inputOf({ ...draftOf(null), weight, unit })).toEqual({ error: "Enter the heaviest item as a number, or leave it empty." });
+  });
+
+  // The company's pounds are stored in kilograms to two decimals; the site's are kept as typed and read unrounded.
+  it("matches a limit of N lb to a job of N lb and not of N+1 lb, for every whole pound to 200", () => {
+    const job = (lb: number) => ({ kind: "palletizing", taskFamily: "Material handling", usState: null,
+      facts: { maxLoadedWeightKg: `${lb}lb`, updatedAtIso: "2026-12-14T00:00:00.000Z" } }) as never;
+    const wrong: string[] = [];
+    for (let lb = 1; lb <= 200; lb += 1) {
+      const read = inputOf({ ...draftOf(null), weight: String(lb), unit: "lb" });
+      if (!("input" in read)) { wrong.push(`${lb} refused`); continue; }
+      if (!jobMatchesPreferences(read.input, job(lb))) wrong.push(`${lb} at the limit`);
+      if (jobMatchesPreferences(read.input, job(lb + 1))) wrong.push(`${lb} over the limit`);
+    }
+    expect(wrong).toEqual([]);
   });
 });

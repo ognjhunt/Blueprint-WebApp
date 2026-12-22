@@ -19,6 +19,7 @@
  * to a blocked site could be POSTed to, the whole screen would be advisory —
  * so the refusal is tested on the server, not on the page.
  */
+import { request as httpRequest } from "node:http";
 import express from "express";
 import { FULLSHIFT_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { createServer } from "node:http";
@@ -63,6 +64,21 @@ const storedVersions = vi.hoisted(() => new Map<string, { body: Buffer; metadata
 const generations = vi.hoisted(() => ({ next: 1 }));
 const writeGate = vi.hoisted(() => ({ current: null as null | { entered(): void; wait: Promise<void> } }));
 const cleanupGate = vi.hoisted(() => ({ current: null as null | { wait: Promise<void>; entered?: () => void } }));
+const journalFault = vi.hoisted(() => ({ intentOnce: false, storedOnce: false, releaseOnce: false }));
+vi.mock("../utils/websiteBrowserPending", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/websiteBrowserPending")>();
+  const once = (name: keyof typeof journalFault) => {
+    if (journalFault[name]) { journalFault[name] = false; throw new Error("14 UNAVAILABLE: firestore"); }
+  };
+  return { ...actual,
+    recordBrowserUploadIntent: async (...args: Parameters<typeof actual.recordBrowserUploadIntent>) => {
+      once("intentOnce"); return actual.recordBrowserUploadIntent(...args); },
+    recordBrowserStoredUpload: async (...args: Parameters<typeof actual.recordBrowserStoredUpload>) => {
+      once("storedOnce"); return actual.recordBrowserStoredUpload(...args); },
+    releaseBrowserUpload: async (...args: Parameters<typeof actual.releaseBrowserUpload>) => {
+      once("releaseOnce"); return actual.releaseBrowserUpload(...args); },
+  };
+});
 const writeFault = vi.hoisted(() => ({ manifestOnce: false, markerOnce: false, readUnavailable: false,
   manifestError: null as unknown, manifestResponseSize: undefined as unknown,
   beforeManifestExists: null as null | (() => void) }));
@@ -135,6 +151,12 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
           name: path,
           generation: options?.generation,
           delete: async () => {
+            // Parts are scratch objects, removed by name; a video is only ever removed by its exact generation.
+            if (path.includes("/parts/")) {
+              for (const key of [...storedVersions.keys()]) if (key.startsWith(`${path}@`)) storedVersions.delete(key);
+              written.delete(path);
+              return;
+            }
             if (!options?.generation) throw new Error("deletion must bind the exact generation");
             storedVersions.delete(`${path}@${options.generation}`);
             written.delete(path);
@@ -295,6 +317,9 @@ beforeEach(() => {
   generations.next = 1;
   writeGate.current = null;
   cleanupGate.current = null;
+  journalFault.intentOnce = false;
+  journalFault.storedOnce = false;
+  journalFault.releaseOnce = false;
   writeFault.manifestOnce = false;
   writeFault.markerOnce = false;
   writeFault.readUnavailable = false;
@@ -1480,14 +1505,16 @@ describe("the privacy question is asked before anything is derived", () => {
       expect(written.has(markerName)).toBe(false);
       bound.proceeded = true;
       bound.capture_id = "walkthrough-other";
+      // Another capture's decision is no decision: this source is screened itself, and only that answer counts.
+      screenCaptureForPrivacy.mockResolvedValueOnce({ proceed: false, eligibility: "pending",
+        outcome: "review_unavailable", detail: "Hold", evidence: null } as any);
       await fetch(`${baseUrl}/api/self-capture/uploads/${token}/processing-retry`, { method: "POST" });
       expect(written.has(markerName)).toBe(false);
-      bound.capture_id = "walkthrough-req-marker-guard";
       const session = sharedFakeFirestoreState.docs.get("captureUploadSessions/walkthrough-req-marker-guard") as Record<string, any>;
       session.browser_pending_delivery.scene_id = "site-other";
       await fetch(`${baseUrl}/api/self-capture/uploads/${token}/processing-retry`, { method: "POST" });
       expect(written.has(markerName)).toBe(false);
-      expect(screenCaptureForPrivacy).toHaveBeenCalledTimes(1);
+      expect(screenCaptureForPrivacy).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -2394,5 +2421,391 @@ describe("a withdrawn job's link (job-workflow stress test, 2026-11-29)", () => 
       expect(screenCaptureForPrivacy).not.toHaveBeenCalled();
       expect([...written.keys()].some(key => key.endsWith("capture_upload_complete.json"))).toBe(false);
     });
+  });
+});
+
+/** A part of a recording, and the finish call, as the page's recorder sends them. */
+async function sendPart(baseUrl: string, requestId: string, index: number, body: Buffer, extension = "mp4", recording?: string) {
+  const token = tokenFrom(captureUploadUrlFor(requestId));
+  const form = new FormData();
+  form.append("part", new Blob([body]), "part.bin");
+  const response = await fetch(`${baseUrl}/api/self-capture/uploads/${token}/parts/${index}?extension=${extension}${
+    recording === undefined ? "" : `&recording=${recording}`}`, { method: "PUT", body: form });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+async function finishParts(baseUrl: string, requestId: string, parts: number, sizeBytes: number, extension = "mp4", recordingId?: string) {
+  const token = tokenFrom(captureUploadUrlFor(requestId));
+  const response = await fetch(`${baseUrl}/api/self-capture/uploads/${token}/parts/complete`, { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ parts, extension, sizeBytes, ...(recordingId === undefined ? {} : { recordingId }) }) });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+const sessionOf = (requestId: string) =>
+  sharedFakeFirestoreState.docs.get(`captureUploadSessions/walkthrough-${requestId}`) as Record<string, any>;
+const storedWalkthroughs = () => [...written.keys()].filter(name => /\/walkthrough\.(mov|mp4)$/.test(name));
+
+describe("an attempt that stored no walkthrough does not decide its format", () => {
+  it.each(["missing_parts", "video_identity_mismatch", "video_unreadable"])(
+    "takes the camera's .mov after a recording refused with %s", async code => {
+      const requestId = `req-format-${code.replaceAll("_", "-")}`;
+      seedRequest(requestId, { disposition: "qualified" });
+      await withRoutes(async baseUrl => {
+        const chunk = quickTime("recorded");
+        expect((await sendPart(baseUrl, requestId, 0, chunk)).status).toBe(200);
+        if (code === "video_unreadable") {
+          const { VideoProbeError } = await import("../utils/selfCaptureMediaMetadata");
+          mediaProbe.stored.mockRejectedValueOnce(new VideoProbeError("video_unreadable"));
+        }
+        const refused = await finishParts(baseUrl, requestId, code === "missing_parts" ? 2 : 1,
+          chunk.length + (code === "video_identity_mismatch" ? 1 : 0));
+        expect(refused.body.code).toBe(code);
+        await waitForUploadRelease(requestId);
+        expect(storedWalkthroughs()).toEqual([]);
+        expect((await uploadFor(baseUrl, requestId, "from the camera", "mov")).status).toBe(201);
+        expect(storedWalkthroughs()).toHaveLength(1);
+      });
+    });
+
+  it("keeps a writer that never released in mind after another writer takes over, then lets it go", async () => {
+    const identity = { request_id: "r-late", scene_id: "site-r-late", capture_id: "walkthrough-r-late" };
+    const raw = "scenes/site-r-late/captures/walkthrough-r-late/raw";
+    const mp4 = { ...identity, canonical_video_name: `${raw}/walkthrough.mp4` };
+    const mov = { ...identity, canonical_video_name: `${raw}/walkthrough.mov` };
+    const first = await reserveBrowserUpload(mp4, 1_000_000);
+    const afterExpiry = first.expires_at_ms + 1;
+    await expect(reserveBrowserUpload(mov, afterExpiry)).rejects.toThrow("browser_pending_conflict");
+    const second = await reserveBrowserUpload(mp4, afterExpiry);
+    await releaseBrowserUpload(second);
+    // The first writer may still be running: the second one's release says nothing about it.
+    await expect(reserveBrowserUpload(mov, afterExpiry + 1)).rejects.toThrow("browser_pending_conflict");
+    await reserveBrowserUpload(mov, first.expires_at_ms + 24 * 60 * 60 * 1000);
+  });
+
+  it("frees a job whose writer finished, released and stored nothing", async () => {
+    seedRequest("req-format-stuck", { disposition: "qualified" });
+    sharedFakeFirestoreState.docs.set("captureUploadSessions/walkthrough-req-format-stuck", {
+      browser_upload_reservation: null, browser_modern_attempt: true,
+      browser_canonical_video_name: "scenes/site-req-format-stuck/captures/walkthrough-req-format-stuck/raw/walkthrough.mp4" });
+    await withRoutes(async baseUrl => {
+      expect((await uploadFor(baseUrl, "req-format-stuck", "camera", "mov")).status).toBe(201);
+    });
+  });
+});
+
+describe("a video we hold can always be processed or replaced", () => {
+  const versionsOfVideo = () => [...storedVersions.keys()].filter(name => /\/walkthrough\.(mov|mp4)@/.test(name));
+
+  it.each(["one file", "parts"])("resumes a video whose journal write failed (%s)", async how => {
+    const requestId = how === "parts" ? "req-journal-parts" : "req-journal-file";
+    seedRequest(requestId, { disposition: "qualified" });
+    journalFault.storedOnce = true;
+    await withRoutes(async baseUrl => {
+      if (how === "parts") {
+        const chunk = quickTime("recorded");
+        expect((await sendPart(baseUrl, requestId, 0, chunk)).status).toBe(200);
+        expect((await finishParts(baseUrl, requestId, 1, chunk.length)).status).toBe(502);
+      } else expect((await uploadFor(baseUrl, requestId, "original")).status).toBe(502);
+      await waitForUploadRelease(requestId);
+      const intent = structuredClone(sessionOf(requestId).browser_upload_intent);
+      expect(intent).toMatchObject({ request_id: requestId, capture_id: `walkthrough-${requestId}` });
+      expect(sessionOf(requestId).browser_stored_upload).toBeUndefined();
+      const video = versionsOfVideo();
+      expect((await uploadStatus(baseUrl, requestId)).body).toMatchObject({ captureReceived: true,
+        uploadState: "processing_pending", processingRetryAvailable: true });
+      expect(await retryProcessing(baseUrl, requestId)).toMatchObject({ status: 200, body: { state: "processing_ready" } });
+      expect(versionsOfVideo()).toEqual(video);
+      const pending = sessionOf(requestId).browser_pending_delivery;
+      expect(pending).toMatchObject({ state: "published", completed_at_iso: intent.completed_at_iso });
+      // The consent and task snapshots are the ones taken before the video was written.
+      const manifest = JSON.parse(written.get(pending.manifest.object_name)!);
+      const original = JSON.parse(intent.manifest_json);
+      expect(manifest.capture_rights).toEqual(original.capture_rights);
+      expect(manifest.site_task_context).toEqual(original.site_task_context);
+      expect(sessionOf(requestId).browser_upload_intent).toBeNull();
+    });
+  });
+
+  it("stores nothing when it cannot first note what it is about to store, and takes the next try", async () => {
+    seedRequest("req-intent-down", { disposition: "qualified" });
+    journalFault.intentOnce = true;
+    await withRoutes(async baseUrl => {
+      const first = await uploadFor(baseUrl, "req-intent-down", "original");
+      expect(first).toMatchObject({ status: 503, body: { code: "capture_delivery_unavailable" } });
+      expect(versionsOfVideo()).toEqual([]);
+      await waitForUploadRelease("req-intent-down");
+      expect((await uploadFor(baseUrl, "req-intent-down", "original")).status).toBe(201);
+    });
+  });
+
+  it("does not adopt an unjournaled video once permission is withdrawn, or one with no record at all", async () => {
+    seedRequest("req-journal-withdrawn", { disposition: "qualified" });
+    seedRequest("req-journal-old", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      journalFault.storedOnce = true;
+      expect((await uploadFor(baseUrl, "req-journal-withdrawn", "original")).status).toBe(502);
+      await waitForUploadRelease("req-journal-withdrawn");
+      const record = sharedFakeFirestoreState.docs.get("inboundRequests/req-journal-withdrawn") as Record<string, any>;
+      record.request.consent_attestation = { ...record.request.consent_attestation, granted: false,
+        revoked_at_iso: "2026-12-21T00:00:00.000Z" };
+      expect((await retryProcessing(baseUrl, "req-journal-withdrawn")).status).toBe(409);
+      expect(sessionOf("req-journal-withdrawn").browser_pending_delivery).toBeUndefined();
+      expect([...written.keys()].some(name => name.endsWith("capture_upload_complete.json"))).toBe(false);
+
+      // Stored before anything was noted first: we have no consent or task snapshot, and make none up.
+      journalFault.storedOnce = true;
+      expect((await uploadFor(baseUrl, "req-journal-old", "original")).status).toBe(502);
+      await waitForUploadRelease("req-journal-old");
+      delete sessionOf("req-journal-old").browser_upload_intent;
+      expect((await uploadStatus(baseUrl, "req-journal-old")).body).toMatchObject({ captureReceived: true,
+        processingRetryAvailable: false });
+      expect((await retryProcessing(baseUrl, "req-journal-old")).status).toBe(409);
+    });
+  });
+});
+
+describe("an interrupted second video", () => {
+  it("is processed by one Retry and becomes the job's video, without touching the first until it succeeds", async () => {
+    seedRequest("req-second", { disposition: "qualified" });
+    screenCaptureForPrivacy.mockResolvedValue({ proceed: true, eligibility: "unscreened", outcome: "not_reviewed",
+      detail: null, evidence: null } as any);
+    await withRoutes(async baseUrl => {
+      expect((await uploadFor(baseUrl, "req-second", "first")).status).toBe(201);
+      const request = () => sharedFakeFirestoreState.docs.get("inboundRequests/req-second") as Record<string, any>;
+      const firstDecision = structuredClone(request().capture_privacy_source_bound_decision);
+      const owner = tokenFrom(captureUploadUrlFor("req-second"));
+      const issued = await (await fetch(`${baseUrl}/api/self-capture/uploads/${owner}/supplement`, { method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "replacement", requestId: "00000000-0000-4000-8000-000000000002" }) })).json() as Record<string, any>;
+      const interrupt = async () => {
+        request().capture_privacy_screening_claim.id = "interrupted-claim";
+        return { proceed: true, eligibility: "unscreened", outcome: "not_reviewed", detail: null, evidence: null } as any;
+      };
+      screenCaptureForPrivacy.mockImplementationOnce(interrupt);
+      const form = new FormData();
+      form.append("video", new Blob([quickTime("second")], { type: "video/quicktime" }), "walk.mov");
+      expect((await fetch(`${baseUrl}/api/self-capture/uploads/${issued.token}`, { method: "POST", body: form })).status).toBe(502);
+      const retry = async () => (await fetch(`${baseUrl}/api/self-capture/uploads/${issued.token}/processing-retry`,
+        { method: "POST" })).status;
+      await vi.waitFor(() => expect(sharedFakeFirestoreState.docs.get(`captureUploadSessions/${issued.captureId}`))
+        .toMatchObject({ browser_upload_reservation: null }));
+      request().capture_privacy_screening_claim.expires_at_ms = Date.now() - 1;
+      screenCaptureForPrivacy.mockImplementationOnce(interrupt);
+      expect(await retry()).toBe(502);
+      expect(request().capture_privacy_source_bound_decision).toEqual(firstDecision);
+      request().capture_privacy_screening_claim.expires_at_ms = Date.now() - 1;
+      expect(await retry()).toBe(200);
+      expect(request().active_capture_id).toBe(issued.captureId);
+    });
+  });
+});
+
+describe("each press of record is its own recording", () => {
+  const first = "11111111-1111-4111-8111-111111111111", second = "22222222-2222-4222-8222-222222222222";
+  const parts = () => [...written.keys()].filter(name => name.includes("/raw/parts/"));
+  const listed = async (baseUrl: string, requestId: string, recording: string) => (await (await fetch(
+    `${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor(requestId))}/parts?extension=mp4&recording=${recording}`)).json() as { stored: number[] }).stored;
+
+  it("takes a second take after an interrupted first one, composes only its bytes and leaves no parts", async () => {
+    seedRequest("req-takes", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      expect((await sendPart(baseUrl, "req-takes", 0, quickTime("first take"), "mp4", first)).status).toBe(200);
+      expect((await sendPart(baseUrl, "req-takes", 1, Buffer.from("more of it"), "mp4", first)).status).toBe(200);
+      const chunk = quickTime("second take");
+      expect((await sendPart(baseUrl, "req-takes", 0, chunk, "mp4", second)).status).toBe(200);
+      // The same bytes again are the same part; other bytes at that place in that recording are not.
+      expect((await sendPart(baseUrl, "req-takes", 0, chunk, "mp4", second)).status).toBe(200);
+      expect((await sendPart(baseUrl, "req-takes", 0, quickTime("changed"), "mp4", second)).body.code).toBe("capture_part_conflict");
+      expect(await listed(baseUrl, "req-takes", first)).toEqual([0, 1]);
+      expect(await listed(baseUrl, "req-takes", second)).toEqual([0]);
+      // Part 1 belongs to the first take only: it is missing from the second, never borrowed.
+      expect((await finishParts(baseUrl, "req-takes", 2, chunk.length + 10, "mp4", second)).body)
+        .toMatchObject({ code: "missing_parts", missing: [1] });
+      await waitForUploadRelease("req-takes");
+      expect((await finishParts(baseUrl, "req-takes", 1, chunk.length, "mp4", second)).status).toBe(201);
+      const video = [...storedVersions].find(([key]) => key.includes("/raw/walkthrough.mp4@"))!;
+      expect(video[1].body.equals(chunk)).toBe(true);
+      expect(parts()).toEqual([]);
+    });
+  });
+
+  it("drops only the unreadable recording's parts, and still takes pages that send no id", async () => {
+    seedRequest("req-takes-bad", { disposition: "qualified" });
+    const { VideoProbeError } = await import("../utils/selfCaptureMediaMetadata");
+    await withRoutes(async baseUrl => {
+      const chunk = quickTime("bad take");
+      expect((await sendPart(baseUrl, "req-takes-bad", 0, quickTime("older page"), "mp4")).status).toBe(200);
+      expect((await sendPart(baseUrl, "req-takes-bad", 0, chunk, "mp4", first)).status).toBe(200);
+      mediaProbe.stored.mockRejectedValueOnce(new VideoProbeError("video_unreadable"));
+      expect((await finishParts(baseUrl, "req-takes-bad", 1, chunk.length, "mp4", first)).status).toBe(422);
+      expect(parts()).toEqual([expect.stringMatching(/\/raw\/parts\/part-000000$/)]);
+      await waitForUploadRelease("req-takes-bad");
+      expect((await finishParts(baseUrl, "req-takes-bad", 1, quickTime("older page").length, "mp4")).status).toBe(201);
+      expect(parts()).toEqual([]);
+    });
+  });
+
+  it("refuses a recording id that is not a lower-case uuid", async () => {
+    seedRequest("req-takes-id", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      for (const id of ["..%2F..%2Fmanifest", first.toUpperCase().replace("1", "A"), "", `${first}&recording=${second}`]) {
+        expect((await sendPart(baseUrl, "req-takes-id", 0, quickTime(), "mp4", id)).status).toBe(400);
+        expect((await fetch(`${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor("req-takes-id"))}/parts?recording=${id}`)).status).toBe(400);
+      }
+      expect((await finishParts(baseUrl, "req-takes-id", 1, 20, "mp4", "nope")).status).toBe(400);
+      expect(written.size).toBe(0);
+    });
+  });
+
+  it("leaves no parts once the video is in, however it arrived", async () => {
+    seedRequest("req-takes-file", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      expect((await sendPart(baseUrl, "req-takes-file", 0, quickTime("abandoned"), "mp4", first)).status).toBe(200);
+      expect((await uploadFor(baseUrl, "req-takes-file", "file", "mov")).status).toBe(201);
+      expect(parts()).toEqual([]);
+    });
+  });
+});
+
+describe("the write reservation", () => {
+  const identity = { request_id: "req-lease", scene_id: "site-req-lease", capture_id: "walkthrough-req-lease" };
+
+  it("frees itself minutes after its writer stops, and is never shared by two live writers", async () => {
+    const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
+    vi.useFakeTimers();
+    try {
+      await reserveBrowserUpload(identity);
+      await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+      await expect(reserveBrowserUpload(identity)).rejects.toThrow("browser_pending_conflict");
+      const stoppedAt = Date.now();
+      vi.clearAllTimers(); // the server stops: nothing renews and nothing releases
+      vi.setSystemTime(stoppedAt + 6 * 60 * 1000);
+      const next = await reserveBrowserUpload(identity);
+      await releaseBrowserUpload(next);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lapses in minutes when its writer is done and the release itself fails", async () => {
+    const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
+    const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
+    const lost = { request_id: "req-lease-lost", scene_id: "site-req-lease-lost", capture_id: "walkthrough-req-lease-lost" };
+    vi.useFakeTimers();
+    const store = vi.spyOn(dbAdmin!, "runTransaction");
+    try {
+      const held = await reserveBrowserUpload(lost);
+      store.mockRejectedValueOnce(new Error("14 UNAVAILABLE: firestore"));
+      await expect(releaseBrowserUpload(held)).rejects.toThrow("UNAVAILABLE");
+      await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+      const next = await reserveBrowserUpload(lost);
+      await releaseBrowserUpload(next);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      store.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("names a time that is true when it refuses", async () => {
+    seedRequest("req-lease-said", { disposition: "qualified" });
+    const { reserveBrowserUpload, releaseBrowserUpload } = await import("../utils/websiteBrowserPending");
+    const held = await reserveBrowserUpload({ request_id: "req-lease-said", scene_id: "site-req-lease-said",
+      capture_id: "walkthrough-req-lease-said" });
+    await withRoutes(async baseUrl => {
+      const form = new FormData();
+      form.append("video", new Blob([quickTime()], { type: "video/quicktime" }), "walk.mov");
+      const response = await fetch(`${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor("req-lease-said"))}`,
+        { method: "POST", body: form });
+      expect(response.status).toBe(409);
+      expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(240);
+      expect(Number(response.headers.get("retry-after"))).toBeLessThanOrEqual(300);
+      expect((await response.json() as { error: string }).error)
+        .toBe("Another upload for this job is still in progress. Try again in about 5 minutes, then check this page.");
+    });
+    await releaseBrowserUpload(held);
+  });
+
+  it("does not turn a finished upload into an unconfirmed one when its release fails once", async () => {
+    seedRequest("req-release", { disposition: "qualified" });
+    await withRoutes(async baseUrl => {
+      journalFault.releaseOnce = true;
+      const response = await uploadFor(baseUrl, "req-release", "video");
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ state: "processing_ready" });
+      expect(journalFault.releaseOnce).toBe(false);
+      await waitForUploadRelease("req-release");
+    });
+  });
+});
+
+describe("the daily byte caps count what arrived", () => {
+  const used = (name: "upload_bytes_global" | "upload_bytes_job") => [...sharedFakeFirestoreState.docs.entries()]
+    .filter(([key]) => key.startsWith(`durableDailyCaps/${name}__`)).reduce((sum, [, value]) => sum + (value.used as number), 0);
+  const big = () => quickTime(Buffer.alloc(600 * 1024, 1));
+
+  it("charges a full part in full after an empty or refused one at the same place", async () => {
+    seedRequest("req-empty-first", { disposition: "qualified" });
+    vi.stubEnv("BLUEPRINT_UPLOAD_PER_JOB_DAILY_MB_LIMIT", "1");
+    try {
+      await withRoutes(async baseUrl => {
+        for (const index of [0, 1]) expect((await sendPart(baseUrl, "req-empty-first", index, Buffer.alloc(0), "mov")).status).toBe(400);
+        expect(used("upload_bytes_job")).toBeLessThan(2 * 1024);
+        expect((await sendPart(baseUrl, "req-empty-first", 0, big(), "mov")).status).toBe(200);
+        expect(used("upload_bytes_job")).toBeGreaterThan(600 * 1024);
+        const refused = await sendPart(baseUrl, "req-empty-first", 1, big(), "mov");
+        expect(refused.status).toBe(429);
+        // Sent again unchanged, the stored part is still free.
+        const before = used("upload_bytes_job");
+        expect((await sendPart(baseUrl, "req-empty-first", 0, big(), "mov")).status).toBe(200);
+        expect(used("upload_bytes_job")).toBe(before);
+      });
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("gives back what a dropped upload never sent, so it cannot use up the day", async () => {
+    seedRequest("req-dropped", { disposition: "qualified" });
+    seedRequest("req-other-site", { disposition: "qualified" });
+    vi.stubEnv("BLUEPRINT_UPLOAD_DAILY_MB_LIMIT", "2");
+    try {
+      await withRoutes(async baseUrl => {
+        const url = new URL(`${baseUrl}/api/self-capture/uploads/${tokenFrom(captureUploadUrlFor("req-dropped"))}`);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const dropped = httpRequest(url, { method: "POST", headers: {
+            "content-type": "multipart/form-data; boundary=x", "content-length": String(1536 * 1024) } });
+          dropped.on("error", () => {});
+          dropped.write('--x\r\nContent-Disposition: form-data; name="video"; filename="a.mov"\r\n\r\nabc');
+          await vi.waitFor(() => expect(used("upload_bytes_global")).toBeGreaterThan(1024 * 1024));
+          dropped.destroy();
+          await vi.waitFor(() => expect(used("upload_bytes_global")).toBeLessThan((attempt + 1) * 1024));
+        }
+        expect(used("upload_bytes_job")).toBeLessThan(3 * 1024);
+        expect((await sendPart(baseUrl, "req-other-site", 0, big(), "mov")).status).toBe(200);
+      });
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
+
+describe("a video sent in parts", () => {
+  it("has the single file's size limit", async () => {
+    const whole = quickTime(Buffer.alloc(700 * 1024, 1));
+    vi.stubEnv("SELF_CAPTURE_MAX_UPLOAD_BYTES", String(whole.length));
+    try {
+      await withRoutes(async baseUrl => {
+        const send = async (requestId: string, second: Buffer, claimed: number) => {
+          seedRequest(requestId, { disposition: "qualified" });
+          expect((await sendPart(baseUrl, requestId, 0, whole, "mov")).status).toBe(200);
+          if (second.length) expect((await sendPart(baseUrl, requestId, 1, second, "mov")).status).toBe(200);
+          return finishParts(baseUrl, requestId, second.length ? 2 : 1, claimed, "mov");
+        };
+        const over = await send("req-parts-over", Buffer.from("x"), whole.length + 1);
+        expect(over.status).toBe(413);
+        expect(over.body).toMatchObject({ code: "video_too_large", error: expect.stringContaining("This video is over") });
+        // A page that understates the size is refused too.
+        expect((await send("req-parts-under", Buffer.from("x"), whole.length)).status).toBe(413);
+        expect([...written.keys()].filter(name => name.includes("/raw/walkthrough."))).toEqual([]);
+        expect((await send("req-parts-at", Buffer.alloc(0), whole.length)).status).toBe(201);
+      });
+    } finally { vi.unstubAllEnvs(); }
   });
 });

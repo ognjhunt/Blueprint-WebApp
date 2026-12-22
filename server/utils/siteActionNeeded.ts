@@ -30,6 +30,7 @@ import { noGrantClockEndsAtEpoch, recordedWebsiteJobNoGrantEnding, recordedWebsi
   websiteJobNoGrantClock } from "./websiteJobWindowEnding";
 import { largeVideoAskOutcome, projectAtlasPreparationOutcome, TASK_NOT_NAMED_SENTENCES } from "./taskPreparationOutcome";
 import { pageAskedOutcome, safeSceneViewUrl } from "./taskStatusProjection";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 export const SITE_ACTION_KIND = "site_action_needed" as const;
 /**
@@ -46,17 +47,17 @@ export const siteActionNoticeKey = (requestId: string, ask: Pick<SiteAsk, "key">
 /** How long into the site's wait for its first video the one reminder goes: a day, after the job link email. */
 export const FIRST_VIDEO_REMINDER_AFTER_SECONDS = 86400;
 export const FIRST_VIDEO_REMINDER_TITLE = "Your job is waiting for its video";
-/** The reminder's next step, with the day the job stays open until (UTC, as every date in a site email). */
-export const firstVideoReminderNextStep = (endsAtEpoch: number) => "Film or upload one full round of the job from "
-  + `this link. Your job stays open until ${new Date(endsAtEpoch * 1000).toLocaleDateString("en-US",
-    { month: "long", day: "numeric", timeZone: "UTC" })}.`;
+/** The reminder's next step, with the day the job stays open until (`SERVER_ZONE`, as every date in a site email). */
+export const firstVideoReminderNextStep = (endsAtEpoch: number, zone = SERVER_ZONE) => "Film or upload one full round of the job from "
+  + `this link. Your job stays open until ${momentInWords(endsAtEpoch * 1000, { month: "long", day: "numeric" }, zone)}.`;
 
 /**
  * One ask, keyed by the capture and the ask's own words: the same ask is the same key, another ask another. The key
- * reads the title and the next step only, as it always has, so an ask already emailed is not emailed again.
+ * reads the title and the next step only, as it always has, so an ask already emailed is not emailed again. When a next
+ * step is reworded for everyone, `keyedAs` holds the words its key was first made from.
  */
-function askOf(captureId: string, title: string, nextStep: string, reason?: string): SiteAsk {
-  return { key: `${captureId}.${createHash("sha256").update(`${title}\n${nextStep}`).digest("hex").slice(0, 16)}`, title,
+function askOf(captureId: string, title: string, nextStep: string, reason?: string, keyedAs = nextStep): SiteAsk {
+  return { key: `${captureId}.${createHash("sha256").update(`${title}\n${keyedAs}`).digest("hex").slice(0, 16)}`, title,
     ...(reason ? { reason } : {}), nextStep };
 }
 
@@ -120,7 +121,8 @@ async function firstVideoReminder(requestId: string, record: Record<string, any>
   const { savedWalkthrough } = await import("./siteWalkthrough");
   const walkthrough = await savedWalkthrough(siteWalkthroughIdentity(requestId, record));
   if (!walkthrough || walkthrough.received) return null;
-  return askOf(captureId, FIRST_VIDEO_REMINDER_TITLE, firstVideoReminderNextStep(endsAt));
+  // Its key was first made with the UTC day (until 2026-12-21): a site reminded before then is not reminded again.
+  return askOf(captureId, FIRST_VIDEO_REMINDER_TITLE, firstVideoReminderNextStep(endsAt), undefined, firstVideoReminderNextStep(endsAt, "UTC"));
 }
 
 /**
@@ -137,7 +139,7 @@ export function buildSiteActionNotification(params: { requestId: string; to: str
 
 /** Queue the job's current ask once. Never throws for a job with nothing asked; a repeat of the same ask queues nothing. */
 export async function notifySiteActionNeeded(requestId: string, known?: Record<string, any>,
-  nowMs = Date.now()): Promise<{ enqueued: boolean }> {
+  nowMs = Date.now()): Promise<{ enqueued: boolean; failed?: true }> {
   if (!db) return { enqueued: false };
   const record = known ?? (await db.collection("inboundRequests").doc(requestId).get()).data();
   const ask = await currentSiteAsk(requestId, record, undefined, nowMs);

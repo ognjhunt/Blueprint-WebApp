@@ -161,6 +161,15 @@ describe("the video reading during a provider outage", () => {
     expect(request().capture_coverage_pending).toBe(true);
   });
 
+  it("says an outage again when Slack did not take it, until it does", async () => {
+    seedJob();
+    seams.review.mockImplementation(refused);
+    seams.alert.mockResolvedValueOnce({ sent: false, suppressed: false });
+    await passAt(T0);
+    for (let pass = 0; pass < 4; pass++) await passAt(job()!.retry_after_ms + 1_000);
+    expect(seams.alert).toHaveBeenCalledTimes(2);
+  });
+
   it("tells the owner once per provider and cause, not once per pass, and again after the provider recovered", async () => {
     seedJob();
     seams.review.mockImplementation(refused);

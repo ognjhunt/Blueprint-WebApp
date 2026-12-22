@@ -42,7 +42,7 @@ import { logger } from "../logger";
 import { CHARGE_MODELS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
-  ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
+  ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_MAX_KG_REFUSED, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, PUBLIC_COMPANY_SLUG, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
@@ -53,7 +53,7 @@ import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/sr
 import { hoursPerWeekOf } from "./jobPreferences";
 import { jobNumberBands, jobNumbersOf } from "./jobNumbers";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
-import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
+import { anyOfferFits, anyOfferPublished, listingOffersOf, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
@@ -82,6 +82,7 @@ import { jobReadingOf } from "./siteRobotFit";
 import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
 import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
+import { emailAddressBlocked } from "./email-suppression";
 import { PILOT_REQUEST_ENDED_SITE_KIND, pilotRequestEndedNoticeIsCurrent, pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND,
   recordPilotRequestWait } from "./pilotRequestWaits";
 
@@ -243,7 +244,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
     return issues[0].path[2] === "year" ? PAST_WORK_YEAR_REFUSED : PAST_WORK_REFUSED;
   }
   if (field === "limits") {
-    if (detail === "maxKg") return `Enter the heaviest item in kg, from ${PILOT_MAX_KG_MIN} to ${PILOT_MAX_KG_MAX.toLocaleString("en-US")}, or leave it empty.`;
+    if (detail === "maxKg") return PILOT_MAX_KG_REFUSED;
     if (detail === "states") return "Choose where you work: every US state, or at least one state.";
     return "Choose each limit from its list.";
   }
@@ -284,8 +285,10 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
     // agreeing when it does not (owner, 2026-12-02).
     ...(own.autoIntroduce === true ? { autoIntroduceActs: autoIntroduceAgreement({ ...own, published: true }, body) !== null } : {}),
     // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
-    ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
-      ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),
+    ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork) } : {}),
+    // The page is the company's: any of its offers may be the one that lists it (`listingOffersOf`).
+    ...(typeof stored.publicSlug === "string" && (pilotOfferStatementLists(stored.statementVersion) || listingOffersOf(stored).length)
+      ? { publicSlug: stored.publicSlug } : {}),
     // The robots this offer uses (owner, 2026-12-01), under a statement that lists them: its own, else the company's as saved.
     ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}),
     // How the robot does the job (an option for the owner, 2026-12-06), when the company said.
@@ -341,9 +344,11 @@ export async function readPilotOffer(companyId: string, index: OfferIndex = 1): 
  */
 export function pilotOfferLinesOf(record: Data | undefined): PilotOfferLine[] {
   const iso = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+  const listing = new Set(listingOffersOf(record).map(offer => offer.index));
   return storedOffersOf(record).map(offer => {
     const updatedAtIso = iso(offer.data.updatedAtIso), publishedAtIso = iso(offer.data.publishedAtIso);
     return { index: offer.index, published: offer.data.published === true, kinds: offer.body.kinds,
+      ...(listing.has(offer.index) ? { lists: true as const } : {}),
       ...(offerListsRobots(record!, offer.data) ? { robotKinds: offerRobotKinds(offer.data, record!.robots) } : {}),
       ...(updatedAtIso ? { updatedAtIso } : {}), ...(publishedAtIso ? { publishedAtIso } : {}) };
   });
@@ -422,7 +427,6 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       const record = { ...prior, bookingUrl, ...profile.fields, moreOffers, morePublished,
         ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}) };
       tx.set(ref, record);
-      resetPublicCompaniesCache();
       if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
       return { ok: true, offer: pilotOfferViewOf(record, index)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
     }
@@ -435,13 +439,12 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       // Offers 2 and 3 stay as they were (owner, 2026-11-30).
       ...(priorMore.length ? { moreOffers: priorMore, morePublished } : {}) };
     tx.set(ref, stored);
-    // The public list reads again on its next request (`companyProfiles.ts`).
-    resetPublicCompaniesCache();
     // A published offer may now fit jobs that no offer fit before: the sweep walks the jobs (`siteOfferNotice.ts`).
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
     return { ok: true, offer: pilotOfferViewOf(stored)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
-  // The site's pages read the published offers again at once.
-  }).finally(forgetPublishedOffers);
+  // Once committed, the site's pages read the published offers again at once, and the public list on its next request
+  // (`companyProfiles.ts`).
+  }).finally(() => { forgetPublishedOffers(); resetPublicCompaniesCache(); });
 }
 
 /**
@@ -850,8 +853,7 @@ export async function requestEmailRecipient(tx: Tx, companyId: string, company: 
   const email = String(company?.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || accessRecordId(email) !== companyId) return null;
   const blocked = (await tx.get(store.collection("email_suppressions").doc(email))).data();
-  return blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all"))
-    ? null : email;
+  return emailAddressBlocked(blocked) ? null : email;
 }
 
 /**

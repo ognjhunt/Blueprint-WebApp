@@ -15,7 +15,7 @@ import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
 import {
   AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_NUDGE, BOOKING_NUDGE_PRESS, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
-  PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
+  PILOT_OFFER_JOB_TYPE_LABELS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_MAX_KG_REFUSED, typedWeight, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
   PILOT_RATE_LIMITS, PILOT_RATE_LIMIT_LABELS, PAYS_ONCE_AT_RATE_COMPANY, type PilotRateLimit,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
   acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
@@ -323,6 +323,8 @@ export default function PilotOfferSettings() {
   // Every field but "Jobs you take" sits folded under `MORE_ABOUT_OFFER`; anything said about one of them opens it.
   const more = useRef<HTMLDetailsElement>(null);
   const openMore = () => { if (more.current) more.current.open = true; };
+  const maxKgBox = useRef<HTMLInputElement>(null);
+  const [maxKgRefused, setMaxKgRefused] = useState(false);
   // "Charge another way", beneath the robots: closed while the robots' rates are the price.
   const charge = useRef<HTMLDetailsElement>(null);
   const openCharge = () => { if (charge.current) charge.current.open = true; };
@@ -367,6 +369,11 @@ export default function PilotOfferSettings() {
   async function save(published: boolean) {
     if (!currentUser || !statement || saving) return;
     if (!draft.kinds.length) { setMessage(PILOT_FORM_KINDS_REQUIRED); return; }
+    // "No limit" is sent only for an empty box: JSON writes a NaN as null, which the server reads as no limit.
+    const maxKgTyped = draft.maxKg.trim(), maxKg = maxKgTyped ? typedWeight(maxKgTyped, "kg") : null;
+    if (maxKgTyped && (maxKg === null || maxKg < PILOT_MAX_KG_MIN || maxKg > PILOT_MAX_KG_MAX)) {
+      openMore(); setMaxKgRefused(true); setMessage(""); maxKgBox.current?.focus(); return;
+    }
     // What the site pays and the robots: the robots' rates, or another way under "Charge another way".
     const pricing = pricingOf(draft);
     if ("error" in pricing) {
@@ -395,7 +402,7 @@ export default function PilotOfferSettings() {
       const response = await fetch("/api/site-worlds/pilot-offer", { method: "PUT", credentials: "include",
         headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
         body: JSON.stringify({ published, kinds: draft.kinds,
-          limits: { maxKg: draft.maxKg.trim() ? Number(draft.maxKg) : null, maxSide: draft.maxSide || null,
+          limits: { maxKg, maxSide: draft.maxSide || null,
             minHours: draft.minHours || null, states: offerStatesOf(draft),
             ...(draft.minRate ? { minRate: draft.minRate } : {}) },
           // Weeks and the earliest start only when stated (first-yes design, 2026-12-14).
@@ -421,7 +428,8 @@ export default function PilotOfferSettings() {
       // A refusal by the server may name any field, most of them folded: the fold opens with it.
       if (!response.ok || body?.ok !== true) { openMore(); setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
       // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
-      setOffer(body.offer); setDraft(draftOf(body.offer)); setKeepAgreeing(true);
+      // The form shows what was stored, unless something was typed while the save ran.
+      setOffer(body.offer); setDraft(current => current === draft ? draftOf(body.offer) : current); setKeepAgreeing(true);
       setMessage(typeof body.fieldError === "string" ? body.fieldError : turnedOff ? AUTO_MEET_TURNED_OFF : PILOT_FORM_SAVED);
       if (body.offer) setOffers(current => [...current.filter(line => line.index !== index),
         { index, published: body.offer.published === true, kinds: body.offer.kinds }].sort((a, b) => a.index - b.index));
@@ -429,7 +437,8 @@ export default function PilotOfferSettings() {
     finally { setSaving(false); }
   }
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void save(true); };
-  const set = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setMessage(""); };
+  const set = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setMessage("");
+    if (change.maxKg !== undefined) setMaxKgRefused(false); };
   const setRobot = (at: number, change: Partial<RobotCard>) =>
     set({ robots: draft.robots.map((card, index) => index === at ? { ...card, ...change } : card) });
   const lists = statement ? pilotOfferStatementLists(statement.version) && index === 1 : false;
@@ -574,7 +583,9 @@ export default function PilotOfferSettings() {
         <div className="of-group">
         <h2 className="of-group-title">{MORE_GROUP_LIMITS}</h2>
         <label>Heaviest item you handle, in kg (leave empty for no limit)
-          <input inputMode="decimal" value={draft.maxKg} onChange={event => set({ maxKg: event.target.value })} /></label>
+          <input ref={maxKgBox} inputMode="decimal" value={draft.maxKg} onChange={event => set({ maxKg: event.target.value })}
+            aria-invalid={maxKgRefused || undefined} aria-describedby={maxKgRefused ? "offer-max-kg-refused" : undefined} /></label>
+        {maxKgRefused && <p role="alert" className="ws-note" id="offer-max-kg-refused">{PILOT_MAX_KG_REFUSED}</p>}
         <label>Largest item you handle<select value={draft.maxSide} onChange={event => set({ maxSide: event.target.value as PilotSizeLimit | "" })}>
           <option value="">No limit</option>
           {PILOT_SIZE_LIMITS.map(code => <option key={code} value={code}>Items {PILOT_SIZE_LIMIT_LABELS[code]}</option>)}

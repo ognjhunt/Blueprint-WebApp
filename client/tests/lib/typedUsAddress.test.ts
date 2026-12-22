@@ -204,3 +204,32 @@ describe("the list of other countries' names", () => {
     expect(fresh.typedUsAddress("12 Main St, Austin 78701")).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
   });
 });
+
+// A comma or a full stop between the state and its ZIP code, as forms and spreadsheets write them.
+describe("a state and a ZIP code written apart", () => {
+  it.each([
+    ["12 Testfield Road, Austin, TX, 78701", "Austin", "Texas"],
+    ["12 Testfield Road, Austin, Texas, 78701", "Austin", "Texas"],
+    ["12 Testfield Road, Austin, TX. 78701", "Austin", "Texas"],
+    ["12 Testfield Road, Austin TX, 78701", "Austin", "Texas"],
+    ["12 Testfield Road, Austin, TX 78701 US", "Austin", "Texas"],
+    ["12 Testfield Road, Austin, TX, 78701, USA", "Austin", "Texas"],
+    ["1 Test Ave NW, Washington, D.C. 20500", "Washington", "District of Columbia"],
+    ["1 Test Ave NW, Washington, D.C., 20500", "Washington", "District of Columbia"],
+    ["12 Testfield Road, Seattle, Washington, 98101", "Seattle", "Washington"],
+  ])("reads %j", (typed, city, state) => {
+    expect(typedUsAddress(typed, { stateWithZip: true })).toEqual({ source: "typed", city, state, country: "US" });
+    expect(typedUsAddress(typed)).toEqual({ source: "typed", city, state, country: "US" });
+  });
+
+  it.each(["12 Testfield Road, Austin, OH, 78701", "12 Testfield Road, Austin, Ohio, 78701", "Via Roma 1, Milano, MI, 20121",
+    "Perth, WA", "12 Main St 78701", "12 Main St, 78701", "Paris, France, 75001", "Tbilisi, Georgia", "12 Oak Ct. 78701"])(
+    "still needs a state that agrees: %j", typed => expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull());
+
+  it.each(["12 Testfield Road, Austin, OH, 78701", "12 Testfield Road, Austin, Ohio, 78701", "Via Roma 1, Milano, MI, 20121"])(
+    "refuses a state that disagrees with its ZIP code, with or without the option: %j", typed => expect(typedUsAddress(typed)).toBeNull());
+
+  // A city named for a state is the city: the ZIP code alone says the state, as before.
+  it.each([["12 Testfield Road, Delaware, 43015", "Ohio"], ["1 Test Ave NW, Washington, 20500", "District of Columbia"]])(
+    "keeps reading %j by its ZIP code", (typed, state) => expect(typedUsAddress(typed)).toMatchObject({ state }));
+});

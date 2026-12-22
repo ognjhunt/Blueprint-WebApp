@@ -74,4 +74,17 @@ describe("main.tsx at boot", () => {
     expect(boot.startFirebaseEarly).toHaveBeenCalledWith("/app");
     expect(boot.createRoot).toHaveBeenCalledTimes(1);
   });
+
+  it("leaves a prerendered page's words on screen when its own code cannot be loaded", async () => {
+    const failed = Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
+    failed.catch(() => {});
+    boot.preloadMatchedRoute.mockReturnValue(failed);
+
+    await bootAt("/jobs", "<main>Every word of Find jobs</main>", true);
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(boot.hydrateRoot).not.toHaveBeenCalled();
+    expect(boot.createRoot).not.toHaveBeenCalled();
+    expect(document.getElementById("root")!.textContent).toBe("Every word of Find jobs");
+  });
 });

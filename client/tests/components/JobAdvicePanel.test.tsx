@@ -21,10 +21,10 @@ afterEach(() => {
 const task = "Fold towels and separate stained ones.";
 function Panel({ text = task, ready = true, context = " Prior draft.", press = false }) {
   const [advice, setAdvice] = useState<JobAdvice>();
-  const { status, run, exampleOnly, video, removeVideo } = useJobReview(ready, ready, text, text, text + context, text, setAdvice);
+  const { status, run, exampleOnly, video, checkAgain, removeVideo } = useJobReview(ready, ready, text, text, text + context, text, setAdvice);
   if (exampleOnly) return null;
   return <>
-    <JobAdvicePanel status={status} clarify={() => {}} run={run} advice={advice} kind="laundry_folding" onKind={() => {}} video={video} onRemoveVideo={removeVideo} />
+    <JobAdvicePanel status={status} clarify={() => {}} run={run} advice={advice} kind="laundry_folding" onKind={() => {}} video={video} onRemoveVideo={removeVideo} checkAgain={checkAgain} />
     {/* The page's own "Check my job" press, for tests that edit the words after a first answer. */}
     {press && <button type="button" onClick={run}>Press check</button>}
     {/* What the page above this panel reacts to: it hides the result while "busy" and calls the check failed on "failed". */}
@@ -360,4 +360,36 @@ it("sends no video for a check this page did not start, and stops everything whe
   expect(signal.aborted).toBe(false);
   view.unmount();
   expect(signal.aborted).toBe(true);
+});
+
+// The line promises "your next check", so an answer with a video still to use has a button that makes one.
+it("offers one press that checks the same words with a video the answer did not have, and keeps the answer until the new one is here", async () => {
+  let third!: (value: unknown) => void;
+  const request = vi.fn().mockResolvedValueOnce(answered("Which sizes?"))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockImplementationOnce(() => new Promise(resolve => { third = resolve; }));
+  const { finish } = await pressedWithVideo(request, <Panel />);
+  await vi.waitFor(() => expect(screen.getByText("Which sizes?")).toBeVisible());
+  expect(screen.queryByRole("button", { name: "Check with my video" })).toBeNull();
+  await finish({ id: VIDEO });
+  await settle();
+  expect(request).toHaveBeenCalledTimes(2);
+  const button = () => screen.getByRole("button", { name: "Check with my video" });
+
+  // A press that fails leaves the first answer, says so, and can be pressed again.
+  fireEvent.click(button());
+  await vi.waitFor(() => expect(screen.getByText("Your video was read. Your next check will include it. We couldn’t finish the check.")).toBeVisible());
+  expect(screen.getByText("Which sizes?")).toBeVisible();
+  expect(button()).toBeEnabled();
+
+  fireEvent.click(button());
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+  expect(sentBody(request, 3)).toEqual({ consent: ADVICE_VERSION, task, video: VIDEO });
+  expect(screen.getByText("Which sizes?")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Checking your job…" })).toBeDisabled();
+  await act(async () => { third(answered("With the video", true)); });
+  await vi.waitFor(() => expect(screen.getByText("This result includes your video.")).toBeVisible());
+  expect(screen.getByText("With the video")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Check with my video" })).toBeNull();
 });

@@ -5,7 +5,8 @@ import { verifyProducerArtifact } from "./producerCanonicalArtifact";
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$/);
-const nonEmpty = z.string().trim().min(1);
+// Never rewrite a sealed value: the digest is checked on what was parsed.
+const nonEmpty = z.string().regex(/\S/);
 
 const artifactUri = nonEmpty.refine((value) => {
   const match = /^([a-z][a-z0-9+.-]*):\/\//i.exec(value);

@@ -114,7 +114,8 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
             {footerLinks(signedIn).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
             <button type="button" onClick={openCookieSettings}>Cookie settings</button>
           </nav>
-          <small className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</small>
+          {/* A page built in one year is taken up in the next: the printed year stands, and is no mismatch. */}
+          <small className="bare-site-copy" suppressHydrationWarning>© {new Date().getFullYear()} {COMPANY.legalName}</small>
         </div>
       </footer>
     </div>

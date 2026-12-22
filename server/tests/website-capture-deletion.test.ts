@@ -108,6 +108,17 @@ describe("owned prefixes", () => {
 });
 
 describe("deletion worker", () => {
+  it("drops an unfinished upload's saved task and consent snapshot with the video", async () => {
+    seedWithdrawal(); seedBrowserObjects();
+    state.docs.set("captureUploadSessions/walkthrough-req1", { browser_modern_attempt: true,
+      browser_upload_intent: { manifest_json: "{\"task\":\"Move totes\"}" } });
+    transport.result = ackReceipt();
+    await forwardWebsiteCaptureWithdrawals();
+    clock = REQUESTED_AT + 40 * 60 * 1000;
+    await runWebsiteCaptureDeletions({ deps: deps() });
+    expect(state.docs.get("captureUploadSessions/walkthrough-req1")).toMatchObject({ browser_upload_intent: null });
+  });
+
   it("waits for signed targets to expire and for Pipeline acknowledgement before deleting", async () => {
     seedWithdrawal(); seedBrowserObjects();
     await runWebsiteCaptureDeletions({ deps: deps() });
@@ -166,6 +177,22 @@ describe("deletion worker", () => {
     clock += HOUR;
     await runWebsiteCaptureDeletions({ deps: deps() });
     expect(record().captureDeletionPending).toBe(false);
+  });
+
+  it("keeps a receipt for every pass when deletion takes several", async () => {
+    seedWithdrawal({ pipelineAcknowledged: true });
+    const raw = "scenes/site-req1/captures/walkthrough-req1/raw";
+    bucket.add(`${raw}/walkthrough.mp4`);
+    for (let index = 0; index < 1200; index++) bucket.add(`${raw}/parts/part-${String(index).padStart(6, "0")}`);
+    const all = bucket.names();
+    clock = REQUESTED_AT + HOUR;
+    for (let pass = 0; pass < 3; pass++) { await runWebsiteCaptureDeletions({ deps: deps() }); clock += 1000; }
+    expect(bucket.objects).toHaveLength(0);
+    const { receiptIds } = record().capture_withdrawal.webappDeletion;
+    expect(new Set(receiptIds).size).toBe(3);
+    expect(receipts()).toHaveLength(3);
+    expect(receipts().flatMap(receipt => receipt.objects.map((object: any) => `${object.name}#${object.generation}`)).sort())
+      .toEqual(all);
   });
 
   it("retries failed deletes with backoff and records each failure", async () => {

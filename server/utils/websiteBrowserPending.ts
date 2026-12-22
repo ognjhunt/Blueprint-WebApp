@@ -66,6 +66,35 @@ function validStoredUpload(value: unknown): value is BrowserStoredUpload {
   } catch { return false; }
 }
 
+/** Everything the journal needs except the identity of the write, saved before the video is written. */
+export interface BrowserUploadIntent {
+  schema_version: "website_browser_upload_intent.v1";
+  request_id: string;
+  scene_id: string;
+  capture_id: string;
+  completed_at_iso: string;
+  object_name: string;
+  size_bytes: number;
+  manifest_json: string;
+  manifest_sha256: string;
+}
+
+/** The journal entry an intent becomes once the write it described has an identity. */
+export function storedUploadFromIntent(intent: BrowserUploadIntent, video: WrittenObject): BrowserStoredUpload {
+  const { schema_version: _version, object_name, size_bytes, ...source } = intent;
+  if (video.object_name !== object_name || video.size_bytes !== size_bytes) throw new Error("browser_pending_changed");
+  return { ...source, schema_version: "website_browser_stored_upload.v1", video };
+}
+
+function validIntent(value: unknown): value is BrowserUploadIntent {
+  if (!value || typeof value !== "object") return false;
+  const p = value as BrowserUploadIntent;
+  return p.schema_version === "website_browser_upload_intent.v1" && validStoredUpload({
+    ...p, schema_version: "website_browser_stored_upload.v1",
+    video: { object_name: p.object_name, size_bytes: p.size_bytes, generation: "1", crc32c: "AAAAAA==" },
+  });
+}
+
 interface LegacyFinishClaim {
   schema_version: "website_browser_legacy_finish_claim.v1";
   request_id: string;
@@ -81,7 +110,48 @@ function validLegacyClaim(value: unknown): value is LegacyFinishClaim {
     && claim.capture_id === `walkthrough-${claim.request_id}`;
 }
 
-const WRITE_RESERVATION_MS = 60 * 60 * 1000;
+// A live writer renews its claim, so one left by a stopped server frees itself within minutes.
+const LEASE_MS = 5 * 60 * 1000;
+const RENEW_EVERY_MS = 60 * 1000;
+// Renewal stops here: no storage write takes this long.
+const LONGEST_WRITE_MS = 60 * 60 * 1000;
+// How long past a lapsed claim a writer that never released may still be writing. It stopped renewing, so it is dead
+// or badly stalled; storage writes take minutes, so this is generous.
+const UNRELEASED_WRITER_MS = 60 * 60 * 1000;
+
+/** Refused because a claim is held; `freeAtMs` is when it lapses if nothing renews it. */
+export class BrowserUploadBusyError extends Error {
+  constructor(readonly freeAtMs: number) { super("browser_pending_conflict"); }
+}
+
+const renewals = new Map<string, ReturnType<typeof setInterval>>();
+function stopRenewing(reservationId: string) {
+  clearInterval(renewals.get(reservationId));
+  renewals.delete(reservationId);
+}
+function keepReserved(reservation: BrowserWriteReservation) {
+  const startedAt = Date.now();
+  const timer = setInterval(() => {
+    if (Date.now() - startedAt >= LONGEST_WRITE_MS) return stopRenewing(reservation.id);
+    // A missed renewal is retried on the next tick; the claim has several ticks of slack.
+    void renewBrowserUpload(reservation).then(held => { if (!held) stopRenewing(reservation.id); })
+      .catch(() => undefined);
+  }, RENEW_EVERY_MS);
+  timer.unref?.();
+  renewals.set(reservation.id, timer);
+}
+
+async function renewBrowserUpload(reservation: BrowserWriteReservation): Promise<boolean> {
+  if (!db) return true;
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(reservation.capture_id);
+  return db.runTransaction(async transaction => {
+    const active = (await transaction.get(ref)).data()?.browser_upload_reservation;
+    if (!validReservation(active) || active.id !== reservation.id) return false;
+    transaction.set(ref, { browser_upload_reservation: { ...active, expires_at_ms: Date.now() + LEASE_MS } },
+      { merge: true });
+    return true;
+  });
+}
 
 function validReservation(value: unknown): value is BrowserWriteReservation {
   if (!value || typeof value !== "object") return false;
@@ -134,9 +204,9 @@ export async function reserveBrowserUpload(input: { request_id: string; scene_id
         input.canonical_video_name === `scenes/${input.scene_id}/captures/${input.capture_id}/raw/walkthrough.${extension}`)))
     throw new Error("browser_pending_unavailable");
   const reservation: BrowserWriteReservation = { schema_version: "website_browser_write_reservation.v1",
-    ...input, id: randomUUID(), expires_at_ms: nowMs + WRITE_RESERVATION_MS };
+    ...input, id: randomUUID(), expires_at_ms: nowMs + LEASE_MS };
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(input.capture_id);
-  return db.runTransaction(async (transaction) => {
+  await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (snapshot.data()?.site_capture_bundle_claim) throw new Error("browser_pending_bundle_conflict");
     // A legacy held status poll owns this prefix until it has published its
@@ -154,19 +224,25 @@ export async function reserveBrowserUpload(input: { request_id: string; scene_id
     if (snapshot.data()?.browser_stored_upload != null) throw new Error("browser_pending_conflict");
     const active = snapshot.data()?.browser_upload_reservation;
     if (active != null && !validReservation(active)) throw new Error("browser_pending_invalid");
-    if (active && active.expires_at_ms > nowMs) throw new Error("browser_pending_conflict");
+    if (active && active.expires_at_ms > nowMs) throw new BrowserUploadBusyError(active.expires_at_ms);
     // Every retry shares one create-only destination. Otherwise an expired
     // .mov writer and its .mp4 successor could each create a different video.
+    // A writer that released stored nothing (the caller reads both names), so
+    // only one that never released can still be writing under the other name.
+    const unreleasedUntil = Math.max(Number(snapshot.data()?.browser_unreleased_writer_until_ms) || 0,
+      active ? active.expires_at_ms + UNRELEASED_WRITER_MS : 0);
     const canonicalName = snapshot.data()?.browser_canonical_video_name;
-    if (canonicalName != null && canonicalName !== input.canonical_video_name)
-      throw new Error("browser_pending_conflict");
-    // Keep this evidence after release or a failed write: canonical video may
-    // already have changed even when no pending delivery was recorded.
+    if (canonicalName != null && canonicalName !== input.canonical_video_name && unreleasedUntil > nowMs)
+      throw new BrowserUploadBusyError(unreleasedUntil);
     transaction.set(ref, { browser_upload_reservation: reservation,
       browser_modern_attempt: true,
+      // Kept apart from the reservation: this writer's release says nothing about an earlier one.
+      browser_unreleased_writer_until_ms: unreleasedUntil > nowMs ? unreleasedUntil : null,
       ...(input.canonical_video_name ? { browser_canonical_video_name: input.canonical_video_name } : {}) }, { merge: true });
     return reservation;
   });
+  keepReserved(reservation);
+  return reservation;
 }
 
 /** Claim a pre-receipt held capture before screening can clear its old source. */
@@ -222,11 +298,11 @@ export async function recordBrowserPending(incoming: BrowserPending,
       || reservation.capture_id !== incoming.capture_id || reservation.request_id !== incoming.request_id
       || reservation.scene_id !== incoming.scene_id) throw new Error("browser_pending_unavailable");
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(incoming.capture_id);
-  return db.runTransaction(async (transaction) => {
+  const selected = await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (snapshot.data()?.site_capture_bundle_claim) throw new Error("browser_pending_bundle_conflict");
     const active = snapshot.data()?.browser_upload_reservation;
-    if (!validReservation(active) || crossRuntimeDigest(active) !== crossRuntimeDigest(reservation))
+    if (!validReservation(active) || active.id !== reservation.id)
       throw new Error("browser_pending_changed");
     const value = snapshot.data()?.browser_pending_delivery;
     if (value != null && !validPending(value)) throw new Error("browser_pending_invalid");
@@ -235,6 +311,64 @@ export async function recordBrowserPending(incoming: BrowserPending,
     transaction.set(ref, { browser_pending_delivery: outcome.selected, browser_upload_reservation: null,
       browser_stored_upload: null }, { merge: true });
     return outcome.selected;
+  });
+  stopRenewing(reservation.id);
+  return selected;
+}
+
+/** Saved under the live claim before the canonical write, so no stored video is left with nothing to finish it from. */
+export async function recordBrowserUploadIntent(intent: BrowserUploadIntent,
+  reservation: BrowserWriteReservation): Promise<void> {
+  if (!db || !validIntent(intent) || !validReservation(reservation)
+      || intent.request_id !== reservation.request_id || intent.scene_id !== reservation.scene_id
+      || intent.capture_id !== reservation.capture_id) throw new Error("browser_pending_invalid");
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(intent.capture_id);
+  await db.runTransaction(async transaction => {
+    const data = (await transaction.get(ref)).data();
+    if (data?.site_capture_bundle_claim || !validReservation(data?.browser_upload_reservation)
+        || data.browser_upload_reservation.id !== reservation.id
+        || data?.browser_pending_delivery || data?.browser_stored_upload)
+      throw new Error("browser_pending_changed");
+    transaction.set(ref, { browser_upload_intent: intent }, { merge: true });
+  });
+}
+
+export async function loadBrowserUploadIntent(captureId: string): Promise<BrowserUploadIntent | null> {
+  if (!db) throw new Error("browser_pending_unavailable");
+  const value = (await db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(captureId).get())
+    .data()?.browser_upload_intent;
+  if (value == null) return null;
+  if (!validIntent(value) || value.capture_id !== captureId) throw new Error("browser_pending_invalid");
+  return value;
+}
+
+/** An intent holds the task text and consent snapshot: it goes when the video does. */
+export async function clearBrowserUploadIntent(captureId: string): Promise<void> {
+  if (!db) throw new Error("browser_pending_unavailable");
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(captureId);
+  await db.runTransaction(async transaction => {
+    if ((await transaction.get(ref)).data()?.browser_upload_intent)
+      transaction.set(ref, { browser_upload_intent: null }, { merge: true });
+  });
+}
+
+/** Journal a video whose write was never journalled, by the exact generation the caller found. */
+export async function adoptBrowserUploadIntent(intent: BrowserUploadIntent, video: WrittenObject,
+  nowMs = Date.now()): Promise<BrowserStoredUpload> {
+  if (!db || !validIntent(intent)) throw new Error("browser_pending_invalid");
+  const stored = storedUploadFromIntent(intent, video);
+  if (!validStoredUpload(stored)) throw new Error("browser_pending_invalid");
+  const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(intent.capture_id);
+  return db.runTransaction(async transaction => {
+    const data = (await transaction.get(ref)).data();
+    const active = data?.browser_upload_reservation;
+    if (active != null && (!validReservation(active) || active.expires_at_ms > nowMs))
+      throw new Error("browser_pending_conflict");
+    if (data?.site_capture_bundle_claim || data?.browser_legacy_finish_claim || data?.browser_pending_delivery
+        || data?.browser_stored_upload || crossRuntimeDigest(data?.browser_upload_intent ?? null) !== crossRuntimeDigest(intent))
+      throw new Error("browser_pending_changed");
+    transaction.set(ref, { browser_stored_upload: stored, browser_upload_intent: null }, { merge: true });
+    return stored;
   });
 }
 
@@ -248,12 +382,13 @@ export async function recordBrowserStoredUpload(incoming: BrowserStoredUpload,
   await db.runTransaction(async transaction => {
     const data = (await transaction.get(ref)).data();
     if (data?.site_capture_bundle_claim || !validReservation(data?.browser_upload_reservation)
-        || crossRuntimeDigest(data.browser_upload_reservation) !== crossRuntimeDigest(reservation))
+        || data.browser_upload_reservation.id !== reservation.id)
       throw new Error("browser_pending_changed");
     const prior = data?.browser_stored_upload;
     if (prior != null && (!validStoredUpload(prior) || crossRuntimeDigest(prior) !== crossRuntimeDigest(incoming)))
       throw new Error("browser_pending_changed");
-    transaction.set(ref, { browser_stored_upload: incoming }, { merge: true });
+    // The journal supersedes the intent.
+    transaction.set(ref, { browser_stored_upload: incoming, browser_upload_intent: null }, { merge: true });
   });
 }
 
@@ -297,7 +432,7 @@ async function replaceBrowserProbeReceipt(selected: BrowserStoredUpload, complet
     const current = (await transaction.get(ref)).data();
     if (current?.site_capture_bundle_claim || current?.browser_pending_delivery
         || crossRuntimeDigest(current?.browser_stored_upload) !== crossRuntimeDigest(selected)
-        || crossRuntimeDigest(current?.browser_upload_reservation) !== crossRuntimeDigest(reservation))
+        || current?.browser_upload_reservation?.id !== reservation.id)
       throw new Error("browser_pending_changed");
     transaction.set(ref, { browser_stored_upload: completed }, { merge: true });
   });
@@ -309,24 +444,28 @@ export async function reserveBrowserStoredUploadRetry(selected: BrowserStoredUpl
   if (!db || !validStoredUpload(selected)) throw new Error("browser_pending_invalid");
   const reservation: BrowserWriteReservation = { schema_version: "website_browser_write_reservation.v1",
     request_id: selected.request_id, scene_id: selected.scene_id, capture_id: selected.capture_id,
-    id: randomUUID(), expires_at_ms: nowMs + WRITE_RESERVATION_MS };
+    id: randomUUID(), expires_at_ms: nowMs + LEASE_MS };
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(selected.capture_id);
-  return db.runTransaction(async transaction => {
+  await db.runTransaction(async transaction => {
     const data = (await transaction.get(ref)).data();
     if (data?.site_capture_bundle_claim || data?.browser_pending_delivery?.state === "held"
         || !validStoredUpload(data?.browser_stored_upload)
         || crossRuntimeDigest(data.browser_stored_upload) !== crossRuntimeDigest(selected))
       throw new Error("browser_pending_changed");
     const active = data?.browser_upload_reservation;
-    if (active != null && (!validReservation(active) || active.expires_at_ms > nowMs))
-      throw new Error("browser_pending_conflict");
+    if (active != null && !validReservation(active)) throw new Error("browser_pending_conflict");
+    if (active && active.expires_at_ms > nowMs) throw new BrowserUploadBusyError(active.expires_at_ms);
     transaction.set(ref, { browser_upload_reservation: reservation }, { merge: true });
     return reservation;
   });
+  keepReserved(reservation);
+  return reservation;
 }
 
 /** A failed write frees only its own claim; a newer claim is never erased. */
 export async function releaseBrowserUpload(reservation: BrowserWriteReservation): Promise<void> {
+  // First: a writer that is done must not go on renewing a claim whose release failed.
+  stopRenewing(reservation.id);
   if (!db || !validReservation(reservation)) throw new Error("browser_pending_unavailable");
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(reservation.capture_id);
   await db.runTransaction(async (transaction) => {
@@ -334,7 +473,7 @@ export async function releaseBrowserUpload(reservation: BrowserWriteReservation)
     const active = snapshot.data()?.browser_upload_reservation;
     if (active == null) return;
     if (!validReservation(active)) throw new Error("browser_pending_invalid");
-    if (crossRuntimeDigest(active) === crossRuntimeDigest(reservation))
+    if (active.id === reservation.id)
       transaction.set(ref, { browser_upload_reservation: null }, { merge: true });
   });
 }

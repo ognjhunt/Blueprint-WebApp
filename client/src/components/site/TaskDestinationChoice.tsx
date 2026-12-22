@@ -4,6 +4,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 // every status with the check, and downloads this section only when it first shows it (`jobPageLaterSections.ts`). Types
 // only from there, so the check stays in the job page's own chunk and nothing of this section comes with it.
 import type { TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
+import { messageOf } from "@/lib/messageOf";
 export type { PlaceKind, TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
 
 /**
@@ -55,7 +56,7 @@ export function TaskDestinationChoice({ token, question, onAnswered }: {
       if (!response.ok || result?.ok !== true) throw new Error(result?.error || "Your answer could not be saved. Try again shortly.");
       setDone(true);
       onAnswered();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Your answer could not be saved. Try again shortly."); }
+    } catch (cause) { setError(messageOf(cause, "Your answer could not be saved. Try again shortly.")); }
     finally { setBusy(false); }
   }
   if (done) return <section aria-label="Where the object goes"><p className="ms-field-hint" role="status">{DESTINATION_ANSWERED}</p></section>;

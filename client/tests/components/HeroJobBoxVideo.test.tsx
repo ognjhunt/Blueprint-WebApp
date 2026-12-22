@@ -120,7 +120,7 @@ describe("the home box's Add video", () => {
     fireEvent.change(box(), { target: { value: "Two people pack jars into cartons." } });
     fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
     expect(window.location.pathname).toBe("/post");
-    expect(Object.keys(window.history.state).sort()).toEqual(["bpJob", "bpReview"]);
+    expect(Object.keys(window.history.state).sort()).toEqual(["bpJob", "bpReview", "bpVideo"]);
     expect(takeHomeCheck()).toBe("Two people pack jars into cartons.");
     expect(takeHomeVideo()).toBe(file);
   });

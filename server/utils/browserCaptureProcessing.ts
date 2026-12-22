@@ -14,6 +14,7 @@ import { buildBrowserDelivery, capturedWriteIdentity, captureWriteFailureDiagnos
  type WrittenObject, type WrittenManifest, type CaptureWriteStage } from "./websiteCaptureDelivery";
 import { browserPendingDecisionKey, publishBrowserPending, stampSceneScreenGateBeforeDelivery, recordBrowserPending, recordBrowserStoredUpload,
  completeBrowserStoredUploadProbe, recordBrowserVideoProbeFailure, loadBrowserPending,
+ recordBrowserUploadIntent, storedUploadFromIntent, clearBrowserUploadIntent, type BrowserUploadIntent,
  type BrowserStoredUpload, type BrowserPending, type BrowserWriteReservation } from "./websiteBrowserPending";
 import { verifiedStoredVideo, originalManifestConsent, verifiedPendingManifest, describeBrowserUpload } from "./websiteBrowserUploadStatus";
 
@@ -101,6 +102,46 @@ export async function writeCompletionMarker(pending: BrowserPending): Promise<vo
 }
 
 /**
+ * Before the canonical write: build the exact server-built manifest and save it. Nothing is stored unless this
+ * succeeds. A later retry must not fabricate measurements or rebuild the original consent and task snapshots from a
+ * later state, so this is the manifest the video is processed with.
+ */
+export async function prepareBrowserUpload(params: {
+  payload: CaptureIdentity; objectPath: string; videoMetadata: BrowserVideoMetadata | null; sizeBytes: number;
+  reservation: BrowserWriteReservation;
+}): Promise<BrowserUploadIntent> {
+  const { payload, objectPath } = params;
+  let stage: CaptureWriteStage = "task_context_read";
+  try {
+    const brief = await getBrief(payload.requestId);
+    stage = "capture_rights_read";
+    const captureRights = await loadWebsiteCaptureRights(payload.requestId);
+    stage = "manifest_build";
+    const firstReceivedAtIso = new Date().toISOString();
+    const manifestJson = JSON.stringify(buildBrowserCaptureManifest({ payload,
+      objectPath, video: params.videoMetadata, sizeBytes: params.sizeBytes,
+      captureRights, firstReceivedAtIso,
+      // The site's sentence without its identity, for a job created with that rule (`websiteTaskContext.ts`).
+      taskContext: { description: await manifestTaskDescription(payload.requestId, brief?.summary ?? ""),
+        confirmed: Boolean(brief?.confirmedAtIso),
+        confirmed_at: brief?.confirmedAtIso ?? null },
+    }), null, 2);
+    const intent: BrowserUploadIntent = { schema_version: "website_browser_upload_intent.v1",
+      request_id: payload.requestId, scene_id: payload.sceneId, capture_id: payload.captureId,
+      completed_at_iso: firstReceivedAtIso, object_name: objectPath, size_bytes: params.sizeBytes,
+      manifest_json: manifestJson,
+      manifest_sha256: `sha256:${createHash("sha256").update(manifestJson).digest("hex")}` };
+    stage = "stored_upload_record";
+    await recordBrowserUploadIntent(intent, params.reservation);
+    return intent;
+  } catch (error) {
+    logger.error({ captureWriteFailure: captureWriteFailureDiagnostic(stage, error), captureId: payload.captureId },
+      "Self-capture upload could not be prepared; nothing was stored");
+    throw error;
+  }
+}
+
+/**
  * Everything that happens once the bytes are in the bucket.
  *
  * A single POST, composed resumable parts, and background recovery all use
@@ -117,11 +158,12 @@ export async function finishStoredCapture(params: {
   payload: { requestId: string; sceneId: string; captureId: string };
   objectPath: string;
   rawPrefix: string;
-  videoMetadata: BrowserVideoMetadata | null;
   probeFilePath?: string;
   sizeBytes: number;
   video: WrittenObject;
   reservation: BrowserWriteReservation;
+  /** A first finish carries the intent saved before the write; a retry carries the journal entry. */
+  intent?: BrowserUploadIntent;
   storedUpload?: BrowserStoredUpload;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   const { payload, objectPath, rawPrefix } = params;
@@ -146,6 +188,8 @@ export async function finishStoredCapture(params: {
       // Delete only the exact generation this request just wrote; never a replacement.
       await bucket.file(objectPath, { generation: params.video.generation,
         preconditionOpts: { ifGenerationMatch: params.video.generation } }).delete({ ignoreNotFound: true });
+      await clearBrowserUploadIntent(payload.captureId).catch(() =>
+        logger.warn({ captureId: payload.captureId }, "Could not clear a withdrawn upload's intent"));
     }
     return { status: 409, body: { code: currentAuthority.holdReason, error: currentAuthority.detail } };
   }
@@ -153,31 +197,11 @@ export async function finishStoredCapture(params: {
   let pending: BrowserPending;
   let storedUpload = params.storedUpload;
   let journalRecorded = Boolean(storedUpload);
-  let captureWriteStage: CaptureWriteStage = "task_context_read";
+  let captureWriteStage: CaptureWriteStage = "stored_upload_record";
   try {
     if (!storedUpload) {
-      // Keep the exact server-built manifest with the observed write response.
-      // A manifest-write retry must not fabricate measurements or rebuild the
-      // original consent/task snapshot from a later state.
-      const brief = await getBrief(payload.requestId);
-      captureWriteStage = "capture_rights_read";
-      const captureRights = await loadWebsiteCaptureRights(payload.requestId);
-      captureWriteStage = "manifest_build";
-      const firstReceivedAtIso = new Date().toISOString();
-      const manifestJson = JSON.stringify(buildBrowserCaptureManifest({ payload,
-        objectPath, video: params.videoMetadata, sizeBytes: params.sizeBytes,
-        captureRights, firstReceivedAtIso,
-        // The site's sentence without its identity, for a job created with that rule (`websiteTaskContext.ts`).
-        taskContext: { description: await manifestTaskDescription(payload.requestId, brief?.summary ?? ""),
-          confirmed: Boolean(brief?.confirmedAtIso),
-          confirmed_at: brief?.confirmedAtIso ?? null },
-      }), null, 2);
-      storedUpload = { schema_version: "website_browser_stored_upload.v1",
-        request_id: payload.requestId, scene_id: payload.sceneId, capture_id: payload.captureId,
-        completed_at_iso: firstReceivedAtIso, video: params.video,
-        manifest_json: manifestJson,
-        manifest_sha256: `sha256:${createHash("sha256").update(manifestJson).digest("hex")}` };
-      captureWriteStage = "stored_upload_record";
+      if (!params.intent) throw new Error("browser_pending_invalid");
+      storedUpload = storedUploadFromIntent(params.intent, params.video);
       await recordBrowserStoredUpload(storedUpload, params.reservation);
       journalRecorded = true;
     }
@@ -221,7 +245,8 @@ export async function finishStoredCapture(params: {
       { captureWriteFailure: captureWriteFailureDiagnostic(captureWriteStage, error), captureId: payload.captureId },
       "Self-capture video stored but its exact manifest or pending identity failed",
     );
-    return retainedProcessingFailure(params.video, journalRecorded, payload);
+    // Without the journal, a retry finishes from the intent.
+    return retainedProcessingFailure(params.video, journalRecorded || Boolean(params.intent), payload);
   }
 
   const currentRights = await loadWebsiteCaptureRights(payload.requestId);

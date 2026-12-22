@@ -518,6 +518,63 @@ describe("the time zone of the job's place", () => {
     expect(await zone({})).toBeNull();
   });
 
+  // A job as the start form stores it: city and state, no coordinates, and the ZIP code only in the typed address.
+  const typed = (state: string, zip: string) => ({ siteLocationMetadata: { state }, siteLocation: `1 Test Street, Testville, ${state} ${zip}` });
+  const [E, C, M, P] = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"];
+
+  it("reads the ZIP code in a split state, on the server, for the main places of each part", async () => {
+    const places: Array<[string, string, string]> = [["KY", "40202", E], ["KY", "40507", E], ["KY", "42101", C], ["KY", "42001", C],
+      ["IN", "46204", E], ["IN", "46402", C], ["IN", "47708", C], ["IN", "46802", E], ["TN", "37203", C], ["TN", "38103", C], ["TN", "37902", E],
+      ["TN", "37402", E], ["FL", "33101", E], ["FL", "32202", E], ["FL", "32501", C], ["FL", "32301", E], ["MI", "48226", E], ["MI", "49503", E],
+      ["MI", "49801", C], ["MI", "49858", C], ["MI", "49931", E], ["MI", "49855", E], ["TX", "75201", C], ["TX", "77002", C], ["TX", "79901", M],
+      ["TX", "79936", M], ["KS", "67202", C], ["KS", "67735", M], ["NE", "68102", C], ["NE", "69101", C], ["NE", "69361", M], ["ND", "58102", C],
+      ["ND", "58501", C], ["ND", "58701", C], ["ND", "58801", C], ["ND", "58601", M], ["SD", "57104", C], ["SD", "57501", C], ["SD", "57701", M],
+      ["ID", "83702", M], ["ID", "83814", P], ["ID", "83501", P], ["OR", "97205", P], ["OR", "97914", M], ["NV", "89101", P], ["NV", "89501", P],
+      ["NV", "89801", P], ["NV", "89883", M]];
+    for (const [state, zip, zone] of places)
+      expect([state, zip, await sv.jobZoneReading({ request: typed(state, zip) })]).toEqual([state, zip, { zone }]);
+    expect(await sv.jobZoneReading({ request: { siteLocationMetadata: { state: "Tennessee", postalCode: "37902-1204" } } })).toEqual({ zone: E });
+  });
+
+  it("reads a lone ZIP code on the other side of its area's line, and states none for one the maps disagree on", async () => {
+    expect(await sv.jobZoneReading({ request: typed("IN", "46968") })).toEqual({ zone: "America/Chicago" });
+    expect(await sv.jobZoneReading({ request: typed("ND", "58838") })).toEqual({ zone: null, zoneGuess: C });
+  });
+
+  it("states no zone where the ZIP code's area has both, or none is held, and offers the state's main one to check", async () => {
+    expect(await sv.jobZoneReading({ request: typed("KY", "40165") })).toEqual({ zone: null, zoneGuess: E });
+    expect(await sv.jobZoneReading({ request: { siteLocationMetadata: { state: "Tennessee" }, siteLocation: "Knoxville, TN" } }))
+      .toEqual({ zone: null, zoneGuess: C });
+    // A ZIP code of another state says nothing about this one.
+    expect(await sv.jobZoneReading({ request: typed("TN", "10001") })).toEqual({ zone: null, zoneGuess: C });
+    expect(await sv.jobZoneReading({ request: typed("IL", "60601") })).toEqual({ zone: C });
+    expect(await sv.jobZoneReading({})).toEqual({ zone: null });
+  });
+
+  it("uses coordinates right for places the rough lines had wrong", () => {
+    const places: Array<[string, number, number, string]> = [["KY", 38.25, -85.76, E], ["KY", 37.69, -85.86, E], ["KY", 37.99, -85.72, E],
+      ["KY", 36.99, -86.44, C], ["KY", 37.77, -87.11, C], ["IN", 41.59, -87.35, C], ["IN", 37.97, -87.57, C], ["IN", 39.77, -86.16, E],
+      ["ND", 48.23, -101.3, C], ["ND", 48.15, -103.62, C], ["ND", 46.88, -102.79, M], ["MI", 47.12, -88.57, E], ["MI", 45.11, -87.61, C],
+      ["MI", 45.82, -88.07, C], ["TN", 35.95, -85.03, C], ["TN", 35.05, -85.31, E], ["TN", 35.96, -83.92, E], ["TN", 36.16, -85.5, C],
+      ["TX", 31.04, -104.83, C], ["TX", 31.76, -106.49, M], ["NV", 40.74, -114.07, M], ["NV", 39.53, -119.81, P], ["FL", 30.16, -85.66, C],
+      ["FL", 30.44, -84.28, E]];
+    for (const [state, lat, lng, zone] of places)
+      expect([state, lat, lng, lib.visitZoneForPlace({ state, lat, lng })]).toEqual([state, lat, lng, zone]);
+  });
+
+  it("gives a page the zone only, never the ZIP code or the address, and takes the site's own zone with its suggested times", async () => {
+    seed();
+    state.docs.set(JOB_KEY, { ...(state.docs.get(JOB_KEY) as object), request: typed("Tennessee", "37902") });
+    const page = await sv.companySiteVisitFor(REQ, CO, NOW.getTime());
+    expect(page.siteVisit!.visit.zone).toBe(E);
+    expect(JSON.stringify(page)).not.toMatch(/37902|Test Street/);
+    await propose();
+    expect(await sv.suggestVisitTimes({ ...base, times: [T3], zone: "Europe/Paris", now: at(0) })).toEqual({ ok: false, reason: "invalid" });
+    expect(await sv.suggestVisitTimes({ ...base, times: [T3], zone: E, now: at(0) })).toMatchObject({ ok: true });
+    expect(visit().zone).toBe(E);
+    expect(mail("site_visit_company")[0].body).toContain("Eastern Time");
+  });
+
   it("converts a time typed in a zone to UTC across daylight saving, and refuses a time the clocks skip", () => {
     expect(lib.visitZonedToUtcIso("2027-01-06", "10:00", "America/Chicago")).toBe("2027-01-06T16:00:00.000Z");
     expect(lib.visitZonedToUtcIso("2027-07-06", "10:00", "America/Chicago")).toBe("2027-07-06T15:00:00.000Z");
@@ -525,5 +582,151 @@ describe("the time zone of the job's place", () => {
     expect(lib.visitZonedToUtcIso("2027-03-14", "10:00", "America/Phoenix")).toBe("2027-03-14T17:00:00.000Z");
     expect(lib.visitWhen(T1, 120, "America/Chicago")).toBe("Wed 6 Jan, 10:00–12:00 Central Time");
     expect(lib.visitLine(lib.visitWhen(T1, 240, "America/Chicago"))).toBe("Site visit: Wed 6 Jan, 10:00–14:00 Central Time (site's time zone)");
+  });
+});
+
+const check = (row: any) => (sharedFakeFirestore as any).runTransaction((tx: any) => sv.siteVisitEmailIsCurrent(row, tx)) as Promise<boolean>;
+const uidOf = (row: any) => ics(row).match(/UID:(\S+)/)![1];
+const sequenceOf = (row: any) => Number(ics(row).match(/SEQUENCE:(\d+)/)![1]);
+const cancels = () => outbox().filter(row => row.subject === "Site visit cancelled");
+
+describe("a calendar keeps an event only until it is told the event is off", () => {
+  it("a confirmed visit changed to new times and then cancelled is removed from both calendars", async () => {
+    seed(); await record("site", AGREED);
+    const uid = visit().uid;
+    await propose({ ...PROPOSAL, times: [T2], lengthMinutes: 240 });
+    const proposed = mail("site_visit_site").find(row => row.subject.includes("wants to visit"))!;
+    expect(proposed.body).toContain("This replaces the visit planned for Wed 6 Jan, 10:00–11:00 Central Time");
+    expect((await sv.companySiteVisitFor(REQ, CO, NOW.getTime())).siteVisit!.visit.replaces).toEqual({ start: T1, lengthMinutes: 60 });
+    expect(await sv.cancelVisit({ ...base, side: "site", now: at(0) })).toMatchObject({ ok: true });
+    expect(cancels().map(row => row.to).sort()).toEqual([CO_EMAIL, SITE_EMAIL].sort());
+    for (const row of cancels()) {
+      expect(row.body).toContain("planned for Wed 6 Jan, 10:00–11:00 Central Time. The attached calendar message");
+      expect(ics(row)).toContain("METHOD:CANCEL");
+      expect(ics(row)).toContain("DTSTART:20270106T160000Z");
+      expect(uidOf(row)).toBe(uid);
+      expect(sequenceOf(row)).toBeGreaterThan(1);
+    }
+    expect(visit()).not.toHaveProperty("inCalendars");
+  });
+
+  it("the same after the site suggests other times", async () => {
+    seed(); await record("site", AGREED); await propose();
+    await sv.suggestVisitTimes({ ...base, times: [T3], now: at(0) });
+    await sv.cancelVisit({ ...base, side: "company", now: at(0) });
+    expect(cancels()).toHaveLength(2);
+    for (const row of cancels()) expect(ics(row)).toContain("METHOD:CANCEL");
+  });
+
+  it("reads the time calendars hold from the history of a record stored without it", async () => {
+    seed(); await record("site", AGREED); await propose({ ...PROPOSAL, times: [T2] });
+    const { inCalendars: _gone, ...old } = intro().siteVisit;
+    state.docs.set(INTRO_KEY, { ...intro(), siteVisit: old });
+    await sv.cancelVisit({ ...base, side: "site", now: at(0) });
+    expect(cancels()).toHaveLength(2);
+    for (const row of cancels()) expect(ics(row)).toContain("DTSTART:20270106T160000Z");
+  });
+
+  it("a cancel of times never agreed names no planned time and no attachment", async () => {
+    seed(); await propose();
+    await sv.cancelVisit({ ...base, side: "company", now: at(0) });
+    expect(cancels()[0].body).not.toMatch(/attached|planned for/);
+  });
+
+  it("a cancellation is still sent after the next visit is recorded, and only the cancellation", async () => {
+    seed(); await record("site", AGREED);
+    const confirmations = outbox();
+    await sv.cancelVisit({ ...base, side: "site", now: at(0) });
+    await record("site", { ...AGREED, start: T2 });
+    for (const row of cancels()) expect(await check(row)).toBe(true);
+    for (const row of confirmations) expect(await check(row)).toBe(false);
+    expect(cancels()).toHaveLength(2);
+    state.docs.set(JOB_KEY, { ...(state.docs.get(JOB_KEY) as object), capture_withdrawal: { at: "x" } });
+    for (const row of cancels()) expect(await check(row)).toBe(true);
+  });
+});
+
+describe("withdrawing a job cancels its planned visit", () => {
+  const withdraw = async () => {
+    const { recordWebsiteCaptureWithdrawal } = await import("../utils/websiteCaptureWithdrawal");
+    return recordWebsiteCaptureWithdrawal({ requestId: REQ, requestedBy: "owner", authorize: () => undefined });
+  };
+  const job = () => state.docs.get(JOB_KEY) as Record<string, any>;
+
+  it("tells both sides with a calendar cancellation that carries no address, and leaves nothing to confirm", async () => {
+    seed(); await record("site", AGREED);
+    const uid = visit().uid;
+    state.docs.forEach((_row, key) => { if (key.startsWith("captureOutbox/")) state.docs.delete(key); });
+    expect((await withdraw()).created).toBe(true);
+    await vi.waitFor(() => expect(job().siteVisitCancelPending).toBeUndefined());
+    expect(visit()).toMatchObject({ state: "cancelled", cancelledBy: "site" });
+    expect((state.docs.get(WAIT_KEY) as any).state).toBe("closed");
+    expect(cancels().map(row => row.to).sort()).toEqual([CO_EMAIL, SITE_EMAIL].sort());
+    for (const row of cancels()) {
+      expect(row.body).toContain("withdrew this job, so the site visit");
+      expect(row.body).not.toMatch(/Testfield|propose or record|https:/);
+      expect(ics(row)).not.toMatch(/Testfield|LOCATION|DESCRIPTION/);
+      expect(ics(row)).toContain("METHOD:CANCEL");
+      expect(uidOf(row)).toBe(uid);
+      expect(await check(row)).toBe(true);
+    }
+    expect(await propose()).toEqual({ ok: false, reason: "withdrawn" });
+    expect((await withdraw()).created).toBe(false);
+    await sv.cancelPendingWithdrawnVisits(at(0));
+    expect(cancels()).toHaveLength(2);
+  });
+
+  it("is retried by the worker when it could not be done at the time, for any number of companies", async () => {
+    seed(); await record("site", AGREED);
+    state.docs.set(`${JOB_KEY}/introductions/co-2`, { ...intro() });
+    state.docs.set(JOB_KEY, { ...job(), consent_revoked: true, capture_withdrawal: { at: "x" }, siteVisitCancelPending: true });
+    await sv.cancelPendingWithdrawnVisits(at(0));
+    expect(intro().siteVisit.state).toBe("cancelled");
+    expect((state.docs.get(`${JOB_KEY}/introductions/co-2`) as any).siteVisit.state).toBe("cancelled");
+    expect(job().siteVisitCancelPending).toBeUndefined();
+  });
+
+  it("the sweep hands a job withdrawn without that note to the same step", async () => {
+    seed(); await record("site", AGREED);
+    state.docs.set(JOB_KEY, { ...job(), consent_revoked: true, capture_withdrawal: { at: "x" } });
+    await sv.sweepSiteVisitWaits(Date.parse("2027-01-05T16:00:01.000Z"));
+    await sv.cancelPendingWithdrawnVisits(() => new Date("2027-01-05T16:01:00.000Z"));
+    expect(visit().state).toBe("cancelled");
+    expect(cancels()).toHaveLength(2);
+  });
+
+  it("leaves a visit already past as it is, and a job with no visit withdraws with nothing about a visit", async () => {
+    seed(); await record("site", AGREED);
+    state.docs.set(JOB_KEY, { ...job(), consent_revoked: true, capture_withdrawal: { at: "x" }, siteVisitCancelPending: true });
+    await sv.cancelPendingWithdrawnVisits(() => new Date("2027-02-01T00:00:00.000Z"));
+    expect(visit().state).toBe("confirmed");
+    expect(cancels()).toHaveLength(0);
+    state.docs.clear(); seed();
+    await withdraw();
+    await vi.waitFor(() => expect(job().siteVisitCancelPending).toBeUndefined());
+    expect(cancels()).toHaveLength(0);
+  });
+});
+
+describe("the words", () => {
+  it("says a picked time is confirmed, not recorded, to the side that picked it", async () => {
+    seed(); await propose(); await pick();
+    for (const row of outbox().filter(item => item.subject.startsWith("Site visit confirmed"))) {
+      expect(row.body).toContain("The time is confirmed.");
+      expect(row.body).not.toContain("recorded");
+    }
+    await propose({ ...PROPOSAL, times: [T2] }); await pick(T2);
+    for (const row of outbox().filter(item => item.subject.startsWith("Site visit changed"))) expect(row.body).toContain("The time changed.");
+  });
+
+});
+
+describe("the invite's text", () => {
+  it("escapes semicolons in every text value of the invite", () => {
+    const file = cal.buildVisitInvite({ method: "REQUEST", uid: "u", sequence: 1, startIso: T1, lengthMinutes: 60, summary: "a; b",
+      location: "c; d", lines: ["e; f\\g, h", "i"], attendee: "a@b.example", nowIso: T1 });
+    expect(file).toContain("SUMMARY:a\\; b");
+    expect(file).toContain("LOCATION:c\\; d");
+    expect(file).toContain("DESCRIPTION:e\\; f\\\\g\\, h\\ni");
   });
 });

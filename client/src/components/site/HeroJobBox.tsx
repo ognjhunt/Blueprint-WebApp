@@ -12,6 +12,7 @@ import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
+import { useTypedBeforeReady } from "@/lib/useTypedBeforeReady";
 import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
 
 /** The sentences the box's placeholder types out, in order: twelve, each hero example's starter alternating with one more real job (owner, 2026-12-11). */
@@ -124,6 +125,7 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
   const [text, setText] = useState("");
   const [, navigate] = useLocation();
   const box = useRef<HTMLTextAreaElement>(null);
+  useTypedBeforeReady(box, setText);
   const [focused, setFocused] = useState(false);
   const typing = focused || text.length > 0;
   const heard = useRef(onTypingChange);

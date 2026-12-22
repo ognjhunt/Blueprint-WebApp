@@ -51,6 +51,8 @@ import { jobDatesInWords } from "@/lib/jobDates";
 import { agreedFinalTerms, finalTermsDate } from "@/lib/finalTerms";
 import { JobChapter, JobLinks, JobSection, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
+import { momentInWords } from "@/lib/dateWords";
+import { messageOf } from "@/lib/messageOf";
 
 /** The site's description as companies read it: its own words in quotes, folded, then the labelled answers as a list (never in the quotes). */
 function SentenceWithDetails({ text }: { text: string }) {
@@ -413,9 +415,7 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
 
 /** A date in the tracker, short enough to sit on one line under its step ("Dec 1, 2026"). */
 function shortDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  return momentInWords(value, { year: "numeric", month: "short", day: "numeric" }) ?? value;
 }
 
 /**
@@ -475,7 +475,7 @@ function IntroductionProgress({ token, entry, onChanged }: { token: string; entr
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : PROGRESS_FAILED);
       setProgress(result.progress ?? {});
       onChanged?.();
-    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : PROGRESS_FAILED); }
+    } catch (failure) { setError(messageOf(failure, PROGRESS_FAILED)); }
     finally { setBusy(null); }
   }
   return <div className="site-job-progress" role="group" aria-label={`How it went with ${shownName(entry)}`}>
@@ -559,7 +559,7 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
       if (typeof result.answer === "string") setSaved(result.answer); else setSavedPending(true);
       onChanged?.();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Your answer could not be saved. Try again.");
+      setError(messageOf(failure, "Your answer could not be saved. Try again."));
     } finally { setBusy(false); }
   }
   // The reply date (three days after the question): a date to aim for, never a lock (`REPLY_WINDOW_MS`).
@@ -695,7 +695,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
   const rest = activity.entries.filter(entry => entry.kind === "answered" && !entryWaitsOnSite(entry));
   // One card per company (walk 2026-12-02, F3): the offer a company's card carries, drawn in it and nowhere else.
   const offerOf = (entry: AnsweredEntry) => offerOfApplicant(entry, pilot);
-  const entryItem = (entry: SiteCompanyActivity["entries"][number], index: number) => {
+  const entryItem = (entry: SiteCompanyActivity["entries"][number]) => {
     // Only answers are listed (a send recorded by hand left the site's view on 2026-12-01).
     if (entry.kind !== "answered") return null;
     const offer = offerOf(entry);
@@ -733,7 +733,8 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       {!entry.company && entry.notApprovedNow === true && entry.canIntroduce !== true
         && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
     </>;
-    return <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
+    // The company alone (one answer each): a card keeps what is typed in it while others move and its answer changes.
+    return <li key={entry.alias}>
       <div className="site-company-response-title">
         <CompanyMark name={shownName(entry)} size={32} />
         {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}
@@ -840,7 +841,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : OLDER_JOB_FAILED);
       setAgreed(true);
       onChanged?.();
-    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : OLDER_JOB_FAILED); }
+    } catch (failure) { setError(messageOf(failure, OLDER_JOB_FAILED)); }
     finally { setBusy(false); }
   }
   let body: ReactNode;

@@ -1,7 +1,7 @@
 import { logger } from "../logger";
 import {
   adjustDailyCap,
-  consumeDailyCaps,
+  consumeDailyCaps, reserveDailyCaps,
   readDailyCapUsage,
   secondsUntilNextUtcDay,
   type DailyCapDecision,
@@ -217,25 +217,45 @@ export function uploadCapLimitsBytes(env: Env = process.env) {
   };
 }
 
+function uploadCaps(jobId: string | null, env: Env) {
+  const limits = uploadCapLimitsBytes(env);
+  return [
+    { name: "upload_bytes_global", limit: limits.global },
+    ...(jobId ? [{ name: "upload_bytes_job", limit: limits.perJob, subject: jobId }] : []),
+  ];
+}
+
 /**
  * Charge an upload admission by the bytes it lets into storage, before any of
  * them are accepted. `jobId` is null for uploads that belong to no job (the
  * contact form), which count against the global cap only. An idempotency key
- * (a part index, a bundle plan) keeps a retry of the same bytes from paying
- * twice.
+ * (a bundle plan) keeps a retry of the same bytes from paying twice. For bytes
+ * sent through this server, use `reserveUploadBytes`.
  */
 export function admitUploadBytes(input: { jobId: string | null; bytes: number; idempotencyKey?: string | null; failClosed: boolean },
   options: DailyCapOptions = {}): Promise<DailyCapDecision> {
-  const limits = uploadCapLimitsBytes(options.env ?? process.env);
   return consumeDailyCaps({
     scope: "upload_bytes",
     idempotencyKey: input.idempotencyKey ?? null,
     failClosed: input.failClosed,
     amount: Math.max(1, Math.ceil(input.bytes)),
-    caps: [
-      { name: "upload_bytes_global", limit: limits.global },
-      ...(input.jobId ? [{ name: "upload_bytes_job", limit: limits.perJob, subject: input.jobId }] : []),
-    ],
+    caps: uploadCaps(input.jobId, options.env ?? process.env),
+  }, options);
+}
+
+/**
+ * Hold the declared size of a request whose bytes come here, and settle to the
+ * bytes that arrived: an upload that drops costs only what it sent. The key (a
+ * part index) pays once for the bytes it has stored, and the difference for more.
+ */
+export function reserveUploadBytes(input: { jobId: string; bytes: number; idempotencyKey?: string | null; failClosed: boolean },
+  options: DailyCapOptions = {}) {
+  return reserveDailyCaps({
+    scope: "upload_bytes",
+    idempotencyKey: input.idempotencyKey ?? null,
+    failClosed: input.failClosed,
+    amount: Math.max(1, Math.ceil(input.bytes)),
+    caps: uploadCaps(input.jobId, options.env ?? process.env),
   }, options);
 }
 

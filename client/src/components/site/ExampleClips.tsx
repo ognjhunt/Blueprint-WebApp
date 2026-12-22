@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { LineIcon } from "@/components/site/BenchArt";
-import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
+import { NO_RESPONSES_YET, companyAliasName, siteResponseTag, usdInWords } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
 import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
 import { itemNoun, offerAMonth, savingAMonth, todayAMonth, usd, usdCents } from "@/lib/jobEstimate";
@@ -26,8 +27,6 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * 1000 px. On a phone it is nearly three screens below the fold, and a poster in the page would download at once, sharing
  * the link with the scripts the page needs to show its open jobs.
  */
-
-export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObserverInit): boolean {
   const [seen, setSeen] = useState(false);
@@ -171,7 +170,7 @@ function exampleRateWords(terms: PilotOfferTerms, noun: string): string | null {
   const pays = terms.sitePays;
   if (pays.kind === "per_item") return `${pays.low < 10 ? usdCents(pays.low) : usd(pays.low)} ${article(noun)} ${noun}`;
   const rates = pays.kind === "by_robot" ? terms.fleet?.[0]?.rates : undefined;
-  if (rates?.hour) return `${usd(rates.hour)} an hour`;
+  if (rates?.hour) return `${usdInWords(rates.hour)} an hour`;
   if (rates?.month) return `${usd(rates.month)} a month`;
   return null;
 }
@@ -210,7 +209,7 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
       </ul>
       <p className="clip-estimate-note">
         {`${n.people} ${n.people === 1 ? "person" : "people"}${estimate.verb && n.perHour
-          ? ` ${estimate.verb} ${n.perHour.toLocaleString("en-US")} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
+          ? ` ${estimate.verb} ${n.perHour.toLocaleString("en-US")} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usdInWords(n.payAnHour ?? 0)} an hour. Example figures.`}
       </p>
     </div>
   );
@@ -232,7 +231,10 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
   estimates?: readonly ClipEstimate[]; onClipChange?: (slug: string) => void; holdMotion?: boolean }) {
   const labelId = useId();
   const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(reducedMotion);
+  // Until the visitor presses, the card starts as their motion setting asks.
+  const reduced = useReducedMotion();
+  const [choice, setPaused] = useState<boolean>();
+  const paused = choice ?? reduced;
   const [held, setHeld] = useState(false);
   const root = useRef<HTMLElement>(null);
   useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held || holdMotion, key: active,
@@ -257,7 +259,7 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
               <p aria-live="off">{active + 1} of {clips.length}</p>
               <button type="button" onClick={() => step(1)} aria-label="Next example"><LineIcon name="next" /></button>
             </div>
-            <button type="button" className="bare-example-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
+            <button type="button" className="bare-example-pause" onClick={() => setPaused(!paused)} aria-label={paused ? "Play examples" : "Pause examples"}>
               <LineIcon name={paused ? "play" : "pause"} />
             </button>
           </div>

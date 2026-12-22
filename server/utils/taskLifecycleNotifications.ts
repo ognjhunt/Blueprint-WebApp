@@ -246,7 +246,7 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
  */
 export async function enqueueTaskLifecycleNotification(params: { requestId: string; milestone: TaskLifecycleMilestone;
   eventId?: string }): Promise<{ enqueued: boolean; reason?: "store_unavailable" | "request_missing" | "contact_missing"
-  | "consent_withdrawn" }> {
+  | "consent_withdrawn"; failed?: true }> {
   if (!db) return { enqueued: false, reason: "store_unavailable" };
   const requestId = params.requestId.trim();
   const snapshot = await db.collection("inboundRequests").doc(requestId).get();

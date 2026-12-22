@@ -280,6 +280,17 @@ describe("GET /api/admin/jobs/:requestId", () => {
     expect(JSON.stringify(body)).not.toMatch(/stage|gate|coverage|public card|opsNotice|claimed|recommendation|runs|timeline/i);
   });
 
+  it("says when email to the site's address is stopped, and not for an unsubscribe", async () => {
+    siteJob("job-a", "2026-10-02T00:00:00.000Z", { contact: { email: "Owner@Site.example" } });
+    const read = async () => (await (await fetch(`${baseUrl}/job-a`, admin)).json()).job;
+    table("email_suppressions").set("owner@site.example", { suppressed_scopes: ["optional_updates"], reason: "unsubscribe" });
+    expect(await read()).not.toHaveProperty("emailStopped");
+    table("email_suppressions").set("owner@site.example", { suppressed_scopes: ["address_blocked"], reason: "complaint" });
+    const job = await read();
+    expect(job.emailStopped).toBe(true);
+    expect(JSON.stringify(job).toLowerCase()).not.toContain("owner@site.example");
+  });
+
   it("returns an internal test job with its label and no site, no sharing and no company reads", async () => {
     siteJob("job-t", "2026-11-16T18:00:00.000Z", { internal_test: TEST_MARKER });
     outlooks.byId.set("job-t", { phase: "simulation_ready", reason: null, sentence: null });

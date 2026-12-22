@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { performance } from "perf_hooks";
+import { pathToFileURL } from "url";
 import { chromium, type Page } from "playwright";
 
 import { appRoutes } from "../client/src/app/routes";
@@ -49,6 +50,7 @@ type RouteMeasurement = RouteTarget & {
   error?: string;
 };
 
+const FALLBACK_ROUTE = "(404 fallback)";
 const defaultSiteSlug = "pipeline-site-record";
 const segmentSamples: Record<string, string> = {
   articleSlug: "package-access",
@@ -129,7 +131,7 @@ function routes(args: Args): RouteTarget[] {
       return args.includeProtected || route.layout !== "protected";
     })
     .map((route) => ({
-      routePath: route.path || "(404 fallback)",
+      routePath: route.path || FALLBACK_ROUTE,
       measuredPath: route.path
         ? samplePath(route.path)
         : "/__blueprint-performance-fallback__",
@@ -144,6 +146,19 @@ function routes(args: Args): RouteTarget[] {
       seen.add(key);
       return true;
     });
+}
+
+/** Whether the server gave the page asked for: a sampled name (`/jobs/perf-id`) may rightly be not found, a plain path may not. */
+export function answeredAsExpected({ routePath, status }: Pick<RouteMeasurement, "routePath" | "status">) {
+  if (routePath === FALLBACK_ROUTE) return status === 404;
+  return status !== null && (status < 400 || (status === 404 && routePath.includes(":")));
+}
+
+export function measurementPassed(
+  measurement: Pick<RouteMeasurement, "routePath" | "status" | "medianReadyMs">,
+  budgetMs: number,
+) {
+  return answeredAsExpected(measurement) && measurement.medianReadyMs <= budgetMs;
 }
 
 function median(values: number[]) {
@@ -240,7 +255,7 @@ function renderMarkdown(args: Args, measurements: RouteMeasurement[], startedAt:
     `- Warmup timeout: ${args.warmupTimeoutMs} ms`,
     "- Conditions: production build, local-only network, Chromium/System Chrome, shared hot-cache context, 1366x900 viewport, warmup pass before measurement",
     `- Routes measured: ${measurements.length}`,
-    `- Routes over budget: ${failed.length}`,
+    `- Routes failed (over budget, or not the page asked for): ${failed.length}`,
     "",
     "## Slowest Routes",
     "",
@@ -264,11 +279,11 @@ function renderMarkdown(args: Args, measurements: RouteMeasurement[], startedAt:
   ];
 
   if (failed.length) {
-    lines.push("", "## Over Budget", "");
+    lines.push("", "## Failed", "");
     failed.forEach((measurement) => {
       const error = measurement.error ? ` (${measurement.error})` : "";
       lines.push(
-        `- ${measurement.routePath} via ${measurement.measuredPath}: ${measurement.medianReadyMs} ms${error}`,
+        `- ${measurement.routePath} via ${measurement.measuredPath}: answered ${measurement.status ?? "nothing"}, ${measurement.medianReadyMs} ms${error}`,
       );
     });
   }
@@ -320,7 +335,8 @@ async function main() {
           dcls.push(measurement.dclMs);
           responseEnds.push(measurement.responseEndMs);
           finalUrl = measurement.finalUrl;
-          status = measurement.status;
+          // One wrong answer among the samples is the one to report.
+          if (sample === 0 || answeredAsExpected({ ...route, status })) status = measurement.status;
         } catch (measurementError) {
           error =
             measurementError instanceof Error
@@ -338,7 +354,7 @@ async function main() {
         ...route,
         status,
         finalUrl,
-        passed: medianReadyMs <= args.budgetMs,
+        passed: measurementPassed({ ...route, status, medianReadyMs }, args.budgetMs),
         medianReadyMs,
         medianLoadMs: round(median(loads)),
         medianDomContentLoadedMs: round(median(dcls)),
@@ -375,7 +391,7 @@ async function main() {
 
     const failed = measurements.filter((measurement) => !measurement.passed);
     console.log(
-      `${failed.length === 0 ? "PASS" : "FAIL"} ${measurements.length} routes measured; ${failed.length} over ${args.budgetMs} ms.`,
+      `${failed.length === 0 ? "PASS" : "FAIL"} ${measurements.length} routes measured; ${failed.length} failed (over ${args.budgetMs} ms, or not the page asked for).`,
     );
     console.log(`latest: ${path.join(args.outputDir, "page-load-performance.md")}`);
     console.log(`run: ${path.join(args.runOutputDir, "page-load-performance.md")}`);
@@ -387,7 +403,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

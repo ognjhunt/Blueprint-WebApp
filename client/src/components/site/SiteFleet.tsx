@@ -45,8 +45,14 @@ export function SiteFleet({ token }: { token: string }) {
       const row = data?.stations.find(s=>s.id===id);
       const action = add ? (row?.role === "technician" ? {action:"repair",id} : {action:"add",name}) : {action:"disconnect",id};
       const response = await request(action);
-      if (response.status === 403) { setExpired(true); return; }
-      if (response.status === 409) { warn("That station is connected. Choose another name."); return; }
+      // A refused reconnect may only mean the access changed: the fresh list says whether the sign-in itself is over.
+      const repair = action.action === "repair";
+      if (response.status === 403 && !repair) { setExpired(true); return; }
+      if (response.status === 403 || response.status === 409) {
+        warn(response.status === 403 ? "Your access to that station has changed."
+          : repair ? "That station is connected already." : "That station is connected. Choose another name.");
+        setPair(undefined); refresh(n => n + 1); return;
+      }
       if (!response.ok) throw Error();
       if (add) {
         const {code} = await response.json();

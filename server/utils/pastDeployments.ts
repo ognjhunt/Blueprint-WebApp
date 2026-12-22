@@ -129,7 +129,7 @@ export async function savePastDeployments(input: { companyId: string; entries: P
     const pastWorkChecked = [...new Set(pastWork.map(entry => keyOf(entry.line)).filter(key => cleared.has(key)))];
     const next = { ...record, pastWork, pastWorkChecked };
     tx.set(ref, next);
-    resetPublicCompaniesCache();
     return { ok: true, view: await viewOf(input.companyId, nowCompany, next), unchecked: pastWork.some(entry => !cleared.has(keyOf(entry.line))) };
-  });
+  // Emptied once committed: a read between the write and the commit would keep the old lines.
+  }).finally(resetPublicCompaniesCache);
 }

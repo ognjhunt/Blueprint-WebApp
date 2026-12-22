@@ -79,3 +79,13 @@ it("keeps every limit visible without rounding a service or setup ceiling", () =
     .toBe("Lower price · up to $0.0055 a completed item");
   expect(savedCondition({ barrier: "price", setupMaximum: 8000 })).toBe("Setup up to $8,000");
 });
+
+it("says plainly when what was saved cannot be opened, and still offers to delete it", async () => {
+  answer = path => path.endsWith("/saved") ? json({ unreadable: true, verified: true }) : json({ ok: true });
+  render(<ManageUpdates />);
+  enter(token);
+  expect(await screen.findByText("We can’t open what you saved right now. You can still stop updates and delete it.")).toBeInTheDocument();
+  expect(screen.queryByText("Not verified yet")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Stop updates and delete my request" }));
+  expect(await screen.findByText("Updates stopped and request deleted.")).toBeInTheDocument();
+});

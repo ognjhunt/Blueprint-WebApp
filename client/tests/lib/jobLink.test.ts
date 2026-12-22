@@ -33,8 +33,8 @@ describe("a video handed over with the home page's check", () => {
 
   it("comes with its check, once, and only after the check itself is taken", () => {
     const state = homeJobCheck("Pack jars into cartons.", file);
-    // History holds the words and a random id. A file cannot be recovered from it.
-    expect(Object.keys(state).sort()).toEqual(["bpJob", "bpReview"]);
+    // History holds the words, a random id and that there was a video. A file cannot be recovered from it.
+    expect(Object.keys(state).sort()).toEqual(["bpJob", "bpReview", "bpVideo"]);
     expect(JSON.stringify(state)).not.toContain("clip");
     window.history.replaceState(state, "", "/post");
     expect(takeHomeVideo()).toBeUndefined();

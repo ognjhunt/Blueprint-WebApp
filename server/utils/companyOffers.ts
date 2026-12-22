@@ -41,6 +41,12 @@ export function storedOffersOf(stored: Data | undefined): StoredOffer[] {
 export const publishedOffersOf = (stored: Data | undefined): StoredOffer[] =>
   storedOffersOf(stored).filter(offer => offer.data.published === true);
 export const anyOfferPublished = (stored: Data | undefined): boolean => publishedOffersOf(stored).length > 0;
+/**
+ * The published offers whose own statement lists the company for anyone to see (`pilotOfferStatementLists`): the only
+ * ones a public list or page is built from. An offer under `.1` says who sees it, and that is not anyone.
+ */
+export const listingOffersOf = (stored: Data | undefined): StoredOffer[] =>
+  publishedOffersOf(stored).filter(offer => pilotOfferStatementLists(offer.data.statementVersion));
 
 /** Whether an offer's robots are said under a statement that lists them: the record's (offer 1's) or the offer's own. */
 export const offerListsRobots = (record: Data, own: Data) =>
@@ -91,9 +97,9 @@ export async function publishedOfferRecords(store: FirebaseFirestore.Firestore, 
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** The kinds and places a company's published offers take together, for its public page (never its terms). */
+/** The kinds and places a company's listing offers take together, for its public page (never its terms). */
 export function publishedReach(stored: Data | undefined): { kinds: PilotOfferBody["kinds"]; states: PilotOfferStates } | null {
-  const offers = publishedOffersOf(stored);
+  const offers = listingOffersOf(stored);
   if (!offers.length) return null;
   const kinds = [...new Set(offers.flatMap(offer => offer.body.kinds))];
   // An offer that does not say where it works (first-yes design, 2026-12-14) leaves the company's places unspecified,
@@ -105,12 +111,11 @@ export function publishedReach(stored: Data | undefined): { kinds: PilotOfferBod
 }
 
 /**
- * The robots a company's page shows (owner, 2026-12-01): the robots of each published offer together (`offerRobotKinds`:
+ * The robots a company's page shows (owner, 2026-12-01): the robots of each listing offer together (`offerRobotKinds`:
  * its own, or for an offer saved before offers had their own, the company's robots as saved), in the form's order. With no
  * published offer (never listed), the company's robots as saved.
  */
 export function publishedRobotKinds(stored: Data | undefined): RobotKind[] {
-  const offers = publishedOffersOf(stored);
-  if (!offers.length) return robotKindsOf(stored?.robots?.kinds);
-  return robotKindsOf(offers.flatMap(offer => offerRobotKinds(offer.data, stored?.robots)));
+  if (!anyOfferPublished(stored)) return robotKindsOf(stored?.robots?.kinds);
+  return robotKindsOf(listingOffersOf(stored).flatMap(offer => offerRobotKinds(offer.data, stored?.robots)));
 }

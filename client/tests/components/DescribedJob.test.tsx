@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AddVideoCard, DescribedAgreement, DescribedJobStatus, HELD_AT_LABEL, PostedState, QuickTaps,
-  StartProgress, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
+  REWORD_FAILED, REWORD_SAVE, RewordForm, StartProgress, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V11 } from "@/lib/siteStartConsent";
 import { BUSINESS_JOB_FACT_KEYS } from "@/lib/jobFacts";
 import { postingTapKeys } from "@/lib/adaptiveTaps";
@@ -382,5 +382,26 @@ describe("a described job's own pieces", () => {
     expect(sanitizeDescribedView(null)).toBeNull();
     expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "elsewhere", askers: -1 })).toEqual({ posted: true, listed: false, askers: 0,
       videoReceived: false });
+  });
+});
+
+describe("a refused reword", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const save = async (answer: () => Promise<Response>) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+    render(<RewordForm token="tok" sentence="Move totes to the shelf." onSaved={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: REWORD_SAVE }));
+    return screen.findByRole("alert");
+  };
+
+  it("says why, in the server's words", async () => {
+    const locked = "A deployment agreement is recorded. Agree scope changes with Fullshift and the deployment company before changing this brief.";
+    expect(await save(async () => new Response(JSON.stringify({ code: "pilot_scope_locked", error: locked }), { status: 409 })))
+      .toHaveTextContent(locked);
+  });
+
+  it("keeps its own line and the words when the request never arrives", async () => {
+    expect(await save(async () => { throw new TypeError("Failed to fetch"); })).toHaveTextContent(REWORD_FAILED);
+    expect(screen.getByRole("textbox", { name: "Describe the job" })).toHaveValue("Move totes to the shelf.");
   });
 });

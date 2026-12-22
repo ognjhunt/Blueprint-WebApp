@@ -11,6 +11,7 @@ import {
   JOB_DATES_HINT, JOB_DATES_INVALID, JOB_DATES_NOT_SAVED, JOB_DATES_SAVE, JOB_DATES_SAVED, JOB_END_DATE_LABEL, JOB_START_DATE_LABEL,
   parseJobDates, type JobDates,
 } from "@/lib/jobDates";
+import { messageOf } from "@/lib/messageOf";
 
 /**
  * The two fields. `startName` and `endName`: the fields are sent under them when they sit in a form. With `value` and
@@ -48,9 +49,15 @@ export function JobDatesEditor({ token, initial, onSaved }: { token: string; ini
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [error, setError] = useState("");
   const saving = useRef(false);
-  // A newer read of the job (another tab, a refresh) shows its dates while nothing here is being changed.
+  // A newer read of the job (another tab, a refresh) shows its dates while nothing here is being changed: not while a
+  // save is out, and not once a field differs from what was last stored.
+  const lastStored = useRef(from(initial));
   const initialKey = `${initial?.start ?? ""}|${initial?.end ?? ""}`;
-  useEffect(() => { if (state !== "saving") setDates(from(initial)); }, [initialKey]);
+  useEffect(() => {
+    const next = from(initial), was = lastStored.current;
+    lastStored.current = next;
+    if (state !== "saving") setDates(now => now.start === was.start && now.end === was.end ? next : now);
+  }, [initialKey]);
   async function save() {
     if (saving.current) return;
     const parsed = parseJobDates(dates);
@@ -65,12 +72,13 @@ export function JobDatesEditor({ token, initial, onSaved }: { token: string; ini
       const result = await response.json().catch(() => null);
       const stored = result?.ok === true ? parseJobDates(result.dates) : null;
       if (!response.ok || !stored?.ok) throw new Error(typeof result?.error === "string" ? result.error : JOB_DATES_NOT_SAVED);
+      lastStored.current = from(stored.dates);
       setDates(from(stored.dates));
       setState("saved");
       onSaved?.(stored.dates);
     } catch (cause) {
       setState("failed");
-      setError(cause instanceof Error && cause.message ? cause.message : JOB_DATES_NOT_SAVED);
+      setError(messageOf(cause, JOB_DATES_NOT_SAVED));
     } finally { saving.current = false; }
   }
   return <div className="jd-editor">

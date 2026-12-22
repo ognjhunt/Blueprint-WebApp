@@ -4,9 +4,7 @@ import rateLimit from "express-rate-limit";
 import { logger } from "../logger";
 import { getHostedSessionLiveStoreStatus } from "../utils/hosted-session-live-store";
 import { buildLaunchReadinessWithWorkerFacts } from "../utils/launch-readiness";
-import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
 import { maybeAlertOnLaunchReadinessTransition } from "../utils/ops-alerts";
-import { probeTaskEvaluationLaunchStore } from "../utils/taskEvaluationLaunchStore";
 import { adminRoleDocFallbackStatus } from "../utils/access-control";
 import { readWorkerHeartbeat, type WorkerHeartbeatReading } from "../utils/workerHeartbeat";
 import { readOutboxStall, type OutboxStallReading } from "../utils/captureOutboxHealth";
@@ -132,39 +130,9 @@ const readinessLimiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeader
 
 router.get("/health/ready", readinessLimiter, async (req: Request, res: Response) => {
   try {
-    // With what the worker reported: it sends a site's withdrawal and may hold other settings than this process.
-    const baseReadiness = await buildLaunchReadinessWithWorkerFacts();
-    const launchStore = isLocalLaunchSmokeProfile()
-      ? { ready: true, code: "local_smoke", checked_at_iso: new Date().toISOString() }
-      : await probeTaskEvaluationLaunchStore();
-    const launchStoreCheck = {
-      required: !isLocalLaunchSmokeProfile(),
-      ready: launchStore.ready,
-      detail: launchStore.ready
-        ? "Task Evaluation launch Firestore is reachable."
-        : `Task Evaluation launch Firestore probe failed (${launchStore.code}).`,
-    };
-    const readiness = {
-      ...baseReadiness,
-      status: baseReadiness.status === "ready" && launchStore.ready
-        ? ("ready" as const)
-        : ("not_ready" as const),
-      checks: {
-        ...baseReadiness.checks,
-        taskEvaluationLaunchStore: launchStore.ready,
-      },
-      blockers: launchStoreCheck.required && !launchStoreCheck.ready
-        ? [...baseReadiness.blockers, `taskEvaluationLaunchStore: ${launchStoreCheck.detail}`]
-        : baseReadiness.blockers,
-      dependencies: {
-        ...baseReadiness.dependencies,
-        taskEvaluationLaunchStore: launchStore,
-        launchChecks: {
-          ...baseReadiness.dependencies.launchChecks,
-          taskEvaluationLaunchStore: launchStoreCheck,
-        },
-      },
-    };
+    // With what the worker reported (it sends a site's withdrawal and may hold other settings than this process) and
+    // the launch store probed, as the ops monitor's pass reads it.
+    const readiness = await buildLaunchReadinessWithWorkerFacts();
     await maybeAlertOnLaunchReadinessTransition(readiness);
     const statusCode = readiness.status === "ready" ? 200 : 503;
 

@@ -57,6 +57,7 @@ import { BareGrowingTextarea } from "@/components/bare/BareForm";
 import { StartProgress } from "@/components/site/StartProgress";
 import { PrivacyPanel, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 import { BRAND_HOST } from "@/data/brand";
+import { messageOf } from "@/lib/messageOf";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -324,7 +325,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
       const next = sanitizeJobFacts(result.jobFacts);
       if (next) take(next, { tapped: { key, code } });
       else setAnswers(was => ({ ...was, [key]: code }));
-    } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : TAPS_SAVE_FAILED); }
+    } catch (cause) { setError(messageOf(cause, TAPS_SAVE_FAILED)); }
   }
   function submitNumber(event: FormEvent<HTMLFormElement>, key: JobFactKey) {
     event.preventDefault();
@@ -579,8 +580,10 @@ function HeldAt({ parts }: { parts: string[] }) {
  * tracker under Applicants says the rest (owner, 2026-12-01: one clear place for the job's status). While its poster is
  * unproven, the page it was posted from adds the job's address with "Wrong address? Change it" under the chip (S-1).
  */
-export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, listedLine = true }: { token: string;
+export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onReworded, onChanged, listedLine = true }: { token: string;
   view: DescribedView; noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void;
+  /** The words just saved, for the page that holds them: its read of them is once per link. */
+  onReworded?: (sentence: string) => void;
   /** A listed job's line under its chip ("Approved companies can see your job."). */
   listedLine?: boolean }) {
   // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
@@ -604,7 +607,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
-    <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
+    <RewordForm token={token} sentence={sentence ?? ""} onSaved={words => { reworded.arm(); onReworded?.(words); onChanged(); }} />
   </div>;
   // Not listed for another reason (Fullshift's hold, a rights hold, the site closed it): said plainly, with no step.
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
@@ -629,7 +632,9 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
   token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
   /** Said under the box once saved, while the form stays on the page. */
   savedLine?: string }) {
-  const [text, setText] = useState(sentence);
+  // Only what the site has typed is held here: the job's words may be read after the form is drawn.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? sentence;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -642,15 +647,21 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ confirmedBy: "site", summary: text.trim() }),
       });
-      if (!response.ok) throw new Error();
+      // The route says why it refused, and a retry cannot get past most of its reasons.
+      if (!response.ok) {
+        const refusal = await response.json().catch(() => null) as { error?: unknown } | null;
+        setError(typeof refusal?.error === "string" ? refusal.error : REWORD_FAILED);
+        return;
+      }
       setSaved(true);
       onSaved(text.trim());
+      setTyped(current => current?.trim() === text.trim() ? null : current);
     } catch { setError(REWORD_FAILED); }
     finally { setBusy(false); }
   }
   return <form className="dj-reword" onSubmit={save} aria-label={label}>
     <label className="dj-visually-hidden" htmlFor={id}>Describe the job</label>
-    <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
+    <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setTyped(event.target.value); setSaved(false); }} />
     <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : saveLabel}</button>
     {saved && savedLine && <p className="dj-status-line" role="status">{savedLine}</p>}
     {error && <p className="dj-error" role="alert">{error}</p>}

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 describe("deploy verification survives a probe that gets no answer", () => {
   const workflow = () => fs.readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf-8");
@@ -128,5 +129,47 @@ printf 200
     expect(result.status).toBe(0);
     expect(result.web).toBe(2);
     expect(result.worker).toBe(2);
+  });
+});
+
+describe("a repair can ship while nothing healthy is live", () => {
+  const steps = () => (parseYaml(fs.readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf-8")) as {
+    on: { workflow_dispatch: { inputs: Record<string, { default?: unknown; type?: string }> } };
+    jobs: { deploy: { steps: { name: string; id?: string; if?: string; env?: Record<string, string>; run?: string }[] } };
+  });
+  const step = (name: string) => steps().jobs.deploy.steps.find(candidate => candidate.name === name)!;
+  const capture = "Capture healthy rollback predecessor";
+  // The step's own script, with the snapshot (`target` is the release it recorded, or none) and GitHub's answers stood in.
+  const run = (target: string | null, ci = "1", ancestry = "ahead") => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-capture-")), file = path.join(dir, "rollback-target.json");
+    if (target) fs.writeFileSync(path.join(dir, "recorded"), JSON.stringify({ sha: target }));
+    fs.writeFileSync(path.join(dir, "node"), `#!/bin/bash\nif [ "$1" = "-e" ]; then exec "${process.execPath}" "$@"; fi\n`
+      + `if [ -f "${dir}/recorded" ]; then cp "${dir}/recorded" "${file}"; fi\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "gh"), `#!/bin/bash\ncase "$2" in *compare*) echo ${ancestry};; *) echo ${ci};; esac\n`, { mode: 0o755 });
+    const script = step(capture).run!.replaceAll("/tmp/deploy-evidence/rollback-target.json", file);
+    const result = spawnSync("bash", ["-c", script], { encoding: "utf-8",
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, REPO: "o/r", ROLLBACK_TARGET_FILE: file } });
+    return { status: result.status, output: result.stdout + result.stderr };
+  };
+
+  it("is asked for by an operator only, and off unless asked", () => {
+    expect(steps().on.workflow_dispatch.inputs.repair_unhealthy).toMatchObject({ default: false, type: "boolean" });
+    expect(step(capture).env!.REPAIR_UNHEALTHY).toBe("${{ github.event.inputs.repair_unhealthy }}");
+  });
+
+  it("goes on when the snapshot recorded that there is nothing to go back to", () => {
+    const result = run(null);
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain("no release to go back to");
+  });
+
+  it("still checks a recorded predecessor's CI and place on main", () => {
+    expect(run("a".repeat(40)).status).toBe(0);
+    expect(run("a".repeat(40), "0").status).toBe(1);
+    expect(run("a".repeat(40), "1", "diverged").status).toBe(1);
+  });
+
+  it("restores only a release that was recorded", () => {
+    expect(step("Restore healthy predecessor after failed release").if).toContain("steps.predecessor.outputs.previous_sha != ''");
   });
 });

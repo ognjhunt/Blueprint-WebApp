@@ -249,6 +249,20 @@ describe("failover on an outage (finding R3, 2026-12-02)", () => {
     expect((await import("../agents/provider-funds")).isProviderCoolingDown("openai_responses")).toBe(false);
   });
 
+  it.each([["unanswered", 0.0103], ["answered with an error", 0]] as const)(
+    "does not say so after a first request %s when the second adapter refuses before sending", async (first, cost) => {
+      runOpenAIResponsesTask.mockImplementation(async (task) => {
+        if (first === "answered with an error") throw openAiError(503, "server_error", null as never);
+        return unanswered(task, "timeout");
+      });
+      runAnthropicAgentSdkTask.mockImplementation(async (task) => ({ ...completed(task), status: "failed",
+        error: "anthropic_model_not_supported", artifacts: { inference_not_invoked: true } }));
+      const result = await runLane();
+      expect(result.artifacts?.provider_failover).toMatchObject({ trigger: "provider_outage" });
+      expect(result.artifacts?.inference_not_invoked).not.toBe(true);
+      expect((await import("../utils/jobLaneSpend")).runCostUsd(result)).toBeCloseTo(cost, 12);
+    });
+
   it("switches on a timeout and counts the unanswered request at its reservation, against the same per-run cap", async () => {
     runOpenAIResponsesTask.mockImplementation(async (task) => unanswered(task, "timeout"));
     runAnthropicAgentSdkTask.mockImplementation(async (task) => priced(task));

@@ -1,3 +1,6 @@
+/** Its own class, so a form shows its written sentence and not this one (`messageOf`). */
+class CsrfError extends Error {}
+
 let cachedToken: string | null = null;
 type TokenRequest = { promise: Promise<string>; controller: AbortController; pending: boolean };
 let latestRequest: TokenRequest | null = null;
@@ -11,12 +14,12 @@ const fetchCsrfToken = async (signal: AbortSignal): Promise<string> => {
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch CSRF token (${response.status})`);
+    throw new CsrfError(`Failed to fetch CSRF token (${response.status})`);
   }
 
   const data = (await response.json()) as { csrfToken?: string };
   if (!data.csrfToken) {
-    throw new Error("CSRF token missing from response");
+    throw new CsrfError("CSRF token missing from response");
   }
 
   return data.csrfToken;

@@ -24,6 +24,7 @@ import { applicationKey, appliedAgainLine, approvalsPageUrl, OWNER_DECISION_LINK
   type OwnerApplicationEmailResult } from "./ownerApplicationNotice";
 import { ownerDecisionUrls } from "./companyApplicationLinks";
 import { lastDecline, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
 /** At most this many reminders for one application (owner, 2026-12-02). */
 export const ACCESS_REMINDERS_PER_APPLICATION = 10;
@@ -109,9 +110,7 @@ type Due = { id: string; record: Partial<RobotTeamAccessRecord>; reminder: numbe
 
 /** One application's lines in the reminder: how long it waited, why, and its one-press links. */
 function reminderLines(due: Due): string[] {
-  const applied = Date.parse(String(due.record.appliedAtIso ?? ""));
-  const since = Number.isFinite(applied)
-    ? new Date(applied).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "an unknown date";
+  const since = momentInWords(String(due.record.appliedAtIso ?? ""), { year: "numeric", month: "long", day: "numeric" }, SERVER_ZONE) ?? "an unknown date";
   const reasons = Array.isArray(due.record.companyCheck?.reasons) ? due.record.companyCheck!.reasons.map(companyCheckReasonWords).join(" ") : "";
   const declined = lastDecline(due.record);
   // A record id that is not an application's own (never written by the form) gets no one-press links.

@@ -63,11 +63,15 @@ import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import "@/components/workspace/workspaceStyles";
 import { simulationPackageLines } from "@/lib/simulationContents";
+import { COMPANY_NOTE_DRAFT_PREFIX } from "@/lib/companyNoteDraft";
+import { calendarDateInWords, momentInWords } from "@/lib/dateWords";
 // three.js comes with the 3D view, only for a job that has one, and only once a company opens it.
 const SimulationViewer = lazy(() => import("@/components/site/SimulationViewer"));
 
 /** Beside "How you charge" and "Earliest start" while they hold the company's published offer's own answers (C-12). */
 export const FROM_YOUR_OFFER = "How you charge and Earliest start are filled in from your deployment offer. Change them for this job if you need to.";
+/** The same where the offer states only one of them. */
+const oneFromYourOffer = (label: string) => `${label} is filled in from your deployment offer. Change it for this job if you need to.`;
 /** The section an email about the job links to (`toSection`). */
 const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
 
@@ -124,7 +128,7 @@ function PublicJobFacts({ jobId }: { jobId: string }) {
     fetch("/api/public/live-jobs").then(response => response.ok ? response.json() : null).then((data: { jobs?: unknown } | null) => {
       const job = Array.isArray(data?.jobs) ? (data!.jobs as Array<Record<string, unknown>>).find(row => row?.ref === jobId) : undefined;
       if (!active || !job || typeof job.kind !== "string" || typeof job.postedOn !== "string") return;
-      const day = dateInWords(`${job.postedOn}T00:00:00Z`);
+      const day = calendarDateInWords(job.postedOn, { year: "numeric", month: "long", day: "numeric" });
       setFacts([job.kind, typeof job.country === "string" ? job.country : null, day && `Posted ${day}`,
         job.simulationReady === true ? "Simulation ready" : null].filter(Boolean).join(" · "));
     }).catch(() => undefined);
@@ -211,8 +215,7 @@ async function loadCompanyJob(user: User, jobId: string): Promise<LoadedJob> {
 }
 
 function dateInWords(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  return momentInWords(value, { year: "numeric", month: "long", day: "numeric" }) ?? "";
 }
 
 /**
@@ -300,13 +303,15 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     // Every change of account or job starts a new generation, signing out too: a ticket refresh still on its way
     // for the account before can never put the job back on the page.
     const generation = ++loadGeneration.current;
-    if (!user) { setState(auth && !auth.loading && !signingIn ? "signed_out" : "loading"); return; }
+    // A held session that is slow to answer is not signed out yet.
+    const finding = auth?.loading || (auth?.authPending && auth.sessionHeld);
+    if (!user) { setState(auth && !finding && !signingIn ? "signed_out" : "loading"); return; }
     let cancelled = false;
     setState("loading");
     loadCompanyJob(user, jobId).then(loaded => { if (!cancelled && generation === loadGeneration.current) show(loaded); })
       .catch(() => { if (!cancelled) setState("error"); });
     return () => { cancelled = true; };
-  }, [jobId, user?.uid, retry, auth?.loading, linkState]);
+  }, [jobId, user?.uid, retry, auth?.loading, auth?.authPending, linkState]);
   // Fresh tickets for the video and the download, from the same page request: a withdrawn job or a lost approval is
   // refused there and the page says so; a failed request leaves the page as it is, and the next failure asks again.
   const refreshing = useRef(false);
@@ -555,7 +560,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
         </section>
       </div>
 
-      {user && <CompanyAnswerForm key={page.id} jobId={page.id} user={user} page={page} />}
+      {user && <CompanyAnswerForm key={`${user.uid}:${page.id}`} jobId={page.id} user={user} page={page} />}
     </div>
     {page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />}
   </div>;
@@ -845,15 +850,16 @@ function CompanyJobVideo({ url, poster, width, height, onTicketEnded }: { url: s
 
 /**
  * A note typed and not sent yet, kept for this tab (sessionStorage) so a reload does not lose it (finding H-15, owner
- * 2026-11-29); dropped once the answer is saved. A browser that keeps nothing simply starts from the answer on record.
+ * 2026-11-29); dropped once the answer is saved, and at sign-out. It is one account's own words, so it is kept under that
+ * account. A browser that keeps nothing simply starts from the answer on record.
  */
-const noteDraftKey = (jobId: string) => `company-answer-note:${jobId}`;
-function readNoteDraft(jobId: string): string | null {
-  try { const value = window.sessionStorage.getItem(noteDraftKey(jobId)); return typeof value === "string" ? value.slice(0, 2000) : null; }
+const noteDraftKey = (uid: string, jobId: string) => `${COMPANY_NOTE_DRAFT_PREFIX}${uid}:${jobId}`;
+function readNoteDraft(uid: string, jobId: string): string | null {
+  try { const value = window.sessionStorage.getItem(noteDraftKey(uid, jobId)); return typeof value === "string" ? value.slice(0, 2000) : null; }
   catch { return null; }
 }
-function writeNoteDraft(jobId: string, value: string) {
-  try { if (value) window.sessionStorage.setItem(noteDraftKey(jobId), value); else window.sessionStorage.removeItem(noteDraftKey(jobId)); }
+function writeNoteDraft(uid: string, jobId: string, value: string) {
+  try { if (value) window.sessionStorage.setItem(noteDraftKey(uid, jobId), value); else window.sessionStorage.removeItem(noteDraftKey(uid, jobId)); }
   catch { /* the note is kept only on the page */ }
 }
 
@@ -868,14 +874,29 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const [saving, setSaving] = useState(false);
   const prior = page.myAnswer;
   const [answer, setAnswer] = useState<CompanyResponseState | null>(prior && FIT_RESPONSE_STATES.includes(prior.state) ? prior.state : null);
-  const [inputs, setInputs] = useState(() => readNoteDraft(jobId) ?? prior?.inputs ?? "");
+  const [inputs, setInputs] = useState(() => readNoteDraft(user.uid, jobId) ?? prior?.inputs ?? "");
   const [details, setDetails] = useState<CompanyReplyDetails>(prior?.details ?? {});
   // The estimate's two ends as typed (dollars and cents; a dollar sign and thousands commas allowed), kept apart from the
   // stored numbers until sent.
   const [estimateLow, setEstimateLow] = useState(prior?.details?.estimate ? String(prior.details.estimate.lowUsd) : "");
   const [estimateHigh, setEstimateHigh] = useState(prior?.details?.estimate ? String(prior.details.estimate.highUsd) : "");
-  // The answer on record: the page's, then the one just saved, so "You answered" never names an answer it replaced.
-  const [mine, setMine] = useState(page.myAnswer);
+  // The answer on record: the one just saved here until the page brings a record other than the one it replaced (the
+  // banner's Confirm writes one too), then the page's. Told by which record it replaced, not by this computer's clock.
+  const [savedHere, setSavedHere] = useState<{ answer: NonNullable<CompanyJobPage["myAnswer"]>; replaced: string | undefined } | null>(null);
+  const mine = savedHere && savedHere.replaced === prior?.updatedAtIso ? savedHere.answer : prior;
+  // A form nobody has typed in follows a new record; one being filled in is left as it is.
+  const touched = useRef(readNoteDraft(user.uid, jobId) !== null);
+  const drawnFrom = useRef(prior?.updatedAtIso);
+  useEffect(() => {
+    if (drawnFrom.current === prior?.updatedAtIso) return;
+    drawnFrom.current = prior?.updatedAtIso;
+    if (touched.current || !prior) return;
+    setAnswer(FIT_RESPONSE_STATES.includes(prior.state) ? prior.state : null);
+    setInputs(prior.inputs);
+    setDetails(prior.details ?? {});
+    setEstimateLow(prior.details?.estimate ? String(prior.details.estimate.lowUsd) : "");
+    setEstimateHigh(prior.details?.estimate ? String(prior.details.estimate.highUsd) : "");
+  }, [prior]);
   // Apply asks how the company would handle the job, required (design 2026-12-14, "A proposed approach").
   const approachAsked = answer === "interested";
   const noteRequired = answer !== null && companyFormAnswerNeedsWords(answer);
@@ -909,7 +930,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   // Owner, 2026-11-30 (friction audit C-12): an application starts from the company's published deployment offer where both
   // ask the same thing, its "How you charge after the first stage" and "Earliest start", once Apply is chosen; only a
   // field still empty is filled (an earlier answer's own value stays), and both stay the company's to change for the job.
-  const [offerTerms, setOfferTerms] = useState<{ chargeModel: ChargeModel; startWindow: CompanyStartWindow } | null>(null);
+  const [offerTerms, setOfferTerms] = useState<{ chargeModel?: ChargeModel; startWindow?: CompanyStartWindow } | null>(null);
   const filledFromOffer = useRef(false);
   const applying = answer !== null && INTRODUCIBLE_RESPONSE_STATES.includes(answer);
   // Read once, when Apply is first chosen: a page only looked at asks nothing more.
@@ -923,9 +944,10 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(user) });
       const terms = response.ok ? (await response.json().catch(() => null))?.offer : null;
       if (!mounted.current || terms?.published !== true) return;
-      const chargeModel = terms.terms?.afterPilot, startWindow = terms.terms?.earliestStart;
-      if ((CHARGE_MODELS as readonly string[]).includes(chargeModel) && (COMPANY_START_WINDOWS as readonly string[]).includes(startWindow))
-        setOfferTerms({ chargeModel, startWindow });
+      // Each on its own: an offer need not state when it can start.
+      const chargeModel = (CHARGE_MODELS as readonly string[]).includes(terms.terms?.afterPilot) ? terms.terms.afterPilot : undefined;
+      const startWindow = (COMPANY_START_WINDOWS as readonly string[]).includes(terms.terms?.earliestStart) ? terms.terms.earliestStart : undefined;
+      if (chargeModel || startWindow) setOfferTerms({ chargeModel, startWindow });
     })().catch(() => undefined);
   }, [applying, user]);
   useEffect(() => {
@@ -934,7 +956,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     setDetails(current => ({ ...current, chargeModel: current.chargeModel ?? offerTerms.chargeModel,
       startWindow: current.startWindow ?? offerTerms.startWindow }));
   }, [offerTerms, applying]);
-  const fromOffer = (field: "chargeModel" | "startWindow") => filledFromOffer.current && offerTerms !== null
+  const fromOffer = (field: "chargeModel" | "startWindow") => filledFromOffer.current && offerTerms?.[field] !== undefined
     && details[field] === offerTerms[field];
   const fromOfferProps = (field: "chargeModel" | "startWindow") => fromOffer(field) ? { "aria-describedby": "company-from-offer-hint" } : {};
 
@@ -947,6 +969,9 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     const estimate = shown ? typedEstimate(details.chargeModel, estimateLow, estimateHigh) : null;
     if (estimate === "invalid") { refuse(estimateEndToFix(details.chargeModel, estimateLow, estimateHigh), ESTIMATE_INVALID); return; }
     setSaving(true); setMessage(""); setInvalid(null);
+    // What is typed from here on is not in this send, so it counts as typing again.
+    touched.current = false;
+    let saved = false;
     try {
       const question = answer === "needs_something" ? undefined : details.question?.trim() || undefined;
       const visit = application ? details.visitMustConfirm?.trim() || undefined : undefined;
@@ -962,11 +987,12 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       const body = await response.json();
       if (!response.ok) refuse(typeof body.field === "string" ? SERVER_FIELDS[body.field] ?? null : null, body.error || "Your answer was not saved.");
       else setMessage(body.nextAction);
-      if (response.ok) { setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
-        ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) });
-        writeNoteDraft(jobId, ""); }
+      if (response.ok) { saved = true; setSavedHere({ replaced: prior?.updatedAtIso, answer: { state: answer, inputs, details: sent,
+        updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
+        ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) } });
+        writeNoteDraft(user.uid, jobId, ""); }
     } catch { setMessage("We could not reach Fullshift. Check your connection and try again."); }
-    finally { setSaving(false); }
+    finally { if (!saved) touched.current = true; setSaving(false); }
   }
   const introduction = page.introduction;
   // Introduced once the company's own introduction email has gone, as the site's page counts it (`jobIntroductionGate.ts`,
@@ -1012,21 +1038,23 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
         <div><dt>Answer from the site</dt><dd>{page.clarification.answer ?? (page.clarification.limitReached ? SITE_REPLY_LIMIT : SITE_REPLY_BEING_PREPARED)}</dd></div>
       </dl>
     </div>}
-    {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
+    {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} onChange={() => { touched.current = true; }}
+      className="ms-form" aria-label={formLabel}>
       <fieldset className="company-answer-options"><legend>Will you apply for this job?</legend>
         <div className="cw-choices">{FIT_RESPONSE_STATES.map(state => <label key={state}><input type="radio" name="state" value={state} required
           checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}</div>
       </fieldset>
       <label>{noteLabel}
         <textarea ref={fieldRefs.inputs} name="inputs" required={noteRequired} minLength={noteRequired ? COMPANY_WORDS_MIN : undefined} maxLength={2000} value={inputs}
-          onChange={event => { setInputs(event.target.value); writeNoteDraft(jobId, event.target.value); edited("inputs"); }}
+          onChange={event => { setInputs(event.target.value); writeNoteDraft(user.uid, jobId, event.target.value); edited("inputs"); }}
           {...invalidProps("inputs", approachAsked ? "company-approach-hint company-answer-words-hint" : "company-answer-words-hint")} /></label>
       {approachAsked && <p className="ms-field-hint" id="company-approach-hint">{APPROACH_HINT}</p>}
       <p className="ms-field-hint" id="company-answer-words-hint">{WORDS_REACH_SITE}</p>
       {answer && INTRODUCIBLE_RESPONSE_STATES.includes(answer) && <fieldset className="company-application" aria-describedby="company-application-hint">
         <legend>Your application at a glance</legend>
         <p className="ms-field-hint" id="company-application-hint">Every field is optional.</p>
-        {(fromOffer("chargeModel") || fromOffer("startWindow")) && <p className="ms-field-hint" id="company-from-offer-hint">{FROM_YOUR_OFFER}</p>}
+        {(fromOffer("chargeModel") || fromOffer("startWindow")) && <p className="ms-field-hint" id="company-from-offer-hint">{fromOffer("chargeModel")
+          && fromOffer("startWindow") ? FROM_YOUR_OFFER : oneFromYourOffer(fromOffer("chargeModel") ? "How you charge" : "Earliest start")}</p>}
         <label>How you charge<select value={details.chargeModel ?? ""} {...fromOfferProps("chargeModel")}
           onChange={event => setDetails({ ...details, chargeModel: (event.target.value || undefined) as ChargeModel | undefined })}>
           <option value="">Not specified</option>

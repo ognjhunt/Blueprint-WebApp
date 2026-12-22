@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   preparationForwardFailuresRemaining: 0,
   hangTransaction: false,
   isOps: true,
+  duringForward: null as null | (() => void),
 }));
 
 vi.mock("../../client/src/lib/firebaseAdmin", () => {
@@ -51,6 +52,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => {
                   : record[field] === value)
                 .map(([id, record]) => ({
                   id,
+                  ref: reference(id),
                   data: () => structuredClone(record),
                 })),
             }),
@@ -310,6 +312,7 @@ beforeEach(() => {
   state.preparationForwardFailuresRemaining = 0;
   state.hangTransaction = false;
   state.isOps = true;
+  state.duringForward = null;
   process.env.TASK_EVALUATION_LAUNCH_PROFILES_JSON = JSON.stringify([profile()]);
   process.env.TASK_EVALUATION_LAUNCH_URL = "https://pipeline.example/launches";
   process.env.ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN = "forward-secret";
@@ -377,6 +380,7 @@ beforeEach(() => {
         paid_execution_requested: false,
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
+    if (url === "https://pipeline.example/launches") state.duringForward?.();
     if (
       url === "https://pipeline.example/launches"
       && state.launchForwardFailuresRemaining > 0
@@ -603,6 +607,73 @@ describe("website Task Evaluation launch submission", () => {
         String(target) === "https://pipeline.example/launches",
       )).toHaveLength(1);
       expect(state.records.get("launch-001")?.forward_attempt_count).toBe(1);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it.each([["answers", 0, 202], ["is not reached", 1, 202]])(
+    "keeps a launch the Pipeline ended while the forward %s",
+    async (_case, failures, status) => {
+      const { server, url } = await startLaunchServer();
+      const input = launchInput();
+      state.launchForwardFailuresRemaining = failures;
+      state.duringForward = () => {
+        state.records.set("launch-001", {
+          ...state.records.get("launch-001"),
+          state: "blocked",
+          terminal_receipt: { status: "blocked" },
+        });
+      };
+      try {
+        const post = () => fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        const first = await post();
+        expect(first.status).toBe(status);
+        expect(await first.json()).toMatchObject({ status: "blocked" });
+        expect(state.records.get("launch-001")?.state).toBe("blocked");
+        const replay = await post();
+        expect(replay.status).toBe(200);
+        expect(await replay.json()).toMatchObject({ status: "blocked", already_exists: true });
+        expect(vi.mocked(fetch).mock.calls.filter(([target]) =>
+          String(target) === "https://pipeline.example/launches")).toHaveLength(1);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  );
+
+  it("does not forward a stored launch that already has its terminal receipt", async () => {
+    const { server, url } = await startLaunchServer();
+    const input = JSON.stringify(launchInput());
+    try {
+      state.launchForwardFailuresRemaining = 1;
+      const first = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: input,
+      });
+      expect(first.status).toBe(503);
+      // A record left reopened by a late write, as stored ones may already be.
+      state.records.set("launch-001", {
+        ...state.records.get("launch-001"),
+        next_forward_at_iso: null,
+        terminal_receipt: { status: "completed" },
+      });
+      const replay = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: input,
+      });
+      expect(await replay.json()).toMatchObject({ status: "completed" });
+      const { processTaskEvaluationLaunchForwardQueue } = await import("../utils/taskEvaluationLaunchForwardWorker");
+      await processTaskEvaluationLaunchForwardQueue();
+      expect(state.records.get("launch-001")?.state).toBe("completed");
+      expect(vi.mocked(fetch).mock.calls.filter(([target]) =>
+        String(target) === "https://pipeline.example/launches")).toHaveLength(1);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

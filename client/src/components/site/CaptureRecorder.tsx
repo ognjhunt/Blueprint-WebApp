@@ -60,7 +60,28 @@ const PART_TIMEOUT_MS = 60_000;
 /** Attempts per part, with backoff, before the recording waits for a resume. */
 const MAX_PART_ATTEMPTS = 4;
 
+const STILL_FILMING_OFFLINE = "Your connection dropped. Keep filming; we send the rest when it is back.";
+
+/**
+ * Client errors that say nothing about this video: a request check that may pass
+ * next time (401, 403), a slow request (408) and a request limit (429). Any
+ * other 4xx refuses the video, and sending it again cannot help.
+ */
+const PASSING_STATUSES = new Set([401, 403, 408, 429]);
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The longest wait sat out with the page open: the request limit's own window. A day's limit is longer. */
+const MAX_LIMIT_WAIT_MS = 15 * 60_000;
+
+/** How long a 429 asks us to wait, or null when it is not one worth sitting out. */
+function limitWaitMs(response: Response): number | null {
+  if (response.status !== 429) return null;
+  const header = response.headers.get("Retry-After");
+  const seconds = header === null ? 30 : Number(header);
+  if (!Number.isFinite(seconds)) return 30_000;
+  return seconds * 1000 <= MAX_LIMIT_WAIT_MS ? Math.max(1, seconds) * 1000 : null;
+}
 
 /**
  * The mp4 variants worth trying, best first.
@@ -89,6 +110,46 @@ function supportedMp4Type(): string | null {
   return null;
 }
 
+/**
+ * One press of "Start recording": its own name on the server, and its own queue.
+ * Kept together so nothing left over from one take can touch another's pieces.
+ */
+type Take = {
+  id: string;
+  recorder: MediaRecorder;
+  stream: MediaStream;
+  /** Why the last piece did not send, in the server's words, when it said. */
+  reason?: string;
+  /** Resolves once the recorder has stopped and handed over its last piece. */
+  stopped: Promise<void>;
+  /** A finish is under way; another press or a second one must not start. */
+  finishing: boolean;
+  /** Refused by the server, or replaced by a new take: nothing more is sent. */
+  closed: boolean;
+  /** Pieces still to send, and the index the first of them will take. */
+  queue: Blob[];
+  nextIndex: number;
+  sentBytes: number;
+  sending: boolean;
+  /**
+   * The drain that is running, or the last one that ran. `finish` has to wait
+   * for the drain that a chunk callback started — a second one would return at
+   * once, and finish would report a failure the running drain was about to
+   * resolve. Every recording ends with a piece in flight (the timeslice
+   * guarantees it), so this is the happy path.
+   */
+  drain: Promise<void>;
+  // Hints, not requirements: the camera track's reported frame rate and size
+  // at record start, and wall-clock duration. A value the browser does not
+  // report is left out rather than defaulted, and the upload goes ahead; the
+  // pipeline measures the file it decodes.
+  fps: number | null;
+  startedAt: number;
+  // Read when recording starts. By completion the stream is stopped, and on
+  // iOS the preview element then reports 0x0.
+  dimensions: { widthPx: number; heightPx: number } | null;
+};
+
 export type ChecklistItem = {
   id: string;
   /** What to show, in the operator's terms rather than a gate id. */
@@ -101,13 +162,17 @@ type State =
   | { status: "idle" }
   | { status: "requesting" }
   | { status: "ready" }
-  | { status: "recording"; sentParts: number; pendingParts: number }
+  /** `notice`: the last piece did not send. Filming goes on regardless. */
+  | { status: "recording"; sentParts: number; pendingParts: number; notice?: string }
   | { status: "uploading"; sentParts: number; pendingParts: number }
+  /** The phone ended the camera mid-take; what was filmed is still here. */
+  | { status: "camera_stopped" }
   /** Server has the whole recording. Distinct from "accepted". */
   | { status: "saved"; message: string }
   /** Saved, and something in it needs a person or a retry. */
   | { status: "held"; message: string; retryable: boolean }
-  | { status: "failed"; message: string; recoverable: boolean };
+  /** `recoverable`: the upload can resume. `retryCamera`: filming can start over. */
+  | { status: "failed"; message: string; recoverable: boolean; retryCamera?: boolean };
 
 export function CaptureRecorder(props: {
   token: string;
@@ -120,34 +185,12 @@ export function CaptureRecorder(props: {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
-  /** Index of the next part to send, and the bytes still queued. */
-  const nextIndexRef = useRef(0);
-  const queueRef = useRef<Blob[]>([]);
-  const sendingRef = useRef(false);
-  const sentBytesRef = useRef(0);
+  const takeRef = useRef<Take | null>(null);
+  /** False once the page has left the recorder: nothing may be opened after that. */
+  const mountedRef = useRef(true);
   const mimeRef = useRef<string>("video/mp4");
-  // Hints, not requirements: the camera track's reported frame rate and size
-  // at record start, and wall-clock duration. A value the browser does not
-  // report is left out rather than defaulted, and the upload goes ahead; the
-  // pipeline measures the file it decodes.
-  const measuredFpsRef = useRef<number | null>(null);
-  const recordingStartedAtRef = useRef<number | null>(null);
-  // Read when recording starts. By completion the stream is stopped, and on
-  // iOS the preview element then reports 0x0.
-  const dimensionsRef = useRef<{ widthPx: number; heightPx: number } | null>(null);
-  /**
-   * The drain that is actually running, if any. `finish` has to wait for the
-   * drain that a chunk callback started — calling `drainQueue` directly there
-   * hits the re-entrancy guard and resolves immediately, so finish would see a
-   * queue that is still non-empty (the in-flight part shifts only on success)
-   * and report a failure that the still-running drain was about to resolve.
-   * Every recording ends with a part in flight — the timeslice guarantees it —
-   * so this was not an edge case, it was the happy path.
-   */
-  const drainPromiseRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (!supportedMp4Type()) setState({ status: "unsupported" });
@@ -167,21 +210,31 @@ export function CaptureRecorder(props: {
     releaseWakeLock();
   }, [releaseWakeLock]);
 
-  useEffect(() => stopStream, [stopStream]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // A take left while filming cannot be finished; one already finishing is left to finish.
+      const take = takeRef.current;
+      if (take && !take.finishing) take.closed = true;
+      stopStream();
+    };
+  }, [stopStream]);
 
   /** Send queued parts in order, one at a time, retrying the one that failed. */
-  const drainQueue = useCallback(async () => {
-    if (sendingRef.current) return;
-    sendingRef.current = true;
+  const sendQueued = useCallback(async (take: Take) => {
+    take.sending = true;
 
     try {
-      while (queueRef.current.length) {
-        const part = queueRef.current[0]!;
-        const index = nextIndexRef.current;
+      while (!take.closed && take.queue.length) {
+        const part = take.queue[0]!;
+        const index = take.nextIndex;
         const body = new FormData();
         body.append("part", part, `part-${index}`);
 
         let ok = false;
+        /** The server's own words for why the piece is still here, when it gave any. */
+        let reason: string | undefined;
         // A few attempts with backoff and a per-attempt timeout, then leave it
         // queued: the recording is still in the page and the operator can resume,
         // which beats dropping a part and composing a video with a hole. The
@@ -190,58 +243,98 @@ export function CaptureRecorder(props: {
         // into "0 pieces saved, connection dropped".
         for (let attempt = 0; attempt < MAX_PART_ATTEMPTS && !ok; attempt += 1) {
           if (attempt > 0) await sleep(1000 * 2 ** (attempt - 1));
+          if (take.closed) return;
           const controller = new AbortController();
           const timer = window.setTimeout(() => controller.abort(), PART_TIMEOUT_MS);
+          let wait: number | null = null;
           try {
             const response = await fetch(
-              `/api/self-capture/uploads/${props.token}/parts/${index}?extension=mp4`,
+              `/api/self-capture/uploads/${props.token}/parts/${index}?extension=mp4&recording=${take.id}`,
               { method: "PUT", credentials: "include", headers: await withAppCheckHeader(), body, signal: controller.signal },
             );
             ok = response.ok;
-            if (!ok && response.status === 409) {
-              // Permission was withdrawn mid-upload. Stop rather than retry.
+            wait = limitWaitMs(response);
+            const { status } = response;
+            if (!ok && wait === null && status >= 400 && status < 500) {
               const detail = (await response.json().catch(() => ({}))) as { error?: string };
-              setState({
-                status: "failed",
-                message: detail.error || "This job can't take more video right now. Nothing more was uploaded.",
-                recoverable: false,
-              });
-              return;
+              if (!PASSING_STATUSES.has(status)) {
+                // Permission withdrawn, link expired, not a video. Stop rather than retry:
+                // no more filming, no more camera, nothing left to send.
+                take.closed = true;
+                take.queue.length = 0;
+                if (take.recorder.state !== "inactive") take.recorder.stop();
+                stopStream();
+                setState({
+                  status: "failed",
+                  message: detail.error || "This job can't take more video right now. Nothing more was uploaded.",
+                  recoverable: false,
+                });
+                return;
+              }
+              reason = detail.error;
+              // A limit too long to sit out: asking again now cannot help.
+              if (status === 429) break;
             }
           } catch {
             // Network, or the timeout aborted a stall. Retried after backoff.
           } finally {
             window.clearTimeout(timer);
           }
+          if (wait !== null) {
+            // A request limit, not a failure: wait as asked, then go on.
+            await sleep(wait);
+            attempt = -1;
+          }
+          if (take.closed) return;
         }
 
         if (!ok) {
-          setState({
-            status: "failed",
-            message:
-              "Your connection dropped. What has uploaded is saved — press resume to send the rest.",
-            recoverable: true,
-          });
+          // The piece stays queued. While filming, the next piece's drain tries
+          // again; after Finish, `finish` sees the queue and offers Resume.
+          take.reason = reason;
+          setState((current) => current.status === "recording"
+            ? { ...current, notice: reason || STILL_FILMING_OFFLINE }
+            : current);
           return;
         }
 
-        queueRef.current.shift();
-        nextIndexRef.current = index + 1;
-        sentBytesRef.current += part.size;
+        take.reason = undefined;
+        take.queue.shift();
+        take.nextIndex = index + 1;
+        take.sentBytes += part.size;
         setState((current) =>
           current.status === "recording" || current.status === "uploading"
             ? {
                 ...current,
-                sentParts: nextIndexRef.current,
-                pendingParts: queueRef.current.length,
+                sentParts: take.nextIndex,
+                pendingParts: take.queue.length,
+                notice: undefined,
               }
             : current,
         );
       }
     } finally {
-      sendingRef.current = false;
+      take.sending = false;
     }
-  }, [props.token]);
+  }, [props.token, stopStream]);
+
+  /** The running drain, or a new one. */
+  const drainQueue = useCallback((take: Take) => {
+    if (!take.sending) take.drain = sendQueued(take);
+    return take.drain;
+  }, [sendQueued]);
+
+  const cameraEnded = useCallback((stream: MediaStream) => {
+    if (streamRef.current !== stream) return;
+    const take = takeRef.current;
+    if (take?.stream === stream) {
+      // The recorder's stop handler takes it from here.
+      if (take.recorder.state !== "inactive") take.recorder.stop();
+      return;
+    }
+    stopStream();
+    setState({ status: "failed", message: "The camera stopped.", recoverable: false, retryCamera: true });
+  }, [stopStream]);
 
   const start = useCallback(async () => {
     const mime = supportedMp4Type();
@@ -274,11 +367,19 @@ export function CaptureRecorder(props: {
           : "We could not open the camera. You can record in your phone's camera app and upload "
             + "the file below.",
         recoverable: false,
+        retryCamera: true,
       });
       return;
     }
 
+    // Permission can be answered after the page has moved on.
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     streamRef.current = stream;
+    // A call, another app or a withdrawn permission ends the track.
+    stream.getTracks().forEach((track) => { track.onended = () => cameraEnded(stream); });
     if (videoRef.current) {
       videoRef.current.srcObject = stream;
       videoRef.current.play().catch(() => undefined);
@@ -291,110 +392,139 @@ export function CaptureRecorder(props: {
       const wakeLock = (navigator as unknown as {
         wakeLock?: { request: (type: string) => Promise<{ release: () => Promise<void> }> };
       }).wakeLock;
-      if (wakeLock) wakeLockRef.current = await wakeLock.request("screen");
+      if (wakeLock) {
+        const lock = await wakeLock.request("screen");
+        // The recorder may be gone, or the camera ended, while this was asked.
+        if (streamRef.current === stream) wakeLockRef.current = lock;
+        else lock.release().catch(() => undefined);
+      }
     } catch {
       wakeLockRef.current = null;
     }
 
-    setState({ status: "ready" });
-  }, []);
+    // Unless the camera ended while the lock was being asked for.
+    if (streamRef.current === stream) setState({ status: "ready" });
+  }, [cameraEnded]);
 
   const record = useCallback(() => {
     const stream = streamRef.current;
     if (!stream) return;
 
-    nextIndexRef.current = 0;
-    queueRef.current = [];
-    sentBytesRef.current = 0;
-
     // The camera's real frame rate, from the track settings — the same
     // measurement the file-picker path reads off the video element.
     const [track] = stream.getVideoTracks();
     const settings = track?.getSettings?.();
-    measuredFpsRef.current =
-      settings?.frameRate && Number.isFinite(settings.frameRate) && settings.frameRate > 0
-        ? Math.round(settings.frameRate * 100) / 100
-        : null;
-    recordingStartedAtRef.current = Date.now();
     const widthPx = settings?.width || videoRef.current?.videoWidth || 0;
     const heightPx = settings?.height || videoRef.current?.videoHeight || 0;
-    dimensionsRef.current = widthPx && heightPx ? { widthPx, heightPx } : null;
 
     const recorder = new MediaRecorder(stream, { mimeType: mimeRef.current });
-    recorderRef.current = recorder;
+    const take: Take = {
+      id: crypto.randomUUID(),
+      recorder,
+      stream,
+      stopped: new Promise<void>((resolve) => {
+        recorder.onstop = () => {
+          resolve();
+          // Stopped without Finish: the phone did it. Never go on saying "Recording."
+          if (take.finishing || take.closed) return;
+          stopStream();
+          setState(take.nextIndex || take.queue.length
+            ? { status: "camera_stopped" }
+            : { status: "failed", message: "The camera stopped.", recoverable: false, retryCamera: true });
+        };
+      }),
+      finishing: false,
+      closed: false,
+      queue: [],
+      nextIndex: 0,
+      sentBytes: 0,
+      sending: false,
+      drain: Promise.resolve(),
+      fps: settings?.frameRate && Number.isFinite(settings.frameRate) && settings.frameRate > 0
+        ? Math.round(settings.frameRate * 100) / 100
+        : null,
+      startedAt: Date.now(),
+      dimensions: widthPx && heightPx ? { widthPx, heightPx } : null,
+    };
+    if (takeRef.current) takeRef.current.closed = true;
+    takeRef.current = take;
 
     recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size) {
-        queueRef.current.push(event.data);
-        if (!sendingRef.current) {
-          drainPromiseRef.current = drainQueue();
-        }
+      if (!take.closed && event.data && event.data.size) {
+        take.queue.push(event.data);
+        void drainQueue(take);
       }
     };
 
     recorder.start(TIMESLICE_MS);
     setState({ status: "recording", sentParts: 0, pendingParts: 0 });
-  }, [drainQueue]);
+  }, [drainQueue, stopStream]);
 
-  const finish = useCallback(async () => {
-    const recorder = recorderRef.current;
+  /** The end of a take: the last piece, the rest of the queue, then `complete`. */
+  const completeTake = useCallback(async (take: Take) => {
+    const { recorder } = take;
+    // Shown before the wait below, so Finish leaves the screen with the press.
+    setState({
+      status: "uploading",
+      sentParts: take.nextIndex,
+      pendingParts: take.queue.length,
+    });
     // Flush the final chunk if the recorder is still going. On a resume after a
     // completion that failed, the recorder is already stopped -- calling stop on
     // an inactive recorder throws -- so only stop a live one, and never bail out
     // here, because a resume still needs the drain and the complete call below.
-    if (recorder && recorder.state !== "inactive") {
-      await new Promise<void>((resolve) => {
-        recorder.onstop = () => resolve();
-        recorder.stop();
-      });
-    }
+    // An inactive recorder may not have handed over its last piece yet, so wait
+    // for it either way.
+    if (recorder.state !== "inactive") recorder.stop();
+    await take.stopped;
     stopStream();
 
-    setState({
-      status: "uploading",
-      sentParts: nextIndexRef.current,
-      pendingParts: queueRef.current.length,
-    });
     // Wait out the drain that a chunk callback started, then run one more pass
-    // for the recorder's final chunk. Awaiting the tracked promise is the fix:
-    // calling drainQueue twice here used to resolve instantly on the guard and
-    // report a failure the in-flight upload was about to make untrue.
-    await drainPromiseRef.current;
-    await drainQueue();
+    // for the recorder's final chunk.
+    await take.drain;
+    await drainQueue(take);
+    // The refusal is already on screen, in the server's words.
+    if (take.closed) return;
 
-    if (queueRef.current.length) {
+    if (take.queue.length) {
       setState({
         status: "failed",
-        message: "Some of your video has not uploaded yet. Press resume to finish sending it.",
+        message: take.reason || "Some of your video has not uploaded yet. Press resume to finish sending it.",
         recoverable: true,
       });
       return;
     }
 
     const video = videoRef.current;
-    const response = await fetch(
+    // The headers are awaited inside: a token read that fails is a failure of
+    // this step like any other, and must reach the Resume below.
+    const send = async () => fetch(
       `/api/self-capture/uploads/${props.token}/parts/complete`,
       {
         method: "POST",
         credentials: "include",
         headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" })),
         body: JSON.stringify({
-          parts: nextIndexRef.current,
+          parts: take.nextIndex,
           extension: "mp4",
-          sizeBytes: sentBytesRef.current,
+          recordingId: take.id,
+          sizeBytes: take.sentBytes,
           // `JSON.stringify` drops the undefined fields: unknown stays absent.
           metadata: {
-            widthPx: dimensionsRef.current?.widthPx || video?.videoWidth || undefined,
-            heightPx: dimensionsRef.current?.heightPx || video?.videoHeight || undefined,
-            fps: measuredFpsRef.current ?? undefined,
-            durationSeconds: recordingStartedAtRef.current
-              ? Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000))
-              : undefined,
-            recordedAtEpochMs: recordingStartedAtRef.current ?? undefined,
+            widthPx: take.dimensions?.widthPx || video?.videoWidth || undefined,
+            heightPx: take.dimensions?.heightPx || video?.videoHeight || undefined,
+            fps: take.fps ?? undefined,
+            durationSeconds: Math.max(1, Math.round((Date.now() - take.startedAt) / 1000)),
+            recordedAtEpochMs: take.startedAt,
           },
         }),
       },
-    ).catch(() => null);
+    );
+    let response = await send().catch(() => null);
+    for (let wait = response && limitWaitMs(response); wait; wait = response && limitWaitMs(response)) {
+      await sleep(wait);
+      response = await send().catch(() => null);
+    }
 
     const body = (await response?.json().catch(() => ({}))) as {
       error?: string;
@@ -410,7 +540,10 @@ export function CaptureRecorder(props: {
         message:
           body?.error
           || "We could not finish your upload. What we have is saved — press resume to retry.",
-        recoverable: true,
+        // Expired link, not a video, or unreadable: the same request would be
+        // refused again.
+        recoverable: ![404, 415, 422].includes(response?.status ?? 0),
+        retryCamera: [415, 422].includes(response?.status ?? 0),
       });
       return;
     }
@@ -432,11 +565,24 @@ export function CaptureRecorder(props: {
     props.onSaved?.();
   }, [drainQueue, props, stopStream]);
 
+  const finish = useCallback(async () => {
+    const take = takeRef.current;
+    if (!take || take.finishing) return;
+    take.finishing = true;
+    try {
+      await completeTake(take);
+    } finally {
+      take.finishing = false;
+    }
+  }, [completeTake]);
+
   const resume = useCallback(async () => {
+    const take = takeRef.current;
+    if (!take) return;
     setState({
       status: "uploading",
-      sentParts: nextIndexRef.current,
-      pendingParts: queueRef.current.length,
+      sentParts: take.nextIndex,
+      pendingParts: take.queue.length,
     });
     // Resync against what the server already holds before resending. A part can
     // save server-side even when its response never reached us, so without this
@@ -446,7 +592,7 @@ export function CaptureRecorder(props: {
     // have. `stored` is the endpoint built exactly for this.
     try {
       const response = await fetch(
-        `/api/self-capture/uploads/${props.token}/parts?extension=mp4`,
+        `/api/self-capture/uploads/${props.token}/parts?extension=mp4&recording=${take.id}`,
         { credentials: "include" },
       );
       if (response.ok) {
@@ -454,21 +600,18 @@ export function CaptureRecorder(props: {
         const stored = new Set(data.stored ?? []);
         // Skip the confirmed, contiguous prefix the server already has. A gap is
         // left to resend, because compose needs 0..n-1 with no holes.
-        while (queueRef.current.length && stored.has(nextIndexRef.current)) {
-          const part = queueRef.current.shift()!;
-          sentBytesRef.current += part.size;
-          nextIndexRef.current += 1;
+        while (take.queue.length && stored.has(take.nextIndex)) {
+          const part = take.queue.shift()!;
+          take.sentBytes += part.size;
+          take.nextIndex += 1;
         }
       }
     } catch {
       // Best effort. Fall through to resending what we hold.
     }
-    // Same discipline as finish: wait out any drain already running before
-    // deciding that nothing is left to send.
-    await drainPromiseRef.current;
-    await drainQueue();
-    if (!queueRef.current.length) await finish();
-  }, [drainQueue, finish, props.token]);
+    // `finish` sends what is left and says so if some still will not go.
+    await finish();
+  }, [finish, props.token]);
 
   if (state.status === "unsupported") {
     return (
@@ -526,7 +669,22 @@ export function CaptureRecorder(props: {
           <p className="ms-field-hint">
             Recording. Press Finish after one full round of the job.
           </p>
+          {state.notice && <p className="ms-field-hint">{state.notice}</p>}
           {shotLine}
+        </>
+      )}
+
+      {state.status === "camera_stopped" && (
+        <>
+          <p role="alert" style={{ color: "var(--ms-alert, #b00)" }}>
+            The camera stopped. Press Finish to send what you filmed, or film again.
+          </p>
+          <button className="ms-button ms-button-large" type="button" onClick={finish}>
+            Finish
+          </button>
+          <button className="ms-button" type="button" onClick={start}>
+            Open the camera
+          </button>
         </>
       )}
 
@@ -568,6 +726,11 @@ export function CaptureRecorder(props: {
           {state.recoverable && (
             <button className="ms-button" type="button" onClick={resume}>
               Resume upload
+            </button>
+          )}
+          {state.retryCamera && (
+            <button className="ms-button" type="button" onClick={start}>
+              Open the camera
             </button>
           )}
         </>

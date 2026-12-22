@@ -289,3 +289,18 @@
 .rb-shift-costs > .rb-shift-grid { margin-block: 14px; }
 .rb-shift-body [role="alert"], .rb-shift-body [role="status"] { background: var(--site-panel); padding: 10px; border-radius: var(--site-radius); }
 .rb-shift-body dl.rb-shift-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); }
+
+/* The visit and final-terms forms: the shared form fields (`.ms-form`), one under the other. */
+.site-visit-card, .company-final-terms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; margin-block: 24px; overflow-wrap: anywhere; }
+.ms-form:is(.site-visit-form, .final-terms-form) { display: flex; flex-direction: column; align-self: stretch; gap: 18px; width: 100%; max-width: 640px; min-width: 0; }
+.ms-form:is(.site-visit-form, .final-terms-form) fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ms-form:is(.site-visit-form, .final-terms-form) legend { margin-bottom: 10px; padding: 0; font-weight: 700; }
+.ms-form:is(.site-visit-form, .final-terms-form) label { display: flex; flex-direction: column; gap: 8px; margin: 0; min-width: 0; }
+.ms-form:is(.site-visit-form, .final-terms-form) label > :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; }
+.ms-form:is(.site-visit-form, .final-terms-form) :is(.site-visit-bring label, label.final-terms-check) { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; }
+.ms-form:is(.site-visit-form, .final-terms-form) label > input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; }
+.ms-form.site-visit-form fieldset > button { justify-self: start; }
+.final-terms-row, .site-visit-time-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px 16px; align-items: end; }
+.final-terms-send { display: grid; justify-items: start; gap: 10px; }
+.site-visit-buttons, .site-visit-times-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.site-visit-rule { display: flex; align-items: center; gap: 10px; min-height: 44px; }

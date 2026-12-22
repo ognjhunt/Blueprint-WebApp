@@ -790,9 +790,15 @@ async function executeTask<TInput, TOutput>(
         ...errorFields(secondClassification) }] };
   }
   const secondArtifacts = (second!.artifacts as Record<string, unknown> | undefined) ?? {};
+  let artifacts = firstCostUsd > 0 ? withFirstAttemptCost(secondArtifacts, task, firstCostUsd) : secondArtifacts;
+  // A second adapter that refused before sending does not speak for the first request: the run's cost is then told by
+  // the figure, the first request's (nothing, when it was answered with an error status).
+  if (trigger !== "cooling_down_no_funds" && artifacts.inference_not_invoked === true) {
+    const { inference_not_invoked: _secondOnly, ...rest } = artifacts;
+    artifacts = { ...rest, inference_reservation: rest.inference_reservation ?? { reconciled_cost_usd: firstCostUsd } };
+  }
   return { ...second!, provider: switched.provider, runtime: switched.runtime, model: second!.model || switched.model,
-    artifacts: { ...(firstCostUsd > 0 ? withFirstAttemptCost(secondArtifacts, task, firstCostUsd) : secondArtifacts),
-      provider_failover: failoverRecord },
+    artifacts: { ...artifacts, provider_failover: failoverRecord },
     logs: [...(firstResult?.logs ?? []), log, ...(second!.logs ?? [])] };
 }
 
@@ -1601,6 +1607,7 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
       requires_human_review: true,
       requires_approval: false,
       artifacts: {
+        inference_not_invoked: true,
         cost_guardrail: preRunCostStop.metadata,
       },
       logs: [

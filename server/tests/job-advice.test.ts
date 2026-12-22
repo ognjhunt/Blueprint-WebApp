@@ -494,3 +494,28 @@ it("references verified workload in advice and uses a daily duration answer with
   expect(unsafe.approach).not.toMatch(/[0-9{}]/);
   expect(unsafe.baseline).toBeUndefined();
 });
+
+// The quick screen refuses only what is plainly a contact detail or an address; the careful reader decides the rest.
+it.each([
+  "2 people drive forklifts from the dock to the racks all day.", "We have 3 people per lane on the packing line.",
+  "20 pallets go down the road every hour.", "8 workers pick orders and drive them to the dock.", "The work starts 2027-01-04.",
+  "We run 08.00 - 16.30 every weekday.", "Shifts are 0600-1430 and we pack boxes.",
+  "Our 6 forklifts drive up to the dock.", "1 person can drive the pallet truck.", "Move cartons to 2 forklifts drive lanes.",
+  "We go from 3 people per lane to 2.",
+])("checks an ordinary description, in the browser and on the server: %s", words => {
+  expect(safeAdviceText(words), words).toBe(true);
+  expect(adviceRequest.safeParse({ task: words, consent: ADVICE_VERSION }).success, words).toBe(true);
+});
+it.each([
+  "12 Market Street", "12 market street", "123 main st", "about 12 elm drive, by the yard", "400 West 42nd St", "12 N Elm Drive",
+  "555-222-9111", "555 222 9111", "(555) 222-9111", "5552229111", "owner@example.test", "https://site.test", "site.com",
+  "call 555.222.9111 between 08.00 - 16.30", "come to 123 main st tomorrow", "unload trucks at 15 mill road every morning",
+  "pick totes at 1200 n main st and load the van",
+])("still refuses %s", term => {
+  expect(adviceRequest.safeParse({ task: `${task} ${term}`, consent: ADVICE_VERSION }).success, term).toBe(false);
+});
+it("does not take a date written with dots for a phone number", () => {
+  expect(safeAdviceText("We start on 04.01.2027 with packing.")).toBe(true);
+});
+it.each(["12 Market Street", "123 main st", "about 12 elm drive", "400 West 42nd St", "12 N Elm Drive", "555-222-9111", "5552229111"])(
+  "the quick screen alone refuses %s", term => expect(safeAdviceText(`${task} ${term}`), term).toBe(false));

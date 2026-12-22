@@ -7,6 +7,8 @@ import { advisoryContextDigest } from "../utils/siteAssessmentContext";
 import { buildBrowserDelivery } from "../utils/websiteCaptureDelivery";
 import { projectWebsiteTaskContext } from "../utils/websiteTaskContext";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
+import { currentWebsitePreparationStatusContext } from "../utils/websiteSceneSponsorship";
+import { taskContextSiteIdentity } from "../utils/websiteTaskContext";
 import { crossRuntimeArtifactDigest, crossRuntimeDigest } from "../utils/crossRuntimeCanonical";
 import { buildPipelineSyncSignature } from "../utils/pipelineSyncSecurity";
 import oldPipelineRouter from "../routes/internal-capture-worlds";
@@ -20,7 +22,7 @@ import { taskLifecycleNotificationIsCurrent } from "../utils/taskLifecycleNotifi
 // Production verifier controls use in-memory Firestore/GCS and a retained observer projection.
 // No real database, credentials, transport, provider or mail is used.
 const runtime = vi.hoisted(() => ({records: new Map<string, any>(), objects: new Map<string, {metadata: any; bytes: Buffer}>(),
-  observation: null as any, beforeTransaction: null as (() => void) | null, txReads: [] as string[], txWrites: 0, observationInputs: [] as any[]}));
+  observation: null as any, beforeTransaction: null as (() => void) | null, txReads: [] as string[], txWrites: 0, observationInputs: [] as any[], binding: undefined as any}));
 vi.mock("../../client/src/lib/firebaseAdmin", async original => {
   const actual = await original<typeof import("../../client/src/lib/firebaseAdmin")>();
   const snap = (key: string) => ({exists: runtime.records.has(key), data: () => runtime.records.get(key)});
@@ -52,6 +54,12 @@ vi.mock("../../client/src/lib/firebaseAdmin", async original => {
       return {async getMetadata() {return [read().metadata];}, async download() {return [read().bytes];}};
     }};
   }}};
+});
+// A second video's lineage is proved by its own module (and its tests); a case here supplies a proved one.
+vi.mock("../utils/websiteCaptureBinding", async original => {
+  const actual = await original<typeof import("../utils/websiteCaptureBinding")>();
+  return { ...actual, resolveWebsiteCaptureBinding: async (request: string, scene: string, capture: string) =>
+    runtime.binding ?? actual.resolveWebsiteCaptureBinding(request, scene, capture) };
 });
 vi.mock("../utils/websiteCaptureOwnerTransport", () => ({withWebsiteOwnerDeps:async (_ms:number,action:(deps:any)=>Promise<unknown>)=>action({})}));
 vi.mock("../utils/websiteCaptureOwnerObservation", () => ({observeWebsiteCaptureOwner:async(input:any)=>{runtime.observationInputs.push(input);return runtime.observation;}}));
@@ -466,32 +474,32 @@ describe("source-bound preparation contract v1: local isolated replay",()=>{
   });
 });
 
-function productionFixture() {
-  runtime.records.clear();runtime.objects.clear();runtime.beforeTransaction=null;runtime.txReads=[];runtime.txWrites=0;runtime.observationInputs=[];
+function productionFixture(capture = "walkthrough-r1") {
+  runtime.binding=undefined;runtime.records.clear();runtime.objects.clear();runtime.beforeTransaction=null;runtime.txReads=[];runtime.txWrites=0;runtime.observationInputs=[];
   const sha=(bytes:Buffer)=>`sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   const request={account_owner_uid:"owner1",request:{buyerType:"site_operator",capture_mode:"self_capture",consent_attestation:{
     granted:true,statement_version:"2026-09-18.v1",recorded_at_iso:"2026-09-29T00:00:00.000Z"}}};
   const brief={requestId:"r1",summary:"Move sealed cartons",confirmedAtIso:"2026-09-29T00:00:00.000Z",operatorAnswers:{},unresolved:[]};
-  const prefix="scenes/site-r1/captures/walkthrough-r1/raw";
+  const prefix=`scenes/site-r1/captures/${capture}/raw`;
   const video={object_name:`${prefix}/walkthrough.mp4`,generation:"90071992547409932",size_bytes:7,crc32c:"AAAAAA=="};
-  const manifestBytes=Buffer.from(JSON.stringify({request_id:"r1",scene_id:"site-r1",capture_id:"walkthrough-r1",
+  const manifestBytes=Buffer.from(JSON.stringify({request_id:"r1",scene_id:"site-r1",capture_id:capture,
     capture_rights:projectWebsiteCaptureRights(request),video_uri:video.object_name}));
   const manifest={object_name:`${prefix}/manifest.json`,generation:"90071992547409933",size_bytes:manifestBytes.length,
     crc32c:"AAAAAA==",sha256:sha(manifestBytes)};
-  const pending={schema_version:"website_browser_pending.v1",request_id:"r1",scene_id:"site-r1",capture_id:"walkthrough-r1",
+  const pending={schema_version:"website_browser_pending.v1",request_id:"r1",scene_id:"site-r1",capture_id:capture,
     state:"published",video,manifest,completed_at_iso:"2026-09-29T00:00:00.000Z"};
-  const delivery=buildBrowserDelivery({requestId:"r1",sceneId:"site-r1",captureId:"walkthrough-r1",rawPrefix:prefix,
+  const delivery=buildBrowserDelivery({requestId:"r1",sceneId:"site-r1",captureId:capture,rawPrefix:prefix,
     video,manifest,completedAtIso:pending.completed_at_iso});
   const add=(name:string,generation:string,bytes:Buffer)=>runtime.objects.set(name,{metadata:{name,generation,size:String(bytes.length),crc32c:"AAAAAA=="},bytes});
   add(video.object_name,video.generation,Buffer.from("video-1"));add(manifest.object_name,manifest.generation,manifestBytes);
   add(`${prefix}/capture_upload_complete.json`,selector.completion_marker_generation,delivery.markerBytes);
   add(delivery.objectName,"90071992547409934",delivery.recordBytes);
   runtime.records.set("inboundRequests/r1",request);runtime.records.set("siteTaskBriefs/r1",brief);
-  runtime.records.set("captureUploadSessions/walkthrough-r1",{browser_pending_delivery:pending});
+  runtime.records.set(`captureUploadSessions/${capture}`,{browser_pending_delivery:pending});
   runtime.observation={capture_rights:projectWebsiteCaptureRights(request),capture_owner:{user_id:"owner1"},
     completion_marker:{object_name:`${prefix}/capture_upload_complete.json`,generation:selector.completion_marker_generation,
       sha256:sha(delivery.markerBytes)},producer_delivery:{kind:"website_browser_capture_delivery",delivery_key:delivery.record.delivery_key,raw_video:video}};
-  const selected={...selector,producer_delivery_key:delivery.record.delivery_key,
+  const selected={...selector,capture_id:capture,producer_delivery_key:delivery.record.delivery_key,
     task_context_digest:projectWebsiteTaskContext(brief as never,projectWebsiteCaptureRights(request),{captureId:"walkthrough-r1"}).context_digest};
   let canonical=receipt("failed_retryable",1,3,selected);let reads=0;
   vi.stubEnv("CAPTURE_LIFECYCLE_PIPELINE_BASE_URL","https://pipeline.invalid");vi.stubEnv("CAPTURE_UPLOAD_INTAKE_FORWARD_TOKEN","isolated-read-token");
@@ -506,6 +514,32 @@ describe("production source verifier + transaction with isolated Firestore/GCS d
     const f=productionFixture();await syncWebsitePreparationStatus(f.selected);
     expect(runtime.records.get("captureUploadSessions/walkthrough-r1").website_preparation.status.state).toBe("failed_retryable");
     expect(runtime.txReads).toContain("inboundRequests/r1");expect(runtime.txWrites).toBe(1);
+  });
+  it("accepts the job's current second video, and no capture that is not the current one", async () => {
+    const second=`supplement-${"a".repeat(40)}`;
+    const binding={capture_id:second,original_capture_id:"walkthrough-r1",coordinate_frames_independent:true,lineage:[]};
+    const supplement=async()=>{
+      const f=productionFixture(second);(f.request as any).active_capture_id=second;runtime.binding=binding;
+      const selected={...f.selected,task_context_digest:currentWebsitePreparationStatusContext({requestId:"r1",brief:f.brief as never,
+        record:f.request,captureId:second,captureBinding:binding,siteIdentity:await taskContextSiteIdentity(f.request)}).context_digest};
+      vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify(receipt("preparing",1,3,selected)))));
+      return {...f,selected};
+    };
+    const current=await supplement();
+    await syncWebsitePreparationStatus(current.selected);
+    const session=runtime.records.get(`captureUploadSessions/${second}`);
+    expect(session.website_preparation.status.state).toBe("preparing");
+    // The watch now follows this status, so "taking longer than usual" and its alert are not owed.
+    expect(session.website_preparation_watch).toMatchObject({kind:"unchanged_state",state:"preparing"});
+    expect((await loadCurrentWebsitePreparationStatus("r1",second)).state).toBe("preparing");
+
+    const replaced=await supplement();(replaced.request as any).active_capture_id=`supplement-${"b".repeat(40)}`;
+    await expect(syncWebsitePreparationStatus(replaced.selected)).rejects.toThrow();expect(runtime.txWrites).toBe(0);
+    const first=productionFixture();(first.request as any).active_capture_id=second;
+    await expect(syncWebsitePreparationStatus(first.selected)).rejects.toThrow();expect(runtime.txWrites).toBe(0);
+    // A supplement id without a proved lineage is still refused.
+    const unproven=await supplement();runtime.binding=undefined;
+    await expect(syncWebsitePreparationStatus(unproven.selected)).rejects.toThrow();expect(runtime.txWrites).toBe(0);
   });
   it("PREP-027 historical observer cannot authorize a later canonical video",async()=>{
     const f=productionFixture();runtime.objects.get(f.video.object_name)!.metadata.generation="90071992547409999";

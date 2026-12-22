@@ -47,10 +47,10 @@ export type ScreeningWriter = "site" | "company";
  * How many passes may run (a review of PR #1437, 2026-11-24: one shared, never-reset count of 200 let about fifty edits
  * by one company use up a whole job, after which nobody's new words reached the other side). Each writer has a budget
  * of its own (the site, and each company by its id), under a job total; one pass on the lane's default (gpt-6-luna,
- * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most (`passMaximumUsd`: the adapters' 100,000-token input
+ * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most for each request it may make, two where an outage can move it (`passMaximumUsd`: the adapters' 100,000-token input
  * ceiling and the lane's 800-token output ceiling; computed 2026-11-29, when an earlier figure here of $0.0014 was
  * found stale) and settled at the cost its run reports, which for a sentence is a small fraction of that. The job total
- * bounds what a job's passes can hold near $13. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
+ * bounds what a job's passes can hold near $13 for each request. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
  * counts only keep one writer from crowding out the others.
  */
 export const SCREENING_PASSES_PER_JOB = 1_000;
@@ -99,8 +99,15 @@ const budgetCapOf = (budget: ScreeningBudget) => budget === "site" ? SCREENING_P
 export const budgetFor = (writer: ScreeningWriter, companyId?: string | null): ScreeningBudget =>
   writer === "site" ? "site" : `company:${companyId && /^[A-Za-z0-9_-]{1,100}$/.test(companyId) ? companyId : "unknown"}`;
 
+/** A character that takes two positions in a string (an emoji, a rare Chinese character). */
+const TWO_POSITIONS = /[\u{10000}-\u{10FFFF}]/u;
+/**
+ * The digest a result is stored and found under: of the writer and the exact text. A text holding such a character has a
+ * digest of its own kind since 2026-12-21: results stored for one before then were cut in the wrong place, so it is read again.
+ */
 export function screeningKey(writer: ScreeningWriter, text: string): string {
-  return createHash("sha256").update(`${FREE_TEXT_SCREENING_SCHEMA}\n${writer}\n${text}`).digest("hex");
+  const schema = TWO_POSITIONS.test(text) ? `${FREE_TEXT_SCREENING_SCHEMA}+positions` : FREE_TEXT_SCREENING_SCHEMA;
+  return createHash("sha256").update(`${schema}\n${writer}\n${text}`).digest("hex");
 }
 
 /** At this many digits a text may hold a phone number however it is written, so it is read by the pass. */
@@ -131,8 +138,9 @@ function foldChar(char: string): string {
     .replace(/[‐-―−﹘﹣－]/g, "-").toLowerCase();
 }
 
-/** The text folded for matching, each folded character with the index and length of the original one it came from;
- * whitespace runs read as one space. */
+/** The text folded for matching, each position in it with the index and length of the original character it came from;
+ * whitespace runs read as one space. A string is searched and cut by position, and an emoji takes two of them, so the map
+ * holds an entry for each position, never one for each character. */
 function foldWithMap(text: string): { folded: string; from: number[]; width: number[] } {
   let folded = "";
   const from: number[] = [], width: number[] = [];
@@ -141,7 +149,8 @@ function foldWithMap(text: string): { folded: string; from: number[]; width: num
     const out = foldChar(char);
     for (const piece of out) {
       if (piece === " " && folded.endsWith(" ")) continue;
-      folded += piece; from.push(index); width.push(char.length);
+      folded += piece;
+      for (let position = 0; position < piece.length; position += 1) { from.push(index); width.push(char.length); }
     }
     index += char.length;
   }
@@ -366,20 +375,16 @@ async function modelPass(input: { writer: ScreeningWriter; text: string; request
 }
 
 /**
- * The most one pass over `text` can cost (`laneCallMaximumUsd`): the adapters' input ceiling or its prompt's size if
- * larger, the lane's 800-token output ceiling, the dearest model the lane may be sent to now. Null when it cannot be bounded (a model with no price): no pass starts.
+ * The most one pass over `text` can cost (`laneRunMaximumUsd`: a second request where an outage can move it to another
+ * provider). Null when it cannot be bounded (a model with no price): no pass starts.
  */
 async function passMaximumUsd(writer: ScreeningWriter, text: string, check: string[] = []): Promise<number | null> {
-  const [{ freeTextRedactionTask }, { laneCallMaximumUsd, laneModels }, { getAgentMaxInputTokens, getTaskModelByProvider }] =
-    await Promise.all([import("../agents/tasks/free-text-redaction"), import("./jobLaneSpend"), import("../agents/provider-config")]);
-  // A scripted pass (tests, the local harness) is held as the lane's default model would be.
-  const models = redactorOverride ? { openai_responses: getTaskModelByProvider("free_text_redaction").openai_responses }
-    : await laneModels("free_text_redaction");
-  if (!models) return null;
+  const [{ freeTextRedactionTask }, { laneRunMaximumUsd }] =
+    await Promise.all([import("../agents/tasks/free-text-redaction"), import("./jobLaneSpend")]);
   // The prompt with the words a confirming pass names, so either pass over this text is held at its most.
   const prompt = freeTextRedactionTask.build_prompt({ writer, text, ...(check.length ? { check } : {}) });
-  return laneCallMaximumUsd({ promptBytes: Buffer.byteLength(prompt, "utf8"),
-    outputTokenCeiling: freeTextRedactionTask.max_output_tokens_ceiling ?? 800, inputTokenCeiling: getAgentMaxInputTokens(), models });
+  // A scripted pass (tests, the local harness) is held as the lane's default model would be.
+  return laneRunMaximumUsd("free_text_redaction", Buffer.byteLength(prompt, "utf8"), { scripted: Boolean(redactorOverride) });
 }
 
 /** Why words cannot be read now and will not be by waiting: a pass count, or the job's spending cap. */

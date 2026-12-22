@@ -1031,3 +1031,65 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect(payloadPriceFindings(JSON.parse(page.raw))).toEqual([]);
   });
 });
+
+// Three offers (owner, 2026-11-30): listed once any published offer's statement lists the company, and shown only from
+// the offers that do. An offer under `.1` says who sees it, and nothing public is built from it.
+describe("listing where only some of a company's offers were published under a statement that lists it", () => {
+  const second = (extra: Record<string, unknown> = {}) => ({ ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_6_VERSION, offerIndex: 2,
+    kinds: ["cleaning"], limits: { ...OFFER.limits, states: ["OH"] }, robots: { kinds: ["arm", "mobile_arm"], models: [] },
+    robotKinds: ["mobile_arm"], ...extra });
+  const names = async () => { resetPublicCompaniesCache(); return (await list()).body.companies.map((card: { name: string }) => card.name); };
+
+  it("lists the company with that offer's kinds, places and robots only, and gives it its page and past-deployments form", async () => {
+    expect((await putOffer(NORTH)).status).toBe(200);
+    expect(await names()).toEqual([]);
+    expect((await putOffer(NORTH, second())).status).toBe(200);
+    expect(await names()).toEqual(["North Robotics"]);
+    const card = { kinds: ["cleaning"], states: ["OH"], robots: ["mobile_arm"] };
+    expect((await list()).body.companies[0]).toMatchObject(card);
+    expect((await list("?kind=palletizing")).body.companies).toEqual([]);
+    expect((await list("?state=TX")).body.companies).toEqual([]);
+    // Its own read says which offer lists it, with the page's address, so its home and that offer's form link to the page.
+    const own = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
+    expect(own.body.offer.publicSlug).toBe(slugOf(NORTH));
+    expect(own.body.offers.map((line: { lists?: boolean }) => line.lists)).toEqual([undefined, true]);
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.status, page.raw).toBe(200);
+    expect(page.body.profile).toMatchObject({ kinds: card.kinds, states: card.states, robots: { kinds: card.robots } });
+    expect(page.raw).not.toMatch(/palletizing|"TX"/);
+    const { companyPastDeployments } = await import("../utils/pastDeployments");
+    expect(await companyPastDeployments(sha(NORTH.email), NORTH)).toMatchObject({ page: true, slug: slugOf(NORTH) });
+    // Paused again, it leaves the list and has no page.
+    expect((await putOffer(NORTH, second({ published: false }))).status).toBe(200);
+    expect(await names()).toEqual([]);
+    expect((await publicPage(slugOf(NORTH))).status).toBe(404);
+  });
+});
+
+// A company that pauses its offer leaves the cached list at once (`companyProfileCache.ts`).
+describe("the public list's cache around a save", () => {
+  const listedNames = async () => (await list()).body.companies.map((card: { name: string }) => card.name);
+
+  it("keeps nothing read between a pause's write and its commit", async () => {
+    await putOffer(NORTH, V2);
+    expect(await listedNames()).toEqual(["North Robotics"]);
+    const real = sharedFakeFirestore.runTransaction;
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation((async (fn: (tx: unknown) => Promise<any>) =>
+      real(async tx => { const value = await fn(tx); if (value?.offer) await listedNames(); return value; })) as never);
+    try { expect((await putOffer(NORTH, { ...V2, published: false })).status).toBe(200); } finally { spy.mockRestore(); }
+    expect(await listedNames()).toEqual([]);
+  });
+
+  it("does not keep a load that began before the cache was emptied", async () => {
+    const { cachedPublicCompanies, cachedPublicJobOffers } = await import("../utils/companyProfileCache");
+    for (const cached of [cachedPublicCompanies, cachedPublicJobOffers]) {
+      resetPublicCompaniesCache();
+      let finish!: (value: string) => void;
+      const slow = cached(() => new Promise<string>(resolve => { finish = resolve; }));
+      resetPublicCompaniesCache();
+      finish("before");
+      expect(await slow).toBe("before");
+      expect(await cached(async () => "after")).toBe("after");
+    }
+  });
+});

@@ -102,3 +102,20 @@ describe("what companies read, on the site's page", () => {
     expect(within(read).queryByText(/^(Dates|Start|End)$/)).toBeNull();
   });
 });
+
+describe("a re-read of the job while the dates are being typed", () => {
+  it("keeps what was typed after Save, and still shows another tab's dates in untouched fields", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) =>
+      new Response(JSON.stringify({ ok: true, dates: JSON.parse(String(init.body)) }))));
+    const view = render(<JobDatesEditor token="t" initial={null} />);
+    const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+    fireEvent.change(field("Start date"), { target: { value: "2027-01-05" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+    fireEvent.change(field("End date"), { target: { value: "2027-02-02" } });
+    view.rerender(<JobDatesEditor token="t" initial={{ start: "2027-01-05", end: null }} />);
+    expect(field("End date").value).toBe("2027-02-02");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+    view.rerender(<JobDatesEditor token="t" initial={{ start: "2027-03-01", end: null }} />);
+    expect([field("Start date").value, field("End date").value]).toEqual(["2027-03-01", ""]);
+  });
+});

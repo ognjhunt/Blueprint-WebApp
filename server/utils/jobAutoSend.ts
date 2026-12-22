@@ -257,11 +257,10 @@ async function sendTurn(store: FirebaseFirestore.Firestore, run: SendRun, reache
         [AUTO_SEND_FANOUT_FIELD]: null, [AUTO_SEND_CHECK_FIELD]: null }, { merge: true });
       return { done: { count: sent, emailed: mailed, sentAtIso: fanOut.sentAtIso } };
     }
-    // A turn with no company that may see jobs writes nothing: done again after a restart, it again writes nothing.
-    if (companies.length) {
-      tx.set(run.jobRef, { [AUTO_SEND_FANOUT_FIELD]: { ...fanOut, after: last, count: sent, emailed: mailed } satisfies FanOut },
-        { merge: true });
-    }
+    // Kept after every turn, one that found no company able to see jobs too: a company that agrees once it is passed is
+    // told by the open-jobs email, which reads how far the send has got (`emailOpenJobsToCompany`).
+    tx.set(run.jobRef, { [AUTO_SEND_FANOUT_FIELD]: { ...fanOut, after: last, count: sent, emailed: mailed } satisfies FanOut },
+      { merge: true });
     return { next: last! };
   });
 }
@@ -501,7 +500,8 @@ async function jobsSentToCompany(store: FirebaseFirestore.Firestore, companyId: 
  * Once per company, right after it accepts the Terms (audit B-03): when a listed job was already sent before it could
  * see jobs, one email points it to Find jobs. It goes through the new-job email's own dispatch gate (`jobAlertIsCurrent`:
  * that job still listed, the company approved with the Terms accepted, job emails not turned off, not suppressed).
- * A job not yet sent is left to the send itself, which now includes this company. Best effort: never throws.
+ * A job not yet sent is left to the send itself, which now includes this company; but a send under way that has already
+ * passed this company's id will not come back for it, so that job counts as sent. Best effort: never throws.
  */
 export async function emailOpenJobsToCompany(companyId: string): Promise<boolean> {
   if (!db || isPullRequestPreview() || !/^[a-f0-9]{64}$/.test(companyId)) return false;
@@ -517,7 +517,6 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     // Every page of shared jobs is read: a full first page of withdrawn or already-sent jobs must not hide an open one
     // behind it. Every job open to the company is named on the row (up to `OPEN_JOBS_ALERT_MAX_JOBS`), so the email
     // stands while any of them is still open (finding G-08).
-    const sentJobs = await jobsSentToCompany(store, companyId);
     const jobIds: string[] = [];
     let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
     while (jobIds.length < OPEN_JOBS_ALERT_MAX_JOBS) {
@@ -525,8 +524,12 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
         .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).orderBy("__name__").limit(OPEN_JOBS_PAGE);
       if (after) query = query.startAfter(after);
       const jobs = await query.get();
-      for (const doc of jobs.docs) {
-        if (!doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso) continue;
+      const passed = jobs.docs.filter(doc => doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso
+        // Company ids in the order the send walks them (`furtherOf`).
+        || (fanOutOf(doc.data())?.after ?? "") >= companyId);
+      // Its sends are read after the jobs, so a turn that took it in just now is seen and the job is not named twice.
+      const sentJobs = passed.length ? await jobsSentToCompany(store, companyId) : null;
+      for (const doc of passed) {
         if (sentJobs ? sentJobs.has(doc.id)
           : !(await doc.ref.collection(COMPANY_SENDS_COLLECTION).where("companyId", "==", companyId).limit(1).get()).empty) continue;
         if ((await loadCompanyJobAccess(doc.id, doc.data())).access.listed) jobIds.push(doc.id);

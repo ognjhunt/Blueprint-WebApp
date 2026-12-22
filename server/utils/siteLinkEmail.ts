@@ -32,7 +32,7 @@
  */
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { admitIntakeMessage } from "./betaAbuseCaps";
+import { admitIntakeMessage, intakeMessageSuppression } from "./betaAbuseCaps";
 import { deliverOutbox } from "./captureOutbox";
 import { posterProven, posterProvenByAccount } from "./describedJob";
 import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
@@ -72,27 +72,36 @@ function guestSiteJob(record: Data | undefined): record is Data {
 }
 const accountJob = (record: Data) => typeof record.account_owner_uid === "string" && Boolean(record.account_owner_uid.trim());
 
+type Held = Parameters<typeof intakeMessageSuppression>[1];
+const heldNow = (reason: Held["reason"]): Held => ({ send: false, reason, day: new Date().toISOString().slice(0, 10) });
+
 /**
  * Queue the job's link email to `to` again (`task_received`, the kind of its first email, under its own key; with no
- * `eventId`, the job's first email itself), within the limits one address has. True when a new email was queued. The
- * hourly slot goes back when nothing was queued; the daily admission is keyed by the row, so a second press in the same
+ * `eventId`, the job's first email itself), within the limits one address has. `queued` when a new email was queued;
+ * `held` says why one a limit or a failed write kept back did not go. The hourly slot goes back when nothing was queued; the daily admission is keyed by the row, so a second press in the same
  * minute counts once.
  */
-async function queueLinkEmail(requestId: string, to: string, eventId: string | null): Promise<boolean> {
+async function queueLinkEmail(requestId: string, to: string, eventId: string | null): Promise<{ queued: boolean; held?: Held }> {
   const giveBack = await takeSiteLinkEmail(to);
-  if (!giveBack) return false;
+  if (!giveBack) return { queued: false, held: heldNow("recipient_daily_limit") };
   let queued = false;
+  let held: Held | undefined;
   try {
     const safeEvent = eventId === null ? null : eventId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
     const admission = await admitIntakeMessage({ requestId, recipient: to, kind: "confirmation",
       idempotencyKey: `${requestId}:task_received${safeEvent === null ? "" : `:${safeEvent}`}`, addressProven: () => emailProvenOnAJob(to) });
-    if (admission.send) queued = (await enqueueTaskLifecycleNotification({ requestId, milestone: "task_received",
-      ...(safeEvent === null ? {} : { eventId: safeEvent }) })).enqueued;
+    if (!admission.send) held = admission;
+    else {
+      const written = await enqueueTaskLifecycleNotification({ requestId, milestone: "task_received",
+        ...(safeEvent === null ? {} : { eventId: safeEvent }) });
+      queued = written.enqueued;
+      if (written.failed) held = heldNow("cap_store_unavailable");
+    }
   } finally {
     if (!queued) await giveBack();
   }
   if (queued) void deliverOutbox({ limit: 5 }).catch(() => undefined);
-  return queued;
+  return { queued, held };
 }
 
 const minuteSlot = (now = new Date()) => now.toISOString().slice(0, 16);
@@ -132,7 +141,9 @@ export async function releaseHeldFirstEmails(email: string): Promise<number> {
         || record.intake_message_suppression.kind !== "task_received") continue;
       // Only to the address the job holds now.
       if (String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim().toLowerCase() !== to) continue;
-      if (!await queueLinkEmail(doc.id, to, null)) continue;
+      // After a changed address the job's first email row is the old address's: this one has its own.
+      const changes = Number(record[CONTACT_EMAIL_CHANGES_FIELD]) || 0;
+      if (!(await queueLinkEmail(doc.id, to, changes ? `released-${changes}` : null)).queued) continue;
       await doc.ref.set({ intake_message_suppression: admin.firestore.FieldValue.delete() }, { merge: true });
       released += 1;
     } catch (error) {
@@ -155,7 +166,7 @@ export async function sendJobLinkAgain(requestId: string): Promise<void> {
   if (!guestSiteJob(record) || posterProvenByAccount(record)) return;
   const to = String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim().toLowerCase();
   if (!EMAIL.test(to)) return;
-  if (await queueLinkEmail(requestId, to, `again-${minuteSlot()}`) && firstEmailHeld(record))
+  if ((await queueLinkEmail(requestId, to, `again-${minuteSlot()}`)).queued && firstEmailHeld(record))
     await ref.set({ intake_message_suppression: admin.firestore.FieldValue.delete() }, { merge: true });
 }
 
@@ -174,6 +185,7 @@ export async function changeJobContactEmail(requestId: string, email: string): P
   if (!key) return { ok: false, reason: "not_here" };
   const ref = store.collection("inboundRequests").doc(requestId);
   const encrypted = await encryptFieldValue(next);
+  let changeNumber = 0;
   const outcome = await store.runTransaction(async tx => {
     const record = (await tx.get(ref)).data();
     if (!guestSiteJob(record) || accountJob(record)) return "not_here" as const;
@@ -183,6 +195,7 @@ export async function changeJobContactEmail(requestId: string, email: string): P
     const changes = Number(record[CONTACT_EMAIL_CHANGES_FIELD]) || 0;
     if (changes >= CONTACT_EMAIL_CHANGES_MAX) return "too_many" as const;
     const remove = admin.firestore.FieldValue.delete();
+    changeNumber = changes + 1;
     tx.set(ref, {
       contact: { email: encrypted },
       [POSTER_EMAIL_KEY_FIELD]: key,
@@ -199,10 +212,21 @@ export async function changeJobContactEmail(requestId: string, email: string): P
   if (outcome !== "changed" && outcome !== "same") return { ok: false, reason: outcome };
   // A link made in the same millisecond as the change would read as older than it: the new one is made after.
   if (outcome === "changed") await new Promise(resolve => setTimeout(resolve, 2));
+  let held: Held | undefined;
   try {
-    await queueLinkEmail(requestId, next, `${outcome === "changed" ? "changed" : "again"}-${minuteSlot()}`);
+    // Numbered, so a second change in the same minute is not taken for the first one's email.
+    ({ held } = await queueLinkEmail(requestId, next,
+      outcome === "changed" ? `changed-${minuteSlot()}-${changeNumber}` : `again-${minuteSlot()}`));
   } catch (error) {
     logger.warn({ error, requestId }, "The changed address's link email was not queued");
+    held = heldNow("cap_store_unavailable");
+  }
+  // No email went to the new address: the job reads as held, as one held at posting does (`firstEmailHeld`).
+  if (outcome === "changed" && held) {
+    const record = intakeMessageSuppression("task_received", held);
+    await store.runTransaction(async tx => {
+      if ((await tx.get(ref)).data()?.[POSTER_EMAIL_KEY_FIELD] === key) tx.set(ref, { intake_message_suppression: record }, { merge: true });
+    }).catch(error => logger.warn({ error, requestId }, "Could not record the changed address's email as held"));
   }
   return { ok: true };
 }

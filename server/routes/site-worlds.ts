@@ -10,6 +10,7 @@ import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
 import { JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
 import { jobThumbnailOwnerKey, jobThumbnailViewUrl, verifyJobThumbnailOwnerTicket, verifyJobThumbnailTicket } from "../utils/jobThumbnailTicket";
 import { companyMediaRefusal } from "../utils/companyJobPage";
+import { STAFF_MEDIA_VIEWER_ID } from "../utils/staffViewer";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { companyMaySeeJobs, TERMS_ACCEPTANCE_REQUIRED } from "../utils/companyTerms";
 import { TERMS_PROMPT } from "../../client/src/lib/companyResponses";
@@ -525,7 +526,7 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   // Staff the library lists jobs to (`resolveViewerAccess`) open them too, even when the sign-in has no verified email to
   // name a company: the list and the page agree on who may see a listed job.
   const viewer = asked0.viewer ?? (access.staff && access.allowed
-    ? { uid: "", email: "", companyId: createHash("sha256").update("blueprint-staff-reader").digest("hex"), staff: true } : null);
+    ? { uid: "", email: "", companyId: STAFF_MEDIA_VIEWER_ID, staff: true } : null);
   if (access.termsRequired) { termsRequired(res, access); return null; }
   // Fullshift's internal test company is shown no library, and opens an internal test job's page only: the page itself
   // reads the company and closes every real job to it (`loadCompanyJobPage`).
@@ -662,7 +663,7 @@ router.get("/tasks", async (req, res) => {
     // The company's home counts from these very cards (owner-approved, C2-5, 2026-11-30): what waits on it, the jobs that
     // fit and are not answered, the introductions; each count is what Find jobs filtered by `standing` shows.
     const { companyHomeCounts } = await import("../../client/src/lib/companyHome");
-    return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
+    return res.json({ items: items.map(item => withViewerThumbnail(item, access.staff ? STAFF_MEDIA_VIEWER_ID : viewer?.companyId ?? null)), access,
       ...(offers.length ? { offerPublished: true } : {}), ...(marked ? { home: companyHomeCounts(items) } : {}),
       ...(company && preferences ? { jobPreferencesSaved: true } : {}), ...(company && jobPreferencesAskOpen(account) ? { jobPreferencesAsk: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }
@@ -679,7 +680,7 @@ router.get("/tasks/:taskId", async (req, res) => {
     if (!access.allowed) return res.status(404).json({ error: "This job is not in the job library." });
     const item = await readTaskCardDetail(String(req.params.taskId));
     if (!item) return res.status(404).json({ error: "This job is not in the job library." });
-    return res.json({ item: withViewerThumbnail(item, viewer?.companyId ?? null) });
+    return res.json({ item: withViewerThumbnail(item, access.staff ? STAFF_MEDIA_VIEWER_ID : viewer?.companyId ?? null) });
   } catch { return res.status(503).json({ error: "This job could not be loaded." }); }
 });
 

@@ -8,7 +8,7 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, type OfferJobType } from "@/lib/pilotOffers";
 import {
-  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_MONTHS_MAX, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_MIN, PAST_WORK_YEAR_REFUSED,
+  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_MONTHS_MAX, PAST_WORK_REFUSED, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_MIN, PAST_WORK_YEAR_REFUSED,
   ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, companyPagePath, pastWorkYearOk, type PastWorkEntry, type RobotKind,
 } from "@/lib/companyProfiles";
 import {
@@ -30,14 +30,20 @@ export const draftOfEntry = (entry: PastWorkEntry): PastDeploymentDraft => ({ ki
 const newDraft = (): PastDeploymentDraft => ({ kind: "pick_and_place", robot: "arm", year: String(new Date().getFullYear()), months: "",
   running: false, line: "", url: "" });
 
-/** The entries as the save sends them, or the sentence that says what to fix. Empty rows are left out. */
+const untouched = (draft: PastDeploymentDraft) => {
+  const added = newDraft();
+  return (Object.keys(added) as Array<keyof PastDeploymentDraft>).every(key => draft[key] === added[key]);
+};
+
+/** The entries as the save sends them, or the sentence that says what to fix. Only untouched rows are left out. */
 export function entriesOfDrafts(drafts: readonly PastDeploymentDraft[]): { entries: Array<Record<string, unknown>> } | { error: string } {
-  const said = drafts.filter(draft => draft.line.trim() || draft.url.trim());
+  const said = drafts.filter(draft => !untouched(draft));
   const entries: Array<Record<string, unknown>> = [];
   for (const draft of said) {
     if (!/^\d{4}$/.test(draft.year.trim()) || !pastWorkYearOk(Number(draft.year))) return { error: PAST_WORK_YEAR_REFUSED };
     const months = draft.months.trim();
     if (months && (!/^\d{1,3}$/.test(months) || Number(months) < 1 || Number(months) > PAST_WORK_MONTHS_MAX)) return { error: PAST_WORK_MONTHS_REFUSED };
+    if (!draft.line.trim()) return { error: PAST_WORK_REFUSED };
     entries.push({ kind: draft.kind, robot: draft.robot, year: Number(draft.year), line: draft.line.trim(), url: draft.url.trim() || null,
       ...(months ? { months: Number(months) } : {}), ...(draft.running ? { running: true } : {}) });
   }
@@ -95,7 +101,8 @@ export default function PastDeploymentsSettings() {
       const saved = response.ok && body?.ok === true ? sanitizeCompanyPastDeployments(body.view) : null;
       if (!saved) { setMessage(typeof body?.error === "string" ? body.error : PAST_DEPLOYMENTS_SAVE_FAILED); return; }
       setView(saved);
-      if (saved.page) setDrafts(saved.entries.map(draftOfEntry));
+      // The rows show what was stored, unless something was typed while the save ran.
+      if (saved.page) setDrafts(current => current === drafts ? saved.entries.map(draftOfEntry) : current);
       // Saved; a line not yet checked for names is said so (E-3), never "Saved." alone.
       setMessage(typeof body.fieldError === "string" ? body.fieldError : PAST_DEPLOYMENTS_SAVED);
     } catch { setMessage(PAST_DEPLOYMENTS_SAVE_FAILED); }

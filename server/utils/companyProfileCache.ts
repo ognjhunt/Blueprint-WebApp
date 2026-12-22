@@ -6,12 +6,15 @@
 export const PUBLIC_COMPANIES_FRESH_MS = 60_000;
 
 let cached: { atMs: number; value: unknown } | null = null;
+/** How many times the cache has been emptied: a read begun before the last time is returned, never kept. */
+let resets = 0;
 
 /** The cached value while it is under a minute old, else a fresh read (kept for the next minute). */
 export async function cachedPublicCompanies<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
   if (cached && nowMs - cached.atMs <= PUBLIC_COMPANIES_FRESH_MS) return cached.value as T;
+  const begun = resets;
   const value = await load();
-  cached = { atMs: nowMs, value };
+  if (begun === resets) cached = { atMs: nowMs, value };
   return value;
 }
 
@@ -22,12 +25,14 @@ export async function cachedPublicCompanies<T>(load: () => Promise<T>, nowMs = D
 let cachedOffers: { atMs: number; value: unknown } | null = null;
 export async function cachedPublicJobOffers<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
   if (cachedOffers && nowMs - cachedOffers.atMs <= PUBLIC_COMPANIES_FRESH_MS) return cachedOffers.value as T;
+  const begun = resets;
   const value = await load();
-  cachedOffers = { atMs: nowMs, value };
+  if (begun === resets) cachedOffers = { atMs: nowMs, value };
   return value;
 }
 
 export function resetPublicCompaniesCache() {
+  resets += 1;
   cached = null;
   cachedOffers = null;
 }

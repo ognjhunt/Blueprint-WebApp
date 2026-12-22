@@ -29,3 +29,6 @@ describe('account recovery cleanup on session boundaries',()=>{
  it('does not target anonymous drafts when signing out without a current account',async()=>{await open(null);await act(async()=>{await fixture.context.logout();});expect(fixture.clear).not.toHaveBeenCalled();expect(fixture.logout).toHaveBeenCalledTimes(1);});
  it('does not clear twice when the SDK emits signout while explicit logout finishes',async()=>{await open();fixture.logout.mockImplementationOnce(async()=>{await fixture.listener!(null);});await act(async()=>{await fixture.context.logout();});expect(fixture.clear).toHaveBeenCalledTimes(1);expect(fixture.clear).toHaveBeenCalledWith('account-a');});
 });
+describe('unsent words on a job at sign-out',()=>{
+ it('are not left in the tab',async()=>{window.sessionStorage.clear();window.sessionStorage.setItem('company-answer-note:account-a:job-1','Our words.');window.sessionStorage.setItem('redirectAfterAuth','/app');await open();await act(async()=>{await fixture.context.logout();});expect(Object.keys(window.sessionStorage)).toEqual(['redirectAfterAuth']);});
+});

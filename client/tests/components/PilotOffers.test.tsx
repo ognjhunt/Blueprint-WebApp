@@ -302,6 +302,20 @@ describe("the site's pilot offers", () => {
     expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
   });
 
+  it("offers its button again once a later read says a pressed introduction may be made again", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: false, requestedAtIso: "2026-11-28T11:00:00.000Z" }))));
+    const sent = { state: "offered" as const, origin: "company" as const, offeredAtIso: "2026-11-28T10:00:00.000Z" };
+    const view = render(<PilotOffers token="tok" pilot={pilot([offer({ request: sent })])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Agree to meet" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Agree to meet" })).toBeNull());
+    // A read that has not caught up with the press leaves its result.
+    view.rerender(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...sent } })])} />);
+    expect(screen.queryByRole("button", { name: "Agree to meet" })).toBeNull();
+    view.rerender(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...sent, state: "refused",
+      requestedAtIso: "2026-11-28T11:00:00.000Z", refusal: "company_email_failed", retry: true } })])} />);
+    expect(screen.getByRole("button", { name: "Agree to meet" })).toBeVisible();
+  });
+
   it("says the refusal sentence the route gives after Accept", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: false, refusal: "company_not_approved",
       error: "This company can no longer be accepted." }), { status: 200 })));

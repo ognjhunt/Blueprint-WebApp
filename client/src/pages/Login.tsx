@@ -13,6 +13,7 @@ import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, 
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
   stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { EMAIL_ME_A_LINK_LABEL, LOST_JOB_LINK_LEAD, LOST_JOB_LINK_TO_THE_BOX, YOUR_EMAIL_LABEL } from "@/lib/emailMeALink";
+import { useTypedBeforeReady } from "@/lib/useTypedBeforeReady";
 import { Helmet } from "@/lib/helmet";
 
 interface ValidationErrors {
@@ -30,8 +31,19 @@ function validatePassword(password: string): string | undefined {
   return undefined;
 }
 
+function googleRedirectIsPending(): boolean {
+  try {
+    return sessionStorage.getItem("googleRedirectPending") === "1";
+  } catch {
+    // The auth context will report a storage error if redirect recovery needs it.
+    return false;
+  }
+}
+
 export default function Login() {
-  const fleetEntry = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fleet") === "1";
+  // The address's parameters, read after the first draw: the page is prerendered without them.
+  const [search, setSearch] = useState<string | null>(null);
+  const fleetEntry = new URLSearchParams(search ?? "").get("fleet") === "1";
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
@@ -45,22 +57,36 @@ export default function Login() {
   const emailField = useRef<HTMLInputElement>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState({ email: "", password: "" });
+  // Typed, or filled by a password manager, before the prerendered page's script ran.
+  const passwordField = useRef<HTMLInputElement>(null);
+  useTypedBeforeReady(emailField, email => setFormData(current => ({ ...current, email })));
+  useTypedBeforeReady(passwordField, password => setFormData(current => ({ ...current, password })));
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
   // Where the emailed link was last asked for, or failed: the form at the top, or the line under a refused password.
   const [linkFrom, setLinkFrom] = useState<"top" | "password">("top");
   const [linkError, setLinkError] = useState<string | null>(null);
   // A deployment company's emailed sign-in link, read once and kept until the company presses to spend it.
-  const [pendingLink, setPendingLink] = useState<string | null>(readSignInLinkFromAddress);
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
   const { signIn, signInWithGoogle, completeGoogleRedirect, prepareGoogleSignIn, currentUser, loading: authLoading } = useAuth();
   // A listing's claim key inside `next` (`claimListing.ts`) goes with "Request access"; read once drawn.
   const [claimKey, setClaimKey] = useState<string | null>(null);
   useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   const browserLocation = typeof window === "undefined" ? null : window.location;
-  const returnPath = authReturnPath(new URLSearchParams(browserLocation?.search || "").get("next"));
+  const returnPath = authReturnPath(new URLSearchParams(search ?? "").get("next"));
   const isCompanyJob = returnPath?.startsWith("/jobs/") || returnPath?.startsWith("/contact/robot-team");
   const returnLink = returnPath && browserLocation
     ? new URL(returnPath, browserLocation.origin).href
     : browserLocation?.href || "";
+
+  // A deployment company's emailed sign-in link (`companySignInLink.ts`): it leaves the address bar at once, and is
+  // spent only when the company presses "Sign in with this link" (outreach gap 1, 2026-11-27). A mail scanner that loads
+  // the page and runs its scripts spends nothing, so the company's own open still works.
+  useEffect(() => {
+    const opened = window.location.search, link = readSignInLinkFromAddress();
+    setSearch(current => current ?? opened);
+    setPendingLink(current => current ?? link);
+    stripSignInLinkFromAddress();
+  }, []);
 
   // A company already signed in that follows an emailed "Find jobs" link (`/sign-in?next=/contact/robot-team`) goes
   // straight there; a form for an account already signed in would mislead.
@@ -78,13 +104,20 @@ export default function Login() {
     }
   }, [returnPath]);
 
-  // A deployment company's emailed sign-in link (`companySignInLink.ts`): it leaves the address bar at once, and is
-  // spent only when the company presses "Sign in with this link" (outreach gap 1, 2026-11-27). A mail scanner that loads
-  // the page and runs its scripts spends nothing, so the company's own open still works.
-  useEffect(() => { stripSignInLinkFromAddress(); }, []);
+  // A sign-in that answers by itself (slow to come, or made in another tab) goes back to the page that was asked for
+  // (`ProtectedRoute` saved it). A press on this page is the account layer's to finish, and to refuse; with no page saved,
+  // a signed-in person who opened this page stays on it.
+  const pressed = useRef(googleRedirectIsPending());
+  useEffect(() => {
+    if (search === null || authLoading || !currentUser || isCompanyJob || pendingLink || pressed.current) return;
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem("redirectAfterAuth"); sessionStorage.removeItem("redirectAfterAuth"); } catch { saved = null; }
+    if (saved && saved.startsWith("/") && !saved.startsWith("//") && !saved.startsWith("/sign-in")) window.location.replace(saved);
+  }, [search, authLoading, currentUser, isCompanyJob, pendingLink]);
 
   const spendSignInLink = async () => {
     if (!pendingLink || isLoading) return;
+    pressed.current = true;
     const link = pendingLink;
     setIsLoading(true);
     setLinkError(null);
@@ -129,12 +162,7 @@ export default function Login() {
   useEffect(() => {
     if (redirectChecked.current) return;
     redirectChecked.current = true;
-    let redirectPending = false;
-    try {
-      redirectPending = sessionStorage.getItem("googleRedirectPending") === "1";
-    } catch {
-      // The auth context will report a storage error if redirect recovery needs it.
-    }
+    const redirectPending = googleRedirectIsPending();
     if (redirectPending) setIsLoading(true);
     void completeGoogleRedirect().catch((error: unknown) => {
       setErrorAt("google");
@@ -185,6 +213,7 @@ export default function Login() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isLoading || !validateForm()) return;
+    pressed.current = true;
     setIsLoading(true);
     setAuthError(null);
     setAuthErrorCode(null);
@@ -204,6 +233,7 @@ export default function Login() {
 
   const handleGoogleSignIn = async () => {
     if (isLoading || !googleReady) return;
+    pressed.current = true;
     setIsLoading(true);
     setAuthError(null);
     setAuthErrorCode(null);
@@ -260,6 +290,8 @@ export default function Login() {
         {!fleetEntry && <button type="button" className="auth-account-link" disabled={isLoading} onClick={() => void requestSignInLink("top", true)}>Email my fleet sign-in link</button>}
         <p role="status" className="auth-account-link">{linkStatus && linkFrom === "top" ? linkStatus : ""}</p>
       </form>
+      {/* Fleet is entered by the emailed link alone: the two below lead to the account's own pages, not to Fleet. */}
+      {!fleetEntry && <>
       {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the
           password in a row that opens in place. The heading names the two for a screen reader; the page draws none. */}
       <h2 className="sr-only auth-other-heading">{OTHER_SIGN_IN_HEADING}</h2>
@@ -280,11 +312,12 @@ export default function Login() {
           {linkStatus && linkFrom === "password" && <p role="status" className="auth-account-link">{linkStatus}</p>}
           {/* The address typed above, for a password manager filling or saving this sign-in. */}
           <input type="email" name="username" autoComplete="username" value={formData.email} readOnly hidden tabIndex={-1} aria-hidden="true" />
-          <div className="auth-field"><label htmlFor="password">Password</label><div className="auth-password"><input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
+          <div className="auth-field"><label htmlFor="password">Password</label><div className="auth-password"><input ref={passwordField} id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
           <button type="submit" className="auth-primary auth-password-submit" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</> : <>Sign in</>}</button>
           <a className="auth-forgot" href="/forgot-password">Forgot password?</a>
         </form>
       </details>
+      </>}
       {isCompanyJob
         ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a></p>
         : <>
@@ -292,8 +325,8 @@ export default function Login() {
           <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Check a job</a> or{" "}
             <a href={applicationHref(claimKey)}>request company access</a>.</p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
-          <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
-            emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>
+          {!fleetEntry && <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
+            emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>}
         </>}
     </AuthLayout>
   );

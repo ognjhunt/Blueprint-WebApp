@@ -28,6 +28,7 @@ import { PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_ENDS_AFTER_DAYS, PILOT_REQUEST_
   pilotRequestReminderBody, pilotRequestReminderSubject, sanitizePilotOfferBody, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { logger } from "../logger";
 import { SITE_PRIVATE_LINK_LINE } from "./emailLayout";
+import { emailAddressBlocked } from "./email-suppression";
 
 export const PILOT_REQUEST_WAITS = "pilotRequestWaits";
 export const PILOT_REQUEST_REMINDER_KIND = "pilot_request_reminder" as const;
@@ -108,7 +109,7 @@ async function endedNoticeHolds(tx: Tx, jobId: string, companyId: string): Promi
   const to = String(await decryptFieldValue(record.contact?.email ?? "").catch(() => "") ?? "").trim().toLowerCase();
   if (!EMAIL.test(to)) return null;
   const blocked = (await tx.get(store.collection("email_suppressions").doc(to))).data();
-  if (blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all"))) return null;
+  if (emailAddressBlocked(blocked)) return null;
   const ended = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
   return { to, name: offerCompanyShownToSite(ended)?.name ?? "A deployment company" };
 }

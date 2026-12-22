@@ -6,8 +6,8 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
-import { takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
-import { REMOVE_VIDEO, jobCheckVideoLine, type JobCheckVideoProblem, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
+import { dropHomeVideo, heldHomeVideo, homeCheck, homeVideoLost, takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
+import { CHECKING_WITH_VIDEO, CHECK_WITH_VIDEO, CHECK_WITH_VIDEO_FAILED, REMOVE_VIDEO, jobCheckVideoLine, type JobCheckVideoProblem, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
@@ -29,8 +29,9 @@ function typing() {
 
 // A home press covers just the words typed there. Never add saved answers or
 // earlier calculator edits to that request. Later edits need their own press.
+// `words` is the job as the page holds it (the box's words and each answer under it); `typed` is the box alone.
 export function useJobReview(ready: boolean, enabled: boolean, words: string, revision: string,
-  task: string, description: string, onReviewed: (result: JobAdvice) => void) {
+  task: string, description: string, onReviewed: (result: JobAdvice) => void, typed: string = words) {
   const [status, setStatus] = useState<Status>("idle");
   const active = useRef<AbortController | null>(null);
   // A video chosen in the home box (owner, 2026-12-20). It goes up beside the first check and never holds it back or
@@ -43,6 +44,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   const sending = useRef<AbortController | null>(null);
   /** The quiet second check, while it is out. */
   const quiet = useRef<AbortController | null>(null);
+  /** A check that carries only the video to an answer already shown: out, and whether the person pressed for it. */
+  const [adding, setAdding] = useState<"no" | "quiet" | "pressed" | "failed">("no");
   /** The last check that answered: what it sent, for which words, and whether the server used the video. */
   const answered = useRef<{ input: string; revision: string; withVideo: boolean } | null>(null);
   const live = useRef({ revision, onReviewed, enabled });
@@ -51,6 +54,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   const checking = status === "busy" || status === "slow";
   useLayoutEffect(() => {
     setStatus("idle");
+    setAdding("no");
     return () => {
       active.current?.abort();
       active.current = null;
@@ -58,15 +62,24 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       quiet.current?.abort();
     };
   }, [revision, enabled]);
+  // Where a video stands before any check has run to carry it.
   useLayoutEffect(() => {
     if (!ready) return;
-    const home = takeHomeCheck();
-    const file = takeHomeVideo();
-    if (enabled && home && home === words) {
-      void check(description, "home");
-      if (file && !exampleOnly) void sendVideo(file);
-    }
+    if (heldHomeVideo()) setVideo({ phase: "waiting" });
+    else if (homeVideoLost()) setVideo({ phase: "lost" });
   }, [ready]);
+  // The home press runs one check, the first time the page can run one, and only for the words still in the box.
+  const offered = useRef(false);
+  useLayoutEffect(() => {
+    if (!ready || !enabled || offered.current) return;
+    const home = homeCheck();
+    if (!home) return;
+    offered.current = true;
+    if (home !== typed.trim()) return;
+    // An untouched example is never sent: its words are in the box to add to, and a video waits for that check.
+    if (isUntouchedExample(home)) return void takeHomeCheck();
+    void check(home === words.trim() ? description : home.replace(/[\r\n\t]+/g, " "), "home");
+  }, [ready, enabled, typed]);
   // A send or a quiet check still going when the page goes away is stopped.
   useEffect(() => () => { sending.current?.abort(); quiet.current?.abort(); }, []);
   useEffect(() => {
@@ -105,18 +118,22 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   }
 
   /**
-   * The second check, with the video. It never touches the page's check state: the first answer stays on the page while
-   * this one is out, and stays for good unless this one comes back made with the video (review, 2026-12-20: a failed
-   * second check had replaced a good answer with a failed one).
+   * The second check, with the video: made quietly once the video is read, or by the person's press on "Check with my
+   * video". It never touches the page's check state: the first answer stays on the page while this one is out, and stays
+   * for good unless this one comes back made with the video (review, 2026-12-20: a failed second check had replaced a
+   * good answer with a failed one).
    */
-  async function checkWithVideo(input: string, forRevision: string, id: string) {
+  async function checkWithVideo(input: string, forRevision: string, id: string, pressed = false) {
     const controller = new AbortController();
     quiet.current?.abort();
     quiet.current = controller;
+    setAdding(pressed ? "pressed" : "quiet");
+    let failed = false;
     const timeout = window.setTimeout(() => controller.abort(), reviewBudgetMs(input) + 3000);
     try {
       const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }, { refresh: true }));
       if (controller.signal.aborted) return;
+      failed = true;
       const response = await fetch("/api/job-check", {
         method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: id }),
@@ -126,10 +143,12 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (!result.facts && (!result.capability || !result.question)) return;
       // The page moved on while this was out (new words, or the person's own check): leave what it shows.
       if (controller.signal.aborted || active.current || live.current.revision !== forRevision || videoId.current !== id) return;
-      if (!live.current.enabled || typing()) return;
+      // Unasked, an answer is never swapped under someone typing, or once checks are off for the page.
+      if (!pressed && (!live.current.enabled || typing())) return void (failed = false);
       const said = videoAnswer(response);
       // The server still has the video but could not get at it for this check: it goes with the next one.
       if (said === "unavailable") return;
+      failed = false;
       if (said !== "used") return dropVideo();
       live.current.onReviewed(result);
       answered.current = { input, revision: forRevision, withVideo: true };
@@ -138,9 +157,19 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       // The answer from the words stands; the video goes with the person's next check.
     } finally {
       window.clearTimeout(timeout);
-      if (quiet.current === controller) quiet.current = null;
+      if (quiet.current === controller) {
+        quiet.current = null;
+        setAdding(pressed && failed ? "failed" : "no");
+      }
     }
   }
+
+  // The answer on the page is the last one that came back for these words, and the video read since is not in it.
+  const last = answered.current;
+  const checkAgain = video?.phase === "read" && !video.included && !checking && adding !== "quiet" && last?.revision === revision
+    ? { busy: adding === "pressed", failed: adding === "failed",
+      run: () => { if (videoId.current) void checkWithVideo(last.input, last.revision, videoId.current, true); } }
+    : undefined;
 
   /** The server answered without the video (it no longer holds a reading of it): say so and stop sending it. */
   function dropVideo() {
@@ -150,12 +179,19 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
 
   /** The person takes the video back: nothing more is sent or checked with it, and the server is asked to delete it. */
   function removeVideo() {
+    dropHomeVideo();
     const id = storedId.current;
     videoId.current = storedId.current = undefined;
     sending.current?.abort();
     quiet.current?.abort();
     setVideo({ phase: "removed" });
     if (id) void import("@/lib/jobCheckVideoSend").then(({ removeJobCheckVideo }) => removeJobCheckVideo(id)).catch(() => undefined);
+  }
+
+  /** A new job takes nothing over from the last one: a video still waiting goes with it no further. */
+  function forgetWaitingVideo() {
+    dropHomeVideo();
+    setVideo(current => current?.phase === "waiting" || current?.phase === "lost" ? null : current);
   }
 
   async function check(input: string, source: CheckSource) {
@@ -186,10 +222,16 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       // A video that has been read goes with this check, by its id. None, and the request is as it always was.
       const sentVideo = videoId.current;
       if (signal.aborted) return;
-      const response = await fetch("/api/job-check", {
+      // The first check that goes out uses the home press up and takes its video with it.
+      takeHomeCheck();
+      const file = takeHomeVideo();
+      const request = fetch("/api/job-check", {
         method: "POST", headers: { ...headers, ...measurementHeaders() }, cache: "no-store", referrerPolicy: "no-referrer", signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: sentVideo }),
       });
+      // Beside the check, never ahead of it.
+      if (file) void sendVideo(file);
+      const response = await request;
       if (signal.aborted) return;
       if (response.status === 504) return setStatus("timeout");
       if (!response.ok) throw new Error();
@@ -217,7 +259,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, exampleOnly, video, removeVideo,
+  return { status, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
     recheck: () => void check(task, "clarification") };
 }
@@ -240,19 +282,33 @@ type PanelProps = {
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 };
 
+type VideoProps = {
+  video?: JobCheckVideoProgress | null; onRemoveVideo?: () => void;
+  /** Present while the answer shown did not have the video that has been read. */
+  checkAgain?: { busy: boolean; failed: boolean; run: () => void };
+};
+
 /**
  * The result panel, and under it one line saying where a video added on the home page stands (owner, 2026-12-20). While
  * the video is in play the line ends with "Remove video", which takes it out of every later check and deletes it.
  */
-export function JobAdvicePanel({ video, onRemoveVideo, ...panel }: PanelProps & { video?: JobCheckVideoProgress | null; onRemoveVideo?: () => void }) {
-  const inPlay = video && (video.phase === "uploading" || video.phase === "reading" || video.phase === "read");
+export function JobAdvicePanel({ video, onRemoveVideo, checkAgain, ...panel }: PanelProps & VideoProps) {
   return <>
     <AdvicePanel {...panel} />
-    {video && <p className="dj-video">
-      <span role="status">{jobCheckVideoLine(video)}</span>
-      {inPlay && onRemoveVideo && <> <button type="button" className="dj-video-remove" onClick={onRemoveVideo}>{REMOVE_VIDEO}</button></>}
-    </p>}
+    {video && <JobVideoLine video={video} onRemoveVideo={onRemoveVideo} checkAgain={panel.advice ? checkAgain : undefined} />}
   </>;
+}
+
+/** Drawn under the result, and on its own where there is no result panel: a video is never dropped without a word. */
+export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & { video: JobCheckVideoProgress }) {
+  const inPlay = video.phase !== "unread" && video.phase !== "removed" && video.phase !== "lost";
+  return <p className="dj-video">
+    <span role="status">{jobCheckVideoLine(video)}{checkAgain?.failed && ` ${CHECK_WITH_VIDEO_FAILED}`}</span>
+    {checkAgain && <> <button type="button" className="dj-video-remove" disabled={checkAgain.busy} onClick={checkAgain.run}>
+      {checkAgain.busy ? CHECKING_WITH_VIDEO : CHECK_WITH_VIDEO}
+    </button></>}
+    {inPlay && onRemoveVideo && <> <button type="button" className="dj-video-remove" onClick={onRemoveVideo}>{REMOVE_VIDEO}</button></>}
+  </p>;
 }
 
 function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: PanelProps) {
