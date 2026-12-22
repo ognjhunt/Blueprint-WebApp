@@ -32,6 +32,7 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
+import { SteadySection } from "@/components/site/SteadySection";
 import { COMPANIES_PATH, CompaniesSection, EstimateSection, KindReadLine, useKindList, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
 import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, numbersWithExample, paceMeaning, type EstimateNumbers } from "@/lib/jobEstimate";
@@ -2081,8 +2082,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
         {!checking && !inlineTask && (canPost || !taskEmpty) && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
-            the button as before. */}
-        {canPost && <section id="post-details" onInput={beginPost} hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
+            the button as before. The offers load above it, so it keeps its place while it is filled in. */}
+        {canPost && <SteadySection id="post-details" onInput={beginPost} hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
           {reviewWords && hasMoney(allWords) && <p>Check the description without pay before posting.</p>}
           {reviewWords && hasMoney(allWords) && <p>{withoutPay(composeJobDescription(reviewWords, details, kind))}</p>}
@@ -2187,7 +2188,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* Not part of the recorded line above (owner, 2026-12-16): the pay typed for the estimate never leaves this browser. */}
           <p className="dj-pay-line">If you post, the crew size, weekly hours and pace you give us go with the job. {POST_PAGE_PRIVACY_LINE_PAY}</p>
         </div>
-        </section>}
+        </SteadySection>}
         </fieldset>
         </form>
         {inlineTask && !needsTask && <div hidden={checking || editingJob} className="dj-check-extras">
@@ -2249,10 +2250,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             flushSync(() => setExploring(false));
             document.getElementById("start-post-heading")?.focus();
           }}>Post a job</button>}
-        {update && !pending && <TaskUpdates initialState={assessment.state} task={updateTask} suggested={suggestedCondition} close={() => {
+        {update && !pending && <SteadySection><TaskUpdates initialState={assessment.state} task={updateTask} suggested={suggestedCondition} close={() => {
           flushSync(() => setUpdate(false));
           document.getElementById("request-updates")?.focus();
-        }} />}
+        }} /></SteadySection>}
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
         </div>
       </BareScreen>

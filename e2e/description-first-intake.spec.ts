@@ -1,6 +1,42 @@
-import { test, expect, devices } from "@playwright/test";
+import { test, expect, devices, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import { pickSitePlace } from "./helpers/sitePlace";
+
+const OFFERED_PLACE = "Columbus, OH";
+const topOf = (field: Locator) => field.evaluate(element => element.getBoundingClientRect().top);
+
+/** The post form with a job described and its offers asked for; `load` lets them in, and waits until they are drawn. */
+async function openWithOffersHeld(page: Page, offers: "a company" | "no company") {
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname.startsWith("/api/"), async route => {
+    const url = new URL(route.request().url());
+    const send = (json: object) => route.fulfill({ json });
+    if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
+    if (url.pathname === "/api/location-autocomplete") return send({ suggestions: [
+      { label: OFFERED_PLACE, placeId: "synthetic-site-place", mainText: OFFERED_PLACE, secondaryText: "" }] });
+    if (url.pathname === "/api/location-autocomplete/country") return send({ countryCode: "US", city: null, state: null });
+    if (url.pathname !== "/api/public/job-offers") return send({});
+    await held;
+    return send({ companies: offers === "no company" ? [] : [{ slug: "c-0123456789abcdef0123", name: "Fixture Stacking",
+      robots: ["arm"], pastWorkOfKind: 0, offer: { kinds: [url.searchParams.get("kind")],
+        limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+        terms: { sitePays: { kind: "by_robot", setUp: 200 }, fleet: [{ kind: "arm", rates: { hour: 18 } }],
+          itemsPerHour: 60, siteProvides: [], afterPilot: "subscription" } } }] });
+  });
+  await page.goto("/contact/site-operator");
+  await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
+  const companies = page.locator(".dj-companies-section");
+  await expect(companies).toContainText("Loading the companies");
+  const height = () => companies.evaluate(element => element.clientHeight);
+  const load = async () => {
+    const before = await height();
+    release();
+    await expect(companies).toContainText(offers === "no company" ? "Not on Fullshift yet" : "Fixture Stacking");
+    expect(await height() - before).toBeGreaterThan(100);
+  };
+  return { companies, load };
+}
 
 for (const device of ["desktop", "mobile"] as const) {
   test.describe(device, { tag: "@posting" }, () => {
@@ -217,6 +253,45 @@ for (const device of ["desktop", "mobile"] as const) {
       await option.click();
       await expect.poll(() => details.length).toBe(1);
       await expect(field).toHaveValue(label);
+    });
+
+    // The offers above the post panel come after the page is in use: they are asked for once the description names the
+    // work. As they came in they pushed the address box down, off a phone's screen, while it was typed in (2026-12-21).
+    for (const { offers, top } of [
+      { offers: "a company", top: "the offers" }, { offers: "no company", top: "the offers" },
+      // Here the browser holds the page in place by itself, so nothing may be corrected twice.
+      { offers: "no company", top: "the address box" },
+    ] as const) {
+      test(`the address box stays where it is as ${offers} loads above it, with ${top} at the top of the screen`, async ({ page }) => {
+        if (device === "desktop") await page.setViewportSize({ width: 1280, height: 850 });
+        const { companies, load } = await openWithOffersHeld(page, offers);
+        const field = page.locator("#start-location");
+        await field.click();
+        await (top === "the offers" ? companies : field).evaluate(element =>
+          window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - 40, behavior: "instant" }));
+        await field.fill(OFFERED_PLACE);
+        const option = page.getByRole("listbox", { name: "Location suggestions" }).getByRole("option").first();
+        await expect(option).toBeInViewport({ ratio: 1 });
+        const before = await topOf(field);
+        await load();
+        expect(Math.abs(await topOf(field) - before)).toBeLessThanOrEqual(1);
+        // The suggestions stay open with it, and one can be picked.
+        await expect(field).toBeFocused();
+        await option.click();
+        await expect(field).toHaveValue(OFFERED_PLACE);
+      });
+    }
+
+    test("the email box for updates stays where it is as the offers load above it", async ({ page }) => {
+      if (device === "desktop") await page.setViewportSize({ width: 1280, height: 850 });
+      const { load } = await openWithOffersHeld(page, "no company");
+      await page.locator("#request-updates").click();
+      const field = page.getByRole("textbox", { name: "Email for updates" });
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport({ ratio: 1 });
+      const before = await topOf(field);
+      await load();
+      expect(Math.abs(await topOf(field) - before)).toBeLessThanOrEqual(1);
     });
 
     test("capture setup takes the typed task, posts the job, then adds the video from the job page", async ({ page, context, baseURL }, testInfo) => {
