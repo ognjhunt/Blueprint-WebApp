@@ -30,6 +30,20 @@ afterEach(() => {
 });
 
 describe("optional public visit measurement", () => {
+  it("preserves prior analytics choices without granting a new advertising permission", () => {
+    localStorage.setItem(CHOICES_KEY, JSON.stringify({
+      analytics: true, marketing: true, replay: false, until: Date.now() + 60000,
+    }));
+    stop = installVisitMetrics();
+    expect(visit()).toMatchObject({ analytics: true, marketing: false });
+    expect(firePixel).not.toHaveBeenCalled();
+    saveChoices({ ...declined, marketing: true });
+    expect(firePixel).toHaveBeenCalledTimes(1);
+    saveChoices(declined);
+    expect(clearPixel).toHaveBeenCalled();
+    expect(measurementHeaders()).toEqual({});
+  });
+
   it("starts off, respects privacy signals and disallows sensitive routes or query strings", async () => {
     stop = installVisitMetrics();
     expect(measurementHeaders()).toEqual({});

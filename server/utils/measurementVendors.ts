@@ -21,18 +21,27 @@ function vendorEnabled(switchName: string) {
 
 export function activeMetaPixel() {
   const pixel = process.env.META_PIXEL_ID?.trim() ?? "";
+  const browserPixel = process.env.VITE_META_PIXEL_ID?.trim();
+  if (pixel !== browserPixel) return;
   return vendorEnabled("FULLSHIFT_META_ENABLED") && PIXEL_ID.test(pixel) ? pixel : undefined;
 }
 
-async function postJson(url: string, body: unknown, authorization?: string) {
+async function postJson(url: string, body: unknown, metaToken?: string) {
   try {
     const response = await fetch(url, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(3500),
-      headers: { "Content-Type": "application/json", ...(authorization ? { Authorization: authorization } : {}) },
+      headers: { "Content-Type": "application/json", ...(metaToken ? { Authorization: "Bearer " + metaToken } : {}) },
       body: JSON.stringify(body),
     });
-    await response.body?.cancel();
-    if (response.ok) return;
+    if (metaToken && response.ok) {
+      // Every Conversions API request here sends exactly one event. A 2xx
+      // alone does not tell us that Meta acknowledged receipt of that event.
+      const receipt = await response.json() as { events_received?: unknown };
+      if (receipt?.events_received === 1) return;
+    } else {
+      await response.body?.cancel();
+      if (response.ok) return;
+    }
   } catch {
     // Errors and vendor response bodies can contain credentials or event data.
   }
@@ -70,6 +79,9 @@ export async function forwardMeasurement(event: MeasurementEvent): Promise<void>
 }
 
 export async function forwardMeta(req: Request, name: OutcomeName, id: string, page: MeasurePage): Promise<void> {
+  // The browser-only launch must not enable server delivery, even if a
+  // service inherits an access token from a shared environment group.
+  if (process.env.FULLSHIFT_META_CAPI_ENABLED !== "1") return;
   const pixel = activeMetaPixel();
   const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
   const eventName = metaEventName(name);
@@ -89,5 +101,5 @@ export async function forwardMeta(req: Request, name: OutcomeName, id: string, p
       user_data: { client_user_agent: agent, client_ip_address: ip },
     }],
     ...(testCode ? { test_event_code: testCode } : {}),
-  }, "Bearer " + token);
+  }, token);
 }

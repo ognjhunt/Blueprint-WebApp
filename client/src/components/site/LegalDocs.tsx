@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { LineIcon } from "@/components/site/BenchArt";
+import { MeasurementNotice } from "./MeasurementNotice";
 
 const SECTION_HEADINGS = "article section > h2";
 
@@ -107,8 +108,8 @@ export function LegalDocs({ children }: { children: ReactNode }) {
 }
 
 /** A legal page's route component, drawn inside `LegalDocs`. */
-export function withLegalIndex(Page: ComponentType): ComponentType {
-  const Docs = () => <LegalDocs><Page /></LegalDocs>;
+export function withLegalIndex(Page: ComponentType, showMeasurementNotice = false): ComponentType {
+  const Docs = () => <LegalDocs>{showMeasurementNotice && <MeasurementNotice />}<Page /></LegalDocs>;
   Docs.displayName = `LegalDocs(${Page.displayName ?? Page.name ?? "Page"})`;
   return Docs;
 }

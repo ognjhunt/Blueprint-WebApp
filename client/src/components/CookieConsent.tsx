@@ -95,9 +95,9 @@ export function CookieConsent() {
             {options.replay && <label><input type="checkbox" disabled={!draft.analytics} checked={draft.replay} onChange={e => setDraft({ ...draft, replay: e.target.checked })} />
               Interaction replay and heatmaps — save approximate click positions and timing. Form entries and screen contents stay private.</label>}
             {options.marketing && <label><input type="checkbox" checked={draft.marketing} onChange={e => setDraft({ ...draft, marketing: e.target.checked })} />
-              Meta advertising — send public page visits and selected completed actions to Meta to measure ads. Meta also receives your IP address and browser information.</label>}
+              Meta advertising — use the Meta Pixel to measure public page visits, completed job checks, verified update signups and job posts. Meta receives event names and IDs, a measurement page address, your IP address and browser information. It may match events to your account or ads. We leave out your job description, video, email address and verification code.</label>}
           </fieldset>}
-          <p>Read our <a href="/privacy">Privacy Policy</a>.</p>
+          <p>Read our <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy{options.marketing ? " and Meta advertising notice" : ""}</a>.</p>
         </> : <>
           <p>We use only essential cookies and browser storage: they keep you signed in, protect forms from forgery and keep an unsent job draft on your device. Read our <a href="/privacy">Privacy Policy</a>.</p>
           <p>Our Privacy Policy describes optional analytics and marketing cookies; none are in use, and we would ask here before turning any on.</p>

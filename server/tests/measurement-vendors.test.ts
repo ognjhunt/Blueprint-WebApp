@@ -20,13 +20,13 @@ function request(headers: Record<string, string> = {}) {
     get: (key: string) => headers[key] } as unknown as Request;
 }
 beforeEach(() => {
-  fetchMock.mockReset().mockResolvedValue({ ok: true });
+  fetchMock.mockReset().mockResolvedValue({ ok: true, json: async () => ({ events_received: 1 }) });
   vi.stubGlobal("fetch", fetchMock);
   for (const [key, value] of Object.entries({
     NODE_ENV: "production", VITEST: "", BLUEPRINT_E2E: "", FIRESTORE_EMULATOR_HOST: "", FIREBASE_AUTH_EMULATOR_HOST: "",
     IS_PULL_REQUEST: "", FULLSHIFT_ANALYTICS: "on", FULLSHIFT_POSTHOG_ENABLED: "1", FULLSHIFT_META_ENABLED: "1",
-    META_PIXEL_ID: "1234567890", META_CAPI_ACCESS_TOKEN: "private-fixture", POSTHOG_PROJECT_TOKEN: "fixture",
-    META_TEST_EVENT_CODE: "", POSTHOG_HOST: "https://eu.i.posthog.com",
+    META_PIXEL_ID: "1234567890", VITE_META_PIXEL_ID: "1234567890", META_CAPI_ACCESS_TOKEN: "private-fixture", POSTHOG_PROJECT_TOKEN: "fixture",
+    FULLSHIFT_META_CAPI_ENABLED: "1", META_TEST_EVENT_CODE: "", POSTHOG_HOST: "https://eu.i.posthog.com",
   })) vi.stubEnv(key, value);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -115,5 +115,38 @@ describe("optional measurement vendors", () => {
   it("exposes only generic delivery failures", async () => {
     fetchMock.mockRejectedValue(new Error("private-fixture"));
     await expect(forwardMeasurement(event)).rejects.toThrow(/^Measurement delivery failed$/);
+  });
+
+  it("serves a browser-only Pixel without a token and never uses an inherited token", async () => {
+    vi.stubEnv("FULLSHIFT_META_CAPI_ENABLED", undefined);
+    for (const token of [undefined, "inherited-fixture"]) {
+      vi.stubEnv("META_CAPI_ACCESS_TOKEN", token);
+      const res = { set: vi.fn(), setHeader: vi.fn(), type: vi.fn().mockReturnThis(), send: vi.fn() };
+      serveMetaPixelFrame(request(), res as unknown as Response);
+      expect(res.send).toHaveBeenCalledWith(expect.stringContaining('fbq("init", "1234567890")'));
+      await forwardMeta(request({ "user-agent": "Safari" }), "email_verified", event.id, "post");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["99887766", undefined])("refuses conflicting or missing browser IDs (%s)", async browserId => {
+    vi.stubEnv("VITE_META_PIXEL_ID", browserId);
+    const res = { set: vi.fn(), sendStatus: vi.fn() };
+    serveMetaPixelFrame(request(), res as unknown as Response);
+    await forwardMeta(request({ "user-agent": "Safari" }), "email_verified", event.id, "post");
+    expect(res.sendStatus).toHaveBeenCalledWith(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires a receipt for the registration and never echoes diagnostic contents", async () => {
+    const req = request({ "user-agent": "Safari" });
+    for (const receipt of [{ events_received: 0, messages: ["private-fixture"] }, {}, null]) {
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => receipt });
+      await expect(forwardMeta(req, "email_verified", event.id, "post")).rejects.toThrow(/^Measurement delivery failed$/);
+    }
+    vi.stubEnv("META_TEST_EVENT_CODE", "TEST123");
+    await forwardMeta(req, "email_verified", event.id, "post");
+    const body = JSON.parse(fetchMock.mock.calls.at(-1)![1].body);
+    expect(body).toMatchObject({ test_event_code: "TEST123", data: [{ event_name: "CompleteRegistration", event_id: event.id }] });
   });
 });

@@ -3,6 +3,9 @@ import { measurementConfig } from "./client-env";
 /** Consent is essential preference storage. Optional identifiers live separately. */
 export const CHOICES_KEY = "fullshift.measurement.preferences.v1";
 export const CHOICES_CHANGED = "fullshift:measurement-preferences";
+// Advertising is a separate choice. A saved analytics preference or a
+// decision made under different advertising terms must never enable it.
+export const META_NOTICE = "meta-pixel-2026-12-22.1";
 let preferenceWriteFailed = false;
 const SIX_MONTHS = 180 * 24 * 60 * 60 * 1000;
 
@@ -33,7 +36,7 @@ export function currentChoices(): Choices & { decided: boolean } {
         [raw.analytics, raw.marketing, raw.replay].every(value => typeof value === "boolean")) {
       return {
         analytics: options.analytics && raw.analytics,
-        marketing: options.marketing && raw.marketing,
+        marketing: options.marketing && raw.marketing && raw.metaNotice === META_NOTICE,
         replay: options.replay && raw.analytics && raw.replay,
         decided: true,
       };
@@ -46,6 +49,7 @@ export function saveChoices(choices: Choices) {
   try {
     localStorage.setItem(CHOICES_KEY, JSON.stringify({
       ...choices, replay: choices.analytics && choices.replay, until: Date.now() + SIX_MONTHS,
+      metaNotice: choices.marketing && measurementOptions().marketing ? META_NOTICE : undefined,
     }));
     preferenceWriteFailed = false;
   } catch {

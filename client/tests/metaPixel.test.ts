@@ -45,4 +45,15 @@ describe("isolated browser pixel", () => {
     firePixel("job_posted", id, "post");
     expect(document.createElement).toHaveBeenCalledTimes(1);
   });
+  it("reports one registration for a retried confirmation before and after frame load", () => {
+    firePixel("email_verified", id, "post");
+    firePixel("email_verified", id, "post");
+    child.addEventListener.mock.calls[0][1]();
+    firePixel("email_verified", id, "post");
+    expect(child.contentWindow.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { pixel: "1234567890", event: "CompleteRegistration", id }, "*",
+    );
+    firePixel("check_completed", id, "post");
+    expect(child.contentWindow.postMessage).toHaveBeenCalledTimes(2);
+  });
 });
