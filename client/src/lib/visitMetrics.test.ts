@@ -145,3 +145,19 @@ it("permits only defined directory choices on the directory without sending thos
     expect(measurementHeaders()).toEqual({});
   }
 });
+
+it("only offers per-check attribution after the current analytics notice, independently of advertising", () => {
+  const check = () => JSON.parse(measurementHeaders("check")["X-Fullshift-Visit"] || "{}");
+  saveChoices({ ...declined, marketing: true });
+  expect(check().checkAdNotice).toBeUndefined();
+  saveChoices({ ...declined, analytics: true });
+  expect(check().checkAdNotice).toBe("private-check-ad-v1");
+  expect(visit().checkAdNotice).toBeUndefined();
+  const prior = JSON.parse(localStorage.getItem(CHOICES_KEY)!);
+  delete prior.checkAdNotice;
+  localStorage.setItem(CHOICES_KEY, JSON.stringify(prior));
+  expect(check().analytics).toBe(true);
+  expect(check().checkAdNotice).toBeUndefined();
+  saveChoices(declined);
+  expect(measurementHeaders("check")).toEqual({});
+});

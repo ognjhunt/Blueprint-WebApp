@@ -136,7 +136,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (controller.signal.aborted) return;
       failed = true;
       const response = await fetch("/api/job-check", {
-        method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
+        method: "POST", headers: { ...headers, ...measurementHeaders("check") }, cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: id }),
       });
       if (controller.signal.aborted || !response.ok) return;
@@ -228,7 +228,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       takeHomeCheck();
       const file = takeHomeVideo();
       const request = fetch("/api/job-check", {
-        method: "POST", headers: { ...headers, ...measurementHeaders() }, cache: "no-store", referrerPolicy: "no-referrer", signal,
+        method: "POST", headers: { ...headers, ...measurementHeaders("check") }, cache: "no-store", referrerPolicy: "no-referrer", signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: sentVideo }),
       });
       // Beside the check, never ahead of it.

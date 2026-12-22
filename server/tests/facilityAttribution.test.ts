@@ -2,7 +2,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { createFakeFirestore, createFakeFirestoreState } from "./helpers/fake-firestore";
 import { dailyCapSubjectKey } from "../utils/durableDailyCaps";
-import { readFacilities } from "../utils/facilityAttribution";
+import { readFacilities, verifiedByAd } from "../utils/facilityAttribution";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
 import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
@@ -28,6 +28,16 @@ function signup(key: string, ad: string, offset: number, qualification: object |
 }
 const read = (events: MeasurementEvent[], truncated = false, now = start + 2 * DAY) =>
   readFacilities(db, { events, truncated }, range, now);
+
+it("counts each first verification once without using its review or duplicating the session", async () => {
+  const a = { ...signup("a", first, 1), reviewPermission: undefined };
+  const b = { ...signup("b", first, 2), session: a.session, reviewPermission: undefined };
+  const sample = { events: [a, a, b], truncated: false };
+  expect(verifiedByAd(sample, range)?.get(first)).toBe(2);
+  expect(await readFacilities(db, sample, range, start + 2 * DAY)).toEqual([]);
+  expect(verifiedByAd({ ...sample, truncated: true }, range)).toBeNull();
+  expect(verifiedByAd({ ...sample, events: [a, { ...b, tags: { campaign: "fullshift_qa_20261222" } }] }, range)?.size).toBe(0);
+});
 
 it("counts a site once across jobs and ads, independent of review order, in the first verification window", async () => {
   const later = signup("later", second, 20);

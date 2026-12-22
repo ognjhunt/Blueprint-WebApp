@@ -9,9 +9,9 @@ import { dailyCapSubjectKey } from "./durableDailyCaps";
 type Review = { status: string; version: string; firstVerifiedAt: number; qualification?: SavedDecision | null };
 type Window = { events: readonly MeasurementEvent[]; truncated: boolean };
 
-// Only use an explicit choice on the first verification. Use the same first
-// observed ad and test-session exclusion as the website conversion report.
-function eligible(events: readonly MeasurementEvent[], range: ReportWindow) {
+// Count first verification events by first observed ad, excluding test sessions.
+// Only a separate explicit permission makes the verification eligible for review.
+function eligible(events: readonly MeasurementEvent[], range: ReportWindow, purpose: "review" | "signup") {
   const first = new Map<string, string | undefined>();
   const excluded = new Set<string>();
   const candidates = new Map<string, { ad: string; at: number }>();
@@ -22,7 +22,7 @@ function eligible(events: readonly MeasurementEvent[], range: ReportWindow) {
     if (!first.has(key)) first.set(key, eligibleReviewAd(e.tags));
   }
   for (const e of events) {
-    if (!e.analytics || e.name !== "email_verified" || e.reviewPermission !== REVIEW_PERMISSION ||
+    if (!e.analytics || e.name !== "email_verified" || (purpose === "review" && e.reviewPermission !== REVIEW_PERMISSION) ||
         e.at < range.start || e.at >= range.end) continue;
     const key = JSON.stringify([e.visitor, e.session]);
     const ad = first.get(key);
@@ -31,12 +31,21 @@ function eligible(events: readonly MeasurementEvent[], range: ReportWindow) {
   return candidates;
 }
 
+// Aggregates only. No private request lookup for signup attribution.
+export function verifiedByAd(sample: Window, range: ReportWindow) {
+  if (sample.truncated) return null;
+  const counts = new Map<string, number>();
+  for (const { ad } of eligible(sample.events, range, "signup").values())
+    counts.set(ad, (counts.get(ad) ?? 0) + 1);
+  return counts;
+}
+
 // No persistent crosswalk. Read only the projection below, never decrypt
 // answers. The existing server-keyed event ID establishes identity. The
 // first verification instant prevents reuse after deletion and re-signup.
 export async function readFacilities(db: FirebaseFirestore.Firestore, sample: Window, range: ReportWindow, now: number) {
   if (sample.truncated || range.start < now - 30 * DAY || range.end > now) return null;
-  const candidates = eligible(sample.events, range);
+  const candidates = eligible(sample.events, range, "review");
   if (!candidates.size) return [];
   const snapshot = await db.collection("privateTaskUpdates")
     .where("firstVerifiedAt", ">=", range.start).where("firstVerifiedAt", "<", range.end)

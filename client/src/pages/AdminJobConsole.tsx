@@ -1,11 +1,6 @@
 /**
  * The admin job page (`/admin/jobs`, `/admin/jobs?job=<id>`), in the staff shell (`StaffShell`) with the bare-bones parts
- * (`@/components/bare/Bare`). The list: three numbers to watch, the jobs, the privacy requests. A job: where it stands,
- * and the one staff tool, Deployment companies.
- *
- * It works out nothing. The server says where each job stands, from the same outlook the site's job page shows, and
- * every other line is a record (`server/utils/jobConsoleData.ts`). Each part shows only when it has something true
- * to show (owner, 2026-11-17: "only keep stuff that is needed").
+ * (`@/components/bare/Bare`). Checks, verified requests and posted jobs are separate records.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,9 +8,8 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { BareBack, BareButton, BareLead, BareMenu, BareNotice, BareRows, BareScreen } from "@/components/bare/Bare";
 import { JobCompaniesConsole } from "@/components/admin/JobCompaniesConsole";
 import { AccountDeletionQueue } from "@/components/admin/AccountDeletionQueue";
-import { PrivateRequestReview } from "@/components/admin/PrivateRequestReview";
-import { JobCheckArchive } from "@/components/admin/JobCheckArchive";
-import { HeadlineThree, useMarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
+import { JobDashboard } from "@/components/admin/JobDashboard";
+import { HeadlineThree } from "@/components/admin/MarketplaceNumbers";
 import { StaffShell } from "@/components/admin/StaffShell";
 import { PACKAGE_URL_REVOKE_DELAY_MS, saveResponse, useAdminFetch } from "@/components/admin/adminFetch";
 import { useAuth } from "@/contexts/AuthContext";
@@ -279,7 +273,7 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
   </>;
 }
 
-function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
+function PostedJobs({ onOpen }: { onOpen: (requestId: string) => void }) {
   const api = useAdminFetch();
   const jobs = useInfiniteQuery({
     queryKey: ["admin-job-console", "list"],
@@ -294,14 +288,12 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
     },
     getNextPageParam: last => last.nextCursor,
   });
-  const rows = useMemo(() => jobs.data?.pages.flatMap(page => page.jobs) ?? [], [jobs.data]);
-  // The same read HeadlineThree makes (one cache entry): the privacy block below is drawn once both blocks above it are known.
-  const headline = useMarketplaceNumbers(7, false);
-  const settled = !jobs.isLoading && !headline.isLoading;
+  const [tests, showTests] = useState(false);
+  const rows = useMemo(() => jobs.data?.pages.flatMap(page => page.jobs).filter(row => tests || !row.internalTest) ?? [], [jobs.data, tests]);
 
   return <>
-    <h1>Jobs</h1>
     <HeadlineThree />
+    <label className="activity-tests"><input type="checkbox" checked={tests} onChange={e => showTests(e.target.checked)} />Show internal tests</label>
     {jobs.isLoading ? <p className="bare-helper" role="status">Loading jobs…</p> : null}
     {jobs.error ? <BareNotice role="alert">{(jobs.error as Error).message}</BareNotice> : null}
     {!jobs.isLoading && !jobs.error && !rows.length ? <p className="bare-helper">No jobs yet.</p> : null}
@@ -324,28 +316,32 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
         {jobs.isFetchingNextPage ? "Loading…" : "Show older jobs"}
       </button>
     </p> : null}
-    {settled && <BareRows title="Job checks">
-      <StaffTool id="job-checks" label="Review job checks">{() => <JobCheckArchive key={api.currentUser?.uid} />}</StaffTool>
-    </BareRows>}
-    {settled && <BareRows title="Private task updates">
-      <StaffTool id="private-task-updates" label="Review private requests">{() => <PrivateRequestReview key={api.currentUser?.uid} />}</StaffTool>
-    </BareRows>}
-    {settled ? <BareRows title="Privacy requests">
+  </>;
+}
+
+function PrivacyTools() {
+  return (
+    <BareRows title="Privacy requests">
       <BareMenu label="Privacy requests" items={[{ key: "deletion", label: "Account and data deletion requests",
         body: <StaffTool id="privacy-requests" label="Account and data deletion requests">{() => <AccountDeletionQueue />}</StaffTool> }]} />
-    </BareRows> : null}
-  </>;
+    </BareRows>
+  );
 }
 
 export default function AdminJobConsole() {
   const [selected, setSelected] = useState<string | null>(() => readJobParam());
+  const { currentUser } = useAuth();
+  const [returning, setReturning] = useState(false);
   useEffect(() => writeJobParam(selected), [selected]);
   useEffect(() => { window.scrollTo?.(0, 0); }, [selected]);
 
   return (
-    <StaffShell current="jobs">
+    <StaffShell current="jobs" wide={!selected}>
       <BareScreen className="admin-job">
-        {selected ? <JobPage requestId={selected} onBack={() => setSelected(null)} /> : <JobList onOpen={setSelected} />}
+        {selected ? <JobPage requestId={selected} onBack={() => { setReturning(true); setSelected(null); }} /> : <>
+          <JobDashboard key={currentUser?.uid} posted={returning}><PostedJobs onOpen={setSelected} /></JobDashboard>
+          <PrivacyTools />
+        </>}
       </BareScreen>
     </StaffShell>
   );

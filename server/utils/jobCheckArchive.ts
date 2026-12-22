@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { FieldPath } from "firebase-admin/firestore";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { ADVICE_VERSION, checkSources, detailedJob, reviewBudgetMs, type JobAdvice } from "../../client/src/lib/jobAdvice";
+import { CHECK_AD_NOTICE, numericAd, testCampaign } from "../../client/src/lib/paidSource";
+import { DAY } from "../../client/src/lib/reportWindow";
+import type { checkAttribution } from "./measurement";
 import { logger } from "../logger";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { trackBackgroundWork } from "./gracefulShutdown";
@@ -12,6 +15,8 @@ import { reviewModel, type ReviewFlag, type ReviewTelemetry, type reviewFailure 
 // Separate from privateTaskUpdates. The optional lookup key identifies an
 // invitation, never a verified submitter. Text and financial amounts stay sealed.
 const collection = "privateJobChecks";
+const adLinks = "privateJobCheckAds";
+const adLifetime = 30 * DAY;
 const records = () => {
   if (!dbAdmin) throw new Error("Check archive unavailable");
   return dbAdmin.collection(collection);
@@ -26,7 +31,7 @@ const warning = (phase: "start" | "finish" | "cleanup" | "link") =>
  * `video` is the id of a video whose reading this check used (`jobCheckVideo.ts`); the reading itself stays with the video.
  * `notice` is the version of the notice the person pressed under, which the record keeps.
  */
-export function beginJobCheck(task: string, source: string | undefined, emailLink?: string, video?: string, notice: string = ADVICE_VERSION) {
+export function beginJobCheck(task: string, source: string | undefined, emailLink?: string, video?: string, notice: string = ADVICE_VERSION, attributionSource?: ReturnType<typeof checkAttribution>) {
   const id = randomUUID();
   const path = collection + "/" + id;
   const startedAt = Date.now();
@@ -39,7 +44,15 @@ export function beginJobCheck(task: string, source: string | undefined, emailLin
     model: reviewModel.model, effort: reviewModel.reasoning.effort, budgetMs: reviewBudgetMs(task),
     revision: sha && /^[a-f0-9]{40}$/.test(sha) ? sha : null,
     ...(video ? { video } : {}),
+    ...(attributionSource?.internalTest ? { internalTest: true } : {}),
   };
+  // A short-lived side record keeps the ad off the year-long check. A failed
+  // analytics write must never prevent the encrypted check from being saved.
+  if (attributionSource?.ad && dbAdmin) {
+    const data = { ad: attributionSource.ad, notice: attributionSource.notice, expires_at: new Date(startedAt + adLifetime) };
+    const writeLink = async () => dbAdmin!.collection(adLinks).doc(id).set(data);
+    void trackBackgroundWork(writeLink().catch(writeLink).catch(() => warning("link")));
+  }
   const flags = new Set<ReviewFlag>();
   const telemetry: ReviewTelemetry = {};
   const attribution = resolveJobEmailLink(emailLink).catch(() => { warning("link"); return {}; });
@@ -84,6 +97,24 @@ async function completed(a: JobAdvice, path: string) {
   };
 }
 
+// The caller supplies timestamps from the archive, never from request parameters.
+// Bound every batch and enforce expiry independently of the cleanup worker.
+export async function checkAds(checks: { id: string; startedAt: number }[], now = Date.now()) {
+  const ids = checks.filter(c => c.startedAt > now - adLifetime && c.startedAt <= now).map(c => c.id);
+  const ads = new Map<string, string>();
+  if (!dbAdmin || !ids.length) return ads;
+  const links = dbAdmin.collection(adLinks);
+  for (let start = 0; start < ids.length; start += 250) {
+    const docs = await dbAdmin.getAll(...ids.slice(start, start + 250).map(id => links.doc(id)));
+    for (const doc of docs) {
+      const link = doc.data();
+      if (link?.notice === CHECK_AD_NOTICE && typeof link.ad === "string" && numericAd.test(link.ad) && !testCampaign(link))
+        ads.set(doc.id, link.ad);
+    }
+  }
+  return ads;
+}
+
 type Cursor = { id: string; startedAt: number };
 
 // List only summary fields. Decrypt a single check only after a verified staff
@@ -93,14 +124,26 @@ export async function listJobChecks(cursor?: Cursor) {
   let query = records().where("startedAt", ">", Date.now() - lifetime).orderBy("startedAt", "desc")
     .orderBy(FieldPath.documentId(), "desc");
   if (cursor) query = query.startAfter(cursor.startedAt, cursor.id);
-  const fields = ["startedAt", "status", "reason", "source", "durationMs", "characters", "kind", "goal", "state", "flags", "viaEmail", "video"];
+  const fields = ["startedAt", "status", "reason", "source", "durationMs", "characters", "kind", "goal", "state", "flags", "viaEmail", "video", "internalTest"];
   const { docs } = await query.select(...fields).limit(limit + 1).get();
-  const rows = docs.slice(0, limit).map(doc => {
+  const page = docs.slice(0, limit);
+  const ads = await checkAds(page.map(doc => ({ id: doc.id, startedAt: doc.data().startedAt })))
+    .catch(() => { warning("link"); return null; });
+  const rows = page.map(doc => {
     const data = doc.data();
-    return { id: doc.id, ...Object.fromEntries(fields.map(key => [key, data[key]])) };
+    return { id: doc.id, ...(ads?.has(doc.id) ? { ad: ads.get(doc.id) } : {}), ...Object.fromEntries(fields.map(key => [key, data[key]])) };
   });
   const last = docs[limit - 1];
-  return { rows, next: docs.length > limit ? { startedAt: last.data().startedAt, id: last.id } : null };
+  return { rows, ...(ads === null ? { attributionUnavailable: true } : {}), next: docs.length > limit ? { startedAt: last.data().startedAt, id: last.id } : null };
+}
+
+// A reversible staff classification. Never recreate a missing or deleted check.
+export async function markCheckTest(id: string, internalTest: boolean) {
+  const ref = records().doc(id);
+  const row = (await ref.get()).data();
+  if (!row || !(row.startedAt > Date.now() - lifetime)) return false;
+  await ref.update({ internalTest });
+  return true;
 }
 
 export async function readJobCheck(id: string) {
@@ -119,7 +162,7 @@ export async function readJobCheck(id: string) {
 // Fixed expiry, independent of signup, retry and staff reads. No TTL configuration
 // required. IDs are never reused. Reads reject expired rows even if cleanup is late.
 export async function purgeJobChecks() {
-  await Promise.all([collection, jobLinkCollection].map(async name => {
+  await Promise.all([collection, jobLinkCollection, adLinks].map(async name => {
     try {
       if (!dbAdmin) throw new Error("Storage unavailable");
       const expired = await dbAdmin.collection(name).where("expires_at", "<=", new Date()).select().limit(400).get();

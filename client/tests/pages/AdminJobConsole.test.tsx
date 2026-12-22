@@ -64,12 +64,18 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/admin/jobs");
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.endsWith("/staff/checks")) return json({ rows: [], next: null });
     if (url === "/api/admin/jobs") return json({ jobs: [siteRow, testRow], nextCursor: null });
     if (url === "/api/admin/jobs/job-a") return json(siteJob);
     if (url === "/api/admin/jobs/job-t") return json(testJob);
     return json({ error: "unexpected" }, 500);
   });
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/staff/activity")) return json({ checks: 4, verified: 1, qualified: 0,
+      ads: [{ ad: "120252737435520564", checks: 2, verified: 1, qualified: 0 }] });
+    if (path.endsWith("/staff/review") && options?.body === "{}") return json({ rows: [], cursor: null });
+    return fetchMock(path, options);
+  });
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -77,7 +83,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe("the job list", () => {
   it("creates a private link per outreach message and clears stale results when the recipients change", async () => {
     renderPage();
-    fireEvent.click(await screen.findByText("Review job checks"));
+    await screen.findByText("No checks found.");
     fireEvent.click(await screen.findByText("Create outreach links"));
     fireEvent.change(screen.getByLabelText("Message label"), { target: { value: "Message A" } });
     const recipients = screen.getByLabelText(/Recipients \(one per/);
@@ -97,25 +103,31 @@ describe("the job list", () => {
     expect(JSON.stringify([window.localStorage, window.sessionStorage, window.location.href])).not.toContain("one@example.test");
   });
 
-  it("loads check summaries on demand and opens only the chosen private record", async () => {
-    renderPage();
-    fireEvent.click(await screen.findByText("Review job checks"));
-    const load = await screen.findByRole("button", { name: "Load checks" });
-    expect(fetchMock.mock.calls.some(([path]) => String(path).includes("/staff/check"))).toBe(false);
+  it("opens on checks with the exact ad and decrypts only the selected record", async () => {
     const row = { id: "43ae6783-bfe8-4dc6-bc3b-5cb9210163ab", source: "home", status: "completed",
       kind: "packing_kitting", characters: 42, startedAt: Date.now(), viaEmail: true, video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" };
     const cursor = { id: row.id, startedAt: row.startedAt };
-    fetchMock.mockResolvedValueOnce(json({ rows: [row], next: cursor }));
-    fireEvent.click(load);
-    const check = await screen.findByRole("button", { name: /completed.*home/ });
+    fetchMock.mockResolvedValueOnce(json({ rows: [row, { ...row, id: "ad", ad: "120252737435520564", viaEmail: false },
+      { ...row, id: "test", internalTest: true }], next: cursor }));
+    renderPage();
+    const check = await screen.findByRole("button", { name: /Homepage.*Email link.*completed/ });
+    expect(within(screen.getByRole("list", { name: "Job checks" })).getByText("Shelf picking")).toBeInTheDocument();
+    expect(screen.getByText("Meta · 120252737435520564")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Job checks" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/api/task-updates/staff/checks"]);
     // A check that used a video says so in its row (owner, 2026-12-20).
     expect(check).toHaveTextContent("Video · ");
+    const filter = screen.getByLabelText("Filter sources on this page");
+    fireEvent.change(filter, { target: { value: "120252737435520564" } });
+    expect(within(screen.getByRole("list", { name: "Job checks" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("Meta · 120252737435520564")).toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "all" } });
     const task = "Pack fragile glass ornaments.";
     expect(screen.queryByText(task)).toBeNull();
     fetchMock.mockResolvedValueOnce(json({ id: row.id, task, advice: { approach: "Try a padded tray." }, metadata: row,
       video: "A person wraps each ornament in tissue. Items handled: glass ornaments.",
       outreach: { recipient: "original@example.test", label: "Follow-up", reference: "0123456789ab", createdAt: Date.now() } }));
-    fireEvent.click(check);
+    fireEvent.click(screen.getByRole("button", { name: /Homepage.*Email link.*completed/ }));
     expect(await screen.findByText(task)).toBeInTheDocument();
     expect(screen.getByText("Try a padded tray.")).toBeInTheDocument();
     // What the check was told its video shows, under the description it came with.
@@ -137,9 +149,30 @@ describe("the job list", () => {
     }));
   });
 
+  it("hides a manually tagged test and lets staff bring it back without deleting it", async () => {
+    const row = { id: "test", source: "home", startedAt: Date.now(), characters: 65, status: "completed" };
+    fetchMock.mockResolvedValueOnce(json({ rows: [row], next: null }));
+    renderPage();
+    const show = await screen.findByRole("button", { name: /Unattributed.*completed/ });
+    fetchMock.mockResolvedValueOnce(json({ id: row.id, task: "Local example", metadata: {} }));
+    fireEvent.click(show);
+    fetchMock.mockResolvedValueOnce(json({ ok: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as internal test" }));
+    expect(await screen.findByText("No matching checks on this page.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/check-test", expect.objectContaining({
+      body: JSON.stringify({ id: row.id, internalTest: true }),
+    }));
+    fireEvent.click(screen.getByLabelText("Show internal tests"));
+    expect(screen.getByRole("button", { name: /Internal test.*completed/ })).toBeVisible();
+  });
+
   it("shows one row per job: the site's sentence or the test's label, where it stands, and when it was received", async () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
+    await screen.findByRole("list", { name: "Jobs" });
+    expect(screen.queryByText("Internal test: mug to tray")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Show internal tests"));
     const items = within(await screen.findByRole("list", { name: "Jobs" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("“Stack cartons onto the pallet.”");
@@ -149,14 +182,12 @@ describe("the job list", () => {
     expect(items[1]).toHaveTextContent("Internal test: mug to tray");
     expect(within(items[1]).getByText("Simulation ready")).toHaveClass("staff-tag");
     expect(items[1]).toHaveTextContent("Received Nov 16, 2026");
-    // No filter, search, stage chip or next action of its own.
-    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("search")).toBeNull();
   });
 
   it("keeps the privacy request queue, closed until opened", async () => {
     renderPage();
-    await screen.findByRole("list", { name: "Jobs" });
+    await screen.findByText("No checks found.");
     expect(screen.getByText("Account and data deletion requests", { selector: "summary" })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/account-deletion"))).toBe(false);
   });
@@ -176,6 +207,7 @@ describe("the job list", () => {
       return json({ error: "unexpected" }, 500);
     });
     renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
     const three = await screen.findByRole("group", { name: "Three numbers to watch" });
     expect(within(three).getAllByRole("heading", { level: 3 }).map(heading => heading.textContent))
       .toEqual(["Video to first response", "Video to first Apply", "Shared jobs with at least one Apply"]);
@@ -196,8 +228,20 @@ describe("the job list", () => {
     expect(screen.queryByRole("group", { name: "Three numbers to watch" })).toBeNull();
   });
 
+  it("shows ad totals and switches time ranges without reading a private record", async () => {
+    renderPage();
+    await screen.findByText("No checks found.");
+    fireEvent.click(screen.getByRole("button", { name: "Ad performance" }));
+    expect(await screen.findByText("2 of 4")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Period for totals and ad performance"), { target: { value: "14" } });
+    expect(await screen.findByText(/last 14 days/)).toHaveTextContent("2 of 4");
+    expect(screen.getByText(/120252737435520564/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/staff/check"))).toBe(false);
+  });
+
   it("marks Jobs in the staff nav, beside Companies and Numbers", async () => {
     renderPage();
+    await screen.findByText("No checks found.");
     const nav = screen.getByRole("navigation", { name: "Staff pages" });
     expect(within(nav).getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Jobs", "/admin/jobs"], ["Companies", "/admin/robot-team-access"], ["Numbers", "/admin/numbers"]]);
@@ -208,6 +252,7 @@ describe("the job list", () => {
 describe("a job's page", () => {
   it("opens a site's job with its name and place, where it stands from the API, what stopped it and what happened", async () => {
     renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
     fireEvent.click(await screen.findByRole("link", { name: /Stack cartons/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Dock 4" })).toBeInTheDocument();
     expect(window.location.search).toBe("?job=job-a");
@@ -451,7 +496,7 @@ it("reviews one private criterion and clears approval when the company changes",
   const slug = "c-" + "a".repeat(20);
   const actions: string[] = [];
   fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
-    if (input === "/api/admin/jobs") return json({ jobs: [], nextCursor: null });
+    if (input.endsWith("/staff/checks")) return json({ rows: [], next: null });
     if (!input.startsWith("/api/task-updates/")) return json({}, 500);
     expect(init?.headers).toMatchObject({ Authorization: "Bearer token", "X-CSRF-Token": "csrf" });
     expect(init?.referrerPolicy).toBe("no-referrer");
@@ -469,7 +514,9 @@ it("reviews one private criterion and clears approval when the company changes",
     return new Response(null, { status: 202 });
   });
   renderPage();
-  fireEvent.click(await screen.findByText("Review private requests"));
+  fireEvent.click(await screen.findByRole("button", { name: "Verified signups" }));
+  await screen.findByText("No matching signups on this page.");
+  fireEvent.click(screen.getByText("Filter requests and find matches"));
   // The row's own form comes after "Start from a change", which has a company link field too.
   const fill = async (label: string, value: string) => fireEvent.change((await screen.findAllByLabelText(label)).at(-1)!, { target: { value } });
   await fill("Area", "TX");
@@ -497,7 +544,7 @@ it("starts from a change, lists only the requests it fits, and prefills that lin
   const row = { id: "fits", task: "Stack sealed cases", kind: "palletizing", state: "TX", verifiedAt: 1, alerts: 0, failed: 0, queued: false,
     criterion: { barrier: "price" } };
   fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
-    if (input === "/api/admin/jobs") return json({ jobs: [], nextCursor: null });
+    if (input.endsWith("/staff/checks")) return json({ rows: [], next: null });
     if (!input.startsWith("/api/task-updates/staff/")) return json({}, 500);
     expect(init?.headers).toMatchObject({ Authorization: "Bearer token", "X-CSRF-Token": "csrf" });
     const action = input.split("/").at(-1)!, body = JSON.parse(String(init?.body));
@@ -507,7 +554,9 @@ it("starts from a change, lists only the requests it fits, and prefills that lin
     return new Response(null, { status: 202 });
   });
   renderPage();
-  fireEvent.click(await screen.findByText("Review private requests"));
+  fireEvent.click(await screen.findByRole("button", { name: "Verified signups" }));
+  await screen.findByText("No matching signups on this page.");
+  fireEvent.click(screen.getByText("Filter requests and find matches"));
   const start = await screen.findByRole("form", { name: "Start from a change" });
   fireEvent.change(within(start).getByLabelText("Fullshift company link"), { target: { value: "https://tryblueprint.io/companies/" + slug + "/" } });
   fireEvent.click(within(start).getByRole("button", { name: "Find matching requests" }));
@@ -529,14 +578,16 @@ it("starts from a change, lists only the requests it fits, and prefills that lin
 it("searches by a reviewed evidence key and pages with the same change", async () => {
   const bodies: unknown[] = [];
   fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
-    if (input === "/api/admin/jobs") return json({ jobs: [], nextCursor: null });
+    if (input.endsWith("/staff/checks")) return json({ rows: [], next: null });
     const body = JSON.parse(String(init?.body));
     bodies.push(body);
     return json({ rows: [{ id: "r" + bodies.length, task: "Pack bottles", kind: "packing_kitting", verifiedAt: 1, alerts: 0, failed: 0, queued: false,
       criterion: { barrier: "pace" } }], cursor: body.cursor ? null : "e".repeat(40) });
   });
   renderPage();
-  fireEvent.click(await screen.findByText("Review private requests"));
+  fireEvent.click(await screen.findByRole("button", { name: "Verified signups" }));
+  await screen.findByText("No matching signups on this page.");
+  fireEvent.click(screen.getByText("Filter requests and find matches"));
   const start = await screen.findByRole("form", { name: "Start from a change" });
   fireEvent.click(within(start).getByLabelText("Use a reviewed source instead"));
   fireEvent.change(within(start).getByLabelText("Reviewed evidence key"), { target: { value: "fixture-run" } });
@@ -552,6 +603,7 @@ describe("what the console shows is read when it is opened", () => {
   const renderApp = () => render(<QueryClientProvider client={queryClient}><AdminJobConsole /></QueryClientProvider>);
   afterEach(() => queryClient.clear());
   const openJob = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
     fireEvent.click(await screen.findByRole("link", { name: /Stack cartons/ }));
     await screen.findByRole("heading", { level: 1, name: "Dock 4" });
   };

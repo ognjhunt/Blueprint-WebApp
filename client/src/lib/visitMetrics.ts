@@ -94,11 +94,13 @@ export function reviewAd() {
   } catch { /* Private browsing or unavailable storage leaves the choice off. */ }
 }
 
-export function measurementHeaders(): Record<string, string> {
+export function measurementHeaders(forCheck?: "check"): Record<string, string> {
   try {
     const page = measurementPage();
     const visit = page && context(page);
-    return visit ? { "X-Fullshift-Visit": JSON.stringify(visit) } : {};
+    if (!visit) return {};
+    const checkAdNotice = forCheck && visit.analytics ? currentChoices().checkAdNotice : undefined;
+    return { "X-Fullshift-Visit": JSON.stringify({ ...visit, checkAdNotice }) };
   } catch { return {}; }
 }
 
