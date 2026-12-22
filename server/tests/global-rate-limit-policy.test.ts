@@ -52,6 +52,14 @@ describe("the baseline /api limit", () => {
     expect(await ask("/self-capture/uploads/token/parts/1", 1, "PUT")).toEqual({ 200: 1 });
   });
 
+  it("leaves a visit measurement to its own limit, so counting visits never spends the shared one", async () => {
+    const ask = await api();
+    expect(await ask("/measurement", 301, "POST")).toEqual({ 200: 301 });
+    expect(await ask("/Measurement/", 1, "POST")).toEqual({ 200: 1 });
+    expect(await ask("/measurement", 301)).toEqual({ 200: 300, 429: 1 });
+    expect(await ask("/measurement-x", 1, "POST")).toEqual({ 429: 1 });
+  });
+
   it("limits the signed routes too, higher", async () => {
     const ask = await api();
     expect(await ask("/Self-Capture/uploads/token/parts/1", 3001, "PUT")).toEqual({ 200: 3000, 429: 1 });

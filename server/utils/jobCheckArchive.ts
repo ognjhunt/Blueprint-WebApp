@@ -70,7 +70,7 @@ export function beginJobCheck(task: string, source: string | undefined, emailLin
     // Retrying an update cannot recreate a record deleted by staff.
     return trackBackgroundWork(save().catch(save).catch(() => warning("finish")));
   }
-  return { flags, telemetry, finish };
+  return { id, flags, telemetry, finish };
 }
 
 async function completed(a: JobAdvice, path: string) {

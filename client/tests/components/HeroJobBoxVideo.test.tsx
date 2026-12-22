@@ -7,6 +7,8 @@ import {
 import { takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
 import { videoSeconds } from "@/lib/videoSeconds";
 
+const metrics = vi.hoisted(() => ({ measure: vi.fn() }));
+vi.mock("@/lib/visitMetrics", () => metrics);
 vi.mock("@/lib/videoSeconds", () => ({ videoSeconds: vi.fn() }));
 
 const box = () => screen.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
@@ -18,7 +20,7 @@ function clip(name = "packing line.mp4", size = 24_500_000) {
 }
 const choose = (file: File) => act(async () => { fireEvent.change(picker(), { target: { files: [file] } }); });
 
-beforeEach(() => { vi.mocked(videoSeconds).mockReset().mockResolvedValue(31); });
+beforeEach(() => { metrics.measure.mockClear(); vi.mocked(videoSeconds).mockReset().mockResolvedValue(31); });
 afterEach(() => {
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
@@ -31,6 +33,17 @@ function availability(answer: unknown, ok = true) {
   return request;
 }
 const idle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+
+it("counts typed words once and keeps examples, filenames and text out of the events", async () => {
+  render(<HeroJobBox />);
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".hero-starter")!);
+  expect(metrics.measure).not.toHaveBeenCalled();
+  fireEvent.change(box(), { target: { value: "Stack boxes." } });
+  fireEvent.change(box(), { target: { value: "Stack the boxes." } });
+  await choose(clip("private.mp4"));
+  fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
+  expect(metrics.measure.mock.calls).toEqual([["job_typing"], ["video_selected"], ["check_clicked"]]);
+});
 
 // A video on the home page's box (owner, 2026-12-20). Optional: the box works exactly as before without one.
 describe("the home box's Add video", () => {

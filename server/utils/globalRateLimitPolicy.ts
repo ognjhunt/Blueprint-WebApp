@@ -14,6 +14,9 @@ export function isSignedBulkRoute(pathname: string) {
   return SIGNED_BULK_ROUTES.some((route) => route.test(pathname));
 }
 
+/** A visit measurement has a limit of its own (`routes/measurement.ts`), so counting visits never spends the site's. */
+const isMeasurement = (path: string, method: string) => method === "POST" && /^\/measurement\/?$/i.test(path);
+
 export function createRateLimiter({
   windowMs,
   limit,
@@ -23,8 +26,8 @@ export function createRateLimiter({
   windowMs: number;
   limit: number;
   prefix: string;
-  /** Takes the path below the mount. */
-  skip?: (path: string) => boolean;
+  /** Takes the path below the mount, and the method. */
+  skip?: (path: string, method: string) => boolean;
 }) {
   return rateLimit({
     windowMs,
@@ -33,7 +36,7 @@ export function createRateLimiter({
     legacyHeaders: false,
     store: createRateLimitRedisStore(prefix),
     keyGenerator: clientIpRateLimitKey,
-    skip: (req) => req.method === "OPTIONS" || skip(req.path),
+    skip: (req) => req.method === "OPTIONS" || skip(req.path, req.method),
     handler: (_req, res) => {
       res.status(429).json({ error: "Too many tries in a short time. Please wait a few minutes and try again." });
     },
@@ -48,7 +51,8 @@ export function apiRateLimiters() {
   const windowMs = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000);
   const limit = Number(process.env.RATE_LIMIT_MAX ?? 300);
   return [
-    createRateLimiter({ windowMs, limit, prefix: "rl:global:", skip: isSignedBulkRoute }),
+    createRateLimiter({ windowMs, limit, prefix: "rl:global:",
+      skip: (path, method) => isSignedBulkRoute(path) || isMeasurement(path, method) }),
     createRateLimiter({ windowMs, limit: limit * 10, prefix: "rl:signed:", skip: (path) => !isSignedBulkRoute(path) }),
   ];
 }

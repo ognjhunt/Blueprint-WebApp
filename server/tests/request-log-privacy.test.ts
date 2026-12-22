@@ -73,7 +73,7 @@ beforeAll(async () => {
   router.use((req, res) => { res.status(Number(req.query.answer ?? 503)).json({}); });
   for (const mount of ["/api/site-task-brief", "/api/your-jobs", "/api/site-claim", "/api/job-facts", "/api/site-visit",
     "/api/job-outcomes", "/api/company-application", "/api/account-invitations", "/api/company-sign-in", "/api/growth/email",
-    "/api/public/live-jobs", "/api/unlisted"]) app.use(mount, router);
+    "/api/public/live-jobs", "/api/unlisted", "/api/measurement", "/api/measurement-other"]) app.use(mount, router);
   app.use("/api/errors", errorsRouter);
   app.use(healthRouter);
   server = createServer(app);
@@ -137,6 +137,14 @@ describe("a request answered by a mounted router", () => {
     await ask("/API/Public/Live-Jobs");
     expect(requestLines()).toHaveLength(1);
     expect(await errors()).toBe(before + 1);
+  });
+
+  it("writes no line for a visit measurement, which would hold the visitor's address, and still alerts on its errors", async () => {
+    for (const url of ["/api/measurement", "/API/Measurement/?answer=204"]) await ask(url, { method: "POST" });
+    expect(requestLines()).toEqual([]);
+    expect(alerts[0]).toContain("- Latest: /api/measurement");
+    await ask("/api/measurement-other?answer=200");
+    expect(requestLines()).toHaveLength(1);
   });
 
   it("leaves health checks out of the alert", async () => {

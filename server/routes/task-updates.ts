@@ -1,3 +1,4 @@
+import { recordOutcome } from "../utils/measurement";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -41,7 +42,9 @@ async function padded<T>(action: Promise<T>) {
 }
 router.post("/request", handle(async (req, res) => {
   const input = requestSchema.parse(req.body);
-  await padded(requestUpdate(input, req.ip || "unknown"));
+  await padded(requestUpdate(input, req.ip || "unknown").then(id => {
+    if (id && !demoUpdatesEnabled()) recordOutcome(req, res, "email_requested", id);
+  }));
   // Same receipt for suppressed, duplicate, capped and new addresses.
   res.status(202).json({ ok: true });
 }));
@@ -49,7 +52,9 @@ router.post("/request", handle(async (req, res) => {
 const verify = z.object({ request: requestSchema, code: z.string().regex(/^\d{6}$/) }).strict();
 router.post("/verify", handle(async (req, res) => {
   const { request, code } = verify.parse(req.body);
-  const editToken = await padded(verifyForEditing(request, code));
+  const editToken = await padded(verifyForEditing(request, code, id => {
+    if (!demoUpdatesEnabled()) recordOutcome(req, res, "email_verified", id);
+  }));
   res.status(editToken ? 200 : 400).json(editToken ? { ok: true, editToken } : { ok: false });
 }));
 router.post("/details", handle(async (req, res) => {

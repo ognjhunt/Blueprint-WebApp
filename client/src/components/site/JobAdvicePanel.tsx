@@ -1,3 +1,4 @@
+import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { POSTING_OPEN } from "@/lib/client-env";
@@ -194,7 +195,9 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   }
 
   async function check(input: string, source: CheckSource) {
-    if (!enabled || exampleOnly || active.current) return;
+    if (!enabled || active.current) return;
+    if (source !== "home") measure("check_clicked");
+    if (exampleOnly) return;
     if (!safeAdviceText(input)) return setStatus("local");
     const controller = new AbortController();
     const { signal } = controller;
@@ -223,7 +226,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       takeHomeCheck();
       const file = takeHomeVideo();
       const request = fetch("/api/job-check", {
-        method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal,
+        method: "POST", headers: { ...headers, ...measurementHeaders() }, cache: "no-store", referrerPolicy: "no-referrer", signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: sentVideo }),
       });
       // Beside the check, never ahead of it.
@@ -236,6 +239,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (!result.facts && (!result.capability || !result.question)) throw new Error();
       if (!signal.aborted) {
         onReviewed(result);
+        measureResponse(response);
+        measure("check_result");
         setStatus("done");
         // The server says whether it used the video: the page claims it only then.
         const said = sentVideo ? videoAnswer(response) : "none";
@@ -349,7 +354,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
   return <div className="dj-advice">
     {failed && <JobSnapshot check={check} />}
     {failed && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
-    <button className={POSTING_OPEN ? "dj-chip" : "dj-chip dj-chip-solid"} type="button" aria-describedby="ai-notice" onClick={run}>
+    <button className={POSTING_OPEN ? "dj-chip" : "dj-chip dj-chip-solid"} type="button" aria-describedby="ai-notice" data-measure-target="check_job" onClick={run}>
       {failed ? "Try again" : "Check my job"}
     </button>
     <p id="ai-notice"><JobCheckNotice /></p>

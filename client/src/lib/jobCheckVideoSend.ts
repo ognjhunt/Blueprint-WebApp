@@ -1,3 +1,4 @@
+import { measurementHeaders } from "@/lib/visitMetrics";
 /**
  * Sending a video added to a job check (owner, 2026-12-20): one upload, then asking every three seconds until the server
  * has read it. It never throws and never holds the check back: the caller gets the video's id once it is read, or one
@@ -22,7 +23,7 @@ const REFUSALS: Readonly<Record<number, JobCheckVideoProblem>> = { 413: "too_lar
 
 const browserTransport: VideoTransport = {
   async upload(file, onPercent, signal) {
-    const headers = new Headers(await withAppCheckHeader(await withCsrfHeader({}, { refresh: true })));
+    const headers = new Headers({ ...await withAppCheckHeader(await withCsrfHeader({}, { refresh: true })), ...measurementHeaders() });
     // The page may have moved on while those were fetched; an abort that already happened fires no listener.
     if (signal.aborted) throw new Error("upload");
     return new Promise<Answer>((resolve, reject) => {

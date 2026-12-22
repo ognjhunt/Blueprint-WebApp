@@ -9,6 +9,7 @@ const fetchCsrfToken = async (signal: AbortSignal): Promise<string> => {
   const response = await fetch("/api/csrf", {
     credentials: "include",
     cache: "no-store",
+    referrerPolicy: "no-referrer",
     signal,
   });
 

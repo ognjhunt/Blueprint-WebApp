@@ -97,8 +97,8 @@ export function AppRoot({ ssrPath, helmetContext }: AppRootProps) {
     <HelmetProvider context={helmetContext}>
       <AuthProvider>
         <CanvasSurfaceSync />
-        <AppRoutes />
         <CookieConsent />
+        <AppRoutes />
       </AuthProvider>
     </HelmetProvider>
   );

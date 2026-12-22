@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentChoices, declined, saveChoices, CHOICES_KEY } from "./measurementConsent";
+import { installVisitMetrics, measure, measurementHeaders, measurementPage, measureResponse } from "./visitMetrics";
+
+const { config, firePixel, clearPixel, getCsrfToken } = vi.hoisted(() => ({
+  config: { analytics: true, replay: true, pixelId: "123456789" },
+  firePixel: vi.fn(), clearPixel: vi.fn(), getCsrfToken: vi.fn(async () => "csrf"),
+}));
+vi.mock("./client-env", () => ({ measurementConfig: () => config }));
+vi.mock("./metaPixel", () => ({ firePixel, clearPixel }));
+vi.mock("./campaignTags", () => ({ getCampaignTags: () => ({ campaign: "launch", source: "bad@email.example", referrerHost: "private" }) }));
+vi.mock("./csrf", () => ({ getCsrfToken }));
+const post = vi.fn(async (_url: string, _options: RequestInit) => ({ status: 200 }));
+let stop: ReturnType<typeof installVisitMetrics>;
+const events = () => post.mock.calls.map(([, options]) => JSON.parse(String(options.body)));
+const visit = () => JSON.parse(measurementHeaders()["X-Fullshift-Visit"]);
+const navigate = (to: string) => { history.pushState({}, "", to); window.dispatchEvent(new Event("popstate")); };
+
+beforeEach(() => {
+  config.analytics = config.replay = true;
+  localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers();
+  vi.clearAllMocks(); vi.stubGlobal("fetch", post); navigate("/");
+  Object.defineProperty(document, "hidden", { configurable: true, value: false });
+});
+afterEach(() => {
+  stop?.(); stop = undefined;
+  delete (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl;
+  vi.unstubAllGlobals(); vi.useRealTimers(); document.body.replaceChildren();
+});
+
+describe("optional public visit measurement", () => {
+  it("starts off, respects privacy signals and disallows sensitive routes or query strings", async () => {
+    stop = installVisitMetrics();
+    expect(measurementHeaders()).toEqual({});
+    expect(localStorage.length).toBe(0);
+    saveChoices({ analytics: true, marketing: true, replay: true });
+    for (const path of ["/admin/numbers", "/your-jobs/token", "/?token=private", "/#private", "/?utm_source=name%40example.com"]) {
+      navigate(path); expect(measurementPage()).toBeUndefined(); expect(measurementHeaders()).toEqual({});
+    }
+    Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: true });
+    navigate("/"); measure("job_typing");
+    expect(measurementHeaders()).toEqual({});
+    expect(clearPixel).toHaveBeenCalled(); await Promise.resolve();
+    expect(events()).toEqual([]);
+  });
+
+  it("uses stable consented identifiers, expires idle sessions, and discards unapproved campaign data", () => {
+    saveChoices({ ...declined, analytics: true });
+    const first = visit();
+    navigate("/jobs");
+    expect(visit()).toMatchObject({ page: "jobs", visitor: first.visitor, session: first.session, returning: false, tags: { campaign: "launch" } });
+    expect(first.tags).toEqual({ campaign: "launch" });
+    vi.advanceTimersByTime(31 * 60000);
+    expect(visit()).toMatchObject({ visitor: first.visitor, returning: true });
+    expect(visit().session).not.toEqual(first.session);
+  });
+
+  it("sends coarse enabled interactions only, caps idle time, and suspends hidden time", async () => {
+    saveChoices({ ...declined, analytics: true });
+    stop = installVisitMetrics();
+    document.body.innerHTML = '<button data-measure-target="example">sensitive text</button><input value="private">';
+    function click(selector: string) {
+      document.querySelector(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: 100, clientY: 100 }));
+    }
+    click("button"); click("input");
+    vi.advanceTimersByTime(90000); await Promise.resolve();
+    expect(events().filter(e => e.name === "click")).toHaveLength(1);
+    expect(events().find(e => e.name === "click")).not.toHaveProperty("x");
+    expect(JSON.stringify(events())).not.toMatch(/sensitive text|private/);
+    expect(events().reduce((sum, e) => sum + (e.activeMs || 0), 0)).toBe(30000);
+    saveChoices({ analytics: true, marketing: false, replay: true });
+    click("button"); await Promise.resolve();
+    expect(events().at(-1)).toMatchObject({ name: "click", target: "example", x: 1, y: 2 });
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange")); vi.advanceTimersByTime(60000); await Promise.resolve();
+    expect(events().reduce((sum, e) => sum + (e.activeMs || 0), 0)).toBe(30000);
+    expect(post.mock.calls[0][1]).toMatchObject({ keepalive: true, referrerPolicy: "no-referrer", headers: { "X-CSRF-Token": "csrf" } });
+    expect(firePixel).not.toHaveBeenCalled();
+  });
+
+  it("supports marketing alone and immediately revokes consent across tabs", async () => {
+    stop = installVisitMetrics();
+    saveChoices({ ...declined, marketing: true });
+    expect(visit()).toEqual({ ...declined, marketing: true, page: "home" });
+    expect(firePixel).toHaveBeenCalledTimes(1);
+    const headers = new Headers({ "X-Fullshift-Conversion": JSON.stringify({ name: "job_posted", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }) });
+    measureResponse({ headers }); expect(firePixel).toHaveBeenCalledTimes(2);
+    localStorage.removeItem(CHOICES_KEY);
+    window.dispatchEvent(new StorageEvent("storage", { key: CHOICES_KEY }));
+    measureResponse({ headers }); expect(firePixel).toHaveBeenCalledTimes(2);
+    expect(clearPixel).toHaveBeenCalled(); await Promise.resolve();
+    expect(events()).toEqual([]);
+  });
+
+  it("requires separate replay opt-in, expires stale consent, and rechecks consent before sending", async () => {
+    config.replay = false; saveChoices({ analytics: true, marketing: false, replay: true });
+    expect(currentChoices().replay).toBe(false);
+    stop = installVisitMetrics(); measure("check_clicked"); saveChoices(declined); await Promise.resolve();
+    expect(post).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 181 * 86400000);
+    expect(currentChoices()).toEqual({ ...declined, decided: false });
+    expect(sessionStorage.length).toBe(0);
+  });
+});

@@ -9,6 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 import { StaffShell } from "@/components/admin/StaffShell";
 import { MarketplaceNumbers, useMarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
 import { PilotReport } from "@/components/admin/PilotReport";
+import { VisitReport } from "@/components/admin/VisitReport";
+import { measurementConfig } from "@/lib/client-env";
 import { saveResponse, useAdminFetch } from "@/components/admin/adminFetch";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -165,6 +167,7 @@ export default function AdminNumbers() {
     <h1>Numbers</h1>
     <Collected />
     <MarketplaceNumbers />
+    {measurementConfig().analytics && <VisitReport />}
     <PilotReport />
     {first.isLoading ? null : <JobTotals />}
   </StaffShell>;

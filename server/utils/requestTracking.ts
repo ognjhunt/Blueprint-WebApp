@@ -33,6 +33,8 @@ export function trackRequests(options: {
       if (!lowered.startsWith("/health")) {
         options.monitor.record(res.statusCode, path);
       }
+      // A visit measurement leaves no access line: one would hold the visitor's address and browser.
+      if (/^\/api\/measurement\/?$/.test(lowered)) return;
       // Skip logging for non-API routes and health checks
       if (!lowered.startsWith("/api") && !lowered.startsWith("/health")) {
         return;

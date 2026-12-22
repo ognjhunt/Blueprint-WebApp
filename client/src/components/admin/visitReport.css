@@ -1,0 +1,25 @@
+.visit-report { border-top: 2px solid var(--site-ink); padding-top: 24px; }
+.visit-heading, .visit-period { display: flex; align-items: center; flex-wrap: wrap; }
+.visit-heading { gap: 12px; justify-content: space-between; }
+.visit-period { border: 1px solid var(--site-control); border-radius: var(--site-radius); overflow: hidden; }
+.visit-period button { min-height: 44px; padding: 6px 14px; background: var(--site-sheet); color: var(--site-ink); font: inherit; cursor: pointer; }
+.visit-period button[aria-pressed=true] { background: var(--site-action); color: white; font-weight: 700; }
+.visit-period button:focus-visible { outline-offset: -4px; }
+.visit-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); margin-inline: 0; gap: 1px; border: 1px solid var(--site-line); background: var(--site-line); }
+.visit-metrics div { background: var(--site-sheet); padding: 14px; }
+.visit-metrics dt { color: var(--site-muted); font-size: 14px; }
+.visit-metrics dd { font: inherit; font-weight: 700; font-size: 24px; margin: 0; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.visit-findings { padding: 16px; border-left: 3px solid var(--site-accent); background: var(--site-panel); }
+.visit-findings p { margin-top: 6px; }
+.visit-panel { border-bottom: 1px solid var(--site-line); margin-top: 0; }
+.visit-panel summary { padding: 14px 2px; font-weight: 700; cursor: pointer; }
+.visit-panel > div { display: grid; gap: 12px; padding: 0 0 20px; min-width: 0; }
+.visit-panel select { max-width: 260px; display: block; }
+.visit-table { overflow-x: auto; max-width: 100%; }
+.visit-table th, .visit-table td { white-space: nowrap; }
+.visit-map { display: grid; width: min(100%, 360px); gap: 2px; }
+.visit-map span { text-align: center; padding: 5px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.visit-step { border-left: 3px solid var(--site-accent); padding: 10px; font-variant-numeric: tabular-nums; }
+.visit-cost-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.visit-cost-inputs label { display: grid; align-content: end; gap: 4px; }
+.visit-cost-inputs input, .visit-cost-inputs select { max-width: 100%; min-width: 0; }

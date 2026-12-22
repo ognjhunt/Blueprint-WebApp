@@ -5,6 +5,7 @@ import { createServer } from "http";
 import { apiRateLimiters, createRateLimiter } from "./utils/globalRateLimitPolicy";
 
 import { registerRoutes } from "./routes";
+import { measurementRequestGuard } from "./routes/measurement";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic } from "./vite";
@@ -30,6 +31,8 @@ import {
 } from "./utils/public-artifacts";
 import { publicJobPagesRouter } from "./routes/public-job-pages";
 import { buildContentSecurityPolicy } from "./utils/contentSecurityPolicy";
+import { serveMetaPixelFrame } from "./utils/metaPixelFrame";
+import { META_FRAME_PATH } from "../client/src/lib/metaMeasurement";
 import { permissionsPolicyForPath } from "./utils/permissionsPolicy";
 import { describeSiteVideoEvidenceConfig } from "./utils/siteVideoEvidenceConfig";
 import { firebaseAuthProxy } from "./utils/firebaseAuthProxy";
@@ -112,6 +115,7 @@ app.use((req, _res, next) => {
   // without logging every forwarded chain.
   if (
     !clientIpSampleLogged &&
+    !/^\/api\/measurement\/?$/i.test(req.path) &&
     typeof req.headers["x-forwarded-for"] === "string" &&
     !req.path.startsWith("/health")
   ) {
@@ -188,6 +192,8 @@ app.use(
   /^\/api\/self-capture\/uploads\/[^/]+\/bundle$/,
   express.json({ limit: process.env.SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT || "8mb", verify: captureRawBody }),
 );
+// Bound even chunked measurement bodies and avoid retaining a second, raw copy.
+app.post("/api/measurement", ...measurementRequestGuard);
 app.use(captureOwnerRawBody);
 app.use(websitePreparationRawBody);
 const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });
@@ -216,6 +222,8 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+app.get(META_FRAME_PATH, serveMetaPixelFrame);
 
 // Configure CORS - restrict in production. Without ALLOWED_ORIGINS the
 // production default is the two public hostnames only; localhost origins are

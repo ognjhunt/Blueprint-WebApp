@@ -1,3 +1,4 @@
+import { recordOutcome } from "../utils/measurement";
 import { randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import os from "node:os";
@@ -38,12 +39,16 @@ router.post("/", async (req, res) => {
     }
   }
   const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink, seen ? video : undefined, input.data.consent);
+  // The automatic second pass supplements the same displayed check with its video.
+  const measured = req.get("X-Job-Check-Source") !== "video";
+  if (measured) recordOutcome(req, res, "check_started", check.id);
   // Said with the answer, so the page claims a video only for an answer that had one.
   if (seen) res.set("X-Job-Check-Video", "used");
   else if (unreachable) res.set("X-Job-Check-Video", "unavailable");
   // A used video is kept as long as its check, not the one day an unused one gets.
   if (seen && video) void trackBackgroundWork(Promise.resolve(claimJobCheckVideo(video)).catch(() => false));
   if (!getUsableOpenAiApiKey()) {
+    if (measured) recordOutcome(req, res, "check_failed", check.id);
     void check.finish({ failure: { reason: "disabled" } });
     logger.warn({ event: "job_review_failed", reason: "disabled" }, "Job review unavailable");
     return res.sendStatus(503);
@@ -58,6 +63,7 @@ router.post("/", async (req, res) => {
   } catch (error) {
     // Only a coarse failure class. Never log the provider response or task.
     const failure = controller.signal.aborted ? { reason: "disconnected" } : reviewFailure(error);
+    if (measured) recordOutcome(req, res, "check_failed", check.id);
     void check.finish({ failure });
     if (controller.signal.aborted) return;
     const timeout = failure.reason === "timeout";
@@ -68,6 +74,7 @@ router.post("/", async (req, res) => {
   if (controller.signal.aborted) return;
   logger.info({ event: "job_review_completed", flags: [...flags], clarification: !!advice.uncertain,
     overTenSeconds: performance.now() - start >= 10_000 }, "Job review completed");
+  if (measured) recordOutcome(req, res, "check_completed", check.id);
   res.json(advice);
 });
 
@@ -128,6 +135,7 @@ router.post("/video", async (req, res, next) => {
     failure = error;
   }
   await unlink(file.path).catch(() => undefined);
+  if (stored && !gone) recordOutcome(req, res, "video_uploaded", stored);
   return stored ? res.status(201).json({ video: stored }) : refuse(res, failure);
 });
 

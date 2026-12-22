@@ -1,0 +1,260 @@
+import { getCsrfToken } from "./csrf";
+import { clearPixel, firePixel } from "./metaPixel";
+import { MEASUREMENT_ID } from "./metaMeasurement";
+import { getCampaignTags } from "./campaignTags";
+import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
+import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
+
+const VISITOR = "fullshift.measurement.visitor.v1";
+const SESSION = "fullshift.measurement.session.v1";
+const VISITOR_LIFE = 180 * 86400000;
+const SESSION_IDLE = 30 * 60000;
+const ACTIVE_IDLE = 30000;
+const uuid = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
+const campaignKeys = new Set(["ref", "utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "fbclid", "ad_id", "adset_id", "campaign_id"]);
+
+// The inline bootstrap strips invitation fragments before React loads. Keep the
+// whole document private even after the form consumes the one-time token.
+const privateEntry = typeof window !== "undefined" && Boolean(
+  window.__jobEmailLink || (window as Window & { __fullshiftReview?: string }).__fullshiftReview,
+);
+
+/** Exact public pages only. An invitation token, private hash or unexpected query fails closed. */
+export function measurementPage(): MeasurePage | undefined {
+  if (typeof window === "undefined" || privateEntry || location.hash) return;
+  const page = (Object.keys(PAGE_PATHS) as MeasurePage[]).find(k => PAGE_PATHS[k] === location.pathname);
+  if (!page) return;
+  const params = new URLSearchParams(location.search);
+  for (const [key, value] of params) {
+    if (!campaignKeys.has(key) || !/^[a-zA-Z0-9_.-]{1,512}$/.test(value)) return;
+  }
+  return page;
+}
+
+function removeIdentifiers() {
+  try { localStorage.removeItem(VISITOR); sessionStorage.removeItem(SESSION); } catch { /* blocked storage */ }
+}
+
+function safeTags(input: MeasureSource): MeasureSource {
+  const tags: MeasureSource = {};
+  for (const key of ["source", "medium", "campaign", "ad", "ref", "adset"] as const) {
+    const value = input?.[key];
+    if (typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value)) tags[key] = value;
+  }
+  return tags;
+}
+
+function context(page: MeasurePage): VisitContext | undefined {
+  const { analytics, marketing, replay } = currentChoices();
+  if (!analytics && !marketing) return;
+  const result: VisitContext = { analytics, marketing, replay, page };
+  if (!analytics) return result;
+  try {
+    const now = Date.now();
+    const old = JSON.parse(localStorage.getItem(VISITOR) || "null");
+    const known = !!old && uuid.test(old.id) && old.until > now && old.until <= now + VISITOR_LIFE;
+    const visitor = known ? old.id as string : crypto.randomUUID();
+    if (!known) localStorage.setItem(VISITOR, JSON.stringify({ id: visitor, until: now + VISITOR_LIFE }));
+    let session = JSON.parse(sessionStorage.getItem(SESSION) || "null");
+    if (!session || !uuid.test(session.id) || session.visitor !== visitor || typeof session.last !== "number" ||
+        session.last > now || now - session.last >= SESSION_IDLE) {
+      session = { id: crypto.randomUUID(), visitor, returning: known, tags: safeTags(getCampaignTags()) };
+    }
+    session.last = now;
+    sessionStorage.setItem(SESSION, JSON.stringify(session));
+    return {
+      ...result, visitor, session: session.id, returning: session.returning === true,
+      tags: safeTags(session.tags), device: innerWidth < 768 ? "mobile" : innerWidth < 1024 ? "tablet" : "desktop",
+    };
+  } catch {
+    return marketing ? { ...result, analytics: false, replay: false } : undefined;
+  }
+}
+
+export function measurementHeaders(): Record<string, string> {
+  try {
+    const page = measurementPage();
+    const visit = page && context(page);
+    return visit ? { "X-Fullshift-Visit": JSON.stringify(visit) } : {};
+  } catch { return {}; }
+}
+
+export function measureResponse(response: { headers: { get(name: string): string | null } }) {
+  try {
+    const page = measurementPage();
+    if (!page || !currentChoices().marketing) return;
+    const { name, id } = JSON.parse(response.headers.get("X-Fullshift-Conversion") || "null");
+    if (OUTCOMES.includes(name) && typeof id === "string" && MEASUREMENT_ID.test(id))
+      firePixel(name as OutcomeName, id, page);
+  } catch { /* No confirmed event on this response. */ }
+}
+
+type Details = Pick<ClientMeasurement, "activeMs" | "depth" | "target" | "x" | "y">;
+
+async function transmit(event: ClientMeasurement) {
+  let refresh = false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await getCsrfToken({ refresh });
+    const choices = currentChoices();
+    if (!choices.analytics || (event.replay && !choices.replay)) return;
+    const response = await fetch("/api/measurement", {
+      method: "POST", credentials: "same-origin", referrerPolicy: "no-referrer", keepalive: true,
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+      body: JSON.stringify({ ...event, marketing: event.marketing && choices.marketing }),
+    }).catch(() => undefined);
+    if (response && response.status !== 403 && response.status < 500) return;
+    refresh = response?.status === 403;
+  }
+}
+
+function record(name: ClientEventName, page: MeasurePage, details: Details = {}) {
+  const visit = context(page);
+  if (!visit) return;
+  const id = crypto.randomUUID();
+  if (name === "page_view" && visit.marketing) firePixel(name, id, page);
+  if (visit.analytics) void transmit({ ...visit, ...details, name, id }).catch(() => {});
+}
+
+export function measure(name: ClientEventName) {
+  try {
+    const page = measurementPage();
+    if (page) record(name, page);
+  } catch { /* Optional measurement cannot interrupt a form. */ }
+}
+
+function clickTarget(el: Element): ClientMeasurement["target"] {
+  const marked = el.closest("[data-measure-target]")?.getAttribute("data-measure-target");
+  const explicit = CLICK_TARGETS.find(target => target === marked);
+  if (explicit) return explicit;
+  if (el.closest("nav,header,footer")) return "navigation";
+  const href = el.closest("a")?.getAttribute("href")?.split(/[?#]/)[0];
+  if (href === "/jobs") return "jobs";
+  if (href === "/companies") return "company";
+  if (href === "/post") return "post_job";
+  return el.closest("a") ? "link" : "button";
+}
+
+const bucket = (point: number, extent: number) => Math.max(0, Math.min(19, Math.floor(20 * point / Math.max(1, extent))));
+
+/** Installed once from the browser entry point, never during prerendering. */
+let installed = false;
+
+export function installVisitMetrics() {
+  const options = measurementOptions();
+  if ((!options.analytics && !options.marketing) || installed || typeof globalThis.crypto?.randomUUID !== "function") return;
+  let page: MeasurePage | undefined;
+  let analytics = false, marketing = false, initialized = false;
+  let latestActivity = Date.now(), measuredAt = latestActivity, deepest = 0;
+  let lastViewedSession: string | undefined;
+  function flush() {
+    const now = Date.now();
+    const activeMs = Math.min(ACTIVE_IDLE, Math.max(0, Math.min(now, latestActivity + ACTIVE_IDLE) - measuredAt));
+    measuredAt = now;
+    if (analytics && page && activeMs > 0) record("active_time", page, { activeMs });
+  }
+  function sync() {
+    const next = measurementPage(), choices = currentChoices();
+    if (!choices.analytics && (!initialized || analytics)) removeIdentifiers();
+    initialized = true;
+    if (marketing && (!choices.marketing || (page && !next))) clearPixel();
+    if (next === page && analytics === choices.analytics && marketing === choices.marketing) return;
+    if (choices.analytics && page && page !== next && !document.hidden) flush();
+    const changedPage = next !== page;
+    const newAnalytics = choices.analytics && (!analytics || changedPage);
+    const newMarketing = choices.marketing && (!marketing || changedPage);
+    page = next;
+    analytics = choices.analytics;
+    marketing = choices.marketing;
+    measuredAt = latestActivity = Date.now();
+    deepest = 0;
+    if (page && (newAnalytics || newMarketing)) {
+      const visit = context(page);
+      if (!visit) return;
+      const id = crypto.randomUUID();
+      if (visit.marketing && newMarketing) firePixel("page_view", id, page);
+      if (visit.analytics && newAnalytics) {
+        lastViewedSession = visit.session;
+        void transmit({ ...visit, id, name: "page_view" }).catch(() => {});
+      }
+    }
+  }
+  function resume(now: number) {
+    if (page && analytics && now - latestActivity >= SESSION_IDLE) {
+      const visit = context(page);
+      if (visit?.analytics && visit.session !== lastViewedSession) {
+        lastViewedSession = visit.session;
+        deepest = 0;
+        const id = crypto.randomUUID();
+        void transmit({ ...visit, id, name: "page_view" }).catch(() => {});
+        if (visit.marketing) firePixel("page_view", id, page);
+      }
+    }
+    measuredAt = latestActivity = now;
+  }
+  function activity() {
+    sync();
+    if (!page || !analytics || document.hidden) return;
+    const now = Date.now();
+    if (now - latestActivity > ACTIVE_IDLE) { flush(); resume(now); }
+    else latestActivity = now;
+  }
+  function visibility() {
+    sync();
+    if (document.hidden) flush();
+    else resume(Date.now());
+  }
+  function clicked(event: MouseEvent) {
+    activity();
+    if (!page || !analytics || !(event.target instanceof Element) ||
+        event.target.closest("[data-measure-ignore],input,textarea,select,[contenteditable],label")) return;
+    const control = event.target.closest("button,a[href],[role=button],summary");
+    if (!control) return;
+    const details: Details = { target: clickTarget(control) };
+    if (event.detail > 0 && currentChoices().replay) {
+      const root = document.documentElement;
+      details.x = bucket(event.pageX, Math.max(innerWidth, root.scrollWidth));
+      details.y = bucket(event.pageY, Math.max(innerHeight, root.scrollHeight));
+    }
+    record("click", page, details);
+  }
+  function scrolled() {
+    activity();
+    if (!page || !analytics) return;
+    const range = document.documentElement.scrollHeight - innerHeight;
+    if (range <= 0) return;
+    const depth = Math.min(100, 25 * Math.floor(4 * (window.scrollY + 1) / range));
+    if (depth > deepest) { deepest = depth; record("scroll", page, { depth }); }
+  }
+  function stored(event: StorageEvent) { if (!event.key || event.key === CHOICES_KEY) sync(); }
+  function tick() { sync(); if (!document.hidden) flush(); }
+  function leave() { if (!document.hidden) flush(); }
+  installed = true;
+  sync();
+  window.addEventListener(CHOICES_CHANGED, sync);
+  window.addEventListener("storage", stored);
+  window.addEventListener("pagehide", leave);
+  window.addEventListener("pageshow", visibility);
+  // Wouter emits pushState/replaceState alongside the native history events.
+  const historyEvents = ["hashchange", "popstate", "pushState", "replaceState"];
+  for (const name of historyEvents) window.addEventListener(name, sync);
+  document.addEventListener("visibilitychange", visibility);
+  document.addEventListener("pointerdown", activity, { passive: true });
+  document.addEventListener("keydown", activity);
+  document.addEventListener("click", clicked, true);
+  window.addEventListener("scroll", scrolled, { passive: true });
+  const interval = window.setInterval(tick, 15000);
+  return () => {
+    installed = false;
+    clearInterval(interval);
+    window.removeEventListener(CHOICES_CHANGED, sync);
+    window.removeEventListener("storage", stored);
+    window.removeEventListener("pagehide", leave);
+    window.removeEventListener("pageshow", visibility);
+    for (const name of historyEvents) window.removeEventListener(name, sync);
+    document.removeEventListener("visibilitychange", visibility);
+    document.removeEventListener("pointerdown", activity);
+    document.removeEventListener("keydown", activity);
+    document.removeEventListener("click", clicked, true);
+    window.removeEventListener("scroll", scrolled);
+  };
+}

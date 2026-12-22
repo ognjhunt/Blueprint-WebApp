@@ -1,3 +1,4 @@
+import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -412,6 +413,14 @@ const draftHasMore = (draft: SiteCaptureDraft) => hasJobDetails(draft.details) |
 function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, reviewed }: { reviewed?: ReviewedTask; storageKey: string | null;
   onSavedChange?: (saved: boolean) => void; onHeadingChange?: (heading: string) => void }) {
   const { currentUser, loading } = useAuth();
+  const measuredTyping = useRef(false);
+  const postStarted = useRef(false);
+  function beginPost() {
+    if (!postStarted.current) {
+      postStarted.current = true;
+      measure("post_started");
+    }
+  }
   const [initial] = useState(() => (storageKey ? readSiteCaptureRecovery(storageKey) : null) ?? newSiteCaptureRecovery());
   const recovery = useRef<SiteCaptureRecovery>(initial);
   const [pending, setPending] = useState(initial.pending);
@@ -1249,6 +1258,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       setExploring(false);
       choosePriority(null);
       setAnswer("");
+      measuredTyping.current = false;
+      postStarted.current = false;
       recovery.current = fresh;
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
       const length = draftLength(fresh.draft);
@@ -1308,6 +1319,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     if (operationInFlight.current || state.status === "working" || loading
       || (!retained && claudeAuthoringRequested && !claudeConsent)
       || (!retained && solAgentsRequested && !solAgentsConsent)) return;
+    beginPost();
     // Never guess a country: it comes only from a place the person picked (below).
     // The email is checked here with the server's own rule, so an address we cannot send to never creates a request.
     const typedEmail = !retained && !currentUser ? checkEmail(String(new FormData(formRef.current!).get("startEmail") ?? "")) : null;
@@ -1527,7 +1539,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       savedToWorkspace = endpoint === "/api/workspace/capture-start";
       const submissionRegion = frozen.value.draft.region;
       const submissionFootageWanted = frozen.value.draft.method === "upload" && submissionRegion !== "non_us";
-      const post = (url: string) => fetch(url, { method: "POST", credentials: "include", headers, body });
+      const post = (url: string) => fetch(url, { method: "POST", credentials: "include", headers: { ...headers, ...measurementHeaders() }, body });
       let response = await post(endpoint);
       if (!active.current) return;
       if (savedToWorkspace && response.status === 403) {
@@ -1597,6 +1609,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         return;
       }
 
+      measureResponse(response);
       const acknowledgementSaved = await retain({ ...frozen.value, pending: { ...recovery.current.pending!, acknowledged: true } });
       if (!active.current) return;
       if (!acknowledgementSaved) {
@@ -1845,7 +1858,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
             {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
               <p>Just your email.{POSTING_OPEN && " Nothing gets posted."}</p></div>}
-            <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
+            <button type="button" id="request-updates" data-measure-target="email_updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
               disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
           </div>} />
   );
@@ -1948,6 +1961,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
+                if (length && !measuredTyping.current) {
+                  measuredTyping.current = true;
+                  measure("job_typing");
+                }
                 setFromLink(false);
                 setTaskLength(length, event.currentTarget.value);
                 const total = composedLength(length, endsSentence(event.currentTarget.value), detailsNow.current, kindNow.current);
@@ -2034,8 +2051,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             checkAgain={review ? checkAgain : undefined} />)}
           {/* Posting off: the page's one button, as in the home box, before there is a job of the person's own to check. */}
           {!canPost && (taskEmpty || (exampleOnly && !compact && !editingJob)) && <div className="dj-check-start">
-            <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} onClick={() => {
-              if (!taskEmpty) return setExampleChecked(true);
+            <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} data-measure-target="check_job" onClick={() => {
+              if (!taskEmpty) {
+                measure("check_clicked");
+                return setExampleChecked(true);
+              }
               setTaskError(HERO_EMPTY_PRESS_PHONE);
               document.getElementById("start-task")?.focus();
             }}>{HERO_BOX_CONTINUE}</button>
@@ -2062,7 +2082,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         {!checking && !inlineTask && (canPost || !taskEmpty) && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
-        {canPost && <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
+        {canPost && <section id="post-details" onInput={beginPost} hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
           {reviewWords && hasMoney(allWords) && <p>Check the description without pay before posting.</p>}
           {reviewWords && hasMoney(allWords) && <p>{withoutPay(composeJobDescription(reviewWords, details, kind))}</p>}
@@ -2223,8 +2243,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </> : comparison}
         </div>}
         {canPost && showPostChoice && !checking && !editingJob && !needsTask && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
-          aria-controls="post-details" onClick={() => {
+          aria-controls="post-details" data-measure-target="post_job" onClick={() => {
             // Move focus in this press. A delayed focus can close a new address lookup.
+            beginPost();
             flushSync(() => setExploring(false));
             document.getElementById("start-post-heading")?.focus();
           }}>Post a job</button>}

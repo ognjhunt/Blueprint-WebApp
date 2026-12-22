@@ -799,7 +799,10 @@ it("invalidates stale staff approval and prior edit access when matching details
   const { verifyForEditing, editMatch } = await import("../utils/taskUpdates");
   await requestUpdate(request, "local");
   const stop = mail().split("\n").at(-1)!;
-  const token = await verifyForEditing(request, code());
+  const converted = vi.fn();
+  const token = await verifyForEditing(request, code(), converted);
+  expect(await verifyForEditing(request, code(), converted)).toBe(false);
+  expect(converted.mock.calls).toEqual([[record()[0].split("/")[1]]]);
   if (!token) throw Error("Expected a verified tab");
   await new Promise(resolve => setTimeout(resolve, 5));
   publish();

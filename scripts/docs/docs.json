@@ -36,6 +36,7 @@
     "docs/reference/ai-robot-deployment-companies.md": "data",
     "docs/reliability/2026-12-13/firestore-query-audit.md": "record",
     "docs/runbooks/DATA_BACKUP_AND_DR_RUNBOOK.md": "runbook",
+    "docs/runbooks/fullshift-website-measurement.md": "runbook",
     "docs/runbooks/account-data-deletion.md": "runbook",
     "docs/runbooks/account-notice-email.md": "runbook",
     "docs/runbooks/beta-monitoring.md": "runbook",
