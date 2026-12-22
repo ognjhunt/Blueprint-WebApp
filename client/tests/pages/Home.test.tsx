@@ -801,6 +801,60 @@ describe("Site-led homepage", () => {
     }
   });
 
+  it("keeps the matching example first while only the top of its video is visible", () => {
+    const visibility: Array<(ratio: number) => void> = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean; intersectionRatio: number }>) => void) {}
+      observe(element: Element) {
+        const show = (ratio: number) => this.callback([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+        if (element.matches(".clip-media")) visibility.push(show);
+        show(element.matches(".clip-media") ? 0.2 : 1);
+      }
+      disconnect() {}
+    });
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<Home />);
+      const [first] = videos(container);
+      act(() => { vi.advanceTimersByTime(15000); });
+      expect(first).not.toHaveAttribute("aria-hidden");
+      expect(sourcesOf(first)).toEqual([]);
+      act(() => { visibility.forEach(show => show(1)); });
+      expect(sourcesOf(first)).toEqual(sourcesOfClip("pack-orders"));
+      act(() => { vi.advanceTimersByTime(11000); });
+      expect(first).toHaveAttribute("aria-hidden", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds a finished action for reading and allows a full replay before advancing", () => {
+    inView();
+    vi.useFakeTimers();
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
+    try {
+      const { container } = render(<Home />);
+      const [first, fold, cases, portion] = videos(container);
+      for (const video of [first, fold, cases]) expect(video.loop).toBe(false);
+      expect(portion.loop).toBe(true);
+      act(() => { vi.advanceTimersByTime(9500); });
+      first.currentTime = 3.5;
+      fireEvent.ended(first);
+      fireEvent.click(screen.getByRole("button", { name: "Replay example" }));
+      expect(first.currentTime).toBe(0);
+      expect(play.mock.instances.at(-1)).toBe(first);
+      fireEvent.play(first);
+      expect(screen.queryByRole("button", { name: "Replay example" })).toBeNull();
+      act(() => { vi.advanceTimersByTime(4000); });
+      expect(first).not.toHaveAttribute("aria-hidden");
+      act(() => { vi.advanceTimersByTime(7000); });
+      expect(fold).not.toHaveAttribute("aria-hidden");
+    } finally {
+      play.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("plays only the shown clip, and none while paused", () => {
     inView();
     const { container } = render(<Home />);
@@ -1003,7 +1057,7 @@ it.each([
   ["120252725164200564", "Pack orders", "Pick the items", "Pack orders into cartons", "leaking bottles"],
   ["120252737493370564", "Fold towels", "Fold clean towels", "Fold towels and linens", "tangled"],
   ["120252737435520564&fs_example=pick", "Pick items", "Pick bagged shirts", "Pick items from shelves", "Sizes look alike"],
-])("matches the first prompt, starter and illustration to %s without autofilling a task", (ad, title, prompt, name, detail) => {
+])("matches the first prompt, starter and video to %s without autofilling a task", (ad, title, prompt, name, detail) => {
   const original = window.location.href;
   try {
     history.replaceState({}, "", adLink + ad);
@@ -1021,15 +1075,21 @@ it.each([
     const card = within(screen.getByRole("region", { name: "Example job" }));
     expect(card.getByRole("heading", { name })).toBeVisible();
     expect(screen.getByText("Hear when there’s a match")).toBeVisible();
+    const slug = { "Pick items": "pick-shelves", "Stack cases": "palletize", "Pack orders": "pack-orders", "Fold towels": "fold-towels" }[title];
+    const video = view.container.querySelector(".clip-media video:not([aria-hidden])");
+    expect(video).toHaveAttribute("poster", `/example-clip-posters/${slug}.webp`);
+    expect(video).not.toHaveAttribute("loop");
+    if (title === "Pack orders") {
+      expect(screen.getByRole("list", { name: "Example description" })).toHaveTextContent("bottles, tubes, jars and small boxes");
+    }
     if (title === "Pick items") {
-      expect(card.getByRole("img")).toHaveAttribute("src", "/illustrations/shelf-picking.webp");
       expect(card.queryByRole("list", { name: "Example estimate" })).toBeNull();
       expect(card.getByText("What to test at your site")).toBeVisible();
       expect(card.getAllByRole("listitem")).toHaveLength(3);
       fireEvent.click(card.getByRole("button", { name: "Next example" }));
       expect(card.getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
       fireEvent.click(card.getByRole("button", { name: "Previous example" }));
-      expect(card.getByRole("img")).toBeVisible();
+      expect(video).not.toHaveAttribute("aria-hidden");
     }
     fireEvent.click(starters[0]);
     expect((field as HTMLTextAreaElement).value.startsWith(prompt)).toBe(true);

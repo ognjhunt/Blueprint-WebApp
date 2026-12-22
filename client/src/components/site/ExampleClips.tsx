@@ -3,7 +3,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 import { LineIcon } from "@/components/site/BenchArt";
 import { NO_RESPONSES_YET, companyAliasName, siteResponseTag, usdInWords } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
-import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, clipDisplaySeconds, clipPoster, clipSources, isShortAction, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
 import { itemNoun, offerAMonth, savingAMonth, todayAMonth, usd, usdCents } from "@/lib/jobEstimate";
 import type { PilotOfferTerms } from "@/lib/pilotOffers";
 
@@ -12,8 +12,8 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * /jobs). The home page's hero shows six (the kinds of its "Start from an example" tiles) with the example company
  * answers; Find jobs shows the other six in a section of its own, with no answers, since there the reader is a company.
  *
- * A clip is a muted loop of about 11 seconds. It plays only while in view and, under "reduce motion", starts paused on its
- * poster with a Play button. The card moves to the next clip after the current clip's own length (`clipSeconds`), unless
+ * Clips play muted only while in view and, under "reduce motion", start paused on a poster with a Play button.
+ * Short actions hold their final frame for reading. The card advances after `clipDisplaySeconds`, unless
  * paused, held by keyboard focus or by the page (`holdMotion`, while the visitor types beside it), or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
  *
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
@@ -28,15 +28,18 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * the link with the scripts the page needs to show its open jobs.
  */
 
-function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObserverInit): boolean {
-  const [seen, setSeen] = useState(false);
+// The card header can be on screen while the robot is still below the fold on a phone.
+const HERO_VIDEO_THRESHOLD = 0.7;
+
+function useSeen(ref: React.RefObject<Element | null>, { rootMargin, threshold = 0 }: { rootMargin?: string; threshold?: number }, initial = false): boolean {
+  const [seen, setSeen] = useState(initial);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined" || !ref.current) { setSeen(true); return; }
-    const observer = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), options);
+    const observer = new IntersectionObserver(([entry]) =>
+      setSeen(entry.isIntersecting && (entry.intersectionRatio ?? 1) >= threshold), { rootMargin, threshold });
     observer.observe(ref.current);
     return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ref, rootMargin, threshold]);
   return seen;
 }
 
@@ -93,10 +96,11 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
  * sources on the server or in the first client render (so it hydrates); the active one gets them once the card is seen; the next gets them once
  * the active clip can play through and the card is in view. Hidden ones are paused (and wound back), `aria-hidden` and not focusable.
  */
-function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; active: number; paused: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
+function ClipStack({ clips, active, paused, onReplay, box }: { clips: readonly ExampleClip[]; active: number; paused: boolean;
+  onReplay: () => void; box: React.RefObject<HTMLDivElement> }) {
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
-  const visible = useSeen(box, { threshold: 0.3 });
+  const [finished, setFinished] = useState<number>();
+  const visible = useSeen(box, { threshold: HERO_VIDEO_THRESHOLD });
   const [ready, setReady] = useState<ReadonlySet<number>>(() => new Set());
   const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set());
   const next = (active + 1) % clips.length;
@@ -121,19 +125,26 @@ function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; a
     <div className="clip-media" ref={box}>
       {clips.map((clip, i) => {
         const shown = i === active;
-        if (clip.still) return shown
-          ? <img key={clip.slug} className="clip-video clip-stacked" src={clip.still} alt={clipLabel(clip)} onLoad={() => markReady(i)} />
-          : null;
         const has = gets(i);
         return (
           <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
-            muted loop playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
+            muted loop={!isShortAction(clip)} playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
+            onEnded={() => { if (shown) setFinished(i); }} onPlay={() => { if (shown) setFinished(undefined); }}
             aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
             onCanPlayThrough={() => markReady(i)}>
             {has && <ClipSources slug={clip.slug} />}
           </video>
         );
       })}
+      {finished === active && !paused && (
+        <button type="button" className="clip-replay" aria-label="Replay example" onClick={() => {
+          const video = videos.current[active];
+          if (!video) return;
+          video.currentTime = 0;
+          void video.play().catch(() => undefined);
+          onReplay();
+        }}><LineIcon name="play" /> Replay</button>
+      )}
     </div>
   );
 }
@@ -143,18 +154,12 @@ function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; a
  * off screen, not while the browser tab is hidden. The timer starts again from zero each time any of those, or `key` (the
  * current example), changes. `onAdvance` is read through a ref, so it need not be stable.
  */
-export function useAutoAdvance(root: React.RefObject<Element | null>, { delayMs, stopped, key, onAdvance }:
-  { delayMs: number; stopped: boolean; key: unknown; onAdvance: () => void }) {
-  const [inView, setInView] = useState(true);
+export function useAutoAdvance(root: React.RefObject<Element | null>, { delayMs, stopped, key, onAdvance, threshold = 0 }:
+  { delayMs: number; stopped: boolean; key: unknown; onAdvance: () => void; threshold?: number }) {
+  const inView = useSeen(root, { threshold }, true);
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
   const advance = useRef(onAdvance);
   advance.current = onAdvance;
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || !root.current) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
-    observer.observe(root.current);
-    return () => observer.disconnect();
-  }, [root]);
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState !== "hidden");
     document.addEventListener("visibilitychange", onChange);
@@ -239,8 +244,10 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
   const [choice, setPaused] = useState<boolean>();
   const paused = choice ?? reduced;
   const [held, setHeld] = useState(false);
-  const root = useRef<HTMLElement>(null);
-  useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held || holdMotion, key: active,
+  const media = useRef<HTMLDivElement>(null);
+  const [replays, setReplays] = useState(0);
+  useAutoAdvance(media, { threshold: HERO_VIDEO_THRESHOLD, delayMs: clipDisplaySeconds(clips[active]) * 1000,
+    stopped: paused || held || holdMotion, key: `${active}-${replays}`,
     onAdvance: () => setActive(i => (i + 1) % clips.length) });
   const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
   const changed = useRef(onClipChange);
@@ -248,7 +255,7 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
   useEffect(() => { changed.current?.(clips[active].slug); }, [active, clips]);
   const estimateFor = (slug: string) => estimates?.find(estimate => estimate.slug === slug);
   return (
-    <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
+    <section className="bare-example clip-card" aria-labelledby={labelId}>
       <div className="bare-example-stage">
         <div className="bare-example-head clip-head">
           <div className="clip-head-title">
@@ -267,7 +274,7 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
             </button>
           </div>
         </div>
-        <ClipStack clips={clips} active={active} paused={paused || holdMotion} />
+        <ClipStack box={media} clips={clips} active={active} paused={paused || holdMotion} onReplay={() => setReplays(count => count + 1)} />
       </div>
       <div className="bare-example-content">
         {/* All the panels share one grid cell, so the card keeps the height of the tallest and nothing moves as it rotates. */}

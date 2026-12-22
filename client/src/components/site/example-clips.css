@@ -18,3 +18,10 @@
 .clip-stacked { position: absolute; inset: 0; }
 /* display: none, not hidden or transparent: Chrome counts a hidden video's first frame as the page's largest paint. Its data still loads and its first frame is still decoded. */
 .clip-video.clip-off { display: none; }
+.clip-media .clip-replay {
+  position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 14px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 6px;
+  background: rgb(24 26 25 / 85%); color: white; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer;
+}
+.clip-replay svg { width: 16px; height: 16px; }
+.clip-replay:is(:hover, :focus-visible) { background: #181a19; }

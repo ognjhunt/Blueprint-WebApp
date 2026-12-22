@@ -5,7 +5,7 @@ import { JOB_EXAMPLES, shelfStarter } from "./jobExamples";
 const shelf: ExampleClip = {
   slug: "pick-shelves", title: "Pick items from shelves", answers: [],
   line: "Warehouse aisle. A mobile arm picks a bagged shirt for an order.",
-  still: "/illustrations/shelf-picking.webp",
+  seconds: 4.5,
   checks: [
     "Can the arm reach the back of each shelf?",
     "Can it tell similar sizes apart if a label folds over?",
@@ -16,9 +16,9 @@ const shelf: ExampleClip = {
 const copy = {
   pack: {
     summary: "See how an AI robot arm could pack your mix of orders.",
-    work: "We pack bottles from bins into cartons. Each order is different.",
+    work: "We pack a different mix of bottles, tubes, jars and small boxes for each order.",
     volume: "We pack about 300 orders per shift.",
-    exceptions: "Some bottles need extra padding. We set leaking bottles aside.",
+    exceptions: "Glass jars need extra padding. We set leaking bottles aside.",
   },
   pick: {
     summary: "See how a mobile robot could pick items from your shelves.",

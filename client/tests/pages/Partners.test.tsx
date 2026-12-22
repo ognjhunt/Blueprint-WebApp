@@ -248,7 +248,8 @@ describe("the page for deployment companies", () => {
 
   // Owner, 2026-12-10 ("can we loop through these as well?"): the examples move on after each clip's length, then wrap.
   describe("the examples moving on by themselves", () => {
-    const ms = (clip: { seconds?: number }) => (clip.seconds ?? 11) * 1000;
+    // The new 3.5-second packing action stays on screen for the full reading interval.
+    const ms = (clip: { seconds?: number }) => clip.seconds === 10.5 ? 10500 : 11000;
     const run = (body: (sample: HTMLElement) => void, setup?: () => void) => {
       vi.useFakeTimers();
       try {
@@ -263,7 +264,7 @@ describe("the page for deployment companies", () => {
     const counter = (sample: HTMLElement) => within(sample).getByText(/^\d of 7$/).textContent;
     const announced = (sample: HTMLElement) => sample.querySelector('[aria-live="polite"]')!.textContent;
 
-    it("moves to the next example after the clip's seconds and wraps from the seventh to the first", () => run(sample => {
+    it("keeps the short packing example readable and wraps from the seventh to the first", () => run(sample => {
       expect(counter(sample)).toBe("1 of 7");
       wait(ms(JOBS_CLIPS[0]!) - 1);
       expect(counter(sample)).toBe("1 of 7");
