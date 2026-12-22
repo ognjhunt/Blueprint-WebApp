@@ -118,7 +118,7 @@ export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
   return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
     && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text)
-    && !/(?:\d[\s().+-]*){7}/.test(text.replace(DATES_AND_HOURS, "$1 . "))
+    && !/(?:\d[\s().+-]*){7}/.test(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `))
     && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }
 
