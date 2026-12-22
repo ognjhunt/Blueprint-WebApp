@@ -26,7 +26,7 @@
  *   (`client/src/lib/adaptiveTaps.ts`).
  */
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
-import { COUNT_WORD, REMOVED, asWritten, containsContactDetails, countedGoods, foldDigits, identifyingDetailsRemoved, lookAlikesAsLatin,
+import { COUNT_WORD, GOODS_BEFORE, REMOVED, asWritten, containsContactDetails, countedGoods, foldDigits, identifyingDetailsRemoved, lookAlikesAsLatin,
   removeIdentifyingDetails, removeNamesNotHeld, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { removeSecretSpans } from "./secretSpans";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
@@ -163,7 +163,7 @@ function narrowed(part: string): string {
  * two parts of a position with three ("(0.277, -0.182, 0.539) m") and not a list of sizes that goes on ("0.875, 1.250 and
  * 1.500 inch"). Two places or fewer ("39.78, -89.65") are left out: sizes and spacings are written that way. What the pair
  * must hold besides is `isPrecisePlace`. */
-const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)([-+]?)(\d{1,2}\.\d{3,})\s*(°?\s*[NS]?)(?:\s*[,;]\s*|\s+)([-+]?)(\d{1,3}\.\d{3,})\s*(°?\s*[EW]?)(?!\p{N}|\.\d)(?!\s*(?:[,;&]\s*|(?:and|or|to)\s+)?[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in|inch|inches|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
+const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)([-+]?)(\d{1,2}\.\d{3,})\s*(°?\s*[NS]?)(?:\s*[,;]\s*|\s+)([-+]?)(\d{1,3}\.\d{3,})\s*(°?\s*[EW]?)(?!\p{N}|\.\d)(?!\s*[,;]?\s*[-+]?\d)(?!\s*(?:&|and|or|to)\s*[-+]?\d*\.\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in(?!\s+(?:the|a|an|our|this|that)\b)|inch|inches|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
 /**
  * Whether two decimals are a place on the map and not two sizes ("0.001, 0.002 tolerance", "0.250, -0.125"): in range, one
  * of them above 1 (within a degree of 0, 0 is open sea), and written as a place is: with a sign, a degree sign or a
@@ -191,24 +191,25 @@ const LOWER_CASE_STREET = /(?<![\p{L}\p{N}])\d{1,6}[a-z]?\s+(?:(?:n|s|e|w|ne|nw|
 /** Words that make the number a count, not a house number ("3 carts down the road", "2 pallets on main road"). */
 const NOT_A_STREET_NAME = new Set(["the", "a", "an", "to", "from", "on", "in", "of", "at", "by", "for", "into", "onto", "off", "out", "up",
   "down", "over", "under", "and", "or", "then", "per", "each", "every", "same", "other", "more", "less", "than", "with", "along", "across",
-  "near", "past", "loading", "parking", "employee", "lane", "lanes", "way", "sided", "story", "storey", "level", "floor", "wide", "deep", "high", "long", "boxes", "box",
+  "near", "past", "lane", "lanes", "way", "sided", "story", "storey", "level", "floor", "wide", "deep", "high", "long", "boxes", "box",
   "cartons", "carton", "cases", "case", "totes", "tote", "pallets", "pallet", "parts", "part", "items", "item", "pieces", "piece", "units",
   "bins", "bin", "trays", "tray", "crates", "crate", "bags", "bag", "bottles", "cans", "carts", "cart", "trucks", "truck", "vans", "loads",
   "orders", "packages", "parcels", "rolls", "sheets", "times", "minutes", "hours", "days", "shifts", "people", "workers", "robots", "miles",
   "mile", "km", "kg", "lb", "lbs", "m", "cm", "mm", "ft", "feet", "foot", "meters", "metres", "inch", "inches"]);
 /** A phone extension: "ext 4471", "extension 4471", "x4471" (a lower-case x and three to six digits, not after a number,
  * so "1200 x 800" and a model "X400" are not one); a length after it ("extension 12 m") is not one, nor a count of goods
- * ("x100 boxes", "packs x250"), nor two figures after "extension" where nobody is called ("Use extension 10 poles"). */
+ * ("x100 boxes", "packs x250"), nor two figures after a tool's extension ("Use extension 10 poles"). */
 const EXTENSION = /(?<![\p{L}])(?:ext|extn|extension)\.?\s*(?:no\.?\s*)?#?\s*\d{2,6}(?![\p{N}])(?!\s*(?:mm|cm|m|km|ft|in|inch|inches|feet|metres|meters|kg|lbs?|%)(?![\p{L}]))|(?<![\p{L}\p{N}.])(?<!\d\s{0,2})x\d{3,6}(?![\p{L}\p{N}])/giu;
 
 const GOODS_AFTER_COUNT = new RegExp(`^\\s*${COUNT_WORD}`, "u");
 const GOODS_BEFORE_COUNT = new RegExp(`(?<![\\p{L}\\p{N}])${COUNT_WORD}\\s+(?:of\\s+)?$`, "u");
-const REACHED_BEFORE = /\b(?:call|phone|ring|dial|tel|text|ask|reach|contact|desk|office|reception|on|at)\b[^.!?\n]*$/i;
+/** An extension that is a thing: a tool or a length of something, with what it is made up of after the figures. */
+const TOOL_EXTENSION = /(?<![\p{L}])(?:use|fit|attach|add|install|with|pipe|pole|cable|cord|boom|arm|table|drawer|ladder)\s+$/iu;
 function isExtension(match: string, before: string, after: string): boolean {
   // The bare "x" form is read in lower case only ("X400" is a model); the worded forms in any case.
-  if (/^X/.test(match) || GOODS_AFTER_COUNT.test(after)) return false;
-  if (/^x/.test(match)) return !GOODS_BEFORE_COUNT.test(before);
-  return !/^extension\s+\d{2}$/i.test(match) || REACHED_BEFORE.test(before);
+  if (/^X/.test(match)) return false;
+  if (/^x/.test(match)) return !GOODS_BEFORE_COUNT.test(before) && !(GOODS_BEFORE.test(before) && GOODS_AFTER_COUNT.test(after));
+  return !(/^extension\s+\d{2}$/i.test(match) && TOOL_EXTENSION.test(before) && /^\s+\p{Ll}{2,}s(?!\p{L})/u.test(after));
 }
 
 /** Whether the sentence holds one of the hold-only forms above (owner decision 3). */

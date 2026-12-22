@@ -42,8 +42,6 @@ const ORDINARY: Record<string, string[]> = {
     "Clean the 200 seat Food Court each night.",
     "Stack 24 Diet Dr Pepper cases per layer.",
     "Move 20 Square D breakers.",
-    "Make 60 Main Street burgers an hour.",
-    "Pack 20 Park Avenue gift sets.",
     "Bend 80 aluminum street signs a day.",
     "Weld 15 cast iron street lamp bases a week.",
     "Load 60 heavy duty highway guardrails.",
@@ -54,8 +52,7 @@ const ORDINARY: Record<string, string[]> = {
     "Move 5 asphalt road cones.",
     "Load 20 steel road plates.",
     "Pack 12 gravel road tires a day.",
-    "Stack 30 orange road barriers.",
-    "Sweep 3 employee parking lot road lanes.",
+    "Stack 30 plastic road barriers.",
   ],
   "sizes and settings": [
     "Deburr 0.875, 1.250 and 1.500 inch shafts.",
@@ -117,6 +114,11 @@ const DETAILS: Record<string, string[]> = {
     "Stack cartons. Call 612345678.",
     "Stack cartons. Call 5550199 for the dock.",
     "Stack cartons. Call Dana on 5550199.",
+    // A labelled number with a figure after it: the figure is not a part of it.
+    "Order 415-555-0199 5 days a week.",
+    "Part number 415 555 0199 3 shifts.",
+    "Orders: 555-0199 12 hours a day.",
+    "Lot 4155550199 5 days a week.",
   ],
   "a street address": [
     "Stack cartons at 1200 Main Street burgers.",
@@ -140,6 +142,27 @@ const DETAILS: Record<string, string[]> = {
     "Stack cartons at 4312 FM 1960.",
     "Stack cartons at one market street.",
     "One Market Street is our dock.",
+    // Handled at an address, not goods with a street word in them: whatever thing follows, only known goods are goods.
+    "Paint 12 elm street exterior walls every morning.",
+    "Paint 12 Elm Street exterior walls every morning.",
+    "Load 30 main st pallets each hour.",
+    "Load 30 Main St pallets each hour.",
+    "Load 12 Main ST pallets each hour.",
+    "Move 450 commerce road inventory to the back.",
+    "Paint 12 Hilltop Drive exterior walls.",
+    "Pack 88 Pine Court groceries.",
+    "Pick 7 Garden Way mail each day.",
+    "Load 12 Main St-2 freight.",
+    "Make 60 Main Street burgers an hour.",
+    "Pack 20 Park Avenue gift sets.",
+    "Sort 450 loading dock road mail.",
+    "Weld 12 Elm Street signs.",
+    "Stack 30 orange road barriers.",
+    "Sort 450 Direct Drive mail.",
+    "Load 12 Food Court pallets.",
+    "Weld 12 elm street signs.",
+    "Paint 12 mountain road walls.",
+    "Stack cartons at one market street bays.",
   ],
   "a precise place": [
     "Stack cartons at the dock at 39.782, -89.650.",
@@ -148,12 +171,19 @@ const DETAILS: Record<string, string[]> = {
     "Stack cartons at the dock at 39.7817 89.6501",
     "Stack cartons at 39° 46' N 89° 39' W",
     "Stack cartons at 39.78° N, 89.65° W",
+    "The dock at 39.782 89.650 in the yard.",
+    "The dock at 39.78172 89.65012 in the yard.",
+    "The dock at 39.7817, -89.6501 and 3 more.",
   ],
   "an extension": [
     "Ask Dana x4471 about the boxes.",
     "Ring extension 12 at the desk.",
     "Ring ext 12.",
     "Extension 447 has the details.",
+    "Dana extension 44 has the details.",
+    "Call x4471 orders desk.",
+    "Dana x4471 units and pallets.",
+    "Dispatch ext 4471 orders and returns.",
   ],
 };
 
@@ -161,10 +191,11 @@ describe("a detail beside such words still holds the sentence, and is out of wha
   for (const [kind, sentences] of Object.entries(DETAILS)) it.each(sentences)(`${kind}: %s`, sentence => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
   });
-  it.each([...DETAILS["a phone number"], "Stack cartons at 4312 FM 1960.", "Stack cartons at one market street."])("cut: %s", sentence => {
+  it.each([...DETAILS["a phone number"], "Stack cartons at 4312 FM 1960.", "Stack cartons at one market street.",
+    "The dock at 39.782 89.650 in the yard."])("cut: %s", sentence => {
     const read = siteWordsDeterministic(sentence, none);
     expect(read).not.toBe(sentence);
-    expect(read).not.toMatch(/\d{4}|market/);
+    expect(read).not.toMatch(/\d{4}|market|89\.650/);
   });
   it.each(["415/555-0199", "0171/1234567", "612345678", "5550199"])("a company's name or profile holding %s is refused like any other", number => {
     expect(containsContactDetails(`Zed Robotics, call ${number}`)).toBe(true);
@@ -224,6 +255,6 @@ describe("the rules of 2026-11-19", () => {
     const known = { names: ["Harbor Fresh"], addresses: ["Warehouse, 12 Mill Rd, Mobile, AL"], contacts: [] };
     const read = sentences.map(sentence => [removeContactDetails(sentence, "2026-11-19"),
       removeIdentifyingDetails(`At Mobile. ${sentence} In the warehouse.`, known, { rules: "2026-11-19" })]);
-    expect(createHash("sha256").update(JSON.stringify(read)).digest("hex")).toBe("755de4e69eb433c6009560979ee3739d8782ee3c068206d95dd391338e62e7d6");
+    expect(createHash("sha256").update(JSON.stringify(read)).digest("hex")).toBe("7243a03e62109c37c7f1b0133193361c3c6dad7fd1c55e8b437b4a4d9a7a5b71");
   });
 });

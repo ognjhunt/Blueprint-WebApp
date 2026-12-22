@@ -95,9 +95,14 @@ function slashedPhone(text: string, following: string, preceding: string): boole
 function ordinaryFigures(text: string, preceding: string): boolean {
   if (CLOCK_HOURS.test(text)) return !NUMBER_TO_REACH.test(preceding);
   if (CALLED_NEARBY.test(preceding)) return false;
-  // Two or more decimals side by side ("38.500 39.250").
-  if (/^\d+\.\d+(?:\s+\d+\.\d+)+$/.test(text)) return true;
-  return REFERENCE_LABEL.test(preceding) && /^\d/.test(text) && !DIALLED_SHAPE.test(text);
+  // Two or more sizes side by side ("38.500 39.250"). Four decimals or more, or a pair where the United States lies
+  // ("39.782 89.650"), are a place on the map.
+  if (/^\d+\.\d{1,3}(?:\s+\d+\.\d{1,3})+$/.test(text)) {
+    const [north, east] = text.split(/\s+/).map(Number);
+    return !(north >= 17 && north <= 72 && east >= 60 && east <= 180);
+  }
+  // The figure of what comes next is no part of the number ("Order 415-555-0199 5 days a week").
+  return REFERENCE_LABEL.test(preceding) && /^\d/.test(text) && !DIALLED_SHAPE.test(text) && !DIALLED_SHAPE.test(text.replace(/\s+\d{1,2}$/, ""));
 }
 
 function isPhone(candidate: string, following: string, wide = false, preceding = ""): boolean {
@@ -762,39 +767,38 @@ const DIRECTION = "(?:(?:N|S|E|W|NE|NW|SE|SW|North|South|East|West)\\.?\\s+)?";
 const ORDINAL = "\\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH)";
 /**
  * Goods, not an address (2026-12-21): "Assemble 300 Direct Drive motors a day", "Tend 2 Haas ST-20 lathes" and "Bend 80
- * aluminum street signs" were cut and held as streets. The words on both sides say so, and both must: a word that
- * handles or counts goods right before the number, and the thing itself right after the street word. An address has a
- * place word before it, or ends its phrase. In doubt it is an address ("12 Hilltop Drive receives pallets", "Clean 12 Elm
- * Street offices"), and one with a unit, a city or a postal code always is.
+ * aluminum street signs" were cut and held as streets. Only what is listed here is goods, whole: what it is made of or
+ * like, the street word and the thing itself, or a product known by a street word, and only after a word that handles or
+ * counts goods. A street can be called almost anything and almost any thing can stand at one ("Paint 12 elm street exterior
+ * walls", "Load 30 Main St pallets"), so a phrase that is not listed is an address.
  */
 const GOODS_VERB = "assemble|bag|bake|bend|box|build|cook|count|cut|deburr|drill|feed|fill|fit|fold|glue|grind|hang|insert|kit|label"
-  + "|load|machine|make|move|pack|paint|palletize|palletise|depalletize|depalletise|pick|place|polish|press|produce|put|sand|seal|sew"
-  + "|sort|stack|tape|tend|trim|unload|unpack|unstack|weigh|weld|wrap";
-const beforeCount = (verbs: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${verbs})(?:s|es|ing)?(?:\\s+(?:a|an|about|around|roughly|nearly|up to|over))?\\s*$`, "iu");
-const GOODS_BEFORE = beforeCount(GOODS_VERB);
-/** With the street words that are also job words, "restock" too ("Restock 12 Food Court tables"); never "clean" or "use". */
-const GOODS_BEFORE_JOB_WORD = beforeCount(`${GOODS_VERB}|restock`);
-/** A lower-case word that is a thing: not one that carries the sentence on after a place ("12 Elm Street every morning"),
- * and not a part of a place, what stands at one or what one does ("Load 12 Elm Street trucks", "… receives pallets"). */
-const AT_A_PLACE = "building|campus|deliver(?:y|ies)|depot|dock|door|drivers?|entrance|exit|facility|gate|lobby|lot|offices?|orders?|parking|plant"
-  + "|ramp|site|staff|store|team|trailers?|trucks?|vans?|warehouse|yard|closes|gets|handles|is|loads|makes|opens|packs|receives|runs|sends"
-  + "|serves|ships|sorts|stores|takes|unloads";
-const THING_WORD = String.raw`(?!(?:a|across|after|an|and|are|as|at|before|behind|beside|between|both|but|by|daily|during|each|every|first|for|from|has|have|here|if|in|inside|into|is|near|needs?|next|nightly|now|of|off|on|onto|opposite|or|our|outside|over|past|per|so|than|that|the|then|there|through|to|today|tomorrow|tonight|under|until|via|was|we|weekly|were|when|where|which|while|who|with|without|you)(?![\p{L}]))\p{Ll}{2,}`;
-const THING_AFTER = new RegExp(`^\\s+(?!(?:${AT_A_PLACE})s?(?![\\p{L}]))${THING_WORD}`, "u");
-/** A model's number on the street word ("ST-20"). */
-const MODEL_AFTER = /^-\d/;
-/** A count right after the number ("200 seat Food Court"): a house number has a name, a direction or the street after it. */
-const COUNTED_BY = /^\s*\d{1,6}\s+(?:seats?|tables?|beds?|rooms?|doors?|boxes|cartons|cases|totes|pallets|units|parts|pieces|bags|trays|racks?)\s/u;
-const JOB_STREET_WORD = /(?:Drive|Place|Court|St|ST|Ln|Dr|Way|Ct|Pl|Square|Sq|Terrace)$/;
-const STREET_WORD_LAST = /(?:street|st|avenue|ave|boulevard|blvd|highway|hwy|parkway|pkwy|road|rd|lane|ln|drive|dr|way|place|pl|court|ct|square|sq|terrace)$/i;
+  + "|load|machine|make|move|pack|paint|palletize|palletise|depalletize|depalletise|pick|place|polish|press|produce|put|restock|sand"
+  + "|seal|sew|sort|stack|tape|tend|trim|unload|unpack|unstack|weigh|weld|wrap";
+export const GOODS_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${GOODS_VERB})(?:s|es|ing)?(?:\\s+(?:a|an|about|around|roughly|nearly|up to|over))?\\s*$`, "iu");
+/** What road goods are made of or like. Never a colour or another word streets are often called by ("orange", "new", "old", "park"). */
+const ROAD_GOODS_KIND = "aluminum|aluminium|asphalt|cast|concrete|duty|fiberglass|folding|galvanized|gravel|heavy|iron|metal|painted"
+  + "|plastic|portable|printed|reflective|rubber|steel|temporary|unpainted|vinyl|wooden";
+const ROAD_THING = "(?:signs?|lamps?(?:\\s+(?:bases?|heads?|poles?|posts?))?|lights?|cones?|barriers?|barricades?|guardrails?|plates?|tires?|tyres?"
+  + "|markers?|bollards?|sweepers?|vendors?)(?![\\p{L}\\p{N}-])";
+const ROAD_THING_AFTER = new RegExp(`^\\s+${ROAD_THING}`, "u");
+/** "Bend 80 [aluminum street] signs", in lower case as goods are written; a mountain road is one only before its bikes. */
+const ROAD_GOODS = new RegExp(`^\\s*\\d{1,6}\\s+(?:(?:(?:${ROAD_GOODS_KIND})\\s+){1,3}(?:street|road|highway)\\s+${ROAD_THING}`
+  + "|mountain\\s+road\\s+bikes?(?![\\p{L}\\p{N}-]))", "u");
+/** Products known by a street word, each with its own things ("Direct Drive motors", "Food Court tables", "Haas ST-20
+ * lathes", "Dr Pepper", "Square D"). */
+const DRIVE_THING = "(?:motors?|trays?|boxes|housings?|units?|gears?|actuators?|assembl(?:y|ies)|brackets?|enclosures?|couplings?|spindles?|caddies)";
+const NAMED_GOODS = new RegExp(`^\\s*\\d{1,6}\\s+(?:(?:Direct|Hard|Disk|Flash|Solid\\s+State|Axis|Belt|Chain|Gear|Servo)\\s+Drive\\s+${DRIVE_THING}`
+  + "|Food\\s+Court\\s+(?:tables?|chairs?|trays?|seats?|counters?)|Haas\\s+ST(?:-\\d{1,3}[A-Z]?)?\\s+lathes?|(?:Diet\\s+)?Dr\\.?\\s+Pepper|Square\\s+D)"
+  + "(?![\\p{L}\\p{N}-])", "u");
+/** A count right after the number: a house number has a name, a direction or the street after it. */
+const COUNTED_COURT = /^\s*\d{1,6}\s+(?:seats?|tables?)\s+Food\s+Court$/u;
+const ENDS_IN_STREET_WORD = /(?:street|road|highway|Drive|Court|ST|Dr|Square)$/;
+/** Whether a street-shaped `match` is goods, by the words around it. One with a unit, a city or a postal code never is. */
 export function countedGoods(match: string, before: string, after: string): boolean {
-  if (!STREET_WORD_LAST.test(match) || /^\s*(?:at|on|in|near|from)\s/i.test(match)) return false;
-  const jobWord = JOB_STREET_WORD.test(match);
-  if (jobWord && COUNTED_BY.test(match)) return true;
-  if (!(jobWord ? GOODS_BEFORE_JOB_WORD : GOODS_BEFORE).test(before)) return false;
-  if (THING_AFTER.test(after)) return true;
-  // A model ("ST-20"), a drink's name, and a job word with no street name before it ("20 Square D breakers").
-  return jobWord && (MODEL_AFTER.test(after) || (/Dr$/.test(match) && /^\.?\s+Pepper\b/.test(after)) || /^\s*\d{1,6}\s+\p{L}+$/u.test(match));
+  if (COUNTED_COURT.test(match)) return true;
+  if (!ENDS_IN_STREET_WORD.test(match) || !GOODS_BEFORE.test(before)) return false;
+  return ROAD_GOODS.test(match + after) || NAMED_GOODS.test(match + after);
 }
 
 const STREETS: readonly RegExp[] = [
@@ -1087,7 +1091,7 @@ export function removeIdentifyingDetails(text: string, known: KnownSiteIdentity,
   for (const street of wide ? [...STREETS, ...ORDINAL_STREETS] : STREETS) out = out.replace(street, (match: string, offset: number, whole: string) =>
     wide && countedGoods(match, whole.slice(Math.max(0, offset - 40), offset), whole.slice(offset + match.length, offset + match.length + 40)) ? match : "");
   if (wide) for (const street of WORD_NUMBER_STREETS) out = out.replace(street, (match: string, offset: number, whole: string) =>
-    THING_AFTER.test(whole.slice(offset + match.length, offset + match.length + 40)) ? match : "");
+    ROAD_THING_AFTER.test(whole.slice(offset + match.length, offset + match.length + 40)) ? match : "");
   if (wide) {
     out = out.replace(EU_ADDRESS_LINES, (_match: string, above: string) => `${ADDRESS_LINE_SIGN.test(above) ? "" : above}${REMOVED}`)
       .replace(EU_ADDRESS, REMOVED)
