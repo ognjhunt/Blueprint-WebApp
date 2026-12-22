@@ -105,8 +105,8 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     best(() => tallyBillableEvents(db)),
     // Job checks kept: the start time, the three fixed summary values of each (kind of job, state, goal) and whether it came
     // through an outreach link (`jobEmailLinks.ts`: the mark only, the link is never resolved here). Never its words.
-    best(async () => (await db.collection(JOB_CHECKS).where("startedAt", ">", yearStart).select("startedAt", "kind", "state", "goal", "viaEmail").get())
-      .docs.map(doc => doc.data())),
+    best(async () => (await db.collection(JOB_CHECKS).where("startedAt", ">", yearStart).select("startedAt", "kind", "state", "goal", "viaEmail", "internalTest", "source").get())
+      .docs.map(doc => doc.data()).filter(row => !row.internalTest && row.source !== "video")),
     // Requests to be told: verified, under the current notice, within their year. Omit staff-marked tests and count new requests by first verification.
     best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "verified").select("version", "verifiedAt", "firstVerifiedAt", "qualification.reason").get()).docs
       .map(doc => doc.data()).filter(row => row.version === UPDATE_VERSION && row.verifiedAt > yearStart && row.qualification?.reason !== "test")),

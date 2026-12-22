@@ -15,7 +15,8 @@ import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch } from "../utils/taskUpdates";
 import { editSchema } from "../utils/taskUpdateInput";
-import { listJobChecks, readJobCheck } from "../utils/jobCheckArchive";
+import { jobActivity } from "../utils/jobActivity";
+import { listJobChecks, markCheckTest, readJobCheck } from "../utils/jobCheckArchive";
 import { createJobEmailLinks, linkRequest } from "../utils/jobEmailLinks";
 
 const router = Router();
@@ -96,11 +97,22 @@ const checkId = z.string().uuid();
 router.post("/staff/check-links", handle(async (req, res) => {
   res.status(201).json(await createJobEmailLinks(linkRequest.parse(req.body)));
 }));
+router.post("/staff/activity", handle(async (req, res) => {
+  const { days, includeAds } = z.strictObject({
+    days: z.union([z.literal(7), z.literal(14), z.literal(30)]), includeAds: z.boolean(),
+  }).parse(req.body);
+  res.json(await jobActivity(days, includeAds));
+}));
 router.post("/staff/checks", handle(async (req, res) => {
   const { cursor } = z.strictObject({
     cursor: z.strictObject({ id: checkId, startedAt: z.number().int().positive().safe() }).optional(),
   }).parse(req.body);
   res.json(await listJobChecks(cursor));
+}));
+router.post("/staff/check-test", handle(async (req, res) => {
+  const { id, internalTest } = z.strictObject({ id: checkId, internalTest: z.boolean() }).parse(req.body);
+  const ok = await markCheckTest(id, internalTest);
+  res.status(ok ? 200 : 404).json({ ok });
 }));
 router.post("/staff/check", handle(async (req, res) => {
   const { id } = z.strictObject({ id: checkId }).parse(req.body);

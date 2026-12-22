@@ -1,4 +1,4 @@
-import { recordOutcome } from "../utils/measurement";
+import { checkAttribution, recordOutcome } from "../utils/measurement";
 import { randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import os from "node:os";
@@ -38,7 +38,7 @@ router.post("/", async (req, res) => {
       unreachable = true;
     }
   }
-  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink, seen ? video : undefined, input.data.consent);
+  const check = beginJobCheck(input.data.task, req.get("X-Job-Check-Source"), input.data.emailLink, seen ? video : undefined, input.data.consent, checkAttribution(req));
   // The automatic second pass supplements the same displayed check with its video.
   const measured = req.get("X-Job-Check-Source") !== "video";
   if (measured) recordOutcome(req, res, "check_started", check.id);

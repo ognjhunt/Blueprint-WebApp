@@ -1,4 +1,4 @@
-import { paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
+import { CHECK_AD_NOTICE, testCampaign, paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
@@ -39,7 +39,28 @@ function validConsent(ctx: VisitContext) {
   if (!ctx.analytics) return !ctx.replay && [ctx.visitor, ctx.session, ctx.returning, ctx.device, ctx.tags].every(v => v === undefined);
   return Boolean(ctx.visitor && ctx.session && ctx.device && typeof ctx.returning === "boolean");
 }
-const visitHeader = visit.refine(validConsent);
+const visitHeader = visit.extend({ checkAdNotice: z.literal(CHECK_AD_NOTICE).optional() }).refine(validConsent);
+
+function readVisit(req: Request) {
+  if (!permitsMeasurement(req)) return;
+  const raw = req.get("x-fullshift-visit");
+  if (!raw || raw.length > 2048) return;
+  try {
+    const parsed = visitHeader.safeParse(JSON.parse(raw));
+    if (parsed.success) return parsed.data;
+  } catch { /* Ignore malformed optional metadata. */ }
+}
+
+// A consented session can identify the first paid link even without verification.
+// Never pass visitor/session IDs, free text or advertising consent into the archive.
+export function checkAttribution(req: Request) {
+  const ctx = readVisit(req);
+  if (!ctx?.analytics || ctx.checkAdNotice !== CHECK_AD_NOTICE) return;
+  if (testCampaign(ctx.tags)) return { internalTest: true } as const;
+  const ad = eligibleReviewAd(ctx.tags);
+  if (ad) return { ad, notice: CHECK_AD_NOTICE } as const;
+}
+
 const metrics = {
   activeMs: z.number().int().min(1).max(60_000).optional(),
   depth: z.number().int().min(0).max(100).optional(),
@@ -119,12 +140,10 @@ const META_OUTCOMES: ReadonlySet<OutcomeName> = new Set(["email_verified", "job_
 // Called on the server's successful business path. Measurement must never change its result.
 export function recordOutcome(req: Request, res: Response, name: OutcomeName, stableKey?: string, signup?: { cityProvided: boolean; reviewPermission?: typeof REVIEW_PERMISSION; at?: number }): void {
   try {
-    if (!permitsMeasurement(req) || !OUTCOMES.includes(name)) return;
-    const raw = req.get("x-fullshift-visit");
-    if (!raw || raw.length > 2048) return;
-    const parsed = visitHeader.safeParse(JSON.parse(raw));
-    if (!parsed.success) return;
-    const ctx = parsed.data;
+    if (!OUTCOMES.includes(name)) return;
+    const visit = readVisit(req);
+    if (!visit) return;
+    const { checkAdNotice: _privateNotice, ...ctx } = visit;
     if (process.env.FULLSHIFT_REPLAY !== "on") ctx.replay = false;
     const meta = ctx.marketing && META_OUTCOMES.has(name);
     if (!ctx.analytics && !meta) return;

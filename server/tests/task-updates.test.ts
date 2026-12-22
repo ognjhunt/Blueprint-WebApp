@@ -988,3 +988,52 @@ it("credits only a first, permitted verification and removes the facility after 
   expect(await counts()).toEqual([]);
   expect(sendEmail).not.toHaveBeenCalled();
 });
+
+it("credits a private check without signup, excludes tagged tests and video supplements, and expires the link", async () => {
+  const { checkAttribution } = await import("../utils/measurement");
+  const { CHECK_AD_NOTICE, shelfAd } = await import("../../client/src/lib/paidSource");
+  const { DAY } = await import("../../client/src/lib/reportWindow");
+  vi.stubEnv("FULLSHIFT_ANALYTICS", "on");
+  const visit = { analytics: true, marketing: false, replay: false, checkAdNotice: CHECK_AD_NOTICE,
+    page: "home", visitor: "1ec8900e-d1cb-4fc1-91e9-55a47e382119", session: "5c34fe1f-bac7-456d-8fae-142e2e000321",
+    device: "mobile", returning: false, tags: { source: "ig", medium: "paid_social", ad: shelfAd } };
+  const source = (patch = {}, signal = "") => checkAttribution({ get: (name: string) =>
+    name === "x-fullshift-visit" ? JSON.stringify({ ...visit, ...patch }) : name === signal ? "1" : undefined } as express.Request);
+  expect(source()).toEqual({ ad: shelfAd, notice: CHECK_AD_NOTICE });
+  for (const patch of [{ analytics: false, marketing: true }, { checkAdNotice: undefined }, { tags: undefined },
+    { tags: { ...visit.tags, medium: "organic" } }, { tags: { ...visit.tags, ad: "bad" } }, { session: "bad" }])
+    expect(source(patch)).toBeUndefined();
+  expect(source({}, "dnt")).toBeUndefined();
+  expect(source({}, "sec-gpc")).toBeUndefined();
+  const submit = async (page: string, from?: ReturnType<typeof source>) => {
+    const check = beginJobCheck("Move a wrapped shirt from a shelf", page, undefined, undefined, undefined, from);
+    await check.finish({ advice: { kind: "pick_and_place", question: null } });
+    return check.id;
+  };
+  const id = await submit("home", source());
+  await submit("video", source());
+  const qa = await submit("post", source({ tags: { ...visit.tags, campaign: "fullshift_qa_20261222" } }));
+  await submit("home");
+  expect(state.docs.get("privateJobChecks/" + qa)).toMatchObject({ internalTest: true });
+  const archive = state.docs.get("privateJobChecks/" + id)!;
+  expect(JSON.stringify(archive)).not.toContain(shelfAd);
+  expect(Object.keys(state.docs.get("privateJobCheckAds/" + id)!).sort()).toEqual(["ad", "expires_at", "notice"]);
+  const rows = await post("staff/checks", {}, "reviewer");
+  expect(rows.body.rows).toContainEqual(expect.objectContaining({ id, ad: shelfAd }));
+  expect(rows.raw).not.toMatch(/wrapped shirt|visitor|session|@/);
+  const input = { days: 7, includeAds: true };
+  expect((await post("staff/activity", input, "company")).status).toBe(403);
+  expect((await post("staff/activity", { ...input, days: 60 }, "reviewer")).status).toBe(400);
+  const totals = await post("staff/activity", input, "reviewer");
+  expect(totals.body).toMatchObject({ checks: 2, verified: 0, qualified: 0 });
+  expect(totals.body.ads).toContainEqual({ ad: shelfAd, checks: 1, verified: 0, qualified: 0 });
+  expect((await post("staff/check-test", { id, internalTest: true }, "company")).status).toBe(403);
+  expect((await post("staff/check-test", { id, internalTest: true }, "reviewer")).status).toBe(200);
+  const hidden = await post("staff/activity", input, "reviewer");
+  expect(hidden.body.checks).toBe(1);
+  expect(hidden.body.ads).toContainEqual(expect.objectContaining({ ad: shelfAd, checks: 0 }));
+  expect((await post("staff/check-test", { id, internalTest: false }, "reviewer")).status).toBe(200);
+  expect((await post("staff/activity", input, "reviewer")).body.checks).toBe(2);
+  state.docs.set("privateJobChecks/" + id, { ...archive, startedAt: Date.now() - 31 * DAY });
+  expect((await post("staff/checks", {}, "reviewer")).body.rows.find((r: { id: string }) => r.id === id)).not.toHaveProperty("ad");
+});

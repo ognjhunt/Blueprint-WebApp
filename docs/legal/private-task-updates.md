@@ -36,10 +36,18 @@ entry point, timestamps, notice version, model and prompt version, token
 counts when available, job category, state, goal, completeness indicators
 and validation flags. The entry point is reported by the client.
 
-Verified staff can open **Jobs → Review job checks → Load checks** to see
+Verified staff can open **Jobs → Job checks** to see
 summaries. Opening a single row decrypts that record. Direct client access
 to Firestore is denied. Keep the contents out of logs, external prompts and
 test fixtures. Use invented examples to reproduce issues.
+
+With website analytics enabled under the current notice, the server can save the
+first measured paid Meta ad ID for a check, including checks without a signup.
+The separate staff-only `privateJobCheckAds` record has the same random document
+ID as the check, a notice version and a 30-day expiry. Reads stop at 30 days
+and the archive worker purges expired links. Delete the matching link when
+deleting an individual check. Never infer an ad from the task or submission time.
+Facility reporting still requires the separate permission at verification.
 
 Access expires 365 days after each check. The production recovery worker deletes
 expired records in batches every minute. An interrupted write can leave a pending
@@ -128,7 +136,7 @@ file, then the document, then the check.
 
 ### Personalized outreach links
 
-In **Admin → Jobs → Review job checks → Create outreach links**, enter a
+In **Admin → Jobs → Job checks → Create outreach links**, enter a
 message label and up to 25 distinct recipients, one per line. Choose the
 homepage or the job form. A suggested job is optional on the form. Use
 generic text suitable for sharing since anyone with the link can read it.
@@ -200,7 +208,7 @@ to the code. Existing requests receive no new permission. Re-verifying the same
 job replaces its selections. The roundup covers an editorial email about robotics,
 separate from a staff-reviewed change for the specific job.
 
-Under **Review private requests**, **Count monthly roundup subscribers** returns
+Under **Verified signups**, **Count monthly roundup subscribers** returns
 the eligible mailbox count across jobs without exposing addresses. The server
 resolves the list via `monthlyRoboticsReaders()` with the latest expiry, deletion
 and suppression checks. A mailbox with several active opt-ins appears once. Each
@@ -217,7 +225,7 @@ current audience and an unsubscribe option. Keep job details out of the roundup.
 ## Review a single request
 
 1. Sign in with a verified Fullshift admin or ops account. Open **Jobs** at
-   `/admin/jobs`, then **Private task updates → Review private requests**. No additional
+   `/admin/jobs`, then **Verified signups**. No additional
    assignment is needed. The server checks the current role, verified email and revoked
    tokens. Companies and ordinary signed-in users have no access.
 2. Optionally filter **Work**, **Area** and **Condition**. Choose **Review requests**.
@@ -342,7 +350,7 @@ sentence punctuation do not distinguish tasks. A repeat save, suggestion, click
 or pending challenge adds zero. A state or specific barrier can help staff match
 a task, but neither proves that someone is responsible for that site.
 
-In **Jobs → Review private requests → Review opportunity**, mark only information
+In **Jobs → Verified signups → Review opportunity**, mark only information
 supported by the request. Use **Credible task** for a recurring task with a known
 item. **Qualified opportunity** also needs a workflow, frequency or volume and
 evidence that the requester is responsible for the site. A role selection alone cannot establish responsibility.

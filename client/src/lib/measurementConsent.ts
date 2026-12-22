@@ -1,3 +1,4 @@
+import { CHECK_AD_NOTICE } from "./paidSource";
 import { measurementConfig } from "./client-env";
 
 /** Consent is essential preference storage. Optional identifiers live separately. */
@@ -27,7 +28,7 @@ export function privacySignal() {
     (window as Window & { doNotTrack?: string }).doNotTrack === "1";
 }
 
-export function currentChoices(): Choices & { decided: boolean } {
+export function currentChoices(): Choices & { decided: boolean; checkAdNotice?: typeof CHECK_AD_NOTICE } {
   const options = measurementOptions();
   if (preferenceWriteFailed || (!options.analytics && !options.marketing) || privacySignal()) return { ...declined, decided: true };
   try {
@@ -36,6 +37,8 @@ export function currentChoices(): Choices & { decided: boolean } {
         [raw.analytics, raw.marketing, raw.replay].every(value => typeof value === "boolean")) {
       return {
         analytics: options.analytics && raw.analytics,
+        ...(options.analytics && raw.analytics && raw.checkAdNotice === CHECK_AD_NOTICE
+          ? { checkAdNotice: CHECK_AD_NOTICE } : {}),
         marketing: options.marketing && raw.marketing && raw.metaNotice === META_NOTICE,
         replay: options.replay && raw.analytics && raw.replay,
         decided: true,
@@ -49,6 +52,7 @@ export function saveChoices(choices: Choices) {
   try {
     localStorage.setItem(CHOICES_KEY, JSON.stringify({
       ...choices, replay: choices.analytics && choices.replay, until: Date.now() + SIX_MONTHS,
+      checkAdNotice: choices.analytics && measurementOptions().analytics ? CHECK_AD_NOTICE : undefined,
       metaNotice: choices.marketing && measurementOptions().marketing ? META_NOTICE : undefined,
     }));
     preferenceWriteFailed = false;

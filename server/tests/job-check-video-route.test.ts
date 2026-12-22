@@ -11,7 +11,7 @@ import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoAvailable, jobCheckVideoReading, jobCheckVideoStatus,
   storeJobCheckVideo } from "../utils/jobCheckVideo";
 
-const outcomes = vi.hoisted(() => ({ recordOutcome: vi.fn() }));
+const outcomes = vi.hoisted(() => ({ recordOutcome: vi.fn(), checkAttribution: vi.fn() }));
 vi.mock("../utils/measurement", () => outcomes);
 const runtime = vi.hoisted(() => ({ production: true }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({

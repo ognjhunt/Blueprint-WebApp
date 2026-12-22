@@ -6,7 +6,8 @@ import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
 import { logger } from "../logger";
 import router from "../routes/job-advice";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
-import { readJobCheck } from "../utils/jobCheckArchive";
+import { CHECK_AD_NOTICE, packingAd } from "../../client/src/lib/paidSource";
+import { listJobChecks, readJobCheck } from "../utils/jobCheckArchive";
 import { createJobEmailLinks } from "../utils/jobEmailLinks";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
@@ -119,6 +120,29 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(state.docs.size).toBe(4);
     expect(JSON.stringify([vi.mocked(logger.warn).mock.calls, vi.mocked(logger.info).mock.calls])).not.toContain(emailLink);
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/tiles|\$21|Glare/);
+
+    // Exercise the actual HTTP boundary without an account, email, advertising or vendor calls.
+    vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 8).toString("base64"));
+    vi.stubEnv("FULLSHIFT_ANALYTICS", "on");
+    const context = { analytics: true, marketing: false, replay: false, page: "home", returning: false,
+      visitor: "d16476b2-997c-420a-8c72-0a7ab38ab4fe", session: "ed113134-4f7f-422f-8253-f630844caae9",
+      checkAdNotice: CHECK_AD_NOTICE, device: "mobile", tags: { source: "fb", medium: "paid_social", ad: packingAd } };
+    provider.mockResolvedValueOnce(Response.json({ status: "completed", output: [
+      { type: "message", content: [{ type: "output_text", text: JSON.stringify(model) }] },
+    ] }));
+    const fromAd = await post("http://127.0.0.1:" + address.port + "/api/job-check", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Job-Check-Source": "home",
+        "X-Fullshift-Visit": JSON.stringify(context) }, body: JSON.stringify({ consent: ADVICE_VERSION, task }),
+    });
+    expect(await fromAd.json()).toEqual(review);
+    expect(fromAd.headers.get("X-Fullshift-Conversion")).toBeNull();
+    await vi.waitFor(async () => expect((await listJobChecks()).rows)
+      .toContainEqual(expect.objectContaining({ status: "completed", ad: packingAd })));
+    expect(JSON.stringify(provider.mock.calls)).not.toContain(packingAd);
+    for (const [key, event] of state.docs) if (key.startsWith("websiteMeasurements/")) {
+      expect(event).not.toHaveProperty("checkAdNotice");
+      expect(JSON.stringify(event)).not.toContain("ceramic tiles");
+    }
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

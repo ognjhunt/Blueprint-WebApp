@@ -11,6 +11,7 @@ export function paidSource(source?: string, medium?: string) {
   return ["meta","facebook","instagram","fb","ig","msg","messenger","an","threads","th"].includes(source ?? "") &&
     ["paid_social","paid-social","cpc","paid"].includes(medium ?? "");
 }
+export const CHECK_AD_NOTICE = "private-check-ad-v1";
 export const REVIEW_PERMISSION = "facility-outcome-v1";
 
 export function eligibleReviewAd(tags?: { source?: string; medium?: string; campaign?: string; ad?: string }) {

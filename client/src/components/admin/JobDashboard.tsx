@@ -1,0 +1,80 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowUpRight, CalendarDays, ClipboardCheck, Factory, MailCheck } from "lucide-react";
+import type { ActivityPeriod, JobActivity } from "@/types/jobActivity";
+import { AdName } from "./AdName";
+import { JobCheckArchive } from "./JobCheckArchive";
+import { PrivateRequestReview } from "./PrivateRequestReview";
+import { useStaffRecords } from "./useStaffRecords";
+import "./jobDashboard.css";
+
+const views = ["Job checks", "Verified signups", "Ad performance", "Posted jobs"] as const;
+const metrics = [
+  ["checks", "Job checks", ClipboardCheck],
+  ["verified", "Verified signups", MailCheck],
+  ["qualified", "Qualified facilities", Factory],
+] as const;
+
+export function JobDashboard({ posted, children }: { posted: boolean; children: ReactNode }) {
+  const [view, setView] = useState<typeof views[number]>(posted ? "Posted jobs" : "Job checks");
+  const [days, setDays] = useState<ActivityPeriod>(7);
+  const [data, setData] = useState<JobActivity>();
+  const [version, refresh] = useState(0);
+  const [error, setError] = useState(false);
+  const includeAds = view === "Ad performance";
+  const post = useStaffRecords();
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    setData(undefined);
+    post("activity", { days, includeAds }).then(result => {
+      if (active) setData(result);
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [days, includeAds, version]);
+
+  return <div className="job-dashboard ph-no-capture" data-sentry-block="" data-measure-ignore="">
+    <div className="activity-title">
+      <h1>Jobs</h1>
+      <label><CalendarDays size={16} /><select aria-label="Period for totals and ad performance" value={days}
+        onChange={e => setDays(Number(e.target.value) as ActivityPeriod)}>
+        {[7, 14, 30].map(d => <option key={d} value={d}>Last {d} days</option>)}
+      </select></label>
+    </div>
+    <dl className="activity-stats" aria-label={`Last ${days} days, excluding internal tests`}>
+      {metrics.map(([key, label, Icon]) => <div key={key}>
+        <dt><Icon size={18} aria-hidden="true" />{label}</dt>
+        <dd>{data ? data[key].toLocaleString() : "—"}</dd>
+      </div>)}
+    </dl>
+    {error && <p role="alert">Totals unavailable. <button type="button" className="bare-inline-link" onClick={() => refresh(v => v + 1)}>Try again</button></p>}
+    <nav className="activity-views" aria-label="Job views">{views.map(label =>
+      <button type="button" key={label} aria-pressed={view === label} onClick={() => setView(label)}>{label}</button>)}</nav>
+    {view === "Job checks" && <JobCheckArchive onRefresh={() => refresh(v => v + 1)} />}
+    {view === "Verified signups" && <PrivateRequestReview onReview={() => refresh(v => v + 1)} />}
+    {includeAds && <AdPerformance data={data} days={days} />}
+    {view === "Posted jobs" && children}
+  </div>;
+}
+
+function AdPerformance({ data, days }: { data?: JobActivity; days: number }) {
+  const linked = data?.ads?.reduce((sum, item) => sum + item.checks, 0) ?? 0;
+  const max = Math.max(1, ...(data?.ads?.map(item => item.checks) ?? []));
+  return <section>
+    <div className="activity-tools"><h2>Meta ads</h2><a href="/admin/numbers">All numbers <ArrowUpRight size={16} /></a></div>
+    {data?.ads === null && <p role="alert">Ad sources are temporarily unavailable.</p>}
+    {data?.ads && <>
+      <p className="activity-caption"><strong>{linked} of {data.checks}</strong> checks had a recorded Meta ad in the last {days} days.</p>
+      <div className="activity-table">
+        <div className="activity-ad activity-head"><span>Ad</span><span>Job checks</span><span>Verified signups</span><span>Qualified facilities</span></div>
+        {data.ads.map(row => <div className="activity-ad" key={row.ad}>
+          <span><AdName ad={row.ad} /></span>
+          <span aria-label={`Job checks: ${row.checks}`}><small>Job checks</small><i aria-hidden="true"><b style={{ width: 100 * row.checks / max + "%" }} /></i>{row.checks}</span>
+          <span aria-label={`Verified signups: ${row.verified ?? "Unavailable"}`}><small>Verified signups</small>{row.verified ?? "—"}</span>
+          <span aria-label={`Qualified facilities: ${row.qualified ?? "Unavailable"}`}><small>Qualified facilities</small>{row.qualified ?? "—"}</span>
+        </div>)}
+      </div>
+      <p className="activity-hint">Each submitted check counts, even without signup. Signups count first email verifications. Both use the first recorded ad with analytics consent.</p>
+      <p className="activity-hint">Staff count each qualified facility once. Linking it to an ad requires separate permission. Totals exclude marked tests and automatic video follow-ups. A dash means data is unavailable.</p>
+    </>}
+  </section>;
+}

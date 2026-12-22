@@ -1,6 +1,6 @@
 import { OpportunityReview } from "./OpportunityReview";
-import type { SavedDecision } from "@/lib/opportunityReview";
-import { useState, type FormEvent } from "react";
+import { stages, type SavedDecision } from "@/lib/opportunityReview";
+import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -24,7 +24,9 @@ function condition(c?: Criterion) {
 const offerOf = (link: FormDataEntryValue | null) => String(link).trim().replace(/\/$/, "").split("/").pop();
 
 // Mounted only on explicit staff request. No URL parameters, query cache or browser persistence.
-export function PrivateRequestReview() {
+export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
+  const [tests, showTests] = useState(false);
+  useEffect(() => { void run("review", {}); }, []);
   const { currentUser } = useAuth();
   const [page, setPage] = useState<Page>();
   const [selected, select] = useState<Row>();
@@ -91,8 +93,13 @@ export function PrivateRequestReview() {
     const support = values.has("published") ? { source: values.get("url"), published: values.get("published"), finding } : undefined;
     void run("preview", { id: selected?.id, change: { offer, proof, support, ...(values.has("plain") ? { plain: true } : {}) } });
   }
-  return <div className="bare-group">
-    <p>Verified requests only. Keep these details inside Fullshift.</p>
+  const rows = page?.rows.filter(row => tests || row.qualification?.reason !== "test") ?? [];
+  return <div>
+    <div className="activity-tools"><h2>Verified signups</h2>
+      <label className="activity-tests"><input type="checkbox" checked={tests} onChange={e => { showTests(e.target.checked); select(undefined); setPreview(undefined); }} />Show internal tests</label>
+    </div>
+    <details className="activity-filter">
+    <summary>Filter requests and find matches</summary>
     <button type="button" disabled={busy} className="bare-inline-link" onClick={() => void run("roundup-count", {})}>
       Count monthly roundup subscribers
     </button>
@@ -131,13 +138,19 @@ export function PrivateRequestReview() {
         <button className="bare-quiet-button" type="submit">Find matching requests</button>
       </fieldset>
     </form>
+    </details>
     {page && <>{search ? <>
-        <p>{page.rows.length} requests this change fits on this page.</p>
+        <p>{rows.length} requests this change fits on this page.</p>
         <p>A company link alone fits requests waiting on price, area or no stated condition. Requests waiting on pace, a step, minimum hours, reliability or timing need evidence: use the Condition filter above.</p>
-      </> : <p>{page.rows.length} on this page</p>}
-      <p>On this page · {page.rows.filter(r => ["qualified", "ready"].includes(r.qualification?.stage ?? "")).length} qualified opportunities, including {page.rows.filter(r => r.qualification?.stage === "ready").length} match ready. Requests can refer to the same site.</p>
-      {page.rows.map(row => <div key={row.id} className="bare-group">
-        <p><strong>{jobKindLabel(row.kind)} · {[row.city, row.state ?? "State unspecified"].filter(Boolean).join(", ")}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
+      </> : null}
+      {!rows.length && <p>No matching signups on this page.</p>}
+      {rows.map(row => <details key={row.id} className="activity-request">
+        <summary><span><strong>{jobKindLabel(row.kind)} · {[row.city, row.state ?? "State unspecified"].filter(Boolean).join(", ")}</strong>
+          <small>Verified {new Date(row.verifiedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</small></span>
+          <span className="activity-status" data-state={row.qualification?.stage ?? "unreviewed"}>
+            {row.qualification?.reason === "test" ? "Internal test" : stages[row.qualification?.stage ?? "unreviewed"]}
+          </span></summary>
+        <div className="bare-group">
         {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}
         <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
         {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}
@@ -162,6 +175,7 @@ export function PrivateRequestReview() {
               item.id === row.id ? { ...item, qualification, version } : item) }));
             select(undefined);
             setPreview(undefined);
+            onReview();
             say("Review saved.");
             return true;
           } catch { return false; }
@@ -204,7 +218,8 @@ export function PrivateRequestReview() {
               Confirm comparable work and email this person</button>
           </div>}
         </>}
-      </div>)}
+      </div></details>)}
+      <p className="activity-hint">Verified requests only. Keep these details inside Fullshift. Multiple requests can refer to the same facility.</p>
       {page.cursor && <button className="bare-quiet-button" disabled={busy} type="button"
         onClick={() => void (search ? run("candidates", { change: search.change, cursor: page.cursor })
           : run("review", { ...filters, cursor: page.cursor }))}>Next page</button>}
