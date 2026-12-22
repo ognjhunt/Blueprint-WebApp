@@ -308,6 +308,10 @@ export function LocationAutocomplete(props: {
   // Until when a scroll leaves the list open: the scroll that brings the field into view as `showSuggestions` focuses it
   // (on a phone, from the button below) must not close the list it opens.
   const keepOpenUntil = useRef(0);
+  /** Where the field stood on the screen, and the page's offset, when last typed in, focused or scrolled. */
+  const heldAt = useRef<{ top: number; offset: number } | null>(null);
+  const noteWhereFieldIs = () => heldAt.current = inputRef.current
+    ? { top: inputRef.current.getBoundingClientRect().top, offset: window.scrollY } : null;
   const browserKey = getGoogleMapsApiKey();
   // Text typed before the page's script ran (the start form is in the prerendered page): the field keeps it as typed.
   // Held only in the input until now, it would be drawn over with the empty value on the next render.
@@ -529,6 +533,7 @@ export function LocationAutocomplete(props: {
     cancelQuery();
     focused.current = true;
     allowRefresh.current = true;
+    noteWhereFieldIs();
     setSuggestions([]);
     setOpen(false);
     setActive(-1);
@@ -597,11 +602,15 @@ export function LocationAutocomplete(props: {
   // leaving it open while the operator scrolls parks it over whichever field —
   // often the submit button — scrolled beneath it. Closing on any scroll costs
   // one refocus and keeps the form readable; the text stays in the input.
+  // Not a scroll of the person's: when content above loads in, the browser moves the page to hold what is on screen where
+  // it is. The offset changes and the field does not move (`heldAt`), so the list stays with it.
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
       // Scrolling the options must not dismiss them, nor the scroll that brought the field into view to show them.
       if (event.target instanceof Element && document.getElementById(`${props.id}-options`)?.contains(event.target)) return;
+      const was = heldAt.current, now = noteWhereFieldIs();
+      if (was && now && now.offset !== was.offset && Math.abs(now.top - was.top) < 2) return;
       if (Date.now() < keepOpenUntil.current) return;
       cancelQuery();
       allowRefresh.current = false;
@@ -616,6 +625,8 @@ export function LocationAutocomplete(props: {
   // view as it opens, as the field's own scroll, never so far that the field itself leaves the screen.
   useLayoutEffect(() => {
     if (!open || suggestions.length === 0) return;
+    // Moved without a scroll since the last keystroke (at the top of a page nothing is held in place): noted again.
+    if (heldAt.current?.offset === window.scrollY) noteWhereFieldIs();
     const list = document.getElementById(`${props.id}-options`);
     const field = inputRef.current;
     if (!list || !field) return;
@@ -627,6 +638,7 @@ export function LocationAutocomplete(props: {
     if (by <= 0) return;
     keepOpenUntil.current = Date.now() + 800;
     window.scrollBy({ top: by, behavior: "instant" });
+    noteWhereFieldIs();
   }, [open, suggestions, props.id]);
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -685,6 +697,7 @@ export function LocationAutocomplete(props: {
           if (browserKey) void loadGoogleMaps(browserKey);
           focused.current = true;
           allowRefresh.current = true;
+          noteWhereFieldIs();
           if (suggestions.length > 0) setOpen(true);
         }}
         style={{ width: "100%" }}
