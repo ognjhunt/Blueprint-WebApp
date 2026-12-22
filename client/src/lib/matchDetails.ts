@@ -2,6 +2,12 @@
 // matching only, never public job fields or input to the assessment model.
 export const PAY_PERMISSION = "private-matching-wage-v1";
 export const PAY_NOTICE = "Save my hourly pay estimate privately for Fullshift staff to check affordability.";
+export const jobRoles = {
+  responsible: "I manage this work at our site",
+  team: "I do this work on the team",
+  evaluating: "I’m evaluating options for this site",
+  other: "Other",
+};
 export const priorities = {
   output: "Increase production", quality: "Improve quality", staffing: "Cover staffing gaps",
   cost: "Reduce labor costs", nights: "Cover nights", redeploy: "Free people for other work", safety: "Improve safety",
@@ -11,6 +17,7 @@ export const timelines = {
 };
 export const periods = { hour: "Per hour", shift: "Per shift", day: "Per day", week: "Per week" };
 export type MatchDetails = {
+  role?: keyof typeof jobRoles;
   followUp?: { question: string; answer: string };
   volume?: { value: number; unit?: string; period: keyof typeof periods };
   people?: number;
@@ -31,6 +38,7 @@ export function formatLimit(value: number) {
 // Use the same summary for the manager and the staff member checking an offer.
 export function detailLines(d: MatchDetails) {
   return [
+    d.role && ["Role at the site", jobRoles[d.role]],
     d.followUp && [d.followUp.question, d.followUp.answer],
     d.volume && ["Current output", `${d.volume.value} ${d.volume.unit || "units"} ${periods[d.volume.period].toLowerCase()}`],
     d.people && ["People on the job", String(d.people)],

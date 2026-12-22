@@ -32,6 +32,12 @@ export function useTypingPlaceholder(box: RefObject<HTMLTextAreaElement | null>,
     const el = box.current;
     if (!el || sentences.length === 0) return;
     const count = sentences.length;
+    if (count === 1) {
+      // Keep a campaign prompt legible even if the visitor pauses to read.
+      index.current = 0;
+      el.setAttribute("placeholder", TYPING_PREFIX + sentences[0]);
+      return;
+    }
     if (hasText) {
       // The words hide the placeholder; when they go, the next sentence is the one to type.
       if (began.current) { index.current = (index.current + 1) % count; began.current = false; }

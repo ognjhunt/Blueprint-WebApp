@@ -107,9 +107,9 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     // through an outreach link (`jobEmailLinks.ts`: the mark only, the link is never resolved here). Never its words.
     best(async () => (await db.collection(JOB_CHECKS).where("startedAt", ">", yearStart).select("startedAt", "kind", "state", "goal", "viaEmail").get())
       .docs.map(doc => doc.data())),
-    // Requests to be told: verified, under the current notice, within their year. State, notice and time only.
-    best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "verified").select("version", "verifiedAt").get()).docs
-      .map(doc => doc.data()).filter(row => row.version === UPDATE_VERSION && row.verifiedAt > yearStart)),
+    // Requests to be told: verified, under the current notice, within their year. Omit staff-marked tests and count new requests by first verification.
+    best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "verified").select("version", "verifiedAt", "firstVerifiedAt", "qualification.reason").get()).docs
+      .map(doc => doc.data()).filter(row => row.version === UPDATE_VERSION && row.verifiedAt > yearStart && row.qualification?.reason !== "test")),
     // Every company record, read once and counted in code: who applied, who waits, who can see jobs, and who is approved
     // but cannot see jobs yet (owner's goal, 2026-12-06).
     best(async () => (await db.collection(COMPANIES).get()).docs.map(doc => doc.data())),
@@ -139,7 +139,7 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     jobCheckStates: checks ? tally(checks, "state", inLastWeek) : null,
     jobCheckGoals: checks ? tally(checks, "goal", inLastWeek) : null,
     updateRequests: requests ? requests.length : null,
-    updateRequestsThisWeek: requests ? requests.filter(row => inLastWeek(row.verifiedAt)).length : null,
+    updateRequestsThisWeek: requests ? requests.filter(row => inLastWeek(row.firstVerifiedAt ?? row.verifiedAt)).length : null,
     companyApplications: applied ? applied.length : null,
     companyApplicationsThisWeek: applied ? applied.filter(record => inLastWeek(Date.parse(record.appliedAtIso ?? ""))).length : null,
     companiesWaiting: applied ? applied.filter(record => record.status === "applied").length : null,

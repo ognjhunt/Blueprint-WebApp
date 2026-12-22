@@ -867,9 +867,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // A change of task must clear conditions attached to the old category.
   // A late AI result for the same text must preserve an in-progress verification.
   const [updateScope, setUpdateScope] = useState(0);
+  const [settlingDescription, setSettlingDescription] = useState(false);
   const detailsKind = useKindList(next => { setKind(next, true); retainDraft(); });
   function setKind(next: OfferJobType | null, byHand = false, fromReview = false) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
+    setSettlingDescription(false);
     if (next !== kindNow.current) {
       resetComparison();
       if (!fromReview) setUpdateScope(scope => scope + 1);
@@ -892,19 +894,24 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   function readKindLater(box: HTMLTextAreaElement) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
     if (suggestion.current) {
+      setSettlingDescription(false);
       const read = jobKindFromWords(box.value);
       if (read !== kindNow.current && !kindByHandNow.current) setKind(read);
       return;
     }
-    kindTimer.current = window.setTimeout(() => {
-      kindTimer.current = null;
-      setReviewWords(box.value.trim());
-      if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
-      const read = jobKindFromWords(box.value);
-      // The latest render's `retainDraft`: this timer's own render may predate the place picked since, and a draft kept
-      // with that stale place would no longer match the job sent (`validSiteCaptureRecovery`).
-      if (read !== kindNow.current) { setKind(read); retainDraftNow.current(); }
-    }, 400);
+    setSettlingDescription(true);
+    kindTimer.current = window.setTimeout(() => finishTyping(box), 400);
+  }
+  // Settle the category before a quick paste or autofill can start email verification.
+  // Otherwise the delayed kind change can replace the form while a code is pending.
+  function finishTyping(box: HTMLTextAreaElement) {
+    if (kindTimer.current === null) return;
+    kindTimer.current = null;
+    setSettlingDescription(false);
+    setReviewWords(box.value.trim());
+    if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
+    const read = jobKindFromWords(box.value);
+    if (read !== kindNow.current) { setKind(read); retainDraftNow.current(); }
   }
   const fields = jobDetailFields(kind);
   const hints = jobDetailHints(kind, example);
@@ -1963,6 +1970,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
                 if (length && !measuredTyping.current) {
+                  if (isUntouchedExample(reviewWords ?? "")) measure("example_edited");
                   measuredTyping.current = true;
                   measure("job_typing");
                 }
@@ -2055,6 +2063,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} data-measure-target="check_job" onClick={() => {
               if (!taskEmpty) {
                 measure("check_clicked");
+                measure("example_preview");
                 return setExampleChecked(true);
               }
               setTaskError(HERO_EMPTY_PRESS_PHONE);
@@ -2062,7 +2071,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             }}>{HERO_BOX_CONTINUE}</button>
           </div>}
           {directUpdates && match && review?.outlook &&
-            <p className="dj-outlook"><strong>That could change soon.</strong> {review.outlook}</p>}
+            <p className="dj-outlook"><strong>What’s changing?</strong> {review.outlook}</p>}
           {!directUpdates && relatedDemo}
           {(!directUpdates || assessment.limit?.exceeds) && goals}
           {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
@@ -2191,7 +2200,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </SteadySection>}
         </fieldset>
         </form>
-        {inlineTask && !needsTask && <div hidden={checking || editingJob} className="dj-check-extras">
+        {inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
           {compact && !directUpdates && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
@@ -2202,13 +2211,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </section>}
           <details hidden={compact && !broadOnly && showListings && offers.status === "loading"} className={directUpdates ? "dj-watch-updates" : compact ? "dj-result-updates" : "dj-inline-updates"}
             open={!compact || directUpdates || undefined} onToggle={event => {
+              if (compact && !directUpdates && event.currentTarget.open) measure("signup_opened");
               if (compact && !directUpdates && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
             }}>
             <summary hidden={directUpdates} className={hasOffers ? "dj-result-secondary" : "dj-result-button"}>
               <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}
+            <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition}
               watch={directUpdates ? {
                 match, goal, question: review?.question, clarify,
                 baseline: check.conflict ? undefined : review?.baseline,

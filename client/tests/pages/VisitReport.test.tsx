@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { VisitReportBody } from "@/components/admin/VisitReport";
@@ -35,4 +36,54 @@ describe("visit report", () => {
     rerender(<VisitReportBody key="7" data={data} />);
     expect(screen.getByLabelText("Ad spend (USD)")).toHaveValue(null);
   });
+});
+
+it("reports costs for exactly matched ads and submits only the edited aggregate", async () => {
+  const now = Date.UTC(2026, 0, 2);
+  const range = { zone: "UTC" as const, from: "2026-01-01T00:00", until: "2026-01-02T00:00", start: now - 86400000, end: now };
+  const data = buildMeasurementReport({ events: [], days: 1, now, range, truncated: false });
+  const ad = "120252725030760564";
+  data.metaAds = [{ ...data.totals, ad, sessions: 110, verified: 6 }];
+  data.costs = { entries: [{ ad, cents: 14000, revision: 2, impressions: 5000, clicks: 50 }], truncated: false };
+  const saved: unknown[] = [];
+  render(<VisitReportBody data={data} save={async entry => { saved.push(entry); return true; }} />);
+  fireEvent.click(screen.getByText("Delivery and verified signups by ad"));
+  expect(screen.getAllByText("$23.33")).toHaveLength(1);
+  expect(screen.getByText("1.00%")).toBeInTheDocument();
+  expect(screen.getByText("Cost per verified").parentElement).toHaveTextContent("—");
+  fireEvent.click(screen.getByText("Enter ad results"));
+  fireEvent.change(screen.getByLabelText("Spend (USD)"), { target: { value: "142.50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad results" }));
+  expect(await screen.findByText("Ad results saved.")).toBeInTheDocument();
+  expect(saved).toEqual([{ ad, cents: 14250, revision: 2, impressions: 5000, clicks: 50 }]);
+  fireEvent.click(screen.getByText("Conversion and drop-off"));
+  expect(screen.getByRole("table", { name: "Page baselines" })).toHaveTextContent("Result in view");
+});
+
+it("shows cost per unique qualified facility and withholds it during review or incomplete reporting", () => {
+  const now = Date.UTC(2026, 0, 2);
+  const range = { zone: "UTC" as const, from: "2026-01-01T00:00", until: "2026-01-02T00:00", start: now - 86400000, end: now };
+  const data = buildMeasurementReport({ events: [], days: 1, now, range, truncated: false });
+  const [a, b] = ["120252725030760564", "120252725164200564"];
+  data.metaAds = [a, b].map(ad => ({ ...data.totals, ad, sessions: 10, verified: 6 }));
+  data.facilities = [{ ad: a, qualified: 2, arms: 2, linked: 4, pending: 0 }, { ad: b, qualified: 1, arms: 1, linked: 3, pending: 0 }];
+  data.costs = { entries: [
+    { ad: a, cents: 14000, revision: 1 }, { ad: b, cents: 2000, revision: 1 },
+    { ad: "120252737435520564", cents: 0, revision: 1 }, { ad: "120252737493370564", cents: 0, revision: 1 },
+  ], truncated: false };
+  const { rerender } = render(<VisitReportBody data={data} />);
+  const total = () => screen.getByText("Cost per qualified facility").parentElement;
+  expect(total()).toHaveTextContent("$53.33");
+  expect(screen.getByText("$70.00")).toBeInTheDocument();
+  data.facilities[1].pending = 1;
+  rerender(<VisitReportBody data={{ ...data }} />);
+  expect(total()).toHaveTextContent("—");
+  expect(screen.queryByText("$70.00")).toBeNull();
+  data.facilities[1].pending = 0;
+  rerender(<VisitReportBody data={{ ...data, truncated: true }} />);
+  expect(total()).toHaveTextContent("—");
+  // An ad without observed visits can still cost money. Require a confirmed zero.
+  data.costs.entries.pop();
+  rerender(<VisitReportBody data={{ ...data }} />);
+  expect(total()).toHaveTextContent("—");
 });

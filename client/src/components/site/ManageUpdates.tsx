@@ -6,7 +6,7 @@ import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Saved = { details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
+type Saved = { details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; city?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
 
 // The stop code is typed or pasted and kept in memory only: never read from or written to the address.
 async function api(action: "saved" | "stop" | "stop-roundup", token: string) {
@@ -95,7 +95,7 @@ export function ManageUpdates() {
       <p><strong>{jobKindLabel(saved.kind)}</strong></p>
       <p style={{ whiteSpace: "pre-wrap" }}>{saved.task}</p>
     </>}
-    {saved.state && <p>Where · {US_STATE_NAMES[saved.state] ?? saved.state}</p>}
+    {(saved.city || saved.state) && <p>Where · {[saved.city, saved.state && (US_STATE_NAMES[saved.state] ?? saved.state)].filter(Boolean).join(", ")}</p>}
     {saved.criterion && <p>{savedCondition(saved.criterion)}</p>}
     {saved.details && <details>
       <summary>Matching details</summary>

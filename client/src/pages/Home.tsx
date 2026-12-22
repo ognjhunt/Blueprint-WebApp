@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useLandingExample } from "@/lib/useLandingExample";
+import { adLanding } from "@/lib/adLanding";
+import { useMemo, useState } from "react";
 import { HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
 import { SHOW_OPEN_JOBS } from "@/lib/publicJobs";
 import { OpenNowStrip } from "@/components/site/OpenNowStrip";
-import { PublicButton, PublicCards } from "@/components/site/PublicParts";
+import { PublicButton, PublicCards, PublicSteps } from "@/components/site/PublicParts";
 import { AssemblyPlate } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
@@ -36,7 +38,22 @@ function Broken({ text, before }: { text: string; before: string }) {
  * The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11). While the box has focus or holds
  * words the card stands still (site audit, 2026-12-17: "Pause motion while the user types"); see `holdMotion`.
  */
+const campaignSteps = [
+  { key: "describe", title: "Describe one job", line: "Tell us what your team handles, how often, and what makes some items harder." },
+  { key: "check", title: "See your results", line: "See what a robot arm could do today and what still needs testing at your site." },
+  { key: "updates", title: "Hear when there’s a match", line: "Want updates? Verify your email and we’ll let you know when we find a team for your task." },
+];
+const campaignExamples = [
+  { key: "work", title: "What do you do by hand?", line: "We pick bagged shirts from shelves and pack them in mailers." },
+  { key: "volume", title: "How often?", line: "We pack about 300 orders per shift." },
+  { key: "exceptions", title: "What changes?", line: "The bags vary in size. We have to spot a torn bag and set it aside." },
+];
+
 export default function Home() {
+  const example = useLandingExample();
+  const paid = !!example;
+  const landing = useMemo(() => example && example !== "generic" ? adLanding(example) : undefined, [example]);
+  const clips = landing?.clips ?? HOME_CLIPS;
   const [typing, setTyping] = useState(false);
   return (
     <>
@@ -44,19 +61,19 @@ export default function Home() {
         webPageJsonLd({ path: "/", name: "Fullshift", description: HOME_SEO_DESCRIPTION })]} />
       {/* The hero card's first poster is the page's largest paint: ask for it from the head, before the scripts reach the card. */}
       <Helmet>
-        <link rel="preload" as="image" href={clipPoster(HOME_CLIPS[0].slug)} {...{ fetchpriority: "high" }} />
+        <link rel="preload" as="image" href={clips[0].still ?? clipPoster(clips[0].slug)} {...{ fetchpriority: "high" }} />
       </Helmet>
       <div className="pp home">
-        <section className="pp-hero home-hero" aria-labelledby="home-title">
+        <section className={paid ? "pp-hero home-hero paid-landing" : "pp-hero home-hero"} aria-labelledby="home-title">
           <div className="home-width home-hero-grid">
             <div className="home-hero-left">
               <div className="home-headline">
-                <h1 id="home-title"><Broken text={HOME_TITLE} before="do your" /></h1>
-                <p className="pp-hero-sub">{HOME_SUB_LINE}</p>
+                <h1 id="home-title"><Broken text={HOME_TITLE} before="handle this" /></h1>
+                <p id="home-summary" className="pp-hero-sub">{paid ? landing?.summary ?? "Robot arms now use AI to pack mixed orders and fold towels. Free check. No email needed." : HOME_SUB_LINE}</p>
               </div>
-              <HeroJobBox onTypingChange={setTyping} />
+              <HeroJobBox paid={paid} starters={landing?.starters} onTypingChange={setTyping} />
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers={false} estimates={HOME_CLIP_ESTIMATES} holdMotion={typing} />
+            <ExampleClipCard key={clips[0].slug} clips={clips} showAnswers={false} estimates={HOME_CLIP_ESTIMATES} holdMotion={typing} />
           </div>
         </section>
 
@@ -64,22 +81,24 @@ export default function Home() {
         {SHOW_OPEN_JOBS && <OpenNowStrip />}
 
         <div className="home-width">
-          {/* The site's three steps, or a deployment company's three (owner, 2026-12-10). */}
-          <HowItWorks />
+          {paid ? <section className="home-feature pp-how" id="how-it-works" aria-labelledby="how-it-works-heading">
+            <h2 id="how-it-works-heading">How it works</h2>
+            <PublicSteps steps={campaignSteps} label="How it works for sites" />
+          </section> : <HowItWorks />}
 
           <section className="home-feature home-trust" id="trust" aria-labelledby="trust-heading">
-            <div><h2 id="trust-heading">What you can <br />count on</h2></div>
-            <PublicCards cards={TRUST_CARDS} label="What you can count on" />
+            <div><h2 id="trust-heading">{paid ? "Example description" : <>What you can <br />count on</>}</h2></div>
+            <PublicCards cards={paid ? landing?.cards ?? campaignExamples : TRUST_CARDS} label={paid ? "Example description" : "What you can count on"} />
           </section>
         </div>
 
         <section className="pp-section pp-band home-end" id="get-started" aria-labelledby="get-started-heading">
           <div className="home-width home-end-row">
             <div>
-              <h2 id="get-started-heading"><Broken text={HOME_CLOSING_TITLE} before="or " /></h2>
+              <h2 id="get-started-heading">{paid ? <Broken text="What does your team do every shift?" before="do every" /> : <Broken text={HOME_CLOSING_TITLE} before="or " />}</h2>
               <div className="pp-actions">
                 <PublicButton href={POST_PATH}>{SITE_ACTION}</PublicButton>
-                <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>
+                {!paid && <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>}
               </div>
             </div>
             <AssemblyPlate />

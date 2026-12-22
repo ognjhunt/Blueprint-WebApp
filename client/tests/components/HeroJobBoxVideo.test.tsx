@@ -42,7 +42,7 @@ it("counts typed words once and keeps examples, filenames and text out of the ev
   fireEvent.change(box(), { target: { value: "Stack the boxes." } });
   await choose(clip("private.mp4"));
   fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
-  expect(metrics.measure.mock.calls).toEqual([["job_typing"], ["video_selected"], ["check_clicked"]]);
+  expect(metrics.measure.mock.calls).toEqual([["example_edited"], ["job_typing"], ["video_selected"], ["check_clicked"]]);
 });
 
 // A video on the home page's box (owner, 2026-12-20). Optional: the box works exactly as before without one.

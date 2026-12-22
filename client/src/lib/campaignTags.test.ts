@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { expect, it } from "vitest";
+import { checkDestination, getCampaignTags, landingExample } from "./campaignTags";
+import { arrivalSourceFrom, withArrivalTags } from "./arrivalSource";
+
+it("retains numeric ad IDs through the public check handoff for a later choice, without storing them on a job", () => {
+  for (const source of ["fb", "ig", "an", "msg", "threads"]) {
+    const tags = "?utm_source=" + source + "&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=120252725164200564&utm_term=120252725030750564&fbclid=discard";
+    history.replaceState({}, "", "/" + tags);
+    const arrival = arrivalSourceFrom(tags, "", location.hostname);
+    const path = checkDestination(new URL(withArrivalTags("/post", location.origin, arrival)));
+    expect(path).not.toMatch(/fbclid|discard/);
+    expect(JSON.stringify(arrival)).not.toMatch(/120252725164200564|120252725030750564/);
+    history.replaceState({}, "", path);
+    expect(getCampaignTags()).toMatchObject({ source, ad: "120252725164200564", adset: "120252725030750564" });
+  }
+  history.replaceState({}, "", "/?utm_source=ig&utm_medium=paid_social&utm_content=personal");
+  expect(getCampaignTags().ad).toBeUndefined();
+});
+
+it("never forwards new ad keys into private, cross-origin or independently tagged destinations", () => {
+  const tags = "?utm_source=ig&utm_medium=paid_social&utm_campaign=123456";
+  history.replaceState({}, "", "/" + tags + "&utm_content=123456789");
+  for (const path of ["/post" + tags + "#secret", "/post" + tags + "&job=private", "/post" + tags + "8",
+    "https://other.invalid/post" + tags, "/private" + tags]) {
+    const url = new URL(path, location.href);
+    checkDestination(url);
+    expect(url.searchParams.has("utm_content")).toBe(false);
+  }
+});
+
+it("allows one fixed shelf marker only for a new paid ad in this campaign", () => {
+  const base = "?utm_source=fb&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=";
+  const shelf = base + "6789123456&fs_example=pick";
+  expect(landingExample(shelf)).toBe("pick");
+  expect(landingExample(shelf + "&fs_example=pick")).toBe("generic");
+  expect(landingExample(base + "6789123456&fs_example=fold")).toBe("generic");
+  expect(landingExample(base + "120252725030760564&fs_example=pick")).toBe("palletize");
+  expect(landingExample(base + "120252725164200564&fs_example=pick")).toBe("pack");
+  expect(landingExample(shelf + "&utm_content=23456789")).toBeUndefined();
+  expect(landingExample(shelf.replace("paid_social", "organic"))).toBeUndefined();
+  expect(landingExample(shelf.replace("120252725030740564", "23456789"))).toBeUndefined();
+  expect(landingExample(shelf.replace("6789123456", "{{ad.id}}"))).toBeUndefined();
+  expect(landingExample("?fs_example=pick")).toBeUndefined();
+  expect(JSON.stringify(getCampaignTags(shelf))).not.toContain("pick");
+});

@@ -24,7 +24,11 @@ export const YOUR_JOBS_LINK: NavLink = { href: "/app", label: "Your jobs" };
 export const SETTINGS_LINK: NavLink = { href: "/settings", label: "Settings" };
 /** A deployment company's offers, in its phone menu. */
 export const OFFERS_LINK: NavLink = { href: "/settings/deployment-offer", label: "Deployment offers" };
-export const SIGN_IN_LABEL = "Sign in";
+// A visitor can check a job and request updates without signing in.
+// Keep return links for pages that explicitly require an account.
+function signInLinks(href?: string): NavLink[] {
+  return href ? [{ href, label: "Sign in" }] : [];
+}
 /** The header's one filled button (2026-12-06 redesign): the site's action, the same words on every public page. */
 export const SITE_ACTION_LINK: NavLink = { href: POST_PATH, label: SITE_ACTION };
 export const HOME_LINK: NavLink = { href: "/", label: "Home" };
@@ -53,17 +57,17 @@ export function onActionPage(path: string): boolean {
 }
 
 /** The company directory is unlisted during outreach. Staff can open it from Company applications. */
-export function headerLinks(signedIn: boolean, signInHref: string, onPostingForm: boolean, buyerType?: unknown): { main: NavLink[]; account: NavLink[]; post: NavLink | null } {
+export function headerLinks(signedIn: boolean, signInHref: string | undefined, onPostingForm: boolean, buyerType?: unknown): { main: NavLink[]; account: NavLink[]; post: NavLink | null } {
   return signedIn
     ? { main: signedInLinks(buyerType), account: [SETTINGS_LINK], post: null }
-    : { main: primaryNavLinks(false), account: [{ href: signInHref, label: SIGN_IN_LABEL }], post: onPostingForm ? null : SITE_ACTION_LINK };
+    : { main: primaryNavLinks(false), account: signInLinks(signInHref), post: onPostingForm ? null : SITE_ACTION_LINK };
 }
 
 /** The phone menu's links (Bench's menu): every page a visitor may want, one per row; a company's offers too. */
-export function menuLinks(signedIn: boolean, signInHref: string, onPostingForm: boolean, buyerType?: unknown): NavLink[] {
+export function menuLinks(signedIn: boolean, signInHref: string | undefined, onPostingForm: boolean, buyerType?: unknown): NavLink[] {
   return signedIn
     ? [...signedInLinks(buyerType), ...(buyerType === "robot_team" ? [OFFERS_LINK] : []), SETTINGS_LINK]
-    : [HOME_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [SITE_ACTION_LINK]), QUESTIONS_LINK, { href: signInHref, label: SIGN_IN_LABEL }];
+    : [HOME_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [SITE_ACTION_LINK]), QUESTIONS_LINK, ...signInLinks(signInHref)];
 }
 
 export function footerLinks(signedIn: boolean): NavLink[] {

@@ -5,8 +5,11 @@ PlayCanvas's open-source, view-only Gaussian splat viewer, used to show a site i
 
 - Package: `@playcanvas/supersplat-viewer@1.37.0` (MIT; see `LICENSE.txt`)
 - npm integrity: `sha512-8dy9mn9lFFL04PhWbwlHchzE/ky55FwuIVcz65Mf1+BN2UFMNGtGDV/BYPirI92ijJofUCUZS8eDT5OVGy/a1g==`
-- `index.js` sha256: `818a439821fbd9a3e36c885318cba164452db023b6187c676cd5d8b6cd73b30b`
-- Copied unchanged from the package's `public/`: `index.js`, `index.css`.
+- Upstream `index.js` sha256: `818a439821fbd9a3e36c885318cba164452db023b6187c676cd5d8b6cd73b30b`
+- Fullshift `index.js` sha256: `bc7ea8ceaf5c0fa9997558cb70951ec76657ca56c1ec9863f90903a447b9cb06`
+- `index.css` is unchanged. In `index.js`, the information and XR dialogs use four
+  event listeners in place of inline pointer and wheel handlers. Keep this change
+  when updating the viewer so the production policy can block inline scripts.
 - `settings.json`: the package's own `defaultSettings()`, checked with `validateSettings(…, { limits: true })`.
 - `index.html` and `boot.js` are Fullshift's: the page has no inline script (the site CSP
   allows none), and `boot.js` loads content only from `/api/website-atlas-preview-views/`.

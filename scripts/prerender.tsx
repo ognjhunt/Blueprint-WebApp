@@ -3,6 +3,8 @@ import { BRAND } from "../client/src/data/brand";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/src/app/routes";
 import { AppRoot } from "../client/src/app/AppRoot";
+import { adExamples, type AdExample } from "../client/src/lib/campaignTags";
+import { PrerenderExample } from "../client/src/lib/useLandingExample";
 import { HYDRATE_ATTRIBUTE } from "../client/src/app/hydration";
 import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
 import { injectRoutePreloads } from "../client/src/app/routePreloads";
@@ -220,7 +222,7 @@ function hydratable(route: StaticRoute): boolean {
 const SERVER_LAYOUT_EFFECT_WARNING = "useLayoutEffect does nothing on the server";
 
 /** The client's whole tree at `routePath`, as markup React can hydrate. */
-async function renderHydratableRoute(routePath: string) {
+async function renderHydratableRoute(routePath: string, example?: AdExample) {
   const render = () => {
     const helmetContext: { helmet?: HelmetServerState } = {};
     const consoleError = console.error;
@@ -229,7 +231,8 @@ async function renderHydratableRoute(routePath: string) {
       consoleError(...args);
     };
     try {
-      const markup = renderToString(<AppRoot ssrPath={routePath} helmetContext={helmetContext} />);
+      const tree = <AppRoot ssrPath={routePath} helmetContext={helmetContext} />;
+      const markup = renderToString(example ? <PrerenderExample.Provider value={example}>{tree}</PrerenderExample.Provider> : tree);
       return { markup, helmet: helmetContext.helmet };
     } finally {
       console.error = consoleError;
@@ -393,9 +396,17 @@ async function main() {
   const readCss = (href: string) => fs.promises.readFile(path.join(distPath, href.slice(1)), "utf8");
   const entryCss = await readCss(entryStylesheet);
 
-  for (const route of staticRoutes.filter((route) => !minimalMarketingRedirects[route.path])) {
+  // Keep the campaign variants outside the public tree. They are selected
+  // on / only and contain no visitor data or tracking parameters.
+  const routes = staticRoutes.filter(route => !minimalMarketingRedirects[route.path]);
+  for (const route of routes) {
+    const examples = route.path === "/" ? [undefined, ...adExamples] : [undefined];
+    for (const example of examples) await writePage(route, example);
+  }
+
+  async function writePage(route: StaticRoute, example?: AdExample) {
     const hydrate = hydratable(route);
-    const { markup, helmet } = hydrate ? await renderHydratableRoute(route.path) : renderStaticRoute(route);
+    const { markup, helmet } = hydrate ? await renderHydratableRoute(route.path, example) : renderStaticRoute(route);
     // Only a hydrated page's client renders `module`; a redirect path's would not use its chunks.
     const assets = hydrate && route.module ? routeAssets(manifest, [route.module]) : { scripts: [], styles: [] };
     const routeTemplate = injectRoutePreloads(template, routePreloadTags(assets.scripts, template));
@@ -404,10 +415,11 @@ async function main() {
     const pageStylesheets = assets.styles.map((file) => `/${file}`).filter((href) => href !== entryStylesheet);
     const stylesheets = [entryStylesheet, ...pageStylesheets];
     const css = [entryCss, ...(await Promise.all(pageStylesheets.map(readCss)))].join("\n");
+    const marker = example ? ` data-home-example="${example}"` : "";
     const withMarkup = injectHelmet(
       routeTemplate.replace(
         rootPattern,
-        hydrate ? `<div id="root" ${HYDRATE_ATTRIBUTE}>${markup}</div>` : `<div id="root">${markup}</div>`,
+        hydrate ? `<div id="root" ${HYDRATE_ATTRIBUTE}${marker}>${markup}</div>` : `<div id="root">${markup}</div>`,
       ),
       helmet,
     );
@@ -415,7 +427,7 @@ async function main() {
     // loading the page asks for; a replaced snapshot's images wait.
     const page = stampCanvasSurface(hydrate ? withMarkup : deferImageLoading(withMarkup), route.path);
     const html = deferStylesheets(page, stylesheets, criticalCss(css, page));
-    const outputFile = routePathToFile(distPath, route.path);
+    const outputFile = example ? path.resolve(distPath, "..", `home-${example}.html`) : routePathToFile(distPath, route.path);
 
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });
     await fs.promises.writeFile(outputFile, html, "utf8");

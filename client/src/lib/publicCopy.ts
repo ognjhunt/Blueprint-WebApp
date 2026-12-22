@@ -17,10 +17,9 @@
 import { POSTING_OPEN } from "./client-env";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
-// Owner, 2026-12-17: the site audit's "Could a robot help with this task?" was tried and the owner chose the original title
-// (and its button, "Check my job"); the audit's line under it, which says what the check shows, stays.
-export const HOME_TITLE = "Could a robot do your job?";
-export const HOME_SUB_LINE = "Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.";
+// Lead with a repeatable task. The check is a first look, independent of whether a team is available.
+export const HOME_TITLE = "Could a robot handle this task?";
+export const HOME_SUB_LINE = "Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -232,7 +231,7 @@ export const HOW_STEPS: readonly HowStep[] = [
     line: "See examples of similar work. Add your hours and pay to check what it would take to break even. Companies don’t see your pay." },
   POSTING_OPEN ? { key: "companies", title: "Find a company or get notified",
     line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." }
-    : { key: "companies", title: "Hear when a company could help", line: "Ask for a private email. Companies never see your request." },
+    : { key: "companies", title: "Hear when a company could help", line: "Get an email when there’s a match for your job." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "apply", title: REQUEST_ACCESS, fact: "Four fields.", line: "Your name, work email, company and website." },

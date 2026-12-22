@@ -11,11 +11,12 @@ const TASK_PATHS = [
   "M2 25 18 33l16-8M4 13l14 7 14-7v9l-14 7-14-7ZM18 20v9M4 13l7-3m7 7 7-4V5l-7-3-7 3v8l7 4V9l7-4M11 5l7 4M25 10l7 3M11 17v8M25 17v8",
   "M3 19l16-8 14 7-16 9zM3 19v5l14 7 16-8v-5M17 27v4M10 16l14 7m-7-4 8-4M7 4l7 4c6-2 10 0 10 3s-6 5-10 1L4 7z",
   "M2 12l14-7 18 8-14 7zM2 12v4l18 8 14-7v-4M5 18l2 8 13 6 11-6 1-8M20 20v12M10 23l4 2M9 15l7-4 11 5",
-  "M2 19l7-3 7 3v8l-7 4-7-4zM2 19l7 4 7-4M9 23v8M20 19l7-3 7 3v8l-7 4-7-4zM20 19l7 4 7-4M27 23v8M18 3v5M9 12V9h18v3M6 10l3 3 3-3m12 0 3 3 3-3"
+  "M2 19l7-3 7 3v8l-7 4-7-4zM2 19l7 4 7-4M9 23v8M20 19l7-3 7 3v8l-7 4-7-4zM20 19l7 4 7-4M27 23v8M18 3v5M9 12V9h18v3M6 10l3 3 3-3m12 0 3 3 3-3",
+  "M4 32V4h25v11M4 16h19M4 29h13M8 16V8h8v8M8 29v-9h7v9M20 8h6v8h-6zM20 24h13m-5-5 5 5-5 5"
 ] as const;
 
-/** The six example jobs, in the order of the starters: pack orders, fold towels, stack cases, portion food, move totes, sort items. */
-export const TASK_ICON_KEYS = ["pack-orders", "fold-towels", "stack-cases", "portion-food", "move-totes", "sort-items"] as const;
+/** The six standard jobs, followed by the warehouse shelf starter. */
+export const TASK_ICON_KEYS = ["pack-orders", "fold-towels", "stack-cases", "portion-food", "move-totes", "sort-items", "pick-shelves"] as const;
 export type TaskIconKey = (typeof TASK_ICON_KEYS)[number];
 
 export function TaskIcon({ kind, className = "bench-task" }: { kind: TaskIconKey; className?: string }) {

@@ -1,3 +1,4 @@
+import { useMeasuredView } from "@/lib/useMeasuredView";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
@@ -198,7 +199,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     if (!enabled || active.current) return;
     if (source !== "home") measure("check_clicked");
     if (exampleOnly) return;
-    if (!safeAdviceText(input)) return setStatus("local");
+    if (!safeAdviceText(input)) { measure("check_local"); return setStatus("local"); }
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -213,6 +214,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       const { containsContactDetails, identifyingDetailsRemoved } = await import("@/lib/contactRedaction");
       if (signal.aborted) return;
       if (containsContactDetails(input) || identifyingDetailsRemoved(input, { names: [], contacts: [], addresses: [] })) {
+        measure("check_local");
         setStatus("local");
         return;
       }
@@ -312,6 +314,8 @@ export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & 
 }
 
 function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: PanelProps) {
+  const result = useRef<HTMLDivElement>(null);
+  useMeasuredView(result, "result_visible", !!advice && status === "done");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   function submitAnswer() {
@@ -339,7 +343,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
         <small><JobCheckNotice /></small>
       </>}
     </div>;
-  if (advice) return <div className="dj-advice" aria-live="polite">
+  if (advice) return <div ref={result} className="dj-advice" aria-live="polite">
     {advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
       advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
     {clarification && (advice.uncertain ? clarification : <details className="dj-refine">

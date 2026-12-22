@@ -8,17 +8,22 @@ export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your
 // This permission is independent of the existing job alerts.
 export const ROUNDUP_VERSION = "robotics-monthly-2026-12-18.v1";
 export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
-export const MATCH_HEADING = "No match on Fullshift yet.";
-export const MATCH_BUTTON = "Email me when there’s a match";
-export const MATCH_INVITE = "Let us watch for a match";
-export const UPDATE_PRIVACY = "Private. Unsubscribe anytime.";
+export const MATCH_HEADING = "What’s possible today";
+export const MATCH_BUTTON = "Notify me when there’s a match";
+export const MATCH_INVITE = "Be among the first to know";
+export const UPDATE_PRIVACY = "Unsubscribe anytime.";
+
+export const CITY_MAX = 80;
+// A city is a user-supplied location hint. Never infer it from a device or use
+// it as the state coverage rule. Allow accented names, St. Louis and O’Fallon.
+export const cleanCity = (value: string) => value.normalize("NFC").trim().replace(/ +/g, " ");
+export const validCity = (value: string) => value.length <= CITY_MAX &&
+  /^\p{L}(?:[\p{L}\p{M} ’'‐‑-]|\.(?= |$))*$/u.test(value);
 export const UPDATE_BUTTON = "Get updates";
 
 export function matchPromise(match?: string | false | null, place?: string) {
   const where = place ? " serving " + place : "";
-  return match
-    ? `We’ll email you when we find a team${where} that can ${match}.`
-    : `We’ll email you when we find a team${where} that can handle this job.`;
+  return `No match on Fullshift yet. We’ll email you when we find a team${where} that can ${match || "handle this job"}.`;
 }
 
 export const BARRIERS = {
@@ -40,5 +45,5 @@ export type ReviewedTask = TaskMatch & { ask: boolean };
 export type UpdateRequest = UpdateTask & {
   details?: import("./matchDetails").MatchDetails;
   roundup?: typeof ROUNDUP_VERSION;
-  email: string; state?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION;
+  email: string; state?: string; city?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION;
 };

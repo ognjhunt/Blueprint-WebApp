@@ -56,9 +56,9 @@ const out = (file) => path.join(publicDir, file);
 
 // The card's words, as the home page says them (`HOME_TITLE`, `HOME_SEO_DESCRIPTION` and `FREE_FOR_EVERYONE` in
 // client/src/lib/publicCopy.ts). Change them here when the home page's change.
-const CARD_TITLE = "Could a robot do your job?";
-const CARD_LINE = "Describe one repetitive job and get a private answer.";
-const CARD_FREE = "Free for everyone.";
+const CARD_TITLE = "Could a robot handle this task?";
+const CARD_LINE = "See which steps a robot arm could handle today and what still needs testing.";
+const CARD_FREE = "Free check. No email needed.";
 // The card's logo is as high as the 2026-12-14 lockup was at 232 px wide; a longer or shorter name makes it wider or
 // narrower, not smaller.
 const LOGO_WIDTH = (232 * (LOCKUP_WIDTH + 1)) / 552;
@@ -115,7 +115,7 @@ html, body { width: 1200px; height: 630px; background: #ffffff; font-family: "Ca
 .card { display: grid; grid-template-columns: 676px 524px; width: 1200px; height: 630px; }
 .words { display: flex; flex-direction: column; padding: 64px 56px 58px 72px; }
 .logo { display: block; width: ${LOGO_WIDTH}px; height: auto; }
-h1 { margin-top: 74px; font-size: 76px; font-weight: 760; line-height: 0.98; letter-spacing: -0.06em; }
+h1 { margin-top: 74px; font-size: 70px; font-weight: 760; line-height: 0.98; letter-spacing: -0.06em; }
 h1 span { color: ${accent}; }
 p { margin-top: 26px; max-width: 520px; font-size: 25px; line-height: 1.4; letter-spacing: -0.01em; color: #5b5e5a; }
 p b { color: ${ink}; font-weight: 700; }
@@ -125,7 +125,7 @@ p b { color: ${ink}; font-weight: 700; }
   --plate-sheet: ${paper}; --plate-shade: #e3decf; --plate-accent: ${accent}; }
 </style></head><body><div class="card">
 <div class="words">${lockupSvg.replace("<svg ", '<svg class="logo" ')}
-<h1>${escapeHtml(CARD_TITLE.slice(0, -1)).replace(" do your ", "<br>do your ")}<span>${escapeHtml(CARD_TITLE.slice(-1))}</span></h1>
+<h1>${escapeHtml(CARD_TITLE.slice(0, -1)).replace(" handle this ", "<br>handle this ")}<span>${escapeHtml(CARD_TITLE.slice(-1))}</span></h1>
 <p>${escapeHtml(CARD_LINE)} <b>${escapeHtml(CARD_FREE)}</b></p>
 <div class="host">${escapeHtml(BRAND_HOST)}</div></div>
 <div class="picture"><svg viewBox="-6 -51 383 342" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" fill="none">${plateMarkup}</svg></div>

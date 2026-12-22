@@ -1,3 +1,5 @@
+import { OpportunityReview } from "./OpportunityReview";
+import type { SavedDecision } from "@/lib/opportunityReview";
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { withAppCheckHeader } from "@/lib/appCheck";
@@ -8,7 +10,7 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Row = UpdateTask & { details?: MatchDetails; id: string; state?: string; criterion?: Criterion; verifiedAt: number; alerts: number; queued: boolean; failed: number };
+type Row = UpdateTask & { version: string; qualification?: SavedDecision; details?: MatchDetails; id: string; state?: string; city?: string; criterion?: Criterion; verifiedAt: number; alerts: number; queued: boolean; failed: number };
 type Page = { rows: Row[]; cursor: string | null };
 type Preview = { subject: string; text: string; preview: string; change: object };
 
@@ -35,18 +37,22 @@ export function PrivateRequestReview() {
   const [search, setSearch] = useState<{ evidence: boolean; value: string; change: object }>();
   const [searchEvidence, setSearchEvidence] = useState(false);
 
+  async function call(action: string, body: object) {
+    return fetch("/api/task-updates/staff/" + action, {
+      method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
+      headers: await withAppCheckHeader(await withFirebaseAuthHeaders(currentUser,
+        await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }))),
+      body: JSON.stringify(body),
+    });
+  }
+
   async function run(action: "roundup-count" | "review" | "candidates" | "preview" | "send", body: object) {
     if (busy || !currentUser) return;
     setBusy(true);
     say("");
     setPreview(undefined);
     try {
-      const response = await fetch("/api/task-updates/staff/" + action, {
-        method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
-        headers: await withAppCheckHeader(await withFirebaseAuthHeaders(currentUser,
-          await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }))),
-        body: JSON.stringify(body),
-      });
+      const response = await call(action, body);
       if (!response.ok) {
         say(response.status === 409 ? "No eligible new match. Check the request and current terms."
           : response.status === 400 ? "Check the company link and any evidence." : "Couldn’t complete that request. Check your access and try again.");
@@ -129,8 +135,10 @@ export function PrivateRequestReview() {
         <p>{page.rows.length} requests this change fits on this page.</p>
         <p>A company link alone fits requests waiting on price, area or no stated condition. Requests waiting on pace, a step, minimum hours, reliability or timing need evidence: use the Condition filter above.</p>
       </> : <p>{page.rows.length} on this page</p>}
+      <p>On this page · {page.rows.filter(r => ["qualified", "ready"].includes(r.qualification?.stage ?? "")).length} qualified opportunities, including {page.rows.filter(r => r.qualification?.stage === "ready").length} match ready. Requests can refer to the same site.</p>
       {page.rows.map(row => <div key={row.id} className="bare-group">
-        <p><strong>{jobKindLabel(row.kind)} · {row.state ?? "State unspecified"}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
+        <p><strong>{jobKindLabel(row.kind)} · {[row.city, row.state ?? "State unspecified"].filter(Boolean).join(", ")}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
+        {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}
         <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
         {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}
         {row.criterion?.barrier === "price" && row.criterion.setupMaximum &&
@@ -143,6 +151,22 @@ export function PrivateRequestReview() {
           {Object.entries(row.requirements).map(([name, value]) => value?.length ?
             <p key={name}>{name} · {Array.isArray(value) ? value.join(" · ") : value}</p> : null)}
         </details>}
+        <OpportunityReview key={row.version} initial={row.qualification} busy={busy} save={async decision => {
+          if (!currentUser || busy) return false;
+          setBusy(true);
+          try {
+            const response = await call("qualify", { id: row.id, version: row.version, decision });
+            if (!response.ok) return false;
+            const { qualification, version } = await response.json();
+            setPage(current => current && ({ ...current, rows: current.rows.map(item =>
+              item.id === row.id ? { ...item, qualification, version } : item) }));
+            select(undefined);
+            setPreview(undefined);
+            say("Review saved.");
+            return true;
+          } catch { return false; }
+          finally { setBusy(false); }
+        }} />
         <p>Alerts sent {row.alerts} · Failed {row.failed}{row.queued && " · Queued"}</p>
         {selected !== row ? <button type="button" disabled={busy || row.queued} className="bare-quiet-button"
           onClick={() => { select(row); setPreview(undefined); say("");

@@ -89,3 +89,12 @@ it("says plainly when what was saved cannot be opened, and still offers to delet
   fireEvent.click(screen.getByRole("button", { name: "Stop updates and delete my request" }));
   expect(await screen.findByText("Updates stopped and request deleted.")).toBeInTheDocument();
 });
+
+it("shows the saved city alongside the state and the optional role in matching details", async () => {
+  answer = () => json({ ...saved, city: "Fort Worth", details: { role: "team" } });
+  render(<ManageUpdates />);
+  enter(token);
+  expect(await screen.findByText("Where · Fort Worth, Texas")).toBeInTheDocument();
+  expect(screen.getByText("Role at the site · I do this work on the team")).toBeInTheDocument();
+  expect(window.location.href).not.toContain("Fort");
+});

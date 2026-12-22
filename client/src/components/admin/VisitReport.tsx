@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAdminFetch } from "./adminFetch";
 import type { VisitDayCount, VisitReportData } from "@/types/measurementReport";
+import { CampaignResults, RangePicker } from "./CampaignResults";
+import type { WindowInput } from "@/lib/reportWindow";
+import type { AdEntry } from "@/types/measurementReport";
 import { POSTING_OPEN } from "@/lib/client-env";
 import "./visitReport.css";
 
@@ -83,7 +86,7 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
   const validQualified = Number.isSafeInteger(qualified) && qualified <= row.verified;
   const cost = (base: number) => Number.isFinite(spend) && base > 0
     ? (spend / base).toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—";
-  return <><p className="staff-small">Use Ads Manager spend for {from} – {through} UTC. Enter the verified sessions your team qualified after review. Entries stay on this screen and clear when the window changes.</p>
+  return <><p className="staff-small">Use spend for {from} – {through} UTC. Only enter a qualified count if independently attributed to this ad. Entries stay on this screen and clear when the window changes.</p>
     <div className="visit-cost-inputs">
       <label>Meta ad ID<select value={row.ad} onChange={e => setSelected(e.target.value)}>
         {ads.map(ad => <option key={ad.ad}>{ad.ad}</option>)}</select></label>
@@ -100,34 +103,60 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
   </>;
 }
 
-export function VisitReportBody({ data }: { data: VisitReportData }) {
-  const { totals } = data;
-  const measures = [["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
+export function VisitReportBody({ data, save }: { data: VisitReportData; save?: (row: AdEntry) => Promise<boolean> }) {
+  const { totals, range, analysis } = data;
+  const zone = range?.zone ?? "UTC";
+  const { paths, signupDetails } = analysis;
+  const measures = [["Verified sessions", totals.verified], ["Signup rate", rate(totals.verified, totals.sessions)], ["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
     ["Bounce rate", rate(totals.bounced, totals.sessions)], ["Page views", totals.views], ["Active time", duration(totals.activeSeconds)]];
   return <>
-    <p className="staff-small">{data.from} – {data.through} UTC · Consenting visits only. The current day is incomplete.</p>
+    <p className="staff-small">{range ? <>{range.from.replace("T", " ")} until {range.until.replace("T", " ")} (exclusive) {zone}</> : <>{data.from} – {data.through} UTC · The current day is incomplete.</>} · Consenting visits only. {analysis.excluded} known test sessions excluded.</p>
     {data.truncated && <p role="status" className="staff-alert">The event limit was reached. All figures cover a partial sample.</p>}
-    <dl className="visit-metrics">{measures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    {range && <CampaignResults data={data} save={save} />}
+    {range && <h3>All measured visits</h3>}
+    <dl className="visit-metrics visit-summary">{measures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <p>{totals.verified} verified sessions · {paths.afterCheck} after a check · {paths.direct} direct · {paths.example} example · {paths.unknown} unclear</p>
     <p className="staff-small">A visitor is one browser. Returning browsers report a prior visit or have multiple sessions in this window. A bounce is a session with one page view, under 10 active seconds and no click or funnel action.</p>
     <div className="visit-findings"><h3>What stands out</h3>{data.findings.map(message => <p key={message}>{message}</p>)}</div>
     <Panel title="Conversion and drop-off"><p className="staff-small">Each session counts once per step. Drop-off counts eligible sessions that did not reach the next step in order. Email and job outcomes can overlap.</p>
       {!POSTING_OPEN && <p className="staff-small">Public job posting is closed. Verified email is the current signup goal. Job totals include any previously observed posting activity.</p>}
+      <h3>Homepage and results baseline</h3>
+      <p>Each row counts a browser once. Verification must follow the view in the same session. Rows overlap. There is no randomized test.</p>
+      <Table title="Page baselines" columns={["Page", "Browsers", "Verified", "Rate"]} rows={analysis.baselines.map(row =>
+        [row.label, row.browsers, row.verified, !data.truncated && row.browsers ? (100 * row.verified / row.browsers).toFixed(1) + "%" : "—"])} />
       <h3>Job description to check</h3>
       <Table title="Typing funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={data.typingFunnel.map(row =>
         [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
-      <h3>Check and outcome</h3>
+      <h3>Update signups</h3>
+      <p>Starts with the email form in view. Includes direct signups. Partial paths remain in all observed actions.</p>
+      <Table title="Signup funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={analysis.signup.map(row =>
+        [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
+      <h3>Code entry and city</h3>
+      <p>{signupDetails.codeStarted} sessions started entering a code. {signupDetails.verifiedAfterCode} went on to a first verification.</p>
+      <p>{signupDetails.cityKnown
+        ? <>{signupDetails.withCity} of {signupDetails.cityKnown} verified sessions with field data included a job site city ({rate(signupDetails.withCity, signupDetails.cityKnown)}).</>
+        : "No city completion data yet."} {totals.verified > signupDetails.cityKnown && <>{totals.verified - signupDetails.cityKnown} verified sessions have no field data.</>}</p>
+      <h3>Job checks</h3><p>Starts on Home or Job check. Unchanged examples and local estimates skip the server.</p>
       <Table title="Session funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={data.funnel.filter(row => POSTING_OPEN || !row.label.startsWith("Job posting") || row.reached > 0).map(row =>
         [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
       <h3>All observed actions</h3><p className="staff-small">Share of all sessions with each action, including visits that began partway through a check.</p>
       <Table title="Observed steps" columns={["Action", "Sessions", "Share"]} rows={data.interactions.filter(row =>
         POSTING_OPEN || !row.label.startsWith("Job posting") || row.sessions > 0).map(row =>
         [row.label, row.sessions, rate(row.sessions, totals.sessions)])} /></Panel>
+    <Panel title="Attribution and returning visits">
+      <Table title="Attribution" columns={["Source", "Sessions", "Verified sessions"]} rows={Object.entries(analysis.attribution).map(([name, row]) =>
+        [({ ad: "Individual ad", campaign: "Campaign only", other: "Other identified", unknown: "Unknown" } as Record<string, string>)[name], row.sessions, outcome(row.verified, row.sessions)])} />
+      <Table title="Recognized browsers" columns={["Visit", "Sessions", "Checks", "Verified sessions"]} rows={[analysis.first, analysis.returning].map((row, i) =>
+        [i ? "Returning" : "First observed", row.sessions, row.checks, row.verified])} />
+      <Table title="Ad sets" columns={["Ad set", "Sessions", "Checks", "Verified sessions"]} rows={analysis.bySet.map(row => [row.adset, row.sessions, row.checks, row.verified])} />
+      <Table title="Ads by device" columns={["Ad", "Device", "Sessions", "Checks", "Verified sessions"]} rows={analysis.adDevices.map(row => [row.ad, row.device, row.sessions, row.checks, row.verified])} />
+    </Panel>
     <Panel title="Campaigns and ads"><p className="staff-small">Up to 50 groups by session count. Outcomes as a share of sessions. Campaign and ad reflect the session’s first observed attribution.</p>
       <Table title="Campaign performance" columns={["Source / medium", "Campaign", "Ad", "Sessions", "Checks", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.campaigns.map(row =>
         [row.source + " / " + row.medium, row.campaign, row.ad, row.sessions, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions), outcome(row.videosSelected, row.sessions), outcome(row.videosUploaded, row.sessions)])} /></Panel>
-    <Panel title="Meta ad costs"><p className="staff-small">A verified email is a signup. Lead qualification requires a separate review.</p><AdCosts ads={data.metaAds} from={data.from} through={data.through} /></Panel>
-    <Panel title="Daily performance"><p className="staff-small">Each action counts on its UTC date. Visits spanning midnight count once on each active day and once in the period total.</p>
-      <Table title="Daily performance" columns={["Day (UTC)", "Sessions", "Views", "Checks", "Verified emails", "Jobs"]} rows={data.daily.map(row =>
+    {!range && !data.truncated && <Panel title="Meta ad costs"><p className="staff-small">Temporary calculator only. Use custom dates to save spend. Leave qualified sessions blank without independent attribution.</p><AdCosts ads={data.metaAds} from={data.from} through={data.through} /></Panel>}
+    <Panel title="Daily performance"><p className="staff-small">Each action counts on its {zone} date. Visits spanning midnight count once on each active day and once in the period total.</p>
+      <Table title="Daily performance" columns={["Day (" + zone + ")", "Sessions", "Views", "Checks", "Verified emails", "Jobs"]} rows={data.daily.map(row =>
         [row.date, row.sessions, row.views, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions)])} /></Panel>
     <Panel title="Page engagement"><p className="staff-small">Active time totals foreground activity. Deep scroll counts sessions reaching at least 75% of the page.</p>
       <Table title="Page engagement" columns={["Page", "Views", "Sessions", "Active time", "Active / view", "Deep scroll"]} rows={data.pages.map(row =>
@@ -143,14 +172,21 @@ export function VisitReportBody({ data }: { data: VisitReportData }) {
 
 export function VisitReport() {
   const [days, setDays] = useState<VisitDayCount>(7);
+  const [range, setRange] = useState<WindowInput>();
+  const query = range ? new URLSearchParams({ ...range }).toString() : "days=" + days;
   const api = useAdminFetch();
-  const report = useQuery({ queryKey: ["staff-measurement", api.currentUser?.uid, days], enabled: Boolean(api.currentUser),
-    queryFn: () => api.get<VisitReportData>(`/api/admin/measurement?days=${days}`), staleTime: 60_000 });
+  const report = useQuery({ queryKey: ["staff-measurement", api.currentUser?.uid, query], enabled: Boolean(api.currentUser),
+    queryFn: () => api.get<VisitReportData>(`/api/admin/measurement?${query}`), staleTime: 60_000 });
   return <section className="staff-section visit-report" aria-label="Visit analytics">
     <div className="visit-heading"><h2>Visit analytics</h2><div className="visit-period" role="group" aria-label="Visit analytics window">
-      {([1, 7, 30] as const).map(day => <button key={day} type="button" aria-pressed={days === day} onClick={() => setDays(day)}>
+      {([1, 7, 30] as const).map(day => <button key={day} type="button" aria-pressed={!range && days === day} onClick={() => { setRange(undefined); setDays(day); }}>
         {day === 1 ? "Today" : `${day} days`}</button>)}</div></div>
+    <RangePicker apply={setRange} />
     {report.isError ? <p role="alert">Visit analytics are unavailable. <button type="button" className="staff-text-button" onClick={() => void report.refetch()}>Try again</button></p>
-      : report.data ? <VisitReportBody key={days} data={report.data} /> : <p role="status">Loading visits…</p>}
+      : report.data ? <VisitReportBody key={query} data={report.data} save={async entry => {
+          const saved = await api.post("/api/admin/measurement/costs", { entry, range });
+          if (saved) await report.refetch();
+          return saved;
+        }} /> : <p role="status">Loading visits…</p>}
   </section>;
 }

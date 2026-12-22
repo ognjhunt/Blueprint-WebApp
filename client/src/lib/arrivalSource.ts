@@ -12,6 +12,7 @@
  * switch on, the record also waits in this tab's sessionStorage between arriving and posting, with the referring host.
  * Server and browser both clean it (`cleanArrivalSource`, `allowedArrivalSource`).
  */
+import { checkDestination } from "./campaignTags";
 import { BRAND } from "../data/brand";
 
 export interface ArrivalSource {
@@ -186,6 +187,10 @@ export function carryArrivalTagsOnLinks(): void {
     const source = currentArrivalSource(false);
     const href = anchor.getAttribute("href") ?? "";
     const next = withArrivalTags(href, window.location.origin, source, window.location.href);
-    if (next !== href) anchor.setAttribute("href", next);
+    if (next !== href) {
+      const url = new URL(next);
+      if (href === "/post") checkDestination(url);
+      anchor.setAttribute("href", url.toString());
+    }
   }, true);
 }

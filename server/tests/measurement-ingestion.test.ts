@@ -115,3 +115,33 @@ describe("first-party measurement", () => {
     expect(mocks.batch.commit).toHaveBeenCalledOnce();
   });
 });
+
+it("keeps city completion and code entry first-party, with no client-supplied location", async () => {
+  for (const extra of [{ city: "Fresno" }, { cityProvided: true }, { code: "123456" }, { role: "team" }])
+    expect(await ingestMeasurement(request({ ...base, ...extra }))).toBe("invalid");
+  expect(await ingestMeasurement(request({ ...base, name: "verification_started" }))).toBe("accepted");
+  expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
+  const req = request({ city: "Fresno" }, { "x-fullshift-visit": JSON.stringify(ctx) });
+  recordOutcome(req, response(), "email_verified", "fixture", { cityProvided: true });
+  await vi.waitFor(() => expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(1));
+  expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({ name: "email_verified", cityProvided: true }));
+  expect(JSON.stringify(mocks.create.mock.calls)).not.toContain("Fresno");
+  expect(JSON.stringify(mocks.forwardMeasurement.mock.calls)).not.toContain("cityProvided");
+  expect(mocks.forwardMeta).not.toHaveBeenCalled();
+});
+
+it("keeps permission only on opted-in paid first verifications, never in vendor data", async () => {
+  const paid = { ...ctx, tags: { source: "ig", medium: "paid_social", ad: "197654321987" } };
+  const req = request({}, { "x-fullshift-visit": JSON.stringify(paid) });
+  const at = Date.now();
+  const consent = { cityProvided: true, at, reviewPermission: "facility-outcome-v1" as const };
+  recordOutcome(req, response(), "email_verified", "review-allowed", consent);
+  recordOutcome(req, response(), "email_verified", "no-link", { cityProvided: false, at });
+  recordOutcome(request({}, { "x-fullshift-visit": JSON.stringify(ctx) }), response(), "email_verified", "no-ad", consent);
+  await vi.waitFor(() => expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(3));
+  const stored = mocks.create.mock.calls.map(call => call[0]);
+  expect(stored[0]).toMatchObject({ reviewPermission: consent.reviewPermission, at });
+  for (const row of stored.slice(1)) expect(row).not.toHaveProperty("reviewPermission");
+  expect(JSON.stringify(mocks.forwardMeasurement.mock.calls)).not.toMatch(/reviewPermission|facility-outcome/);
+  expect(await ingestMeasurement(request({ ...base, reviewPermission: consent.reviewPermission }))).toBe("invalid");
+});

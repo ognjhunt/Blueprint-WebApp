@@ -12,9 +12,9 @@ const fetchMock = vi.fn();
 beforeEach(() => { auth.currentUser = null; auth.userData = { finishedOnboarding: true }; fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
 
 describe("signed-in state on public pages", () => {
-  it("shows the account in place of Sign in", () => {
+  it("shows account links only after sign-in", () => {
     const { rerender } = render(<MinimalSiteLayout>page</MinimalSiteLayout>);
-    expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/sign-in");
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     // The header's one button (2026-12-06 redesign), signed out and in.
     expect(screen.getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
 

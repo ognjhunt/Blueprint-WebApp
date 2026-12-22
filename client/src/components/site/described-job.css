@@ -690,7 +690,7 @@
   font-size: 16px; line-height: 1.35; color: var(--site-muted); font-weight: 600; overflow-wrap: anywhere;
 }
 .dj-match-context .bench-ic { color: var(--site-accent); width: 20px; height: 20px; flex: none; }
-.bare-screen.dj-post.dj-unmatched h1 { font-size: clamp(36px, 5vw, 49px); line-height: 1.04; }
+.bare-screen.dj-post.dj-unmatched h1 { font-size: clamp(27px, min(8.4vw, 30px + 1.5vw), 49px); line-height: 1.04; }
 .dj-unmatched .dj-advice { padding-top: 16px; }
 .dj-unmatched .dj-advice p, .dj-unmatched .dj-outlook { margin: 0; font-size: clamp(16px, 1.5vw, 18px); line-height: 1.47; }
 .dj-unmatched .dj-outlook { margin-top: 16px; text-wrap: pretty; }

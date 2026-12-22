@@ -2,7 +2,9 @@
 export const MEASURE_PAGES = ["home","post","jobs","companies","questions","beta"] as const;
 export type MeasurePage = typeof MEASURE_PAGES[number];
 export const PAGE_PATHS: Record<MeasurePage,string> = {home:"/",post:"/post",jobs:"/jobs",companies:"/companies",questions:"/questions",beta:"/beta"};
-export const CLIENT_EVENTS = ["page_view","active_time","scroll","click","job_typing","check_clicked","check_result","email_started","post_started","video_selected"] as const;
+export const CLIENT_EVENTS = ["page_view","active_time","scroll","click","job_typing","check_clicked","check_result","email_started","post_started","video_selected",
+  "example_preview","example_edited","signup_shown","signup_opened","verification_started","verification_retry","verification_failed",
+  "validation_failed","check_local","result_visible","direct_signup","example_signup","result_signup"] as const;
 export type ClientEventName = typeof CLIENT_EVENTS[number];
 export const OUTCOMES = ["check_started","check_completed","check_failed","email_requested","email_verified","job_posted","video_uploaded"] as const;
 export type OutcomeName = typeof OUTCOMES[number];
@@ -18,4 +20,7 @@ export type ClientMeasurement = VisitContext & {
 };
 export type MeasurementEvent = Omit<ClientMeasurement,"name"> & {
   name:ClientEventName | OutcomeName; at:number;
+  // Server-only presence flag on a first verification. The city itself stays on the private request.
+  cityProvided?:boolean;
+  reviewPermission?: typeof import("./paidSource").REVIEW_PERMISSION;
 };

@@ -18,9 +18,8 @@ describe("Site-led homepage", () => {
   // the United States line under them. "AI robots" names the companies that answer (owner's focus, 2026-12-06).
   it("says the outcome and offers the site's button and the company's way in", () => {
     const { container } = render(<Home />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot do your job?");
-    // The line under the headline (site audit, 2026-12-17): describe, see what has been tried, tested and offered.
-    expect(HOME_SUB_LINE).toBe("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
+    expect(HOME_SUB_LINE).toBe("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
     // check while posting is off (owner, 2026-12-21).
@@ -996,4 +995,61 @@ describe("ExampleClipCard holdMotion", () => {
       vi.useRealTimers();
     }
   });
+});
+
+const adLink = "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=";
+it.each([
+  ["120252725030760564", "Stack cases", "Take cases", "Stack cases on a pallet", "crushed cases"],
+  ["120252725164200564", "Pack orders", "Pick the items", "Pack orders into cartons", "leaking bottles"],
+  ["120252737493370564", "Fold towels", "Fold clean towels", "Fold towels and linens", "tangled"],
+  ["120252737435520564&fs_example=pick", "Pick items", "Pick bagged shirts", "Pick items from shelves", "Sizes look alike"],
+])("matches the first prompt, starter and illustration to %s without autofilling a task", (ad, title, prompt, name, detail) => {
+  const original = window.location.href;
+  try {
+    history.replaceState({}, "", adLink + ad);
+    const view = render(<Home />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
+    expect(screen.getByRole("button", { name: "Check my job" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "I deploy robots" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Example description" })).toHaveTextContent(detail);
+    const field = screen.getByRole("textbox", { name: "What do you do by hand, how often, and what changes?" });
+    expect(field).toHaveValue("");
+    expect(field.getAttribute("placeholder")).toContain(prompt);
+    const starters = within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getAllByRole("button");
+    expect(starters).toHaveLength(6);
+    expect(starters[0]).toHaveTextContent(title);
+    const card = within(screen.getByRole("region", { name: "Example job" }));
+    expect(card.getByRole("heading", { name })).toBeVisible();
+    expect(screen.getByText("Hear when there’s a match")).toBeVisible();
+    if (title === "Pick items") {
+      expect(card.getByRole("img")).toHaveAttribute("src", "/illustrations/shelf-picking.webp");
+      expect(card.queryByRole("list", { name: "Example estimate" })).toBeNull();
+      expect(card.getByText("What to test at your site")).toBeVisible();
+      expect(card.getAllByRole("listitem")).toHaveLength(3);
+      fireEvent.click(card.getByRole("button", { name: "Next example" }));
+      expect(card.getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
+      fireEvent.click(card.getByRole("button", { name: "Previous example" }));
+      expect(card.getByRole("img")).toBeVisible();
+    }
+    fireEvent.click(starters[0]);
+    expect((field as HTMLTextAreaElement).value.startsWith(prompt)).toBe(true);
+    view.unmount();
+  } finally { act(() => history.replaceState({}, "", original)); }
+});
+
+it("follows a new landing without overwriting the visitor’s words", () => {
+  const original = window.location.href;
+  try {
+    history.replaceState({}, "", adLink + "120252725164200564");
+    const view = render(<Home />);
+    const field = screen.getByRole("textbox");
+    fireEvent.change(field, { target: { value: "Our own job" } });
+    act(() => history.pushState({}, "", adLink + "6789123456&fs_example=pick"));
+    expect(screen.getByRole("heading", { name: "Pick items from shelves" })).toBeVisible();
+    expect(field).toHaveValue("Our own job");
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.keyDown(field, { key: "Tab" });
+    expect((field as HTMLTextAreaElement).value).toContain("Pick bagged shirts");
+    view.unmount();
+  } finally { act(() => history.replaceState({}, "", original)); }
 });

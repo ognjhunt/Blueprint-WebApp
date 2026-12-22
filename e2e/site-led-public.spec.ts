@@ -102,9 +102,8 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(menu).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
-  // Owner, 2026-12-16: the company list is in the header for everyone, before Find jobs.
-  await expect(menu.getByRole("link")).toHaveText(["Home", "For robot providers", "Check my job", "Questions", "Sign in"]);
-  await expect(menu.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+  await expect(menu.getByRole("link")).toHaveText(["Home", "For robot providers", "Check my job", "Questions"]);
+  await expect(menu.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
@@ -149,7 +148,7 @@ test("the public pages show how a site checks a job and how companies review job
   await expect(siteSteps).toContainText("Describe your job");
   // Owner, 2026-12-16 (describe, estimate, browse); the privacy promise is the first of "What you can count on".
   await expect(siteSteps).toContainText("Your own words. No account, no email.");
-  await expect(siteSteps).toContainText("Ask for a private email. Companies never see your request.");
+  await expect(siteSteps).toContainText("Get an email when there’s a match for your job.");
   await expect(page.getByRole("list", { name: "What you can count on" }))
     .toContainText("Your name and contact details go only to companies you agree to meet.");
 

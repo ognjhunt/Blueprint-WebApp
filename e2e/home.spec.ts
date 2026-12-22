@@ -6,16 +6,16 @@ test.beforeEach(mockExternalFonts);
 
 test("homepage explains the offer and shows both paths and a labeled example", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Could a robot do your job?");
-  const account = page.getByRole("navigation", { name: "Account" });
-  await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Could a robot handle this task?");
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   const main = page.locator("main");
-  await expect(main).toContainText("Describe the repetitive work at your business. See what companies have tried, what still needs testing and whether anyone offers it here.");
+  await expect(main).toContainText("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
   // The hero (2026-12-10): the description box, six example buttons, Continue and "I deploy robots".
   // Posting is off until both sides are ready (owner, 2026-12-21): nothing on the page offers it. The box is the check, so
   // the header has no second button for it here; the closing band has the one link.
   await expect(page.getByRole("link", { name: /^Post / })).toHaveCount(0);
-  await expect(account.getByRole("link", { name: "Check my job" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Check my job" })).toHaveCount(0);
   const starts = main.getByRole("link", { name: "Check my job", exact: true });
   await expect(starts).toHaveCount(1);
   await expect(starts.first()).toHaveAttribute("href", "/post");
@@ -187,3 +187,38 @@ test("the placeholder types the fuller example where the box has room, at a stea
   expect(phone.heights).toEqual([135]);
   expect(phone.longest).toBe(`e.g. ${TYPED_STARTERS[0]}`);
 });
+
+for (const [ad, kind, title, prompt] of [
+  ["120252725164200564", "pack", "Pack orders", "Pick the items"],
+  ["120252737493370564", "fold", "Fold towels", "Fold clean towels"],
+  ["120252737435520564&fs_example=pick", "pick", "Pick items", "Pick bagged shirts"],
+  ["120252725030760564", "palletize", "Stack cases", "Take cases"],
+] as const) {
+  test(`campaign ad opens on ${kind} before and after hydration`, async ({ page }) => {
+    test.skip(process.env.BLUEPRINT_E2E_STATIC !== "1", "Requires the built home documents.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => {
+      if (/prerendered page did not match|hydration failed/i.test(message.text())) errors.push(message.text());
+    });
+    const response = await page.goto("/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=" + ad);
+    const html = await response!.text();
+    expect(html).toContain(`data-home-example="${kind}"`);
+    expect(html.match(/class="hero-example-title">([^<]+)/)?.[1]).toBe(title);
+    expect(html.match(/class="bare-example-name">([^<]+)/)?.[1]).toContain(title);
+    const box = page.locator(".hero-box textarea");
+    await expect(box).toHaveAttribute("placeholder", new RegExp(prompt));
+    await expect(box).toHaveValue("");
+    await expect(page.locator(".hero-starter").first()).toHaveText(title);
+    await expect(page.locator(".bare-example-name:visible")).toContainText(title);
+    if (kind === "pick") {
+      await expect(page.locator(".clip-media img")).toHaveJSProperty("complete", true);
+      expect(await page.locator(".clip-media img").evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    }
+    await page.locator(".hero-starter").first().click();
+    await expect(box).toHaveValue(new RegExp(prompt));
+    expect(errors).toEqual([]);
+  });
+}

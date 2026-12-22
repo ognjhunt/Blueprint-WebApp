@@ -37,14 +37,13 @@ describe("Header", () => {
     authStateMock.logout = vi.fn();
   });
 
-  it("has the public pages' links and Sign in, and nothing from the old frame", () => {
+  it("shows public links without asking visitors to sign in", () => {
     render(<Frame />);
 
     const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["For robot providers"]);
     expect(nav.getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
-    expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" }))
-      .toHaveAttribute("href", "/sign-in");
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Sign up|Robot team|Site operator|Task Evaluation Run|pilot|Choose access path|Explore|Signed in as/);
   });
 
@@ -102,7 +101,15 @@ describe("Header", () => {
     authStateMock.loading = true;
     render(<Frame />);
     expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
-    expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+  });
+
+  it.each(["/", "/post", "/contact/site-operator"])("keeps %s free of sign-in prompts in both header and menu", path => {
+    render(<MinimalSiteLayout path={path}>page</MinimalSiteLayout>);
+    expect(screen.queryByRole("navigation", { name: "Account" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   });
 
   // Posting is off until both sides are ready (owner, 2026-12-21): the header's one button is the check, and it steps
