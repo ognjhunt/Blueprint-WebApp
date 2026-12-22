@@ -11,6 +11,7 @@
  * nothing; the ops page comes once, well before the ending; and a scan that read a full page reports
  * "unknown".
  */
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { screeningFixture, screeningSha } from "./fixtures/beta-policy-screening";
@@ -211,12 +212,27 @@ describe("a week for the site, with one reminder (owner, 2026-11-20)", () => {
     const [, row] = reminders()[0];
     // The reminder's title is its subject; it has no reason, so the body is its one next step.
     expect(row).toMatchObject({ to: "owner@example.com", subject: "Your job is waiting for its video", replyTo: "hello@tryblueprint.io" });
-    expect(row.body.startsWith("Film or upload one full round of the job from this link. Your job stays open until November 19.\n\n")).toBe(true);
+    // The clock ends at midnight UTC on November 19: the evening of November 18 in the email's zone.
+    expect(row.body.startsWith("Film or upload one full round of the job from this link. Your job stays open until November 18.\n\n")).toBe(true);
     expect(row.body).toMatch(/Open your job:\n\S+/);
     // Dispatch reads the ask again at its own time: still true, so it goes.
     vi.setSystemTime(at(5 * DAY));
     await deliverOutbox();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the key it had when its email said the UTC day, so a site already reminded is not reminded again", async () => {
+    // The clock ends at 02:00 UTC on November 20, still November 19 in the email's zone.
+    const late = (Date.parse("2026-11-13T02:00:00.000Z") - at(0)) / 1000;
+    seedJob();
+    await sweepAt(late);
+    await sweepAt(late + DAY);
+    expect(reminders()).toHaveLength(1);
+    const [id, row] = reminders()[0];
+    expect(row.body).toContain("Your job stays open until November 19.");
+    const before = createHash("sha256").update("Your job is waiting for its video\n"
+      + "Film or upload one full round of the job from this link. Your job stays open until November 20.").digest("hex").slice(0, 16);
+    expect(id).toBe(`captureOutbox/job-one:site_action_needed:walkthrough-job-one.${before}`);
   });
 
   it("sends no reminder once the video has arrived, and cancels one queued before it did", async () => {
