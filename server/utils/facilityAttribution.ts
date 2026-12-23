@@ -1,12 +1,12 @@
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import type { FacilityCounts } from "../../client/src/types/measurementReport";
 import { opportunityDecision, type SavedDecision } from "../../client/src/lib/opportunityReview";
-import { eligibleReviewAd, REVIEW_PERMISSION, testCampaign } from "../../client/src/lib/paidSource";
+import { eligibleReviewAd, isQaEvent, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { DAY, type ReportWindow } from "../../client/src/lib/reportWindow";
 import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 
-type Review = { status: string; version: string; firstVerifiedAt: number; qualification?: SavedDecision | null };
+type Review = { internalTest?: boolean; status: string; version: string; firstVerifiedAt: number; qualification?: SavedDecision | null };
 type Window = { events: readonly MeasurementEvent[]; truncated: boolean };
 
 // Count first verification events by first observed ad, excluding test sessions.
@@ -18,7 +18,7 @@ function eligible(events: readonly MeasurementEvent[], range: ReportWindow, purp
   for (const e of events.filter(e => e.analytics && e.visitor && e.session && e.at >= range.start &&
       e.at < range.end).sort((a, b) => a.at - b.at)) {
     const key = JSON.stringify([e.visitor, e.session]);
-    if (testCampaign(e.tags)) excluded.add(key);
+    if (isQaEvent(e)) excluded.add(key);
     if (!first.has(key)) first.set(key, eligibleReviewAd(e.tags));
   }
   for (const e of events) {
@@ -49,7 +49,7 @@ export async function readFacilities(db: FirebaseFirestore.Firestore, sample: Wi
   if (!candidates.size) return [];
   const snapshot = await db.collection("privateTaskUpdates")
     .where("firstVerifiedAt", ">=", range.start).where("firstVerifiedAt", "<", range.end)
-    .select("status", "version", "firstVerifiedAt", "qualification").limit(10001).get();
+    .select("status", "version", "firstVerifiedAt", "internalTest", "qualification").limit(10001).get();
   if (snapshot.size > 10000) return null;
   const rows = new Map<string, FacilityCounts>();
   const winners = new Map<string, { ad: string; at: number; arm: boolean }>();
@@ -57,7 +57,7 @@ export async function readFacilities(db: FirebaseFirestore.Firestore, sample: Wi
     const hit = candidates.get(dailyCapSubjectKey("measurement-email_verified", doc.id));
     if (!hit) continue;
     const review = doc.data() as Review;
-    if (review.status !== "verified" || review.version !== UPDATE_VERSION || review.firstVerifiedAt !== hit.at) continue;
+    if (review.internalTest || review.status !== "verified" || review.version !== UPDATE_VERSION || review.firstVerifiedAt !== hit.at) continue;
     const row = rows.get(hit.ad) ?? { ad: hit.ad, linked: 0, pending: 0, qualified: 0, arms: 0 };
     rows.set(hit.ad, row);
     const { reviewedAt: _time, ...decision } = review.qualification ?? {} as Partial<SavedDecision>;

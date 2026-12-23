@@ -305,10 +305,16 @@ file against the same default before sending it) and
   request bootstrap is missing.
 
 ### Redis
-- `REDIS_URL` is optional. Without it, rate limits, idempotency and the
-  automation leader lease fall back to per-process state; `render.yaml`
-  records the waiver to run one web instance that way.
+- `REDIS_URL` is optional. Without it, rate limits and idempotency fall back
+  to per-process state. `render.yaml` records the waiver to run one web instance that way.
   `RATE_LIMIT_REDIS_URL` keeps rate limiting on a separate Redis.
+
+Scheduler leases use Firestore transactions exclusively. For the first release crossing
+from Redis-first election, drain and stop **every old worker and web process**
+(the web process runs the outbox pump), allow any in-flight work to finish and wait
+one old lease TTL (60 seconds) before starting new processes. Apply the same
+drain before rolling back across this change and wait out the new TTL (120 seconds).
+A rolling overlap across these two versions can admit two leaders using different stores.
 
 For Upstash, use the TLS Redis URL from the Connect panel, for example:
 

@@ -145,3 +145,46 @@ it("keeps permission only on opted-in paid first verifications, never in vendor 
   expect(JSON.stringify(mocks.forwardMeasurement.mock.calls)).not.toMatch(/reviewPermission|facility-outcome/);
   expect(await ingestMeasurement(request({ ...base, reviewPermission: consent.reviewPermission }))).toBe("invalid");
 });
+
+it("keeps QA consented events first-party and blocks advertising outcomes even with marketing-only consent", async () => {
+  const { staffQaCookie } = await import("../utils/staffQa");
+  const { checkAttribution } = await import("../utils/measurement");
+  const cookie = "fs_staff_qa=" + staffQaCookie(Date.now() + 60_000);
+  expect(checkAttribution(request(undefined, { cookie, dnt: "1" }))).toEqual({ internalTest: true });
+  expect(await ingestMeasurement(request({ ...base, internalTest: true }))).toBe("invalid");
+  const marketingOnly = { analytics: false, marketing: true, replay: false, page: "post" };
+  const marked = { ...base, marketing: true, tags: { source: "ig", medium: "paid", ad: "198765456789" } };
+  const { id: _eventId, name: _clientName, ...consented } = marked;
+  expect(checkAttribution(request({}, { cookie, "x-fullshift-visit": JSON.stringify({ ...consented, checkAdNotice: "private-check-ad-v1" }) })))
+    .toEqual({ internalTest: true, ad: marked.tags.ad, notice: "private-check-ad-v1" });
+  expect(checkAttribution(request({}, { cookie, "x-fullshift-visit": JSON.stringify(consented) }))).toEqual({ internalTest: true });
+  const legacy = { ...marked, tags: { ...marked.tags, campaign: "fullshift_qa_20261222" } };
+  for (const [event, headers] of [[marked, { cookie }], [legacy, {}]] as const) {
+    expect(await ingestMeasurement(request(event, headers))).toBe("accepted");
+    const { name, id: _id, ...visit } = event;
+    const res = response();
+    recordOutcome(request({}, { ...headers, "x-fullshift-visit": JSON.stringify(visit) }), res, "check_completed", "fixture");
+    expect(res.set).not.toHaveBeenCalled();
+  }
+  const res = response();
+  recordOutcome(request({}, { cookie, "x-fullshift-visit": JSON.stringify(marketingOnly) }), res, "job_posted", "fixture");
+  expect(res.set).not.toHaveBeenCalled();
+  // The original request was staff QA even if the marker expires before the code is entered.
+  recordOutcome(request({}, { "x-fullshift-visit": JSON.stringify(marketingOnly) }), res, "email_verified", "fixture",
+    { cityProvided: false, at: Date.now(), internalTest: true });
+  expect(res.set).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(4));
+  expect(mocks.create.mock.calls.every(([row]) => row.internalTest && row.tags.ad === marked.tags.ad)).toBe(true);
+  expect(JSON.stringify(mocks.create.mock.calls)).not.toContain(cookie);
+  expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
+  expect(mocks.forwardMeta).not.toHaveBeenCalled();
+});
+
+it("accepts only approved inventory and versioned asset tags on paid ads", async () => {
+  const tags = { source: "whatsapp", medium: "paid_social", ad: "120252725164200564", asset: "still_4x5_v12", placement: "whatsapp_status" };
+  expect(await ingestMeasurement(request({ ...base, tags }))).toBe("accepted");
+  expect(mocks.create.mock.calls[0][0]).toMatchObject({ tags });
+  for (const extra of [{ placement: "private" }, { asset: "video_4x5_unreviewed" }, { source: "organic" }, { ad: undefined }]) {
+    expect(await ingestMeasurement(request({ ...base, tags: { ...tags, ...extra } }))).toBe("invalid");
+  }
+});

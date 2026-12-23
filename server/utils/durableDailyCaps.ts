@@ -1,6 +1,8 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { dailyCapSubjectKey } from "./dailyCapSubjectKey";
+export { dailyCapSubjectKey } from "./dailyCapSubjectKey";
 
 /**
  * Durable per-UTC-day counters, shared by every instance and every restart.
@@ -37,7 +39,6 @@ const RETENTION_DAYS = 8;
 const STORE_UNAVAILABLE_RETRY_AFTER_SECONDS = 60;
 const LOCAL_MAX_ENTRIES = 20_000;
 const CAP_NAME = /^[a-z][a-z0-9_]{0,63}$/;
-const SUBJECT_KEY_LABEL = "blueprint.durable-daily-caps.subject.v1";
 
 type DocRef = { id: string };
 type Snapshot = { exists?: boolean; data(): Record<string, unknown> | undefined };
@@ -92,24 +93,6 @@ export function secondsUntilNextUtcDay(now: Date): number {
 
 function expiresAt(day: string): Date {
   return new Date(Date.parse(`${day}T00:00:00Z`) + (RETENTION_DAYS + 1) * 24 * 60 * 60 * 1000);
-}
-
-function subjectSecret(env: NodeJS.ProcessEnv): string {
-  // Reuses the server's existing signing secret, domain-separated below, so no
-  // new secret has to be provisioned. Without one, production refuses rather
-  // than keying subjects with a guessable constant.
-  const secret = env.BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET?.trim()
-    || env.BLUEPRINT_SESSION_UI_TOKEN_SECRET?.trim()
-    || env.PIPELINE_SYNC_TOKEN?.trim();
-  if (secret) return secret;
-  if (env.NODE_ENV === "production") throw new Error("daily_cap_subject_secret_required");
-  return "blueprint-durable-daily-caps-dev-secret";
-}
-
-/** HMAC of a subject under a key derived for this purpose only. */
-export function dailyCapSubjectKey(capName: string, subject: string, env: NodeJS.ProcessEnv = process.env): string {
-  const key = createHmac("sha256", subjectSecret(env)).update(SUBJECT_KEY_LABEL).digest();
-  return createHmac("sha256", key).update(`${capName}\u0000${subject}`).digest("hex").slice(0, 40);
 }
 
 function counterId(cap: DailyCapSpec, day: string, env: NodeJS.ProcessEnv): { id: string; subjectKey: string | null } {

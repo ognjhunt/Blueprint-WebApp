@@ -10,7 +10,7 @@ export const OUTCOMES = ["check_started","check_completed","check_failed","email
 export type OutcomeName = typeof OUTCOMES[number];
 export const CLICK_TARGETS = ["example","add_video","check_job","post_job","email_updates","verify_email","company","jobs","navigation","more","link","button"] as const;
 export const DEVICES = ["mobile","tablet","desktop"] as const;
-export type MeasureSource = { source?: string; medium?: string; campaign?: string; ad?: string; ref?:string; adset?:string };
+export type MeasureSource = { source?: string; medium?: string; campaign?: string; ad?: string; ref?:string; adset?:string; placement?: string; asset?: string };
 export type VisitContext = {
   analytics:boolean; marketing:boolean; replay:boolean; page:MeasurePage;
   visitor?:string; session?:string; returning?:boolean; device?:typeof DEVICES[number]; tags?:MeasureSource;
@@ -22,5 +22,6 @@ export type MeasurementEvent = Omit<ClientMeasurement,"name"> & {
   name:ClientEventName | OutcomeName; at:number;
   // Server-only presence flag on a first verification. The city itself stays on the private request.
   cityProvided?:boolean;
+  internalTest?:true;
   reviewPermission?: typeof import("./paidSource").REVIEW_PERMISSION;
 };

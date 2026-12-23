@@ -8,6 +8,7 @@ import { META_FRAME_PATH } from "../../client/src/lib/metaMeasurement";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import { forwardMeasurement, forwardMeta } from "../utils/measurementVendors";
 import { serveMetaPixelFrame } from "../utils/metaPixelFrame";
+import { staffQaCookie } from "../utils/staffQa";
 
 const fetchMock = vi.fn();
 const event: MeasurementEvent = {
@@ -115,6 +116,14 @@ describe("optional measurement vendors", () => {
   it("exposes only generic delivery failures", async () => {
     fetchMock.mockRejectedValue(new Error("private-fixture"));
     await expect(forwardMeasurement(event)).rejects.toThrow(/^Measurement delivery failed$/);
+  });
+
+  it("withholds the SDK frame from a staff QA browser", () => {
+    vi.stubEnv("BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET", "fixture-only-measurement-secret");
+    const res = { set: vi.fn(), sendStatus: vi.fn() };
+    const cookie = "fs_staff_qa=" + staffQaCookie(Date.now() + 60_000);
+    serveMetaPixelFrame(request({ cookie }), res as unknown as Response);
+    expect(res.sendStatus).toHaveBeenCalledWith(404);
   });
 
   it("serves a browser-only Pixel without a token and never uses an inherited token", async () => {

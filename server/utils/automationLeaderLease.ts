@@ -2,37 +2,18 @@ import { randomUUID } from "crypto";
 
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { getRateLimitRedisClient } from "./rate-limit-redis";
+import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
 
-/**
- * Single-writer lease for the ops automation scheduler. Exactly one instance
- * may run automation lanes at a time; every other instance keeps trying to
- * acquire the lease so failover happens within one lease TTL. Redis
- * (SET NX PX + compare-and-renew) is preferred when configured; otherwise a
- * Firestore transaction lease is used. With neither store available the lease
- * grants leadership, preserving today's single-instance behavior.
- */
-
+/** All scheduler instances arbitrate each named lease in the same Firestore transaction. */
 const LEASE_NAME = "ops-automation-leader";
 const LEASE_COLLECTION = "opsAutomationLeases";
-const DEFAULT_LEASE_TTL_MS = 60_000;
+const DEFAULT_LEASE_TTL_MS = 120_000;
+const QUOTA_COOLDOWN_MS = 5 * 60_000;
 
-const RENEW_IF_HOLDER_SCRIPT =
-  'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end';
-const RELEASE_IF_HOLDER_SCRIPT =
-  'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end';
-
-export type LeaseRedisClient = {
-  set: (
-    key: string,
-    value: string,
-    options: { NX: true; PX: number },
-  ) => Promise<string | null>;
-  eval: (
-    script: string,
-    options: { keys: string[]; arguments: string[] },
-  ) => Promise<unknown>;
-};
+function isQuotaError(error: unknown) {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 8 || code === "RESOURCE_EXHAUSTED" || code === "resource-exhausted" || code === 429;
+}
 
 export type LeaseFirestoreClient = {
   collection: (name: string) => {
@@ -48,7 +29,6 @@ export type AutomationLeaderLeaseOptions = {
   instanceId?: string;
   ttlMs?: number;
   now?: () => number;
-  getRedisClient?: () => LeaseRedisClient | null;
   getFirestore?: () => LeaseFirestoreClient | null;
   isForced?: () => boolean;
 };
@@ -87,167 +67,104 @@ export function createAutomationLeaderLease(
   const leaseName = options.leaseName || LEASE_NAME;
   const instanceId = options.instanceId || randomUUID();
   const ttlMs = Math.max(5_000, options.ttlMs ?? DEFAULT_LEASE_TTL_MS);
-  const now = options.now || Date.now;
-  const getRedis =
-    options.getRedisClient
-    || (() => getRateLimitRedisClient() as LeaseRedisClient | null);
+  // A wall-clock adjustment must never extend the lifetime of a local grant.
+  const now = options.now ?? (() => performance.now());
   const getFirestore = options.getFirestore || defaultFirestoreClient;
-  const isForced = options.isForced || envForcedLeader;
+  const isForced = () => process.env.NODE_ENV !== "production" && (options.isForced || envForcedLeader)();
 
-  let leader = false;
+  let validUntil = 0;
+  let heldIn: LeaseFirestoreClient | null = null;
+  let retryAt = 0;
+  let failure: "quota" | "unavailable" | null = null;
   let stopped = false;
   let intervalId: NodeJS.Timeout | null = null;
   // The renewal under way, which a stop waits for: one that lands after the release would hold the lease for a TTL.
   let ticking: Promise<boolean> | null = null;
   let stopping: Promise<void> | null = null;
 
-  const acquireOrRenewViaRedis = async (redis: LeaseRedisClient) => {
-    const acquired = await redis.set(leaseName, instanceId, {
-      NX: true,
-      PX: ttlMs,
-    });
-    if (acquired) {
-      return true;
-    }
-    const renewed = await redis.eval(RENEW_IF_HOLDER_SCRIPT, {
-      keys: [leaseName],
-      arguments: [instanceId, String(ttlMs)],
-    });
-    return Number(renewed) === 1;
-  };
-
-  const acquireOrRenewViaFirestore = async (firestore: LeaseFirestoreClient) => {
-    const ref = firestore.collection(LEASE_COLLECTION).doc(leaseName);
-    return firestore.runTransaction(async (tx) => {
-      const snapshot = await tx.get(ref);
-      const data = (snapshot.data() || {}) as Record<string, unknown>;
-      const holderId = typeof data.holder_id === "string" ? data.holder_id : null;
-      const expiresAtMs = Number(data.expires_at_ms);
-      const currentMs = now();
-      const holdable =
-        !snapshot.exists
-        || holderId === instanceId
-        || !Number.isFinite(expiresAtMs)
-        || expiresAtMs <= currentMs;
-      if (!holdable) {
-        return false;
-      }
-      tx.set(
-        ref,
-        {
+  const acquireOrRenew = async (): Promise<boolean> => {
+    if (isForced()) return true;
+    const startedAt = now();
+    if (startedAt < retryAt) return false;
+    try {
+      const firestore = getFirestore();
+      if (!firestore) throw new Error("lease_store_unavailable");
+      const ref = firestore.collection(LEASE_COLLECTION).doc(leaseName);
+      const acquired = await firestore.runTransaction(async (tx) => {
+        const snapshot = await tx.get(ref);
+        // Compare and write in the store's clock, including across hosts with different local clocks.
+        const readAt = snapshot.readTime.toMillis();
+        const data = snapshot.data();
+        if (data?.holder_id && data.holder_id !== instanceId) {
+          const expiry = data.expires_at_ms;
+          if (!Number.isFinite(expiry)) throw new Error("invalid_lease_expiry");
+          if (expiry > readAt) return false;
+        }
+        tx.set(ref, {
           lease: leaseName,
           holder_id: instanceId,
-          expires_at_ms: currentMs + ttlMs,
-          updated_at_iso: new Date(currentMs).toISOString(),
-        },
-        { merge: true },
-      );
-      return true;
-    });
+          expires_at_ms: readAt + ttlMs,
+          updated_at_iso: new Date(readAt).toISOString(),
+        }, { merge: true });
+        return true;
+      });
+      if (failure) {
+        logger.info({ event: "automation_lease_store_recovered", lease: leaseName }, "Scheduler can read its Firestore lease again");
+        failure = null;
+      }
+      heldIn = acquired ? firestore : null;
+      // Starting the clock before the transaction gives a conservative deadline even after a delayed reply.
+      validUntil = acquired ? startedAt + ttlMs : 0;
+      return !stopped && now() < validUntil;
+    } catch (error) {
+      validUntil = 0;
+      const reason = isQuotaError(error) ? "quota" : "unavailable";
+      if (reason === "quota") retryAt = now() + QUOTA_COOLDOWN_MS;
+      if (reason !== failure) {
+        logger.error({ event: "automation_lease_store_failure", lease: leaseName, reason,
+          retryAfterMs: reason === "quota" ? QUOTA_COOLDOWN_MS : Math.floor(ttlMs / 2) },
+          "Scheduler paused because it could not confirm its Firestore lease");
+        failure = reason;
+      }
+      if (process.env.NODE_ENV === "production") {
+        void sendRateLimitedOpsAlert("automation_lease_store_failure",
+          `Fullshift scheduler cannot confirm its Firestore lease (${reason}). Check worker loop heartbeats and Firestore usage.`);
+      }
+      return false;
+    }
   };
 
   const tick = (): Promise<boolean> => {
-    // A stopped lease is never taken again by this process.
     if (stopped) return Promise.resolve(false);
-    const run = acquireOrRenew().finally(() => { if (ticking === run) ticking = null; });
-    ticking = run;
-    return run;
-  };
-
-  const acquireOrRenew = async (): Promise<boolean> => {
-    if (isForced()) {
-      leader = true;
-      return leader;
-    }
-    const redis = getRedis();
-    const firestore = getFirestore();
-    if (!redis && !firestore) {
-      // No coordination store: single-instance deployment behavior.
-      leader = true;
-      return leader;
-    }
-    try {
-      if (redis) {
-        leader = await acquireOrRenewViaRedis(redis);
-        return leader;
-      }
-    } catch (error) {
-      logger.warn(
-        { err: error, lease: leaseName, instanceId },
-        "Automation leader lease Redis error; falling back to Firestore",
-      );
-      if (!firestore) {
-        leader = false;
-        return leader;
-      }
-    }
-    try {
-      leader = await acquireOrRenewViaFirestore(firestore!);
-    } catch (error) {
-      // Fail closed: never risk two instances running automation lanes.
-      logger.warn(
-        { err: error, lease: leaseName, instanceId },
-        "Automation leader lease Firestore error; treating instance as non-leader",
-      );
-      leader = false;
-    }
-    return leader;
+    ticking ??= acquireOrRenew().finally(() => { ticking = null; });
+    return ticking;
   };
 
   const release = async () => {
-    if (!leader || isForced()) {
-      leader = false;
-      return;
-    }
-    leader = false;
-    const redis = getRedis();
-    if (redis) {
-      try {
-        await redis.eval(RELEASE_IF_HOLDER_SCRIPT, {
-          keys: [leaseName],
-          arguments: [instanceId],
-        });
-        return;
-      } catch (error) {
-        logger.warn(
-          { err: error, lease: leaseName, instanceId },
-          "Automation leader lease Redis release failed",
-        );
-      }
-    }
-    const firestore = getFirestore();
-    if (!firestore) {
-      return;
-    }
+    validUntil = 0;
+    const firestore = heldIn;
+    heldIn = null;
+    if (!firestore || now() < retryAt) return; // An unconfirmed release still expires in the store.
     try {
       const ref = firestore.collection(LEASE_COLLECTION).doc(leaseName);
       await firestore.runTransaction(async (tx) => {
         const snapshot = await tx.get(ref);
-        const data = (snapshot.data() || {}) as Record<string, unknown>;
-        if (data.holder_id !== instanceId) {
-          return;
-        }
-        tx.set(
-          ref,
-          {
-            holder_id: null,
-            expires_at_ms: 0,
-            updated_at_iso: new Date(now()).toISOString(),
-          },
-          { merge: true },
-        );
+        if (snapshot.data()?.holder_id !== instanceId) return;
+        tx.set(ref, {
+          holder_id: null,
+          expires_at_ms: 0,
+          updated_at_iso: snapshot.readTime.toDate().toISOString(),
+        }, { merge: true });
       });
-    } catch (error) {
-      logger.warn(
-        { err: error, lease: leaseName, instanceId },
-        "Automation leader lease Firestore release failed",
-      );
+    } catch {
+      logger.warn({ event: "automation_lease_release_failed", lease: leaseName },
+        "Scheduler could not release its Firestore lease before expiration");
     }
   };
 
   const lease: AutomationLeaderLease = {
     instanceId,
-    isLeader: () => (isForced() ? true : leader),
+    isLeader: () => !stopped && (isForced() || now() < validUntil),
     tick,
     start: () => {
       if (stopped || intervalId) {
@@ -257,7 +174,7 @@ export function createAutomationLeaderLease(
       void tick();
       intervalId = setInterval(() => {
         void tick();
-      }, Math.max(1_000, Math.floor(ttlMs / 3)));
+      }, Math.max(1_000, Math.floor(ttlMs / 2)));
       intervalId.unref?.();
     },
     // Every caller of stop waits for the same release.
@@ -280,7 +197,7 @@ export function createAutomationLeaderLease(
 
 /**
  * Hands back every lease this process holds, for a shutdown (`gracefulShutdown.ts`): the next instance then takes each
- * on its next try (a third of the TTL, 20 seconds) instead of waiting out the TTL (60 seconds). Waits at most
+ * on its next try (half the TTL) instead of waiting out the TTL. Waits at most
  * `withinMs`; a release that does not finish in time leaves that lease to expire as before.
  */
 export async function releaseAutomationLeases(withinMs = 3_000): Promise<void> {

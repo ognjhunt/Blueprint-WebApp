@@ -4,7 +4,7 @@ import type { JobAdvice } from "@/lib/jobAdvice";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { hoursAMonth, usd } from "@/lib/jobEstimate";
 import { PAY_NOTICE, PAY_PERMISSION, jobRoles, periods, priorities, timelines, type MatchDetails } from "@/lib/matchDetails";
-import { ROUNDUP_CONSENT, type Criterion } from "@/lib/taskUpdates";
+import { MATCH_BUTTON, ROUNDUP_CONSENT, type Criterion } from "@/lib/taskUpdates";
 
 export type Watch = {
   question?: string | null;
@@ -134,7 +134,7 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
       </div>
       {!verified && <label className="dj-roundup"><input type="checkbox" name="roundup" defaultChecked={roundup} />{ROUNDUP_CONSENT}</label>}
       {consent}
-      <button type="submit" className="dj-chip dj-chip-solid" disabled={busy}>{verified ? "Save details" : "Get email updates"}</button>
+      <button type="submit" className="dj-chip dj-chip-solid" disabled={busy} data-measure-target={verified ? undefined : "email_updates"}>{verified ? "Save details" : busy ? "Sending…" : MATCH_BUTTON}</button>
     </div>
   </details>;
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { StaffVisitTest } from "./StaffVisitTest";
+import { creativeNames } from "@/lib/campaignCosts";
 import { useAdminFetch } from "./adminFetch";
 import type { VisitDayCount, VisitReportData } from "@/types/measurementReport";
 import { CampaignResults, RangePicker } from "./CampaignResults";
@@ -24,6 +26,37 @@ function Table({ title, columns, rows }: { title: string; columns: string[]; row
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <details className="visit-panel"><summary>{title}</summary><div>{children}</div></details>;
+}
+
+function AdJourneys({ data }: { data: VisitReportData }) {
+  const report = data.analysis.journey;
+  if (!report?.ads.length) return null;
+  const name = (id: string) => creativeNames[id] ?? id;
+  return <Panel title="Where people stop by ad">
+    <p>Each column counts consenting sessions that reached that step. People may skip steps or recover after an error. A missing step can also mean the visit continued outside this window.</p>
+    {report.limited && <p role="alert">Showing up to 50 ads and 150 link groups. Choose a smaller window for a complete comparison.</p>}
+    <h3>From landing to result</h3>
+    <Table title="Check journey by ad" columns={["Ad", "Sessions", "Viewed", "Typed", "Typed without clicking", "Previewed", "Clicked check", "Started", "Completed", "Result visible"]}
+      rows={report.ads.map(r => [name(r.ad), r.sessions, r.viewed, r.typed, r.typedWithoutClick, r.previews, r.clicked, r.started, r.completed, r.visible])} />
+    {!data.truncated && report.ads.some(r => r.timing) && <>
+      <h3>Time from click to visible result</h3>
+      <p>Approximate wait using event arrival times. Includes single checks with a completed, visible answer. Skips previews, repeated attempts and incomplete sequences.</p>
+      <Table title="Wait by ad" columns={["Ad", "Timed visits", "Median", "95th percentile"]}
+        rows={report.ads.map(r => [name(r.ad), r.timing?.samples ?? 0,
+          r.timing ? (r.timing.medianMs / 1000).toFixed(1) + " s" : "—",
+          r.timing ? (r.timing.p95Ms / 1000).toFixed(1) + " s" : "—"])} />
+    </>}
+    <h3>From email form to verification</h3>
+    <Table title="Verification journey by ad" columns={["Ad", "Form visible", "Entered email", "Requested", "Code started", "Retried", "Failed", "Verified", "Requested without verification"]}
+      rows={report.ads.map(r => [name(r.ad), r.offered, r.emailStarted, r.requested, r.codeStarted, r.retried, r.codeFailed, r.verified, r.requestedWithoutVerification])} />
+    <h3>Check failures and repeat attempts</h3>
+    <Table title="Repeated checks" columns={["Ad", "Started", "Saw a failure", "Started twice or more", "Repeat rate"]}
+      rows={report.ads.map(r => [name(r.ad), r.started, r.failed, r.repeated, data.truncated ? "—" : rate(r.repeated, r.started)])} />
+    <h3>Tagged links</h3>
+    <p>These values come from the link. A shared URL can carry the same tags. Use Meta’s delivery report to verify impressions and the actual media shown. Unknown means the link didn’t identify it.</p>
+    <Table title="Tagged placements and assets" columns={["Ad", "Source", "Placement", "Asset", "Sessions", "Checks", "Verified"]}
+      rows={report.links.map(r => [name(r.ad), r.source, r.placement.replaceAll("_", " "), r.asset, r.sessions, r.checks, r.verified])} />
+  </Panel>;
 }
 
 function Playback({ recordings }: Pick<VisitReportData, "recordings">) {
@@ -118,6 +151,7 @@ export function VisitReportBody({ data, save }: { data: VisitReportData; save?: 
     <p>{totals.verified} verified sessions · {paths.afterCheck} after a check · {paths.direct} direct · {paths.example} example · {paths.unknown} unclear</p>
     <p className="staff-small">A visitor is one browser. Returning browsers report a prior visit or have multiple sessions in this window. A bounce is a session with one page view, under 10 active seconds and no click or funnel action.</p>
     <div className="visit-findings"><h3>What stands out</h3>{data.findings.map(message => <p key={message}>{message}</p>)}</div>
+    <AdJourneys data={data} />
     <Panel title="Conversion and drop-off"><p className="staff-small">Each session counts once per step. Drop-off counts eligible sessions that did not reach the next step in order. Email and job outcomes can overlap.</p>
       {!POSTING_OPEN && <p className="staff-small">Public job posting is closed. Verified email is the current signup goal. Job totals include any previously observed posting activity.</p>}
       <h3>Homepage and results baseline</h3>
@@ -151,7 +185,7 @@ export function VisitReportBody({ data, save }: { data: VisitReportData; save?: 
       <Table title="Ad sets" columns={["Ad set", "Sessions", "Checks", "Verified sessions"]} rows={analysis.bySet.map(row => [row.adset, row.sessions, row.checks, row.verified])} />
       <Table title="Ads by device" columns={["Ad", "Device", "Sessions", "Checks", "Verified sessions"]} rows={analysis.adDevices.map(row => [row.ad, row.device, row.sessions, row.checks, row.verified])} />
     </Panel>
-    <Panel title="Campaigns and ads"><p className="staff-small">Up to 50 groups by session count. Outcomes as a share of sessions. Campaign and ad reflect the session’s first observed attribution.</p>
+    <Panel title="Campaigns and ads"><p className="staff-small">Up to 50 groups by session count. Outcomes as a share of sessions. A new tagged ad starts a fresh session. Untagged navigation keeps the current visit.</p>
       <Table title="Campaign performance" columns={["Source / medium", "Campaign", "Ad", "Sessions", "Checks", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.campaigns.map(row =>
         [row.source + " / " + row.medium, row.campaign, row.ad, row.sessions, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions), outcome(row.videosSelected, row.sessions), outcome(row.videosUploaded, row.sessions)])} /></Panel>
     {!range && !data.truncated && <Panel title="Meta ad costs"><p className="staff-small">Temporary calculator only. Use custom dates to save spend. Leave qualified sessions blank without independent attribution.</p><AdCosts ads={data.metaAds} from={data.from} through={data.through} /></Panel>}
@@ -181,6 +215,7 @@ export function VisitReport() {
     <div className="visit-heading"><h2>Visit analytics</h2><div className="visit-period" role="group" aria-label="Visit analytics window">
       {([1, 7, 30] as const).map(day => <button key={day} type="button" aria-pressed={!range && days === day} onClick={() => { setRange(undefined); setDays(day); }}>
         {day === 1 ? "Today" : `${day} days`}</button>)}</div></div>
+    <StaffVisitTest post={api.post} />
     <RangePicker apply={setRange} />
     {report.isError ? <p role="alert">Visit analytics are unavailable. <button type="button" className="staff-text-button" onClick={() => void report.refetch()}>Try again</button></p>
       : report.data ? <VisitReportBody key={query} data={report.data} save={async entry => {

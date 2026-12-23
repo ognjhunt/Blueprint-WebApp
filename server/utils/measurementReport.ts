@@ -1,4 +1,5 @@
-import { campaignLanding, testCampaign } from "../../client/src/lib/paidSource";
+import { adJourneySummary } from "./adJourney";
+import { metaSources, campaignLanding, isQaEvent } from "../../client/src/lib/paidSource";
 import { wallTime, type ReportWindow } from "../../client/src/lib/reportWindow";
 import {
   CLIENT_EVENTS, CLICK_TARGETS, DEVICES, MEASURE_PAGES, OUTCOMES,
@@ -167,6 +168,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   const campaigns = new Map<string, VisitReportData["campaigns"][number]>();
   const pageRows = new Map<MeasurePage, { views: number; sessions: number; activeMs: number; deepScrolls: number }>();
   const devices = new Map<string, VisitOutcomes>();
+  const journeys = adJourneySummary();
   const ads = new Map<string, VisitOutcomes>();
   const clicks = new Map<string, VisitReportData["clicks"][number]>();
   const maps = new Map<string, number[]>();
@@ -174,7 +176,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   const sets = new Map<string, VisitOutcomes>();
   const adDevices = new Map<string, VisitReportData["analysis"]["adDevices"][number]>();
   for (const session of sessions.values()) {
-    if (session.some(e => testCampaign(e.tags))) {
+    if (session.some(isQaEvent)) {
       report.analysis.excluded++;
       continue;
     }
@@ -237,7 +239,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
     const row = campaigns.get(key) ?? { source, medium, campaign, ad, ...empty() };
     addSession(row, seen);
     campaigns.set(key, row);
-    const hasAd = /^[0-9]{1,32}$/.test(ad) && ["meta", "facebook", "instagram", "fb", "ig", "an", "msg", "messenger", "threads", "th"].includes(source);
+    const hasAd = /^[0-9]{1,32}$/.test(ad) && metaSources.includes(source);
     const bucket = hasAd ? "ad" : campaign !== "Untagged" ? "campaign" : tags?.source || tags?.ref ? "other" : "unknown";
     addSession(report.analysis.attribution[bucket], seen);
     addSession(first.returning ? report.analysis.returning : report.analysis.first, seen);
@@ -247,6 +249,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
       sets.set(tags.adset, group);
     }
     if (hasAd) {
+      journeys.add(ad, source, session, seen);
       const deviceKey = ad + "/" + device;
       const combined = adDevices.get(deviceKey) ?? { ad, device, ...empty() };
       addSession(combined, seen);
@@ -287,6 +290,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
     item.browsers = baselineVisitors[i].size;
     item.verified = [...baselineVisitors[i].values()].filter(Boolean).length;
   });
+  report.analysis.journey = journeys.result();
   report.analysis.bySet = [...sets].map(([adset, values]) => ({ adset, ...values })).slice(0, 50);
   report.analysis.adDevices = [...adDevices.values()].slice(0, 150);
   report.totals.visitors = visitors.size;

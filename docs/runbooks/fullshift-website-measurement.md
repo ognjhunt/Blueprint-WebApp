@@ -41,7 +41,22 @@ Keep secrets in Render only. Anything prefixed with `VITE_` is public. Never put
 utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}
 ```
 
-Meta replaces those macros on delivery. If a placement does not support a source macro, set `utm_source=meta`. The site's first observed consenting session retains the tags in that tab. Click identifiers such as `fbclid` are excluded. Attribution can be missing if someone opts in later, switches browsers, blocks tracking or returns in a new session. Only match an ad by its numeric ID. An ad click, landing-page load, measured visit and paid impression have different definitions.
+Meta replaces those macros on delivery. If a placement does not support a source macro, set `utm_source=meta`. The site retains the first measured tags for the current visit in that tab. A validated paid link with a different ad, source, campaign or an explicitly different ad set, placement or asset starts a new visit. The visitor ID stays the same while consent and storage remain valid. A refresh or ordinary trip to the job form keeps the current visit. Earlier checks retain their original credit. Click identifiers such as `fbclid` are excluded. Attribution can be missing if someone opts in later, switches browsers, blocks tracking or returns in a new session. Only match an ad by its numeric ID. An ad click, landing-page load, measured visit and paid impression have different definitions.
+
+### Link and creative checks for the TX + CA pilot
+
+Use the [local ad worksheet](fullshift-pilot-links.md) when preparing changes. The current base template gives ad-level attribution. After confirming the actual macro values on each intended placement, test appending `&utm_placement={{placement}}`. The supported source and case-insensitive placement names are in [paidSource.ts](../../client/src/lib/paidSource.ts), including `wa` and `whatsapp`. A duplicate key, private fragment, unsupported placement or unresolved macro can disable optional measurement. Preview the final expanded URL before changing an ad. Never add a free-form asset name.
+
+The optional `fs_asset` label requires a link pinned to just one file. Examples include `still_4x5_v1` and `video_9x16_v2`. Keep this field absent on a shared destination that can show several files. A link tag identifies what was tagged. Check actual delivery using Meta’s own breakdowns where available. A forwarded link can carry the same tags without an impression.
+
+### Staff test mode
+
+1. On **Numbers → Visit analytics → Staff test mode**, a verified operations user can start or renew a 30-minute test. The signed first-party marker applies to all tabs on this site in this browser. It grants no staff access. The panel only offers test links after confirmation.
+2. Follow the four links in that browser. Choose Website analytics for the ad lookup. Check that **Jobs → Job checks** marks each submission as internal and shows the exact ad ID even when no email is entered. Declining measurement should leave the check internal without any ad link. Staff mode suppresses vendor events. It never enables consent, bypasses billing or simulates an inbox.
+3. Count observed staff sessions in the exclusion line of **Numbers**. Check the same time window across Jobs, Numbers, facility reviews and the daily report. Internal attempts should still appear in operating costs. A test marker stays attached to a new pending request through verification. Use fictional input and a dedicated authorized inbox if any email is needed. A real request can send mail.
+4. Close test tabs before ending the test, then reload any remaining test page. A test page that has seen the marker stops measuring after expiry until reloaded. Reopen the panel and confirm the marker is absent. A distinct Meta receipt test must use a fresh browser outside staff mode and the reserved QA links, with explicit advertising consent and a designated test window.
+
+For historical corrections, mark a check as internal or classify a request as a test in private review. Reporting excludes the matched session when a retained, server-generated outcome identifies it. Signed staff events stay classified. An expired outcome, missing consent or a missing original signing key can prevent retrospective matching. Never match a person using approximate timestamps, IP, email or task text.
 
 ## Private Safari check
 
@@ -54,6 +69,18 @@ Run `node scripts/qa/meta-conversion-local.mjs 2179545846025358 --browser-only` 
 3. Turn off website analytics while leaving Meta selected and run the example again. Expect two more matched pairs. Withdraw Meta consent. The frame disappears and the next example adds nothing. Close the tab and stop the local command with Control-C.
 
 Matching local events show what the browser and server would submit. Only a separate approved live test can establish receipt and deduplication in Events Manager. A change to the live campaign score cannot be measured using the loopback test.
+
+For a repeatable Chromium check, run `node scripts/qa/meta-conversion-local.mjs --verify`. Set `CHROMIUM_PATH` if using a system browser. Playwright intercepts every request in an offline browser context. The test exercises decline, analytics only, an advertising choice made later, both choices, refresh, withdrawal, Global Privacy Control and Do Not Track. It runs a new synthetic check and signup under each advertising-enabled choice. The browser should send two page views (initial opt-in and refresh) and two each of `JobCheckCompleted` and `CompleteRegistration`. The simulated server receiver must see all four outcomes with matching names and event IDs. Add `--browser-only` to test the launch settings and require zero server events.
+
+## Offline check with the real Pixel script
+
+Meta can filter headless browser traffic. A successful script load followed by no PageView in a headless test is inconclusive. Use a standard desktop browser for this check. Keep the existing sandbox and consent controls in place.
+
+1. Use trusted copies of the two script responses from an authorized opt-in visit. Save `fbevents.js` and the matching `signals/config/2179545846025358` response as `fbevents.js` and `2179545846025358.js` in a private directory outside the repository. Keep only the script bodies. Do not save cookies or a network archive.
+2. From the repository root run `node scripts/qa/meta-conversion-local.mjs 2179545846025358 --sdk-dir /path/to/scripts`. Use a desktop with Chromium installed. Set `CHROMIUM_PATH` if using a system executable.
+3. The test replays the cached scripts offline in the site's sandboxed frame. It checks event counts across the same consent choices, denies external network access and inspects the outgoing fields for private information. The default checks browser-only delivery. Add `--verify` to compare the captured browser events with the simulated server receiver.
+
+For an authorized live check, record the time, the outgoing event name and Pixel ID, the HTTP status and the dataset's last event time. Confirm the event by name in Test Events or dataset statistics when available. An HTTP success alone cannot prove that Meta counted the event. Avoid repeated visits while reporting catches up.
 
 ## Verification before spending
 
@@ -78,13 +105,19 @@ count on multiple active days and only once for the full interval.
 * Check **Conversion and drop-off** for the separate ordered check and email paths. The signup form may be reached directly, after a result, or through an example. A visible result means at least a quarter of the result panel intersected the viewport in a foreground tab. It cannot prove the visitor read it.
 * With website analytics consent, **Conversion and drop-off** counts sessions where someone started entering a verification code and those with a later first verification. A gap can also reflect a return on another device. The report measures whether a job site city was supplied at the session’s first verification. Older events without this flag are excluded from the percentage. Later edits do not change it. The website events carry no city name, role or code. Both new signals stay in first-party analytics.
 * Known example previews and local estimates skip the server-start denominator. Partial observations remain in the outcome totals. Late consent, event arrival order and window boundaries can leave a path incomplete. A missing verification can reflect delivery, timing, consent or abandonment. A comparison based on 20 eligible sessions is a diagnostic prompt only.
-* Under **Attribution and returning visits**, check how many sessions have an individual ad ID, campaign only, another known source or unknown source. An ad ID belongs to the first measured session attribution. Valid paid tags can follow a public home-to-check link so a later opt-in can retain the ad ID. No earlier page views are reconstructed. Marketing consent alone supplies no website analytics.
+* Under **Attribution and returning visits**, check how many sessions have an individual ad ID, campaign only, another known source or unknown source. An ad ID belongs to the first observed tags of its visit. A new paid arrival can start another visit in the same tab. Valid paid tags can follow a public home-to-check link so a later opt-in can retain the ad ID. No earlier page views are reconstructed. Marketing consent alone supplies no website analytics.
 * Known test sessions with campaign `fullshift_qa_20261222` or ad `123456789012345678` are excluded from website analytics. Staff can mark internal tests separately in private review. **Jobs → Job checks** shows a paid Meta ad name and exact ID from the first measured session link for up to 30 days. This requires Website analytics under the updated notice, even without signup. Older consent, private links and untagged visits stay unattributed. Advertising permission alone is insufficient. The separate staff-only `privateJobCheckAds` collection uses the random check ID, notice version, ad ID and expiry. The archive cleanup worker deletes expired links. Ad IDs stay off long-lived checks and requests. Only the separate reporting permission below allows the server to use a review for ad totals. Never infer a link from time, wording or email.
+
+### Checking the funnel
+
+**Where people stop by ad** counts sessions observed at each step, including partial visits. An attempt and a session have different denominators. A failed step can also have a later success. The interval from click to visible result uses event arrival times for a single completed attempt with a visible answer. An open background tab or network delays can affect it. Partial samples suppress the timing table. Unknown labels indicate missing tags. Check **Attribution and returning visits** for sessions without an individual ad ID.
+
+**Tasks submitted by ad** uses the assessment category of checks with a valid short-lived ad link. The count can include retries. It excludes marked checks and follow-up video assessments. Compare this table with the ad promise to spot mismatched demand. **AI usage and estimated cost** includes staff attempts and reports server processing times separately. Always check for truncation and missing samples before interpreting ratios.
 
 ### Comparing costs
 
 1. Open **Campaign performance · custom dates and costs**. Enter the same completed start and end as the spend report in UTC or America/Chicago. The end is exclusive. Use UTC for an ambiguous or nonexistent local hour. Only the last 30 days of website data are available.
-2. **Enter ad results** accepts one USD spend amount per ad and exact interval. Impressions, reach, link clicks and landing views are optional. Saving replaces the previous entry for that interval. A stale revision requires a reload. Overlapping intervals are separate snapshots. The standard UTC calculator remains temporary.
+2. **Enter ad results** accepts one USD spend amount per ad and exact interval. Impressions, reach, link clicks, outbound clicks and landing views are optional. A save updates the current entry and preserves up to 20 previous revisions for that ad and interval. Only the current entry counts. Use the campaign’s unique reach for totals. Reach can overlap across ads. A stale revision requires a reload. Overlapping intervals are separate snapshots. The standard UTC calculator remains temporary.
 3. Cost per verified session divides entered spend by measured sessions with a first verification attributed to that ad. Missing amounts and undefined rates show a dash. The combined rate needs entries for every displayed ad. A partial sample cannot establish acquisition costs. Compare click-through rate, cost per link click and cost per thousand impressions against the same delivery interval. A landing view and a consenting session can differ.
 4. **AI usage and estimated cost** covers archived attempts from all sources, including retries, regardless of web analytics consent. Only summary fields are read. Enter the applicable model prices per million tokens to estimate metered attempts. Missing token counts and video processing can make the estimate lower than the actual bill. No rates are saved.
 5. Review opportunities in **Jobs → Review private requests** using the [qualification criteria](../legal/private-task-updates.md#internal-counts). Reopen the selected reporting interval after staff reviews.
@@ -113,19 +146,18 @@ count on multiple active days and only once for the full interval.
   for each displayed ad. These are observed associations. Unequal delivery and opt-in rates can distort them.
 * Later edits reset the review. Deletion removes the request from subsequent facility calculations. A
   browser preference change stops future measurement. For an existing link, the user can remove the
-  request with their stop code. The session count still follows the analytics retention policy. The daily
-  website summary remains limited to analytics and cannot read private reviews.
+  request with their stop code. The session count still follows the analytics retention policy. The daily website summary reads only QA classifications and their exact consented outcome IDs to exclude staff sessions. It does not read private answers or facility reviews for acquisition credit.
 
 ### Experiments and daily reporting
 
-The campaign homepage uses the same presentation for both creatives. Other arrivals
+The campaign homepage uses the same presentation across the four ads. Other arrivals
 retain the usual homepage. Results depend on the job and available offers. Neither
 page assigns experiment groups. The baseline rows count distinct measured browsers
 per page and credit a subsequent verification only in the same session. Rows
 overlap. A paid versus organic comparison cannot establish a design effect.
 
 The read-only report in `scripts/ops/website-report.ts` compares the last two
-completed UTC days using only the measurement collection. It returns counts,
+completed UTC days. QA reconciliation reads the timestamps and document IDs of checks marked internal and requests explicitly reviewed as tests. It matches server-keyed outcome IDs and discards the temporary lookup. Run the CLI with the same signing secret used by the deployed outcome writer when reconciling historical tests. It returns counts,
 observed signup paths and a suggested investigation. It omits comparisons when
 either day is missing or truncated. Missing observations leave traffic unknown.
 The website and daily reports each cap a measurement query at 10,000 events.
@@ -136,3 +168,14 @@ disabled and posting closed. Run `node scripts/qa/campaign-paths.mjs` with Playw
 Chromium installed. `CLIENT_BUILD` and `CHROMIUM_PATH` can select local paths.
 The script intercepts requests and uses simulated responses for checks, requests,
 code errors and verification. It never submits the fixture to a live service.
+
+
+For loopback checks against a prerendered build with analytics on, run
+`npx tsx scripts/qa/campaign-links.ts`. It exercises four links sequentially in
+one tab, captures request metadata from a simulated job endpoint and runs the
+dashboard aggregator on the actual browser events. It checks short screens and
+three throttled loads. Set `QA_SCREENSHOT_DIR` to capture local screenshots.
+`server/tests/measurement-qa.test.ts` exercises the archive and both staff
+reports against in-memory Firestore, including four ordinary and four marked
+no-email checks. Before a future scheduler rollout, follow the coordinated
+[drain instructions](../../DEPLOYMENT.md) for web and worker processes.

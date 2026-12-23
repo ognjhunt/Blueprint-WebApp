@@ -23,7 +23,7 @@ export interface FacilityCounts {
 export interface VisitReportData {
   facilities?: FacilityCounts[] | null;
   analysis: CampaignStats;
-  costs?: { entries: AdEntry[]; truncated: boolean } | null;
+  costs?: { entries: AdEntry[]; history?: CostRevision[]; truncated: boolean } | null;
   usage?: import("../lib/campaignCosts").CheckUsage | null;
   range?: import("../lib/reportWindow").ReportWindow;
   from: string;
@@ -44,12 +44,14 @@ export interface VisitReportData {
   findings: string[];
 }
 
+export type CostRevision = AdEntry & { updatedAt: number };
 export type AdEntry = {
-  ad: string; cents: number; impressions?: number; reach?: number; clicks?: number; landings?: number;
+  ad: string; cents: number; impressions?: number; reach?: number; clicks?: number; outbound?: number; landings?: number;
   revision: number;
 };
 export type CampaignStats = {
   excluded: number;
+  journey?: { ads: AdJourney[]; links: DeliveryGroup[]; limited: boolean };
   signupDetails: { cityKnown: number; withCity: number; codeStarted: number; verifiedAfterCode: number };
   baselines: { label: string; browsers: number; verified: number }[];
   paths: Record<"afterCheck" | "direct" | "example" | "unknown", number>;
@@ -59,4 +61,15 @@ export type CampaignStats = {
   returning: VisitOutcomes;
   first: VisitOutcomes;
   adDevices: (VisitOutcomes & { ad: string; device: string })[];
+};
+
+export type AdJourney = {
+  ad: string; sessions: number; viewed: number; typed: number; typedWithoutClick: number; previews: number;
+  timing?: { samples: number; medianMs: number; p95Ms: number };
+  clicked: number; started: number; completed: number; failed: number; repeated: number; visible: number;
+  offered: number; emailStarted: number; requested: number; codeStarted: number; retried: number;
+  codeFailed: number; verified: number; requestedWithoutVerification: number;
+};
+export type DeliveryGroup = {
+  ad: string; source: string; placement: string; asset: string; sessions: number; checks: number; verified: number;
 };

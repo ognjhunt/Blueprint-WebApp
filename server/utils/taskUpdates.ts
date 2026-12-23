@@ -54,6 +54,7 @@ type ReviewLink = {
 };
 type Challenge = { code: string; tries: number; consentAt: number; jobOnly?: boolean };
 type RecordData = {
+  internalTest?: true;
   firstVerifiedAt?: number;
   qualification?: SavedDecision | null;
   lookupKey?: string;
@@ -101,7 +102,7 @@ async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
   return { delivery: { key, sealed, attempts: 0, until: now + 3600000 }, deliverAt: now };
 }
 
-export async function requestUpdate(r: UpdateRequest, ip: string) {
+export async function requestUpdate(r: UpdateRequest, ip: string, internalTest = false) {
   if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !privateEmailAvailable())) {
     logger.warn({ event: "private_verification_unavailable" }, "Private email verification is unavailable");
     throw new Error("Mail unavailable");
@@ -137,6 +138,7 @@ export async function requestUpdate(r: UpdateRequest, ip: string) {
     } else {
       const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + id);
       tx.set(ref, { sealed, lookupKey: lookupKey(r), nonce, status: "pending", version: r.consent, ...challenge,
+        ...(internalTest || (row?.status === "pending" && canVerify(row) && row.internalTest) ? { internalTest: true } : {}),
         expires_at: new Date(now + POSTER_EMAIL_CODE_TTL_MS), ...queuedLetter });
     }
     return { id, first: !row };
@@ -159,7 +161,7 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
 
 // The verified tab gets a write-only capability for this job. No personal
 // information in the token. A fresh verification invalidates older tabs.
-export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVerified?: (id: string, at: number) => void) {
+export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVerified?: (id: string, at: number, internalTest?: boolean) => void, qaAtVerification = false) {
   const result = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     if (!row) return false;
@@ -174,6 +176,7 @@ export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVe
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return false;
     const now = Date.now();
     const { nonce, version } = row;
+    const internalTest = row.internalTest || qaAtVerification;
     const token = ref.id + "." + randomBytes(32).toString("hex");
     const edit = { hash: digest(token), until: now + 30 * 60_000 };
     if (row.status === "verified") {
@@ -187,13 +190,18 @@ export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVe
       }
     } else {
       const verified: RecordData = { edit, sealed: row.sealed, lookupKey: lookupKey(r), nonce, consentAt: challenge.consentAt, version,
-        status: "verified", firstVerifiedAt: now, verifiedAt: now, expires_at: new Date(now + YEAR), sent: [] };
+        status: "verified", firstVerifiedAt: now, verifiedAt: now, expires_at: new Date(now + YEAR), sent: [],
+        ...(internalTest ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
+          evidence: [], responsibility: "unknown", reviewedAt: now } } : {}) };
       tx.set(ref, verified);
     }
-    return { token, id: ref.id, at: now, first: row.status !== "verified" };
+    return { token, id: ref.id, at: now, internalTest, first: row.status !== "verified" };
   });
   if (!result) return false;
-  if (result.first) onFirstVerified?.(result.id, result.at);
+  if (result.first && onFirstVerified) {
+    if (result.internalTest) onFirstVerified(result.id, result.at, true);
+    else onFirstVerified(result.id, result.at);
+  }
   return result.token;
 }
 

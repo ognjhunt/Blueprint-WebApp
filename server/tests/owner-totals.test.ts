@@ -101,6 +101,7 @@ describe("the owner's totals", () => {
       "privateTaskUpdates/u1": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - 3 * DAY, sealed: "never opened" },
       "privateTaskUpdates/u2": { status: "verified", version: UPDATE_VERSION, firstVerifiedAt: at - 60 * DAY, verifiedAt: at - DAY },
       "privateTaskUpdates/qa": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - DAY, qualification: { reason: "test" } },
+      "privateTaskUpdates/marked": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - DAY, internalTest: true },
       "privateTaskUpdates/u3": { status: "pending", version: UPDATE_VERSION },
       "privateTaskUpdates/u4": { status: "verified", version: "an-older-notice", verifiedAt: at - 3 * DAY },
       "privateTaskUpdates/u5": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - 400 * DAY },
