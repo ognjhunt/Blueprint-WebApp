@@ -24,7 +24,7 @@ export type ExampleClip = { slug: string; title: string; line: string; answers: 
 
 /** How long a clip runs, unless it says otherwise (`seconds`). */
 export const EXAMPLE_CLIP_SECONDS = 8;
-/** How long a clip stays up before the next: it plays once, then holds its last frame while the reader finishes the card. */
+/** How long a Find jobs example stays up before the next. The home card moves on when its clip ends, and after this long if the video never plays. */
 export const EXAMPLE_CLIP_SHOWN_SECONDS = 11;
 /** The small second line under the "Example job" tag in the card's head row: every clip is labelled as an example. */
 export const EXAMPLE_CLIPS_HEAD_NOTE = "Computer-made, not a real site";

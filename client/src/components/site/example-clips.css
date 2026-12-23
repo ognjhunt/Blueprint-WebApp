@@ -6,8 +6,7 @@
    directly under the head row. */
 .clip-card .clip-media { margin-top: 0; }
 
-/* The Find jobs example jobs: the clip with its own pause button (a 44px target, the same disc as the home card's). */
-.clip-player { position: relative; margin: 0 0 20px; }
+/* The Find jobs preview's own pause button (a 44px target, the same disc as the home card's). */
 .clip-toggle { position: absolute; right: 4px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
   border: 0; border-radius: var(--site-radius); background: transparent; color: var(--site-paper); cursor: pointer; isolation: isolate; }
 .clip-toggle::before { content: ""; position: absolute; inset: 7px; border-radius: var(--site-radius-tag); background: rgb(24 26 25 / 70%); z-index: -1; }

@@ -828,25 +828,74 @@ describe("Site-led homepage", () => {
     }
   });
 
-  it("holds a finished action for reading and allows a full replay before advancing", () => {
+  it("moves on the moment a clip ends, all the way round", () => {
+    inView();
+    vi.useFakeTimers();
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
+    try {
+      const { container } = render(<Home />);
+      const all = videos(container);
+      for (const video of all) expect(video.loop).toBe(false);
+      for (let i = 0; i < 7; i++) {
+        const shown = all[i % 6];
+        expect(shown).not.toHaveAttribute("aria-hidden");
+        fireEvent.play(shown);
+        act(() => { vi.advanceTimersByTime(8000); });
+        expect(shown).not.toHaveAttribute("aria-hidden");
+        fireEvent.ended(shown);
+        expect(screen.queryByRole("button", { name: "Replay example" })).toBeNull();
+        act(() => { vi.advanceTimersByTime(0); });
+        expect(shown).toHaveAttribute("aria-hidden", "true");
+      }
+    } finally {
+      play.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not cut off a clip that was slow to start", () => {
+    inView();
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<Home />);
+      const [first, fold] = videos(container);
+      act(() => { vi.advanceTimersByTime(6000); });
+      fireEvent.playing(first);
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(first).not.toHaveAttribute("aria-hidden");
+      fireEvent.ended(first);
+      act(() => { vi.advanceTimersByTime(0); });
+      expect(fold).not.toHaveAttribute("aria-hidden");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays on a clip that ends while its arrows have focus, and offers a full replay", () => {
     inView();
     vi.useFakeTimers();
     const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
     try {
       const { container } = render(<Home />);
       const [first, fold] = videos(container);
-      for (const video of videos(container)) expect(video.loop).toBe(false);
-      act(() => { vi.advanceTimersByTime(9500); });
+      const arrow = within(card()).getByRole("button", { name: "Next example" });
+      act(() => arrow.focus());
       first.currentTime = 8;
       fireEvent.ended(first);
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(first).not.toHaveAttribute("aria-hidden");
+      // Pressing Replay takes the focus off the arrows first; that alone must not move the card on.
+      act(() => arrow.blur());
+      act(() => { vi.advanceTimersByTime(500); });
       fireEvent.click(screen.getByRole("button", { name: "Replay example" }));
       expect(first.currentTime).toBe(0);
       expect(play.mock.instances.at(-1)).toBe(first);
       fireEvent.play(first);
       expect(screen.queryByRole("button", { name: "Replay example" })).toBeNull();
-      act(() => { vi.advanceTimersByTime(4000); });
+      act(() => { vi.advanceTimersByTime(8000); });
       expect(first).not.toHaveAttribute("aria-hidden");
-      act(() => { vi.advanceTimersByTime(7000); });
+      fireEvent.ended(first);
+      act(() => { vi.advanceTimersByTime(0); });
       expect(fold).not.toHaveAttribute("aria-hidden");
     } finally {
       play.mockRestore();
@@ -926,7 +975,7 @@ describe("Site-led homepage", () => {
     }
   });
 
-  it("moves on after each clip's own length, and holds while a keyboard user is inside the card", () => {
+  it("moves on by itself when no video ever plays, and holds while a keyboard user is inside the card", () => {
     vi.useFakeTimers();
     try {
       render(<Home />);

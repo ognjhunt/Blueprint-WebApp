@@ -642,11 +642,12 @@ describe("build output", () => {
     expect(home).not.toMatch(/<video\b[^>]*preload="auto"/);
     expect(home).not.toContain("<source");
     expect(home).not.toContain("/example-clips/");
-    // Only the above-the-fold preview needs a poster. Neither video should start downloading on page load.
+    // Only the above-the-fold preview has its poster in the page, as an image. None of the three videos (the preview, its
+    // larger player and the example job) should start downloading on page load.
     const jobs = fs.readFileSync(distPath("jobs/index.html"), "utf8");
-    expect(jobs.match(/<video\b/g)).toHaveLength(2);
-    expect(jobs.match(/<video\b[^>]*preload="none"/g)).toHaveLength(2);
-    expect(jobs).toContain('src="/example-clip-posters/pack-orders.webp"');
+    expect(jobs.match(/<video\b/g)).toHaveLength(3);
+    expect(jobs.match(/<video\b[^>]*preload="none"/g)).toHaveLength(3);
+    expect(jobs).toContain('src="/example-clip-posters/grocery-restock.webp"');
     expect(jobs).not.toMatch(/<video\b[^>]*(poster|autoplay)/i);
     // A path the client answers with a redirect keeps a snapshot the client replaces.
     expect(fs.readFileSync(distPath("signup/robot-team/index.html"), "utf8")).toContain('<div id="root">');
