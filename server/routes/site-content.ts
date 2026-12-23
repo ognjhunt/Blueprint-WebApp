@@ -50,12 +50,12 @@ const pages = [
     path: "/privacy",
     title: "Privacy",
     // The legal pages' own descriptions (`Privacy.tsx`, `Terms.tsx`).
-    description: `How ${COMPANY.legalName} collects, uses and protects information on tryblueprint.io and in the Fullshift service.`,
+    description: `How ${COMPANY.registeredName} collects, uses and protects information on tryblueprint.io and in the Fullshift service.`,
   },
   {
     path: "/terms",
     title: "Terms",
-    description: `The terms for using Fullshift, from ${COMPANY.legalName}.`,
+    description: `The terms for using Fullshift, from ${COMPANY.registeredName}.`,
   },
 ];
 

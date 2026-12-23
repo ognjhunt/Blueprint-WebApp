@@ -9,6 +9,22 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-23: the company is Fullshift Robotics, Inc. (owner)
+
+The owner said the company is Fullshift Robotics, confirmed "Yes, legally
+renamed", and to the registered name Fullshift Robotics, Inc. "Yes, with Inc."
+
+- **The site and emails** say Fullshift Robotics in the footer, on Questions and
+  under every email (`COMPANY.name` in `client/src/data/company.ts`).
+- **Terms and Privacy Policy** name Fullshift Robotics, Inc., doing business as
+  Fullshift, from version 2026-12-23.2 (`COMPANY.registeredName`). Nothing else in
+  them changes, nobody is asked to agree again, and no email is sent.
+- **Every earlier version** still names Blueprint Robotics, Inc., the name it was
+  agreed under. Those pages read `COMPANY.legalName`, so that value stays.
+- **Unchanged:** the postal address, the `@tryblueprint.io` mailboxes and the
+  "Blueprint:" that starts a text message. This replaces "The company" under the
+  2026-12-14 rebrand entry.
+
 ## 2026-12-22: website measurement starts on in the United States (owner)
 
 The owner asked why the site shows a cookie banner when well-known startups do

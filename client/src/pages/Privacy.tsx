@@ -212,13 +212,13 @@ export const betaResidencyTransferRows = [
 
 export default function Privacy() {
   return <>
-    <SEO title="Privacy Policy | Fullshift" description={`How ${COMPANY.legalName} collects, uses and protects information in the Fullshift service.`} canonical="/privacy" />
+    <SEO title="Privacy Policy | Fullshift" description={`How ${COMPANY.registeredName} collects, uses and protects information in the Fullshift service.`} canonical="/privacy" />
     <article className="ms-legal ms-container">
       <h1>Privacy Policy</h1>
       <p>Effective {legalEffectiveDate(PRIVACY_VERSION)}</p>
       <CurrentLegalVersionNote document="privacy" />
       <p>
-        This policy explains how {COMPANY.legalName}, doing business as Fullshift (&ldquo;Fullshift&rdquo;, &ldquo;we&rdquo;), {COMPANY.mailingAddress},
+        This policy explains how {COMPANY.registeredName}, doing business as Fullshift (&ldquo;Fullshift&rdquo;, &ldquo;we&rdquo;), {COMPANY.mailingAddress},
         handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts.
         Fullshift is responsible for that information.
       </p>
@@ -360,7 +360,7 @@ export default function Privacy() {
         <h2>Contact</h2>
         <p>
           Privacy questions and requests: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a>.
-          By post: {COMPANY.legalName}, {COMPANY.mailingAddress}.
+          By post: {COMPANY.registeredName}, {COMPANY.mailingAddress}.
         </p>
       </section>
     </article>
