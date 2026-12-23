@@ -1,5 +1,5 @@
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
-import { WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
+import { isWaitlistVersion } from "../../client/src/lib/taskUpdates";
 import { DAY } from "../../client/src/lib/reportWindow";
 import { dailyCapSubjectKey } from "./dailyCapSubjectKey";
 
@@ -30,7 +30,7 @@ export async function applyStaffClassifications(db: FirebaseFirestore.Firestore,
   }
   const testWaitlists = new Map([...reviews.docs, ...internalRequests.docs].map(doc => [doc.id, doc.data()]));
   for (const [id, row] of testWaitlists) {
-    if (row.status === "waitlisted" && row.version === WAITLIST_VERSION && row.waitlistedAt >= oldest)
+    if (row.status === "waitlisted" && isWaitlistVersion(row.version) && row.waitlistedAt >= oldest)
       ids.push({ name: "waitlist_joined", id: dailyCapSubjectKey("measurement-waitlist_joined", id, env), at: row.waitlistedAt });
   }
   const sessions = new Set<string>();

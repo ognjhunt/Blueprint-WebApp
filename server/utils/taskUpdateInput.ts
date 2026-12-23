@@ -6,7 +6,7 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilo
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
-import { CITY_MAX, cleanCity, validCity, ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
+import { CITY_MAX, cleanCity, validCity, ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
 
 // A record is read by its shape alone. The rules on its words apply when a person writes them: a rule
 // tightened later must not make a saved request unreadable to staff, the roundup or its owner.
@@ -46,7 +46,7 @@ function fields(task: Words, answer: Words) {
     email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/")),
     task: task(JOB_DESCRIPTION_MAX_LENGTH), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
     context: task(512).optional(), requirements: requirements.optional(),
-    source: z.enum(["accepted", "edited", "self"]), consent: z.enum([UPDATE_VERSION, WAITLIST_VERSION]),
+    source: z.enum(["accepted", "edited", "self"]), consent: z.enum([UPDATE_VERSION, ...WAITLIST_VERSIONS]),
     roundup: z.literal(ROUNDUP_VERSION).optional(),
     criterion: z.discriminatedUnion("barrier", [
       z.object({ barrier: z.literal("price"), setupMaximum: amount.optional(), minimum, maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
@@ -83,7 +83,8 @@ const screenedRequest = writtenRequest.refine(r => r.criterion?.barrier !== "cov
 
 // A saved request must never acquire wider consent by going through the other endpoint.
 export const requestSchema = screenedRequest.safeExtend({ consent: z.literal(UPDATE_VERSION) });
-export const waitlistSchema = screenedRequest.safeExtend({ consent: z.literal(WAITLIST_VERSION) });
+// A page opened before the notice changed is saved under the words it showed.
+export const waitlistSchema = screenedRequest.safeExtend({ consent: z.enum(WAITLIST_VERSIONS) });
 
 // A short-lived edit can replace only matching preferences. It cannot change
 // the mailbox, original job, verification, expiry or newsletter permission.

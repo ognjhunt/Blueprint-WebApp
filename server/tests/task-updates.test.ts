@@ -6,7 +6,7 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
-import { ROUNDUP_CONSENT, ROUNDUP_VERSION, matchPromise, WAITLIST_VERSION, WAITLIST_CONSENT, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_CONSENT, ROUNDUP_VERSION, matchPromise, WAITLIST_VERSION, WAITLIST_VERSIONS, WAITLIST_CONSENT, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_5_VERSION } from "../../client/src/lib/pilotOffers";
 import { csrfProtection } from "../middleware/csrf";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
@@ -1100,8 +1100,8 @@ const editLink = () => mail().match(/#edit-updates=([a-f0-9]{40}\.[a-f0-9]{64})/
 const unsubscribe = () => mail().match(/stop code:\n([a-f0-9]{40}\.[a-f0-9]{64})/)![1];
 
 it("enforces the one-step scope and screens the entire task before a waitlist save", async () => {
-  expect(WAITLIST_VERSION).toBe("task-waitlist-2026-12-23.v1");
-  expect(WAITLIST_CONSENT).toBe("When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.");
+  expect(WAITLIST_VERSION).toBe("task-waitlist-2026-12-23.v2");
+  expect(WAITLIST_CONSENT).toBe("When you sign up, Fullshift staff can review this request and email you about matches, questions and robot progress for this job. Companies won’t see your request. Stop and delete anytime.");
   for (const patch of [{ consent: undefined }, { consent: UPDATE_VERSION }, { task: "Use the carton at 111 Main Street." },
     { email: "broken" }, { email: "yes@bad" }, { role: "team" }, { roundup: true }, { criterion: { barrier: "coverage" }, state: undefined }]) {
     expect((await post("waitlist", {request:{ ...waitlist, ...patch }})).status).toBe(400);
@@ -1125,6 +1125,7 @@ it("creates one active waitlist request, protects existing answers and keeps sta
   expect(JSON.stringify(row)).not.toContain(signup.body.editToken);
   const originalMail = mail();
   expect(originalMail).toContain("Unsubscribe");
+  expect(originalMail).toContain("We’ll email you when we find a match for your job.\n\nTwo quick questions\n1. Do you run this work?\n2. Which site is it at?\nJust reply to this email.\n\n");
   expect(originalMail).not.toMatch(/Fragile cartons|Stack sealed cases|Fort Worth|Enter \d{6}/);
   const duplicate = await post("waitlist", {request:{...waitlist, email:waitlist.email.toUpperCase(), task:"Stack SEALED cases!", city:"Austin",roundup:ROUNDUP_VERSION}});
   expect(duplicate.status).toBe(202);
@@ -1147,6 +1148,21 @@ it("creates one active waitlist request, protects existing answers and keeps sta
   for await (const item of monthlyRoboticsReaders()) readers.push(item);
   expect(readers).toHaveLength(0);
   expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("keeps a signup under the earlier notice active, counted and limited to match emails", async () => {
+  const earlier = { ...waitlist, consent: "task-waitlist-2026-12-23.v1" as const };
+  expect((await post("waitlist", { request: earlier })).status).toBe(202);
+  expect(record()[1]).toMatchObject({ status: "waitlisted", version: "task-waitlist-2026-12-23.v1" });
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ matchesOnly: true })]);
+  const { jobActivity } = await import("../utils/jobActivity");
+  expect(await jobActivity(7, false, Date.now() + 1)).toMatchObject({ waitlisted: 1 });
+  // Signing up again for the same job never widens what they agreed to.
+  expect((await post("waitlist", { request: waitlist })).status).toBe(202);
+  expect(record()[1]).toMatchObject({ version: "task-waitlist-2026-12-23.v1" });
+  state.docs.clear();
+  expect((await post("waitlist", { request: waitlist })).status).toBe(202);
+  expect((await reviewUpdates({})).rows[0]).not.toHaveProperty("matchesOnly");
 });
 
 it("grants one inbox exchange, rotates editing authority and revokes every path on stop", async () => {
@@ -1227,14 +1243,14 @@ it("sends every request email under the Fullshift name, logo and company, with a
   const { text, html } = send.mock.calls[0][0];
   const link = text.match(/https:\S+#edit-updates=\S+/)![0];
   expect(html).toContain(`href="${link}"`);
-  expect(html).toContain(">View or edit your answers</a>");
+  expect(html).toContain(">View or edit your request</a>");
   expect(html).toContain(`href="${text.match(/Unsubscribe from [^\n:]+: (\S+)/)![1]}"`);
   expect(html).toContain(text.match(/stop code:\n(\S+)/)![1]);
   expect(html).not.toMatch(/Fragile cartons|Stack sealed cases|Fort Worth/);
 });
 
-it("queues only reviewed public terms for new waitlist members, without a link disclosing private text", async () => {
-  await post("waitlist", { request: { ...waitlist, criterion: { barrier: "pace", minimum: { value: 193, unit: "good_units_hour" } } } });
+it.each(WAITLIST_VERSIONS)("queues only reviewed public terms for new waitlist members, without a link disclosing private text · %s", async consent => {
+  await post("waitlist", { request: { ...waitlist, consent, criterion: { barrier: "pace", minimum: { value: 193, unit: "good_units_hour" } } } });
   const id = record()[0].split("/")[1];
   publish();
   const change = { offer: slug, proof: { goodUnitsPerHour: 220, source: "https://fixture.example/run" } };

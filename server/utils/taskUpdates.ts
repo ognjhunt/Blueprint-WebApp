@@ -4,13 +4,13 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
-import { ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, isWaitlistVersion, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
 import { consumeDailyCaps, dailyCapSubjectKey } from "./durableDailyCaps";
 import { appendCommercialEmailFooter, commercialUnsubscribeUrl, isEmailSuppressed } from "./email-suppression";
-import { CUSTOMER_JOB_EMAIL_IDENTITY, finePrint, renderBrandedEmailHtml, withoutFinePrintMarks } from "./emailLayout";
+import { CUSTOMER_JOB_EMAIL_IDENTITY, askPanel, finePrint, renderBrandedEmailHtml, withoutLayoutMarks } from "./emailLayout";
 import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_MS } from "./posterEmailCode";
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
@@ -93,7 +93,7 @@ function signupAt(row: Subscription) {
   return row.status === "verified" ? row.verifiedAt : row.waitlistedAt;
 }
 function currentVersion(row: RecordData) {
-  return row.version === (row.status === "waitlisted" ? WAITLIST_VERSION : UPDATE_VERSION);
+  return row.status === "waitlisted" ? isWaitlistVersion(row.version) : row.version === UPDATE_VERSION;
 }
 function active(row?: RecordData): row is Subscription {
   return !!row && row.status !== "pending" && currentVersion(row) && Date.now() < signupAt(row) + YEAR;
@@ -111,7 +111,7 @@ async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
   const key = digest([id, nonce, letter.match?.preview ?? "verify"]);
   const { subject, text } = letter;
   const html = renderBrandedEmailHtml({ subject, text, unsubscribeUrl: commercialUnsubscribeUrl(text) });
-  const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutFinePrintMarks(text), html }),
+  const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutLayoutMarks(text), html }),
     collection + "/" + id + "/" + key);
   return { delivery: { key, sealed, ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
 }
@@ -123,12 +123,14 @@ const editLease = (token: string, now: number) => ({ hash: digest(token), until:
 // never consumes it. Only an explicit, protected POST can exchange it for a lease.
 async function managementLetter(id: string, nonce: string, email: string, now: number, welcome: boolean) {
   const token = id + "." + randomBytes(32).toString("hex");
+  // A reply is the only way staff learn whom to ask and which site it is: neither is in the saved request.
   const intro = welcome
-    ? "We’ll email you when we find a match for your job. You don’t need to do anything else."
+    ? "We’ll email you when we find a match for your job.\n\n"
+      + askPanel("Two quick questions", ["Do you run this work?", "Which site is it at?"], "Just reply to this email.")
     : "You asked for a new link to manage your Fullshift request.";
   const text = appendCommercialEmailFooter({ email, scope: "optional_updates",
     text: [intro, "This private link works once and expires in 24 hours. Don’t forward it.",
-      "View or edit your answers:\n" + appOrigin() + "/post#edit-updates=" + token,
+      "View or edit your request:\n" + appOrigin() + "/post#edit-updates=" + token,
       finePrint("If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code."),
       stopLine(id, nonce)].join("\n\n") });
   return { manage: { hash: digest(token), until: now + 86400000 },
@@ -154,7 +156,7 @@ async function mailBudget(email: string, ip: string) {
 // Only the transaction that first created the signup gets an actual edit lease.
 // Replays cannot change someone else's answers, edit lease, or monthly permission.
 export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: boolean) {
-  if (r.consent !== WAITLIST_VERSION) throw new Error("Wrong signup terms");
+  if (!isWaitlistVersion(r.consent)) throw new Error("Wrong signup terms");
   const token = randomToken();
   const cap = await mailBudget(r.email, ip);
   if (!cap.allowed) return { token, limited: cap.cap !== "task_verification_address", joined: undefined };
@@ -436,7 +438,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   let query = database().collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
-  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; alerts: number; queued: boolean; failed: number })[] = [];
+  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; matchesOnly?: true; alerts: number; queued: boolean; failed: number })[] = [];
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
@@ -448,6 +450,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
       rows.push({ id: doc.id, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details,
         ...(row.internalTest ? { internalTest: true } : {}),
+        ...(row.version !== WAITLIST_VERSION ? { matchesOnly: true as const } : {}),
         ...(row.status === "verified" ? { verifiedAt: row.verifiedAt }
           : { waitlistedAt: row.waitlistedAt, welcomeFailed: row.welcomeFailed }),
         alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });

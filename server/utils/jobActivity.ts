@@ -2,7 +2,7 @@ import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { creativeNames } from "../../client/src/lib/campaignCosts";
 import { opportunityDecision } from "../../client/src/lib/opportunityReview";
 import { DAY, wallTime, type ReportWindow } from "../../client/src/lib/reportWindow";
-import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
 import type { ActivityPeriod, JobActivity } from "../../client/src/types/jobActivity";
 import { readFacilities, verifiedByAd, waitlistedByAd } from "./facilityAttribution";
 import { checkAds } from "./jobCheckArchive";
@@ -24,11 +24,11 @@ export async function jobActivity(days: ActivityPeriod, includeAds: boolean, now
   const checks = attempts.docs.filter(doc => !doc.data().internalTest && doc.data().source !== "video")
     .map(doc => ({ id: doc.id, startedAt: doc.data().startedAt }));
   const sites = new Set<string>();
-  function countRequests(rows: FirebaseFirestore.QueryDocumentSnapshot[], status: string, version: string, time: (row: FirebaseFirestore.DocumentData) => number) {
+  function countRequests(rows: FirebaseFirestore.QueryDocumentSnapshot[], status: string, versions: readonly string[], time: (row: FirebaseFirestore.DocumentData) => number) {
     let count = 0;
     for (const doc of rows) {
       const row = doc.data();
-      if (row.internalTest || row.status !== status || row.version !== version ||
+      if (row.internalTest || row.status !== status || !versions.includes(row.version) ||
           time(row) < start || time(row) >= now || row.qualification?.reason === "test") continue;
       count++;
       const { reviewedAt: _time, ...decision } = row.qualification ?? {};
@@ -38,8 +38,8 @@ export async function jobActivity(days: ActivityPeriod, includeAds: boolean, now
     }
     return count;
   }
-  const verified = countRequests(verifiedRequests.docs, "verified", UPDATE_VERSION, row => row.firstVerifiedAt ?? row.verifiedAt);
-  const waitlisted = countRequests(waitlistRequests.docs, "waitlisted", WAITLIST_VERSION, row => row.waitlistedAt);
+  const verified = countRequests(verifiedRequests.docs, "verified", [UPDATE_VERSION], row => row.firstVerifiedAt ?? row.verifiedAt);
+  const waitlisted = countRequests(waitlistRequests.docs, "waitlisted", WAITLIST_VERSIONS, row => row.waitlistedAt);
   const totals = { checks: checks.length, verified, waitlisted, qualified: sites.size };
   if (!includeAds) return totals;
 

@@ -174,16 +174,28 @@ lookup for all uses of that link. Handle requests to delete checks separately.
 
 ## Match alerts and saved answers
 
-Permission `task-waitlist-2026-12-23.v1` covers one job. Pressing the signup button saves
+Permission `task-waitlist-2026-12-23.v2` covers one job. Pressing the signup button saves
 the request and starts alerts immediately. Checking a job alone grants no permission.
 The optional questions live under **Improve your match**. The notice under **What we save** reads
 
-> When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.
+> When you sign up, Fullshift staff can review this request and email you about matches, questions and robot progress for this job. Companies won’t see your request. Stop and delete anytime.
+
+Version `task-waitlist-2026-12-23.v1` read "email you about matches for this job". Signups under it, and
+from pages opened before the change, stay active and stay limited to matches. So do the legacy requests
+below. The staff list says **Agreed to match emails only** on each. Signing up again for the same job does
+not widen it.
 
 Every email about a request comes from Fullshift at `hello@tryblueprint.io`, in the shared
 email layout, and a reply goes to the same address.
 The welcome email contains a private one-use edit link and a stop code. It omits
 the task and answers. Use a private mailbox and check the address carefully.
+It also asks two questions, set apart in a panel: "Do you run this work?" and "Which site is it at?" A reply arrives in the
+`hello@tryblueprint.io` mailbox and is not saved with the request. The staff list shows each request's
+**Reference**, the first eight characters of the stop code quoted in the reply. Use it to match the two,
+never the wording or the time. A reply can confirm site responsibility and the physical facility for a
+review. Keep names, addresses and the site's name out of the review and the facility code, and never pass
+them to a company without the person's agreement. The stop code deletes the request, not the reply: for a
+privacy request, search and delete in the mailbox too.
 Anyone with the private link can access the saved answers. The app removes the
 fragment before boot and disables measurement on the private page. Only pressing
 **Open saved answers** redeems the link. It expires after 24 hours. The stop code
@@ -378,7 +390,7 @@ or pending challenge adds zero. A state or specific barrier can help staff match
 a task, but neither proves that someone is responsible for that site.
 
 In **Jobs → Waitlist and requests → Review opportunity**, mark only information
-supported by the request. Use **Credible task** for a recurring task with a known
+supported by the request or the person's own reply. Use **Credible task** for a recurring task with a known
 item. **Qualified opportunity** also needs a workflow, frequency or volume and
 evidence that the requester is responsible for the site. A role selection alone cannot establish responsibility.
 Check whether a robot could plausibly handle a specific physical step within the next 6–18 months.

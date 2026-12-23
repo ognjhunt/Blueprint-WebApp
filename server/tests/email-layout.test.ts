@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../client/src/data/brand";
 import { EMAIL_WORDMARK_WIDTH } from "../../client/src/components/site/brandDrawing";
-import { CUSTOMER_JOB_EMAIL_IDENTITY, EMAIL_SIGN_OFF, brandedEmail, emailGreeting, finePrint, textToEmailHtml, withTextFooter } from "../utils/emailLayout";
+import { CUSTOMER_JOB_EMAIL_IDENTITY, EMAIL_SIGN_OFF, askPanel, brandedEmail, emailGreeting, finePrint, textToEmailHtml, withTextFooter } from "../utils/emailLayout";
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/public");
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -133,6 +133,14 @@ describe("the request confirmation", () => {
       expect(text).not.toMatch(/\/product|\/proof|provider execution|rights clearance|boundar|there,/i);
       expect(text).not.toMatch(/cost|price|pay|evaluat/i);
     }
+  });
+
+  it("sets questions apart in a panel, numbered, and drops the mark from the text part", () => {
+    const text = ["You’re in.", askPanel("Two quick questions", ["Do you run this work?", "Which <site>?"], "Just reply to this email.")].join("\n\n");
+    const html = textToEmailHtml(text);
+    expect(html).toMatch(/class="email-ask-panel"[\s\S]*<h2[^>]*>Two quick questions<\/h2>[\s\S]*>1\.<\/td><td[^>]*>Do you run this work\?<\/td>[\s\S]*>Which &lt;site&gt;\?<\/td>[\s\S]*font-weight:700;">Just reply to this email\.<\/td>/);
+    expect(html).not.toContain("[ask]");
+    expect(withTextFooter(text)).toContain("You’re in.\n\nTwo quick questions\n1. Do you run this work?\n2. Which <site>?\nJust reply to this email.");
   });
 
   // Bare bones (2026-11-11): a line the site must read but that is not the news is fine print, after the button.
