@@ -45,11 +45,11 @@ async function exercise(width, mode) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const box = page.locator(".hero-box textarea").first();
   await expect(box).toBeVisible();
-  const choose = page.getByRole("button", { name: "Choose settings" });
+  const choose = page.getByRole("button", { name: "Settings", exact: true });
   if (mode !== "gpc") await expect(choose).toBeVisible();
   else await expect(choose).toHaveCount(0);
   assert.equal(events.length, 0);
-  if (mode === "decline") await page.getByRole("button", { name: "Decline optional" }).click();
+  if (mode === "decline") await page.getByRole("button", { name: "Decline", exact: true }).click();
   if (mode === "accept") {
     if (process.env.QA_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.QA_SCREENSHOT_DIR, "notice-" + width + ".png") });
     await choose.click();

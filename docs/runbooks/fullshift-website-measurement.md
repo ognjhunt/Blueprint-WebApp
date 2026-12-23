@@ -64,7 +64,7 @@ Run `node scripts/qa/meta-conversion-local.mjs` at the project root. The optiona
 
 Run `node scripts/qa/meta-conversion-local.mjs 2179545846025358 --browser-only` and open the printed loopback address in Safari. The fixture uses local outcomes and replaces all external transports. Expect only browser events, with zero server events. Omitting `--browser-only` simulates both channels for the comparison below.
 
-1. Choose **Decline optional** and run the example. Expect no Pixel frame and zero Meta events. Repeat with **Website analytics** alone.
+1. Choose **Decline** and run the example. Expect no Pixel frame and zero Meta events. Repeat with **Website analytics** alone.
 2. Allow **Meta advertising**. Expect one page view. Run the example once. A completed check and a verified signup each add one browser and one server event with matching names and IDs. The simulated code request and repeated confirmation add no registrations. The Lead count stays zero.
 3. Turn off website analytics while leaving Meta selected and run the example again. Expect two more matched pairs. Withdraw Meta consent. The frame disappears and the next example adds nothing. Close the tab and stop the local command with Control-C.
 
