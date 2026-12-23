@@ -6,7 +6,7 @@ import { COMPANY_SLUG } from "../../client/src/lib/companySlug";
 import { createHash } from "node:crypto";
 import { pilotOfferStatementShowsBeforePosting, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { offerRateWords } from "../../client/src/lib/companyListRates";
-import { WAITLIST_VERSION, type UpdateRequest, type Barrier } from "../../client/src/lib/taskUpdates";
+import { isWaitlistVersion, type UpdateRequest, type Barrier } from "../../client/src/lib/taskUpdates";
 import { offerCompanyShownToSite } from "./pilotOffers";
 import { appOrigin } from "./appOrigin";
 import { publishedOffersOf } from "./companyOffers";
@@ -93,7 +93,7 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   if (request.state && states !== "all_us" && !(Array.isArray(states) && states.includes(request.state))) return null;
   const c = request.criterion;
   // Match against the private request, but email only public terms to a waitlist address.
-  const publicOnly = request.consent === WAITLIST_VERSION;
+  const publicOnly = isWaitlistVersion(request.consent);
   if (c?.barrier === "coverage" && !request.state) return null;
   const profile = offerCompanyShownToSite(listed.company)!;
   let reason = "";

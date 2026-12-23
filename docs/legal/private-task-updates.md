@@ -174,11 +174,23 @@ lookup for all uses of that link. Handle requests to delete checks separately.
 
 ## Match alerts and saved answers
 
-Permission `task-waitlist-2026-12-23.v1` covers one job. Pressing the signup button saves
+Permission `task-waitlist-2026-12-23.v2` covers one job. Pressing the signup button saves
 the request and starts alerts immediately. Checking a job alone grants no permission.
 The optional questions live under **Improve your match**. The notice under **What we save** reads
 
-> When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.
+> When you sign up, Fullshift staff can review this request and email you about matches, questions and robot progress for this job. Companies won’t see your request. Stop and delete anytime.
+
+Version `task-waitlist-2026-12-23.v1` read "email you about matches for this job". Signups under it, and
+from pages opened before the change, stay active and stay limited to matches. So do the legacy requests
+below. The staff list says **Agreed to match emails only** on each. Signing up again for the same job does
+not widen it.
+
+The box asks for a **Work email** and accepts any address. The staff list shows it with the request, to
+signed-in staff only, and marks a one-step signup **Not confirmed**: nobody has proved they own the
+address. It stays out of the change search, analytics, logs and AI providers. When you research a signup's
+company by hand, give an AI tool the part after the @ and the city, never the whole address or the
+person's name: the Privacy Policy covers reading the company's public website only. Never give the
+address to a company without the person's agreement.
 
 Every email about a request comes from Fullshift at `hello@tryblueprint.io`, and a reply goes to the same address.
 The welcome email contains a private one-use edit link and a stop code. It omits
@@ -214,13 +226,13 @@ The original AI job check is separate and may already have processed pay include
 The first save, an inbox link exchange or legacy verification gives that tab a 30-minute permission to replace optional matching details. A new exchange revokes the previous permission. Editing cannot change the mailbox, original task, roundup permission or expiration.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
 
-The welcome offers an optional reply asking for role and city with a public reference. That reference grants no access. The sender chooses whether to identify themselves. A reply alone does not establish a qualified facility.
+The welcome email gives a reference for replies. It does not ask for a role or city. That reference grants no access. The sender chooses whether to identify themselves. A reply alone does not establish a qualified facility.
 
 ## Optional job progress
 
 > Also tell me about progress on this job before there’s a match. Up to once a month.
 
-The separate, unchecked permission `job-progress-v1` applies only to a new waitlist request. Earlier requests keep their original scope. Staff can review a dated public demonstration or trial for relevance and prepare an illustrated update. A job can receive at most one progress report per 30 days. Public facts and a question or suggested test may depend on the type of work and selected priority. The message omits the site, copy of the task, private figures and answers. Progress can be stopped with the stop code while keeping matches and the optional roundup. A private link gives anyone with mailbox access the ability to open the answers. This is still a risk if the address was mistyped.
+The v2 notice covers staff follow-up. The separate, unchecked permission `job-progress-v1` is also required for periodic research updates and applies only to new v2 requests. Earlier requests keep their original scope. Staff can review a dated public demonstration or trial for relevance and prepare an illustrated update. A job can receive at most one progress report per 30 days. Public facts and a question or suggested test may depend on the type of work and selected priority. The message omits the site, copy of the task, private figures and answers. Progress can be stopped with the stop code while keeping matches and the optional roundup. A private link gives anyone with mailbox access the ability to open the answers. This is still a risk if the address was mistyped.
 
 ## Monthly roundup
 

@@ -9,6 +9,26 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-23: the signup notice covers questions and progress (owner)
+
+A signup agreed to match emails only, so staff could not follow up on a
+promising job.
+
+- **The signup notice** says "email you about matches, questions and robot
+  progress for this job" (`task-waitlist-2026-12-23.v2`).
+- **Earlier signups** keep what they agreed to: match emails only. The staff list
+  says so on each one.
+- **Nothing more is asked at signup.** Asking for role and site in the welcome
+  email, or for role beside the email box, was tried and dropped before going
+  live. The owner: "why would we ask for role?? if we can just use their email
+  to find all that info later on?"
+- **The box says "Work email"** and still accepts any address. Signed-in staff see
+  the address beside the request, so the owner can research companies by hand
+  each week ("doesnt need to be automated").
+- **Unchanged:** the welcome email, the optional questions under "Improve your
+  match", and staff approval of every match email. Nothing sends questions or
+  progress updates on its own.
+
 ## 2026-12-23: the company is Fullshift Robotics, Inc. (owner)
 
 The owner said the company is Fullshift Robotics, confirmed "Yes, legally

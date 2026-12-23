@@ -15,8 +15,6 @@ export type Note =
   | { type: "offer"; company: string; url: string; summary: string };
 
 export const welcomeIntro = "We’ll check new robot offers against your job. If we find a fit, you’ll see the terms before you decide whether to meet the team.";
-export const welcomeAsk = "Do you manage this work?";
-export const replyPrompt = "If you’d like, tell us your role and the city where the work happens. Leave out street addresses and private details.";
 export const stillLooking = "We’re still looking for a provider for your job.";
 export const offerCaution = "Confirm staffing, minimums, local availability and output with the company. These are published terms, not a quote.";
 export const privateNotice = "This private link works once for 24 hours. Don’t forward it.";
@@ -35,7 +33,7 @@ const title = (copy: string, secondary = false) => {
   return `<${tag} style="font:700 ${secondary ? "23px/26px" : "32px/35px"} ${font};color:${ink};letter-spacing:-1.1px;margin:0">${esc(copy)}</${tag}>`;
 };
 const button = (url: string, text: string) =>
-  `<table role="presentation" class="action" border="0" cellspacing="0" cellpadding="0" style="margin-top:18px"><tr><td bgcolor="${ink}" style="border-radius:7px;mso-padding-alt:13px 20px;text-align:center"><a href="${href(url)}" style="display:block;padding:13px 20px;font:700 15px/20px ${font};color:#fff;text-decoration:none">${esc(text)} &nbsp;→</a></td></tr></table>`;
+  `<table role="presentation" class="action" border="0" cellspacing="0" cellpadding="0" style="margin-top:18px"><tr><td bgcolor="${ink}" style="border-radius:7px;mso-padding-alt:13px 20px;text-align:center"><a href="${href(url)}" style="display:block;padding:13px 20px;font:700 15px/20px ${font};color:#fff;text-decoration:none">${esc(text)}</a></td></tr></table>`;
 const aside = (label: string, text: string) =>
   `<div style="margin-top:18px;padding:14px 16px;background:#faf6ed;border-left:3px solid ${accent}">${eyebrow(label)}${line(text)}</div>`;
 const imageAlt = {
@@ -71,11 +69,9 @@ export function renderNote(note: Note, delivery?: {
       break;
     }
     case "welcome": {
-      const reply = "mailto:" + COMPANY.emails.hello + "?subject=" + encodeURIComponent("My role · " + note.reference);
       body = picture("welcome") + block(title("You’re on the list.") + '<div style="height:12px"></div>' + line(welcomeIntro)
-        + aside(welcomeAsk, replyPrompt) + button(reply,"Tell us about your role")
-        + small("Or reply with " + esc(note.reference) + ". Remove the quoted email first.")
-        + small(link(access,"View or edit your answers") + "<br>" + privateNotice));
+        + button(access,"View or edit your answers") + small(privateNotice)
+        + small("If you reply, include reference " + esc(note.reference) + " and remove the quoted email first."));
       break;
     }
     case "offer": {

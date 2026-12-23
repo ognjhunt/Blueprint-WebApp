@@ -142,7 +142,8 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
           setCity(jobCity);
           setSaved(true);
         } else if (response.status === 409) {
-          setError("Use the private link in your welcome email to manage saved answers.");
+          setError(pausedLease ? "This editing session has ended. For help, contact privacy@tryblueprint.io."
+            : "Use the private link in your welcome email to manage saved answers.");
         } else if (response.status === 400) {
           setError("Check your entries. Keep contact and pay details out of written answers.");
         } else {
@@ -346,13 +347,13 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
           {!compact && taskFields}
           {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
           <div className="dj-update-address">
-            <label>Email for updates
+            <label>Work email
               <input ref={emailField} onInput={() => {
                 if (!emailStarted.current) {
                   emailStarted.current = true;
                   measure("email_started");
                 }
-              }} className="bare-input" placeholder={watch ? "you@company.com" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
+              }} className="bare-input" placeholder="you@company.com" type="email" name="email" autoComplete="email" required maxLength={320} />
             </label>
             {cityField}
           </div>

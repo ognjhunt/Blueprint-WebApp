@@ -2,11 +2,11 @@ import { observations, type Finding, type DispatchChoice } from "../../client/sr
 import type { UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { edition, findings, type Watch } from "./weeklyResearch";
 import { appOrigin } from "./appOrigin";
-import { welcomeIntro, welcomeAsk, replyPrompt, stillLooking, type Note, type Story } from "./fieldNoteEmail";
+import { welcomeIntro, stillLooking, type Note, type Story } from "./fieldNoteEmail";
 
 export const privateButton = "[Open private answers]";
 export const welcomeSubject = "You’re on the Fullshift waitlist";
-export const welcomeText = welcomeIntro + "\n\n" + welcomeAsk + " " + replyPrompt;
+export const welcomeText = welcomeIntro;
 
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
 function story(f: Finding, r?: UpdateRequest): Story {
