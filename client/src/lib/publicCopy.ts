@@ -151,7 +151,7 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   },
   {
     slug: "cafe-cups", tab: "Café drinks", title: "Fill cups from a tap dispenser",
-    sentence: "Behind our café counter, drinks are poured from a tap tower. A cup is taken from the dispenser, filled under the tap and set on the hand-off spot for the customer.",
+    sentence: "Behind our café counter, drinks are poured from a tap tower. A cup is taken from the stack, filled under the tap and set on the hand-off spot for the customer.",
     done: "Each cup is filled to the line without spilling and is waiting on the hand-off spot.",
     setting: "Café · Drinks counter · On demand",
     volume: "Up to 90",
@@ -160,8 +160,8 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
     people: "1",
     start: "This year",
     approval: "Not yet",
-    area: [["Weight", "About 1 lb, full"], ["Cup sizes", "2"], ["People near the work", "Customers or the public"], ["Equipment", "Tap tower and cup dispenser"], ["Similar work", "Just this workstation"]],
-    checks: ["Is there room to move a full cup past the staff?", "Can the gripper use the existing dispenser for both cup sizes?"],
+    area: [["Weight", "About 1 lb, full"], ["Cup sizes", "2"], ["People near the work", "Customers or the public"], ["Equipment", "Tap tower and stacked cups"], ["Similar work", "Just this workstation"]],
+    checks: ["Is there room to move a full cup past the staff?", "Can the gripper take one cup at a time from the stack, in both sizes?"],
     question: "How many drinks come in during the busiest ten minutes?",
   },
   {

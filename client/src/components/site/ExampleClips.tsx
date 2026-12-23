@@ -3,7 +3,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 import { LineIcon } from "@/components/site/BenchArt";
 import { NO_RESPONSES_YET, companyAliasName, siteResponseTag, usdInWords } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
-import { EXAMPLE_CLIPS_HEAD_NOTE, clipDisplaySeconds, clipPoster, clipSources, isShortAction, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SHOWN_SECONDS, clipPoster, clipSources, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
 import { itemNoun, offerAMonth, savingAMonth, todayAMonth, usd, usdCents } from "@/lib/jobEstimate";
 import type { PilotOfferTerms } from "@/lib/pilotOffers";
 
@@ -13,7 +13,7 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * answers; Find jobs shows the other six in a section of its own, with no answers, since there the reader is a company.
  *
  * Clips play muted only while in view and, under "reduce motion", start paused on a poster with a Play button.
- * Short actions hold their final frame for reading. The card advances after `clipDisplaySeconds`, unless
+ * The home card's clip plays once and holds its final frame for reading. The card advances after `EXAMPLE_CLIP_SHOWN_SECONDS`, unless
  * paused, held by keyboard focus or by the page (`holdMotion`, while the visitor types beside it), or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
  *
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
@@ -128,7 +128,7 @@ function ClipStack({ clips, active, paused, onReplay, box }: { clips: readonly E
         const has = gets(i);
         return (
           <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
-            muted loop={!isShortAction(clip)} playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
+            muted playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
             onEnded={() => { if (shown) setFinished(i); }} onPlay={() => { if (shown) setFinished(undefined); }}
             aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
             onCanPlayThrough={() => markReady(i)}>
@@ -246,7 +246,7 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
   const [held, setHeld] = useState(false);
   const media = useRef<HTMLDivElement>(null);
   const [replays, setReplays] = useState(0);
-  useAutoAdvance(media, { threshold: HERO_VIDEO_THRESHOLD, delayMs: clipDisplaySeconds(clips[active]) * 1000,
+  useAutoAdvance(media, { threshold: HERO_VIDEO_THRESHOLD, delayMs: EXAMPLE_CLIP_SHOWN_SECONDS * 1000,
     stopped: paused || held || holdMotion, key: `${active}-${replays}`,
     onAdvance: () => setActive(i => (i + 1) % clips.length) });
   const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);

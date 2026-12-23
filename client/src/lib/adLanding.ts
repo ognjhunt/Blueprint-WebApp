@@ -4,12 +4,11 @@ import { JOB_EXAMPLES, shelfStarter } from "./jobExamples";
 
 const shelf: ExampleClip = {
   slug: "pick-shelves", title: "Pick items from shelves", answers: [],
-  line: "Warehouse aisle. A mobile arm picks a bagged shirt for an order.",
-  seconds: 4.5,
+  line: "A mobile robot with two arms picks boxed items from a shelf into an order tote.",
   checks: [
     "Can the arm reach the back of each shelf?",
-    "Can it tell similar sizes apart if a label folds over?",
-    "Can it lift one bag without pulling another along?",
+    "Can it tell similar items apart if a label is hidden?",
+    "Can it lift one item without pulling another along?",
   ],
 };
 

@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
 import { ClipEstimateRows, ExampleClipCard } from "@/components/site/ExampleClips";
-import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATES } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SHOWN_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATES } from "@/lib/exampleClips";
 import { EXAMPLE_PAY_BY_KIND } from "@/lib/jobEstimate";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
@@ -834,11 +834,10 @@ describe("Site-led homepage", () => {
     const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
     try {
       const { container } = render(<Home />);
-      const [first, fold, cases, portion] = videos(container);
-      for (const video of [first, fold, cases]) expect(video.loop).toBe(false);
-      expect(portion.loop).toBe(true);
+      const [first, fold] = videos(container);
+      for (const video of videos(container)) expect(video.loop).toBe(false);
       act(() => { vi.advanceTimersByTime(9500); });
-      first.currentTime = 3.5;
+      first.currentTime = 8;
       fireEvent.ended(first);
       fireEvent.click(screen.getByRole("button", { name: "Replay example" }));
       expect(first.currentTime).toBe(0);
@@ -931,13 +930,13 @@ describe("Site-led homepage", () => {
     vi.useFakeTimers();
     try {
       render(<Home />);
-      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_SHOWN_SECONDS * 1000); });
       expect(within(card()).getByText("2 of 6")).toBeVisible();
       act(() => within(card()).getByRole("button", { name: "Next example" }).focus());
       act(() => { vi.advanceTimersByTime(60000); });
       expect(within(card()).getByText("2 of 6")).toBeVisible();
       act(() => within(card()).getByRole("button", { name: "Next example" }).blur());
-      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_SHOWN_SECONDS * 1000); });
       expect(within(card()).getByText("3 of 6")).toBeVisible();
     } finally {
       vi.useRealTimers();
@@ -977,7 +976,7 @@ describe("Site-led homepage", () => {
       act(() => { vi.advanceTimersByTime(60000); });
       expect(within(card()).getByText("1 of 6")).toBeVisible();
       fireEvent.change(box(), { target: { value: "" } });
-      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_SHOWN_SECONDS * 1000); });
       expect(within(card()).getByText("2 of 6")).toBeVisible();
     } finally {
       vi.useRealTimers();
@@ -1025,7 +1024,7 @@ describe("ExampleClipCard holdMotion", () => {
       expect(screen.getByRole("button", { name: "Play examples" })).toBeInTheDocument();
       // Played again, it moves on after the clip's own length.
       fireEvent.click(screen.getByRole("button", { name: "Play examples" }));
-      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_SHOWN_SECONDS * 1000); });
       expect(within(card()).getByText("3 of 6")).toBeVisible();
     } finally {
       vi.useRealTimers();
