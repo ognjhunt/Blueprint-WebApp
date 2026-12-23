@@ -1,4 +1,4 @@
-import { assetTag, placementTag } from "../../client/src/lib/paidSource";
+import { assetTag, placementTag, revisionTag } from "../../client/src/lib/paidSource";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import type { AdJourney, DeliveryGroup } from "../../client/src/types/measurementReport";
 
@@ -15,16 +15,18 @@ export function adJourneySummary() {
       const tags = session[0].tags;
       const placement = placementTag(tags?.placement) ?? "Unknown";
       const asset = tags?.asset && assetTag.test(tags.asset) ? tags.asset : "Unknown";
-      const key = JSON.stringify([ad, source, placement, asset]);
-      const delivery = byLink.get(key) ?? { ad, source, placement, asset, sessions: 0, checks: 0, verified: 0 };
+      const revision = tags?.revision && revisionTag.test(tags.revision) ? tags.revision : "Unknown";
+      const key = JSON.stringify([ad, source, revision, placement, asset]);
+      const delivery = byLink.get(key) ?? { ad, source, revision, placement, asset, sessions: 0, checks: 0, waitlistJoined: 0, verified: 0 };
       delivery.sessions++;
       if (seen.has("check_completed")) delivery.checks++;
+      if (seen.has("waitlist_joined")) delivery.waitlistJoined++;
       if (seen.has("email_verified")) delivery.verified++;
       byLink.set(key, delivery);
       const row = byAd.get(ad) ?? {
         ad, sessions: 0, viewed: 0, typed: 0, typedWithoutClick: 0, previews: 0, clicked: 0, started: 0,
         completed: 0, failed: 0, repeated: 0, visible: 0, offered: 0, emailStarted: 0, requested: 0, codeStarted: 0,
-        retried: 0, codeFailed: 0, verified: 0, requestedWithoutVerification: 0,
+        retried: 0, codeFailed: 0, waitlistOffered: 0, waitlistJoined: 0, verified: 0, requestedWithoutVerification: 0,
       };
       row.sessions++;
       if (seen.has("page_view")) row.viewed++;
@@ -54,7 +56,12 @@ export function adJourneySummary() {
         }
       }
       if (seen.has("signup_shown")) row.offered++;
-      if (seen.has("email_started")) row.emailStarted++;
+      if (seen.has("waitlist_shown")) row.waitlistOffered++;
+      if (seen.has("waitlist_joined")) row.waitlistJoined++;
+      // The old and new forms share the typing event. A partial visit without
+      // a form view can still count as historical unless the waitlist was joined.
+      if (seen.has("email_started") && (seen.has("signup_shown") ||
+          !seen.has("waitlist_shown") && !seen.has("waitlist_joined"))) row.emailStarted++;
       if (seen.has("email_requested")) {
         row.requested++;
         if (!seen.has("email_verified")) row.requestedWithoutVerification++;

@@ -46,7 +46,10 @@ function AdJourneys({ data }: { data: VisitReportData }) {
           r.timing ? (r.timing.medianMs / 1000).toFixed(1) + " s" : "—",
           r.timing ? (r.timing.p95Ms / 1000).toFixed(1) + " s" : "—"])} />
     </>}
-    <h3>From email form to verification</h3>
+    <h3>One-step waitlist signup</h3>
+    <Table title="Waitlist journey by ad" columns={["Ad", "Waitlist form visible", "Waitlist signups", "Signup rate per session"]}
+      rows={report.ads.map(r => [name(r.ad), r.waitlistOffered, r.waitlistJoined, data.truncated ? "—" : rate(r.waitlistJoined, r.sessions)])} />
+    <h3>Historical email verification</h3>
     <Table title="Verification journey by ad" columns={["Ad", "Form visible", "Entered email", "Requested", "Code started", "Retried", "Failed", "Verified", "Requested without verification"]}
       rows={report.ads.map(r => [name(r.ad), r.offered, r.emailStarted, r.requested, r.codeStarted, r.retried, r.codeFailed, r.verified, r.requestedWithoutVerification])} />
     <h3>Check failures and repeat attempts</h3>
@@ -54,8 +57,9 @@ function AdJourneys({ data }: { data: VisitReportData }) {
       rows={report.ads.map(r => [name(r.ad), r.started, r.failed, r.repeated, data.truncated ? "—" : rate(r.repeated, r.started)])} />
     <h3>Tagged links</h3>
     <p>These values come from the link. A shared URL can carry the same tags. Use Meta’s delivery report to verify impressions and the actual media shown. Unknown means the link didn’t identify it.</p>
-    <Table title="Tagged placements and assets" columns={["Ad", "Source", "Placement", "Asset", "Sessions", "Checks", "Verified"]}
-      rows={report.links.map(r => [name(r.ad), r.source, r.placement.replaceAll("_", " "), r.asset, r.sessions, r.checks, r.verified])} />
+    <Table title="Tagged placements and assets" columns={["Ad", "Source", "Revision", "Placement", "Pinned asset", "Sessions", "Checks", "Waitlist signups", "Signup rate", "Verified"]}
+      rows={report.links.map(r => [name(r.ad), r.source, r.revision ?? "Unknown", r.placement.replaceAll("_", " "), r.asset, r.sessions, r.checks, r.waitlistJoined,
+        data.truncated ? "—" : rate(r.waitlistJoined, r.sessions), r.verified])} />
   </Panel>;
 }
 
@@ -130,7 +134,9 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
     </div>
     {input.spend && !Number.isFinite(spend) && <p role="alert">Enter a nonnegative dollar amount with up to two decimal places.</p>}
     {input.qualified && !validQualified && <p role="alert">Enter a whole number from 0 to {row.verified} verified sessions.</p>}
-    <dl className="visit-metrics"><div><dt>Verified sessions</dt><dd>{row.verified}</dd></div>
+    <dl className="visit-metrics"><div><dt>Waitlist signups</dt><dd>{row.waitlistJoined}</dd></div>
+      <div><dt>Cost per waitlist signup</dt><dd>{cost(row.waitlistJoined)}</dd></div>
+      <div><dt>Verified sessions</dt><dd>{row.verified}</dd></div>
       <div><dt>Cost per verified session</dt><dd>{cost(row.verified)}</dd></div>
       <div><dt>Cost per qualified session</dt><dd>{cost(validQualified ? qualified : 0)}</dd></div></dl>
   </>;
@@ -139,8 +145,9 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
 export function VisitReportBody({ data, save }: { data: VisitReportData; save?: (row: AdEntry) => Promise<boolean> }) {
   const { totals, range, analysis } = data;
   const zone = range?.zone ?? "UTC";
-  const { paths, signupDetails } = analysis;
-  const measures = [["Verified sessions", totals.verified], ["Signup rate", rate(totals.verified, totals.sessions)], ["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
+  const { paths, signupDetails, waitlistDetails, waitlistPaths } = analysis;
+  const measures = [["Waitlist signups", totals.waitlistJoined], ["Waitlist signup rate", rate(totals.waitlistJoined, totals.sessions)],
+    ["Verified sessions", totals.verified], ["Verification rate", rate(totals.verified, totals.sessions)], ["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
     ["Bounce rate", rate(totals.bounced, totals.sessions)], ["Page views", totals.views], ["Active time", duration(totals.activeSeconds)]];
   return <>
     <p className="staff-small">{range ? <>{range.from.replace("T", " ")} until {range.until.replace("T", " ")} (exclusive) {zone}</> : <>{data.from} – {data.through} UTC · The current day is incomplete.</>} · Consenting visits only. {analysis.excluded} known test sessions excluded.</p>
@@ -148,23 +155,30 @@ export function VisitReportBody({ data, save }: { data: VisitReportData; save?: 
     {range && <CampaignResults data={data} save={save} />}
     {range && <h3>All measured visits</h3>}
     <dl className="visit-metrics visit-summary">{measures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <p>{totals.verified} verified sessions · {paths.afterCheck} after a check · {paths.direct} direct · {paths.example} example · {paths.unknown} unclear</p>
+    <p>{totals.waitlistJoined} sessions joined the waitlist · {waitlistPaths.afterCheck} after a check · {waitlistPaths.direct} direct · {waitlistPaths.example} example · {waitlistPaths.unknown} unclear</p>
     <p className="staff-small">A visitor is one browser. Returning browsers report a prior visit or have multiple sessions in this window. A bounce is a session with one page view, under 10 active seconds and no click or funnel action.</p>
     <div className="visit-findings"><h3>What stands out</h3>{data.findings.map(message => <p key={message}>{message}</p>)}</div>
     <AdJourneys data={data} />
-    <Panel title="Conversion and drop-off"><p className="staff-small">Each session counts once per step. Drop-off counts eligible sessions that did not reach the next step in order. Email and job outcomes can overlap.</p>
-      {!POSTING_OPEN && <p className="staff-small">Public job posting is closed. Verified email is the current signup goal. Job totals include any previously observed posting activity.</p>}
+    <Panel title="Conversion and drop-off"><p className="staff-small">Each session counts once per step. Drop-off counts eligible sessions that did not reach the next step in order. Outcomes can overlap.</p>
+      {!POSTING_OPEN && <p className="staff-small">Waitlist signup is the current goal. Job totals include previously observed posting activity.</p>}
       <h3>Homepage and results baseline</h3>
-      <p>Each row counts a browser once. Verification must follow the view in the same session. Rows overlap. There is no randomized test.</p>
-      <Table title="Page baselines" columns={["Page", "Browsers", "Verified", "Rate"]} rows={analysis.baselines.map(row =>
-        [row.label, row.browsers, row.verified, !data.truncated && row.browsers ? (100 * row.verified / row.browsers).toFixed(1) + "%" : "—"])} />
+      <p>Each row counts a browser once. An outcome must follow the view in the same session. Rows overlap and reflect observed traffic.</p>
+      <Table title="Page baselines" columns={["Page", "Browsers", "Waitlist signups", "Signup rate", "Verified", "Verification rate"]} rows={analysis.baselines.map(row =>
+        [row.label, row.browsers, row.waitlistJoined, data.truncated ? "—" : rate(row.waitlistJoined, row.browsers),
+          row.verified, !data.truncated && row.browsers ? (100 * row.verified / row.browsers).toFixed(1) + "%" : "—"])} />
       <h3>Job description to check</h3>
       <Table title="Typing funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={data.typingFunnel.map(row =>
         [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
-      <h3>Update signups</h3>
-      <p>Starts with the email form in view. Includes direct signups. Partial paths remain in all observed actions.</p>
-      <Table title="Signup funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={analysis.signup.map(row =>
+      <h3>Waitlist signups</h3>
+      <p>Submitting the waitlist form completes signup in one step. Signups whose form view falls outside this window still count in the totals.</p>
+      <Table title="Waitlist signup funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={analysis.waitlistSignup.map(row =>
         [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
+      {waitlistDetails.cityKnown > 0 && <p>{waitlistDetails.withCity} of {waitlistDetails.cityKnown} waitlist signup sessions with field data included a job site city ({rate(waitlistDetails.withCity, waitlistDetails.cityKnown)}).</p>}
+      <h3>Historical email verification</h3>
+      <p>Starts with the email form in view. Includes direct signups. Partial paths remain in all observed actions.</p>
+      <Table title="Historical verification funnel" columns={["Step", "Eligible", "Reached", "Conversion", "Dropped off"]} rows={analysis.signup.map(row =>
+        [row.label, row.eligible, row.reached, rate(row.reached, row.eligible), row.eligible - row.reached])} />
+      <p>{totals.verified} verified sessions · {paths.afterCheck} after a check · {paths.direct} direct · {paths.example} example · {paths.unknown} unclear</p>
       <h3>Code entry and city</h3>
       <p>{signupDetails.codeStarted} sessions started entering a code. {signupDetails.verifiedAfterCode} went on to a first verification.</p>
       <p>{signupDetails.cityKnown
@@ -178,26 +192,26 @@ export function VisitReportBody({ data, save }: { data: VisitReportData; save?: 
         POSTING_OPEN || !row.label.startsWith("Job posting") || row.sessions > 0).map(row =>
         [row.label, row.sessions, rate(row.sessions, totals.sessions)])} /></Panel>
     <Panel title="Attribution and returning visits">
-      <Table title="Attribution" columns={["Source", "Sessions", "Verified sessions"]} rows={Object.entries(analysis.attribution).map(([name, row]) =>
-        [({ ad: "Individual ad", campaign: "Campaign only", other: "Other identified", unknown: "Unknown" } as Record<string, string>)[name], row.sessions, outcome(row.verified, row.sessions)])} />
-      <Table title="Recognized browsers" columns={["Visit", "Sessions", "Checks", "Verified sessions"]} rows={[analysis.first, analysis.returning].map((row, i) =>
-        [i ? "Returning" : "First observed", row.sessions, row.checks, row.verified])} />
-      <Table title="Ad sets" columns={["Ad set", "Sessions", "Checks", "Verified sessions"]} rows={analysis.bySet.map(row => [row.adset, row.sessions, row.checks, row.verified])} />
-      <Table title="Ads by device" columns={["Ad", "Device", "Sessions", "Checks", "Verified sessions"]} rows={analysis.adDevices.map(row => [row.ad, row.device, row.sessions, row.checks, row.verified])} />
+      <Table title="Attribution" columns={["Source", "Sessions", "Waitlist signups", "Verified sessions"]} rows={Object.entries(analysis.attribution).map(([name, row]) =>
+        [({ ad: "Individual ad", campaign: "Campaign only", other: "Other identified", unknown: "Unknown" } as Record<string, string>)[name], row.sessions, outcome(row.waitlistJoined, row.sessions), outcome(row.verified, row.sessions)])} />
+      <Table title="Recognized browsers" columns={["Visit", "Sessions", "Checks", "Waitlist signups", "Verified sessions"]} rows={[analysis.first, analysis.returning].map((row, i) =>
+        [i ? "Returning" : "First observed", row.sessions, row.checks, outcome(row.waitlistJoined, row.sessions), row.verified])} />
+      <Table title="Ad sets" columns={["Ad set", "Sessions", "Checks", "Waitlist signups", "Verified sessions"]} rows={analysis.bySet.map(row => [row.adset, row.sessions, row.checks, outcome(row.waitlistJoined, row.sessions), row.verified])} />
+      <Table title="Ads by device" columns={["Ad", "Device", "Sessions", "Checks", "Waitlist signups", "Verified sessions"]} rows={analysis.adDevices.map(row => [row.ad, row.device, row.sessions, row.checks, outcome(row.waitlistJoined, row.sessions), row.verified])} />
     </Panel>
     <Panel title="Campaigns and ads"><p className="staff-small">Up to 50 groups by session count. Outcomes as a share of sessions. A new tagged ad starts a fresh session. Untagged navigation keeps the current visit.</p>
-      <Table title="Campaign performance" columns={["Source / medium", "Campaign", "Ad", "Sessions", "Checks", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.campaigns.map(row =>
-        [row.source + " / " + row.medium, row.campaign, row.ad, row.sessions, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions), outcome(row.videosSelected, row.sessions), outcome(row.videosUploaded, row.sessions)])} /></Panel>
+      <Table title="Campaign performance" columns={["Source / medium", "Campaign", "Ad", "Sessions", "Checks", "Waitlist signups", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.campaigns.map(row =>
+        [row.source + " / " + row.medium, row.campaign, row.ad, row.sessions, outcome(row.checks, row.sessions), outcome(row.waitlistJoined, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions), outcome(row.videosSelected, row.sessions), outcome(row.videosUploaded, row.sessions)])} /></Panel>
     {!range && !data.truncated && <Panel title="Meta ad costs"><p className="staff-small">Temporary calculator only. Use custom dates to save spend. Leave qualified sessions blank without independent attribution.</p><AdCosts ads={data.metaAds} from={data.from} through={data.through} /></Panel>}
     <Panel title="Daily performance"><p className="staff-small">Each action counts on its {zone} date. Visits spanning midnight count once on each active day and once in the period total.</p>
-      <Table title="Daily performance" columns={["Day (" + zone + ")", "Sessions", "Views", "Checks", "Verified emails", "Jobs"]} rows={data.daily.map(row =>
-        [row.date, row.sessions, row.views, outcome(row.checks, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions)])} /></Panel>
+      <Table title="Daily performance" columns={["Day (" + zone + ")", "Sessions", "Views", "Checks", "Waitlist signups", "Verified emails", "Jobs"]} rows={data.daily.map(row =>
+        [row.date, row.sessions, row.views, outcome(row.checks, row.sessions), outcome(row.waitlistJoined, row.sessions), outcome(row.verified, row.sessions), outcome(row.jobs, row.sessions)])} /></Panel>
     <Panel title="Page engagement"><p className="staff-small">Active time totals foreground activity. Deep scroll counts sessions reaching at least 75% of the page.</p>
       <Table title="Page engagement" columns={["Page", "Views", "Sessions", "Active time", "Active / view", "Deep scroll"]} rows={data.pages.map(row =>
         [row.page, row.views, row.sessions, duration(row.activeSeconds), row.views ? duration(Math.round(row.activeSeconds / row.views)) : "—", outcome(row.deepScrolls, row.sessions)])} /></Panel>
     <Panel title="Clicks and devices"><Table title="Click targets" columns={["Page", "Target", "Clicks"]} rows={data.clicks.map(row => [row.page, row.target, row.count])} />
-      <Table title="Device mix" columns={["Device", "Sessions", "Share", "Checks", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.devices.map(row =>
-        [row.device, row.sessions, rate(row.sessions, totals.sessions), outcome(row.checks, row.sessions), outcome(row.verified, row.sessions),
+      <Table title="Device mix" columns={["Device", "Sessions", "Share", "Checks", "Waitlist signups", "Verified emails", "Jobs", "Video selected", "Video uploaded"]} rows={data.devices.map(row =>
+        [row.device, row.sessions, rate(row.sessions, totals.sessions), outcome(row.checks, row.sessions), outcome(row.waitlistJoined, row.sessions), outcome(row.verified, row.sessions),
           outcome(row.jobs, row.sessions), outcome(row.videosSelected, row.sessions), outcome(row.videosUploaded, row.sessions)])} /></Panel>
     <Panel title="Click heatmap"><Heatmaps heatmaps={data.heatmaps} /></Panel>
     <Panel title="Visit playback"><Playback recordings={data.recordings} /></Panel>

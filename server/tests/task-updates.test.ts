@@ -6,7 +6,7 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
-import { ROUNDUP_CONSENT, ROUNDUP_VERSION, matchPromise, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_CONSENT, ROUNDUP_VERSION, matchPromise, WAITLIST_VERSION, WAITLIST_CONSENT, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_5_VERSION } from "../../client/src/lib/pilotOffers";
 import { csrfProtection } from "../middleware/csrf";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
@@ -1070,7 +1070,7 @@ it("credits a private check without signup, excludes tagged tests and video supp
   expect((await post("staff/activity", { ...input, days: 60 }, "reviewer")).status).toBe(400);
   const totals = await post("staff/activity", input, "reviewer");
   expect(totals.body).toMatchObject({ checks: 2, verified: 0, qualified: 0 });
-  expect(totals.body.ads).toContainEqual({ ad: shelfAd, checks: 1, verified: 0, qualified: 0 });
+  expect(totals.body.ads).toContainEqual({ ad: shelfAd, checks: 1, waitlisted: 0, verified: 0, qualified: 0 });
   expect((await post("staff/check-test", { id, internalTest: true }, "company")).status).toBe(403);
   expect((await post("staff/check-test", { id, internalTest: true }, "reviewer")).status).toBe(200);
   const hidden = await post("staff/activity", input, "reviewer");
@@ -1093,4 +1093,190 @@ it("carries QA from a private signup to first verification, review and acquisiti
   expect(record()[1]).toMatchObject({ status: "verified", internalTest: true, qualification: { stage: "excluded", reason: "test" } });
   expect((await reviewUpdates({})).rows[0]?.qualification?.reason).toBe("test");
   expect(await jobActivity(7, false, Date.now() + 1)).toMatchObject({ verified: 0, qualified: 0 });
+});
+
+const waitlist: UpdateRequest = { ...request, consent: WAITLIST_VERSION, city: "Fort Worth", details: { role: "team", notes: "Fragile cartons" } };
+const editLink = () => mail().match(/#edit-updates=([a-f0-9]{40}\.[a-f0-9]{64})/)![1];
+const unsubscribe = () => mail().match(/stop code:\n([a-f0-9]{40}\.[a-f0-9]{64})/)![1];
+
+it("enforces the one-step scope and screens the entire task before a waitlist save", async () => {
+  expect(WAITLIST_VERSION).toBe("task-waitlist-2026-12-23.v1");
+  expect(WAITLIST_CONSENT).toBe("When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.");
+  for (const patch of [{ consent: undefined }, { consent: UPDATE_VERSION }, { task: "Use the carton at 111 Main Street." },
+    { email: "broken" }, { email: "yes@bad" }, { role: "team" }, { roundup: true }, { criterion: { barrier: "coverage" }, state: undefined }]) {
+    expect((await post("waitlist", {request:{ ...waitlist, ...patch }})).status).toBe(400);
+  }
+  expect((await post("request", waitlist)).status).toBe(400);
+  expect((await post("waitlist", {request:waitlist, reviewPermission: true})).status).toBe(400);
+  expect(record()).toBeUndefined();
+});
+
+it("creates one active waitlist request, protects existing answers and keeps staff review separate from inbox proof", async () => {
+  const signup = await post("waitlist", { request: waitlist });
+  expect(signup.status, signup.raw).toBe(202);
+  expect(signup.body).toEqual({ok:true,editToken:expect.stringMatching(/^[a-f0-9]{40}\.[a-f0-9]{64}$/)});
+  const [path,row] = record();
+  expect(row).toMatchObject({status:"waitlisted",version:WAITLIST_VERSION,waitlistedAt:expect.any(Number)});
+  expect(row).not.toHaveProperty("verifiedAt");
+  expect(row).not.toHaveProperty("firstVerifiedAt");
+  expect(row).not.toHaveProperty("code");
+  expect(JSON.stringify(row)).not.toContain(waitlist.email);
+  expect(JSON.stringify(row)).not.toContain(waitlist.task);
+  expect(JSON.stringify(row)).not.toContain(signup.body.editToken);
+  const originalMail = mail();
+  expect(originalMail).toContain("Unsubscribe");
+  expect(originalMail).not.toMatch(/Fragile cartons|Stack sealed cases|Fort Worth|Enter \d{6}/);
+  const duplicate = await post("waitlist", {request:{...waitlist, email:waitlist.email.toUpperCase(), task:"Stack SEALED cases!", city:"Austin",roundup:ROUNDUP_VERSION}});
+  expect(duplicate.status).toBe(202);
+  expect(duplicate.raw.length).toBe(signup.raw.length);
+  expect(duplicate.body.editToken).not.toBe(signup.body.editToken);
+  expect((await post("details",{token:duplicate.body.editToken,city:"Austin"})).status).toBe(409);
+  expect((await post("request",request)).status).toBe(202);
+  expect(state.docs.get(path)).toEqual(row);
+  expect(mail()).toEqual(originalMail);
+  expect((await post("details",{token:signup.body.editToken,city:"Dallas",details:{role:"responsible"}})).status).toBe(200);
+  const rows = (await reviewUpdates({})).rows;
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({city:"Dallas",waitlistedAt:row.waitlistedAt,details:{role:"responsible"}});
+  expect(rows[0]).not.toHaveProperty("verifiedAt");
+  expect(JSON.stringify(rows)).not.toContain(waitlist.email);
+  const { jobActivity } = await import("../utils/jobActivity");
+  expect(await jobActivity(7,false,Date.now()+1)).toMatchObject({waitlisted:1,verified:0});
+  expect((await post("saved",{token:unsubscribe()})).body).toEqual({verified:false,waitlisted:true,until:Number(row.waitlistedAt)+365*86400000});
+  const readers = [];
+  for await (const item of monthlyRoboticsReaders()) readers.push(item);
+  expect(readers).toHaveLength(0);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("grants one inbox exchange, rotates editing authority and revokes every path on stop", async () => {
+  const original = (await post("waitlist",{request:{...waitlist,roundup:ROUNDUP_VERSION}})).body.editToken;
+  const token = editLink(), stop = unsubscribe();
+  expect((await post("open-edit",{token:stop})).status).toBe(404);
+  expect((await post("open-edit",{token:original})).status).toBe(404);
+  const access = await post("open-edit",{token});
+  expect(access.status).toBe(200);
+  expect(access.body).toMatchObject({task:waitlist.task,details:waitlist.details,city:waitlist.city});
+  expect(access.raw).not.toContain(request.email);
+  expect((await post("open-edit",{token})).status).toBe(404);
+  expect((await post("details",{token:original,city:"Austin"})).status).toBe(409);
+  const changed = {token:access.body.editToken,city:"Houston",state:"TX",details:{notes:"No crushed cases"}};
+  expect((await post("details",{...changed,email:"new@example.com"})).status).toBe(400);
+  expect((await post("details",changed)).status).toBe(200);
+  const readers = [];
+  for await (const item of monthlyRoboticsReaders()) readers.push(item.email);
+  expect(readers).toEqual([waitlist.email]);
+  expect((await post("stop-roundup",{token:stop})).status).toBe(200);
+  expect((await post("saved",{token:stop})).body.roundup).toBeUndefined();
+  expect((await post("manage-link",{token:stop})).status).toBe(202);
+  const fresh = editLink();
+  expect(fresh).not.toEqual(token);
+  expect((await post("open-edit",{token:fresh})).body).toMatchObject({city:"Houston",details:changed.details});
+  expect((await post("manage-link",{token:stop})).status).toBe(202);
+  const last = editLink();
+  expect((await post("stop",{token:stop})).status).toBe(200);
+  expect((await post("open-edit",{token:last})).status).toBe(404);
+  expect((await post("details",changed)).status).toBe(409);
+  expect(record()).toBeUndefined();
+});
+
+it("expires same-tab editing at 30 minutes and inbox links at 24 hours without losing the waitlist signup", async () => {
+  const result = await post("waitlist",{request:waitlist});
+  const now = Date.now(), token=editLink();
+  const clock=vi.spyOn(Date,"now").mockReturnValue(now+1800001);
+  try {
+    const {openEditLink,editMatch} = await import("../utils/taskUpdates");
+    expect(await editMatch(result.body.editToken,{city:"Austin"})).toBe(false);
+    clock.mockReturnValue(now+86400001);
+    expect(await openEditLink(token)).toBeNull();
+    expect((await reviewUpdates({})).rows[0].city).toBe("Fort Worth");
+    clock.mockReturnValue(now+365*86400000+1);
+    expect((await reviewUpdates({})).rows).toHaveLength(0);
+  } finally {clock.mockRestore()}
+});
+
+it("never re-enrolls suppressed or bounced addresses or overwrites an existing verified subscription", async () => {
+  state.docs.set("email_suppressions/"+waitlist.email,{suppressed_scopes:["address_blocked"]});
+  const blocked = await post("waitlist",{request:waitlist});
+  expect(blocked.status).toBe(202);
+  expect(blocked.body.editToken).toHaveLength(105);
+  expect(record()).toBeUndefined();
+  state.docs.clear();
+  await requestUpdate(request,"local");
+  expect(await verifyUpdate(request,code())).toBe(true);
+  const before = record()[1];
+  const response = await post("waitlist",{request:waitlist});
+  expect(response.status).toBe(202);
+  expect(record()[1]).toEqual(before);
+  expect((await post("details",{token:response.body.editToken,city:"Austin"})).status).toBe(409);
+});
+
+it("queues only reviewed public terms for new waitlist members, without a link disclosing private text", async () => {
+  await post("waitlist", { request: { ...waitlist, criterion: { barrier: "pace", minimum: { value: 193, unit: "good_units_hour" } } } });
+  const id = record()[0].split("/")[1];
+  publish();
+  const change = { offer: slug, proof: { goodUnitsPerHour: 220, source: "https://fixture.example/run" } };
+  const preview = await reviewChange(id,change);
+  expect(preview?.text).toContain("Example Robotics");
+  expect(preview?.text).not.toContain("Private review link");
+  expect(await reviewChange(id,change,preview!.preview,"staff")).toBeTruthy();
+  expect(mail()).not.toMatch(/#review-match|Fragile cartons|Stack sealed|193 good units|covering TX/);
+  expect(mail()).toContain("220 good units");
+  expect(mail()).toContain("Unsubscribe");
+  expect(await reviewChange(id,change)).toBeNull();
+});
+
+it("counts the first consented save once in the correct ad and keeps invalid delivery separate", async () => {
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_ANALYTICS","on");
+  const send = vi.mocked(sendEmail).mockResolvedValue({...retry,failure:"permanent"});
+  const {packingAd, REVIEW_PERMISSION} = await import("../../client/src/lib/paidSource");
+  const context = JSON.stringify({analytics:true,marketing:true,replay:false,page:"post",
+    visitor:"1bbf6880-99f2-4937-9ac1-ec953bc965c6", session:"440367a2-6c14-4d6b-bcad-33eef70163c1",
+    device:"mobile",returning:false,tags:{source:"ig",medium:"paid_social",ad:packingAd}});
+  for (let attempt=0;attempt<2;attempt++){
+    const res=await fetch(base+"/api/task-updates/waitlist",{method:"POST",headers:{
+      "Content-Type":"application/json",cookie:"csrf_token=test","x-csrf-token":"test","x-forwarded-for":"192.0.2."+network,
+      "x-fullshift-visit":context},body:JSON.stringify({request:waitlist,reviewPermission:REVIEW_PERMISSION})});
+    expect(res.status).toBe(202);
+    expect(res.headers.get("x-fullshift-conversion")).toBeNull();
+    await res.arrayBuffer();
+  }
+  expect(send).toHaveBeenCalledOnce();
+  expect(record()[1].welcomeFailed).toBe(true);
+  const {readMeasurementRange}=await import("../utils/measurement");
+  const now=Date.now()+1;
+  const sample=await readMeasurementRange(now-60000,now);
+  expect(sample.events).toHaveLength(1);
+  expect(sample.events[0]).toMatchObject({name:"waitlist_joined",reviewPermission:REVIEW_PERMISSION,cityProvided:true,at:record()[1].waitlistedAt});
+  expect(JSON.stringify(sample)).not.toMatch(/private@example|Stack sealed|Fort Worth|Fragile cartons/);
+  const {jobActivity}=await import("../utils/jobActivity");
+  const result=await jobActivity(7,true,now);
+  expect(result.ads?.find(a=>a.ad===packingAd)).toMatchObject({waitlisted:1,verified:0});
+});
+
+it("credits each of the four source IDs independently and keeps unmeasured requests out of ad reporting", async () => {
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_ANALYTICS", "on");
+  vi.mocked(sendEmail).mockResolvedValue(accepted);
+  const { adRegistry } = await import("../../client/src/lib/paidSource");
+  for (const { id } of adRegistry) {
+    // Each entry is a fresh visit. A session keeps the first paid source it saw.
+    const visit = { analytics: true, marketing: false, replay: false, page: "home",
+      visitor: crypto.randomUUID(), session: crypto.randomUUID(),
+      device: "mobile", returning: false, tags: { source: "ig", medium: "paid_social", ad: id } };
+    const res = await fetch(base + "/api/task-updates/waitlist", { method: "POST", headers: {
+      "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test", "x-forwarded-for": "192.0.2." + network,
+      "x-fullshift-visit": JSON.stringify(visit) }, body: JSON.stringify({ request: { ...waitlist, email: "test" + id + "@example.test" } }) });
+    expect(res.status).toBe(202);
+    await res.arrayBuffer();
+  }
+  expect((await post("waitlist", { request: waitlist })).status).toBe(202);
+  const { jobActivity } = await import("../utils/jobActivity");
+  const report = await jobActivity(7, true, Date.now() + 1);
+  expect(report.waitlisted).toBe(5);
+  for (const { id } of adRegistry) {
+    expect(report.ads?.find(row => row.ad === id)).toMatchObject({ waitlisted: 1, verified: 0 });
+  }
+  expect([...state.docs.keys()].filter(key => key.startsWith("privateTaskUpdates/"))).toHaveLength(5);
 });

@@ -11,7 +11,7 @@ import { AssemblyPlate } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
 import {
-  FIND_JOBS_PATH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
+  FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
   I_DEPLOY_ROBOTS, SITE_ACTION, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
 import { HOME_CLIPS, HOME_CLIP_ESTIMATES, clipPoster } from "@/lib/exampleClips";
@@ -41,7 +41,7 @@ function Broken({ text, before }: { text: string; before: string }) {
 const campaignSteps = [
   { key: "describe", title: "Describe one job", line: "Tell us what your team handles, how often, and what makes some items harder." },
   { key: "check", title: "See your results", line: "See what a robot arm could do today and what still needs testing at your site." },
-  { key: "updates", title: "Hear when there’s a match", line: "Want updates? Verify your email and we’ll let you know when we find a team for your task." },
+  { key: "updates", title: "Hear when there’s a match", line: "Leave your email and we’ll let you know when we find a team for your task." },
 ];
 const campaignExamples = [
   { key: "work", title: "What do you do by hand?", line: "We pick bagged shirts from shelves and pack them in mailers." },
@@ -54,6 +54,12 @@ export default function Home() {
   const paid = !!example;
   const landing = useMemo(() => example && example !== "generic" ? adLanding(example) : undefined, [example]);
   const clips = landing?.clips ?? HOME_CLIPS;
+  const summaries = {
+    pack: "See if a robot could pack your mix of orders and where it may need help. Free. No email needed.",
+    pick: "See if a robot could pick items from your shelves and where it may need help. Free. No email needed.",
+    fold: "See if a robot could fold and stack towels in your laundry and where it may need help. Free. No email needed.",
+    palletize: "See if a robot could stack cases from your line and where it may need help. Free. No email needed.",
+  };
   const [typing, setTyping] = useState(false);
   return (
     <>
@@ -69,7 +75,7 @@ export default function Home() {
             <div className="home-hero-left">
               <div className="home-headline">
                 <h1 id="home-title"><Broken text={HOME_TITLE} before="handle this" /></h1>
-                <p id="home-summary" className="pp-hero-sub">{paid ? landing?.summary ?? "Robot arms now use AI to pack mixed orders and fold towels. Free check. No email needed." : HOME_SUB_LINE}</p>
+                <p id="home-summary" className="pp-hero-sub">{example && example !== "generic" ? summaries[example] : paid ? "See what a robot could handle today. Free check. No email needed." : <>{HOME_SUB_LINE} <span id="home-free">{FREE_FOR_BOTH}</span></>}</p>
               </div>
               <HeroJobBox paid={paid} starters={landing?.starters} onTypingChange={setTyping} />
             </div>

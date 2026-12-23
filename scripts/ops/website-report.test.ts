@@ -42,7 +42,7 @@ it("reports the two completed UTC days and withholds comparisons when a day is m
   const [today, prior] = await completedDays(day * 3 + 1, async query => {
     const start = Number(query.where.compositeFilter.filters[0].fieldFilter.value.integerValue);
     starts.push(start);
-    return (start === day ? ["page_view"] : ["page_view", "email_verified"]).map((name, i) => ({
+    return (start === day ? ["page_view", "email_verified"] : ["page_view", "waitlist_shown", "waitlist_joined"]).map((name, i) => ({
       document: { fields: { name: { stringValue: name }, page: { stringValue: "home" }, id: { stringValue: String(i) },
         at: { integerValue: String(start + i) }, visitor: { stringValue: "fiction" }, session: { stringValue: "fixture" },
         analytics: { booleanValue: true } } },
@@ -51,7 +51,7 @@ it("reports the two completed UTC days and withholds comparisons when a day is m
   expect(starts).toEqual([day * 2, day]);
   expect(today.dateUTC).toBe("1970-01-03");
   expect(prior.dateUTC).toBe("1970-01-02");
-  expect(today.changeVsPriorDay).toEqual({ sessions: 0, checks: 0, verified: 1, unknownSource: 0 });
+  expect(today.changeVsPriorDay).toEqual({ sessions: 0, checks: 0, waitlistJoined: 1, verified: -1, unknownSource: 0 });
   expect((await completedDays(day * 3, async () => []))[0].changeVsPriorDay).toBeNull();
 });
 

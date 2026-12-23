@@ -2,9 +2,9 @@
 import { beforeEach, expect, it } from "vitest";
 import { createFakeFirestore, createFakeFirestoreState } from "./helpers/fake-firestore";
 import { dailyCapSubjectKey } from "../utils/durableDailyCaps";
-import { readFacilities, verifiedByAd } from "../utils/facilityAttribution";
+import { readFacilities, verifiedByAd, waitlistedByAd } from "../utils/facilityAttribution";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
 import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { DAY } from "../../client/src/lib/reportWindow";
 
@@ -71,4 +71,23 @@ it("keeps unreviewed and old generic ratings out of qualification and ignores in
     signup("outside window", second, DAY),
   ];
   expect(await read(events)).toEqual([{ ad: first, linked: 3, pending: 2, qualified: 0, arms: 0 }]);
+});
+
+it("attributes waitlist joins separately and counts a facility once across signup types", async () => {
+  const legacy = signup("legacy", first, 20);
+  const at = start + 10;
+  const join: MeasurementEvent = { ...legacy, id: dailyCapSubjectKey("measurement-waitlist_joined", "join"),
+    name: "waitlist_joined", session: "join", at, tags: { ...legacy.tags, ad: second } };
+  state.docs.set("privateTaskUpdates/join", { status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at, qualification: review });
+  const sample = { events: [legacy, join, join], truncated: false };
+  expect(verifiedByAd(sample, range)).toEqual(new Map([[first, 1]]));
+  expect(waitlistedByAd(sample, range)).toEqual(new Map([[second, 1]]));
+  expect(await read(sample.events)).toEqual([
+    { ad: first, linked: 1, pending: 0, qualified: 0, arms: 0 },
+    { ad: second, linked: 1, pending: 0, qualified: 1, arms: 1 },
+  ]);
+  expect(await read([{ ...join, reviewPermission: undefined }])).toEqual([]);
+  expect(await read([{ ...join, at: at + 1 }])).toEqual([]);
+  state.docs.get("privateTaskUpdates/join")!.internalTest = true;
+  expect(await read([join])).toEqual([]);
 });

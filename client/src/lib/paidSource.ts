@@ -27,6 +27,7 @@ export const placements = [
   "messenger_inbox", "messenger_stories", "whatsapp_status", "audience_network_rewarded_video",
   "audience_network_native_banner_and_interstitial", "audience_network",
 ] as const;
+export const revisionTag = /^v[1-9][0-9]{0,2}$/;
 export const assetTag = /^(?:video|still)_(?:4x5|9x16|1x1)_v[1-9][0-9]{0,2}$/;
 export function placementTag(value?: string) {
   return placements.find(name => name === value?.toLowerCase());

@@ -91,6 +91,8 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
   const ads = [...new Set([...metaAds.map(row => row.ad), ...entries.map(e => e.ad), ...(data.facilities ?? []).map(r => r.ad), ...Object.keys(creativeNames)])];
   const partial = data.truncated || !!costs?.truncated || metaAds.length === 50;
   const spent = entries.reduce((n, e) => n + e.cents, 0) / 100;
+  const adSessions = metaAds.reduce((n, row) => n + row.sessions, 0);
+  const waitlistJoined = metaAds.reduce((n, row) => n + row.waitlistJoined, 0);
   const verified = metaAds.reduce((n, row) => n + row.verified, 0);
   const facilities = partial ? null : data.facilities;
   const qualified = facilities?.reduce((sum, r) => sum + r.qualified, 0) ?? 0;
@@ -99,19 +101,22 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
   const covered = !partial && ads.every(id => entries.some(entry => entry.ad === id));
   return <>
     <h3>Campaign performance</h3>
-    <p>Consenting sessions only. Known tests excluded. Delivery may be uneven. Facility counts include only verified requests with separate permission and a staff review for adaptive robot fit within 18 months.</p>
+    <p>Consenting sessions only. Known tests excluded. Delivery may be uneven. Facility counts reflect waitlist or historically verified requests with separate permission and a staff review for adaptive robot fit within 18 months.</p>
     <dl className="visit-metrics visit-ad-metrics">
-      <div><dt>Ad sessions</dt><dd>{metaAds.reduce((n, row) => n + row.sessions, 0)}</dd></div>
+      <div><dt>Ad sessions</dt><dd>{adSessions}</dd></div>
       <div><dt>Checks completed</dt><dd>{metaAds.reduce((n, row) => n + row.checks, 0)}</dd></div>
+      <div><dt>Waitlist signups from ads</dt><dd>{waitlistJoined}</dd></div>
+      <div><dt>Ad waitlist signup rate</dt><dd>{!partial && adSessions ? (100 * waitlistJoined / adSessions).toFixed(1) + "%" : "—"}</dd></div>
       <div><dt>Verified sessions</dt><dd>{verified}</dd></div>
       <div><dt>Entered spend</dt><dd>{entries.length && !costs?.truncated ? money(spent) : "—"}</dd></div>
+      <div><dt>Cost per waitlist signup</dt><dd>{covered && waitlistJoined ? money(spent / waitlistJoined) : "—"}</dd></div>
       <div><dt>Cost per verified</dt><dd>{covered && verified ? money(spent / verified) : "—"}</dd></div>
       <div><dt>Linked requests</dt><dd>{linked || "—"}</dd></div>
       <div><dt>Qualified facilities</dt><dd>{linked ? qualified : "—"}</dd></div>
       <div><dt>Cost per qualified facility</dt><dd>{covered && qualified && !pending ? money(spent / qualified) : "—"}</dd></div>
     </dl>
     <p>{!facilities ? "Facility reporting unavailable." : !linked ? "No eligible linked requests in this interval." :
-      `${linked} linked requests, ${pending} awaiting review. Each facility counts once, under its earliest qualifying verification in the selected interval.`}</p>
+      `${linked} linked requests, ${pending} awaiting review. Each facility counts once, under its earliest qualifying request in the selected interval.`}</p>
     {partial && <p role="alert">Partial data. Acquisition costs are unavailable.</p>}
     {!costs && <p role="alert">Spend entries unavailable.</p>}
     <div className="visit-table visit-facilities" role="region" aria-label="Qualified facilities by ad" tabIndex={0}>
@@ -131,17 +136,20 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
       </tbody></table>
     </div>
     <p>The arm count includes fixed and mobile arms on the credited task. Cost divides spend by linked, qualified sites. Pending reviews can change which ad gets credit, so costs wait for all linked reviews. A dash means insufficient data.</p>
-    <details className="visit-panel"><summary>Delivery and verified signups by ad</summary>
-    <div className="visit-table" role="region" aria-label="Delivery and verified signups by ad" tabIndex={0}>
-      <table className="staff-table"><thead><tr>{["Ad", "Spend", "Sessions", "Checks", "Verified", "Signup rate", "Cost / verified", "CTR", "CPC", "CPM", "Reach", "Frequency", "Outbound clicks", "Landing views", "Landing / outbound"].map(title =>
+    <details className="visit-panel"><summary>Delivery and signups by ad</summary>
+    <div className="visit-table" role="region" aria-label="Delivery and signups by ad" tabIndex={0}>
+      <table className="staff-table"><thead><tr>{["Ad", "Spend", "Sessions", "Checks", "Waitlist signups", "Waitlist signup rate", "Cost / waitlist signup", "Verified", "Verification rate", "Cost / verified", "CTR", "CPC", "CPM", "Reach", "Frequency", "Outbound clicks", "Landing views", "Landing / outbound"].map(title =>
         <th key={title} scope="col">{title}</th>)}</tr></thead><tbody>
         {ads.map(ad => {
           const row = metaAds.find(r => r.ad === ad);
           const entry = entries.find(e => e.ad === ad);
-          const cost = entry && costMetrics(entry, row?.verified ?? 0, partial);
+          const cost = entry && costMetrics(entry, row ?? { waitlistJoined: 0, verified: 0 }, partial);
           return <tr key={ad}><th scope="row">{creativeNames[ad] ?? ad}{creativeNames[ad] && <small className="visit-id">{ad}</small>}</th>
             <td>{entry ? money(entry.cents / 100) : "—"}</td><td>{row?.sessions ?? "—"}</td>
-            <td>{row?.checks ?? "—"}</td><td>{row?.verified ?? "—"}</td>
+            <td>{row?.checks ?? "—"}</td><td>{row?.waitlistJoined ?? "—"}</td>
+            <td>{!partial && row?.sessions ? (100 * row.waitlistJoined / row.sessions).toFixed(1) + "%" : "—"}</td>
+            <td>{money(cost?.perWaitlistSignup ?? null)}</td>
+            <td>{row?.verified ?? "—"}</td>
             <td>{!partial && row?.sessions ? (100 * row.verified / row.sessions).toFixed(1) + "%" : "—"}</td>
             <td>{money(cost?.perVerified ?? null)}</td>
             <td>{cost?.ctr != null ? (cost.ctr * 100).toFixed(2) + "%" : "—"}</td>
@@ -152,7 +160,7 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
         })}
       </tbody></table>
     </div>
-    <p>Totals cover the ads shown. Combined costs require spend for each ad. Enter 0 for an ad with confirmed zero spend. Missing spend or zero signups leave the comparison inconclusive.</p>
+    <p>Totals cover the ads shown. Combined costs require spend for each ad. Enter 0 for an ad with confirmed zero spend. Signup and verification rates each use all measured sessions for the ad.</p>
     </details>
     {costs && !costs.truncated && save && <EntryForm ads={ads} entries={entries} save={save} />}
     {costs?.history?.length ? <details className="visit-panel"><summary>Previous spend entries</summary>

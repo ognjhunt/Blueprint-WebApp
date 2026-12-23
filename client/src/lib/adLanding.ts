@@ -1,6 +1,6 @@
 import type { AdExample } from "./campaignTags";
 import { HOME_CLIPS, type ExampleClip } from "./exampleClips";
-import { JOB_EXAMPLES, shelfStarter } from "./jobExamples";
+import { JOB_EXAMPLES, parcelStarter, shelfStarter } from "./jobExamples";
 
 const shelf: ExampleClip = {
   slug: "pick-shelves", title: "Pick items from shelves", answers: [],
@@ -21,9 +21,21 @@ const copy = {
   },
   pick: {
     summary: "See how a mobile robot could pick items from your shelves.",
-    work: "We pick bagged shirts from shelves and put them in order totes.",
+    work: "We pick boxed items from shelves and put them in order totes.",
     volume: "We pick about 600 items per shift.",
-    exceptions: "Sizes look alike. Bags can slide behind each other or tear.",
+    exceptions: "Labels look alike. Some boxes sit behind others or have a crushed corner.",
+  },
+  sort: {
+    summary: "See how robot arms could feed your parcel sorter.",
+    work: "We lift boxes and envelopes from a pile onto a moving belt, one at a time.",
+    volume: "We feed about 600 parcels an hour.",
+    exceptions: "Flat mailers stick together and crushed cartons can jam the belt.",
+  },
+  totes: {
+    summary: "See how a mobile robot could move your totes onto a conveyor.",
+    work: "We lift full totes from a roller table onto the outbound conveyor.",
+    volume: "We move about 150 totes an hour.",
+    exceptions: "The weight varies and totes sometimes arrive sideways.",
   },
   fold: {
     summary: "See how robot arms could fold and stack towels in your laundry.",
@@ -44,7 +56,7 @@ const copy = {
 export function adLanding(first: AdExample) {
   const jobs = JOB_EXAMPLES.map((job, index) => job.key === "fold" && first !== "fold"
     ? { starter: shelfStarter, clip: shelf }
-    : { starter: job, clip: HOME_CLIPS[index] });
+    : { starter: first === "sort" && job.key === "sort" ? parcelStarter : job, clip: HOME_CLIPS[index] });
   const priority = first === "fold"
     ? ["fold", "sort", "totes", "pack", "palletize", "portion"]
     : [first, "pack", "pick", "palletize", "sort", "totes", "portion"];

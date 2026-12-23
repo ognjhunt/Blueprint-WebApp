@@ -347,8 +347,8 @@ describe("build output", () => {
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Could a robot handle this task?");
     expect(homeHtml).not.toMatch(/data-open-now|See open jobs/);
-    expect(homeHtml).toContain("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
-    expect(homeHtml).toContain("What do you do, and what would you like to improve?");
+    expect(homeHtml).toContain("Describe one task. See what a robot could do today and what could get in the way.");
+    expect(homeHtml).toContain("What does your team do by hand, and what makes it tricky?");
     expect(homeHtml).toContain("Hear when a company could help");
     expect(homeHtml).not.toContain("Post a job");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
@@ -441,7 +441,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
+    expect(browserJavaScript).toContain("Describe one task. See what a robot could do today and what could get in the way.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });

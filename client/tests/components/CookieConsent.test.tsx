@@ -12,7 +12,7 @@ import { currentChoices } from "@/lib/measurementConsent";
 
 beforeEach(() => {
   window.localStorage.clear();
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 });
 
 afterEach(() => {
@@ -52,7 +52,13 @@ describe("cookie settings", () => {
 });
 
 describe("enabled optional measurement", () => {
-  afterEach(() => vi.unstubAllEnvs());
+  // This suite exercises the ask-first banner even on US development machines.
+  // measurementRegion.test.tsx covers both regional defaults and privacy signals.
+  beforeEach(() => {
+    const options = new Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "Europe/London" });
+  });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
   it("does not offer an inactive Pixel when only the ID remains in a disabled build", () => {
     vi.stubEnv("VITE_FULLSHIFT_ANALYTICS", "off");

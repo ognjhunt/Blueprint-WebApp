@@ -13,12 +13,13 @@ const names = new Set<string>([...CLIENT_EVENTS, ...OUTCOMES]);
 const pages: Record<MeasurePage, string> = { home: "Home", post: "Job check", jobs: "Jobs", companies: "Companies", questions: "Questions", beta: "Beta" };
 const label = (name: string) => name.replaceAll("_", " ");
 const tag = (value: unknown, fallback: string) => typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value) ? value : fallback;
-const empty = (): VisitOutcomes => ({ sessions: 0, videosSelected: 0, videosUploaded: 0, checks: 0, verified: 0, jobs: 0 });
+const empty = (): VisitOutcomes => ({ sessions: 0, videosSelected: 0, videosUploaded: 0, checks: 0, waitlistJoined: 0, verified: 0, jobs: 0 });
 function addSession(group: VisitOutcomes, seen: Set<string>) {
   group.sessions++;
   if (seen.has("video_selected")) group.videosSelected++;
   if (seen.has("video_uploaded")) group.videosUploaded++;
   if (seen.has("check_completed")) group.checks++;
+  if (seen.has("waitlist_joined")) group.waitlistJoined++;
   if (seen.has("email_verified")) group.verified++;
   if (seen.has("job_posted")) group.jobs++;
 }
@@ -45,17 +46,26 @@ const interactions = [
   ["job_typing", "Typed a job description"], ["video_selected", "Selected a video"], ["video_uploaded", "Uploaded a video"],
   ["check_clicked", "Pressed check"], ["check_started", "Check started"], ["check_failed", "Check failed"],
   ["check_completed", "Check completed"], ["check_result", "Received the result"], ["email_started", "Started an email signup"],
-  ["email_requested", "Requested an email"], ["email_verified", "Verified email"], ["post_started", "Job posting started"],
+  ["waitlist_shown", "Waitlist form in view"], ["waitlist_joined", "Joined the waitlist"], ["email_requested", "Requested an email"],
+  ["email_verified", "Verified email"], ["post_started", "Job posting started"],
   ["job_posted", "Job posting completed"],
 ] as const;
 
-// Include an exposure once per browser, and only credit a verification observed
+// Include an exposure once per browser, and only credit an outcome observed
 // later in the same session. Never infer assignment to an experiment.
 const exposures: [string, (e: MeasurementEvent) => boolean][] = [
   ["Home · all", e => e.name === "page_view" && e.page === "home"],
   ["Home · campaign", e => e.name === "page_view" && e.page === "home" && campaignLanding(e.tags)],
   ["Result in view", e => e.name === "result_visible" && e.page === "post"],
 ];
+
+function signupPath(events: MeasurementEvent[], outcome: number): keyof VisitReportData["analysis"]["paths"] {
+  const before = events.slice(0, outcome);
+  const path = before.reverse().find(e => ["result_signup", "direct_signup", "example_signup"].includes(e.name));
+  if (path?.name === "direct_signup") return "direct";
+  if (path?.name === "example_signup") return "example";
+  return path?.name === "result_signup" || before.some(e => e.name === "check_result") ? "afterCheck" : "unknown";
+}
 
 function summarizeFunnel(report: VisitReportData, events: MeasurementEvent[]) {
   const opened = events.findIndex(e => e.name === "page_view" && (e.page === "home" || e.page === "post"));
@@ -83,6 +93,21 @@ function summarizeFunnel(report: VisitReportData, events: MeasurementEvent[]) {
       row.reached++;
     }
   }
+  const waitlistOffered = events.findIndex(e => e.name === "waitlist_shown");
+  const joined = events.findIndex(e => e.name === "waitlist_joined");
+  if (waitlistOffered >= 0) {
+    const [step] = report.analysis.waitlistSignup;
+    step.eligible++;
+    if (events.some((e, i) => i > waitlistOffered && e.name === "waitlist_joined")) step.reached++;
+  }
+  if (joined >= 0) {
+    const details = report.analysis.waitlistDetails;
+    if (typeof events[joined].cityProvided === "boolean") {
+      details.cityKnown++;
+      if (events[joined].cityProvided) details.withCity++;
+    }
+    report.analysis.waitlistPaths[signupPath(events, joined)]++;
+  }
   const details = report.analysis.signupDetails;
   const started = events.findIndex(e => e.name === "verification_started");
   if (started >= 0) {
@@ -96,11 +121,7 @@ function summarizeFunnel(report: VisitReportData, events: MeasurementEvent[]) {
       details.cityKnown++;
       if (events[verified].cityProvided) details.withCity++;
     }
-    const before = events.slice(0, verified);
-    const path = before.reverse().find(e => ["result_signup", "direct_signup", "example_signup"].includes(e.name));
-    const key = path?.name === "direct_signup" ? "direct" : path?.name === "example_signup" ? "example"
-      : path?.name === "result_signup" || (!path && before.some(e => e.name === "check_result")) ? "afterCheck" : "unknown";
-    report.analysis.paths[key]++;
+    report.analysis.paths[signupPath(events, verified)]++;
   }
 }
 
@@ -108,19 +129,19 @@ function summarizeFindings(report: VisitReportData) {
   if (!report.totals.sessions) return ["No consenting visits were observed in this window."];
   const latest = report.daily[report.daily.length - 1];
   const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
-  const result = [`On ${latest.date}, we observed ${count(latest.sessions, "session")}, ${count(latest.checks, "completed check")} and ${count(latest.verified, "verified email")}.`];
+  const result = [`On ${latest.date}, we observed ${count(latest.sessions, "session")}, ${count(latest.checks, "completed check")}, ${count(latest.waitlistJoined, "waitlist signup")} and ${count(latest.verified, "verified email")}.`];
   // Describing a job, requesting a check and starting an optional signup are
   // choices. Direct signups, for example, can succeed without a check.
-  const comparable = [...report.funnel.slice(1, 5), ...report.analysis.signup.slice(1)].filter(row => row.eligible >= 20);
+  const comparable = [...report.funnel.slice(1, 5), ...report.analysis.waitlistSignup, ...report.analysis.signup.slice(1)].filter(row => row.eligible >= 20);
   if (!comparable.length || report.truncated) {
     result.push(report.truncated ? "The partial sample limits comparisons." : "Interpret small counts cautiously. A drop-off comparison needs at least 20 eligible sessions per step.");
   } else {
     const [step] = comparable.sort((a, b) => (a.reached / a.eligible) - (b.reached / b.eligible));
     if (step.eligible === step.reached) {
-      result.push("Every eligible session reached the next step among check and email steps with at least 20 eligible sessions.");
+      result.push("Every eligible session reached the next step among check and signup steps with at least 20 eligible sessions.");
       return result;
     }
-    result.push(`Largest observed drop-off among measured check and email steps with 20 or more eligible sessions: ${step.label.toLowerCase()} (${step.eligible - step.reached} of ${step.eligible} did not reach this step).`);
+    result.push(`Largest observed drop-off among measured check and signup steps with 20 or more eligible sessions: ${step.label.toLowerCase()} (${step.eligible - step.reached} of ${step.eligible} did not reach this step).`);
   }
   return result;
 }
@@ -137,9 +158,13 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   const report: VisitReportData = {
     from: dayOf(start), through: dayOf(end - 1), truncated, range,
     analysis: { excluded: 0, signupDetails: { cityKnown: 0, withCity: 0, codeStarted: 0, verifiedAfterCode: 0 },
-      baselines: exposures.map(([label]) => ({ label, browsers: 0, verified: 0 })), paths: { afterCheck: 0, direct: 0, example: 0, unknown: 0 },
+      waitlistDetails: { cityKnown: 0, withCity: 0 },
+      baselines: exposures.map(([label]) => ({ label, browsers: 0, waitlistJoined: 0, verified: 0 })),
+      paths: { afterCheck: 0, direct: 0, example: 0, unknown: 0 },
+      waitlistPaths: { afterCheck: 0, direct: 0, example: 0, unknown: 0 },
       attribution: { ad: empty(), campaign: empty(), other: empty(), unknown: empty() },
       signup: signupStages.slice(1).map(([label]) => ({ label, eligible: 0, reached: 0 })),
+      waitlistSignup: [{ label: "Joined after seeing the form", eligible: 0, reached: 0 }],
       first: empty(), returning: empty(), bySet: [], adDevices: [] },
     totals: { ...empty(), visitors: 0, returning: 0, bounced: 0, views: 0, activeSeconds: 0 },
     daily: Array.from({ length }, (_, i) => ({ date: date(firstDay + i * DAY), views: 0, ...empty() })),
@@ -152,7 +177,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   };
   const sessions = new Map<string, MeasurementEvent[]>();
   const visitors = new Map<string, { sessions: Set<string>; returning: boolean }>();
-  const baselineVisitors = exposures.map(() => new Map<string, boolean>());
+  const baselineVisitors = exposures.map(() => new Map<string, { waitlistJoined: boolean; verified: boolean }>());
   const duplicates = new Set<string>();
   const sorted = events.filter(e => e?.analytics === true && e.at >= start && e.at < end && e.visitor && e.session &&
     MEASURE_PAGES.includes(e.page) && names.has(e.name)).sort((a, b) => a.at - b.at);
@@ -262,8 +287,10 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
       const exposure = session.findIndex(eligible);
       if (exposure < 0) return;
       const browsers = baselineVisitors[index];
-      const verified = session.some((e, j) => j > exposure && e.name === "email_verified");
-      browsers.set(first.visitor!, verified || browsers.get(first.visitor!) === true);
+      const browser = browsers.get(first.visitor!) ?? { waitlistJoined: false, verified: false };
+      browser.waitlistJoined ||= session.some((e, j) => j > exposure && e.name === "waitlist_joined");
+      browser.verified ||= session.some((e, j) => j > exposure && e.name === "email_verified");
+      browsers.set(first.visitor!, browser);
     });
     summarizeFunnel(report, session);
     const opened = session.findIndex(e => e.name === "page_view" && (e.page === "home" || e.page === "post"));
@@ -288,7 +315,9 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   }
   report.analysis.baselines.forEach((item, i) => {
     item.browsers = baselineVisitors[i].size;
-    item.verified = [...baselineVisitors[i].values()].filter(Boolean).length;
+    const browsers = [...baselineVisitors[i].values()];
+    item.waitlistJoined = browsers.filter(row => row.waitlistJoined).length;
+    item.verified = browsers.filter(row => row.verified).length;
   });
   report.analysis.journey = journeys.result();
   report.analysis.bySet = [...sets].map(([adset, values]) => ({ adset, ...values })).slice(0, 50);

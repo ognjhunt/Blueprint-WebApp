@@ -10,7 +10,22 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Row = UpdateTask & { version: string; qualification?: SavedDecision; details?: MatchDetails; id: string; state?: string; city?: string; criterion?: Criterion; verifiedAt: number; alerts: number; queued: boolean; failed: number };
+type Row = UpdateTask & {
+  id: string;
+  version: string;
+  qualification?: SavedDecision;
+  details?: MatchDetails;
+  state?: string;
+  city?: string;
+  criterion?: Criterion;
+  verifiedAt?: number;
+  waitlistedAt?: number;
+  welcomeFailed?: boolean;
+  internalTest?: boolean;
+  alerts: number;
+  queued: boolean;
+  failed: number;
+};
 type Page = { rows: Row[]; cursor: string | null };
 type Preview = { subject: string; text: string; preview: string; change: object };
 
@@ -21,6 +36,13 @@ function condition(c?: Criterion) {
   if (c.barrier === "step" && c.step) return `Show this step · ${c.step}`;
   return BARRIERS[c.barrier];
 }
+function requestDate({ waitlistedAt, verifiedAt }: Row) {
+  const at = waitlistedAt ?? verifiedAt;
+  const label = waitlistedAt !== undefined ? "Joined waitlist" : "Email verified";
+  if (at === undefined) return label;
+  return label + " " + new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 const offerOf = (link: FormDataEntryValue | null) => String(link).trim().replace(/\/$/, "").split("/").pop();
 
 // Mounted only on explicit staff request. No URL parameters, query cache or browser persistence.
@@ -93,9 +115,9 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
     const support = values.has("published") ? { source: values.get("url"), published: values.get("published"), finding } : undefined;
     void run("preview", { id: selected?.id, change: { offer, proof, support, ...(values.has("plain") ? { plain: true } : {}) } });
   }
-  const rows = page?.rows.filter(row => tests || row.qualification?.reason !== "test") ?? [];
+  const rows = page?.rows.filter(row => tests || (!row.internalTest && row.qualification?.reason !== "test")) ?? [];
   return <div>
-    <div className="activity-tools"><h2>Verified signups</h2>
+    <div className="activity-tools"><h2>Waitlist and requests</h2>
       <label className="activity-tests"><input type="checkbox" checked={tests} onChange={e => { showTests(e.target.checked); select(undefined); setPreview(undefined); }} />Show internal tests</label>
     </div>
     <details className="activity-filter">
@@ -146,9 +168,9 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
       {!rows.length && <p>No matching signups on this page.</p>}
       {rows.map(row => <details key={row.id} className="activity-request">
         <summary><span><strong>{jobKindLabel(row.kind)} · {[row.city, row.state ?? "State unspecified"].filter(Boolean).join(", ")}</strong>
-          <small>Verified {new Date(row.verifiedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</small></span>
+          <small>{requestDate(row)}</small></span>
           <span className="activity-status" data-state={row.qualification?.stage ?? "unreviewed"}>
-            {row.qualification?.reason === "test" ? "Internal test" : stages[row.qualification?.stage ?? "unreviewed"]}
+            {row.internalTest || row.qualification?.reason === "test" ? "Internal test" : stages[row.qualification?.stage ?? "unreviewed"]}
           </span></summary>
         <div className="bare-group">
         {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}
@@ -181,6 +203,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
           } catch { return false; }
           finally { setBusy(false); }
         }} />
+        {row.welcomeFailed && <p>Welcome email failed.</p>}
         <p>Alerts sent {row.alerts} · Failed {row.failed}{row.queued && " · Queued"}</p>
         {selected !== row ? <button type="button" disabled={busy || row.queued} className="bare-quiet-button"
           onClick={() => { select(row); setPreview(undefined); say("");
@@ -219,7 +242,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
           </div>}
         </>}
       </div></details>)}
-      <p className="activity-hint">Verified requests only. Keep these details inside Fullshift. Multiple requests can refer to the same facility.</p>
+      <p className="activity-hint">Keep these details inside Fullshift. Multiple requests can refer to the same facility.</p>
       {page.cursor && <button className="bare-quiet-button" disabled={busy} type="button"
         onClick={() => void (search ? run("candidates", { change: search.change, cursor: page.cursor })
           : run("review", { ...filters, cursor: page.cursor }))}>Next page</button>}

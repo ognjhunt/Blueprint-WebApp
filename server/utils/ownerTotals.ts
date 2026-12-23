@@ -24,7 +24,7 @@ import { INTERNAL_TEST_FIELD, isInternalTestJob } from "./internalTestJob";
 import { isApprovedNotYetIn } from "./goalCounts";
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker } from "./internalTestCompany";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { iso } from "./workspace-projection";
 import type { AdminJobTotals, AdminJobTotalsTally } from "../../client/src/types/jobConsole";
@@ -88,7 +88,7 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
 
   const yearStart = now.getTime() - YEAR_MS;
   const inLastWeek = (at: number) => at >= weekStart && at <= now.getTime();
-  const [withVideo, shownToCompanies, answered, introductions, introductionsMade, billable, checks, requests, companies] = await Promise.all([
+  const [withVideo, shownToCompanies, answered, introductions, introductionsMade, billable, checks, requests, waitlist, companies] = await Promise.all([
     best(async () => {
       if (!jobs.length) return 0;
       const refs = jobs.map(doc => db.collection("captureUploadSessions").doc(siteWalkthroughIdentity(doc.id, doc.data()).captureId));
@@ -110,6 +110,10 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     // Requests to be told: verified, under the current notice, within their year. Omit staff-marked tests and count new requests by first verification.
     best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "verified").select("version", "verifiedAt", "firstVerifiedAt", "qualification.reason", "internalTest").get()).docs
       .map(doc => doc.data()).filter(row => !row.internalTest && row.version === UPDATE_VERSION && row.verifiedAt > yearStart && row.qualification?.reason !== "test")),
+    best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "waitlisted")
+      .select("version", "waitlistedAt", "qualification.reason", "internalTest").get()).docs
+      .map(doc => doc.data()).filter(row => !row.internalTest && row.version === WAITLIST_VERSION && row.waitlistedAt > yearStart
+        && row.waitlistedAt <= now.getTime() && row.qualification?.reason !== "test")),
     // Every company record, read once and counted in code: who applied, who waits, who can see jobs, and who is approved
     // but cannot see jobs yet (owner's goal, 2026-12-06).
     best(async () => (await db.collection(COMPANIES).get()).docs.map(doc => doc.data())),
@@ -140,6 +144,8 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     jobCheckGoals: checks ? tally(checks, "goal", inLastWeek) : null,
     updateRequests: requests ? requests.length : null,
     updateRequestsThisWeek: requests ? requests.filter(row => inLastWeek(row.firstVerifiedAt ?? row.verifiedAt)).length : null,
+    waitlistJoins: waitlist ? waitlist.length : null,
+    waitlistJoinsThisWeek: waitlist ? waitlist.filter(row => inLastWeek(row.waitlistedAt)).length : null,
     companyApplications: applied ? applied.length : null,
     companyApplicationsThisWeek: applied ? applied.filter(record => inLastWeek(Date.parse(record.appliedAtIso ?? ""))).length : null,
     companiesWaiting: applied ? applied.filter(record => record.status === "applied").length : null,

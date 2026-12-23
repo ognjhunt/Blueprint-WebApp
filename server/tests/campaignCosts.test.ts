@@ -34,9 +34,9 @@ it("stores cents once per exact window and rejects concurrent overwrites", async
   expect((await readAdEntries(db, range)).history).toMatchObject([{ ...entry, revision: 1 }]);
   expect((await readAdEntries(db, range)).entries).toEqual([{ ...entry, revision: 2, cents: 15000 }]);
   expect((await readAdEntries(db, { ...range, start: range.start - 1 })).entries).toEqual([]);
-  expect(costMetrics(entry, 5, false)).toEqual({ ctr: .05, cpc: 2, cpm: 100, perVerified: 20 });
-  expect(costMetrics(entry, 5, true).perVerified).toBeNull();
-  expect(costMetrics(entry, 0, false).perVerified).toBeNull();
+  expect(costMetrics(entry, { waitlistJoined: 4, verified: 5 }, false)).toEqual({ ctr: .05, cpc: 2, cpm: 100, perWaitlistSignup: 25, perVerified: 20 });
+  expect(costMetrics(entry, { waitlistJoined: 4, verified: 5 }, true)).toMatchObject({ perWaitlistSignup: null, perVerified: null });
+  expect(costMetrics(entry, { waitlistJoined: 0, verified: 0 }, false)).toMatchObject({ perWaitlistSignup: null, perVerified: null });
 });
 it("separates unmetered attempts, cached tokens and missing prices", () => {
   const usage = summarizeUsage([{ model: "model", status: "completed", inputTokens: 1000, cachedTokens: 100, outputTokens: 50, private: "secret" },

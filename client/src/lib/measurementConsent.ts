@@ -1,3 +1,4 @@
+import { META_NOTICE } from "./metaMeasurement";
 import { CHECK_AD_NOTICE } from "./paidSource";
 import { databaseAccount, storedAccount, type SavedUser } from "./accountAge";
 import { measurementConfig } from "./client-env";
@@ -8,7 +9,7 @@ export const CHOICES_KEY = "fullshift.measurement.preferences.v1";
 export const CHOICES_CHANGED = "fullshift:measurement-preferences";
 // Advertising is a separate choice. A saved analytics preference or a
 // decision made under different advertising terms must never enable it.
-export const META_NOTICE = "meta-pixel-2026-12-22.1";
+export { META_NOTICE };
 let preferenceWriteFailed = false;
 const SIX_MONTHS = 180 * 24 * 60 * 60 * 1000;
 
@@ -86,7 +87,7 @@ export function startsOn() {
   return inUnitedStates() && !awaitingEmail();
 }
 
-export function currentChoices(): Choices & { decided: boolean; checkAdNotice?: typeof CHECK_AD_NOTICE } {
+export function currentChoices(): Choices & { decided: boolean; explicitMarketing?: true; checkAdNotice?: typeof CHECK_AD_NOTICE } {
   const options = measurementOptions();
   if (preferenceWriteFailed || (!options.analytics && !options.marketing) || privacySignal()) return { ...declined, decided: true };
   try {
@@ -105,6 +106,7 @@ export function currentChoices(): Choices & { decided: boolean; checkAdNotice?: 
         ...(options.analytics && raw.analytics && raw.checkAdNotice === CHECK_AD_NOTICE
           ? { checkAdNotice: CHECK_AD_NOTICE } : {}),
         marketing: options.marketing && raw.marketing && raw.metaNotice === META_NOTICE,
+        ...(options.marketing && raw.marketing && raw.metaNotice === META_NOTICE ? { explicitMarketing: true as const } : {}),
         replay: options.replay && raw.analytics && raw.replay,
         decided: true,
       };

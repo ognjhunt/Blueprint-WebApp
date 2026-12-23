@@ -5,7 +5,7 @@ import { COMPANY_SLUG } from "../../client/src/lib/companySlug";
 import { createHash } from "node:crypto";
 import { pilotOfferStatementShowsBeforePosting, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { offerRateWords } from "../../client/src/lib/companyListRates";
-import type { UpdateRequest, Barrier } from "../../client/src/lib/taskUpdates";
+import { WAITLIST_VERSION, type UpdateRequest, type Barrier } from "../../client/src/lib/taskUpdates";
 import { offerCompanyShownToSite } from "./pilotOffers";
 import { appOrigin } from "./appOrigin";
 import { publishedOffersOf } from "./companyOffers";
@@ -91,6 +91,8 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   const { states } = limits;
   if (request.state && states !== "all_us" && !(Array.isArray(states) && states.includes(request.state))) return null;
   const c = request.criterion;
+  // Match against the private request, but email only public terms to a waitlist address.
+  const publicOnly = request.consent === WAITLIST_VERSION;
   if (c?.barrier === "coverage" && !request.state) return null;
   const profile = offerCompanyShownToSite(listed.company)!;
   let reason = "";
@@ -116,7 +118,7 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   if (c?.barrier === "pace" || (c?.barrier === "price" && c.minimum)) {
     const good = change.proof?.goodUnitsPerHour;
     if (!good || good < (c.minimum?.value ?? 0) || (terms.itemsPerHour && good > terms.itemsPerHour)) return null;
-    reason = (c.minimum ? `You asked for at least ${c.minimum.value} good units an hour. ` : "") +
+    reason = (!publicOnly && c.minimum ? `You asked for at least ${c.minimum.value} good units an hour. ` : "") +
       `The company reports ${good} good units an hour on similar work.\n`;
   } else if (change.proof) return null;
   if (c?.barrier === "price") {
@@ -127,13 +129,13 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   }
   const company = profile.name;
   const summary = offerRateWords(terms) + ".";
-  const next = change.plain
+  const next = publicOnly || change.plain
     ? `Still interested? ${POSTING_OPEN ? `Describe your job at ${appOrigin()}/post and choose “Ask to meet”.` : "Email hello@tryblueprint.io."}`
     : `Fullshift checked this offer against your request. The company hasn’t seen your job. Review the offer:\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {
     company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : reason + summary,
     key: digest([change.offer, offer.index, offer.data.publishedAtIso]),
     revision: digest(change.support ? [offer.body, change.support] : [offer.body, change.proof]),
-    text: `${company} published new terms${request.state ? " covering " + request.state : ""}.\n${reason}${summary}\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\n\nReview the company at ${appOrigin()}/companies/${change.offer}\n${next} We haven’t shared your request.`,
+    text: `${company} published new terms${!publicOnly && request.state ? " covering " + request.state : ""}.\n${reason}${summary}\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\n\nReview the company at ${appOrigin()}/companies/${change.offer}\n${next} We haven’t shared your request.`,
   };
 }

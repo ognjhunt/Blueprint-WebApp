@@ -7,6 +7,7 @@ const REDACTED_FIELDS = [
   "req.headers.authorization",
   "req.headers.cookie",
   'req.headers["x-api-key"]',
+  'req.headers["x-fullshift-meta-click"]',
   'req.headers["x-upload-token"]',
   "body.password",
   "body.token",

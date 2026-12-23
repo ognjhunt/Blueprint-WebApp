@@ -1552,7 +1552,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       savedToWorkspace = endpoint === "/api/workspace/capture-start";
       const submissionRegion = frozen.value.draft.region;
       const submissionFootageWanted = frozen.value.draft.method === "upload" && submissionRegion !== "non_us";
-      const post = (url: string) => fetch(url, { method: "POST", credentials: "include", headers: { ...headers, ...measurementHeaders() }, body });
+      const post = (url: string) => fetch(url, { method: "POST", credentials: "include", headers: { ...headers, ...measurementHeaders(url === "/api/inbound-request" ? "conversion" : undefined) }, body });
       let response = await post(endpoint);
       if (!active.current) return;
       if (savedToWorkspace && response.status === 403) {

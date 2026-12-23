@@ -61,6 +61,9 @@ export interface AdminJobTotals {
   /** Requests to be told about a match: counted once the email is verified, under the current notice, for a year. */
   updateRequests: number | null;
   updateRequestsThisWeek: number | null;
+  /** One-step joins under the current waitlist notice, retained for a year. */
+  waitlistJoins: number | null;
+  waitlistJoinsThisWeek: number | null;
   /** Deployment companies that applied: not Fullshift's invitations, technology partners or its internal test company. */
   companyApplications: number | null;
   companyApplicationsThisWeek: number | null;

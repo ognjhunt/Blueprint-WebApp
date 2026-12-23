@@ -1,21 +1,24 @@
 import { expect, test, type Page } from "@playwright/test";
 import { JOB_EXAMPLES, jobExampleHref } from "../client/src/lib/jobExamples";
-import { UPDATE_VERSION } from "../client/src/lib/taskUpdates";
+import { WAITLIST_VERSION } from "../client/src/lib/taskUpdates";
 import { pickSitePlace } from "./helpers/sitePlace";
 
 const example = (key: string) => jobExampleHref(JOB_EXAMPLES.find(job => job.key === key)!);
 const slug = "c-12345678901234567890";
+const editToken = "b".repeat(40) + "." + "c".repeat(64);
+const waitlistPath = "/api/task-updates/waitlist";
+const joined = (page: Page) => page.getByRole("heading", { name: "Thanks for your request!", exact: true });
 // The box takes typing before the saved copy is checked; words typed before then are kept as the person's own and the link's
 // example is not taken up (`takeUpSavedCopy`), so the check screen never opens. Type only once the link's words are in.
 async function openExample(page: Page, key: string) {
   await page.goto(example(key));
   await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === key)!.starter);
 }
-async function fixtures(page: Page, origin: string) {
+async function fixtures(page: Page, origin: string, failFirstJoin = true) {
   const writes: { path: string; body: any }[] = [];
   const analytics: string[] = [], leaks: string[] = [];
   await page.addInitScript(() => localStorage.setItem("blueprint_cookie_consent", JSON.stringify({ necessary: true, analytics: false, marketing: false })));
-  let fail = true;
+  let fail = failFirstJoin;
   await page.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const send = (json: unknown, status = 200) => route.fulfill({ json, status });
@@ -26,7 +29,11 @@ async function fixtures(page: Page, origin: string) {
       const body = request.postDataJSON();
       writes.push({ path, body });
       if (path === "/api/inbound-request") return send({ requestId: body.requestId, captureUrl: "/capture-upload/fixture.capture" }, 201);
-      if (path === "/api/task-updates/request" && fail) { fail = false; return send({}, 503); }
+      if (path === waitlistPath) {
+        if (fail) { fail = false; return send({}, 503); }
+        return send({ ok: true, editToken }, 202);
+      }
+      if (path === "/api/task-updates/request" || path === "/api/task-updates/verify") return send({}, 409);
       if (path.startsWith("/api/task-updates/")) return send({ ok: true });
       return send({}, 409);
     }
@@ -153,14 +160,12 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: info.outputPath("updates.png"), fullPage: true });
     await price.press("Enter");
     await expect(page.getByRole("alert")).toContainText("try again");
-    await page.getByRole("button", { name: "Get updates" }).click();
-    await page.getByRole("button", { name: "Review answers or retry" }).click();
     await expect(price).toHaveValue("19.73");
     await expect(page.getByLabel("Email for updates")).toHaveValue("updates@example.test");
     await page.getByRole("button", { name: "Get updates" }).click();
-    await page.getByLabel("Verification code").fill("123456");
-    await page.getByRole("button", { name: "Verify my email" }).click();
-    await expect(page.getByText("Email verified")).toBeVisible();
+    await expect(joined(page)).toBeFocused();
+    await expect(page.getByLabel("Email for updates")).toBeHidden();
+    await expect(page.getByLabel("Verification code")).toHaveCount(0);
     await expect(page.locator("#start-email")).toBeHidden();
     await page.goto(example("pack"));
     // Owner, 2026-12-17 ("Remove the link"): an example link never replaces the visitor's own words and makes no copy
@@ -174,12 +179,10 @@ for (const width of [1440, 390]) {
     await expect(box).toHaveValue("Unload trucks");
     await expect(page.locator("#start-pay")).toHaveValue("25");
     expect(await page.evaluate(() => Object.keys(localStorage).filter(key => /^bp-site-capture:.*:[0-9a-f-]{36}$/.test(key)))).toEqual([]);
-    expect(writes.map(w => w.path)).toEqual(["/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/verify"]);
-    expect(writes[0].body).toEqual({ kind: "unloading", task: "Unload trucks", source: "edited", email: "updates@example.test",
-      state: "TX", consent: UPDATE_VERSION, criterion: { barrier: "price", maximum: { value: 19.73, unit: "usd_robot_hour" } } });
+    expect(writes.map(w => w.path)).toEqual([waitlistPath, waitlistPath]);
+    expect(writes[0].body).toEqual({ request: { kind: "unloading", task: "Unload trucks", source: "edited", email: "updates@example.test",
+      state: "TX", consent: WAITLIST_VERSION, criterion: { barrier: "price", maximum: { value: 19.73, unit: "usd_robot_hour" } } } });
     expect(writes[1].body).toEqual(writes[0].body);
-    expect(writes[2].body).toEqual(writes[0].body);
-    expect(writes[3].body).toEqual({ request: writes[0].body, code: "123456" });
     expect({ analytics, leaks }).toEqual({ analytics: [], leaks: [] });
   });
 }
@@ -308,13 +311,14 @@ for (const width of [390, 1440]) test(`assess the steps and explain minimum bill
 });
 
 test("one email field is enough to confirm a suggested job and request a match", async ({ page, baseURL }) => {
-  const { writes } = await fixtures(page, baseURL!);
+  const { writes } = await fixtures(page, baseURL!, false);
   await page.goto(example("fold"));
   await expect(page.locator("#start-email")).toBeHidden();
   await expect(page.locator("#start-location")).toBeHidden();
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   const form = page.locator("form.dj-updates");
-  await expect(form.locator("input:visible, textarea:visible, select:visible")).toHaveCount(3);
+  await expect(form.locator("input:visible:not([type=checkbox]), textarea:visible, select:visible")).toHaveCount(3);
+  await expect(form.getByRole("checkbox", { name: /monthly roundup/i })).not.toBeChecked();
   const city = form.getByLabel("Job site city (optional)");
   await expect(city).toBeVisible();
   await expect(city).toHaveValue("");
@@ -329,16 +333,49 @@ test("one email field is enough to confirm a suggested job and request a match",
   await email.fill("fold@example.test");
   expect(writes).toEqual([]);
   await email.press("Enter");
-  await expect(form.getByRole("alert")).toContainText("try again");
-  await email.press("Enter");
-  const code = form.getByLabel("Verification code");
-  await expect(code).toBeFocused();
-  await code.fill("123456");
-  await code.press("Enter");
-  await expect(page.getByText("Email verified")).toBeVisible();
-  expect(writes.map(w => w.path)).toEqual(["/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/verify"]);
-  expect(writes[1].body).toEqual({ email: "fold@example.test", kind: "laundry_folding", task: JOB_EXAMPLES.find(job => job.key === "fold")!.starter,
-    source: "accepted", consent: UPDATE_VERSION });
+  await expect(joined(page)).toBeFocused();
+  await expect(form.getByRole("status")).toHaveText("We’ll email you when there’s a match for this job. Past unsubscribes still apply.");
+  expect(writes).toEqual([{ path: waitlistPath, body: { request: { email: "fold@example.test", kind: "laundry_folding",
+    task: JOB_EXAMPLES.find(job => job.key === "fold")!.starter, source: "accepted", consent: WAITLIST_VERSION } } }]);
+  const persisted = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
+  expect(persisted).not.toContain("fold@example.test");
+  expect(persisted).not.toContain(editToken);
+});
+
+test("a welcome email opens private matching answers only after a press", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  const token = "a".repeat(40) + "." + "d".repeat(64);
+  const task = "Stack sealed cases on a pallet.";
+  await page.route("**/api/task-updates/open-edit", route => {
+    const request = route.request();
+    const body = request.postDataJSON();
+    writes.push({ path: "/api/task-updates/open-edit", body });
+    expect(request.method()).toBe("POST");
+    expect(request.headers().referer).toBeUndefined();
+    return route.fulfill({ json: { kind: "palletizing", task, city: "Austin", state: "TX", editToken } });
+  });
+  await page.goto("/post#edit-updates=" + token);
+  const open = page.getByRole("button", { name: "Open saved answers" });
+  await expect(open).toBeVisible();
+  expect(writes).toEqual([]);
+  await expect(page.getByText(task)).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe("");
+  await open.click();
+  await expect(page.getByRole("heading", { name: "Edit your saved answers" })).toBeFocused();
+  await expect(page.getByText(task)).toBeVisible();
+  await page.getByText("Location and output", { exact: true }).click();
+  const city = page.getByLabel("Job site city (optional)");
+  await expect(city).toHaveValue("Austin");
+  await city.fill("Dallas");
+  await page.getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByRole("status")).toHaveText("Your answers were saved.");
+  expect(writes).toEqual([
+    { path: "/api/task-updates/open-edit", body: { token } },
+    { path: "/api/task-updates/details", body: { token: editToken, city: "Dallas", state: "TX" } },
+  ]);
+  const persisted = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
+  expect(persisted).not.toContain(token);
+  expect(persisted).not.toContain(editToken);
 });
 
 for (const ask of [true, false]) {
@@ -416,7 +453,7 @@ test("example-only links and long tasks let the manager edit a private summary",
   await page.getByLabel("Job state").selectOption("TX");
   await page.getByRole("button", { name: "Get updates" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ task: "Pack pre-sorted shirts into mailers.", criterion: { barrier: "coverage" }, state: "TX" });
+  expect(writes[0].body.request).toMatchObject({ task: "Pack pre-sorted shirts into mailers.", criterion: { barrier: "coverage" }, state: "TX" });
   expect(JSON.stringify(writes)).not.toContain("Check size");
   await expect(page.locator("#start-task")).toHaveValue(long);
 });
@@ -435,8 +472,8 @@ test("an empty company search keeps the selected task and state for a private up
   await form.getByLabel("Email for updates").fill("test@example.test");
   await form.getByLabel("Email for updates").press("Enter");
   await expect(form.getByRole("alert")).toContainText("try again");
-  expect(writes).toEqual([{ path: "/api/task-updates/request", body: { kind: "unloading", state: "TX", task: "Unloading",
-    source: "accepted", email: "test@example.test", consent: UPDATE_VERSION } }]);
+  expect(writes).toEqual([{ path: waitlistPath, body: { request: { kind: "unloading", state: "TX", task: "Unloading",
+    source: "accepted", email: "test@example.test", consent: WAITLIST_VERSION } } }]);
 });
 
 for (const width of [390, 1440]) test(`goal-aware home check and private criteria at ${width}px`, async ({ page, baseURL }, info) => {
@@ -474,8 +511,8 @@ for (const width of [390, 1440]) test(`goal-aware home check and private criteri
   expect(writes).toEqual([]);
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body.criterion).toEqual({ barrier: "pace", minimum: { value: 43.75, unit: "good_units_hour" } });
-  expect(writes[0].body.task).toContain("without adding staff");
+  expect(writes[0].body.request.criterion).toEqual({ barrier: "pace", minimum: { value: 43.75, unit: "good_units_hour" } });
+  expect(writes[0].body.request.task).toContain("without adding staff");
   expect(JSON.stringify(writes)).not.toMatch(/\$25|payAnHour|4,333/);
   expect(leaks).toEqual([]);
 });
@@ -498,8 +535,8 @@ test("exceptions stay in the alert and minor edits keep the unsent email and pri
   await expect(form.getByLabel("Email for updates")).toHaveValue("laundry@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ state: "TX", criterion: { maximum: { value: 0.085, unit: "usd_item" } } });
-  expect(writes[0].body.task).toContain("Reject stained towels");
+  expect(writes[0].body.request).toMatchObject({ state: "TX", criterion: { maximum: { value: 0.085, unit: "usd_item" } } });
+  expect(writes[0].body.request.task).toContain("Reject stained towels");
 });
 
 test("a custom job check shares just the screened task after a press and stays separate from alerts", async ({ page, baseURL }, info) => {
@@ -560,7 +597,7 @@ test("a reviewed constraint reaches AI and the private request, even after accep
   await form.getByLabel("Email for updates").fill("bottleneck@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body.task).toEqual(reviewed);
+  expect(writes[0].body.request.task).toEqual(reviewed);
   await page.getByLabel("Where do orders pile up").selectOption("Packing");
   await expect(preview).toContainText("pile up? Packing.");
   expect(requests).toEqual([reviewed.replace("We need", "We pay $25 an hour. We need")]);
@@ -577,9 +614,9 @@ test("hotel coverage and the chosen intervention survive an actual opt-in payloa
   await form.getByLabel("Email for updates").fill("hotel@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body.state).toBe("TX");
-  expect(writes[0].body.task).toContain(hotel);
-  expect(writes[0].body.task).toContain("No one until morning");
+  expect(writes[0].body.request.state).toBe("TX");
+  expect(writes[0].body.request.task).toContain(hotel);
+  expect(writes[0].body.request.task).toContain("No one until morning");
 });
 
 test("a service cap reaches AI and no avoidable hours means no replacement savings", async ({ page, baseURL }) => {
@@ -605,7 +642,7 @@ test("a service cap reaches AI and no avoidable hours means no replacement savin
   await form.getByLabel("Email for updates").fill("cost@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body.criterion).toEqual({ barrier: "price", maximum: { value: 18, unit: "usd_robot_hour" } });
+  expect(writes[0].body.request.criterion).toEqual({ barrier: "price", maximum: { value: 18, unit: "usd_robot_hour" } });
   expect(JSON.stringify(writes[0].body)).not.toContain("25");
 });
 
@@ -629,7 +666,7 @@ test("the matching directory keeps the current draft private and never carries i
   expect(writes).toEqual([]);
 });
 
-test("a later AI category correction preserves the exact request being verified", async ({ page, baseURL }) => {
+test("a later AI category correction does not resubmit the original waitlist request", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await openExample(page, "pack");
   await page.locator("#start-task").fill("Pack customer returns by color into separate bins.");
@@ -641,21 +678,19 @@ test("a later AI category correction preserves the exact request being verified"
       exceptions: [], secondary: [], future: [], retained: null },
   } }));
   const form = page.locator(".dj-updates");
-  await form.getByLabel("Email for updates").fill("verify@example.test");
+  await form.getByLabel("Email for updates").fill("join@example.test");
   const confirm = form.getByRole("button", { name: "Get updates" });
   await confirm.click();
   await expect(form.getByRole("alert")).toContainText("try again");
   await confirm.click();
-  await form.getByLabel("Verification code").fill("123456");
-  expect(writes[1].body.kind).toBe("packing_kitting");
+  await expect(joined(page)).toBeVisible();
+  expect(writes[1].body.request.kind).toBe("packing_kitting");
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.locator("#start-kind-read")).toContainText("Sorting");
-  expect(writes[1].body.task).toContain("62 completed per hour");
+  expect(writes[1].body.request.task).toContain("62 completed per hour");
   await expect(page.locator(".dj-advice")).toContainText("sort returns by color");
-  await expect(form.getByLabel("Verification code")).toHaveValue("123456");
-  await form.getByRole("button", { name: "Verify my email" }).click();
-  await expect(form.getByText("Email verified")).toBeVisible();
-  expect(writes[2].body.request).toEqual(writes[1].body);
+  await expect(joined(page)).toHaveCount(0);
+  expect(writes.map(write => write.path)).toEqual([waitlistPath, waitlistPath]);
 });
 
 for (const width of [390, 1440]) test(`one press checks a home job and carries the answer to private updates at ${width}px`, async ({ page, baseURL }, info) => {
@@ -703,7 +738,7 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
   await page.getByLabel("Email for updates").fill("return@example.test");
   await page.getByRole("button", { name: "Get updates" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ task, state: "OH", kind: "sorting", requirements: { primary: "quality", exceptions: ["Flag unreadable labels for a person."] } });
+  expect(writes[0].body.request).toMatchObject({ task, state: "OH", kind: "sorting", requirements: { primary: "quality", exceptions: ["Flag unreadable labels for a person."] } });
   await page.getByRole("button", { name: "Edit job", exact: true }).click();
   await page.locator("#start-task").fill("An edited description");
   await expect(page.getByText(/flag unreadable labels/)).toHaveCount(0);
@@ -730,7 +765,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.locator(".dj-outlook")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Be among the first to know" })).toBeVisible();
   await expect(page.locator(".dj-match-card")).toContainText("No match on Fullshift yet.");
-  await expect(page.locator(".dj-watch-privacy")).toHaveText("Unsubscribe anytime.");
+  await expect(page.locator(".dj-watch-privacy")).toHaveText("We’ll email a private link to manage your answers. Unsubscribe anytime.");
   await expect(page.locator(".dj-watch-updates")).not.toContainText("6 to 18 months");
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await expect(page.locator('[name="roundup"]')).not.toBeChecked();
@@ -740,7 +775,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByLabel("Email for updates")).not.toBeFocused();
   await expect(page.getByLabel("Job state")).toBeHidden();
   await page.locator(".dj-match-fields > summary").click();
-  const privacy = page.getByText(/We’ll save this privately/);
+  const privacy = page.getByText(/Fullshift staff can review this request/);
   await expect(privacy).toBeHidden();
   await page.getByText("What we save", { exact: true }).click();
   await expect(privacy).toBeVisible();
@@ -754,16 +789,14 @@ test("without an offer the result leads to a private email request, with details
   await page.getByLabel("Email for updates").fill("example@example.test");
   await page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ task, state: "TX", criterion: { barrier: "step", step: "Keep torn ones separate." } });
-  expect(writes[0].body.roundup).toBeUndefined();
+  expect(writes[0].body.request).toMatchObject({ task, state: "TX", criterion: { barrier: "step", step: "Keep torn ones separate." } });
+  expect(writes[0].body.request.roundup).toBeUndefined();
   await page.getByRole("checkbox", { name: /monthly roundup/i }).check();
   await action.click();
-  await expect(page.getByLabel("Verification code")).toBeVisible();
-  expect(writes[1].body.roundup).toBe("robotics-monthly-2026-12-18.v1");
-  await page.getByLabel("Verification code").fill("123456");
-  await page.getByRole("button", { name: "Verify my email" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "monthly robotics list" })).toBeVisible();
-  expect(writes[2].body.request).toEqual(writes[1].body);
+  await expect(joined(page)).toBeVisible();
+  expect(writes[1].body.request.roundup).toBe("robotics-monthly-2026-12-18.v1");
+  await expect(page.getByRole("status").filter({ hasText: "We’ll email you when there’s a match" })).toBeVisible();
+  expect(writes.map(write => write.path)).toEqual([waitlistPath, waitlistPath]);
 });
 
 test("one clarification rechecks the complete job and carries the answer to updates", async ({ page, baseURL }) => {
@@ -798,7 +831,7 @@ test("one clarification rechecks the complete job and carries the answer to upda
   await page.getByLabel("Email for updates").fill("towels@example.test");
   await page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ task: complete, kind: "laundry_folding", state: "TX" });
+  expect(writes[0].body.request).toMatchObject({ task: complete, kind: "laundry_folding", state: "TX" });
 });
 
 test("private updates offer a state with email when Texas is a destination, never send either back to AI", async ({ page, baseURL }) => {
@@ -822,16 +855,14 @@ test("private updates offer a state with email when Texas is a destination, neve
   await state.selectOption("OR");
   await page.getByRole("button", { name: "Get updates" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ task, state: "OR" });
+  expect(writes[0].body.request).toMatchObject({ task, state: "OR" });
   await page.getByRole("button", { name: "Get updates" }).click();
-  await page.getByLabel("Verification code").fill("123456");
-  await page.getByRole("button", { name: "Verify my email" }).click();
-  await expect(page.getByText("Email verified")).toBeVisible();
-  expect(writes[2].body.request).toEqual(writes[0].body);
+  await expect(joined(page)).toBeVisible();
+  expect(writes[1]).toEqual(writes[0]);
   expect(checks).toBe(1);
 });
 
-test("long inspection job stays intact through results, pricing, private request and verification", async ({ page, baseURL }, info) => {
+test("a long inspection job stays intact through results, pricing and waitlist signup", async ({ page, baseURL }, info) => {
   const { readFileSync } = await import("node:fs");
   const words = readFileSync("scripts/qa/fixtures/footwear-returns.txt", "utf8");
   const { writes, leaks } = await fixtures(page, baseURL!);
@@ -884,16 +915,14 @@ test("long inspection job stays intact through results, pricing, private request
   await send.click();
   await expect(page.getByRole("alert")).toContainText("try again");
   await send.click();
-  await page.getByLabel("Verification code").fill("123456");
+  await expect(joined(page)).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain(words.slice(-120));
-  await page.getByRole("button", { name: "Verify my email" }).click();
-  await expect(page.getByText("Email verified")).toBeVisible();
   expect(JSON.stringify(writes[1].body)).not.toContain("21.50");
-  expect(writes[1].body.task).toContain(words.slice(-200));
-  expect(writes[1].body).toMatchObject({ kind: "sorting", state: "KY",
+  expect(writes[1].body.request.task).toContain(words.slice(-200));
+  expect(writes[1].body.request).toMatchObject({ kind: "sorting", state: "KY",
     criterion: { barrier: "price", maximum: { value: 32, unit: "usd_robot_hour" }, minimum: { value: 300 }, setupMaximum: 40000 },
     requirements: { primary: "quality", secondary: ["output"], future: ["returned electronics"] } });
-  expect(writes[2].body.request).toEqual(writes[1].body);
+  expect(writes.map(write => write.path)).toEqual([waitlistPath, waitlistPath]);
   await page.getByRole("button", { name: "Edit job", exact: true }).click();
   await expect(page.locator("#start-task")).toHaveValue(words);
   expect(leaks).toEqual([]);
@@ -902,7 +931,7 @@ test("long inspection job stays intact through results, pricing, private request
 test("a greenhouse job with retained staff reaches review and keeps quality, capacity and both limits", async ({ page, baseURL }, info) => {
   const { readFileSync } = await import("node:fs");
   const { adviceRequest, getJobAdvice } = await import("../server/utils/jobAdvice");
-  const { requestSchema } = await import("../server/utils/taskUpdateInput");
+  const { waitlistSchema } = await import("../server/utils/taskUpdateInput");
   const words = readFileSync("scripts/qa/fixtures/greenhouse.txt", "utf8").trim();
   const { writes } = await fixtures(page, baseURL!);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -970,19 +999,17 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await page.getByLabel("Email for updates").fill("grower@example.test");
   const send = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
   await send.click();
-  await expect(page.getByRole("alert")).toContainText("Email verification is temporarily unavailable");
+  await expect(page.getByRole("alert")).toContainText("The waitlist is temporarily unavailable");
   await expect(page.getByLabel("Email for updates")).toHaveValue("grower@example.test");
   await send.click();
-  await page.getByLabel("Verification code").fill("123456");
-  await page.getByRole("button", { name: "Verify my email" }).click();
-  await expect(page.getByText("Email verified")).toBeVisible();
+  await expect(joined(page)).toBeVisible();
   expect(JSON.stringify(writes[1].body)).not.toContain("21.50");
-  expect(writes[1].body.task).toContain(words.slice(-150).replace(/\s+/g, " "));
-  expect(requestSchema.parse(writes[1].body)).toMatchObject({ kind: "other", state: "NC",
+  expect(writes[1].body.request.task).toContain(words.slice(-150).replace(/\s+/g, " "));
+  expect(waitlistSchema.parse(writes[1].body.request)).toMatchObject({ kind: "other", state: "NC",
     criterion: { barrier: "price", maximum: { value: 38, unit: "usd_robot_hour" }, minimum: { value: 600 }, setupMaximum: 25000 },
     requirements: { primary: "quality", secondary: ["output"], retained: "still need all three employees on payroll",
       future: ["transporting those carts to different growing areas"] } });
-  expect(writes[2].body.request).toEqual(writes[1].body);
+  expect(writes.map(write => write.path)).toEqual([waitlistPath, waitlistPath]);
   await page.getByRole("button", { name: "Edit job", exact: true }).click();
   await expect(page.locator("#start-task")).toHaveValue(words);
 });
@@ -990,7 +1017,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
 test("hard jobs reach the AI endpoint from the homepage, even when the provider is offline", async ({ page, baseURL }) => {
   test.setTimeout(180000);
   const { ADVICE_VERSION } = await import("../client/src/lib/jobAdvice");
-  const { requestSchema } = await import("../server/utils/taskUpdateInput");
+  const { waitlistSchema } = await import("../server/utils/taskUpdateInput");
   const { stress } = await import("../scripts/qa/job-advice-stress");
   const { prepare } = await import("../scripts/qa/job-advice-benchmark");
   const { writes } = await fixtures(page, baseURL!);
@@ -1011,17 +1038,16 @@ test("hard jobs reach the AI endpoint from the homepage, even when the provider 
     await page.locator(".dj-result-updates > summary").click();
     await page.getByLabel("Email for updates").fill("offline@example.test");
     const send = page.getByRole("button", { name: "Get updates" });
+    const firstJoin = !writes.some(write => write.path === waitlistPath);
     await send.click();
-    if (before === 0) {
+    if (firstJoin) {
       await expect(page.getByRole("alert")).toContainText("try again");
       await send.click();
     }
-    await page.getByLabel("Verification code").fill("123456");
-    const request = writes[writes.length - 1].body;
-    expect(requestSchema.parse(request).task).toBe(matchingTask);
-    await page.getByRole("button", { name: "Verify my email" }).click();
-    await expect(page.getByText("Email verified")).toBeVisible();
-    expect(writes[writes.length - 1].body.request).toEqual(request);
+    await expect(joined(page)).toBeVisible();
+    const request = writes.at(-1)?.body.request;
+    expect(waitlistSchema.parse(request).task).toBe(matchingTask);
+    expect(writes.at(-1)?.path).toBe(waitlistPath);
   });
 });
 
@@ -1056,9 +1082,9 @@ test("a related step can link to a video without implying a match or loading out
   await expect(link).toHaveCount(0);
 });
 
-test("reviewed payroll and limits survive calculator corrections and email verification", async ({ page, baseURL }) => {
+test("reviewed payroll and limits survive calculator corrections and waitlist signup", async ({ page, baseURL }) => {
   const { readFileSync } = await import("node:fs");
-  const { requestSchema } = await import("../server/utils/taskUpdateInput");
+  const { waitlistSchema } = await import("../server/utils/taskUpdateInput");
   const words = readFileSync("scripts/qa/fixtures/candles.txt", "utf8").trim();
   const { writes } = await fixtures(page, baseURL!);
   const checks: string[] = [];
@@ -1098,18 +1124,16 @@ test("reviewed payroll and limits survive calculator corrections and email verif
   await page.getByLabel("Email for updates").fill("synthetic@example.test");
   const send = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
   await send.click();
-  await expect(page.getByRole("alert")).toContainText("Email verification is temporarily unavailable");
+  await expect(page.getByRole("alert")).toContainText("The waitlist is temporarily unavailable");
   await send.click();
-  await page.getByLabel("Verification code").fill("123456");
-  await page.getByRole("button", { name: "Verify my email" }).click();
-  await expect(page.getByText("Email verified")).toBeVisible();
+  await expect(joined(page)).toBeVisible();
   expect(checks).toEqual([words.replace(/[\r\n\t]+/g, " ")]);
-  const saved = requestSchema.parse(writes[1].body);
+  const saved = waitlistSchema.parse(writes[1].body.request);
   expect(saved).toMatchObject({ kind: "palletizing", state: "OH", requirements: { primary: "output" },
     criterion: { barrier: "price", maximum: { value: 32, unit: "usd_robot_hour" }, minimum: { value: 150 }, setupMaximum: 18000 } });
   expect(saved.details).toMatchObject({ people: 2, teamHours: 72 });
   expect(JSON.stringify(saved)).not.toMatch(/22\.5|24\.75|payAnHour/);
-  expect(writes[2].body.request).toEqual(writes[1].body);
+  expect(writes.map(write => write.path)).toEqual([waitlistPath, waitlistPath]);
 });
 
 test("a daily workload needs no invented shift or wage, and one optional answer supplies pace", async ({ page, baseURL }) => {
@@ -1163,14 +1187,15 @@ test("a daily workload needs no invented shift or wage, and one optional answer 
   await page.getByLabel("Email for updates").fill("kits@example.test");
   await page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).toMatchObject({ task: complete, requirements: {
+  expect(writes[0].body.request).toMatchObject({ task: complete, requirements: {
     primary: "staffing", quantities: [baseline.quote, "3 hours"],
   } });
-  expect(writes[0].body.criterion?.minimum).toBeUndefined();
+  expect(writes[0].body.request.criterion?.minimum).toBeUndefined();
 });
 
-for (const width of [390, 1440, 320]) test(`a private match can be improved before or after verification at ${width}px`, async ({ page, baseURL }, info) => {
+for (const width of [390, 1440, 320]) test(`a private match can be improved before or after joining the waitlist at ${width}px`, async ({ page, baseURL }, info) => {
   const { writes } = await fixtures(page, baseURL!);
+  await page.route("**/api/public/job-offers?*", route => route.fulfill({ json: { companies: [] } }));
   const errors: Error[] = [];
   page.on("pageerror", error => errors.push(error));
   await page.setViewportSize({ width, height: width === 1440 ? 1080 : 844 });
@@ -1186,7 +1211,6 @@ for (const width of [390, 1440, 320]) test(`a private match can be improved befo
     facts: { steps: ["wick and label"], constraints: ["two jar sizes"], quantities: [], exceptions: [],
       bottlenecks: [], secondary: [], future: [], retained: null },
   } }));
-  await page.route("**/api/task-updates/verify", route => route.fulfill({ json: { ok: true, editToken: "fixture-only" } }));
   await page.goto("/");
   await page.locator(".hero-box textarea").fill(task);
   await page.getByRole("button", { name: "Check my job" }).click();
@@ -1223,16 +1247,15 @@ for (const width of [390, 1440, 320]) test(`a private match can be improved befo
   await cta.click();
   await expect(page.getByRole("alert")).toContainText("try again");
   await cta.click();
-  await page.getByLabel("Verification code").fill("123456");
-  expect(writes[1].body).toMatchObject({ state: "OH", criterion: { maximum: { value: 30 } }, details: {
+  await expect(joined(page)).toBeVisible();
+  expect(writes[1].body.request).toMatchObject({ state: "OH", criterion: { maximum: { value: 30 } }, details: {
     followUp: { question, answer: "We change sizes between batches." }, people: 2, teamHours: 50, priority: "quality",
     volume: { value: 600, unit: "jars", period: "day" },
   } });
-  expect(writes[1].body.details.wage).toBeUndefined();
-  expect(writes[1].body.roundup).toBeUndefined();
-  await page.getByRole("button", { name: "Verify my email" }).click();
-  await expect(page.getByText("Email verified")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("verified.png"), fullPage: true });
+  expect(writes[1].body.request.details.wage).toBeUndefined();
+  expect(writes[1].body.request.roundup).toBeUndefined();
+  await expect(page.getByText("You can edit a new request here for 30 minutes.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("joined.png"), fullPage: true });
   await toggle.click();
   await expect(page.getByLabel(question)).toHaveValue("We change sizes between batches.");
   await page.getByLabel("Job state").selectOption("IN");
@@ -1240,7 +1263,7 @@ for (const width of [390, 1440, 320]) test(`a private match can be improved befo
   await page.getByRole("button", { name: "Save details" }).click();
   await expect(page.getByRole("status").filter({ hasText: "details are saved" })).toBeVisible();
   expect(writes.at(-1)).toMatchObject({ path: "/api/task-updates/details", body: {
-    token: "fixture-only", state: "IN", details: { wage: { hourly: 16, permission: "private-matching-wage-v1" } },
+    token: editToken, state: "IN", details: { wage: { hourly: 16, permission: "private-matching-wage-v1" } },
   } });
   expect(errors).toEqual([]);
 });
@@ -1271,12 +1294,12 @@ test("a job-specific answer suggests the stated site city and respects a correct
   const action = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
   await action.click();
   await expect(page.getByRole("alert")).toContainText("try again");
-  expect(writes[0].body).not.toHaveProperty("city");
+  expect(writes[0].body.request).not.toHaveProperty("city");
   await expect(city).toHaveValue("");
   await city.fill("Chino");
   await action.click();
-  await expect(page.getByLabel("Verification code")).toBeVisible();
-  expect(writes[1]).toMatchObject({ path: "/api/task-updates/request", body: { task, city: "Chino", state: "CA" } });
+  await expect(joined(page)).toBeVisible();
+  expect(writes[1]).toMatchObject({ path: waitlistPath, body: { request: { task, city: "Chino", state: "CA" } } });
   expect(JSON.stringify(writes)).not.toMatch(/peak season|busiest packing shifts|adjusts its grip/);
   expect(leaks).toEqual([]);
 });

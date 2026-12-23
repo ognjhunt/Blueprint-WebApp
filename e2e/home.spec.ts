@@ -10,7 +10,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   const main = page.locator("main");
-  await expect(main).toContainText("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
+  await expect(main).toContainText("Describe one task. See what a robot could do today and what could get in the way.");
   // The hero (2026-12-10): the description box, six example buttons, Continue and "I deploy robots".
   // Posting is off until both sides are ready (owner, 2026-12-21): nothing on the page offers it. The box is the check, so
   // the header has no second button for it here; the closing band has the one link.
@@ -21,7 +21,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(starts.first()).toHaveAttribute("href", "/post");
   await expect(main.getByRole("link", { name: "I deploy robots" }).first()).toHaveAttribute("href", "/jobs");
   const hero = main.locator(".pp-hero");
-  await expect(hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" })).toBeVisible();
+  await expect(hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" })).toBeVisible();
   await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button")).toHaveCount(6);
   await expect(hero.getByRole("button", { name: "Check my job" })).toBeVisible();
   await expect(main).not.toContainText("For now, jobs are shown to deployment companies only from sites in the United States.");
@@ -79,7 +79,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
 test("the hero's example button fills the box and Continue opens /post with those words, not in the address", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
-  const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  const box = hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" });
   // Owner, 2026-12-17: the button adds what the site wants to improve, the same words Tab takes.
   await hero.getByRole("button", { name: "Fold towels" }).click();
   await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire.");
@@ -98,7 +98,7 @@ test("the hero's example button fills the box and Continue opens /post with thos
 test("Check my job with an empty box stays here and says what to do; the closing band's link opens the empty form", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
-  const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  const box = hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" });
   const button = hero.getByRole("button", { name: "Check my job" });
   await expect(hero.getByRole("alert")).toHaveCount(0);
   await expect(button).toBeEnabled();
@@ -120,7 +120,7 @@ test("the job form stays close to the subtitle even with a tall example card", a
   await page.setViewportSize({ width: 1365, height: 800 });
   await page.goto("/");
   const hero = page.locator(".home-hero-left");
-  await expect(hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" })).toBeVisible();
+  await expect(hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const gap = () => hero.evaluate(column => {
     const subtitle = column.querySelector(".pp-hero-sub")!.getBoundingClientRect();
@@ -140,7 +140,7 @@ test("Tab in the empty hero box takes the example shown, and the next Tab moves 
   await page.route("**/api/public/job-check-video", route => route.fulfill({ json: { available: true } }));
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
-  const box = hero.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  const box = hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" });
   await box.focus();
   await expect(hero.locator(".hero-box-tab-hint")).toHaveText("Press Tab to use this example");
   await page.keyboard.press("Tab");
@@ -169,7 +169,7 @@ test("Tab in the empty hero box takes the example shown, and the next Tab moves 
 // placeholder types the fuller example and the box rests tall enough for it, so its height never changes as it types; on a
 // phone it types the short sentence and the box keeps its height.
 test("the placeholder types the fuller example where the box has room, at a steady height, and the short one on a phone", async ({ page }) => {
-  const box = page.locator("main .pp-hero").getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+  const box = page.locator("main .pp-hero").getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" });
   const watch = () => box.evaluate((el: HTMLTextAreaElement) => new Promise<{ heights: number[]; longest: string }>(done => {
     const heights = new Set<number>(); let longest = "";
     const id = setInterval(() => { heights.add(el.offsetHeight); if (el.placeholder.length > longest.length) longest = el.placeholder; }, 25);
@@ -191,8 +191,10 @@ test("the placeholder types the fuller example where the box has room, at a stea
 for (const [ad, kind, title, prompt] of [
   ["120252725164200564", "pack", "Pack orders", "Pick the items"],
   ["120252737493370564", "fold", "Fold towels", "Fold clean towels"],
-  ["120252737435520564&fs_example=pick", "pick", "Pick items", "Pick bagged shirts"],
+  ["120252737435520564&fs_example=pick", "pick", "Pick items", "Pick boxed items"],
   ["120252725030760564", "palletize", "Stack cases", "Take cases"],
+  ["6789123456&utm_term=120252725030750564&fs_example=sort", "sort", "Feed parcels", "Feed boxes"],
+  ["6789123456&utm_term=120252725030750564&fs_example=totes", "totes", "Move totes", "Take totes"],
 ] as const) {
   test(`campaign ad opens on ${kind} before and after hydration`, async ({ page }) => {
     test.skip(process.env.BLUEPRINT_E2E_STATIC !== "1", "Requires the built home documents.");
@@ -213,7 +215,7 @@ for (const [ad, kind, title, prompt] of [
     await expect(box).toHaveValue("");
     await expect(page.locator(".hero-starter").first()).toHaveText(title);
     await expect(page.locator(".bare-example-name:visible")).toContainText(title);
-    const slug = { pack: "pack-orders", pick: "pick-shelves", fold: "fold-towels", palletize: "palletize" }[kind];
+    const slug = { sort: "sort-parcels", totes: "move-totes", pack: "pack-orders", pick: "pick-shelves", fold: "fold-towels", palletize: "palletize" }[kind];
     const video = page.locator(".clip-media video:not([aria-hidden])");
     await expect(video).toHaveAttribute("poster", `/example-clip-posters/${slug}.webp`);
     await video.scrollIntoViewIfNeeded();

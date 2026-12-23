@@ -43,12 +43,16 @@ it("reports costs for exactly matched ads and submits only the edited aggregate"
   const range = { zone: "UTC" as const, from: "2026-01-01T00:00", until: "2026-01-02T00:00", start: now - 86400000, end: now };
   const data = buildMeasurementReport({ events: [], days: 1, now, range, truncated: false });
   const ad = "120252725030760564";
-  data.metaAds = [{ ...data.totals, ad, sessions: 110, verified: 6 }];
+  data.metaAds = [{ ...data.totals, ad, sessions: 110, waitlistJoined: 10, verified: 6 }];
   data.costs = { entries: [{ ad, cents: 14000, revision: 2, impressions: 5000, clicks: 50 }], truncated: false };
   const saved: unknown[] = [];
   render(<VisitReportBody data={data} save={async entry => { saved.push(entry); return true; }} />);
-  fireEvent.click(screen.getByText("Delivery and verified signups by ad"));
+  fireEvent.click(screen.getByText("Delivery and signups by ad"));
   expect(screen.getAllByText("$23.33")).toHaveLength(1);
+  expect(screen.getByText("$14.00")).toBeInTheDocument();
+  expect(screen.getByText("Ad waitlist signup rate").parentElement).toHaveTextContent("9.1%");
+  expect(screen.getByRole("region", { name: "Delivery and signups by ad" })).toHaveTextContent("9.1%");
+  expect(screen.getByText("Cost per waitlist signup").parentElement).toHaveTextContent("—");
   expect(screen.getByText("1.00%")).toBeInTheDocument();
   expect(screen.getByText("Cost per verified").parentElement).toHaveTextContent("—");
   fireEvent.click(screen.getByText("Enter ad results"));
@@ -93,7 +97,7 @@ it("shows the consented ad funnel, verified placement tags, previous revisions a
   const ad = "120252725164200564";
   const range = { zone: "UTC" as const, from: "2027-01-11T00:00", until: "2027-01-12T00:00", start: now - 86400000, end: now };
   const data = buildMeasurementReport({ events: [{ name: "page_view", page: "home", id: "e", visitor: "v", session: "s",
-    at: now - 10, analytics: true, marketing: false, replay: false, tags: { source: "ig", ad, medium: "paid", placement: "instagram_reels" } }],
+    at: now - 10, analytics: true, marketing: false, replay: false, tags: { source: "ig", ad, medium: "paid", revision: "v2", placement: "instagram_reels" } }],
     days: 1, now, range, truncated: false });
   data.costs = { entries: [{ ad, cents: 1200, revision: 2, impressions: 200, reach: 100, outbound: 4, landings: 3 }],
     history: [{ ad, cents: 900, updatedAt: now, revision: 1 }], truncated: false };
@@ -101,13 +105,16 @@ it("shows the consented ad funnel, verified placement tags, previous revisions a
     tasks: [{ ad, category: "Pick and place", checks: 2, failures: 0, retries: 1 }] };
   render(<VisitReportBody data={data} />);
   fireEvent.click(screen.getByText("Where people stop by ad"));
-  expect(screen.getByRole("table", { name: "Tagged placements and assets" })).toHaveTextContent("instagram reels");
+  const delivery = screen.getByRole("table", { name: "Tagged placements and assets" });
+  expect(delivery).toHaveTextContent("v2");
+  expect(delivery).toHaveTextContent("instagram reels");
+  expect(delivery).toHaveTextContent("Unknown");
   expect(screen.getByRole("table", { name: "Check journey by ad" })).toHaveTextContent("Packing boxes");
   fireEvent.click(screen.getByText("Tasks submitted by ad"));
   expect(screen.getByRole("region", { name: "Task mix" })).toHaveTextContent("Pick and place");
   fireEvent.click(screen.getByText("Previous spend entries"));
   expect(screen.getByRole("region", { name: "Spend history" })).toHaveTextContent("$9.00");
   expect(screen.getByText("Entered spend").parentElement).toHaveTextContent("$12.00");
-  fireEvent.click(screen.getByText("Delivery and verified signups by ad"));
-  expect(screen.getByRole("region", { name: "Delivery and verified signups by ad" })).toHaveTextContent("75.0%");
+  fireEvent.click(screen.getByText("Delivery and signups by ad"));
+  expect(screen.getByRole("region", { name: "Delivery and signups by ad" })).toHaveTextContent("75.0%");
 });

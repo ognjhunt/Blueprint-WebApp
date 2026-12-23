@@ -324,6 +324,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
   const failed = status === "failed" || status === "timeout";
   if (status === "busy" || status === "slow") return <div className="dj-advice" role="status">
     <strong className="dj-thinking">{status === "slow" ? "Still checking your job…" : "Checking your job…"}</strong>
+    <p>We’re checking what a robot could handle. We may ask for one more detail.</p>
     <JobSnapshot check={check} />
   </div>;
   if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;

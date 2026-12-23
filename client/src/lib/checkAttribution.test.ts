@@ -66,7 +66,7 @@ it.each(adRegistry)("checks every permitted Meta source and a distinct link for 
 
 it("keeps private, duplicate, free-form and malformed placement and asset values out", () => {
   saveChoices({ ...declined, analytics: true });
-  for (const extra of ["&utm_placement=x@y.org", "&fs_asset=myjob", "&utm_placement=feed&utm_placement=reels",
+  for (const extra of ["&fs_rev=v0", "&fs_rev=v1000", "&fs_rev=v1&fs_rev=v2", "&fs_rev=private", "&utm_placement=x@y.org", "&fs_asset=myjob", "&utm_placement=feed&utm_placement=reels",
     "&fs_asset=video_4x5_v2&token=private", "&fs_asset=still_4x5_v1#private", "&utm_placement=feed&fs_asset=video_9x16_v0"]) {
     history.replaceState({}, "", landing(packingAd, "fb", extra));
     expect(measurementPage()).toBeUndefined();
@@ -144,4 +144,40 @@ it("keeps an open staff tab quiet when the shared test expires", async () => {
     expect(post).not.toHaveBeenCalled();
     expect(firePixel).not.toHaveBeenCalled();
   } finally { stop?.(); }
+});
+
+it("keeps a no-email check on its own revision and clears the pinned format on a mixed ad arrival", () => {
+  const go = (extra: string) => history.replaceState({}, "", landing(packingAd, "ig", extra));
+  go("&fs_rev=v2&fs_asset=video_4x5_v2");
+  expect(check()).toEqual({});
+  saveChoices({ ...declined, analytics: true });
+  const pinned = check();
+  expect(pinned.tags).toMatchObject({ ad: packingAd, revision: "v2", asset: "video_4x5_v2" });
+  go("&fs_rev=v2");
+  const mixed = check();
+  expect(mixed.session).not.toBe(pinned.session);
+  expect(mixed.tags.revision).toBe("v2");
+  expect(mixed.tags.asset).toBeUndefined();
+  go("&fs_rev=v3");
+  const revised = check();
+  expect(revised.session).not.toBe(mixed.session);
+  history.replaceState({}, "", "/post");
+  expect(check().session).toBe(revised.session);
+  expect(check().tags.revision).toBe("v3");
+  go("");
+  expect(check().tags.revision).toBeUndefined();
+});
+
+it("drops an unfamiliar placement without losing the ad or carrying a previous placement forward", () => {
+  saveChoices({ ...declined, analytics: true });
+  const base = landing(packingAd, "ig", "&fs_rev=v2&fs_asset=video_9x16_v2&utm_placement=");
+  history.replaceState({}, "", base + "Instagram_Stories");
+  const seen = check();
+  expect(seen.tags.placement).toBe("instagram_stories");
+  history.replaceState({}, "", base + "new_inventory");
+  const next = check();
+  expect(next.tags).toMatchObject({ ad: packingAd, revision: "v2", asset: "video_9x16_v2" });
+  expect(next.tags.placement).toBeUndefined();
+  expect(next.session).not.toBe(seen.session);
+  expect(JSON.stringify(next)).not.toContain("new_inventory");
 });

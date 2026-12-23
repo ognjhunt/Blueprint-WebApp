@@ -67,6 +67,7 @@ export function measurementConfig() {
     analytics: env?.VITE_FULLSHIFT_ANALYTICS === "on",
     replay: env?.VITE_FULLSHIFT_REPLAY === "on",
     pixelId: env?.VITE_FULLSHIFT_ANALYTICS === "on" && /^[1-9][0-9]{5,24}$/.test(pixelId) ? pixelId : "",
+    metaClickMatching: env?.VITE_FULLSHIFT_META_CLICK_MATCHING === "1",
     usStartsOn: US_STARTS_ON,
     accountsTold: ACCOUNTS_TOLD,
   };

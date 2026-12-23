@@ -4,7 +4,7 @@ import { measure } from "./visitMetrics";
 
 /** A mounted form may be hidden inside a closed details element. Only count
  * actual intersections in a foreground tab, without capturing any content. */
-export function useMeasuredView(ref: RefObject<HTMLElement | null>, event: "result_visible" | "signup_shown", active: boolean) {
+export function useMeasuredView(ref: RefObject<HTMLElement | null>, event: "result_visible" | "signup_shown" | "waitlist_shown", active: boolean) {
   useEffect(() => {
     const target = ref.current;
     if (!target || !active || typeof IntersectionObserver === "undefined") return;

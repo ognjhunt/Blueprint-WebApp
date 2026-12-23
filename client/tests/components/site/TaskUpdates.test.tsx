@@ -1,81 +1,207 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TaskUpdates } from "@/components/site/TaskUpdates";
+import { CHOICES_CHANGED } from "@/lib/measurementConsent";
+import { PAY_PERMISSION } from "@/lib/matchDetails";
+import { REVIEW_PERMISSION } from "@/lib/paidSource";
+import { ROUNDUP_VERSION, WAITLIST_VERSION } from "@/lib/taskUpdates";
 
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: object) => headers }));
 
-let sent: any[];
-beforeEach(() => {
-  sent = [];
-  vi.stubGlobal("fetch", vi.fn(async (_input: string, init?: RequestInit) => {
-    sent.push(JSON.parse(String(init?.body)));
-    return new Response(JSON.stringify({ ok: true }), { status: 202 });
-  }));
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-21T12:00:00Z"));
-});
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+const metrics = vi.hoisted(() => ({ measure: vi.fn(), measureResponse: vi.fn(), reviewAd: vi.fn() }));
+vi.mock("@/lib/visitMetrics", () => ({
+  ...metrics,
+  measurementHeaders: () => ({ "X-Fullshift-Visit": "visit" }),
+}));
 
-const form = () => render(<TaskUpdates task={{ kind: "palletizing", task: "Stack sealed cases.", source: "accepted" }} />);
-function write(value: string) {
-  fireEvent.click(screen.queryByRole("button", { name: "Edit update description" }) ?? screen.getByLabelText("Description for private updates"));
-  fireEvent.change(screen.getByLabelText("Description for private updates"), { target: { value } });
+const received = () => new Response(JSON.stringify({ ok: true }), { status: 202 });
+const fetchMock = vi.fn<typeof fetch>();
+beforeEach(() => {
+  metrics.measure.mockClear();
+  metrics.measureResponse.mockClear();
+  metrics.reviewAd.mockReset();
+  fetchMock.mockReset().mockImplementation(async () => received());
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const job = { kind: "palletizing", task: "Stack sealed cases.", source: "accepted" } as const;
+const form = () => render(<TaskUpdates task={job} />);
+const watch = () => render(<TaskUpdates task={job} compact watch={{ clarify: vi.fn(), pay: 25 }} />);
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const sent = (call = 0) => JSON.parse(String(fetchMock.mock.calls[call][1]?.body));
+function email() {
+  change("Email for updates", "me@fixture.example");
 }
 async function send() {
-  fireEvent.change(screen.getByLabelText("Email for updates"), { target: { value: "me@fixture.example" } });
   await act(async () => { fireEvent.submit(screen.getByLabelText("Email for updates").closest("form")!); });
 }
-const retry = () => fireEvent.click(screen.getByRole("button", { name: "Review answers or retry" }));
 
-it("sends a description typed over two lines as one line", async () => {
+it("joins the waitlist in one step and normalizes an edited description", async () => {
   form();
-  write("Stack sealed cases.\nWrap each pallet.");
+  fireEvent.click(screen.getByRole("button", { name: "Edit update description" }));
+  change("Description for private updates", "Stack sealed cases.\nWrap each pallet.");
+  email();
   await send();
-  expect(sent[0].task).toBe("Stack sealed cases. Wrap each pallet.");
+
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledWith("/api/task-updates/waitlist", expect.objectContaining({
+    method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
+    headers: expect.objectContaining({ "X-Fullshift-Visit": "visit" }),
+  }));
+  expect(sent()).toEqual({ request: { kind: "palletizing", task: "Stack sealed cases. Wrap each pallet.", source: "edited",
+    email: "me@fixture.example", consent: WAITLIST_VERSION } });
+  expect(screen.getByRole("heading", { name: "Thanks for your request!" })).toHaveFocus();
+  expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when there’s a match for this job. Past unsubscribes still apply.");
+  expect(screen.queryByLabelText("Verification code")).toBeNull();
+  expect(screen.queryByLabelText("Email for updates")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
+  expect(metrics.measureResponse).not.toHaveBeenCalled();
 });
 
-it("says to wait when answers change right after a code was sent, which would not fit them", async () => {
+it("sends a normalized optional city", async () => {
   form();
-  write("Stack sealed cases.");
+  expect(screen.getByLabelText("Job site city (optional)")).not.toBeRequired();
+  change("Job site city (optional)", "  Coeur   d’Alene ");
+  email();
   await send();
-  retry();
-  await send();
-  expect(sent).toHaveLength(2);
-  expect(screen.getByLabelText("Verification code")).toBeInTheDocument();
-  retry();
-  fireEvent.change(screen.getByLabelText("Job state (optional)"), { target: { value: "TX" } });
-  await send();
-  expect(sent).toHaveLength(2);
-  expect(screen.getByRole("alert")).toHaveTextContent("Wait a minute, then send again.");
-  vi.setSystemTime(new Date("2026-12-21T12:01:01Z"));
-  await send();
-  expect(sent).toHaveLength(3);
-  expect(sent[2].state).toBe("TX");
-});
-
-it("puts the optional city with email and binds it to the verification request", async () => {
-  form();
-  const city = screen.getByLabelText("Job site city (optional)");
-  expect(city).not.toBeRequired();
-  fireEvent.change(city, { target: { value: "  Coeur   d’Alene " } });
-  await send();
-  expect(sent[0].city).toBe("Coeur d’Alene");
-  retry();
-  fireEvent.change(city, { target: { value: "Boise" } });
-  await send();
-  expect(sent).toHaveLength(1);
-  expect(screen.getByRole("alert")).toHaveTextContent("Wait a minute");
+  expect(sent().request.city).toBe("Coeur d’Alene");
 });
 
 it("accepts a blank city and explains how to correct invalid input", async () => {
   form();
-  const city = screen.getByLabelText("Job site city (optional)");
-  fireEvent.change(city, { target: { value: "21 Warehouse Road" } });
+  email();
+  change("Job site city (optional)", "21 Warehouse Road");
   await send();
-  expect(sent).toHaveLength(0);
+  expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("Enter just the city name");
-  fireEvent.change(city, { target: { value: "  " } });
+  change("Job site city (optional)", "  ");
   await send();
-  expect(sent[0]).not.toHaveProperty("city");
+  expect(sent().request).not.toHaveProperty("city");
+});
+
+it("retains optional matching details and sends roundup and pay only when selected", async () => {
+  watch();
+  fireEvent.click(screen.getByText("Improve your match"));
+  change("How are you involved in this job?", "team");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Monthly roundup of new robot demos" }));
+  expect(screen.getByRole("checkbox", { name: /pay/i })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /pay/i }));
+  email();
+  await send();
+  expect(sent().request).toMatchObject({ roundup: ROUNDUP_VERSION, details: { role: "team", wage: { hourly: 25, permission: PAY_PERMISSION } } });
+  expect(screen.queryByText("Improve your match")).toBeNull();
+});
+
+it("keeps the pay estimate and roundup out of an ordinary signup", async () => {
+  watch();
+  email();
+  await send();
+  expect(sent().request).not.toHaveProperty("roundup");
+  expect(sent().request.details?.wage).toBeUndefined();
+});
+
+it.each(["ad-a", "ad-b", undefined])("re-checks the opted-in review permission against the latest eligible ad (%s)", async currentAd => {
+  metrics.reviewAd.mockReturnValue("ad-a");
+  form();
+  const permission = screen.getByRole("checkbox", { name: /link this job’s review/i });
+  expect(permission).not.toBeChecked();
+  fireEvent.click(permission);
+  metrics.reviewAd.mockReturnValue(currentAd);
+  email();
+  await send();
+  expect(sent().reviewPermission).toBe(currentAd === "ad-a" ? REVIEW_PERMISSION : undefined);
+});
+
+it("clears the review checkbox when eligibility changes", async () => {
+  metrics.reviewAd.mockReturnValue("ad-a");
+  form();
+  fireEvent.click(screen.getByRole("checkbox", { name: /link this job’s review/i }));
+  metrics.reviewAd.mockReturnValue("ad-b");
+  act(() => { window.dispatchEvent(new Event(CHOICES_CHANGED)); });
+  expect(screen.getByRole("checkbox", { name: /link this job’s review/i })).not.toBeChecked();
+  email();
+  await send();
+  expect(sent()).not.toHaveProperty("reviewPermission");
+});
+
+it("keeps the answers and lets the site try again after a failure or invalid receipt", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ok: false }), { status: 202 }));
+  form();
+  email();
+  change("Job site city (optional)", "Boise");
+  await send();
+  expect(screen.getByRole("alert")).toHaveTextContent("The waitlist is temporarily unavailable");
+  await send();
+  expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t confirm your request");
+  await send();
+  expect(sent(2)).toEqual(sent(0));
+  expect(screen.getByRole("heading", { name: "Thanks for your request!" })).toBeInTheDocument();
+});
+
+it("keeps an old response from replacing the form for a different job", async () => {
+  let respond!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+  const view = form();
+  email();
+  await send();
+  view.rerender(<TaskUpdates task={{ ...job, task: "Stack open cartons." }} />);
+  await act(async () => { respond(received()); });
+  expect(screen.queryByText("Thanks for your request!")).toBeNull();
+  email();
+  await send();
+  expect(sent(1).request.task).toBe("Stack open cartons.");
+  expect(screen.getByRole("heading", { name: "Thanks for your request!" })).toBeInTheDocument();
+});
+
+it("edits matching details in the same tab without verifying or sending email again", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 }));
+  watch();
+  fireEvent.click(screen.getByText("Improve your match"));
+  change("How are you involved in this job?", "team");
+  email();
+  await send();
+  expect(screen.getByText("You can edit a new request here for 30 minutes.")).toBeInTheDocument();
+  expect(screen.getByLabelText("How are you involved in this job?")).toHaveValue("team");
+  change("Job site city (optional)", "Boise");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save details" })); });
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/task-updates/details");
+  expect(sent(1)).toMatchObject({ token: "local-edit", city: "Boise", details: { role: "team" } });
+  expect(sent(1)).not.toHaveProperty("email");
+  expect(screen.getByText("Your matching details are saved.")).toBeInTheDocument();
+
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save details" })); });
+  expect(screen.getByRole("alert")).toHaveTextContent("Use the private link in your welcome email to manage saved answers.");
+  expect(screen.queryByLabelText("Verification code")).toBeNull();
+});
+
+it("keeps the submitted question and answer when a late review changes the matching form", async () => {
+  let respond!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+  const firstQuestion = "Which boxes?";
+  const view = render(<TaskUpdates task={job} compact watch={{ question: firstQuestion, clarify: vi.fn() }} />);
+  fireEvent.click(screen.getByText("Improve your match"));
+  change(firstQuestion, "The blue boxes.");
+  email();
+  await send();
+  view.rerender(<TaskUpdates task={job} compact watch={{ question: "Which cartons?", clarify: vi.fn() }} />);
+  await act(async () => { respond(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 })); });
+  expect(screen.getByLabelText(firstQuestion)).toHaveValue("The blue boxes.");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save details" })); });
+  expect(sent(1).details.followUp).toEqual({ question: firstQuestion, answer: "The blue boxes." });
+});
+
+it("retains an unsent address across corrections and starts fresh after a completed signup", async () => {
+  const view = form();
+  email();
+  view.rerender(<TaskUpdates task={{ ...job, task: "Stack sealed cases on pallets." }} />);
+  expect(screen.getByLabelText("Email for updates")).toHaveValue("me@fixture.example");
+  await send();
+  expect(sent().request.task).toBe("Stack sealed cases on pallets.");
+  view.rerender(<TaskUpdates task={job} />);
+  expect(screen.getByLabelText("Email for updates")).toHaveValue("");
+  expect(screen.queryByText("Thanks for your request!")).toBeNull();
 });

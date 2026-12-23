@@ -8,8 +8,8 @@ import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHE
 import { VideoAttachment } from "./VideoAttachment";
 import { videoSeconds } from "@/lib/videoSeconds";
 import { afterIdle } from "@/lib/afterIdle";
-import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, isUntouchedExample, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
+import { FIND_JOBS_PATH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, parcelStarter, isUntouchedExample, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
@@ -89,7 +89,7 @@ function HeroExamples({ textareaId, filling, starters }: { starters: AdStarters 
       {starters.map(example => <li key={example.key}>
         <button type="button" data-measure-target="example" className="hero-starter" onClick={() => fill(fullerTypedExample(example.starter))} title={example.title}>
           {STARTER_ICONS[example.key] && <TaskIcon kind={STARTER_ICONS[example.key]} className="bench-task hero-starter-icon" />}
-          <span className="hero-example-title">{HERO_EXAMPLE_SHORT_TITLES[example.key] ?? example.title}</span>
+          <span className="hero-example-title">{example === parcelStarter ? example.title : HERO_EXAMPLE_SHORT_TITLES[example.key] ?? example.title}</span>
         </button>
       </li>)}
     </ul>
@@ -239,7 +239,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   return (
     <form className="hero-box" onSubmit={submit}>
       <div className="hero-box-describe">
-        <label htmlFor={boxId}>{paid ? "What do you do by hand, how often, and what changes?" : HERO_BOX_LABEL}</label>
+        <label htmlFor={boxId}>{paid ? "What do you do by hand, how often, and what gets in the way?" : HERO_BOX_LABEL}</label>
       </div>
       <div className={video ? "hero-box-field has-video" : "hero-box-field"}>
         <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
@@ -276,7 +276,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
       </div>
       {video && <p className="hero-box-video-note" id={videoNoteId}>Video added: {video.name}. {JOB_CHECK_VIDEO_STATEMENT}</p>}
       {videoProblem && <p className="hero-box-video-error" role="alert">{videoProblem}</p>}
-      <p className="pp-note hero-free"><span id="home-check"><JobCheckNotice /></span> {!paid && <span id="home-free">{FREE_FOR_BOTH}</span>}{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
+      <p className="pp-note hero-free"><span id="home-check"><JobCheckNotice /></span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
     </form>
   );
 }

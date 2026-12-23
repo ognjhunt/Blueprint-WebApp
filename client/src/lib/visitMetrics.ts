@@ -2,12 +2,20 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "./pilotOffers";
 import { isRobotKind } from "./robotKinds";
 import { getCsrfToken } from "./csrf";
 import { clearPixel, firePixel } from "./metaPixel";
-import { MEASUREMENT_ID } from "./metaMeasurement";
+import { measurementConfig } from "./client-env";
+import { META_CLICK_HEADER, META_CLICK_ID, META_CLICK_LIFETIME, META_NOTICE, recentMetaClick, MEASUREMENT_ID } from "./metaMeasurement";
 import { staffQaActive } from "./staffQa";
-import { assetTag, eligibleReviewAd, placementTag, testCampaign } from "./paidSource";
+import { assetTag, eligibleReviewAd, placementTag, revisionTag, testCampaign } from "./paidSource";
 import { getCampaignTags, landingExample } from "./campaignTags";
 import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
 import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
+
+declare global {
+  interface Window {
+    __fullshiftEdit?: string;
+    __fullshiftPrivateEdit?: true;
+  }
+}
 
 const VISITOR = "fullshift.measurement.visitor.v1";
 const SESSION = "fullshift.measurement.session.v1";
@@ -29,7 +37,7 @@ let staffDocument = false;
 
 /** Exact public pages only. An invitation token, private hash or unexpected query fails closed. */
 export function measurementPage(): MeasurePage | undefined {
-  if (typeof window === "undefined" || privateEntry || location.hash) return;
+  if (typeof window === "undefined" || privateEntry || window.__fullshiftPrivateEdit || location.hash) return;
   if (installed && staffQaActive()) staffDocument = true;
   else if (staffDocument) return;
   const page = (Object.keys(PAGE_PATHS) as MeasurePage[]).find(k => PAGE_PATHS[k] === location.pathname);
@@ -38,9 +46,13 @@ export function measurementPage(): MeasurePage | undefined {
   for (const [key, value] of params) {
     if (params.getAll(key).length !== 1) return;
     if (page === "home" && key === "fs_example" && value !== "generic" && landingExample(location.search) === value) continue;
-    if (key === "utm_placement" || key === "fs_asset") {
+    if (key === "utm_placement" || key === "fs_asset" || key === "fs_rev") {
       const tags = getCampaignTags(location.search);
-      if (tags.ad && (key === "utm_placement" ? tags.placement : tags.asset)) continue;
+      const field = { utm_placement: "placement", fs_asset: "asset", fs_rev: "revision" } as const;
+      if (tags.ad && tags[field[key]]) continue;
+      // A new Meta placement name must not erase the known ad. Drop the
+      // unrecognized slug here. Only allowlisted values can enter tags.
+      if (tags.ad && key === "utm_placement" && /^[a-z0-9_-]{1,64}$/i.test(value)) continue;
       return;
     }
     // Only validate directory facets. They never enter event tags.
@@ -64,6 +76,7 @@ function safeTags(input: MeasureSource): MeasureSource {
     if (typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value)) tags[key] = value;
   }
   if (tags.ad && placementTag(input.placement)) tags.placement = placementTag(input.placement);
+  if (tags.ad && input.revision && revisionTag.test(input.revision)) tags.revision = input.revision;
   if (tags.ad && input.asset && assetTag.test(input.asset)) tags.asset = input.asset;
   return tags;
 }
@@ -74,8 +87,8 @@ function changedArrival(tags: MeasureSource, prior?: MeasureSource) {
   if (testCampaign(tags) && !testCampaign(prior)) return true;
   if (!tags.ad) return false;
   return tags.ad !== prior?.ad || tags.source !== prior.source || tags.campaign !== prior.campaign ||
-    !!(tags.adset && tags.adset !== prior.adset) || !!(tags.placement && tags.placement !== prior.placement) ||
-    !!(tags.asset && tags.asset !== prior.asset);
+    !!(tags.adset && tags.adset !== prior.adset) || tags.placement !== prior.placement ||
+    tags.asset !== prior.asset || tags.revision !== prior.revision;
 }
 
 function context(page: MeasurePage): VisitContext | undefined {
@@ -126,13 +139,21 @@ export function reviewAd() {
   } catch { /* Private browsing or unavailable storage leaves the choice off. */ }
 }
 
-export function measurementHeaders(forCheck?: "check"): Record<string, string> {
+// A real document navigation supplies the click time. A refresh, history traversal or
+// internally constructed URL cannot give an old identifier a fresh lifetime.
+let metaClickHeader: string | undefined;
+
+export function measurementHeaders(outcome?: "check" | "conversion"): Record<string, string> {
   try {
     const page = measurementPage();
     const visit = page && context(page);
     if (!visit) return {};
-    const checkAdNotice = forCheck && visit.analytics ? currentChoices().checkAdNotice : undefined;
-    return { "X-Fullshift-Visit": JSON.stringify({ ...visit, checkAdNotice }) };
+    const checkAdNotice = outcome === "check" && visit.analytics ? currentChoices().checkAdNotice : undefined;
+    return {
+      "X-Fullshift-Visit": JSON.stringify({ ...visit, checkAdNotice }),
+      ...(outcome && visit.marketing && currentChoices().explicitMarketing && metaClickHeader && recentMetaClick(metaClickHeader)
+        ? { [META_CLICK_HEADER]: metaClickHeader } : {}),
+    };
   } catch { return {}; }
 }
 
@@ -155,7 +176,7 @@ async function transmit(event: ClientMeasurement) {
     const token = await getCsrfToken({ refresh });
     const choices = currentChoices();
     if (staffAtCapture !== staffQaActive() || (staffDocument && !staffAtCapture)) return;
-    if (!choices.analytics || (event.replay && !choices.replay)) return;
+    if (window.__fullshiftPrivateEdit || !choices.analytics || (event.replay && !choices.replay)) return;
     const response = await fetch("/api/measurement", {
       method: "POST", credentials: "same-origin", referrerPolicy: "no-referrer", keepalive: true,
       headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
@@ -207,6 +228,30 @@ export function installVisitMetrics() {
   let lastViewedSession: string | undefined;
   let pixelViewed = false;
   let arrival: MeasureSource | undefined, staff = false;
+  let mayCaptureLanding = measurementConfig().metaClickMatching;
+  let clickExpiry: number | undefined;
+  function clearClick() {
+    window.clearTimeout(clickExpiry);
+    mayCaptureLanding = false;
+    metaClickHeader = undefined;
+  }
+  function syncClick(page: MeasurePage | undefined, choices: ReturnType<typeof currentChoices>, internal: boolean) {
+    if (!page || internal || (!choices.marketing && choices.decided) || (metaClickHeader && !choices.explicitMarketing)) {
+      clearClick();
+      return;
+    }
+    if (!mayCaptureLanding || !choices.explicitMarketing) return;
+    mayCaptureLanding = false;
+    const entry = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const at = Math.floor(performance.timeOrigin);
+    if (entry?.type !== "navigate" || entry.name !== location.href || !Number.isSafeInteger(at) ||
+        at > Date.now() || Date.now() - at >= META_CLICK_LIFETIME) return;
+    const ids = new URLSearchParams(location.search).getAll("fbclid");
+    if (ids.length === 1 && META_CLICK_ID.test(ids[0])) {
+      metaClickHeader = META_NOTICE + " fb.1." + at + "." + ids[0];
+      clickExpiry = window.setTimeout(clearClick, at + META_CLICK_LIFETIME - Date.now());
+    }
+  }
   function flush() {
     const now = Date.now();
     const activeMs = Math.min(ACTIVE_IDLE, Math.max(0, Math.min(now, latestActivity + ACTIVE_IDLE) - measuredAt));
@@ -220,6 +265,8 @@ export function installVisitMetrics() {
     const incoming = next ? getCampaignTags() : {};
     const nextStaff = staffQaActive();
     const newArrival = changedArrival(incoming, arrival) || staff !== nextStaff;
+    if (arrival && newArrival) clearClick();
+    syncClick(next, choices, nextStaff || testCampaign(incoming));
     if (marketing && (!choices.marketing || (page && !next) || nextStaff || testCampaign(incoming))) clearPixel();
     if (!newArrival && next === page && analytics === choices.analytics && marketing === choices.marketing) return;
     // Do not assign the previous page's active time to the next paid arrival.
@@ -298,7 +345,7 @@ export function installVisitMetrics() {
   }
   function stored(event: StorageEvent) { if (!event.key || event.key === CHOICES_KEY) sync(); }
   function tick() { sync(); if (!document.hidden) flush(); }
-  function leave() { if (!document.hidden) flush(); }
+  function leave() { clearClick(); if (!document.hidden) flush(); }
   installed = true;
   sync();
   window.addEventListener(CHOICES_CHANGED, sync);
@@ -317,6 +364,7 @@ export function installVisitMetrics() {
   return () => {
     installed = false;
     staffDocument = false;
+    clearClick();
     clearInterval(interval);
     window.removeEventListener(CHOICES_CHANGED, sync);
     window.removeEventListener("storage", stored);

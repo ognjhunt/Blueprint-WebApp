@@ -1,4 +1,4 @@
-import { adRegistry, assetTag, campaignLanding, numericAd, paidSource, pilotAdSet, placementTag } from "./paidSource";
+import { adRegistry, assetTag, campaignLanding, numericAd, paidSource, pilotAdSet, placementTag, revisionTag } from "./paidSource";
 import type { MeasureSource } from "./measurementContract";
 
 // Only the current public URL. The separate arrival record may belong to a private page.
@@ -18,6 +18,8 @@ export function getCampaignTags(search = typeof window === "undefined" ? "" : wi
     if (ad && numericAd.test(ad)) {
       tags.ad = ad;
       const placement = placementTag(slug("utm_placement"));
+      const revision = slug("fs_rev");
+      if (revision && revisionTag.test(revision)) tags.revision = revision;
       const asset = slug("fs_asset");
       if (placement) tags.placement = placement;
       if (asset && assetTag.test(asset)) tags.asset = asset;
@@ -27,7 +29,7 @@ export function getCampaignTags(search = typeof window === "undefined" ? "" : wi
   return tags;
 }
 
-export const adExamples = ["pack", "pick", "palletize", "fold"] as const;
+export const adExamples = ["pack", "pick", "palletize", "fold", "sort", "totes"] as const;
 export type AdExample = typeof adExamples[number];
 
 // Use the same decision for the first HTML response and in-page navigation. Never
@@ -56,6 +58,7 @@ export function checkDestination(url: URL): string {
       if (tags.ad) url.searchParams.set("utm_content", tags.ad);
       if (tags.adset) url.searchParams.set("utm_term", tags.adset);
       if (tags.placement) url.searchParams.set("utm_placement", tags.placement);
+      if (tags.revision) url.searchParams.set("fs_rev", tags.revision);
       if (tags.asset) url.searchParams.set("fs_asset", tags.asset);
     }
   }

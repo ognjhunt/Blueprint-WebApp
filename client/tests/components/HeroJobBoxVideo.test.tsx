@@ -11,7 +11,7 @@ const metrics = vi.hoisted(() => ({ measure: vi.fn() }));
 vi.mock("@/lib/visitMetrics", () => metrics);
 vi.mock("@/lib/videoSeconds", () => ({ videoSeconds: vi.fn() }));
 
-const box = () => screen.getByRole("textbox", { name: "What do you do, and what would you like to improve?" });
+const box = () => screen.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" });
 const picker = () => screen.getByLabelText("Choose a video") as HTMLInputElement;
 function clip(name = "packing line.mp4", size = 24_500_000) {
   const file = new File(["made-up bytes"], name, { type: "video/mp4" });

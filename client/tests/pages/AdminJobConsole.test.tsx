@@ -71,8 +71,8 @@ beforeEach(() => {
     return json({ error: "unexpected" }, 500);
   });
   vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
-    if (path.endsWith("/staff/activity")) return json({ checks: 4, verified: 1, qualified: 0,
-      ads: [{ ad: "120252737435520564", checks: 2, verified: 1, qualified: 0 }] });
+    if (path.endsWith("/staff/activity")) return json({ checks: 4, verified: 1, waitlisted: 2, qualified: 0,
+      ads: [{ ad: "120252737435520564", checks: 2, verified: 1, waitlisted: 2, qualified: 0 }] });
     if (path.endsWith("/staff/review") && options?.body === "{}") return json({ rows: [], cursor: null });
     return fetchMock(path, options);
   });
@@ -505,7 +505,7 @@ it("reviews one private criterion and clears approval when the company changes",
     const body = JSON.parse(String(init?.body));
     if (action === "review") {
       expect(body).toEqual({ state: "TX" });
-      return json({ rows: [{ id: "request", task: "Pack bottles", kind: "packing_kitting", state: "TX", verifiedAt: 1, alerts: 0, failed: 0,
+      return json({ rows: [{ id: "request", task: "Pack bottles", kind: "packing_kitting", state: "TX", waitlistedAt: 1, welcomeFailed: true, alerts: 0, failed: 0,
         criterion: { barrier: "pace", minimum: { unit: "good_units_hour", value: 200 } } }], cursor: null });
     }
     expect(body.change).toEqual({ offer: slug, proof: { source: "https://fixture.example/test", goodUnitsPerHour: 220 } });
@@ -514,7 +514,7 @@ it("reviews one private criterion and clears approval when the company changes",
     return new Response(null, { status: 202 });
   });
   renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Verified signups" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Waitlist and requests" }));
   await screen.findByText("No matching signups on this page.");
   fireEvent.click(screen.getByText("Filter requests and find matches"));
   // The row's own form comes after "Start from a change", which has a company link field too.
@@ -523,6 +523,9 @@ it("reviews one private criterion and clears approval when the company changes",
   expect(actions).toEqual([]);
   fireEvent.click(screen.getByText("Review requests"));
   expect(await screen.findByText("At least 200 good units an hour")).toBeInTheDocument();
+  expect(screen.getByText(/^Joined waitlist /)).toBeInTheDocument();
+  expect(screen.getByText("Welcome email failed.")).toBeInTheDocument();
+  expect(screen.queryByText(/^Email verified /)).toBeNull();
   fireEvent.click(screen.getByText("Check a company"));
   await fill("Fullshift company link", "https://tryblueprint.io/companies/" + slug);
   await fill("Measured good units per hour", "220");
@@ -554,7 +557,7 @@ it("starts from a change, lists only the requests it fits, and prefills that lin
     return new Response(null, { status: 202 });
   });
   renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Verified signups" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Waitlist and requests" }));
   await screen.findByText("No matching signups on this page.");
   fireEvent.click(screen.getByText("Filter requests and find matches"));
   const start = await screen.findByRole("form", { name: "Start from a change" });
@@ -585,7 +588,7 @@ it("searches by a reviewed evidence key and pages with the same change", async (
       criterion: { barrier: "pace" } }], cursor: body.cursor ? null : "e".repeat(40) });
   });
   renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Verified signups" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Waitlist and requests" }));
   await screen.findByText("No matching signups on this page.");
   fireEvent.click(screen.getByText("Filter requests and find matches"));
   const start = await screen.findByRole("form", { name: "Start from a change" });

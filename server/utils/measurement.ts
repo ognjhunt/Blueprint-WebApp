@@ -1,4 +1,4 @@
-import { placements, assetTag, CHECK_AD_NOTICE, testCampaign, paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
+import { placements, assetTag, revisionTag, CHECK_AD_NOTICE, testCampaign, paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
@@ -28,9 +28,10 @@ const paidId = z.string().regex(numericAd);
 const tags = z.strictObject({
   source: tag.optional(), medium: tag.optional(), campaign: tag.optional(), ref: tag.optional(),
   ad: paidId.optional(), adset: paidId.optional(),
+  revision: z.string().regex(revisionTag).optional(),
   placement: z.enum(placements).optional(), asset: z.string().regex(assetTag).optional(),
 }).refine(value => {
-  if ((value.placement || value.asset) && !value.ad) return false;
+  if ((value.placement || value.asset || value.revision) && !value.ad) return false;
   if (!value.ad && !value.adset) return true;
   return paidSource(value.source, value.medium);
 });
@@ -150,7 +151,7 @@ export async function ingestMeasurement(req: Request) {
   return "accepted";
 }
 
-const META_OUTCOMES: ReadonlySet<OutcomeName> = new Set(["email_verified", "job_posted", "check_completed"]);
+const META_OUTCOMES: ReadonlySet<OutcomeName> = new Set(["email_verified", "waitlist_joined", "job_posted", "check_completed"]);
 
 // Called on the server's successful business path. Measurement must never change its result.
 export function recordOutcome(req: Request, res: Response, name: OutcomeName, stableKey?: string, signup?: { cityProvided: boolean; reviewPermission?: typeof REVIEW_PERMISSION; at?: number; internalTest?: boolean }): void {
@@ -164,15 +165,18 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
     const meta = !internal && ctx.marketing && META_OUTCOMES.has(name);
     if (!ctx.analytics && !meta) return;
     const id = stableKey ? dailyCapSubjectKey("measurement-" + name, stableKey) : randomUUID();
-    if (meta && !res.headersSent) res.set("X-Fullshift-Conversion", JSON.stringify({ name, id }));
+    // The new one-step endpoint has the same public receipt for duplicate, suppressed
+    // and new addresses. A browser conversion header would reveal membership.
+    if (meta && name !== "waitlist_joined" && !res.headersSent) res.set("X-Fullshift-Conversion", JSON.stringify({ name, id }));
     // Marketing-only consent cannot create a first-party record. Meta deduplicates the stable ID.
     if (!ctx.analytics) {
       if (meta) background(forwardMeta(req, name, id, ctx.page));
       return;
     }
-    const event = { ...ctx, id, name, ...(internal ? { internalTest: true as const } : {}), at: name === "email_verified" && signup?.at ? signup.at : Date.now() };
+    const signupOutcome = name === "email_verified" || name === "waitlist_joined";
+    const event = { ...ctx, id, name, ...(internal ? { internalTest: true as const } : {}), at: signupOutcome && signup?.at ? signup.at : Date.now() };
     // Keep field completion on the first-party record only. Never forward it.
-    const stored: MeasurementEvent = name === "email_verified" && typeof signup?.cityProvided === "boolean"
+    const stored: MeasurementEvent = signupOutcome && typeof signup?.cityProvided === "boolean"
       ? { ...event, cityProvided: signup.cityProvided,
           ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
             ? { reviewPermission: REVIEW_PERMISSION } : {}) } : event;

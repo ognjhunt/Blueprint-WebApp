@@ -18,6 +18,13 @@
           }
         }
         if (!posting) return;
+        if (/^\/post\/?$/i.test(location.pathname) && /^#edit-updates=/.test(location.hash)) {
+          var edit = location.hash.slice("#edit-updates=".length);
+          window.__fullshiftPrivateEdit = true;
+          window.__fullshiftEdit = /^[a-f0-9]{40}\.[a-f0-9]{64}$/.test(edit) ? edit : "";
+          history.replaceState(history.state, "", location.pathname);
+          return;
+        }
         if (/^#review-match=[a-f0-9]{64}$/.test(location.hash)) {
           window.__fullshiftReview = location.hash.split("=")[1];
           history.replaceState(history.state, "", location.pathname);
