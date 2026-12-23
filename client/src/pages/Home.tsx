@@ -54,12 +54,6 @@ export default function Home() {
   const paid = !!example;
   const landing = useMemo(() => example && example !== "generic" ? adLanding(example) : undefined, [example]);
   const clips = landing?.clips ?? HOME_CLIPS;
-  const summaries = {
-    pack: "See if a robot could pack your mix of orders and where it may need help. Free. No email needed.",
-    pick: "See if a robot could pick items from your shelves and where it may need help. Free. No email needed.",
-    fold: "See if a robot could fold and stack towels in your laundry and where it may need help. Free. No email needed.",
-    palletize: "See if a robot could stack cases from your line and where it may need help. Free. No email needed.",
-  };
   const [typing, setTyping] = useState(false);
   return (
     <>
@@ -75,7 +69,7 @@ export default function Home() {
             <div className="home-hero-left">
               <div className="home-headline">
                 <h1 id="home-title"><Broken text={HOME_TITLE} before="handle this" /></h1>
-                <p id="home-summary" className="pp-hero-sub">{example && example !== "generic" ? summaries[example] : paid ? "See what a robot could handle today. Free check. No email needed." : <>{HOME_SUB_LINE} <span id="home-free">{FREE_FOR_BOTH}</span></>}</p>
+                <p id="home-summary" className="pp-hero-sub">{paid ? landing?.summary ?? "See what a robot could handle today. Free check. No email needed." : <>{HOME_SUB_LINE} <span id="home-free">{FREE_FOR_BOTH}</span></>}</p>
               </div>
               <HeroJobBox paid={paid} starters={landing?.starters} onTypingChange={setTyping} />
             </div>
