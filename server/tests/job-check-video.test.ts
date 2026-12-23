@@ -10,6 +10,7 @@ import {
   JOB_CHECK_VIDEO_TRIES_A_DAY, JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoAvailable,
   jobCheckVideoCollection as collection, jobCheckVideoModel, jobCheckVideoReading, jobCheckVideoStatus, purgeJobCheckVideos, storeJobCheckVideo, type JobCheckVideoDeps,
 } from "../utils/jobCheckVideo";
+import { decryptBoundFieldValue } from "../utils/field-encryption";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore, storageAdmin: null,
@@ -136,7 +137,11 @@ describe("a video added to a job check", () => {
     expect(stored()[0][1]).toMatchObject({ status: "read" });
     // The summary stands; the two lines with contact details, the non-text one and the over-long one are gone; an empty list adds nothing.
     expect(await jobCheckVideoReading(id, d)).toBe(`${SUMMARY} Steps seen: open the carton; place jars inside. Items handled: glass jars.`);
-    expect(JSON.stringify(stored()[0][1])).not.toMatch(/cycle|units_per_hour|550/);
+    // Looked for inside the seal and in the plain fields. The sealed text and the random id are left out: either can hold "550" by chance.
+    const { sealedReading, ...plain } = stored()[0][1] as Record<string, unknown>;
+    const kept = await decryptBoundFieldValue(sealedReading as never, `${collection}/${id}/reading`);
+    expect(kept).toContain("open the carton");
+    for (const text of [kept, JSON.stringify(plain).replaceAll(id, "")]) expect(text).not.toMatch(/cycle|units_per_hour|550/);
   });
 
   it("reads with Gemini Neon unless a setting names another model", async () => {
