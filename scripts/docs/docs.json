@@ -40,6 +40,7 @@
     "docs/runbooks/fullshift-website-measurement.md": "runbook",
     "docs/runbooks/account-data-deletion.md": "runbook",
     "docs/runbooks/account-notice-email.md": "runbook",
+    "docs/runbooks/assessment-pilot-preflight.md": "runbook",
     "docs/runbooks/beta-monitoring.md": "runbook",
     "docs/runbooks/capability-research.md": "runbook",
     "docs/runbooks/ci-gated-deploy-2026-07-16.md": {
