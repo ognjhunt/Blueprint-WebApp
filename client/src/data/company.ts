@@ -8,6 +8,8 @@
  */
 export const COMPANY = {
   legalName: "Blueprint Robotics, Inc.",
+  /** The company's name in email footers (owner, 2026-12-23). The legal pages keep `legalName`. */
+  emailName: "Fullshift Robotics",
   mailingAddress: "6801 Burnet Rd, Austin, TX 78757",
   emails: {
     hello: "hello@tryblueprint.io",
@@ -22,5 +24,5 @@ export const COMPANY = {
   visitServiceArea: "Austin metro",
 } as const;
 
-/** The company identity and current mailing address for every postal footer. */
-export const COMPANY_POSTAL_LINE = `${COMPANY.legalName} · ${COMPANY.mailingAddress}`;
+/** The company's name and current mailing address, for every email footer. */
+export const COMPANY_POSTAL_LINE = `${COMPANY.emailName} · ${COMPANY.mailingAddress}`;

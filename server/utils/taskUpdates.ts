@@ -9,7 +9,8 @@ import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encrypti
 import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
 import { consumeDailyCaps, dailyCapSubjectKey } from "./durableDailyCaps";
-import { appendCommercialEmailFooter, isEmailSuppressed } from "./email-suppression";
+import { appendCommercialEmailFooter, commercialUnsubscribeUrl, isEmailSuppressed } from "./email-suppression";
+import { CUSTOMER_JOB_EMAIL_IDENTITY, finePrint, renderBrandedEmailHtml, withoutFinePrintMarks } from "./emailLayout";
 import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_MS } from "./posterEmailCode";
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
@@ -46,7 +47,7 @@ const codeHash = (r: UpdateRequest, code: string) =>
   posterEmailCodeHash("private-task-" + digest(r), posterEmailKey(r.email)!, code);
 const stopCode = (id: string, nonce: string) => id + "." + posterEmailCodeHash("private-stop", id, nonce);
 const stopLine = (id: string, nonce: string) =>
-  `Manage updates or stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`;
+  finePrint(`Manage updates or stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`);
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 type ReviewLink = {
@@ -102,13 +103,16 @@ type Delivery = {
   key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
   lock?: string; purpose?: "welcome" | "manage";
 };
-type Letter = { purpose?: Delivery["purpose"]; subject: string; text: string; match?: { change: Change; preview: string; link?: ReviewLink } };
+type Letter = { purpose?: Delivery["purpose"]; subject: string; text: string; html?: string; match?: { change: Change; preview: string; link?: ReviewLink } };
 
 // Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
 // A retry must use the original bytes, including unsubscribe token, within Resend’s 24-hour window.
 async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
   const key = digest([id, nonce, letter.match?.preview ?? "verify"]);
-  const sealed = await encryptBoundFieldValue(JSON.stringify(letter), collection + "/" + id + "/" + key);
+  const { subject, text } = letter;
+  const html = renderBrandedEmailHtml({ subject, text, unsubscribeUrl: commercialUnsubscribeUrl(text) });
+  const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutFinePrintMarks(text), html }),
+    collection + "/" + id + "/" + key);
   return { delivery: { key, sealed, ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
 }
 
@@ -120,12 +124,12 @@ const editLease = (token: string, now: number) => ({ hash: digest(token), until:
 async function managementLetter(id: string, nonce: string, email: string, now: number, welcome: boolean) {
   const token = id + "." + randomBytes(32).toString("hex");
   const intro = welcome
-    ? "You’re on the Fullshift list. We’ll email you when we find a match for your job. You don’t need to do anything else."
+    ? "We’ll email you when we find a match for your job. You don’t need to do anything else."
     : "You asked for a new link to manage your Fullshift request.";
   const text = appendCommercialEmailFooter({ email, scope: "optional_updates",
-    text: [intro, "View or edit your saved answers within 24 hours. This private link works once. Don’t forward it.",
-      appOrigin() + "/post#edit-updates=" + token,
-      "If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code.",
+    text: [intro, "This private link works once and expires in 24 hours. Don’t forward it.",
+      "View or edit your answers:\n" + appOrigin() + "/post#edit-updates=" + token,
+      finePrint("If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code."),
       stopLine(id, nonce)].join("\n\n") });
   return { manage: { hash: digest(token), until: now + 86400000 },
     ...await enqueue(id, randomBytes(24).toString("hex"), {
@@ -226,7 +230,7 @@ export async function requestUpdate(r: UpdateRequest, ip: string, internalTest =
     const nonce = active(row) ? row.nonce : randomBytes(24).toString("hex");
     const queuedLetter = await enqueue(id, randomBytes(24).toString("hex"), {
       subject: "Verify your Fullshift update request",
-      text: `Enter ${code} in the form where you asked for updates about ${jobKindLabel(r.kind)}. ${r.roundup ? "You also requested the monthly robotics roundup. " : ""}If you didn’t ask, ignore this message.\n${stopLine(id, nonce)}`,
+      text: `Enter ${code} in the form where you asked for updates about ${jobKindLabel(r.kind)}. ${r.roundup ? "You also requested the monthly robotics roundup. " : ""}If you didn’t ask, ignore this message.\n\n${stopLine(id, nonce)}`,
     }, now);
     if (active(row)) {
       // A new challenge cannot change the verified answers or stop an existing subscription.
@@ -585,7 +589,9 @@ export async function deliverOne(id: string) {
       tx.set(ref, clearLetter(row));
       return;
     }
-    const mail = { to: request.email, subject: letter.subject, text: letter.text };
+    // A letter queued by an older release has no HTML part. It goes out as it was, so a retry still matches its key.
+    const mail = { to: request.email, subject: letter.subject, text: letter.text,
+      ...(letter.html ? { html: letter.html, ...CUSTOMER_JOB_EMAIL_IDENTITY } : {}) };
     if (demo) {
       tx.set(store.collection(mailbox).doc(id), { ...mail, expires_at: row.expires_at });
       tx.set(ref, { ...clearLetter(row), ...(match && active(row) ? markSent(row, match.key, letter.match?.link) : {}) });

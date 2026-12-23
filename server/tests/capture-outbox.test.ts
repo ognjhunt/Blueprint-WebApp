@@ -249,8 +249,8 @@ describe("delivery sends what is pending, once", () => {
     );
     // Every message leaves in the branded layout, text and HTML alike.
     const sent = sendEmailMock.mock.calls[0][0];
-    expect(sent.text).toMatch(/^b\n\n--\nBlueprint Robotics, Inc\. · 6801 Burnet Rd/);
-    expect(sent.html).toContain("Blueprint Robotics, Inc. · 6801 Burnet Rd, Austin, TX 78757");
+    expect(sent.text).toMatch(/^b\n\n--\nFullshift Robotics · 6801 Burnet Rd/);
+    expect(sent.html).toContain("Fullshift Robotics · 6801 Burnet Rd, Austin, TX 78757");
   });
 
   it("clears the address, subject, body and reply address of every kind at send, keeping what the record needs", async () => {

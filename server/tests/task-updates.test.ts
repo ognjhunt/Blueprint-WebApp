@@ -1211,6 +1211,28 @@ it("never re-enrolls suppressed or bounced addresses or overwrites an existing v
   expect((await post("details",{token:response.body.editToken,city:"Austin"})).status).toBe(409);
 });
 
+it("sends every request email under the Fullshift name, logo and company, with a text part that has no layout marks", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(accepted);
+  await post("waitlist", { request: waitlist });
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  await requestUpdate({ ...request, task: "Stack open cartons." }, "fake");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  for (const [letter] of send.mock.calls) {
+    expect(letter).toMatchObject({ fromName: "Fullshift", fromEmail: "hello@tryblueprint.io", replyTo: "hello@tryblueprint.io" });
+    expect(letter.html).toContain("/brand/email-wordmark-");
+    expect(letter.html).toContain("Fullshift Robotics · 6801 Burnet Rd");
+    expect(letter.text + letter.html).not.toMatch(/\[fine\]|Blueprint/);
+  }
+  const { text, html } = send.mock.calls[0][0];
+  const link = text.match(/https:\S+#edit-updates=\S+/)![0];
+  expect(html).toContain(`href="${link}"`);
+  expect(html).toContain(">View or edit your answers</a>");
+  expect(html).toContain(`href="${text.match(/Unsubscribe from [^\n:]+: (\S+)/)![1]}"`);
+  expect(html).toContain(text.match(/stop code:\n(\S+)/)![1]);
+  expect(html).not.toMatch(/Fragile cartons|Stack sealed cases|Fort Worth/);
+});
+
 it("queues only reviewed public terms for new waitlist members, without a link disclosing private text", async () => {
   await post("waitlist", { request: { ...waitlist, criterion: { barrier: "pace", minimum: { value: 193, unit: "good_units_hour" } } } });
   const id = record()[0].split("/")[1];
