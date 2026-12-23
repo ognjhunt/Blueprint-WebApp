@@ -8,8 +8,9 @@ import { JOB_CHECK_VIDEO_STATEMENT_VERSION } from "../../client/src/lib/jobCheck
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import {
   JOB_CHECK_VIDEO_TRIES_A_DAY, JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, deleteJobCheckVideo, jobCheckVideoAvailable,
-  jobCheckVideoCollection as collection, jobCheckVideoModel, jobCheckVideoReading, jobCheckVideoStatus, purgeJobCheckVideos, storeJobCheckVideo, type JobCheckVideoDeps,
+  jobCheckVideoCollection as collection, jobCheckVideoModel, videoUsageCollection, jobCheckVideoReading, jobCheckVideoStatus, purgeJobCheckVideos, storeJobCheckVideo, type JobCheckVideoDeps,
 } from "../utils/jobCheckVideo";
+import { GeminiVideoError } from "../agents/adapters/gemini-video";
 import { decryptBoundFieldValue } from "../utils/field-encryption";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
@@ -223,6 +224,28 @@ describe("a video added to a job check", () => {
     const second = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, hung);
     expect(await jobCheckVideoStatus(second.id, hung)).toBe("reading");
     expect(await jobCheckVideoStatus(second.id, { ...hung, now: () => NOW + 10 * 60_000 + 1 })).toBe("unread");
+  });
+
+  it("keeps what a reading used apart from the video, so its cost outlives one that is deleted", async () => {
+    const used = () => [...state.docs.entries()].filter(([key]) => key.startsWith(videoUsageCollection + "/")).map(([, row]) => row);
+    const usage = { promptTokenCount: 17_000, candidatesTokenCount: 500, thoughtsTokenCount: 400, totalTokenCount: 17_900 };
+    const d = deps({ read: vi.fn(async () => ({ text: reading(), model: "test-reader-001", usage })) });
+    const { id, done } = await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, d);
+    await done;
+    await deleteJobCheckVideo(id, d);
+    expect(stored()).toHaveLength(0);
+    // When, the model asked for and its tokens. Nothing says whose video it was or what it showed.
+    expect(used()).toEqual([{ at: NOW, expires_at: new Date(NOW + 365 * DAY).toISOString(), model: "gemini-4-neon", inputTokens: 17_000, cachedTokens: 0, outputTokens: 900 }]);
+    expect(JSON.stringify([...state.docs.entries()].filter(([key]) => key.startsWith(videoUsageCollection)))).not.toContain(id);
+
+    // An answer cut off part way was still paid for; one that never reported counts has none, not 0.
+    state.docs.clear();
+    for (const error of [new GeminiVideoError("gemini_video_incomplete", "cut off", { text: "", usage }), new Error("timed out")]) {
+      const failing = deps({ read: vi.fn(async () => { throw error; }) });
+      await (await storeJobCheckVideo(await upload(), JOB_CHECK_VIDEO_STATEMENT_VERSION, VISITOR, failing)).done;
+    }
+    expect(used()[0]).toMatchObject({ inputTokens: 17_000, outputTokens: 900 });
+    expect(used()[1]).not.toHaveProperty("inputTokens");
   });
 
   it("has no status and no reading for an id it does not hold, a malformed one, or one past its time", async () => {

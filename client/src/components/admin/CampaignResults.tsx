@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { AdEntry, VisitReportData } from "@/types/measurementReport";
-import { costMetrics, creativeNames, estimateCost, type ModelUsage } from "@/lib/campaignCosts";
+import { costMetrics, creativeNames } from "@/lib/campaignCosts";
 import { parseWindow, wallTime, DAY, type WindowInput } from "@/lib/reportWindow";
 import { numericAd, testCampaign } from "@/lib/paidSource";
 
@@ -69,20 +69,6 @@ function EntryForm({ ads, entries, save }: { ads: string[]; entries: AdEntry[]; 
       {message && <p role="status">{message}</p>}
     </form>
   </details>;
-}
-
-function ModelEstimate({ usage }: { usage: ModelUsage }) {
-  const [rates, change] = useState({ input: "", cached: "", output: "" });
-  const number = (raw: string) => raw.trim() ? Number(raw) : NaN;
-  const amount = estimateCost(usage, { input: number(rates.input), cached: number(rates.cached), output: number(rates.output) });
-  return <div>
-    <h3>{usage.model} · {usage.metered} of {usage.attempts} attempts with full token counts</h3>
-    <p>{usage.input} input tokens including {usage.cached} cached · {usage.output} output tokens</p>
-    <p>Enter your model rates in USD per million tokens for this interval. Rates stay on this screen.</p>
-    <div className="visit-cost-inputs">{(["input", "cached", "output"] as const).map(k => <label key={k}>{k === "input" ? "Uncached input" : k === "cached" ? "Cached input" : "Output"}
-      <input type="number" min={0} step="any" value={rates[k]} onChange={e => change({ ...rates, [k]: e.target.value })} /></label>)}</div>
-    <output>Estimated cost for metered attempts · {amount === null ? "Unavailable" : "$" + amount.toFixed(4)}</output>
-  </div>;
 }
 
 export function CampaignResults({ data, save }: { data: VisitReportData; save?: Save }) {
@@ -182,16 +168,6 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
             <td>{row.category}</td><td>{row.checks}</td><td>{row.failures}</td><td>{row.retries}</td><td>{(100 * row.retries / row.checks).toFixed(1)}%</td>
           </tr>)}</tbody>
         </table></div>}
-    </details>
-    <details className="visit-panel"><summary>AI usage and estimated cost</summary>
-      <p>All archived job check attempts during this interval, including retries. Separate video processing charges are excluded.</p>
-      {usage ? <>
-        {usage.truncated && <p role="alert">Only the first 10,000 attempts are included.</p>}
-        <p>{usage.attempts} attempts · {usage.completed} completed · {usage.failed} failed · {usage.slow} over 10 seconds · {usage.retries} retries · {usage.videoPasses} video rechecks</p>
-        <p>{usage.staff ?? 0} marked staff attempts included in operational usage.
-          {usage.p50Ms !== undefined && usage.p95Ms !== undefined && <> Median {(usage.p50Ms / 1000).toFixed(1)} s · 95th percentile {(usage.p95Ms / 1000).toFixed(1)} s for timed attempts.</>}</p>
-        {usage.models.map(model => <ModelEstimate key={model.model} usage={model} />)}
-      </> : <p>Usage unavailable.</p>}
     </details>
   </>;
 }

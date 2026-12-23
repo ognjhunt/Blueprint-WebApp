@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
-import { parseWindow } from "../../client/src/lib/reportWindow";
-import { entrySchema, readAdEntries, readUsage, saveAdEntry } from "../utils/campaignCosts";
+import { DAY, parseWindow } from "../../client/src/lib/reportWindow";
+import { billSchema, entrySchema, readAdEntries, readBills, readUsage, saveAdEntry, saveBill } from "../utils/campaignCosts";
 import { readMeasurementRange, readMeasurementWindow } from "../utils/measurement";
 import { readFacilities } from "../utils/facilityAttribution";
 import { buildMeasurementReport } from "../utils/measurementReport";
@@ -48,6 +48,19 @@ adminMeasurementRouter.post("/costs", requireExecutionRole, async (req, res) => 
   } catch { return res.status(503).json({ error: "Could not save ad results." }); }
 });
 
+adminMeasurementRouter.post("/bills", requireExecutionRole, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const user = res.locals.firebaseUser;
+  if (!user?.email_verified || user.localRouteProof) return res.sendStatus(403);
+  const parsed = z.strictObject({ bill: billSchema }).safeParse(req.body);
+  if (!parsed.success || parsed.data.bill.month > new Date().toISOString().slice(0, 7)) return res.status(400).json({ error: "Check the month and amounts." });
+  try {
+    const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
+    if (!dbAdmin) throw new Error();
+    return await saveBill(dbAdmin, parsed.data.bill) ? res.json({ ok: true }) : res.status(409).json({ error: "Bills changed. Reload before saving." });
+  } catch { return res.status(503).json({ error: "Could not save the bills." }); }
+});
+
 adminMeasurementRouter.get("/", async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   if (req.query.from !== undefined) {
@@ -57,13 +70,14 @@ adminMeasurementRouter.get("/", async (req, res) => {
     if (!range) return res.status(400).json(badRange);
     try {
       const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
-      const [window, costs, usage] = await Promise.all([
+      const [window, costs, usage, bills] = await Promise.all([
         readMeasurementRange(range.start, range.end),
         dbAdmin ? readAdEntries(dbAdmin, range).catch(() => null) : null,
         dbAdmin ? readUsage(dbAdmin, range).catch(() => null) : null,
+        dbAdmin ? readBills(dbAdmin, range).catch(() => null) : null,
       ]);
       const facilities = dbAdmin ? await readFacilities(dbAdmin, window, range, now).catch(() => null) : null;
-      return res.json({ ...buildMeasurementReport({ ...window, range, days: 1, now }), costs, usage, facilities });
+      return res.json({ ...buildMeasurementReport({ ...window, range, days: 1, now }), costs, usage, bills, facilities });
     } catch { return res.status(503).json({ error: "Website measurement is unavailable. Try again." }); }
   }
   const days = req.query.days ?? "7";
@@ -73,8 +87,15 @@ adminMeasurementRouter.get("/", async (req, res) => {
   try {
     const now = Date.now();
     const windowDays = days === "1" ? 1 : days === "7" ? 7 : 30;
-    const window = await readMeasurementWindow(windowDays, now);
-    return res.json(buildMeasurementReport({ ...window, days: windowDays, now }));
+    const { dbAdmin } = await import("../../client/src/lib/firebaseAdmin");
+    // The same days as the visits: whole UTC days, up to now.
+    const span = { start: (Math.floor(now / DAY) - windowDays + 1) * DAY, end: now };
+    const [window, usage, bills] = await Promise.all([
+      readMeasurementWindow(windowDays, now),
+      dbAdmin ? readUsage(dbAdmin, span, false).catch(() => null) : null,
+      dbAdmin ? readBills(dbAdmin, span).catch(() => null) : null,
+    ]);
+    return res.json({ ...buildMeasurementReport({ ...window, days: windowDays, now }), usage, bills });
   } catch {
     return res.status(503).json({ error: "Website measurement is unavailable. Try again." });
   }

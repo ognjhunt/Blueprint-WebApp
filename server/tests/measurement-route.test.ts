@@ -104,6 +104,24 @@ it("checks verified operator access and protects stored spend from stale edits o
   expect(await result.json()).toMatchObject({ costs: { entries: [{ ...entry, revision: 1 }] } });
 });
 
+it("saves a month's bills for a verified operator only, and returns them with the check costs", async () => {
+  const path = base + "/api/admin/measurement";
+  const month = new Date().toISOString().slice(0, 7);
+  const bill = { month, revision: 0, render: 7526, google: 0, workspace: 840, other: 0 };
+  const save = (headers = {}, row = {}) => fetch(path + "/bills", { method: "POST", body: JSON.stringify({ bill: { ...bill, ...row } }),
+    headers: { authorization: "ops", verified: "yes", "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid", ...headers } });
+  for (const headers of [{ authorization: "admin" }, { verified: "no" }, { proof: "local" }, { "x-csrf-token": "invalid" }]) {
+    expect((await save(headers)).status).toBe(403);
+  }
+  expect((await save({}, { month: "2099-01" })).status).toBe(400);
+  expect((await save({}, { note: "forbidden" })).status).toBe(400);
+  expect((await save()).status).toBe(200);
+  expect((await save()).status).toBe(409);
+  const report = await (await fetch(path + "?days=1", { headers: { authorization: "ops" } })).json();
+  expect(report).toMatchObject({ usage: { attempts: 0, checks: 0, videos: [] }, bills: { months: [{ ...bill, revision: 1 }], used: [{ month, from: month }] } });
+  expect(report.bills.share).toBeGreaterThanOrEqual(0);
+});
+
 it("issues and clears a short-lived signed staff marker only for a verified operator", async () => {
   const { isStaffQa, STAFF_QA_LIFETIME } = await import("../utils/staffQa");
   const toggle = (enabled: boolean, headers = {}) => fetch(base + "/api/admin/measurement/qa", {

@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffVisitTest } from "./StaffVisitTest";
-import { creativeNames } from "@/lib/campaignCosts";
+import { creativeNames, type MonthBill } from "@/lib/campaignCosts";
 import { useAdminFetch } from "./adminFetch";
 import type { VisitDayCount, VisitReportData } from "@/types/measurementReport";
 import { CampaignResults, RangePicker } from "./CampaignResults";
+import { CheckCosts } from "./CheckCosts";
 import type { WindowInput } from "@/lib/reportWindow";
 import type { AdEntry } from "@/types/measurementReport";
 import { POSTING_OPEN } from "@/lib/client-env";
@@ -142,7 +143,8 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
   </>;
 }
 
-export function VisitReportBody({ data, save }: { data: VisitReportData; save?: (row: AdEntry) => Promise<boolean> }) {
+export function VisitReportBody({ data, save, saveBill }: { data: VisitReportData; save?: (row: AdEntry) => Promise<boolean>;
+  saveBill?: (bill: MonthBill) => Promise<boolean> }) {
   const { totals, range, analysis } = data;
   const zone = range?.zone ?? "UTC";
   const { paths, signupDetails, waitlistDetails, waitlistPaths } = analysis;
@@ -152,6 +154,7 @@ export function VisitReportBody({ data, save }: { data: VisitReportData; save?: 
   return <>
     <p className="staff-small">{range ? <>{range.from.replace("T", " ")} until {range.until.replace("T", " ")} (exclusive) {zone}</> : <>{data.from} – {data.through} UTC · The current day is incomplete.</>} · Consenting visits only. {analysis.excluded} known test sessions excluded.</p>
     {data.truncated && <p role="status" className="staff-alert">The event limit was reached. All figures cover a partial sample.</p>}
+    {data.usage !== undefined && <CheckCosts usage={data.usage} bills={data.bills ?? null} save={saveBill} />}
     {range && <CampaignResults data={data} save={save} />}
     {range && <h3>All measured visits</h3>}
     <dl className="visit-metrics visit-summary">{measures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -234,6 +237,10 @@ export function VisitReport() {
     {report.isError ? <p role="alert">Visit analytics are unavailable. <button type="button" className="staff-text-button" onClick={() => void report.refetch()}>Try again</button></p>
       : report.data ? <VisitReportBody key={query} data={report.data} save={async entry => {
           const saved = await api.post("/api/admin/measurement/costs", { entry, range });
+          if (saved) await report.refetch();
+          return saved;
+        }} saveBill={async bill => {
+          const saved = await api.post("/api/admin/measurement/bills", { bill });
           if (saved) await report.refetch();
           return saved;
         }} /> : <p role="status">Loading visits…</p>}
