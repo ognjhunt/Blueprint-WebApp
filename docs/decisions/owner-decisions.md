@@ -28,11 +28,10 @@ chose "No banner in the US" and "Analytics and Meta ads", and said "switch on".
   change, and nobody is asked to agree again.
 - **Account holders:** the policy promises them an email before a material change.
   It went to the accounts with a confirmed address on December 23, 2026, before
-  the version took effect (owner: "Send to the 18"; notice
+  the version took effect (approved by the owner; notice
   `privacy-2026-12-23-us-measurement-v1`). Measurement stays off in a browser
-  where an older account without a confirmed address is signed in, since most of
-  those addresses are not real. `ACCOUNTS_TOLD` in
-  `client/src/lib/client-env.ts` holds this.
+  where an older account without a confirmed address is signed in.
+  `ACCOUNTS_TOLD` in `client/src/lib/client-env.ts` holds this.
 - **The switch:** `US_STARTS_ON`, in the same file.
 
 ## 2026-12-21: posting a job is off until both sides are ready (owner)
