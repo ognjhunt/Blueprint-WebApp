@@ -103,8 +103,15 @@ describe("where optional measurement starts on", () => {
     // Firebase moves its session out of local storage for a moment as it starts.
     store().clear();
     expect(fresh.currentChoices()).toMatchObject(refused);
+  });
+
+  it.each([["confirmed", true, on], ["unconfirmed", false, refused]])("once the email has gone, an older account with a %s address", async (_name, emailVerified, then) => {
     env.accountsTold = true;
-    expect(fresh.currentChoices()).toMatchObject(on);
+    localStorage.setItem("firebase:authUser:key:[DEFAULT]", JSON.stringify({ createdAt: String(IN_FORCE - 1), emailVerified }));
+    vi.resetModules();
+    const fresh = await import("@/lib/measurementConsent");
+    visitFrom("America/Chicago");
+    expect(fresh.currentChoices()).toMatchObject(then);
   });
 
   it.each([

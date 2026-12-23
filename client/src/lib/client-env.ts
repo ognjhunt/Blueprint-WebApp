@@ -54,9 +54,10 @@ export const US_STARTS_ON: boolean = true;
 
 /**
  * Whether people whose account is older than Privacy 2026-12-23.1 have been emailed about it, as the policy before it
- * promises. Until then measurement stays off, with no banner, in a browser where one of them is signed in.
+ * promises: the accounts with a confirmed address were, on December 23, 2026, before it took effect. Measurement stays
+ * off, with no banner, in a browser where an older account without a confirmed address is signed in.
  */
-export const ACCOUNTS_TOLD: boolean = false;
+export const ACCOUNTS_TOLD: boolean = true;
 
 /** Only public build flags and the public pixel number. Server tokens never belong in the bundle. */
 export function measurementConfig() {

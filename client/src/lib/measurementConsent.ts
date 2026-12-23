@@ -1,5 +1,5 @@
 import { CHECK_AD_NOTICE } from "./paidSource";
-import { databaseAccountBefore, storedAccountBefore } from "./accountAge";
+import { databaseAccount, storedAccount, type SavedUser } from "./accountAge";
 import { measurementConfig } from "./client-env";
 import { US_MEASUREMENT_PRIVACY_VERSION, legalEffectiveAtMs } from "./legalAcceptance";
 
@@ -61,19 +61,25 @@ function inUnitedStates() {
 }
 
 /**
- * Whether someone may be signed in here whose account is older than that policy. Firebase moves its session between stores
+ * Whether a signed-in user's account is older than that policy and was not emailed about it. The email went to the accounts
+ * with a confirmed address, so an older account without one is still untold.
+ */
+const untold = (user: SavedUser) => !(Number(user?.createdAt) >= policyInForceAt) &&
+  !(measurementConfig().accountsTold && user?.emailVerified === true);
+
+/**
+ * Whether someone untold may be signed in here. Firebase moves its session between stores
  * as it starts, so both are read as this module first runs, and a yes is kept until the page reloads. The database takes a
  * moment to answer: until it has, the answer is yes, and a no is announced like a changed choice.
  */
-let olderAccount = typeof window !== "undefined" && storedAccountBefore(policyInForceAt);
-let readingDatabase = !olderAccount && typeof indexedDB !== "undefined";
-if (readingDatabase) void databaseAccountBefore(policyInForceAt).then(held => {
-  olderAccount ||= held;
+let untoldAccount = typeof window !== "undefined" && storedAccount(untold);
+let readingDatabase = !untoldAccount && typeof indexedDB !== "undefined";
+if (readingDatabase) void databaseAccount(untold).then(held => {
+  untoldAccount ||= held;
   readingDatabase = false;
   window.dispatchEvent(new Event(CHOICES_CHANGED));
 });
-const awaitingEmail = () => !measurementConfig().accountsTold &&
-  (readingDatabase || (olderAccount ||= storedAccountBefore(policyInForceAt)));
+const awaitingEmail = () => readingDatabase || (untoldAccount ||= storedAccount(untold));
 
 /** Whether optional measurement starts on here, with the choice kept in the footer's settings, instead of being asked for. */
 export function startsOn() {

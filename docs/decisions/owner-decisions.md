@@ -27,9 +27,12 @@ chose "No banner in the US" and "Analytics and Meta ads", and said "switch on".
   2026. Measurement does not start on before it takes effect. The Terms do not
   change, and nobody is asked to agree again.
 - **Account holders:** the policy promises them an email before a material change.
-  Until it has gone, measurement stays off in a browser where someone with an
-  account older than that version is signed in. `ACCOUNTS_TOLD` in
-  `client/src/lib/client-env.ts` ends that; turn it on once the email is sent.
+  It went to the accounts with a confirmed address on December 23, 2026, before
+  the version took effect (owner: "Send to the 18"; notice
+  `privacy-2026-12-23-us-measurement-v1`). Measurement stays off in a browser
+  where an older account without a confirmed address is signed in, since most of
+  those addresses are not real. `ACCOUNTS_TOLD` in
+  `client/src/lib/client-env.ts` holds this.
 - **The switch:** `US_STARTS_ON`, in the same file.
 
 ## 2026-12-21: posting a job is off until both sides are ready (owner)

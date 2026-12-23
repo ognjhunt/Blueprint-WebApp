@@ -3,19 +3,19 @@ const USER_KEY = "firebase:authUser:";
 const DATABASE = "firebaseLocalStorageDb";
 const STORE = "firebaseLocalStorage";
 
-/** `createdAt` is the account's creation time in ms, as Firebase saves it. A user without one counts as older. */
-const madeBefore = (user: unknown, time: number) => !(Number((user as { createdAt?: unknown } | null)?.createdAt) >= time);
+/** What Firebase saves of a signed-in user: `createdAt` is the account's creation time in ms. Null when it cannot be read. */
+export type SavedUser = { createdAt?: unknown; emailVerified?: unknown } | null;
 
-/** Whether local or session storage holds a signed-in user whose account was made before `time`. */
-export function storedAccountBefore(time: number) {
+/** Whether local or session storage holds a signed-in user that `matches`. */
+export function storedAccount(matches: (user: SavedUser) => boolean) {
   try {
     return [localStorage, sessionStorage].some(store => Object.keys(store).some(key =>
-      key.startsWith(USER_KEY) && madeBefore(JSON.parse(store.getItem(key) || "null"), time)));
+      key.startsWith(USER_KEY) && matches(JSON.parse(store.getItem(key) || "null"))));
   } catch { return true; }
 }
 
 /** The same for Firebase's IndexedDB store. When the browser cannot say, it may hold one. */
-export async function databaseAccountBefore(time: number) {
+export async function databaseAccount(matches: (user: SavedUser) => boolean) {
   try {
     if (!(await indexedDB.databases()).some(database => database.name === DATABASE)) return false;
     return await new Promise<boolean>(resolve => {
@@ -30,7 +30,7 @@ export async function databaseAccountBefore(time: number) {
         try {
           if (!database.objectStoreNames.contains(STORE)) return answer(false);
           const read = database.transaction(STORE, "readonly").objectStore(STORE).getAll();
-          read.onsuccess = () => answer(read.result.some(({ fbase_key, value }) => String(fbase_key).startsWith(USER_KEY) && madeBefore(value, time)));
+          read.onsuccess = () => answer(read.result.some(({ fbase_key, value }) => String(fbase_key).startsWith(USER_KEY) && matches(value)));
           read.onerror = () => answer(true);
         } catch { answer(true); }
       };
