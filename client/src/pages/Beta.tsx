@@ -55,9 +55,9 @@ export default function Beta() {
       { key: "invitation", label: "What if I use an email invitation?",
         value: "If you submit a check from a personalized link, authorized staff can see which message and original recipient it came from. This includes forwarded links. We keep the invitation details separately for one year. Opening a link alone creates no job check and signing up for updates is optional." },
       { key: "emails", label: "What will trigger an email?",
-        value: "We send a welcome email when you join. Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
+        value: "We send a welcome email when you join. Fullshift staff check new demos and offers against your request before emailing you. You can also choose progress reports for your job, up to once a month, and a separate monthly roundup of robot demos." },
       { key: "stop", label: "How do I stop updates?",
-        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop the monthly roundup or delete the request. We keep active requests for one year unless you delete them sooner.</> },
+        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop progress reports, leave the monthly roundup or delete the request. We keep active requests for one year unless you delete them sooner.</> },
     ] },
     { id: "scope", title: "For sites", rows: [
       { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },

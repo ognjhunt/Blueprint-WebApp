@@ -1315,3 +1315,215 @@ it("credits each of the four source IDs independently and keeps unmeasured reque
   }
   expect([...state.docs.keys()].filter(key => key.startsWith("privateTaskUpdates/"))).toHaveLength(5);
 });
+
+// Research exercises use the in-memory database and test mailbox only.
+const { PROGRESS_VERSION } = await import("../../client/src/lib/taskUpdates");
+const { researchSources, scan, readWatch } = await import("../utils/weeklyResearch");
+const { sharedFakeFirestore: researchDb } = await import("./helpers/fake-firestore");
+const { researchDesk, reviewReport } = await import("../utils/taskUpdates");
+const researchTime = Date.parse("2027-02-02T19:00:00Z");
+const member = { ...waitlist, progress: PROGRESS_VERSION, roundup: ROUNDUP_VERSION };
+async function sourceChange() {
+  const base = await readWatch(researchDb as unknown as FirebaseFirestore.Firestore);
+  const io = (html: string) => async (url: string) => new Response("<p>Robots in factories.</p>" +
+    (url === "https://tutorintelligence.com/" ? html : ""));
+  const old = await scan(base, researchTime-14*86400000,io(""));
+  const latest = await scan(old,researchTime-7*86400000,io("<p>Robot demo of stacking mixed cases up to 800 per hour.</p>"));
+  const current = await scan(latest,researchTime,io("<p>Robot demo of stacking mixed cases up to 800 per hour.</p>"));
+  expect(current.signals).toHaveLength(1);
+  state.docs.set("capabilityResearch/weekly",current);
+  return {id:current.signals[0].id,decision:"demo",kind:"palletizing",action:0,published:"2027-01-24",verified:true};
+}
+
+it("limits research review to staff and rechecks progress consent on approval", async () => {
+  const clock = vi.spyOn(Date,"now").mockReturnValue(researchTime-20*86400000);
+  try {
+    expect((await post("waitlist",{request:{...member,progress:true}})).status).toBe(400);
+    expect((await post("waitlist",{request:{...member,consent:"task-waitlist-2026-12-23.v1"}})).status).toBe(400);
+    expect((await post("request",{...member,consent:UPDATE_VERSION})).status).toBe(400);
+    const signup = (await post("waitlist",{request:member})).body;
+    expect(mail()).toContain("Reply reference");
+    expect(mail()).not.toMatch(/Do you manage|your role|your city/i);
+    const stop = unsubscribe();
+    const ruling = await sourceChange();
+    clock.mockReturnValue(researchTime);
+    expect((await post("staff/research",{})).status).toBe(401);
+    expect((await post("staff/ruling",ruling,"company")).status).toBe(403);
+    expect((await post("staff/ruling",{...ruling,verified:false},"staff")).status).toBe(400);
+    expect((await post("staff/ruling",ruling,"staff")).status).toBe(204);
+    const board = await post("staff/research",{},"staff");
+    expect(board.raw).not.toContain(member.email);
+    expect(board.body.groups[0]).toMatchObject({requests:1,opted:1});
+    const {id,choice} = board.body.drafts[0];
+    const result = await post("staff/research-preview",{id,choice},"staff");
+    expect(result.body.text).toContain("different sizes");
+    expect(result.raw).not.toMatch(/Fort Worth|Fragile cartons|Stack sealed|800 per hour|private@example/);
+    const approve={id,choice,preview:result.body.preview,reviewed:true};
+    expect((await post("staff/research-approve",{...approve,reviewed:false},"staff")).status).toBe(400);
+    expect((await post("staff/research-approve",{...approve,preview:"0".repeat(64)},"staff")).status).toBe(409);
+    expect((await post("stop-progress",{token:signup.editToken})).status).toBe(400);
+    expect((await post("stop-progress",{token:stop})).status).toBe(200);
+    expect((await post("staff/research-approve",approve,"staff")).status).toBe(409);
+    expect((await post("saved",{token:stop})).body).toMatchObject({roundup:ROUNDUP_VERSION});
+    expect((await researchDesk()).drafts).toHaveLength(0);
+    expect(sendEmail).not.toHaveBeenCalled();
+  } finally {clock.mockRestore()}
+});
+
+it("creates one monthly issue per mailbox and one progress update per task, then honors withdrawals", async () => {
+  const clock = vi.spyOn(Date,"now").mockReturnValue(researchTime-20*86400000);
+  try {
+    await post("waitlist",{request:member});
+    const id = record()[0].split("/")[1];
+    await post("waitlist",{request:{...waitlist,task:"Load machine parts.",kind:"machine_tending",roundup:ROUNDUP_VERSION}});
+    const ruling = await sourceChange();
+    clock.mockReturnValue(researchTime-5*86400000);
+    expect((await post("staff/ruling",ruling,"staff")).status).toBe(204);
+    clock.mockReturnValue(researchTime);
+    const board = await researchDesk();
+    expect(board.drafts).toHaveLength(2);
+    for (const item of board.drafts) {
+      const draft = await reviewReport(item.id,item.choice);
+      expect(draft).toBeTruthy();
+      expect(await reviewReport(item.id,item.choice,{preview:draft!.preview,reviewer:"staff"})).toBeTruthy();
+      expect(await reviewReport(item.id,item.choice)).toBeUndefined();
+      const letter = state.docs.get("privateTaskUpdateTestMail/"+item.id)!;
+      expect(letter.text).toContain("Unsubscribe");
+      expect(letter.text).not.toMatch(/Fragile|Fort Worth|Stack sealed|800 per hour/);
+      expect(String(letter.html)).toContain("Tutor Intelligence");
+      if(item.choice.channel==="progress") expect(letter.text).toContain("#edit-updates=");
+      else expect(letter.text).not.toContain("#edit-updates=");
+    }
+    expect(await reviewReport(id,{channel:"roundup",month:board.month})).toBeUndefined();
+    expect((await researchDesk()).metrics).toMatchObject({progress:1,roundup:1,matches:0});
+    expect((await researchDesk()).drafts).toHaveLength(0);
+    expect(sendEmail).not.toHaveBeenCalled();
+  } finally {clock.mockRestore()}
+});
+
+it("holds a draft after source withdrawal or changed job and rejects staff and provider impersonation",async()=>{
+  const clock=vi.spyOn(Date,"now").mockReturnValue(researchTime-20*86400000);
+  try {
+    await post("waitlist",{request:member});
+    const edit = editLink();
+    const ruling=await sourceChange();
+    clock.mockReturnValue(researchTime-20*86400000+1000);
+    const open=(await post("open-edit",{token:edit})).body;
+    clock.mockReturnValue(researchTime);
+    await post("staff/ruling",ruling,"staff");
+    const {id,choice}=(await researchDesk()).drafts[0];
+    const draft=await reviewReport(id,choice);
+    const approval={preview:draft!.preview,reviewer:"staff"};
+    clock.mockReturnValue(researchTime-20*86400000+2000);
+    expect((await post("details",{token:open.editToken,state:"CA"})).status).toBe(200);
+    clock.mockReturnValue(researchTime);
+    expect(await reviewReport(id,choice,approval)).toBeUndefined();
+    const refreshed=await reviewReport(id,choice);
+    expect(refreshed).toBeTruthy();
+    await post("staff/ruling",{id:ruling.id,decision:"dismiss"},"staff");
+    expect(await reviewReport(id,choice,{...approval,preview:refreshed!.preview})).toBeUndefined();
+    expect((await researchDesk()).drafts).toHaveLength(0);
+    expect(sendEmail).not.toHaveBeenCalled();
+  } finally {clock.mockRestore()}
+});
+
+it("requires an inbox click and a current provider offer, then only confirmed milestones in order",async()=>{
+  const receipt=(await post("waitlist",{request:waitlist})).body;
+  const id=record()[0].split("/")[1];
+  publish();
+  const change={offer:slug};
+  const draft=await reviewChange(id,change);
+  await reviewChange(id,change,draft!.preview,"staff");
+  const content=mail();
+  const access=(await post("open-edit",{token:editLink()})).body;
+  expect(access.offer.company).toBe("Example Robotics");
+  const press={requestIntroduction:true,token:access.editToken,version:access.offer.version};
+  expect((await post("introduction",{...press,token:receipt.editToken})).status).toBe(409);
+  expect((await post("introduction",{...press,requestIntroduction:false})).status).toBe(400);
+  expect((await post("introduction",press)).status).toBe(200);
+  expect((await post("introduction",press)).status).toBe(409);
+  const first=(await researchDesk()).cases[0];
+  const mark={id,version:first.version,confirmed:true};
+  expect((await post("staff/milestone",{...mark,stage:"pilot"},"staff")).status).toBe(409);
+  for (const stage of ["accepted","introduced","pilot","deployed"]) {
+    const {version}=(await researchDesk()).cases[0];
+    expect((await post("staff/milestone",{...mark,version,stage},"staff")).status).toBe(204);
+  }
+  expect((await researchDesk()).metrics).toMatchObject({requested:1,accepted:1,introduced:1,pilot:1,deployed:1,returns:1});
+  expect(mail()).toBe(content);
+  expect((await post("stop",{token:unsubscribe()})).status).toBe(200);
+  expect((await researchDesk()).cases).toHaveLength(0);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
+it("cancels previously approved research if permission changes while the mock transport waits", async () => {
+  const clock = vi.spyOn(Date,"now").mockReturnValue(researchTime-20*86400000);
+  try {
+    await post("waitlist",{request:member});
+    const stop = unsubscribe();
+    const ruling=await sourceChange();
+    clock.mockReturnValue(researchTime);
+    await post("staff/ruling",ruling,"staff");
+    const {id,choice}=(await researchDesk()).drafts[0];
+    const draft=await reviewReport(id,choice);
+    expect(draft!.html).toContain("/brand/notes/stacking.png");
+    expect(draft!.html).not.toMatch(/href=|#edit-updates|Fort Worth/);
+    fakeProduction();
+    expect(await reviewReport(id,choice,{preview:draft!.preview,reviewer:"staff"})).toBeUndefined();
+    vi.stubEnv("FULLSHIFT_RESEARCH_MAIL","1");
+    const {stopProgress}=await import("../utils/taskUpdates");
+    let checked = false;
+    vi.mocked(sendEmail).mockImplementationOnce(async options => {
+      expect(await options.privateRecipient!()).toBe(true);
+      expect(await stopProgress(stop)).toBe(true);
+      expect(await options.privateRecipient!()).toBe(false);
+      checked = true;
+      return {...retry, failure:"permanent"};
+    });
+    await reviewReport(id,choice,{preview:draft!.preview,reviewer:"staff"});
+    await vi.waitFor(() => expect(checked).toBe(true));
+    expect((await researchDesk()).metrics.progress).toBe(0);
+  } finally {clock.mockRestore()}
+});
+
+it("pauses waitlist mail without queuing a welcome or giving a duplicate control over the first signup", async () => {
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_WEEKLY_RESEARCH", "1");
+  vi.stubEnv("FULLSHIFT_RESEARCH_MAIL", "1");
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "1");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const signup = await post("waitlist", { request: waitlist });
+  expect(signup.body).toMatchObject({ok:true, mailPaused:true});
+  const token = signup.body.editToken;
+  const [path,row] = record();
+  for (const field of ["delivery","deliverAt","manage"]) expect(row).not.toHaveProperty(field);
+  expect((await post("details",{token, city:"Dallas"})).status).toBe(200);
+  const other = await post("waitlist", { request: waitlist });
+  expect(other.body).toMatchObject({ok:true, mailPaused:true});
+  expect((await post("withdraw-new", {token:other.body.editToken})).status).toBe(409);
+  expect((await post("manage-link", {token})).status).toBe(503);
+  await expect(requestUpdate(request, "192.0.2.11")).rejects.toThrow("Mail unavailable");
+  expect(state.docs.has(path)).toBe(true);
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "0");
+  await deliverOne(path.split("/")[1]);
+  expect(sendEmail).not.toHaveBeenCalled();
+  expect((await post("withdraw-new", {token})).status).toBe(200);
+  expect(state.docs.has(path)).toBe(false);
+  expect((await post("withdraw-new", {token})).status).toBe(409);
+});
+
+it("blocks an existing retry and rejects expired and inbox-based deletion leases", async () => {
+  const {body:{editToken:token}} = await post("waitlist", {request: waitlist});
+  const [key, row] = record();
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_WEEKLY_RESEARCH", "1");
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "");
+  state.docs.set(key, {...row, edit:{...row.edit, inbox:true}, delivery:{key:"held"}, deliverAt:Date.now()});
+  await deliverOne(key.split("/")[1]);
+  expect(record()[1].delivery).toEqual({key:"held"});
+  expect(sendEmail).not.toHaveBeenCalled();
+  expect((await post("withdraw-new", {token})).status).toBe(409);
+  state.docs.set(key, {...row, edit:{...row.edit, until: Date.now()-1}});
+  expect((await post("withdraw-new", {token})).status).toBe(409);
+  expect(state.docs.has(key)).toBe(true);
+});

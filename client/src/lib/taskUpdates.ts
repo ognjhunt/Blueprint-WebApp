@@ -12,6 +12,8 @@ export const isWaitlistVersion = (version: unknown) => (WAITLIST_VERSIONS as rea
 export const UPDATE_VERSION = "task-updates-2026-12-16.v1";
 export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your email, Fullshift staff can review your request and email you about matches. Companies won’t see it. Stop and delete anytime.";
 // This permission is independent of the existing job alerts.
+export const PROGRESS_VERSION = "job-progress-v1";
+export const PROGRESS_CONSENT = "Also tell me about progress on this job before there’s a match. Up to once a month.";
 export const ROUNDUP_VERSION = "robotics-monthly-2026-12-18.v1";
 export const ROUNDUP_CONSENT = "Monthly roundup of new robot demos";
 export const MATCH_HEADING = "What’s possible today";
@@ -68,6 +70,7 @@ export type TaskMatch = Pick<UpdateTask, "kind" | "task"> & { company: string; s
 export type ReviewedTask = TaskMatch & { ask: boolean };
 export type UpdateRequest = UpdateTask & {
   details?: import("./matchDetails").MatchDetails;
+  progress?: typeof PROGRESS_VERSION;
   roundup?: typeof ROUNDUP_VERSION;
   email: string; state?: string; city?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION | typeof WAITLIST_VERSIONS[number];
 };

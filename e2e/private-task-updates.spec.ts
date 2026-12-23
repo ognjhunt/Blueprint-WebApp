@@ -765,7 +765,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.locator(".dj-outlook")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Be among the first to know" })).toBeVisible();
   await expect(page.locator(".dj-match-card")).toContainText("No match on Fullshift yet.");
-  await expect(page.locator(".dj-watch-privacy")).toHaveText("We’ll email a private link to manage your answers. Unsubscribe anytime.");
+  await expect(page.locator(".dj-watch-privacy")).toHaveText("Use a private inbox for your updates. Unsubscribe anytime.");
   await expect(page.locator(".dj-watch-updates")).not.toContainText("6 to 18 months");
   await expect(page.getByLabel("Work email")).toBeVisible();
   await expect(page.locator('[name="roundup"]')).not.toBeChecked();

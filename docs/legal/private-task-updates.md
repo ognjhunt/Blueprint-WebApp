@@ -192,8 +192,7 @@ company by hand, give an AI tool the part after the @ and the city, never the wh
 person's name: the Privacy Policy covers reading the company's public website only. Never give the
 address to a company without the person's agreement.
 
-Every email about a request comes from Fullshift at `hello@tryblueprint.io`, in the shared
-email layout, and a reply goes to the same address.
+Every email about a request comes from Fullshift at `hello@tryblueprint.io`, and a reply goes to the same address.
 The welcome email contains a private one-use edit link and a stop code. It omits
 the task and answers. Use a private mailbox and check the address carefully.
 Anyone with the private link can access the saved answers. The app removes the
@@ -227,6 +226,14 @@ The original AI job check is separate and may already have processed pay include
 The first save, an inbox link exchange or legacy verification gives that tab a 30-minute permission to replace optional matching details. A new exchange revokes the previous permission. Editing cannot change the mailbox, original task, roundup permission or expiration.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
 
+The welcome email gives a reference for replies. It does not ask for a role or city. That reference grants no access. The sender chooses whether to identify themselves. A reply alone does not establish a qualified facility.
+
+## Optional job progress
+
+> Also tell me about progress on this job before there’s a match. Up to once a month.
+
+The v2 notice covers staff follow-up. The separate, unchecked permission `job-progress-v1` is also required for periodic research updates and applies only to new v2 requests. Earlier requests keep their original scope. Staff can review a dated public demonstration or trial for relevance and prepare an illustrated update. A job can receive at most one progress report per 30 days. Public facts and a question or suggested test may depend on the type of work and selected priority. The message omits the site, copy of the task, private figures and answers. Progress can be stopped with the stop code while keeping matches and the optional roundup. A private link gives anyone with mailbox access the ability to open the answers. This is still a risk if the address was mistyped.
+
 ## Monthly roundup
 
 **Monthly roundup of new robot demos** is a separate, initially unchecked choice on
@@ -244,9 +251,7 @@ alerts. Older codes cannot restore the roundup, even for a different job at
 the same address. Codes for job alerts alone still work. Deleting a job alone
 removes that job’s permission.
 
-This feature collects and counts subscriptions. It does not schedule, compose or
-send issues. When preparing an issue, use the reviewed editorial content, the
-current audience and an unsubscribe option. Keep job details out of the roundup.
+The staff console prepares a monthly draft from up to three different providers and jobs reviewed in the previous calendar month. An empty issue is skipped. The server checks permission, previous issues and pending deliveries across active jobs at that mailbox. Each issue needs individual approval. Keep job details out of the roundup.
 
 ## Review a single request
 
@@ -295,7 +300,7 @@ current audience and an unsubscribe option. Keep job details out of the roundup.
 
 ### Returning from a match
 
-Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. Only previously verified requests can use the private offer review flow described below.
+Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. The standard waitlist offer has a private one-use link valid for 24 hours. The customer can request an introduction after opening the saved answers and checking a current offer. The original signup tab cannot authorize an introduction. Staff record confirmed milestones. This does not share contact details or a job. The following seven-day review flow is for previously verified requests only.
 
 For a verified request the default offer email includes a private review link valid for up to seven days.
 Anyone with the link can read the reviewed task and company terms. Do not forward it.

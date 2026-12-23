@@ -1,3 +1,4 @@
+import { ResearchDesk } from "./ResearchDesk";
 import { OpportunityReview } from "./OpportunityReview";
 import { stages, type SavedDecision } from "@/lib/opportunityReview";
 import { useEffect, useState, type FormEvent } from "react";
@@ -22,6 +23,7 @@ type Row = UpdateTask & {
   verifiedAt?: number;
   waitlistedAt?: number;
   welcomeFailed?: boolean;
+  reference?: string;
   matchesOnly?: boolean;
   internalTest?: boolean;
   alerts: number;
@@ -122,6 +124,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
     <div className="activity-tools"><h2>Waitlist and requests</h2>
       <label className="activity-tests"><input type="checkbox" checked={tests} onChange={e => { showTests(e.target.checked); select(undefined); setPreview(undefined); }} />Show internal tests</label>
     </div>
+    <ResearchDesk call={call} />
     <details className="activity-filter">
     <summary>Filter requests and find matches</summary>
     <button type="button" disabled={busy} className="bare-inline-link" onClick={() => void run("roundup-count", {})}>
@@ -175,6 +178,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
             {row.internalTest || row.qualification?.reason === "test" ? "Internal test" : stages[row.qualification?.stage ?? "unreviewed"]}
           </span></summary>
         <div className="bare-group">
+        {row.reference && <p>Reply reference <code>{row.reference}</code></p>}
         {row.email && <p>Email · {row.email}{row.waitlistedAt !== undefined && " · Not confirmed"}</p>}
         {row.matchesOnly && <p>Agreed to match emails only. Don’t send questions or progress updates.</p>}
         {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}

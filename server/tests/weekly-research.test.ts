@@ -1,0 +1,91 @@
+// @vitest-environment node
+import { expect, it, vi } from "vitest";
+import { scan, challenge, weekOf, researchSources, weeklyRun, decide, findings, readWatch, edition } from "../utils/weeklyResearch";
+import { composeResearch } from "../utils/researchLetters";
+import { createFakeFirestore, createFakeFirestoreState } from "./helpers/fake-firestore";
+import { WAITLIST_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+
+const first = Date.parse("2027-01-04T10:00:00Z"), week = 7*86400000;
+const source = researchSources().find(s => s.company === "Ultra")!;
+const get = (text: string) => async () => new Response(text);
+const baseline = get("<p>Robots packing items.</p>");
+const next = get("<p>Robots packing items.</p><p>Demo of robot packing up to 900 items.</p>");
+const fake = () => createFakeFirestore(createFakeFirestoreState()) as unknown as FirebaseFirestore.Firestore;
+
+it("schedules weekly in UTC, catches up once, and refuses unchanged and first reads", async () => {
+  const db = fake();
+  expect(weekOf(first - 3 * 3600000 - 1)).toBe("2026-12-28");
+  const read = vi.fn(baseline);
+  expect(await weeklyRun(db, first, read)).toBe(true);
+  expect((await readWatch(db)).first).toBe(researchSources().length);
+  expect(await weeklyRun(db, first + 1, read)).toBe(false);
+  expect(read).toHaveBeenCalledTimes(researchSources().length);
+  await weeklyRun(db, first + week, read);
+  expect((await readWatch(db)).signals).toEqual([]);
+  expect(read.mock.calls.map(call => (call as unknown[])[0])).toEqual([...researchSources(),...researchSources()].map(s => s.url));
+});
+
+it("holds vanished or unreachable evidence, preserves the baseline and refuses re-directed reads", async () => {
+  const db = fake();
+  await weeklyRun(db,first,baseline);
+  await weeklyRun(db,first + week,next);
+  const state = await readWatch(db);
+  const id = state.signals.find(s => s.url === source.url)!.id;
+  const rule = {id,decision:"demo",kind:"packing_kitting",action:0,published:"2027-01-10",verified:true} as const;
+  expect(await decide(db,{...rule,kind:"transport"},first+week)).toBe(false);
+  expect(await decide(db,{...rule,action:77},first+week)).toBe(false);
+  expect(await decide(db,{...rule,published:"2027-01-12"},first+week)).toBe(false);
+  expect(await decide(db,rule,first+week)).toBe(true);
+  const approved = await readWatch(db);
+  expect(findings(approved,first+week)).toHaveLength(1);
+  expect(findings(approved,first+week*3)).toHaveLength(0);
+  const redirect = vi.fn(async () => new Response(null,{status:302,headers:{location:"https://example.test/"}}));
+  const offline = await scan(approved,first+2*week,redirect,[source]);
+  expect(redirect).toHaveBeenCalledTimes(1);
+  expect(offline.failures).toEqual([source.url]);
+  expect(findings(offline,first+2*week)).toEqual([]);
+  const back = await scan(offline,first+3*week,next,[source]);
+  expect(findings(back,first+3*week)).toHaveLength(1);
+  expect((await scan(back,first+4*week,baseline,[source])).signals).toHaveLength(0);
+  expect(await decide(db,{id,decision:"dismiss"},first+week)).toBe(true);
+  expect(await decide(db,rule,first+week)).toBe(false);
+});
+
+it("makes bounded, task-specific drafts only from dated and reviewed findings", async () => {
+  const db = fake();
+  await weeklyRun(db,first,baseline);
+  await weeklyRun(db,first+week,next);
+  const waiting = await readWatch(db);
+  const s = waiting.signals.find(x => x.url === source.url)!;
+  const choice = {channel:"progress",finding:s.id} as const;
+  const r: UpdateRequest = { email:"me@example.test", kind:"packing_kitting", source:"self", task:"Private 830 cartons", city:"Cedar Hill",
+    details:{priority:"staffing"}, consent: WAITLIST_VERSION };
+  expect(composeResearch(choice,waiting,r,first,first+week)).toBeUndefined();
+  await decide(db,{id:s.id,decision:"demo",kind:r.kind,action:0,published:"2027-01-10",verified:true},first+week);
+  const valid = await readWatch(db);
+  const draft = composeResearch(choice,valid,r,first,first+week)!;
+  expect(draft.text).toContain("same crew");
+  expect(draft.text).toContain("switching grips");
+  expect(draft.text).not.toMatch(/830|900|Cedar Hill|Private 830|@/);
+  expect(composeResearch(choice,valid,{...r,kind:"cleaning"},first,first+week)).toBeUndefined();
+  expect(composeResearch(choice,valid,r,first+week,first+week)).toBeUndefined();
+  const all = findings(valid,first+week);
+  expect(edition(all,first+week).items).toEqual([]);
+  expect(edition([...all,...all], Date.parse("2027-02-01")).items).toHaveLength(1);
+  expect(challenge("Will do up to 900 per hour").join(" ")).toMatch(/Peak only.*Forward-looking/);
+});
+
+it("renders only escaped content, public artwork and labeled actions, with an inert preview", async () => {
+  const {renderNote}=await import("../utils/fieldNoteEmail");
+  const note={type:"offer",company:'Tools & Co <script>oops</script>',summary:'$1 < $2',url:'javascript:alert(1)'} as const;
+  const preview=renderNote(note);
+  expect(preview).not.toMatch(/href=|javascript:|<script>/);
+  expect(preview).toContain("Tools &amp; Co");
+  const html=renderNote(note,{access:"https://example.test/#secret",manage:"https://example.test/#manage",stop:"STOP",unsubscribe:"https://example.test/suppress"});
+  expect(html).not.toMatch(/javascript:|<script>|>https:\/\//);
+  expect(html).toContain('href="https://example.test/#secret"');
+  expect(html).toContain('href="https://example.test/suppress"');
+  expect(html.match(/<img /g)).toHaveLength(3);
+  expect(html.match(/src="https:\/\/tryblueprint.io\/brand\/[\w./-]+"/g)).toHaveLength(3);
+  expect(html).toContain("alt=");
+});

@@ -13,10 +13,10 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { LineIcon } from "./BenchArt";
 import { MatchFields, matchingFields, type Watch } from "./MatchFields";
-import { BARRIERS, CITY_MAX, cleanCity, validCity, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
+import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
-async function api(action: "waitlist" | "match" | "details", body: () => object) {
+async function api(action: "waitlist" | "match" | "details" | "withdraw-new", body: () => object) {
   const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }));
   return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
@@ -96,6 +96,8 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [pausedLease, setPausedLease] = useState("");
+  const [withdrawn, setWithdrawn] = useState(false);
   const [edit, setEdit] = useState<{ token: string; watch: Watch; suggested?: Criterion }>();
   const [saved, setSaved] = useState(false);
   const formWatch = edit?.watch ?? watch;
@@ -140,7 +142,8 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
           setCity(jobCity);
           setSaved(true);
         } else if (response.status === 409) {
-          setError("Use the private link in your welcome email to manage saved answers.");
+          setError(pausedLease ? "This editing session has ended. For help, contact privacy@tryblueprint.io."
+            : "Use the private link in your welcome email to manage saved answers.");
         } else if (response.status === 400) {
           setError("Check your entries. Keep contact and pay details out of written answers.");
         } else {
@@ -163,7 +166,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
       return setError("Leave pay out of written answers. Enter service prices in the budget fields.");
     const request: UpdateRequest = { kind: task.kind, task: brief.trim().replace(/\s+/g, " "), source,
       ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
-      email, ...(jobCity ? { city: jobCity } : {}), ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
+      email, ...(jobCity ? { city: jobCity } : {}), ...(fields.has("progress") ? { progress: PROGRESS_VERSION } : {}), ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
       ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields) }), consent: WAITLIST_VERSION };
     inFlight.current = true;
     setBusy(true);
@@ -179,6 +182,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         case 202: {
           const receipt = await response.json();
           if (receipt?.ok !== true) throw new Error("Invalid waitlist receipt");
+          if (receipt.mailPaused && typeof receipt.editToken === "string") setPausedLease(receipt.editToken);
           if (watch && typeof receipt.editToken === "string" && receipt.editToken) {
             setCity(jobCity);
             setArea(area);
@@ -289,10 +293,10 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
       <details><summary>What we save</summary>
         <p>{WAITLIST_CONSENT}</p>
         <p>Use a private inbox. Anyone with the edit link in your email can read and change your answers.</p>
-        <p>The monthly roundup is optional. You can stop it separately with your stop code.</p>
+        <p>Progress reports and the monthly roundup are optional. Use your stop code to turn either off separately.</p>
         {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
         <p>We save your email, task, its source, optional answers (including job site city and role) and consent. Leave names, street addresses and pay out of written answers. No job will be posted.</p>
-        <p>We keep your request for up to a year. Use the stop code from your email to delete it sooner. If you lose your code, contact privacy@tryblueprint.io. We keep separate records to prevent abuse and honor unsubscribes.</p>
+        <p>We keep your request for up to a year. To delete it sooner, use your stop code if you have one or contact privacy@tryblueprint.io. We keep separate records to prevent abuse and honor unsubscribes.</p>
       </details>
     </div>
 
@@ -304,6 +308,21 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
     <LineIcon name="mail" />{busy ? "Joining…" : MATCH_BUTTON}
   </button>;
 
+  async function withdraw() {
+    if (busy || !pausedLease || !window.confirm("Delete this new request and its answers?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await api("withdraw-new", () => ({ token: pausedLease }));
+      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+      setPausedLease("");
+      setEdit(undefined);
+      setWithdrawn(true);
+    } catch {
+      setError("We couldn’t delete a new request here. Contact privacy@tryblueprint.io for help.");
+    } finally { setBusy(false); }
+  }
+  if (withdrawn) return <p role="status">Your new request was deleted.</p>;
   return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onChange={() => setSaved(false)}
     onInvalid={event => {
       measure("validation_failed");
@@ -315,7 +334,11 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         {done ? "Thanks for your request!" : watch ? MATCH_INVITE : compact ? "Private updates" : "Email me when there’s a match"}
       </h3>
       {done ? <>
-        <p role="status">We’ll email you when there’s a match for this job. Past unsubscribes still apply.</p>
+        {pausedLease ? <>
+          <p role="status">Email is paused. You won’t get a welcome message. You can delete a new request here for 30 minutes or contact privacy@tryblueprint.io later.</p>
+          <button type="button" disabled={busy} className="bare-inline-link" onClick={withdraw}>Delete this new request</button>
+          {!edit && error && <p role="alert">{error}</p>}
+        </> : <p role="status">We’ll email you when there’s a match for this job. Past unsubscribes still apply.</p>}
         {edit && <p>You can edit a new request here for 30 minutes.</p>}
       </> : <>
         {!compact && <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
@@ -335,16 +358,17 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
             {cityField}
             {watch && !reviewPermission && watchButton}
           </div>
+          <label className="dj-roundup" data-measure-ignore=""><input type="checkbox" name="progress" />{PROGRESS_CONSENT}</label>
           {reviewPermission}
           {watch ? <>
             {reviewPermission && watchButton}
-            <p className="dj-watch-privacy">We’ll email a private link to manage your answers. {UPDATE_PRIVACY}</p>
+            <p className="dj-watch-privacy">Use a private inbox for your updates. {UPDATE_PRIVACY}</p>
           </> : <>
             <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>
             {!knownState && stateField}
             {details}{consent}
             <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">{busy ? "Joining…" : UPDATE_BUTTON}</button>
-            <p>We’ll email a private link to manage your answers. {UPDATE_PRIVACY}</p>
+            <p>Use a private inbox for your updates. {UPDATE_PRIVACY}</p>
           </>}
         </fieldset>
         {error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
