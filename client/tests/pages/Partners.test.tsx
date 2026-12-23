@@ -4,7 +4,7 @@ import * as publicJobs from "@/lib/publicJobs";
 import Partners from "@/pages/Partners";
 import { resetFindJobsPostersNearForTests } from "@/components/site/ExampleClips";
 import { JOBS_CLIPS } from "@/lib/exampleClips";
-import { EXAMPLE_CLIPS_HEAD_NOTE } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SHOWN_SECONDS } from "@/lib/exampleClips";
 import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 
 describe("the page for deployment companies", () => {
@@ -246,10 +246,9 @@ describe("the page for deployment companies", () => {
     expect(within(sample).getByRole("tab", { name: "Order packing" })).toHaveFocus();
   });
 
-  // Owner, 2026-12-10 ("can we loop through these as well?"): the examples move on after each clip's length, then wrap.
+  // Owner, 2026-12-10 ("can we loop through these as well?"): the examples move on by themselves, then wrap.
   describe("the examples moving on by themselves", () => {
-    // The new 3.5-second packing action stays on screen for the full reading interval.
-    const ms = (clip: { seconds?: number }) => clip.seconds === 10.5 ? 10500 : 11000;
+    const shown = EXAMPLE_CLIP_SHOWN_SECONDS * 1000;
     const run = (body: (sample: HTMLElement) => void, setup?: () => void) => {
       vi.useFakeTimers();
       try {
@@ -264,18 +263,17 @@ describe("the page for deployment companies", () => {
     const counter = (sample: HTMLElement) => within(sample).getByText(/^\d of 7$/).textContent;
     const announced = (sample: HTMLElement) => sample.querySelector('[aria-live="polite"]')!.textContent;
 
-    it("keeps the short packing example readable and wraps from the seventh to the first", () => run(sample => {
+    it("keeps each example up for the full reading time and wraps from the seventh to the first", () => run(sample => {
       expect(counter(sample)).toBe("1 of 7");
-      wait(ms(JOBS_CLIPS[0]!) - 1);
+      wait(shown - 1);
       expect(counter(sample)).toBe("1 of 7");
       wait(1);
       expect(counter(sample)).toBe("2 of 7");
       expect(within(sample).getByRole("tab", { name: "Pharmacy pickups" })).toHaveAttribute("aria-selected", "true");
       expect(within(sample).getByRole("heading", { name: "Pick a medicine box for a pickup order" })).toBeVisible();
-      for (const clip of JOBS_CLIPS.slice(1, 6)) wait(ms(clip));
+      for (let i = 1; i < 6; i += 1) wait(shown);
       expect(counter(sample)).toBe("7 of 7");
-      // The greenhouse clip is 10.5 seconds, the others 11.
-      wait(10499);
+      wait(shown - 1);
       expect(counter(sample)).toBe("7 of 7");
       wait(1);
       expect(counter(sample)).toBe("1 of 7");
@@ -285,7 +283,7 @@ describe("the page for deployment companies", () => {
 
     it("makes no sound for a screen reader when it moves on by itself, and announces the visitor's own moves", () => run(sample => {
       expect(announced(sample)).toBe("");
-      wait(ms(JOBS_CLIPS[0]!));
+      wait(shown);
       expect(counter(sample)).toBe("2 of 7");
       expect(announced(sample)).toBe("");
       expect(within(sample).getByText("2 of 7")).toHaveAttribute("aria-live", "off");
@@ -309,7 +307,7 @@ describe("the page for deployment companies", () => {
 
     it("is not stopped by a key that is not a tab key", () => run(sample => {
       fireEvent.keyDown(within(sample).getByRole("tab", { name: "Order packing" }), { key: "a" });
-      wait(ms(JOBS_CLIPS[0]!));
+      wait(shown);
       expect(counter(sample)).toBe("2 of 7");
     }));
 
@@ -320,7 +318,7 @@ describe("the page for deployment companies", () => {
       expect(counter(sample)).toBe("1 of 7");
       fireEvent.click(within(sample).getByRole("button", { name: "Play examples" }));
       act(() => (document.activeElement as HTMLElement | null)?.blur());
-      wait(ms(JOBS_CLIPS[0]!));
+      wait(shown);
       expect(counter(sample)).toBe("2 of 7");
       // The pause carries over to the next example's clip.
       fireEvent.click(within(sample).getByRole("button", { name: "Pause examples" }));
@@ -332,9 +330,9 @@ describe("the page for deployment companies", () => {
       fireEvent.pointerEnter(sample);
       fireEvent.mouseOver(sample);
       fireEvent.pointerMove(sample);
-      wait(ms(JOBS_CLIPS[0]!));
+      wait(shown);
       expect(counter(sample)).toBe("2 of 7");
-      wait(ms(JOBS_CLIPS[1]!));
+      wait(shown);
       expect(counter(sample)).toBe("3 of 7");
     }));
 
@@ -344,7 +342,7 @@ describe("the page for deployment companies", () => {
       wait(60000);
       expect(counter(sample)).toBe("1 of 7");
       act(() => link.blur());
-      wait(ms(JOBS_CLIPS[0]!));
+      wait(shown);
       expect(counter(sample)).toBe("2 of 7");
     }));
 
@@ -363,7 +361,7 @@ describe("the page for deployment companies", () => {
           wait(60000);
           expect(counter(sample)).toBe("1 of 7");
           act(() => notify([{ isIntersecting: true }]));
-          wait(ms(JOBS_CLIPS[0]!));
+          wait(shown);
           expect(counter(sample)).toBe("2 of 7");
         });
       } finally {

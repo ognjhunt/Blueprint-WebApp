@@ -7,11 +7,10 @@
 # client/public; it gets example-clips/<slug>.av1.mp4, example-clips/<slug>.mp4 and
 # example-clip-posters/<slug>.webp. The input and output directories must differ.
 #
-# The committed copies were made from the earlier web copies (H.264 730x450, 24 fps, already trimmed), not from the
-# masters (example-scenes/clips/photoreal/, not in this repo). Point <clips-dir> at the masters to re-run from them.
+# The committed copies were made from 1022x630, 30 fps masters, which are not in this repo.
 #
 # Per clip, no audio, faststart (moov first):
-#   <slug>.av1.mp4  AV1 (SVT-AV1), served first to browsers that decode it. Tested: pack-orders 1426 KB -> 428 KB at SSIM 0.978.
+#   <slug>.av1.mp4  AV1 (SVT-AV1), served first to browsers that decode it. At crf 44 the grain of cardboard and metal is gone; 38 keeps it.
 #   <slug>.mp4      smaller H.264 for Safari on devices without AV1 hardware. It keeps the old name so old links work.
 # HEVC was tried and left out (little gain over H.264 at the same quality).
 # Poster: WebP, quality 72.
@@ -34,9 +33,9 @@ fi
 
 for src in "$clips_in"/*.mp4; do
   slug="$(basename "$src" .mp4)"
-  ffmpeg -y -loglevel error -i "$src" -an -c:v libsvtav1 -preset 4 -crf 44 -g 96 -pix_fmt yuv420p \
+  ffmpeg -y -loglevel error -i "$src" -an -c:v libsvtav1 -preset 4 -crf 38 -g 96 -pix_fmt yuv420p \
     -movflags +faststart "$clips_out/$slug.av1.mp4"
-  ffmpeg -y -loglevel error -i "$src" -an -c:v libx264 -preset veryslow -crf 28 -profile:v high -pix_fmt yuv420p -g 96 \
+  ffmpeg -y -loglevel error -i "$src" -an -c:v libx264 -preset veryslow -crf 25 -profile:v high -pix_fmt yuv420p -g 96 \
     -movflags +faststart "$clips_out/$slug.mp4"
   for variant in av1.mp4 mp4; do
     f="$clips_out/$slug.$variant"

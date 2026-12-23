@@ -2,7 +2,7 @@
  * Computer-made example clips (muted, 73:45) and where they go (owner, 2026-12-10: the clips in the
  * hero card, six here and seven on /jobs, the packing clip on both): the home page's hero card shows `HOME_CLIPS`, the six kinds of its "Start from an
  * example" tiles, in that order; Find jobs shows `JOBS_CLIPS` in a section of its own. The files are `client/public/example-clips/`
- * (web copies of the masters in `example-scenes/clips/photoreal/`, encoded by `scripts/media/encode-example-clips.sh`) with a poster each in `example-clip-posters/`.
+ * (1022x630, 30 fps web copies, encoded by `scripts/media/encode-example-clips.sh`) with a poster each in `example-clip-posters/`.
  * Every job, site and answer is made up; the page says so. The home card's example answers carry the tags a site sees on
  * its job page today (owner, 2026-12-10): "Sent its offer", "Confirmed your request", "Applied", "Need more details".
  */
@@ -22,11 +22,10 @@ const NOT_A_FIT = answer("declined");
 
 export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number; checks?: readonly string[] };
 
-/** Default for the original loops. Short actions finish before the reader is done with the card. */
-export const EXAMPLE_CLIP_LOOP_SECONDS = 11;
-export const clipSeconds = (clip: ExampleClip) => clip.seconds ?? EXAMPLE_CLIP_LOOP_SECONDS;
-export const isShortAction = (clip: ExampleClip) => clipSeconds(clip) < 5;
-export const clipDisplaySeconds = (clip: ExampleClip) => isShortAction(clip) ? EXAMPLE_CLIP_LOOP_SECONDS : clipSeconds(clip);
+/** How long a clip runs, unless it says otherwise (`seconds`). */
+export const EXAMPLE_CLIP_SECONDS = 8;
+/** How long a clip stays up before the next: it plays once, then holds its last frame while the reader finishes the card. */
+export const EXAMPLE_CLIP_SHOWN_SECONDS = 11;
 /** The small second line under the "Example job" tag in the card's head row: every clip is labelled as an example. */
 export const EXAMPLE_CLIPS_HEAD_NOTE = "Computer-made, not a real site";
 /** The H.264 copy, which every browser plays (its address is the one old links use). */
@@ -44,18 +43,18 @@ export const clipSources = (slug: string): readonly { src: string; type: string 
 export const clipPoster = (slug: string) => `/example-clip-posters/${slug}.webp`;
 
 export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
-  { slug: "pack-orders", title: "Pack orders into cartons", line: "Two arms pack a different mix of bottles, tubes and small boxes for each order.", seconds: 3.5, answers: [SENT_OFFER, APPLIED, MORE] },
-  { slug: "palletize", title: "Stack cases on a pallet", line: "An arm lifts sealed cases from the end of the line and stacks them on a pallet.", seconds: 3.5, answers: [CONFIRMED, APPLIED, MORE] },
-  { slug: "move-totes", title: "Move totes onto a conveyor", line: "Warehouse transfer point. Legged humanoid.", answers: [APPLIED, MORE] },
-  { slug: "pharmacy", title: "Pick a medicine box for a pickup order", line: "Pharmacy back room. Wheeled humanoid with two arms and a lift.", answers: [] },
-  { slug: "grocery-restock", title: "Restock the dairy shelves overnight", line: "Grocery store at night. Wheeled humanoid with two hands.", answers: [MORE, NOT_A_FIT] },
-  { slug: "hospital-carts", title: "Move a supply cart into its bay", line: "Hospital service corridor. Wheeled humanoid.", answers: [APPLIED] },
-  { slug: "fold-towels", title: "Fold towels and linens", line: "Two arms fold a clean towel at a commercial laundry station.", seconds: 4.3, answers: [SENT_OFFER, APPLIED] },
-  { slug: "portion-food", title: "Portion food into meal trays", line: "Food plant. Fixed arm with a scoop.", answers: [] },
-  { slug: "sort-parcels", title: "Feed parcels onto a sorter", line: "Parcel sorter. Humanoid on two legs.", answers: [SENT_OFFER, MORE] },
-  { slug: "cafe-cups", title: "Fill cups from a tap dispenser", line: "Café counter. Wheeled humanoid with two hands.", answers: [NOT_A_FIT, MORE] },
-  { slug: "datacentre-cables", title: "Move a fibre patch cord to another port", line: "Data hall cold aisle. Wheeled humanoid.", answers: [] },
-  { slug: "greenhouse-tomatoes", title: "Pick ripe tomato trusses", line: "Tomato glasshouse. Arm on a pipe-rail trolley.", answers: [MORE, NOT_A_FIT], seconds: 10.5 },
+  { slug: "pack-orders", title: "Pack orders into cartons", line: "Two arms pack an order. One takes a bottle from the supply box and hands it to the other, which lays it in the carton.", answers: [SENT_OFFER, APPLIED, MORE] },
+  { slug: "palletize", title: "Stack cases on a pallet", line: "An arm lifts sealed cases from the end of the line and stacks them on a pallet.", answers: [CONFIRMED, APPLIED, MORE] },
+  { slug: "move-totes", title: "Move totes onto a conveyor", line: "A mobile robot with two arms lifts totes off a roller table and sets them on a conveyor belt.", answers: [APPLIED, MORE] },
+  { slug: "pharmacy", title: "Pick a medicine box for a pickup order", line: "A mobile robot with two arms takes a boxed medicine from the shelf, scans it and puts it in the order tray.", answers: [] },
+  { slug: "grocery-restock", title: "Restock the dairy shelves overnight", line: "A mobile robot with two arms fills the gaps on a dairy shelf from a crate.", answers: [MORE, NOT_A_FIT] },
+  { slug: "hospital-carts", title: "Move a supply cart into its bay", line: "A mobile robot with two arms pushes a loaded supply cart into its marked bay.", answers: [APPLIED] },
+  { slug: "fold-towels", title: "Fold towels and linens", line: "Two arms fold a clean towel at a commercial laundry station.", answers: [SENT_OFFER, APPLIED] },
+  { slug: "portion-food", title: "Portion food into meal trays", line: "An arm scoops food from a pan and fills trays on a belt.", answers: [] },
+  { slug: "sort-parcels", title: "Feed parcels onto a sorter", line: "Two arms take mixed parcels from a pile and lay them on the sorter belt.", answers: [SENT_OFFER, MORE] },
+  { slug: "cafe-cups", title: "Fill cups from a tap dispenser", line: "Two arms work one tap. One holds the cup, the other pulls the handle.", answers: [NOT_A_FIT, MORE] },
+  { slug: "datacentre-cables", title: "Move a fibre patch cord to another port", line: "Data hall cold aisle. Wheeled humanoid.", seconds: 11, answers: [] },
+  { slug: "greenhouse-tomatoes", title: "Pick ripe tomato trusses", line: "A mobile robot with two arms cuts ripe trusses and lays them in a crate.", answers: [MORE, NOT_A_FIT] },
 ];
 
 const bySlug = (slugs: readonly string[]) => slugs.map(slug => EXAMPLE_CLIPS.find(c => c.slug === slug)!);

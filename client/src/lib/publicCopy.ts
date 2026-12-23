@@ -106,8 +106,8 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   },
   {
     slug: "pharmacy", tab: "Pharmacy pickups", title: "Pick a medicine box for a pickup order",
-    sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box goes into the customer's open paper bag on the packing bench.",
-    done: "The right box is in the right bag, and nothing else on the shelf is knocked out of place.",
+    sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box is scanned at the bench and put in the order's tray.",
+    done: "The right box is in the right tray, and nothing else on the shelf is knocked out of place.",
     setting: "Pharmacy · Back room · Pickup orders",
     volume: "40",
     unit: "orders an hour",
@@ -151,7 +151,7 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   },
   {
     slug: "cafe-cups", tab: "Café drinks", title: "Fill cups from a tap dispenser",
-    sentence: "Behind our café counter, drinks are poured from a tap tower. A cup is taken from the dispenser, filled under the tap and set on the hand-off spot for the customer.",
+    sentence: "Behind our café counter, drinks are poured from a tap tower. A cup is taken from the stack, filled under the tap and set on the hand-off spot for the customer.",
     done: "Each cup is filled to the line without spilling and is waiting on the hand-off spot.",
     setting: "Café · Drinks counter · On demand",
     volume: "Up to 90",
@@ -160,8 +160,8 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
     people: "1",
     start: "This year",
     approval: "Not yet",
-    area: [["Weight", "About 1 lb, full"], ["Cup sizes", "2"], ["People near the work", "Customers or the public"], ["Equipment", "Tap tower and cup dispenser"], ["Similar work", "Just this workstation"]],
-    checks: ["Is there room to move a full cup past the staff?", "Can the gripper use the existing dispenser for both cup sizes?"],
+    area: [["Weight", "About 1 lb, full"], ["Cup sizes", "2"], ["People near the work", "Customers or the public"], ["Equipment", "Tap tower and stacked cups"], ["Similar work", "Just this workstation"]],
+    checks: ["Is there room to move a full cup past the staff?", "Can the gripper take one cup at a time from the stack, in both sizes?"],
     question: "How many drinks come in during the busiest ten minutes?",
   },
   {

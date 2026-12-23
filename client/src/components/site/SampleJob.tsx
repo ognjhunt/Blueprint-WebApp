@@ -4,7 +4,7 @@ import { ClipVideo, useAutoAdvance } from "./ExampleClips";
 import { LineIcon } from "./BenchArt";
 import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "@/lib/companyResponses";
-import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipDisplaySeconds, clipSeconds } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SECONDS, EXAMPLE_CLIP_SHOWN_SECONDS } from "@/lib/exampleClips";
 
 import type { SampleJobEntry } from "@/lib/publicCopy";
 
@@ -45,7 +45,7 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
           <ClipVideo clip={clip} paused={paused} />
           <button type="button" className="fj-watch" onClick={togglePlayback}>
             <LineIcon name={paused ? "play" : "pause"} />{paused ? "Watch example" : "Pause video"}
-            <span>0:{String(Math.round(clipSeconds(clip))).padStart(2, "0")}</span>
+            <span>0:{String(clip.seconds ?? EXAMPLE_CLIP_SECONDS).padStart(2, "0")}</span>
           </button>
         </div>
         <figcaption><LineIcon name="info" /> Computer-generated example. No site footage is shown.</figcaption>
@@ -96,8 +96,6 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
 export function SampleJob({ note }: { note?: ReactNode } = {}) {
   const [index, setIndex] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const sample = SAMPLE_JOBS[index]!;
-  const clip = EXAMPLE_CLIPS.find(c => c.slug === sample.slug)!;
   const last = SAMPLE_JOBS.length - 1;
   const root = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
@@ -106,7 +104,7 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
   const [chosen, setChosen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [announced, setAnnounced] = useState("");
-  useAutoAdvance(root, { delayMs: clipDisplaySeconds(clip) * 1000, stopped: reduced || paused || chosen || focused, key: index,
+  useAutoAdvance(root, { delayMs: EXAMPLE_CLIP_SHOWN_SECONDS * 1000, stopped: reduced || paused || chosen || focused, key: index,
     onAdvance: () => setIndex(i => (i === last ? 0 : i + 1)) });
   /** The visitor's own move: stops the rotation for good and is announced (an automatic one is not). */
   const select = (next: number, focus = false) => {
