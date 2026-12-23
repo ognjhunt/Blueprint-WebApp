@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { COMPANY } from "@/data/company";
-import { openCookieSettings, pressedOutside } from "@/components/CookieConsent";
+import { COOKIE_SETTINGS_LABEL, openCookieSettings, pressedOutside } from "@/components/CookieConsent";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { LegalUpdateBanner } from "./LegalVersionNotes";
 import { BrandLogo } from "./BrandLogo";
@@ -111,7 +111,7 @@ export function MinimalSiteLayout({ children, signInHref, browseCurrent = false,
         <div className="bare-site-foot-row">
           <nav aria-label="Footer navigation">
             {footerLinks(signedIn).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
-            <button type="button" onClick={openCookieSettings}>Cookie settings</button>
+            <button type="button" onClick={openCookieSettings}>{COOKIE_SETTINGS_LABEL}</button>
           </nav>
           {/* A page built in one year is taken up in the next: the printed year stands, and is no mismatch. */}
           <small className="bare-site-copy" suppressHydrationWarning>© {new Date().getFullYear()} {COMPANY.legalName}</small>

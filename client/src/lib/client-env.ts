@@ -45,6 +45,13 @@ export const POSTING_OPEN: boolean = typeof import.meta.env === "object"
 /** Vite supplies DEV in local development. Node prerendering and production builds leave the demo off. */
 export const isDevelopmentBuild = typeof import.meta.env === "object" && import.meta.env.DEV === true;
 
+/**
+ * Whether optional measurement starts on, with no notice, for a visitor in the United States outside California (owner,
+ * 2026-12-22). Everyone else is still asked. Turn it on only in the change that publishes the Privacy Policy and the
+ * website notice that say so: `client/tests/measurementRegion.test.tsx` fails while they promise it stays off.
+ */
+export const US_STARTS_ON: boolean = false;
+
 /** Only public build flags and the public pixel number. Server tokens never belong in the bundle. */
 export function measurementConfig() {
   const env = typeof import.meta.env === "object" ? import.meta.env : undefined;
@@ -53,5 +60,6 @@ export function measurementConfig() {
     analytics: env?.VITE_FULLSHIFT_ANALYTICS === "on",
     replay: env?.VITE_FULLSHIFT_REPLAY === "on",
     pixelId: env?.VITE_FULLSHIFT_ANALYTICS === "on" && /^[1-9][0-9]{5,24}$/.test(pixelId) ? pixelId : "",
+    usStartsOn: US_STARTS_ON,
   };
 }

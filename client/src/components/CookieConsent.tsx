@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { LineIcon } from "@/components/site/BenchArt";
-import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, declined, measurementOptions, privacySignal, saveChoices, type Choices } from "@/lib/measurementConsent";
+import { US_STARTS_ON } from "@/lib/client-env";
+import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, declined, measurementOptions, privacySignal, saveChoices, startsOn, type Choices } from "@/lib/measurementConsent";
 import { measurementPage } from "@/lib/visitMetrics";
 
 /** A press on a modal panel's dimmed surround. */
@@ -10,6 +11,8 @@ export function pressedOutside(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
 }
 
+/** The footer's link to the settings. Where measurement can start on, it is the way to turn it off, so it says so. */
+export const COOKIE_SETTINGS_LABEL = US_STARTS_ON ? "Your privacy choices" : "Cookie settings";
 export const OPEN_COOKIE_SETTINGS_EVENT = "blueprint:open-cookie-settings";
 export function openCookieSettings() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(OPEN_COOKIE_SETTINGS_EVENT));
@@ -104,6 +107,7 @@ export function CookieConsent() {
       <div className="site-dialog-body">
         {enabled ? <>
           <p>Essential storage keeps you signed in, protects forms and saves an unsent job draft. You can change optional settings here at any time.</p>
+          {startsOn() && <p>The settings below are on unless you turn them off.</p>}
           {privacySignal() ? <p>Your browser privacy signal turns off all optional measurement.</p> : <fieldset className="ms-measure-choices">
             <legend>Optional measurement</legend>
             {options.analytics && <label><input type="checkbox" checked={draft.analytics} onChange={e => setDraft({ ...draft, analytics: e.target.checked, replay: draft.replay && e.target.checked })} />
@@ -118,6 +122,7 @@ export function CookieConsent() {
           <p>We use only essential cookies and browser storage: they keep you signed in, protect forms from forgery and keep an unsent job draft on your device. Read our <a href="/privacy">Privacy Policy</a>.</p>
           <p>Our Privacy Policy describes optional analytics and marketing cookies; none are in use, and we would ask here before turning any on.</p>
         </>}
+        {startsOn() && enabled && <button type="button" className="site-button-alt" onClick={() => accept(declined)}>Turn all off</button>}{" "}
         <button type="button" className="site-button-alt" onClick={() => enabled && !privacySignal() ? accept(draft) : close()}>{enabled && !privacySignal() ? "Save preferences" : "Close"}</button>
       </div>
     </dialog>
