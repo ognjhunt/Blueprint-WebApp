@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const task = "Move sealed cartons from the conveyor to pallets every shift. The sizes vary.";
 const email = "review@example.test";
 async function journey(mode, width, height) {
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true,
+  const context = await browser.newContext({ timezoneId: "Europe/London", viewport: { width, height }, isMobile: true, hasTouch: true,
     reducedMotion: "reduce", offline: true, serviceWorkers: "block" });
   const events = [], visits = [], issues = [], requests = [];
   const city = ["checked", "late-direct"].includes(mode) ? "San José" : undefined;

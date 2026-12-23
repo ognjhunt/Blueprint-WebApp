@@ -1,5 +1,6 @@
 import { CHECK_AD_NOTICE } from "./paidSource";
 import { measurementConfig } from "./client-env";
+import { US_MEASUREMENT_PRIVACY_VERSION, legalEffectiveAtMs } from "./legalAcceptance";
 
 /** Consent is essential preference storage. Optional identifiers live separately. */
 export const CHOICES_KEY = "fullshift.measurement.preferences.v1";
@@ -29,15 +30,14 @@ export function privacySignal() {
 }
 
 /**
- * The United States outside the Pacific time zone, which holds all of California. The device's own time zone says where a
- * visitor is without looking up or sending anything. Washington, Oregon and Nevada share the zone, so they are asked too.
- * A zone that is not on this list, or none at all, is asked.
+ * The time zones of the United States. The device's own time zone says where a visitor is without looking up or sending
+ * anything. A zone that is not on this list, or none at all, is asked.
  */
 const STARTS_ON_ZONES = new Set([
   "New_York", "Detroit", "Louisville", "Kentucky/Louisville", "Kentucky/Monticello", "Indianapolis",
   ...["Indianapolis", "Vincennes", "Winamac", "Marengo", "Petersburg", "Vevay", "Tell_City", "Knox"].map(name => "Indiana/" + name),
   "Chicago", "Menominee", "North_Dakota/Center", "North_Dakota/New_Salem", "North_Dakota/Beulah",
-  "Denver", "Boise", "Phoenix", "Anchorage", "Juneau", "Sitka", "Metlakatla", "Yakutat", "Nome", "Adak",
+  "Denver", "Boise", "Phoenix", "Los_Angeles", "Anchorage", "Juneau", "Sitka", "Metlakatla", "Yakutat", "Nome", "Adak",
 ].map(name => "America/" + name).concat("Pacific/Honolulu"));
 
 let remembers: boolean | undefined;
@@ -51,10 +51,28 @@ function canRemember() {
   return remembers;
 }
 
+const policyInForceAt = legalEffectiveAtMs(US_MEASUREMENT_PRIVACY_VERSION);
+
+/** Whether this is a browser nobody asks: one in the United States, once the Privacy Policy that says so is in force. */
+function inUnitedStates() {
+  if (!measurementConfig().usStartsOn || privacySignal() || Date.now() < policyInForceAt) return false;
+  try { return STARTS_ON_ZONES.has(new Intl.DateTimeFormat().resolvedOptions().timeZone) && canRemember(); } catch { return false; }
+}
+
+/** Whether someone is signed in here whose account is older than that policy, read from Firebase's saved session. */
+function holdsOlderAccount() {
+  try {
+    return [localStorage, sessionStorage].some(store => Object.keys(store).some(key => key.startsWith("firebase:authUser:") &&
+      !(Number(JSON.parse(store.getItem(key) || "null")?.createdAt) >= policyInForceAt)));
+  } catch { return true; }
+}
+// Firebase takes its session out of local storage for a moment as it starts, so a yes is kept until the page reloads.
+let olderAccount = typeof window !== "undefined" && holdsOlderAccount();
+const awaitingEmail = () => !measurementConfig().accountsTold && (olderAccount ||= holdsOlderAccount());
+
 /** Whether optional measurement starts on here, with the choice kept in the footer's settings, instead of being asked for. */
 export function startsOn() {
-  if (!measurementConfig().usStartsOn || privacySignal()) return false;
-  try { return STARTS_ON_ZONES.has(new Intl.DateTimeFormat().resolvedOptions().timeZone) && canRemember(); } catch { return false; }
+  return inUnitedStates() && !awaitingEmail();
 }
 
 export function currentChoices(): Choices & { decided: boolean; checkAdNotice?: typeof CHECK_AD_NOTICE } {
@@ -64,7 +82,7 @@ export function currentChoices(): Choices & { decided: boolean; checkAdNotice?: 
     const saved = localStorage.getItem(CHOICES_KEY);
     // Only a browser that has never answered starts on. An answer that has run out is asked for again, so a no is never
     // turned into a yes. Interaction replay always waits for a choice.
-    if (saved === null && startsOn()) return {
+    if (saved === null && inUnitedStates()) return awaitingEmail() ? { ...declined, decided: true } : {
       analytics: options.analytics, marketing: options.marketing, replay: false, decided: true,
       ...(options.analytics ? { checkAdNotice: CHECK_AD_NOTICE } : {}),
     };

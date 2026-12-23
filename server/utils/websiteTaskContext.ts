@@ -8,6 +8,7 @@ import { REMOVED, asWritten, identifyingDetailsRemoved, removeIdentifyingDetails
   from "../../client/src/lib/contactRedaction";
 import { knownSiteIdentity } from "./siteIdentity";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
+import { US_MEASUREMENT_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import { websiteJobPrivacyPolicyVersion } from "./siteConsentStatements";
 
 /**
@@ -57,14 +58,15 @@ export async function taskContextSiteIdentity(record: Record<string, any> | null
  * The first Privacy Policy version the task context names (2026-12-16). The Pipeline sends a job's footage to SpAItial
  * only under a version that names it (its `covered_privacy_versions`), and none published before this date does, so a
  * job under an earlier version leaves the field out and its context, and every digest bound to it, stays byte for byte
- * what it was. A version is `YYYY-MM-DD.n`, so the date compares as text.
+ * what it was. A version is `YYYY-MM-DD.n`, so the date compares as text. 2026-12-23.1 changes only how the website is
+ * measured and names SpAItial no more than they do, so a job under it leaves the field out too.
  */
 export const TASK_CONTEXT_PRIVACY_VERSION_FROM = "2026-12-16";
 
 /** The Privacy Policy version the job's site accepted (`websiteJobPrivacyPolicyVersion`), when the context names it. */
 function taskContextPrivacyPolicyVersion(record: Record<string, any>): string | undefined {
   const version = websiteJobPrivacyPolicyVersion(record);
-  return version && version.slice(0, 10) >= TASK_CONTEXT_PRIVACY_VERSION_FROM ? version : undefined;
+  return version && version.slice(0, 10) >= TASK_CONTEXT_PRIVACY_VERSION_FROM && version !== US_MEASUREMENT_PRIVACY_VERSION ? version : undefined;
 }
 
 /**

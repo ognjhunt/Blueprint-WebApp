@@ -11,7 +11,8 @@ with the sound removed, plus camera settings, to build the simulation of the sit
 holds a job until `training_opt_out_confirmed` is true in its provider config, and until the job's accepted Privacy version is
 one it lists as covering SpAItial. The WebApp seals that version in the job's task context as `privacy_policy_version`
 (it is sent for jobs whose accepted version is 2026-12-16 or later, so the new version must carry a 2026-12-16-or-later date
-for the Pipeline to clear a job).
+for the Pipeline to clear a job). Version 2026-12-23.1 is about website measurement and does not name SpAItial, so it is left
+out: this draft needs a later id.
 
 A new Privacy Policy version also means a new Terms version (they share a version id) and a bump in `legalAcceptance.ts`;
 that is for the owner to do with the words below, or others.

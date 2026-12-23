@@ -141,7 +141,7 @@ describe("Footer", () => {
       ["Privacy", "/privacy"],
       ["Terms", "/terms"],
     ]);
-    expect(footer.getByRole("button", { name: "Cookie settings" })).toBeInTheDocument();
+    expect(footer.getByRole("button", { name: "Your privacy choices" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Refunds|Evidence|Product/);
   });
 

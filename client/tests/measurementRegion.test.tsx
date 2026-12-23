@@ -4,14 +4,15 @@ import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const env = vi.hoisted(() => ({ usStartsOn: true }));
+const env = vi.hoisted(() => ({ usStartsOn: true, accountsTold: false }));
 vi.mock("@/lib/client-env", async original => ({
   ...await original<typeof import("@/lib/client-env")>(),
-  measurementConfig: () => ({ analytics: true, replay: true, pixelId: "12345678", usStartsOn: env.usStartsOn }),
+  measurementConfig: () => ({ analytics: true, replay: true, pixelId: "12345678", usStartsOn: env.usStartsOn, accountsTold: env.accountsTold }),
 }));
 
 import { CookieConsent, openCookieSettings } from "@/components/CookieConsent";
 import { US_STARTS_ON } from "@/lib/client-env";
+import { US_MEASUREMENT_PRIVACY_VERSION, legalEffectiveAtMs } from "@/lib/legalAcceptance";
 import { CHOICES_KEY, currentChoices, saveChoices, declined, startsOn } from "@/lib/measurementConsent";
 
 const on = { analytics: true, marketing: true, replay: false, decided: true };
@@ -22,18 +23,23 @@ function visitFrom(timeZone: string | undefined) {
 }
 const banner = () => screen.queryByRole("complementary", { name: "Optional cookies" });
 
+const IN_FORCE = legalEffectiveAtMs(US_MEASUREMENT_PRIVACY_VERSION);
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: IN_FORCE });
   env.usStartsOn = true;
+  env.accountsTold = false;
   localStorage.clear();
+  sessionStorage.clear();
   window.history.pushState({}, "", "/");
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "globalPrivacyControl");
 });
 
 describe("where optional measurement starts on", () => {
-  it.each(["America/Chicago", "America/New_York", "America/Denver", "America/Phoenix", "America/Indianapolis", "Pacific/Honolulu"])(
+  it.each(["America/Chicago", "America/New_York", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "America/Indianapolis", "Pacific/Honolulu"])(
     "starts on without a notice in %s, and leaves interaction replay off", zone => {
       visitFrom(zone);
       expect(currentChoices()).toMatchObject(on);
@@ -41,7 +47,7 @@ describe("where optional measurement starts on", () => {
       expect(banner()).toBeNull();
     });
 
-  it.each(["America/Los_Angeles", "US/Pacific", "America/Toronto", "America/Mexico_City", "America/Tijuana", "Europe/London", "Asia/Tokyo", "UTC", "", undefined])(
+  it.each(["America/Toronto", "America/Vancouver", "America/Mexico_City", "America/Tijuana", "America/Puerto_Rico", "Europe/London", "Asia/Tokyo", "UTC", "", undefined])(
     "asks first in %s", zone => {
       visitFrom(zone);
       expect(currentChoices()).toMatchObject(asked);
@@ -75,6 +81,40 @@ describe("where optional measurement starts on", () => {
     expect(fresh.currentChoices()).toMatchObject(asked);
   });
 
+  it("waits until the Privacy Policy that says so is in force", () => {
+    visitFrom("America/Chicago");
+    vi.setSystemTime(IN_FORCE - 1);
+    expect(currentChoices()).toMatchObject(asked);
+    vi.setSystemTime(IN_FORCE);
+    expect(currentChoices()).toMatchObject(on);
+  });
+
+  it.each([
+    ["local storage", () => localStorage, { createdAt: String(IN_FORCE - 1) }],
+    ["session storage", () => sessionStorage, { createdAt: String(IN_FORCE - 1) }],
+    ["a session with no date", () => localStorage, {}],
+  ])("stays off, without a notice, while someone with an older account is signed in and has not been emailed (%s)", async (_name, store, user) => {
+    vi.resetModules();
+    const fresh = await import("@/lib/measurementConsent");
+    visitFrom("America/Chicago");
+    expect(fresh.currentChoices()).toMatchObject(on);
+    store().setItem("firebase:authUser:key:[DEFAULT]", JSON.stringify(user));
+    expect(fresh.currentChoices()).toMatchObject(refused);
+    // Firebase moves its session out of local storage for a moment as it starts.
+    store().clear();
+    expect(fresh.currentChoices()).toMatchObject(refused);
+    env.accountsTold = true;
+    expect(fresh.currentChoices()).toMatchObject(on);
+  });
+
+  it("starts on for an account made under the new policy", async () => {
+    vi.resetModules();
+    const fresh = await import("@/lib/measurementConsent");
+    visitFrom("America/Chicago");
+    localStorage.setItem("firebase:authUser:key:[DEFAULT]", JSON.stringify({ createdAt: String(IN_FORCE + 1) }));
+    expect(fresh.currentChoices()).toMatchObject(on);
+  });
+
   it("shows what is on in the settings and turns it all off in one press", () => {
     visitFrom("America/Chicago");
     render(<CookieConsent />);
@@ -89,8 +129,8 @@ describe("where optional measurement starts on", () => {
   });
 });
 
-describe("while the switch is off", () => {
-  it("asks everyone", () => {
+describe("the switch", () => {
+  it("asks everyone while it is off", () => {
     env.usStartsOn = false;
     visitFrom("America/Chicago");
     expect(currentChoices()).toMatchObject(asked);
@@ -100,8 +140,9 @@ describe("while the switch is off", () => {
 
   it("cannot be turned on while the published pages promise that measurement stays off", () => {
     const read = (file: string) => readFileSync(file, "utf8").replace(/\s+/g, " ");
-    const promised = read("client/src/pages/Privacy.tsx").includes("stay off until you allow") ||
+    const promised = read("client/src/pages/Privacy.tsx").includes("neither category is pre-selected") ||
       read("client/src/components/site/MeasurementNotice.tsx").includes("Each choice starts off");
     expect(US_STARTS_ON && promised, "Publish the approved Privacy Policy and website notice in the same change.").toBe(false);
+    expect(US_STARTS_ON).toBe(true);
   });
 });

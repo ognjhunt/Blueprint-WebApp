@@ -18,7 +18,7 @@ test("no cookie banner on a first visit, and cookie settings say only essential 
   await page.waitForTimeout(2800);
   await expect(panel).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
+  await page.getByRole("button", { name: "Your privacy choices", exact: true }).click();
   await expect(panel).toBeVisible();
   // Bench's dialog: the paper ground and the control border (2026-12-11), in the Fullshift colours (2026-12-14).
   await expect(panel).toHaveCSS("background-color", "rgb(255, 254, 250)");
@@ -35,7 +35,7 @@ test("no cookie banner on a first visit, and cookie settings say only essential 
   // does nothing (CI lost that race once the Privacy page's script grew, 2026-11-29). Press until the panel opens, as a
   // person would.
   await expect(async () => {
-    await page.getByRole("button", { name: "open cookie settings", exact: true }).click();
+    await page.getByRole("button", { name: "open your privacy choices", exact: true }).click();
     await expect(panel).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 20_000 });
 });

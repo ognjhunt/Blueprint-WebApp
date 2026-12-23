@@ -6,6 +6,7 @@
  * the context of every job under an earlier version, and every digest bound to it, stays byte for byte what it was.
  */
 import { describe, expect, it, vi } from "vitest";
+import { US_MEASUREMENT_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import * as F from "./helpers/taskContextIdentityFixtures";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -41,8 +42,9 @@ describe("privacy_policy_version in the task context", () => {
     expect((await project({ ...NEW_JOB, privacy_version_at_submission: "2026-12-16.1" })).context_digest).toBe(context.context_digest);
   });
 
-  it("leaves a job under an earlier version byte for byte as it was: no field, the same digest", async () => {
+  it("leaves a job under a version that does not name SpAItial byte for byte as it was: no field, the same digest", async () => {
     for (const record of [NEW_JOB, { ...NEW_JOB, privacy_version_at_submission: "2026-12-15.1" },
+      { ...NEW_JOB, privacy_version_at_submission: US_MEASUREMENT_PRIVACY_VERSION },
       { ...NEW_JOB, privacy_version_at_submission: "2026-11-12.2" }]) {
       const context = await project(record);
       expect(context).not.toHaveProperty("privacy_policy_version");
