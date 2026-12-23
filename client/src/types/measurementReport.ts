@@ -5,6 +5,7 @@ export interface VisitOutcomes {
   videosSelected: number;
   videosUploaded: number;
   checks: number;
+  waitlistJoined: number;
   verified: number;
   jobs: number;
 }
@@ -53,10 +54,13 @@ export type CampaignStats = {
   excluded: number;
   journey?: { ads: AdJourney[]; links: DeliveryGroup[]; limited: boolean };
   signupDetails: { cityKnown: number; withCity: number; codeStarted: number; verifiedAfterCode: number };
-  baselines: { label: string; browsers: number; verified: number }[];
+  waitlistDetails: { cityKnown: number; withCity: number };
+  baselines: { label: string; browsers: number; waitlistJoined: number; verified: number }[];
   paths: Record<"afterCheck" | "direct" | "example" | "unknown", number>;
+  waitlistPaths: CampaignStats["paths"];
   attribution: Record<"ad" | "campaign" | "other" | "unknown", VisitOutcomes>;
   signup: FunnelStep[];
+  waitlistSignup: FunnelStep[];
   bySet: (VisitOutcomes & { adset: string })[];
   returning: VisitOutcomes;
   first: VisitOutcomes;
@@ -68,8 +72,8 @@ export type AdJourney = {
   timing?: { samples: number; medianMs: number; p95Ms: number };
   clicked: number; started: number; completed: number; failed: number; repeated: number; visible: number;
   offered: number; emailStarted: number; requested: number; codeStarted: number; retried: number;
-  codeFailed: number; verified: number; requestedWithoutVerification: number;
+  codeFailed: number; waitlistOffered: number; waitlistJoined: number; verified: number; requestedWithoutVerification: number;
 };
 export type DeliveryGroup = {
-  ad: string; source: string; placement: string; asset: string; sessions: number; checks: number; verified: number;
+  ad: string; source: string; placement: string; revision: string; asset: string; sessions: number; checks: number; waitlistJoined: number; verified: number;
 };

@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { WaitlistEditor } from "@/components/site/WaitlistEditor";
+import { measurementPage } from "@/lib/visitMetrics";
+
+vi.mock("@/lib/appCheck", () => ({
+  withAppCheckHeader: async (headers: object) => ({ ...headers, "X-Firebase-AppCheck": "test-app-check" }),
+}));
+vi.mock("@/lib/csrf", () => ({
+  withCsrfHeader: async (headers: object) => ({ ...headers, "X-CSRF-Token": "test-csrf" }),
+}));
+
+const token = "a".repeat(40) + "." + "b".repeat(64);
+const editToken = "a".repeat(40) + "." + "c".repeat(64);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  delete window.__fullshiftEdit;
+  delete window.__fullshiftPrivateEdit;
+  history.replaceState(null, "", "/");
+});
+
+it("opens once on request, restores details, and saves without consent or measurement headers", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({
+      kind: "palletizing", task: "Stack plain cartons", city: "Bastrop", state: "TX", editToken,
+      details: { people: 2, teamHours: 30, volume: { value: 25, unit: "cartons", period: "hour" },
+        priority: "safety", followUp: { question: "How tall?", answer: "Four layers" } },
+    })))
+    .mockResolvedValueOnce(new Response('{"ok":true}'));
+  vi.stubGlobal("fetch", fetch);
+  render(<WaitlistEditor token={token} />);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.queryByText("Stack plain cartons")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Open saved answers" }));
+  expect(await screen.findByText("Stack plain cartons")).toBeInTheDocument();
+  expect(screen.getByRole("heading")).toHaveFocus();
+  expect(screen.queryByText("Open saved answers")).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenNthCalledWith(1, "/api/task-updates/open-edit", expect.objectContaining({
+    body: JSON.stringify({ token }),
+    referrerPolicy: "no-referrer",
+    headers: { "Content-Type": "application/json", "X-Firebase-AppCheck": "test-app-check", "X-CSRF-Token": "test-csrf" },
+  }));
+
+  expect(screen.getByLabelText("How tall?")).toHaveValue("Four layers");
+  expect(screen.getByLabelText("Hours per week")).toHaveValue(30);
+  expect(screen.getByLabelText("Top priority")).toHaveValue("safety");
+  fireEvent.change(screen.getByLabelText("Job site city (optional)"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+  expect(await screen.findByText("Your answers were saved.")).toBeInTheDocument();
+  const [url, options] = fetch.mock.calls[1];
+  expect(url).toBe("/api/task-updates/details");
+  expect(JSON.parse(options.body)).toEqual({ token: editToken, city: null, state: "TX",
+    details: { people: 2, teamHours: 30, volume: { value: 25, unit: "cartons", period: "hour" },
+      priority: "safety", followUp: { question: "How tall?", answer: "Four layers" } } });
+});
+
+it("offers the stop-code page when a link has expired or already been used", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 409 })));
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByRole("button", { name: "Open saved answers" }));
+  expect(await screen.findByRole("link", { name: "Get a new edit link" })).toHaveAttribute("href", "/post#stop-updates");
+  expect(screen.queryByText("Open saved answers")).not.toBeInTheDocument();
+});
+
+it("clears opened answers if editing expires before saving", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ kind: "palletizing", task: "Stack plain cartons", editToken })))
+    .mockResolvedValueOnce(new Response(null, { status: 409 })));
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByRole("button", { name: "Open saved answers" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save details" }));
+  expect(await screen.findByRole("link", { name: "Get a new edit link" })).toHaveAttribute("href", "/post#stop-updates");
+  expect(screen.queryByText("Stack plain cartons")).not.toBeInTheDocument();
+});
+
+it("strips edit fragments before app initialization and keeps the whole document private", () => {
+  const bootstrap = readFileSync("client/index.html", "utf8").match(/<script>(.*?)<\/script>/s)![1];
+  history.replaceState(null, "", `/post?utm_source=fb#edit-updates=${token}`);
+  runInNewContext(bootstrap, { window, location, history });
+  expect(location.href).toBe(location.origin + "/post");
+  expect(window.__fullshiftEdit).toBe(token);
+  expect(history.state).toBeNull();
+  delete window.__fullshiftEdit;
+  expect(measurementPage()).toBeUndefined();
+});

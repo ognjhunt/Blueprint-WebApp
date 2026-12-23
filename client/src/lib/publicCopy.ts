@@ -19,7 +19,7 @@ import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 // Lead with a repeatable task. The check is a first look, independent of whether a team is available.
 export const HOME_TITLE = "Could a robot handle this task?";
-export const HOME_SUB_LINE = "Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.";
+export const HOME_SUB_LINE = "Describe one task. See what a robot could do today and what could get in the way.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -265,7 +265,7 @@ export const TRUST_CARDS = POSTING_OPEN ? [
 export const HOME_US_ONLY = "U.S. sites only for now";
 /** The second action beside "Post a job" on the home page: the company's way in. */
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
-export const HERO_BOX_LABEL = "What do you do, and what would you like to improve?";
+export const HERO_BOX_LABEL = "What does your team do by hand, and what makes it tricky?";
 export const HERO_BOX_CONTINUE = CHECK_JOB;
 // Owner, 2026-12-17: Tab in the empty home box takes the example the placeholder shows. The hint shows the key, then the
 // words ("Press" is read by a screen reader only); the status line is heard once after Tab fills the box.

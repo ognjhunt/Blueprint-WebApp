@@ -4,7 +4,7 @@ import { currentChoices, declined, saveChoices, CHOICES_KEY } from "./measuremen
 import { installVisitMetrics, measure, measurementHeaders, measurementPage, measureResponse } from "./visitMetrics";
 
 const { config, firePixel, clearPixel, getCsrfToken } = vi.hoisted(() => ({
-  config: { analytics: true, replay: true, pixelId: "123456789" },
+  config: { metaClickMatching: false, analytics: true, replay: true, pixelId: "123456789" },
   firePixel: vi.fn(), clearPixel: vi.fn(), getCsrfToken: vi.fn(async () => "csrf"),
 }));
 vi.mock("./client-env", () => ({ measurementConfig: () => config }));
@@ -19,6 +19,7 @@ const visit = () => JSON.parse(measurementHeaders()["X-Fullshift-Visit"]);
 const navigate = (to: string) => { history.pushState({}, "", to); window.dispatchEvent(new Event("popstate")); };
 
 beforeEach(() => {
+  config.metaClickMatching = false;
   config.analytics = config.replay = true;
   localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers();
   vi.clearAllMocks(); vi.stubGlobal("fetch", post); navigate("/");
@@ -160,4 +161,46 @@ it("only offers per-check attribution after the current analytics notice, indepe
   expect(check().checkAdNotice).toBeUndefined();
   saveChoices(declined);
   expect(measurementHeaders("check")).toEqual({});
+});
+
+it("keeps an actual consented landing click in memory for conversion requests only", async () => {
+  config.metaClickMatching = true;
+  const id = "CaseSensitive_1234567890";
+  navigate("/?fbclid=" + id);
+  const at = Date.now();
+  const href = location.href;
+  vi.stubGlobal("performance", { timeOrigin: at, getEntriesByType: () => [{ type: "navigate", name: href }] });
+  stop = installVisitMetrics();
+  expect(measurementHeaders("conversion")).toEqual({});
+  saveChoices({ ...declined, analytics: true, marketing: true });
+  navigate("/post");
+  const headers = measurementHeaders("conversion");
+  expect(headers["x-fullshift-meta-click"]).toContain("fb.1." + at + "." + id);
+  expect(headers["X-Fullshift-Visit"]).not.toContain(id);
+  expect(measurementHeaders()["x-fullshift-meta-click"]).toBeUndefined();
+  await Promise.resolve();
+  for (const outside of [events(), firePixel.mock.calls, { ...sessionStorage }, { ...localStorage }])
+    expect(JSON.stringify(outside)).not.toContain(id);
+  saveChoices(declined);
+  navigate("/?fbclid=" + id);
+  saveChoices({ ...declined, marketing: true });
+  expect(measurementHeaders("conversion")["x-fullshift-meta-click"]).toBeUndefined();
+});
+
+it.each(["reload", "expired", "staff", "duplicate", "gpc", "dnt", "disabled"])("omits click matching for %s", scenario => {
+  config.metaClickMatching = scenario !== "disabled";
+  navigate("/?fbclid=CaseSensitive_1234567890" + (scenario === "duplicate" ? "&fbclid=CaseSensitive_1234567891" : ""));
+  vi.stubGlobal("performance", { timeOrigin: Date.now() - (scenario === "expired" ? 1800000 : 0),
+    getEntriesByType: () => [{ type: scenario === "reload" ? "reload" : "navigate", name: location.href }] });
+  if (scenario === "staff") document.cookie = "fs_staff_qa=fixture";
+  if (scenario === "gpc") Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: true });
+  if (scenario === "dnt") Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: "1" });
+  try {
+    saveChoices({ ...declined, marketing: true });
+    stop = installVisitMetrics();
+    expect(measurementHeaders("conversion")["x-fullshift-meta-click"]).toBeUndefined();
+  } finally {
+    document.cookie = "fs_staff_qa=; Max-Age=0";
+    delete (navigator as { doNotTrack?: string }).doNotTrack;
+  }
 });

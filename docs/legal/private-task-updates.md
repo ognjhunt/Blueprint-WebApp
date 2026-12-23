@@ -47,7 +47,7 @@ The separate staff-only `privateJobCheckAds` record has the same random document
 ID as the check, a notice version and a 30-day expiry. Reads stop at 30 days
 and the archive worker purges expired links. Delete the matching link when
 deleting an individual check. Never infer an ad from the task or submission time.
-Facility reporting still requires the separate permission at verification.
+Linking a staff review to an ad requires separate permission at signup.
 
 Access expires 365 days after each check. The production recovery worker deletes
 expired records in batches every minute. An interrupted write can leave a pending
@@ -169,13 +169,25 @@ remove it earlier for an approved privacy request, delete the corresponding
 `privateJobEmailLinks` document using the check's `emailRef`. This ends the
 lookup for all uses of that link. Handle requests to delete checks separately.
 
-## Voluntary notice, effective with release
+## Match alerts and saved answers
 
-Permission `task-updates-2026-12-16.v1` covers alerts for the selected job. For a job without a match, **Improve your match** holds the optional questions. **What we save** contains the private update notice and explains retention and recovery.
-The **Email me when there’s a match**, **Get email updates** and **Get updates** buttons request private email updates for this work. The six-digit code proves
-control of the mailbox. The app pins the words and version together in
-`server/tests/task-updates.test.ts`. Changing what the permission covers requires a
-new version. Existing accounts, jobs, test records and marketing choices grant no permission.
+Permission `task-waitlist-2026-12-23.v1` covers one job. Pressing the signup button saves
+the request and starts alerts immediately. Checking a job alone grants no permission.
+The optional questions live under **Improve your match**. The notice under **What we save** reads
+
+> When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.
+
+The welcome email contains a private one-use edit link and a stop code. It omits
+the task and answers. Use a private mailbox and check the address carefully.
+Anyone with the private link can access the saved answers. The app removes the
+fragment before boot and disables measurement on the private page. Only pressing
+**Open saved answers** redeems the link. It expires after 24 hours. The stop code
+can request a new link to the original mailbox. Neither entering the same email
+again nor replaying an old link grants access to existing answers.
+
+Older forms can finish the six-digit challenge under `task-updates-2026-12-16.v1`.
+Previously verified requests retain their original permission, timestamps and stop
+codes. The following notice applies to those legacy requests only.
 
 > We’ll save this privately. Once you verify your email, Fullshift staff can review your
 > request and email you about matches. Companies won’t see it. Stop and delete anytime.
@@ -183,7 +195,7 @@ new version. Existing accounts, jobs, test records and marketing choices grant n
 This notice supplements the existing Privacy Policy for a new, voluntary service.
 The acceptance pair for accounts and the job posting statement stay unchanged.
 The service receives the email, reviewed task and answers, kind, suggestion source,
-optional job site city, state, role and matching conditions, with consent, verification,
+optional job site city, state, role and matching conditions, with consent, signup status,
 abuse limits and delivery metadata. The editable description keeps up to 10,000
 characters. Up to 512 additional characters carry reviewed answers and
 corrections when they would overflow the description. Quoted requirements must occur in the screened description or answers.
@@ -195,25 +207,22 @@ Current monthly wages are calculated locally from combined weekly hours and aver
 is included in the encrypted private request only if the manager selects the separate, initially unchecked
 `private-matching-wage-v1` permission. Fullshift staff may use it to assess affordability. It stays out of public jobs and provider emails.
 The original AI job check is separate and may already have processed pay included in the description.
-After verification, a write-only token held in that tab lets the manager replace optional details for 30 minutes.
-A new verification revokes the old token. Editing cannot change the mailbox, original task, roundup permission or expiration.
+The first save, an inbox link exchange or legacy verification gives that tab a 30-minute permission to replace optional matching details. A new exchange revokes the previous permission. Editing cannot change the mailbox, original task, roundup permission or expiration.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
 
 ## Monthly roundup
 
 **Monthly roundup of new robot demos** is a separate, initially unchecked choice on
-the results form. The single code verifies both choices when selected. Permission
-`robotics-monthly-2026-12-18.v1` travels inside the encrypted request and is bound
-to the code. Existing requests receive no new permission. Re-verifying the same
-job replaces its selections. The roundup covers an editorial email about robotics,
+the results form. Permission
+`robotics-monthly-2026-12-18.v1` travels inside the encrypted request and takes effect on the first successful save. Existing requests receive no new permission from a repeat waitlist submission. A legacy re-verification replaces its selections. The roundup covers an editorial email about robotics,
 separate from a staff-reviewed change for the specific job.
 
-Under **Verified signups**, **Count monthly roundup subscribers** returns
+Under **Waitlist and requests**, **Count monthly roundup subscribers** returns
 the eligible mailbox count across jobs without exposing addresses. The server
 resolves the list via `monthlyRoboticsReaders()` with the latest expiry, deletion
 and suppression checks. A mailbox with several active opt-ins appears once. Each
-request lasts one year from verification. A stop code for a participating job
-can stop the roundup across verified jobs for that address while retaining job
+request lasts one year from signup or legacy verification. A stop code for a participating job
+can stop the roundup across active jobs for that address while retaining job
 alerts. Older codes cannot restore the roundup, even for a different job at
 the same address. Codes for job alerts alone still work. Deleting a job alone
 removes that job’s permission.
@@ -225,11 +234,11 @@ current audience and an unsubscribe option. Keep job details out of the roundup.
 ## Review a single request
 
 1. Sign in with a verified Fullshift admin or ops account. Open **Jobs** at
-   `/admin/jobs`, then **Verified signups**. No additional
+   `/admin/jobs`, then **Waitlist and requests**. No additional
    assignment is needed. The server checks the current role, verified email and revoked
    tokens. Companies and ordinary signed-in users have no access.
 2. Optionally filter **Work**, **Area** and **Condition**. Choose **Review requests**.
-   Only active, verified and unsuppressed requests appear. Neither email nor the
+   Only active, unsuppressed requests under the applicable consent version appear. Neither email nor the
    verification or deletion codes are shown. Use **Next page** even after an empty
    filtered page. To start from a change instead, enter a company link or reviewed
    evidence key under **Start from a change** and choose **Find matching requests**:
@@ -269,7 +278,9 @@ current audience and an unsubscribe option. Keep job details out of the roundup.
 
 ### Returning from a match
 
-The default offer email includes a private review link valid for up to seven days.
+Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. Only previously verified requests can use the private offer review flow described below.
+
+For a verified request the default offer email includes a private review link valid for up to seven days.
 Anyone with the link can read the reviewed task and company terms. Do not forward it.
 The browser removes the random secret from the fragment before loading the app.
 The server accepts it only in a POST body, stores a digest for lookup and checks
@@ -320,16 +331,14 @@ A provider-accepted email cannot be recalled.
 
 Local availability requires a state. Earlier requests missing it remain deletable
 and cannot trigger a coverage alert. Different tasks in the same category can
-receive separate codes. A repeat request for the same task needs a fresh code to
-change any answers. Until verification the existing request stays in effect.
+receive separate codes. A duplicate waitlist submission leaves existing answers and preferences unchanged. A legacy code submission only changes the saved request after successful verification.
 Changing the answers starts a new review period and keeps the sent history.
 An unchanged repeat preserves the original verification and expiration dates.
 
-A challenge expires within 24 hours. Verified requests expire after 365 days.
+A legacy challenge expires within 24 hours. Waitlist and verified requests expire after 365 days.
 The web process removes expired records every minute in bounded batches.
 Stopping takes two steps at `/post#stop-updates`. First the person enters the stop
-code from any email and chooses **Show my saved request**: the page shows the saved
-kind, task, optional city and state, matching details and condition, along with verification and expiration.
+code from any email and chooses **Show my saved request**. Waitlist requests show an expiration and management options. Verified requests also show the saved kind, task, optional city and state, matching details and condition.
 This read changes nothing and never shows the email. Then **Stop updates and delete my
 request** deletes the record and any queued letter; **Keep my request** leaves it.
 A wrong code shows nothing about any request. The stop code is typed or pasted only and
@@ -343,6 +352,19 @@ it. Never ask for a password or a verification code.
 
 ## Internal counts
 
+A waitlist join means the server saved a new request. It does not verify inbox
+ownership, prove delivery or qualify a facility. Keep the historic verification
+series separate. Check welcome failures and suppressed addresses when assessing
+list quality. Staff tests stay out of public reports.
+
+With analytics enabled, `waitlist_shown` measures form views and `waitlist_joined`
+records a new save. The first measured ad in a visit receives credit when the
+signup source agrees. The additional review permission is needed to link a
+qualified facility to the ad. A waitlist receipt never returns a browser conversion
+header. With advertising allowed and server-side delivery enabled, the custom
+event is `WaitlistSignup`. Only the old verification path sends `CompleteRegistration`.
+
+
 Read all review pages until the cursor is null and count distinct request IDs by
 kind, state and barrier (use `unspecified` when absent). Each ID represents one
 normalized mailbox, kind and reviewed task. Case, extra whitespace and trailing
@@ -350,7 +372,7 @@ sentence punctuation do not distinguish tasks. A repeat save, suggestion, click
 or pending challenge adds zero. A state or specific barrier can help staff match
 a task, but neither proves that someone is responsible for that site.
 
-In **Jobs → Verified signups → Review opportunity**, mark only information
+In **Jobs → Waitlist and requests → Review opportunity**, mark only information
 supported by the request. Use **Credible task** for a recurring task with a known
 item. **Qualified opportunity** also needs a workflow, frequency or volume and
 evidence that the requester is responsible for the site. A role selection alone cannot establish responsibility.
@@ -367,7 +389,7 @@ This is a screening judgment. It does not establish that a product will be avail
    task credible and leave the uncertain fields unknown. **Match ready** also needs a state,
    exceptions and objective. Avoid claims about deployment dates.
 5. For a confirmed physical facility use **Create code for a new facility** once, then reuse that code
-   on other verified tasks at that site. Check the other requests first. Never put an address or contact
+   on other confirmed tasks at that site. Check the other requests first. Never put an address or contact
    in a code. One person can oversee multiple facilities. Two people can represent the same site.
    When uncertain, leave the code blank and defer qualification. Review again if a manager edits the details.
 

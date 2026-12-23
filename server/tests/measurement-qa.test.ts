@@ -4,7 +4,7 @@ import type { Request, Response } from "express";
 import { afterEach, expect, it, vi } from "vitest";
 import { sharedFakeFirestore as store, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { adRegistry, CHECK_AD_NOTICE, pilotCampaign, REVIEW_PERMISSION, shelfAd } from "../../client/src/lib/paidSource";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
@@ -17,7 +17,7 @@ import { beginJobCheck, listJobChecks } from "../utils/jobCheckArchive";
 import { jobActivity } from "../utils/jobActivity";
 import { checkAttribution, ingestMeasurement, recordOutcome, readMeasurementRange } from "../utils/measurement";
 import { buildMeasurementReport } from "../utils/measurementReport";
-import { readFacilities, verifiedByAd } from "../utils/facilityAttribution";
+import { readFacilities, verifiedByAd, waitlistedByAd } from "../utils/facilityAttribution";
 import { readUsage } from "../utils/campaignCosts";
 
 vi.mock("../utils/measurementVendors", () => ({
@@ -102,4 +102,32 @@ it("reconciles all four no-email check links across private checks, Jobs and Num
   }
   expect(JSON.stringify([report, jobs])).not.toContain("Private check fixture");
   expect([...state.docs.keys()].some(key => key.startsWith("privateTaskUpdates/"))).toBe(false);
+});
+
+it("excludes staff test waitlist joins from job totals and attribution even after the join", async () => {
+  const now = Date.now();
+  const start = now - 20_000;
+  const range = { start, end: now, zone: "UTC" as const, from: "", until: "" };
+  for (const key of ["real", "staff", "reviewed"]) {
+    const at = start + 10;
+    const id = dailyCapSubjectKey("measurement-waitlist_joined", key);
+    const visit = { analytics: true, visitor: "same-browser", session: key, replay: false, marketing: false,
+      page: "post", tags: { source: "ig", medium: "paid_social", ad: shelfAd } } as const;
+    state.docs.set("privateTaskUpdates/" + key, {
+      status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at,
+      ...(key === "staff" ? { internalTest: true } : {}),
+      ...(key === "reviewed" ? { qualification: { reason: "test" } } : {}),
+    });
+    state.docs.set("websiteMeasurements/outcome_" + id,
+      { ...visit, name: "waitlist_joined", at, id, reviewPermission: REVIEW_PERMISSION });
+    state.docs.set("websiteMeasurements/client_" + key, { ...visit, name: "page_view", at: at + 1, id: key });
+  }
+  const sample = await readMeasurementRange(start, now);
+  expect(sample.events.filter(e => e.internalTest)).toHaveLength(4);
+  expect(waitlistedByAd(sample, range)?.get(shelfAd)).toBe(1);
+  const jobs = await jobActivity(7, true, now);
+  expect(jobs).toMatchObject({ waitlisted: 1, verified: 0, qualified: 0 });
+  expect(jobs.ads).toContainEqual({ ad: shelfAd, checks: 0, waitlisted: 1, verified: 0, qualified: 0 });
+  const db = store as unknown as FirebaseFirestore.Firestore;
+  expect(await readFacilities(db, sample, range, now)).toEqual([{ ad: shelfAd, linked: 1, pending: 1, qualified: 0, arms: 0 }]);
 });

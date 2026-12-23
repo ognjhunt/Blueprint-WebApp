@@ -30,7 +30,8 @@ export function collectedRows(totals: AdminJobTotals): { sites: Row[]; companies
     sites: [
       ["Job checks", withWeek(totals.jobChecks, totals.jobChecksThisWeek)],
       ["Checks from an outreach link", withWeek(totals.jobChecksViaEmail, totals.jobChecksViaEmailThisWeek)],
-      ["Requests to be told", withWeek(totals.updateRequests, totals.updateRequestsThisWeek)],
+      ["Waitlist joins", withWeek(totals.waitlistJoins, totals.waitlistJoinsThisWeek)],
+      ["Historical verified requests", withWeek(totals.updateRequests, totals.updateRequestsThisWeek)],
       ["Site jobs", withWeek(totals.siteJobs, totals.siteJobsThisWeek)],
     ],
     companies: [
@@ -42,7 +43,7 @@ export function collectedRows(totals: AdminJobTotals): { sites: Row[]; companies
   };
 }
 /** Said under the collected numbers, so a count is read as what it is. */
-export const COLLECTED_NOTE = "A job check is one attempt, so one site can count more than once. A request counts once its email is verified. "
+export const COLLECTED_NOTE = "A job check is one attempt, so one site can count more than once. Waitlist joins count when saved. Historical requests count once their emails are verified. "
   + "Applied leaves out our invitations, technology partners and our test company.";
 
 const NOT_READ = "Not read";

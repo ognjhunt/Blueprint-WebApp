@@ -13,8 +13,8 @@ import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
-  verifyForEditing, editMatch } from "../utils/taskUpdates";
-import { editSchema } from "../utils/taskUpdateInput";
+  verifyForEditing, editMatch, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
+import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
 import { listJobChecks, markCheckTest, readJobCheck } from "../utils/jobCheckArchive";
 import { createJobEmailLinks, linkRequest } from "../utils/jobEmailLinks";
@@ -43,6 +43,20 @@ async function padded<T>(action: Promise<T>) {
   const [result] = await Promise.all([action, new Promise(resolve => setTimeout(resolve, 500))]);
   return result;
 }
+const waitlist = z.strictObject({ request: waitlistSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional() });
+router.post("/waitlist", handle(async (req, res) => {
+  const { request, reviewPermission } = waitlist.parse(req.body);
+  const { joined, token, limited } = await padded(joinWaitlist(request, req.ip || "unknown", isQaRequest(req)));
+  if (limited) return res.status(429).json({ ok: false });
+  if (joined && !demoUpdatesEnabled()) {
+    recordOutcome(req, res, "waitlist_joined", joined.id, {
+      cityProvided: !!request.city, reviewPermission, at: joined.at, internalTest: joined.internalTest,
+    });
+  }
+  res.status(202).json({ ok: true, editToken: token });
+}));
+
+// Old tabs can still finish a code they requested. The waitlist never enters this flow.
 router.post("/request", handle(async (req, res) => {
   const input = requestSchema.parse(req.body);
   await padded(requestUpdate(input, req.ip || "unknown", isQaRequest(req)).then(id => {
@@ -71,6 +85,16 @@ router.post("/match", handle(async (req, res) => {
   res.status(match ? 200 : 404).json(match);
 }));
 const stopToken = z.object({ token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/) }).strict();
+router.post("/manage-link", handle(async (req, res) => {
+  const { token } = stopToken.parse(req.body);
+  const queued = await padded(requestEditLink(token, req.ip || "unknown"));
+  res.status(queued ? 202 : 409).json({ ok: queued });
+}));
+router.post("/open-edit", handle(async (req, res) => {
+  const { token } = stopToken.parse(req.body);
+  const editor = await openEditLink(token);
+  res.status(editor ? 200 : 404).json(editor ?? { ok: false });
+}));
 router.post("/saved", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
   const saved = await savedUpdate(token);

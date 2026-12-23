@@ -297,7 +297,7 @@ describe("a test introduction is a test event, never billable", () => {
     expect(await loadJobTotals(NOW, store)).toEqual({ siteJobs: 1, siteJobsThisWeek: 1, withVideo: 0, shownToCompanies: 0, answered: 0,
       introductionsAsked: 1, introductionsMade: 1, outcomeAnswers: 0, billableEvents: 1, billableEventsNotMade: 0, approvedNotYetIn: 0,
       jobChecks: 0, jobChecksThisWeek: 0, jobChecksViaEmail: 0, jobChecksViaEmailThisWeek: 0, jobCheckKinds: [], jobCheckStates: [], jobCheckGoals: [],
-      updateRequests: 0, updateRequestsThisWeek: 0,
+      updateRequests: 0, updateRequestsThisWeek: 0, waitlistJoins: 0, waitlistJoinsThisWeek: 0,
       companyApplications: 0, companyApplicationsThisWeek: 0, companiesWaiting: 0, companiesThatMaySeeJobs: 0 });
     expect(await tallyStandingBillableEvents(store)).toEqual({ made: 1, notMade: 0 });
     const csv = await billableEventsCsv(store);

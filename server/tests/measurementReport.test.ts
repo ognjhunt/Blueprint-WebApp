@@ -29,14 +29,15 @@ describe("measurement reporting", () => {
       event("page_view", { at: midnight - 60000 }),
       event("check_completed", { at: midnight - 1 }),
       event("page_view", { at: midnight }),
+      event("waitlist_joined", { at: midnight + 5000 }),
       event("email_verified", { at: midnight + 60000 }),
       event("email_verified", { at: midnight + 70000 }),
     ];
     const week = report(events, 7);
     expect(week.totals).toMatchObject({ sessions: 1, views: 2, checks: 1, verified: 1 });
-    expect(week.daily.at(-2)).toMatchObject({ sessions: 1, views: 1, checks: 1, verified: 0 });
+    expect(week.daily.at(-2)).toMatchObject({ sessions: 1, views: 1, checks: 1, waitlistJoined: 0, verified: 0 });
     expect(week.daily.at(-1)).toEqual(report(events).daily[0]);
-    expect(week.daily.at(-1)).toMatchObject({ sessions: 1, views: 1, checks: 0, verified: 1 });
+    expect(week.daily.at(-1)).toMatchObject({ sessions: 1, views: 1, checks: 0, waitlistJoined: 1, verified: 1 });
     expect(week.findings[0]).toEqual(report(events).findings[0]);
   });
   it("separates ordered pathways from observed outcomes and groups campaign attribution by session", () => {
@@ -47,7 +48,7 @@ describe("measurement reporting", () => {
     expect(r.totals).toMatchObject({ sessions: 2, checks: 1, verified: 1, jobs: 1 });
     expect(r.analysis.signup.find(row => row.label === "Verified in order")).toMatchObject({ eligible: 1, reached: 1 });
     expect(r.funnel.find(row => row.label === "Job posting completed")).toMatchObject({ eligible: 0, reached: 0 });
-    expect(r.campaigns).toContainEqual({ source: "meta", medium: "paid", campaign: "test_01", ad: "123", sessions: 1, videosSelected: 0, videosUploaded: 0, checks: 1, verified: 1, jobs: 0 });
+    expect(r.campaigns).toContainEqual({ source: "meta", medium: "paid", campaign: "test_01", ad: "123", sessions: 1, videosSelected: 0, videosUploaded: 0, checks: 1, waitlistJoined: 0, verified: 1, jobs: 0 });
   });
   it("projects only allowlisted labels and replay-consented events into bounded anonymous samples", () => {
     const malformed = { campaign: "person@example.org", ad: "https://a.com?secret" };
@@ -142,13 +143,34 @@ it("separates visits, retries, partial journeys and tagged asset/placement witho
   ]);
   expect(r.analysis.journey?.ads).toEqual([{ ad, sessions: 2, viewed: 1, typed: 2, typedWithoutClick: 1, previews: 0,
     clicked: 1, started: 1, completed: 1, failed: 1, repeated: 1, visible: 1, offered: 1, emailStarted: 1, requested: 2,
-    codeStarted: 1, retried: 1, codeFailed: 1, verified: 1, requestedWithoutVerification: 1 }]);
+    codeStarted: 1, retried: 1, codeFailed: 1, waitlistOffered: 0, waitlistJoined: 0, verified: 1, requestedWithoutVerification: 1 }]);
   expect(r.analysis.journey?.links).toMatchObject([
     { source: "wa", placement: tags.placement, asset: tags.asset, sessions: 1, checks: 1, verified: 1 },
     { placement: "Unknown", asset: "Unknown", sessions: 1, checks: 0, verified: 0 },
   ]);
   expect(r.analysis.excluded).toBe(1);
   expect(JSON.stringify(r)).not.toMatch(/secret-visitor|secret-session|private street|person@example/);
+});
+
+it("reports the one-step waitlist and historical verification separately across mixed traffic", () => {
+  const tags = { ad: "120252725164200564", source: "ig", placement: "instagram_reels" };
+  const steps = (session: string, ...names: MeasurementEvent["name"][]) =>
+    names.map(name => event(name, { session, tags }));
+  const r = report([
+    ...steps("direct", "page_view", "waitlist_shown", "direct_signup", "waitlist_joined", "waitlist_joined"),
+    ...steps("left", "page_view", "waitlist_shown", "email_started"),
+    ...steps("historical", "page_view", "signup_shown", "email_started", "email_requested", "email_verified"),
+    ...steps("outside-window", "waitlist_joined", "page_view"),
+    event("waitlist_joined", { session: "test", tags, internalTest: true }),
+  ]);
+  expect(r.totals).toMatchObject({ sessions: 4, waitlistJoined: 2, verified: 1 });
+  expect(r.metaAds[0]).toMatchObject({ sessions: 4, waitlistJoined: 2, verified: 1 });
+  expect(r.analysis.journey?.ads[0]).toMatchObject({ waitlistOffered: 2, waitlistJoined: 2, emailStarted: 1, codeStarted: 0, verified: 1 });
+  expect(r.analysis.journey?.links[0]).toMatchObject({ sessions: 4, waitlistJoined: 2, verified: 1 });
+  expect(r.analysis.waitlistSignup).toEqual([{ label: "Joined after seeing the form", eligible: 2, reached: 1 }]);
+  expect(r.analysis.signup.map(({ eligible, reached }) => [eligible, reached])).toEqual([[1, 1], [1, 1], [1, 1]]);
+  expect(r.analysis.waitlistPaths).toEqual({ afterCheck: 0, direct: 1, example: 0, unknown: 1 });
+  expect(r.analysis.baselines[0]).toMatchObject({ browsers: 1, waitlistJoined: 1, verified: 1 });
 });
 
 it("flags bounded link results and deduplicates distinct browser sessions in a large sample", () => {
@@ -172,4 +194,16 @@ it("times clean completed journeys and omits ambiguous, failed, preview and reve
     ...timed("e", 17000, "check_started"), ...timed("f", 25000, "check_failed"),
     ...timed("g", 6000, "example_preview")]).analysis.journey!.ads[0];
   expect(row.timing).toEqual({ samples: 3, medianMs: 8600, p95Ms: 12000 });
+});
+
+it("splits checks by tagged ad revision even on a mixed-format placement", () => {
+  const ad = "120252725164200564";
+  const base = { ad, source: "ig", medium: "paid_social", placement: "instagram_reels" };
+  const tags = [base, { ...base, revision: "v1" }, { ...base, revision: "v2" },
+    { ...base, revision: "v2", asset: "video_4x5_v2" }];
+  const result = report(tags.map((tags, i) => event("check_completed", { session: String(i), tags })));
+  expect(result.analysis.journey?.links).toMatchObject([
+    { ad, revision: "Unknown", asset: "Unknown", checks: 1 }, { ad, revision: "v1", asset: "Unknown", checks: 1 },
+    { ad, revision: "v2", asset: "Unknown", checks: 1 }, { ad, revision: "v2", asset: "video_4x5_v2", checks: 1 },
+  ]);
 });

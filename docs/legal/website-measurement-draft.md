@@ -22,7 +22,7 @@ If you also choose interaction replay and heatmaps, staff can see a timed list o
 
 ## Separate advertising choice
 
-If you choose Meta advertising measurement, we use the Meta Pixel and Conversions API. Meta can receive a public page or measurement frame address, event type, time, a matching event identifier, your IP address and browser information. A completed check, verified signup or completed job post can be reported to Meta. Meta may use its own identifiers to match events to ads or accounts. We exclude the job description, video, email address, verification code and private link from these events.
+If you choose Meta advertising measurement, we use the Meta Pixel and Conversions API. Meta can receive a public page or measurement frame address, event type, time, a matching event identifier, your IP address and browser information. A completed check, verified signup or completed job post can be reported to Meta. With advertising consent, Fullshift may keep the Meta click identifier from your landing link in page memory for up to 30 minutes and include it in server conversion events. Meta may use its own identifiers to match events to ads or accounts. We exclude the job description, video, email address, verification code and private link from these events.
 
 ## Controls and publication checks
 

@@ -1,4 +1,5 @@
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
+import { WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
 import { DAY } from "../../client/src/lib/reportWindow";
 import { dailyCapSubjectKey } from "./dailyCapSubjectKey";
 
@@ -9,13 +10,14 @@ const sessionKey = (e: Pick<MeasurementEvent, "visitor" | "session">) => JSON.st
 // also handles a report starting or ending mid-session. No crosswalk is written.
 export async function applyStaffClassifications(db: FirebaseFirestore.Firestore, events: MeasurementEvent[], now = Date.now(), env = process.env) {
   if (!events.length) return events;
-  const [checks, reviews] = await Promise.all([
+  const [checks, reviews, internalRequests] = await Promise.all([
     db.collection("privateJobChecks").where("internalTest", "==", true).select("startedAt").limit(10001).get(),
-    db.collection("privateTaskUpdates").where("qualification.reason", "==", "test").select("firstVerifiedAt").limit(10001).get(),
+    db.collection("privateTaskUpdates").where("qualification.reason", "==", "test").select("firstVerifiedAt", "status", "version", "waitlistedAt").limit(10001).get(),
+    db.collection("privateTaskUpdates").where("internalTest", "==", true).select("status", "version", "waitlistedAt").limit(10001).get(),
   ]);
-  if (checks.size > 10000 || reviews.size > 10000) throw new Error("Staff classification limit reached");
+  if ([checks, reviews, internalRequests].some(snapshot => snapshot.size > 10000)) throw new Error("Staff classification limit reached");
   const oldest = now - 30 * DAY;
-  const ids: { name: string; id: string; verifiedAt?: number }[] = [];
+  const ids: { name: string; id: string; at?: number }[] = [];
   for (const doc of checks.docs) {
     if (!(doc.data().startedAt >= oldest - DAY)) continue;
     for (const name of ["check_started", "check_completed", "check_failed"]) {
@@ -24,7 +26,12 @@ export async function applyStaffClassifications(db: FirebaseFirestore.Firestore,
   }
   for (const doc of reviews.docs) {
     const at = doc.data().firstVerifiedAt;
-    if (at >= oldest) ids.push({ name: "email_verified", id: dailyCapSubjectKey("measurement-email_verified", doc.id, env), verifiedAt: at });
+    if (at >= oldest) ids.push({ name: "email_verified", id: dailyCapSubjectKey("measurement-email_verified", doc.id, env), at });
+  }
+  const testWaitlists = new Map([...reviews.docs, ...internalRequests.docs].map(doc => [doc.id, doc.data()]));
+  for (const [id, row] of testWaitlists) {
+    if (row.status === "waitlisted" && row.version === WAITLIST_VERSION && row.waitlistedAt >= oldest)
+      ids.push({ name: "waitlist_joined", id: dailyCapSubjectKey("measurement-waitlist_joined", id, env), at: row.waitlistedAt });
   }
   const sessions = new Set<string>();
   const outcomes = db.collection("websiteMeasurements");
@@ -37,7 +44,7 @@ export async function applyStaffClassifications(db: FirebaseFirestore.Firestore,
       const hit = expected.get(e.id);
       if (hit && doc.id === "outcome_" + hit.id && e.name === hit.name && e.analytics &&
           e.session && e.visitor && e.at >= oldest && e.at <= now &&
-          (hit.verifiedAt === undefined || e.at === hit.verifiedAt)) sessions.add(sessionKey(e));
+          (hit.at === undefined || e.at === hit.at)) sessions.add(sessionKey(e));
     }
   }
   return events.map(e => sessions.has(sessionKey(e)) ? { ...e, internalTest: true as const } : e);

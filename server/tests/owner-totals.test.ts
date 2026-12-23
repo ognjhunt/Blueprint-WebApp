@@ -5,7 +5,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({ default: {}, dbAdmin: nul
 
 import { BILLABLE_EVENTS_CSV_HEADER, billableEventsCsv, loadJobTotals } from "../utils/ownerTotals";
 import { countStandingBillableEvents, tallyStandingBillableEvents } from "../utils/billableEvents";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
 
 type Row = Record<string, any>;
@@ -78,7 +78,7 @@ describe("the owner's totals", () => {
       // Collected before a job is posted: nothing checked or asked here; two deployment companies on record, one waiting.
       jobChecks: 0, jobChecksThisWeek: 0, jobChecksViaEmail: 0, jobChecksViaEmailThisWeek: 0,
       jobCheckKinds: [], jobCheckStates: [], jobCheckGoals: [],
-      updateRequests: 0, updateRequestsThisWeek: 0,
+      updateRequests: 0, updateRequestsThisWeek: 0, waitlistJoins: 0, waitlistJoinsThisWeek: 0,
       companyApplications: 2, companyApplicationsThisWeek: 0, companiesWaiting: 1, companiesThatMaySeeJobs: 0 });
     // Introductions made is a count query; the billable events are read (status and made time only) to tell made from not.
     expect(reads.counts).toBe(1);
@@ -105,6 +105,11 @@ describe("the owner's totals", () => {
       "privateTaskUpdates/u3": { status: "pending", version: UPDATE_VERSION },
       "privateTaskUpdates/u4": { status: "verified", version: "an-older-notice", verifiedAt: at - 3 * DAY },
       "privateTaskUpdates/u5": { status: "verified", version: UPDATE_VERSION, verifiedAt: at - 400 * DAY },
+      "privateTaskUpdates/w1": { status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at - DAY, welcomeFailed: true },
+      "privateTaskUpdates/w2": { status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at - 10 * DAY },
+      "privateTaskUpdates/w3": { status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at - DAY, internalTest: true },
+      "privateTaskUpdates/w4": { status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at - DAY, qualification: { reason: "test" } },
+      "privateTaskUpdates/w5": { status: "waitlisted", version: WAITLIST_VERSION, waitlistedAt: at - 400 * DAY },
       // Companies that applied: not Fullshift's invitations, technology partners or its internal test company.
       "robotTeamAccess/c1": { status: "applied", source: "application", appliedAtIso: "2026-11-21T00:00:00.000Z", email: "never-read@example.com" },
       "robotTeamAccess/c2": { status: "approved", partnerRole: "deployment", source: "application", appliedAtIso: "2026-10-01T00:00:00.000Z",
@@ -125,7 +130,7 @@ describe("the owner's totals", () => {
       jobCheckKinds: [{ key: "packing_kitting", count: 2, week: 1 }, { key: "palletizing", count: 1, week: 1 }, { key: null, count: 1, week: 0 }],
       jobCheckStates: [{ key: "TX", count: 2, week: 2 }, { key: "CA", count: 1, week: 0 }, { key: null, count: 1, week: 0 }],
       jobCheckGoals: [{ key: "cost", count: 2, week: 2 }, { key: "output", count: 1, week: 0 }, { key: null, count: 1, week: 0 }],
-      updateRequests: 2, updateRequestsThisWeek: 1,
+      updateRequests: 2, updateRequestsThisWeek: 1, waitlistJoins: 2, waitlistJoinsThisWeek: 1,
       // c1, c2 and c3 applied; c4 was invited, c5 is a technology partner, c6 is the test company.
       companyApplications: 3, companyApplicationsThisWeek: 1, companiesWaiting: 1,
       // c2 applied and is in; c4 was invited and is in. Both can see jobs. The test company never counts.
@@ -140,7 +145,7 @@ describe("the owner's totals", () => {
     expect(await loadJobTotals(NOW, store)).toMatchObject({ siteJobs: 1, jobChecks: null, jobChecksThisWeek: null, jobChecksViaEmail: null,
       jobChecksViaEmailThisWeek: null, jobCheckKinds: null,
       jobCheckStates: null, jobCheckGoals: null, updateRequests: null,
-      updateRequestsThisWeek: null, companyApplications: null, companyApplicationsThisWeek: null, companiesWaiting: null,
+      updateRequestsThisWeek: null, waitlistJoins: null, waitlistJoinsThisWeek: null, companyApplications: null, companyApplicationsThisWeek: null, companiesWaiting: null,
       companiesThatMaySeeJobs: null, approvedNotYetIn: null });
   });
 

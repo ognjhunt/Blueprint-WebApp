@@ -55,8 +55,8 @@ function Group({ title, summary, children }: { title: string; summary?: string; 
   </details>;
 }
 
-export function MatchFields({ watch, suggested, stateField, verified, roundup, consent, busy }: {
-  watch: Watch; suggested?: Criterion; stateField: ReactNode; verified: boolean; roundup: boolean; consent: ReactNode; busy: boolean;
+export function MatchFields({ watch, suggested, stateField, consent, busy, editing, savedDetails, defaultExpanded }: {
+  watch: Watch; suggested?: Criterion; stateField: ReactNode; consent: ReactNode; busy: boolean; editing: boolean; savedDetails?: MatchDetails; defaultExpanded?: boolean;
 }) {
   const [hours, setHours] = useState(String(watch.teamHours && watch.teamHours <= 1_000_000 &&
     (!watch.people || watch.teamHours <= watch.people * 168) ? watch.teamHours : ""));
@@ -64,39 +64,42 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
   const [pay, setPay] = useState(String(watch.pay ?? ""));
   const [outputEdited, setOutputEdited] = useState(false);
   const [unit, setUnit] = useState(watch.baseline?.unit ?? "");
-  const [reply, setReply] = useState("");
+  const [reply, setReply] = useState(savedDetails?.followUp?.answer ?? "");
   const [error, setError] = useState("");
   const price = suggested?.barrier === "price" ? suggested : undefined;
   const pace = suggested?.barrier === "pace" ? suggested.minimum : price?.minimum;
+  const requirement = suggested?.barrier === "step" ? suggested.step : savedDetails?.keyRequirement;
+  const question = watch.question ?? savedDetails?.followUp?.question;
+  const buttonLabel = editing ? (busy ? "Saving…" : "Save details") : (busy ? "Joining…" : MATCH_BUTTON);
   const maxHours = Number(people) > 0 ? Math.min(1000000, Number(people) * 168) : 1000000;
-  return <details className="dj-match-fields dj-preferences">
+  return <details className="dj-match-fields dj-preferences" open={defaultExpanded}>
     <summary><span>Improve your match<small>Your role, job details and budget</small></span>
       <Plus aria-hidden="true" /><Minus aria-hidden="true" /></summary>
     <div className="dj-match-body">
       <p>Optional details help Fullshift staff find a better match.</p>
       <label>How are you involved in this job?
-        <select className="bare-select" name="role">
+        <select className="bare-select" name="role" defaultValue={savedDetails?.role}>
           <option value="">Choose a role (optional)</option>{options(jobRoles)}
         </select>
       </label>
-      {watch.question && <div>
-        <label>{watch.question}
+      {question && <div>
+        <label>{question}
           <input className="bare-input" name="clarification" maxLength={300} value={reply}
             onChange={e => { setReply(e.target.value); setError(""); }} />
         </label>
-        {reply.trim() && !verified && <div className="dj-recheck">
+        {reply.trim() && !editing && <div className="dj-recheck">
           <button className="bare-inline-link" type="button" onClick={() => setError(watch.clarify(reply.trim()) || "")}>Update answer</button>
           <small>This adds your answer to the description. <JobCheckNotice /> Other unsaved fields will reset.</small>
         </div>}
         {error && <p role="alert">{error}</p>}
       </div>}
-      {suggested?.barrier === "step" && suggested.step &&
-        <label>Key requirement<input className="bare-input" name="step" maxLength={100} defaultValue={suggested.step} /></label>}
-      <label>Top priority<select className="bare-select" name="priority" defaultValue={watch.goal ?? ""}>
+      {requirement &&
+        <label>Key requirement<input className="bare-input" name="step" maxLength={100} defaultValue={requirement} /></label>}
+      <label>Top priority<select className="bare-select" name="priority" defaultValue={savedDetails?.priority ?? watch.goal ?? ""}>
         <option value="">No preference</option>{options(priorities)}</select></label>
-      <label>When would you start?<select className="bare-select" name="timeline">
+      <label>When would you start?<select className="bare-select" name="timeline" defaultValue={savedDetails?.timeline}>
         <option value="">Not sure yet</option>{options(timelines)}</select></label>
-      <label>Anything else we should know?<textarea className="bare-input" rows={2} maxLength={512} name="notes" placeholder="What varies or slows your team down?" /></label>
+      <label>Anything else we should know?<textarea className="bare-input" rows={2} maxLength={512} name="notes" defaultValue={savedDetails?.notes} placeholder="What varies or slows your team down?" /></label>
       <small>Keep names, contact details and pay out of written answers.</small>
       <div className="dj-match-groups">
         <Group title="Location and output">
@@ -117,7 +120,7 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
           <label>Average hourly pay per person ($)<input {...numeric} name="pay" value={pay} onChange={e => setPay(e.target.value)} /></label>
           {Number(pay) > 0 && <>
             {Number(hours) > 0 && Number(hours) <= maxHours && <p aria-live="polite"><strong>{usd(hoursAMonth(Number(hours)) * Number(pay))}</strong> a month in current wages</p>}
-            <label className="dj-roundup"><input type="checkbox" name="sharePay" />{PAY_NOTICE}</label>
+            <label className="dj-roundup"><input type="checkbox" name="sharePay" defaultChecked={Boolean(savedDetails?.wage)} />{PAY_NOTICE}</label>
             <small>Leave unchecked to keep this pay estimate in your browser.</small>
           </>}
         </Group>
@@ -132,9 +135,9 @@ export function MatchFields({ watch, suggested, stateField, verified, roundup, c
           <label>One-time setup limit ($)<input {...numeric} name="setupMaximum" defaultValue={price?.setupMaximum} /></label>
         </Group>
       </div>
-      {!verified && <label className="dj-roundup"><input type="checkbox" name="roundup" defaultChecked={roundup} />{ROUNDUP_CONSENT}</label>}
+      {!editing && <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>}
       {consent}
-      <button type="submit" className="dj-chip dj-chip-solid" disabled={busy} data-measure-target={verified ? undefined : "email_updates"}>{verified ? "Save details" : busy ? "Sending…" : MATCH_BUTTON}</button>
+      <button type="submit" className="dj-chip dj-chip-solid" disabled={busy} data-measure-target={editing ? undefined : "email_updates"}>{buttonLabel}</button>
     </div>
   </details>;
 }

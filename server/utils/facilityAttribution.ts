@@ -3,15 +3,23 @@ import type { FacilityCounts } from "../../client/src/types/measurementReport";
 import { opportunityDecision, type SavedDecision } from "../../client/src/lib/opportunityReview";
 import { eligibleReviewAd, isQaEvent, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { DAY, type ReportWindow } from "../../client/src/lib/reportWindow";
-import { UPDATE_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 
-type Review = { internalTest?: boolean; status: string; version: string; firstVerifiedAt: number; qualification?: SavedDecision | null };
+type Review = {
+  internalTest?: boolean; status: string; version: string;
+  firstVerifiedAt?: number; waitlistedAt?: number; qualification?: SavedDecision | null;
+};
+type SignupOutcome = "email_verified" | "waitlist_joined";
+const signupRecords = {
+  email_verified: { status: "verified", version: UPDATE_VERSION, time: "firstVerifiedAt" },
+  waitlist_joined: { status: "waitlisted", version: WAITLIST_VERSION, time: "waitlistedAt" },
+} as const;
 type Window = { events: readonly MeasurementEvent[]; truncated: boolean };
 
-// Count first verification events by first observed ad, excluding test sessions.
-// Only a separate explicit permission makes the verification eligible for review.
-function eligible(events: readonly MeasurementEvent[], range: ReportWindow, purpose: "review" | "signup") {
+// Credit signup outcomes to the first observed ad, excluding test sessions.
+// Linking staff reviews requires a separate explicit permission.
+function eligible(events: readonly MeasurementEvent[], range: ReportWindow, name: SignupOutcome, purpose: "review" | "signup") {
   const first = new Map<string, string | undefined>();
   const excluded = new Set<string>();
   const candidates = new Map<string, { ad: string; at: number }>();
@@ -22,7 +30,7 @@ function eligible(events: readonly MeasurementEvent[], range: ReportWindow, purp
     if (!first.has(key)) first.set(key, eligibleReviewAd(e.tags));
   }
   for (const e of events) {
-    if (!e.analytics || e.name !== "email_verified" || (purpose === "review" && e.reviewPermission !== REVIEW_PERMISSION) ||
+    if (!e.analytics || e.name !== name || (purpose === "review" && e.reviewPermission !== REVIEW_PERMISSION) ||
         e.at < range.start || e.at >= range.end) continue;
     const key = JSON.stringify([e.visitor, e.session]);
     const ad = first.get(key);
@@ -32,45 +40,53 @@ function eligible(events: readonly MeasurementEvent[], range: ReportWindow, purp
 }
 
 // Aggregates only. No private request lookup for signup attribution.
-export function verifiedByAd(sample: Window, range: ReportWindow) {
+function signupByAd(sample: Window, range: ReportWindow, name: SignupOutcome) {
   if (sample.truncated) return null;
   const counts = new Map<string, number>();
-  for (const { ad } of eligible(sample.events, range, "signup").values())
+  for (const { ad } of eligible(sample.events, range, name, "signup").values())
     counts.set(ad, (counts.get(ad) ?? 0) + 1);
   return counts;
 }
 
-// No persistent crosswalk. Read only the projection below, never decrypt
-// answers. The existing server-keyed event ID establishes identity. The
-// first verification instant prevents reuse after deletion and re-signup.
+export const verifiedByAd = (sample: Window, range: ReportWindow) => signupByAd(sample, range, "email_verified");
+export const waitlistedByAd = (sample: Window, range: ReportWindow) => signupByAd(sample, range, "waitlist_joined");
+
+// The server outcome ID and join or first verification time link a review without opening answers
+// or retaining a crosswalk. The timestamp prevents reuse after deletion and re-signup.
 export async function readFacilities(db: FirebaseFirestore.Firestore, sample: Window, range: ReportWindow, now: number) {
   if (sample.truncated || range.start < now - 30 * DAY || range.end > now) return null;
-  const candidates = eligible(sample.events, range, "review");
-  if (!candidates.size) return [];
-  const snapshot = await db.collection("privateTaskUpdates")
-    .where("firstVerifiedAt", ">=", range.start).where("firstVerifiedAt", "<", range.end)
-    .select("status", "version", "firstVerifiedAt", "internalTest", "qualification").limit(10001).get();
-  if (snapshot.size > 10000) return null;
+  const kinds = ["email_verified", "waitlist_joined"] as const;
+  const sources = await Promise.all(kinds.map(async name => {
+    const candidates = eligible(sample.events, range, name, "review");
+    const { status, version, time } = signupRecords[name];
+    const snapshot = candidates.size ? await db.collection("privateTaskUpdates")
+      .where(time, ">=", range.start).where(time, "<", range.end)
+      .select("status", "version", time, "internalTest", "qualification").limit(10001).get() : null;
+    return { name, candidates, status, version, time, snapshot };
+  }));
+  if (sources.some(({ snapshot }) => snapshot && snapshot.size > 10000)) return null;
   const rows = new Map<string, FacilityCounts>();
   const winners = new Map<string, { ad: string; at: number; arm: boolean }>();
-  for (const doc of snapshot.docs) {
-    const hit = candidates.get(dailyCapSubjectKey("measurement-email_verified", doc.id));
-    if (!hit) continue;
-    const review = doc.data() as Review;
-    if (review.internalTest || review.status !== "verified" || review.version !== UPDATE_VERSION || review.firstVerifiedAt !== hit.at) continue;
-    const row = rows.get(hit.ad) ?? { ad: hit.ad, linked: 0, pending: 0, qualified: 0, arms: 0 };
-    rows.set(hit.ad, row);
-    const { reviewedAt: _time, ...decision } = review.qualification ?? {} as Partial<SavedDecision>;
-    const parsed = opportunityDecision.safeParse(decision);
-    if (parsed.success && parsed.data.reason === "test") continue;
-    row.linked++;
-    if (!parsed.success || parsed.data.stage === "unreviewed") { row.pending++; continue; }
-    const { stage, facility, mechanism } = parsed.data;
-    if (!facility || (stage !== "qualified" && stage !== "ready")) continue;
-    const prior = winners.get(facility);
-    const arm = mechanism === "arm" || mechanism === "mobile";
-    if (!prior || hit.at < prior.at || (hit.at === prior.at && (hit.ad < prior.ad || (hit.ad === prior.ad && arm))))
-      winners.set(facility, { ...hit, arm });
+  for (const { name, candidates, status, version, time, snapshot } of sources) {
+    for (const doc of snapshot?.docs ?? []) {
+      const hit = candidates.get(dailyCapSubjectKey("measurement-" + name, doc.id));
+      if (!hit) continue;
+      const review = doc.data() as Review;
+      if (review.internalTest || review.status !== status || review.version !== version || review[time] !== hit.at) continue;
+      const row = rows.get(hit.ad) ?? { ad: hit.ad, linked: 0, pending: 0, qualified: 0, arms: 0 };
+      rows.set(hit.ad, row);
+      const { reviewedAt: _time, ...decision } = review.qualification ?? {} as Partial<SavedDecision>;
+      const parsed = opportunityDecision.safeParse(decision);
+      if (parsed.success && parsed.data.reason === "test") continue;
+      row.linked++;
+      if (!parsed.success || parsed.data.stage === "unreviewed") { row.pending++; continue; }
+      const { stage, facility, mechanism } = parsed.data;
+      if (!facility || (stage !== "qualified" && stage !== "ready")) continue;
+      const prior = winners.get(facility);
+      const arm = mechanism === "arm" || mechanism === "mobile";
+      if (!prior || hit.at < prior.at || (hit.at === prior.at && (hit.ad < prior.ad || (hit.ad === prior.ad && arm))))
+        winners.set(facility, { ...hit, arm });
+    }
   }
   for (const hit of winners.values()) {
     const row = rows.get(hit.ad)!;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { inferGoal, inferWorkflow, type Goal } from "@/lib/checkModel";
 import { jobCheck } from "@/lib/jobCheck";
 import { jobKindFromWords } from "@/lib/jobDetailKinds";
-import { JOB_EXAMPLES, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample, isUntouchedExample } from "@/lib/jobExamples";
+import { parcelStarter, shelfStarter, JOB_EXAMPLES, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample, isUntouchedExample } from "@/lib/jobExamples";
 
 // Owner, 2026-12-17: Tab in the home box takes the example and adds what the site wants to improve. Each added sentence
 // reads as one goal, and the job's kind is read from the fuller text exactly as from the sentence alone, so /post shows the
@@ -42,6 +42,15 @@ describe("what each typed example's site wants to improve", () => {
 
 // 2026-12-17: an untouched example, short or fuller, is still an example on /post (a link may replace it, no AI check).
 describe("isUntouchedExample", () => {
+  it("keeps unchanged paid examples out of qualification, including earlier shelf links", () => {
+    const legacy = "Pick bagged shirts from shelves and put them in order totes.";
+    for (const text of [legacy, legacy + " We want fewer picking mistakes when sizes look alike.",
+        ...[shelfStarter, parcelStarter].flatMap(({ starter }) => [starter, fullerTypedExample(starter)])]) {
+      expect(isUntouchedExample(text)).toBe(true);
+      expect(isUntouchedExample(text + " 450 per shift.")).toBe(false);
+    }
+  });
+
   it("is true for each of the six examples' starter and fuller text, spaces around them aside", () => {
     for (const example of JOB_EXAMPLES) {
       expect(isUntouchedExample(example.starter)).toBe(true);

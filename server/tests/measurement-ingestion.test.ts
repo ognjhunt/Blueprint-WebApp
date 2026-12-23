@@ -181,10 +181,35 @@ it("keeps QA consented events first-party and blocks advertising outcomes even w
 });
 
 it("accepts only approved inventory and versioned asset tags on paid ads", async () => {
-  const tags = { source: "whatsapp", medium: "paid_social", ad: "120252725164200564", asset: "still_4x5_v12", placement: "whatsapp_status" };
+  const tags = { source: "whatsapp", medium: "paid_social", ad: "120252725164200564", revision: "v2", asset: "still_4x5_v12", placement: "whatsapp_status" };
   expect(await ingestMeasurement(request({ ...base, tags }))).toBe("accepted");
   expect(mocks.create.mock.calls[0][0]).toMatchObject({ tags });
-  for (const extra of [{ placement: "private" }, { asset: "video_4x5_unreviewed" }, { source: "organic" }, { ad: undefined }]) {
+  for (const extra of [{ revision: "private" }, { revision: "v1000" }, { placement: "private" }, { asset: "video_4x5_unreviewed" }, { source: "organic" }, { ad: undefined }]) {
     expect(await ingestMeasurement(request({ ...base, tags: { ...tags, ...extra } }))).toBe("invalid");
   }
+});
+
+it("accepts a visible waitlist form but only trusts server-confirmed joins, without exposing membership", async () => {
+  expect(await ingestMeasurement(request({ ...base, name: "waitlist_joined" }))).toBe("invalid");
+  expect(await ingestMeasurement(request({ ...base, name: "waitlist_shown" }))).toBe("accepted");
+  const res = response();
+  const at = Date.now() - 20;
+  recordOutcome(request({}, { "x-fullshift-visit": JSON.stringify(ctx) }), res, "waitlist_joined", "first-save", { cityProvided: true, at });
+  await vi.waitFor(() => expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(2));
+  expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({ name: "waitlist_joined", cityProvided: true, at }));
+  expect(mocks.forwardMeasurement).toHaveBeenLastCalledWith(expect.not.objectContaining({ cityProvided: true }));
+  expect(mocks.forwardMeta).not.toHaveBeenCalled();
+  expect(res.set).not.toHaveBeenCalled();
+});
+
+it("keeps marketing-only joins server-side and withholds staff tests", async () => {
+  const req = request({}, { "x-fullshift-visit": JSON.stringify({ analytics: false, marketing: true, replay: false, page: "home" }) });
+  const res = response();
+  recordOutcome(req, res, "waitlist_joined", "internal", { cityProvided: false, internalTest: true });
+  recordOutcome(req, res, "waitlist_joined", "public", { cityProvided: false });
+  expect(mocks.forwardMeta).toHaveBeenCalledTimes(1);
+  expect(mocks.forwardMeta).toHaveBeenCalledWith(req, "waitlist_joined", expect.stringMatching(/^[a-f0-9]{40}$/), "home");
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
+  expect(res.set).not.toHaveBeenCalled();
 });

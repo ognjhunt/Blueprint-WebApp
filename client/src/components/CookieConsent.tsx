@@ -115,7 +115,7 @@ export function CookieConsent() {
             {options.replay && <label><input type="checkbox" disabled={!draft.analytics} checked={draft.replay} onChange={e => setDraft({ ...draft, replay: e.target.checked })} />
               Interaction replay and heatmaps — save approximate click positions and timing. Form entries and screen contents stay private.</label>}
             {options.marketing && <label><input type="checkbox" checked={draft.marketing} onChange={e => setDraft({ ...draft, marketing: e.target.checked })} />
-              Meta advertising — use the Meta Pixel to measure public page visits, completed job checks, verified update signups and job posts. Meta receives event names and IDs, a measurement page address, your IP address and browser information. It may match events to your account or ads. We leave out your job description, video, email address and verification code.</label>}
+              Meta advertising — use the Meta Pixel and server events to measure public page visits, completed job checks, waitlist signups, email verifications and job posts. Meta receives event names and IDs, a measurement page address, your IP address and browser information. If you arrive from a Meta ad and opt in, our server can include the ad click identifier for up to 30 minutes. Meta may match events to your account or ads. We leave out your job description, video, email address and verification code.</label>}
           </fieldset>}
           <p>Read our <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy{options.marketing ? " and Meta advertising notice" : ""}</a>.</p>
         </> : <>

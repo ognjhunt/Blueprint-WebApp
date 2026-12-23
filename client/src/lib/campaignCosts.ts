@@ -1,13 +1,14 @@
 import { adRegistry } from "./paidSource";
-import type { AdEntry } from "../types/measurementReport";
+import type { AdEntry, VisitOutcomes } from "../types/measurementReport";
 
 export const creativeNames: Readonly<Record<string, string>> = Object.fromEntries(adRegistry.map(ad => [ad.id, ad.label]));
-export function costMetrics(entry: AdEntry, verified: number, partial: boolean) {
+export function costMetrics(entry: AdEntry, { waitlistJoined, verified }: Pick<VisitOutcomes, "waitlistJoined" | "verified">, partial: boolean) {
   const dollars = entry.cents / 100;
   return {
     cpm: entry.impressions ? dollars * 1000 / entry.impressions : null,
     cpc: entry.clicks ? dollars / entry.clicks : null,
     ctr: entry.impressions && entry.clicks !== undefined ? entry.clicks / entry.impressions : null,
+    perWaitlistSignup: !partial && waitlistJoined > 0 ? dollars / waitlistJoined : null,
     perVerified: !partial && verified > 0 ? dollars / verified : null,
   };
 }

@@ -98,3 +98,32 @@ it("shows the saved city alongside the state and the optional role in matching d
   expect(screen.getByText("Role at the site · I do this work on the team")).toBeInTheDocument();
   expect(window.location.href).not.toContain("Fort");
 });
+
+it("shows waitlist expiry and stop controls without revealing job details", async () => {
+  answer = path => path.endsWith("/saved")
+    ? json({ ...saved, waitlisted: true, verified: false, roundup: "robotics-monthly", city: "Fort Worth", details: { role: "team" } })
+    : json({ ok: true });
+  render(<ManageUpdates />);
+  enter(token);
+  expect(await screen.findByText("Saved until December 17, 2027")).toBeInTheDocument();
+  expect(screen.queryByText(/Stack sealed cases|Where ·|200 good units|Not verified yet|review link/)).toBeNull();
+  expect(screen.queryByText("Matching details")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Stop the monthly roundup" }));
+  expect(await screen.findByText("Monthly roundup stopped for this email. Job alerts are still on.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Stop updates and delete my request" }));
+  expect(await screen.findByText("Updates stopped and request deleted.")).toBeInTheDocument();
+  expect(calls).toEqual([["/api/task-updates/saved", { token }], ["/api/task-updates/stop-roundup", { token }], ["/api/task-updates/stop", { token }]]);
+});
+
+it("requests an edit link to the original address without displaying the address", async () => {
+  answer = path => path.endsWith("/saved")
+    ? json({ waitlisted: true, verified: false, until: saved.until })
+    : json({ ok: true }, 202);
+  render(<ManageUpdates />);
+  enter(token);
+  fireEvent.click(await screen.findByRole("button", { name: "Email me a new edit link" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("It expires in 24 hours.");
+  expect(calls).toEqual([["/api/task-updates/saved", { token }], ["/api/task-updates/manage-link", { token }]]);
+  expect(screen.getByRole("button", { name: "Stop updates and delete my request" })).toBeEnabled();
+  expect(window.location.href).not.toContain(token);
+});

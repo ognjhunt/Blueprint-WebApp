@@ -98,9 +98,9 @@ const client = await build({
         "Analytics " + (c.analytics ? "on" : "off") + " · Meta " + (c.marketing ? "on" : "off"),
         "Pixel frame " + (document.querySelector('iframe') ? "present" : "absent"),
         "PageView " + count(browser, "PageView"),
-        ...["JobCheckCompleted", "CompleteRegistration", "Lead"].map(name =>
+        ...["JobCheckCompleted", "WaitlistSignup", "CompleteRegistration", "Lead"].map(name =>
           name + " · browser " + count(browser, name) + " · server " + count(api, name)),
-        "Matched event names and IDs " + synced + " of " + api.length,
+        "Matched event names and IDs " + synced + " of " + api.filter(e => e.name !== "WaitlistSignup").length,
       ].join("\\n");
     }
     addEventListener("message", e => {
@@ -115,12 +115,13 @@ const client = await build({
     document.getElementById("exercise").onclick = async function(){
       this.disabled = true;
       try {
-        for (const action of ["check_failed", "check_completed", "email_requested", "wrong_code", "email_verified", "used_code"]) {
-          const response = await fetch("/fixture/" + action, { method: "POST", headers: measurementHeaders() });
+        for (const action of ["check_failed", "check_completed", "waitlist_joined", "email_requested", "wrong_code", "email_verified", "used_code"]) {
+          const response = await fetch("/fixture/" + action, { method: "POST", headers: measurementHeaders(action.startsWith("check_") ? "check" : "conversion") });
           if (["check_failed", "wrong_code", "used_code"].includes(action)) {
             if (response.ok || response.headers.has("X-Fullshift-Conversion")) throw Error("Unexpected conversion on failure");
             continue;
           }
+          if (action === "waitlist_joined" && response.headers.has("X-Fullshift-Conversion")) throw Error("Waitlist membership leaked");
           if (!response.ok) throw Error("Local fixture failed");
           api.push(...await response.json());
           measureResponse(response);
@@ -142,7 +143,7 @@ h1{letter-spacing:-.04em;margin:0}small{font-weight:650;color:#276456}button{bac
 dialog{border:0;border-radius:16px;max-width:600px;padding:24px}dialog::backdrop{background:#0005}.site-dialog-head{display:flex;align-items:center;justify-content:space-between}
 fieldset{border:0;padding:0}label{display:block;margin-top:12px}input{width:18px;height:18px}svg{width:18px}aside{margin-top:30px}#runs{font-size:14px}</style>
 <small>FULLSHIFT &nbsp; / &nbsp; PRIVATE TEST</small><h1>Website conversions</h1>
-<p>Try a failed and a successful job check, then a code request, a wrong code and a first verified signup. The last confirmation is replayed once. All outcomes are local fixtures.</p>
+<p>Try a failed and a successful job check, a first waitlist signup and a separate legacy code verification. The last confirmation is replayed once. All outcomes are local fixtures.</p>
 <output aria-live="polite"></output>
 <input type="hidden" name="job" value="private-test-marker job text">
 <input type="hidden" name="email" value="private-test-marker@example.invalid">
@@ -198,7 +199,7 @@ async function fixture(req, res) {
       send: html => automated ? res.end(html) : fixtureFrame(html, res, origin),
     });
   }
-  if (method !== "POST" || !/^\/fixture\/(check_failed|check_completed|email_requested|wrong_code|email_verified|used_code)$/.test(path)) return end(404);
+  if (method !== "POST" || !/^\/fixture\/(check_failed|check_completed|waitlist_joined|email_requested|wrong_code|email_verified|used_code)$/.test(path)) return end(404);
   const action = path.split("/").pop();
   if (action === "wrong_code" || action === "used_code") return end(400);
   const api = [];

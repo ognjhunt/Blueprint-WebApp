@@ -114,7 +114,14 @@ export async function checkPixelTransport({ origin, pixel, sdkDir, fixture, capi
     await expect.poll(names).toEqual(expected);
     const pairs = events.filter(({ params }) => conversions.includes(params.get("ev")))
       .map(({ params }) => ({ name: params.get("ev"), id: params.get("eid") }));
-    assert.deepEqual(serverEvents, capi ? pairs : []);
+    function verifyServer() {
+      const waitlist = serverEvents.filter(e => e.name === "WaitlistSignup");
+      assert.equal(waitlist.length, capi ? 2 : 0);
+      assert.equal(new Set(waitlist.map(e => e.id)).size, waitlist.length);
+      assert.ok(waitlist.every(e => /^[a-f0-9]{40}$/.test(e.id) && !pairs.some(p => p.id === e.id)));
+      assert.deepEqual(serverEvents.filter(e => e.name !== "WaitlistSignup"), capi ? pairs : []);
+    }
+    verifyServer();
 
     // Refresh starts a new page load. The prior confirmations must stay consumed.
     await page.reload();
@@ -125,7 +132,7 @@ export async function checkPixelTransport({ origin, pixel, sdkDir, fixture, capi
     await run(1);
     assert.equal(frames, 2);
     assert.deepEqual(names(), expected);
-    assert.deepEqual(serverEvents, capi ? pairs : []);
+    verifyServer();
     // Restore a saved affirmative choice, then reload under each browser
     // privacy signal. The privacy override must win before startup.
     await page.close();
@@ -145,7 +152,7 @@ export async function checkPixelTransport({ origin, pixel, sdkDir, fixture, capi
     assert.equal(frames, 2);
     assert.equal(analytics, beforePrivacy);
     assert.deepEqual(names(), expected);
-    assert.deepEqual(serverEvents, capi ? pairs : []);
+    verifyServer();
     assert.deepEqual(unexpected, []);
     for (const { params, referrer } of events) {
       assert.equal(params.get("id"), pixel);
@@ -156,7 +163,7 @@ export async function checkPixelTransport({ origin, pixel, sdkDir, fixture, capi
     }
     assert.equal(new Set(events.map(({ params }) => params.get("eid"))).size, expected.length);
     console.log("Offline " + (sdkDir ? "cached" : "fixture") + " SDK passed: decline, analytics only, marketing only, both, refresh, withdrawal. " +
-      events.length + " browser events; " + serverEvents.length + " matching local server events.");
+      events.length + " browser events; " + serverEvents.length + " local server events.");
   } finally {
     await browser.close();
   }

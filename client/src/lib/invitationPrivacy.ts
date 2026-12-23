@@ -51,6 +51,7 @@ export function redactTelemetryText(value: string): string {
     .replace(PRIVATE_LINK_PATH, "$1[redacted]")
     .replace(/([?&])[^\s"'<>]*/g, "$1[redacted]")
     .replace(/#[A-Za-z_-]+=[^\s"'<>]+/g, "#[redacted]")
+    .replace(/\bfb\.1\.\d{13}\.[A-Za-z0-9_-]+/g, "[redacted-click]")
     .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [redacted]")
     // Read as whole runs, for the same reason as above.
     .replace(/[A-Z0-9._%+@-]+/gi, (run) => (/@[^@]*\.[A-Z]{2}/i.test(run) ? "[redacted-email]" : run));

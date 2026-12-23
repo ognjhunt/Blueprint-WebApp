@@ -111,10 +111,14 @@ export const TYPED_IMPROVEMENTS = {
   "trailer-loading": "It is our bottleneck and we want to speed up output.",
 } as const;
 
-// A paid warehouse landing has one additional starter. Keep this out of the
+// Paid warehouse landings have their own starters. Keep this out of the
 // ordinary homepage rotation, but give it the same free example-preview path.
 export const shelfStarter = {
-  key: "pick", title: "Pick items", starter: "Pick bagged shirts from shelves and put them in order totes.",
+  key: "pick", title: "Pick items", starter: "Pick boxed items from shelves and put them in order totes.",
+} as const;
+
+export const parcelStarter = {
+  key: "sort", title: "Feed parcels", starter: "Feed boxes and envelopes from a pile onto the sorter belt one at a time.",
 } as const;
 
 const TYPED_BY_SENTENCE = new Map<string, string>([
@@ -124,7 +128,8 @@ const TYPED_BY_SENTENCE = new Map<string, string>([
 
 /** A typed sentence and what its site wants to improve, one space between; any other words come back as they are. */
 export function fullerTypedExample(sentence: string): string {
-  if (sentence === shelfStarter.starter) return sentence + " We want fewer picking mistakes when sizes look alike.";
+  if (sentence === shelfStarter.starter) return sentence + " We want fewer picking mistakes when labels look alike.";
+  if (sentence === parcelStarter.starter) return sentence + " We want to keep the belt moving during the evening rush.";
   const key = TYPED_BY_SENTENCE.get(sentence) as keyof typeof TYPED_IMPROVEMENTS | undefined;
   return key ? `${sentence} ${TYPED_IMPROVEMENTS[key]}` : sentence;
 }
@@ -136,7 +141,10 @@ export function fullerTypedExample(sentence: string): string {
  */
 export function isUntouchedExample(words: string): boolean {
   const trimmed = words.trim();
-  return [shelfStarter, ...JOB_EXAMPLES].some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
+  // Existing saved requests can still contain either version of the original ad starter.
+  const oldShelf = "Pick bagged shirts from shelves and put them in order totes.";
+  if (trimmed === oldShelf || trimmed === oldShelf + " We want fewer picking mistakes when sizes look alike.") return true;
+  return [shelfStarter, parcelStarter, ...JOB_EXAMPLES].some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
 }
 
 /** The example with this key, or null. */

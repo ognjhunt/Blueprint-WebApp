@@ -13,7 +13,7 @@ import { buildMeasurementReport } from "../../server/utils/measurementReport";
 const day = 86_400_000;
 const limit = 10_000;
 const fields = ["id", "visitor", "session", "returning", "analytics", "at", "name", "page", "device",
-  "depth", "activeMs", "target", "cityProvided", "internalTest", "tags.medium", "tags.source", "tags.placement", "tags.asset", "tags.ad", "tags.adset", "tags.campaign"];
+  "depth", "activeMs", "target", "cityProvided", "internalTest", "tags.medium", "tags.source", "tags.placement", "tags.revision", "tags.asset", "tags.ad", "tags.adset", "tags.campaign"];
 
 type Field = { integerValue?: string; stringValue?: string; booleanValue?: boolean; mapValue?: { fields?: Record<string, Field> } };
 type Row = { document?: { fields?: Record<string, Field> } };
@@ -38,7 +38,7 @@ function readRows(rows: Row[]) {
       ...Object.fromEntries(Object.entries(record).map(([k,v]) => [
         k, v.integerValue !== undefined ? Number(v.integerValue) : v.stringValue ?? v.booleanValue,
       ])),
-      tags: { source: tags?.source?.stringValue, medium: tags?.medium?.stringValue, placement: tags?.placement?.stringValue, asset: tags?.asset?.stringValue, ad: tags?.ad?.stringValue, adset: tags?.adset?.stringValue,
+      tags: { source: tags?.source?.stringValue, medium: tags?.medium?.stringValue, placement: tags?.placement?.stringValue, revision: tags?.revision?.stringValue, asset: tags?.asset?.stringValue, ad: tags?.ad?.stringValue, adset: tags?.adset?.stringValue,
         campaign: tags?.campaign?.stringValue }, replay: false, marketing: false,
     } as MeasurementEvent;
   });
@@ -54,10 +54,12 @@ function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, s
     buildMeasurementReport({ ...sample, days: 1, now: start + day - 1 });
   if (sample.events.length && !totals.sessions && !analysis.excluded) throw new Error("Unrecognized measurement schema");
   if (!totals.sessions) return { dateUTC: from, truncated, excluded: analysis.excluded, status: "No consenting visits observed. Traffic and tracking status unknown." };
-  const step = analysis.signup[2];
+  const [waitlist] = analysis.waitlistSignup;
+  const verification = analysis.signup[2];
   const guidance = truncated ? "Partial day sample. Do not compare conversion rates."
-    : step.eligible > step.reached ? "Review verification. Missing confirmations can reflect delivery, consent, timing or abandonment."
-    : !totals.verified ? "No measured verification. Inconclusive."
+    : waitlist.eligible > waitlist.reached ? "Review waitlist completion. Missing joins can reflect consent, timing or a visit that ended before signup."
+    : verification.eligible > verification.reached ? "Review historical verification. Missing confirmations can reflect delivery, consent, timing or a visit that ended before verification."
+    : !totals.waitlistJoined && !totals.verified ? "No measured waitlist signup or verification."
     : "Review the signup paths and unknown sources before comparing ads.";
   return { dateUTC: from, truncated, analysis, guidance, totals, pages, clicks, interactions, funnel, typingFunnel, metaAds, devices,
     limitations: findings.slice(1) };
@@ -66,6 +68,7 @@ function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, s
 export function compareDays(latest: ReturnType<typeof dailySummary>, previous: ReturnType<typeof dailySummary>) {
   if (!latest.totals || !previous.totals || latest.truncated || previous.truncated) return null;
   return { sessions: latest.totals.sessions - previous.totals.sessions, checks: latest.totals.checks - previous.totals.checks,
+    waitlistJoined: latest.totals.waitlistJoined - previous.totals.waitlistJoined,
     verified: latest.totals.verified - previous.totals.verified,
     unknownSource: latest.analysis.attribution.unknown.sessions - previous.analysis.attribution.unknown.sessions };
 }

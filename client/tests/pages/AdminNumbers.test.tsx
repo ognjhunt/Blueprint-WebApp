@@ -106,7 +106,7 @@ describe("the Numbers page", () => {
   it("shows what has been collected first: the sites' side and the companies', each number once, with its last 7 days", async () => {
     const totals = { siteJobs: 12, siteJobsThisWeek: 3, withVideo: 10, shownToCompanies: 8, answered: 5, introductionsAsked: 4,
       introductionsMade: 2, outcomeAnswers: 1, billableEvents: 4, billableEventsNotMade: 2, approvedNotYetIn: 3,
-      jobChecks: 140, jobChecksThisWeek: 21, jobChecksViaEmail: 30, jobChecksViaEmailThisWeek: 4, updateRequests: 9, updateRequestsThisWeek: 2,
+      jobChecks: 140, jobChecksThisWeek: 21, jobChecksViaEmail: 30, jobChecksViaEmailThisWeek: 4, updateRequests: 9, updateRequestsThisWeek: 2, waitlistJoins: 5, waitlistJoinsThisWeek: 3,
       companyApplications: 7, companyApplicationsThisWeek: null, companiesWaiting: 1, companiesThatMaySeeJobs: 0,
       jobCheckKinds: [{ key: "packing_kitting", count: 80, week: 12 }, { key: "palletizing", count: 30, week: 5 }, { key: null, count: 30, week: 4 }],
       jobCheckStates: [...["TX", "CA", "OH", "GA", "NV", "AZ", "FL", "NY", "WA"].map((key, i) => ({ key, count: 20 - i, week: 2 })),
@@ -121,7 +121,8 @@ describe("the Numbers page", () => {
       ["Job checks", "140 (21 in the last 7 days)"],
       // Whether outreach is producing checks: the ones that came through a link made with "Create outreach links".
       ["Checks from an outreach link", "30 (4 in the last 7 days)"],
-      ["Requests to be told", "9 (2 in the last 7 days)"],
+      ["Waitlist joins", "5 (3 in the last 7 days)"],
+      ["Historical verified requests", "9 (2 in the last 7 days)"],
       ["Site jobs", "12 (3 in the last 7 days)"]]);
     expect(rowsOf(within(section).getByRole("group", { name: "Deployment companies" }))).toEqual([
       // A number that could not be read shows "?", never 0.

@@ -19,7 +19,7 @@ describe("Site-led homepage", () => {
   it("says the outcome and offers the site's button and the company's way in", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
-    expect(HOME_SUB_LINE).toBe("Robot arms now use AI to pack mixed orders and fold towels. Describe one task your team repeats each shift to see what’s possible at your site.");
+    expect(HOME_SUB_LINE).toBe("Describe one task. See what a robot could do today and what could get in the way.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
     // check while posting is off (owner, 2026-12-21).
@@ -53,7 +53,7 @@ describe("Site-led homepage", () => {
       + "Ask for an email when a company could help. Free for everyone.");
   });
 
-  const box = () => screen.getByRole("textbox", { name: "What do you do, and what would you like to improve?" }) as HTMLTextAreaElement;
+  const box = () => screen.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" }) as HTMLTextAreaElement;
   const goTo = (to: string) => { window.history.replaceState(null, "", to); };
   afterEach(() => { window.history.replaceState(null, "", "/"); });
 
@@ -1104,7 +1104,9 @@ it.each([
   ["120252725030760564", "Stack cases", "Take cases", "Stack cases on a pallet", "crushed cases"],
   ["120252725164200564", "Pack orders", "Pick the items", "Pack orders into cartons", "leaking bottles"],
   ["120252737493370564", "Fold towels", "Fold clean towels", "Fold towels and linens", "tangled"],
-  ["120252737435520564&fs_example=pick", "Pick items", "Pick bagged shirts", "Pick items from shelves", "Sizes look alike"],
+  ["120252737435520564&fs_example=pick", "Pick items", "Pick boxed items", "Pick items from shelves", "Labels look alike"],
+  ["6789123456&utm_term=120252725030750564&fs_example=sort", "Feed parcels", "Feed boxes", "Feed parcels onto a sorter", "Flat mailers"],
+  ["6789123456&utm_term=120252725030750564&fs_example=totes", "Move totes", "Take totes", "Move totes onto a conveyor", "arrive sideways"],
 ])("matches the first prompt, starter and video to %s without autofilling a task", (ad, title, prompt, name, detail) => {
   const original = window.location.href;
   try {
@@ -1114,7 +1116,7 @@ it.each([
     expect(screen.getByRole("button", { name: "Check my job" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "I deploy robots" })).toBeNull();
     expect(screen.getByRole("list", { name: "Example description" })).toHaveTextContent(detail);
-    const field = screen.getByRole("textbox", { name: "What do you do by hand, how often, and what changes?" });
+    const field = screen.getByRole("textbox", { name: "What do you do by hand, how often, and what gets in the way?" });
     expect(field).toHaveValue("");
     expect(field.getAttribute("placeholder")).toContain(prompt);
     const starters = within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getAllByRole("button");
@@ -1123,7 +1125,7 @@ it.each([
     const card = within(screen.getByRole("region", { name: "Example job" }));
     expect(card.getByRole("heading", { name })).toBeVisible();
     expect(screen.getByText("Hear when there’s a match")).toBeVisible();
-    const slug = { "Pick items": "pick-shelves", "Stack cases": "palletize", "Pack orders": "pack-orders", "Fold towels": "fold-towels" }[title];
+    const slug = { "Feed parcels": "sort-parcels", "Move totes": "move-totes", "Pick items": "pick-shelves", "Stack cases": "palletize", "Pack orders": "pack-orders", "Fold towels": "fold-towels" }[title];
     const video = view.container.querySelector(".clip-media video:not([aria-hidden])");
     expect(video).toHaveAttribute("poster", `/example-clip-posters/${slug}.webp`);
     expect(video).not.toHaveAttribute("loop");
@@ -1157,7 +1159,7 @@ it("follows a new landing without overwriting the visitor’s words", () => {
     expect(field).toHaveValue("Our own job");
     fireEvent.change(field, { target: { value: "" } });
     fireEvent.keyDown(field, { key: "Tab" });
-    expect((field as HTMLTextAreaElement).value).toContain("Pick bagged shirts");
+    expect((field as HTMLTextAreaElement).value).toContain("Pick boxed items");
     view.unmount();
   } finally { act(() => history.replaceState({}, "", original)); }
 });

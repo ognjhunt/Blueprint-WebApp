@@ -4,7 +4,7 @@ import type { Request, Response } from "express";
 import { runInNewContext } from "node:vm";
 import { createHash } from "node:crypto";
 import { BRAND } from "../../client/src/data/brand";
-import { META_FRAME_PATH } from "../../client/src/lib/metaMeasurement";
+import { META_NOTICE, META_FRAME_PATH } from "../../client/src/lib/metaMeasurement";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import { forwardMeasurement, forwardMeta } from "../utils/measurementVendors";
 import { serveMetaPixelFrame } from "../utils/metaPixelFrame";
@@ -158,4 +158,31 @@ describe("optional measurement vendors", () => {
     const body = JSON.parse(fetchMock.mock.calls.at(-1)![1].body);
     expect(body).toMatchObject({ test_event_code: "TEST123", data: [{ event_name: "CompleteRegistration", event_id: event.id }] });
   });
+});
+
+it("never calls an unverified join a completed registration and respects the CAPI switch", async () => {
+  const req = request({ "user-agent": "TestBrowser/1" });
+  await forwardMeta(req, "waitlist_joined", event.id, "post");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).data[0]).toMatchObject({ event_name: "WaitlistSignup", event_id: event.id });
+  vi.stubEnv("FULLSHIFT_META_CAPI_ENABLED", undefined);
+  await forwardMeta(req, "waitlist_joined", event.id, "post");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("forwards only a current, versioned click header when optional matching is enabled", async () => {
+  const at = Date.now(), id = "CaseSensitive_1234567890";
+  const fbc = "fb.1." + at + "." + id;
+  async function match(value: string) {
+    await forwardMeta(request({ "user-agent": "FixtureBrowser", "x-fullshift-meta-click": value }), "waitlist_joined", event.id, "post");
+    return JSON.parse(fetchMock.mock.calls.at(-1)![1].body).data[0].user_data.fbc;
+  }
+  expect(await match(META_NOTICE + " " + fbc)).toBeUndefined();
+  vi.stubEnv("VITE_FULLSHIFT_META_CLICK_MATCHING", "1");
+  expect(await match(META_NOTICE + " " + fbc)).toBe(fbc);
+  for (const invalid of ["old " + fbc, META_NOTICE + " fb.1." + (at - 1800000) + "." + id,
+    META_NOTICE + " fb.1." + (at + 60000) + "." + id, META_NOTICE + " " + fbc + "@private.test"]) {
+    expect(await match(invalid)).toBeUndefined();
+  }
+  vi.stubEnv("META_TEST_EVENT_CODE", "TEST123");
+  expect(await match(META_NOTICE + " " + fbc)).toBeUndefined();
 });

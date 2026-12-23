@@ -4,7 +4,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
-import { ROUNDUP_VERSION, UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
@@ -56,6 +56,8 @@ type Challenge = { code: string; tries: number; consentAt: number; jobOnly?: boo
 type RecordData = {
   internalTest?: true;
   firstVerifiedAt?: number;
+  manage?: { hash: string; until: number };
+  welcomeFailed?: boolean;
   qualification?: SavedDecision | null;
   lookupKey?: string;
   edit?: { hash: string; until: number };
@@ -66,7 +68,8 @@ type RecordData = {
   delivery?: Delivery; deliverAt?: number; expires_at: Date;
   nonce: string; consentAt: number; version: string;
 } & ({ status: "pending"; code: string; tries: number }
-  | { status: "verified"; recheck?: Challenge; verifiedAt: number; sent: string[]; failed?: string[] });
+  | { status: "verified"; recheck?: Challenge; verifiedAt: number; sent: string[]; failed?: string[] }
+  | { status: "waitlisted"; waitlistedAt: number; sent: string[]; failed?: string[] });
 
 async function opened(id: string, row: RecordData): Promise<UpdateRequest> {
   return JSON.parse(await decryptBoundFieldValue(row.sealed, collection + "/" + id));
@@ -84,45 +87,138 @@ async function readable(id: string, row: RecordData, read = unseal): Promise<Upd
 }
 
 const YEAR = 365 * 86400000;
-function active(row?: RecordData): row is RecordData & { status: "verified" } {
-  return row?.status === "verified" && row.version === UPDATE_VERSION && Date.now() < row.verifiedAt + YEAR;
+type Subscription = Exclude<RecordData, {status: "pending"}>;
+function signupAt(row: Subscription) {
+  return row.status === "verified" ? row.verifiedAt : row.waitlistedAt;
+}
+function currentVersion(row: RecordData) {
+  return row.version === (row.status === "waitlisted" ? WAITLIST_VERSION : UPDATE_VERSION);
+}
+function active(row?: RecordData): row is Subscription {
+  return !!row && row.status !== "pending" && currentVersion(row) && Date.now() < signupAt(row) + YEAR;
 }
 
 type Delivery = {
   key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
-  lock?: string;
+  lock?: string; purpose?: "welcome" | "manage";
 };
-type Letter = { subject: string; text: string; match?: { change: Change; preview: string; link?: ReviewLink } };
+type Letter = { purpose?: Delivery["purpose"]; subject: string; text: string; match?: { change: Change; preview: string; link?: ReviewLink } };
 
 // Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
 // A retry must use the original bytes, including unsubscribe token, within Resend’s 24-hour window.
 async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
   const key = digest([id, nonce, letter.match?.preview ?? "verify"]);
   const sealed = await encryptBoundFieldValue(JSON.stringify(letter), collection + "/" + id + "/" + key);
-  return { delivery: { key, sealed, attempts: 0, until: now + 3600000 }, deliverAt: now };
+  return { delivery: { key, sealed, ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
 }
 
-export async function requestUpdate(r: UpdateRequest, ip: string, internalTest = false) {
-  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !privateEmailAvailable())) {
-    logger.warn({ event: "private_verification_unavailable" }, "Private email verification is unavailable");
-    throw new Error("Mail unavailable");
-  }
-  const store = database();
+const randomToken = () => randomBytes(20).toString("hex") + "." + randomBytes(32).toString("hex");
+const editLease = (token: string, now: number) => ({ hash: digest(token), until: now + 30 * 60_000 });
+
+// The welcome email has no task, pay, contact, or site data. Opening its fragment
+// never consumes it. Only an explicit, protected POST can exchange it for a lease.
+async function managementLetter(id: string, nonce: string, email: string, now: number, welcome: boolean) {
+  const token = id + "." + randomBytes(32).toString("hex");
+  const intro = welcome
+    ? "You’re on the Fullshift list. We’ll email you when we find a match for your job. You don’t need to do anything else."
+    : "You asked for a new link to manage your Fullshift request.";
+  const text = appendCommercialEmailFooter({ email, scope: "optional_updates",
+    text: [intro, "View or edit your saved answers within 24 hours. This private link works once. Don’t forward it.",
+      appOrigin() + "/post#edit-updates=" + token,
+      "If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code.",
+      stopLine(id, nonce)].join("\n\n") });
+  return { manage: { hash: digest(token), until: now + 86400000 },
+    ...await enqueue(id, randomBytes(24).toString("hex"), {
+      subject: welcome ? "You’re on the Fullshift list" : "Your private Fullshift edit link",
+      text, purpose: welcome ? "welcome" : "manage",
+    }, now) };
+}
+
+async function mailBudget(email: string, ip: string) {
+  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !privateEmailAvailable())) throw new Error("Mail unavailable");
+  // Share caps with the legacy code path. Changing endpoints cannot double the allowance.
   const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps: [
-    { name: "task_verification_address", subject: mailboxSubject(r.email), limit: 5 },
+    { name: "task_verification_address", subject: mailboxSubject(email), limit: 5 },
     { name: "task_verification_network", subject: ip, limit: 30 },
     { name: "task_verification_global", limit: 100 },
   ] });
-  if (!cap.allowed) {
-    if (cap.reason === "store_unavailable") throw new Error("Unavailable");
-    return;
-  }
+  if (!cap.allowed && cap.reason === "store_unavailable") throw new Error("Unavailable");
+  return cap;
+}
+
+// A public receipt never returns a request ID, email, or membership flag.
+// Only the transaction that first created the signup gets an actual edit lease.
+// Replays cannot change someone else's answers, edit lease, or monthly permission.
+export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: boolean) {
+  if (r.consent !== WAITLIST_VERSION) throw new Error("Wrong signup terms");
+  const token = randomToken();
+  const cap = await mailBudget(r.email, ip);
+  if (!cap.allowed) return { token, limited: cap.cap !== "task_verification_address", joined: undefined };
+  const joined = await database().runTransaction(async tx => {
+    const { ref, row } = await recordFor(tx, r);
+    const now = Date.now();
+    if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
+    if (row && row.status !== "pending" && now < signupAt(row) + YEAR) return;
+    const nonce = randomBytes(24).toString("hex");
+    const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
+    const test = internalTest || !!(row?.status === "pending" && canVerify(row) && row.internalTest);
+    const saved: RecordData = {
+      status: "waitlisted", waitlistedAt: now, consentAt: now, version: r.consent, nonce, sealed,
+      lookupKey: lookupKey(r), sent: [], expires_at: new Date(now + YEAR), edit: editLease(token, now),
+      ...(test ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
+        evidence: [], responsibility: "unknown", reviewedAt: now } } : {}),
+      ...await managementLetter(ref.id, nonce, r.email, now, true),
+    };
+    tx.set(ref, saved);
+    return { id: ref.id, at: now, internalTest: test };
+  });
+  if (joined) await dispatch(joined.id);
+  return { token, limited: false, joined };
+}
+
+export async function requestEditLink(token: string, ip: string) {
+  const id = token.split(".")[0], store = database(), ref = store.collection(collection).doc(id);
+  const row = (await ref.get()).data() as RecordData | undefined;
+  if (!active(row) || !same(stopCode(id, row.nonce), token)) return false;
+  const {email} = await unseal(id, row);
+  if (!(await mailBudget(email, ip)).allowed) return false;
+  const queued = await store.runTransaction(async tx => {
+    const current = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!active(current) || current.nonce !== row.nonce || current.delivery || await isEmailSuppressed(email, "optional_updates", tx)) return false;
+    tx.update(ref, await managementLetter(id, current.nonce, email, Date.now(), false));
+    return true;
+  });
+  if (queued) await dispatch(id);
+  return queued;
+}
+
+export async function openEditLink(token: string) {
+  const id = token.split(".")[0], store = database(), ref = store.collection(collection).doc(id);
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    const now = Date.now();
+    if (!active(row) || !row.manage || row.manage.until <= now || !same(row.manage.hash, digest(token))) return null;
+    const {kind, task, state, city, criterion, details, email} = await unseal(id, row);
+    if (await isEmailSuppressed(email, "optional_updates", tx)) return null;
+    const editToken = randomToken();
+    const {manage, ...saved} = row;
+    tx.set(ref, {...saved, edit: editLease(editToken, now)});
+    return {kind, task, state, city, criterion, details, editToken};
+  });
+}
+
+export async function requestUpdate(r: UpdateRequest, ip: string, internalTest = false) {
+  if (r.consent !== UPDATE_VERSION) throw new Error("Wrong verification terms");
+  const store = database();
+  if (!(await mailBudget(r.email, ip)).allowed) return;
   const code = newPosterEmailCode();
   const queued = await store.runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     const id = ref.id;
     const now = Date.now();
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
+    // An older tab cannot replace an active one-step signup or issue a verification for it.
+    if (row?.status === "waitlisted") return;
     const prior = row?.status === "verified" ? row.recheck : row;
     if (prior && now - prior.consentAt < 60_000) return;
     if (row?.status === "verified" && now < row.verifiedAt + YEAR && (!active(row) || row.delivery)) return;
@@ -148,7 +244,7 @@ export async function requestUpdate(r: UpdateRequest, ip: string, internalTest =
 }
 
 function challengeOf(row: RecordData) {
-  return row.status === "pending" ? row : active(row) ? row.recheck : undefined;
+  return row.status === "pending" ? row : row.status === "verified" && active(row) ? row.recheck : undefined;
 }
 function canVerify(row: RecordData, challenge = challengeOf(row)) {
   return row.version === UPDATE_VERSION && !!challenge && challenge.tries < POSTER_EMAIL_CODE_MAX_WRONG
@@ -164,7 +260,7 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
 export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVerified?: (id: string, at: number, internalTest?: boolean) => void, qaAtVerification = false) {
   const result = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
-    if (!row) return false;
+    if (!row || row.status === "waitlisted") return false;
     const challenge = challengeOf(row);
     if (!challenge || !canVerify(row, challenge)) return false;
     if (r.roundup && row.status === "verified" && row.recheck?.jobOnly) return false;
@@ -206,11 +302,14 @@ export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVe
 }
 
 export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state"> & { city?: string | null }) {
-  const ref = database().collection(collection).doc(token.split(".")[0]);
+  // Resolve by the opaque lease hash. An edit receipt never discloses the private record ID.
+  const [found] = (await database().collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
+  if (!found) return false;
+  const ref = found.ref;
   return database().runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!active(row) || !row.edit || row.edit.until <= Date.now() || !same(row.edit.hash, digest(token))) return false;
-    if (row.delivery || row.recheck && canVerify(row)) return false;
+    if ((row.delivery && !row.delivery.purpose) || (row.status === "verified" && row.recheck && canVerify(row))) return false;
     const { details, criterion, state, city, ...original } = await unseal(ref.id, row);
     // An older client omits city. Only an explicit clear should remove it.
     const nextCity = changes.city === undefined ? city : changes.city ?? undefined;
@@ -241,7 +340,7 @@ export async function stopUpdate(token: string) {
 // of copying addresses into a second list that could outlive a stop request.
 export async function* monthlyRoboticsReaders() {
   const seen = new Set<string>();
-  const base = database().collection(collection).where("status", "==", "verified").orderBy("__name__").limit(50);
+  const base = database().collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
   let cursor: string | undefined;
   for (;;) {
     const page = await (cursor ? base.startAfter(cursor) : base).get();
@@ -278,7 +377,7 @@ export async function stopRoundup(token: string) {
     const jobs = await tx.get(store.collection(collection).where("lookupKey", "in", keys));
     for (const job of jobs.docs) {
       const record = job.data() as RecordData;
-      if (record.version !== UPDATE_VERSION) continue;
+      if (!currentVersion(record)) continue;
       const stored = await readable(job.id, record, opened);
       if (!stored) continue;
       const { roundup, ...request } = stored;
@@ -291,12 +390,12 @@ export async function stopRoundup(token: string) {
         }
         continue;
       }
-      if (!active(record) || (!roundup && !record.recheck)) continue;
+      if (!active(record) || (!roundup && !(record.status === "verified" && record.recheck))) continue;
       // A recheck can add permission even if the saved job never had it.
       // The hash still binds the code to its original choices, so a code for
       // job alerts alone remains usable and a combined code cannot be reused.
       const next = { ...record };
-      if (record.recheck) next.recheck = { ...record.recheck, jobOnly: true };
+      if (record.status === "verified" && record.recheck && next.status === "verified") next.recheck = { ...record.recheck, jobOnly: true };
       if (roundup) next.sealed = await encryptBoundFieldValue(JSON.stringify(request), collection + "/" + job.id);
       tx.set(job.ref, next);
     }
@@ -330,10 +429,10 @@ export async function qualifyUpdate(id: string, version: string, input: Decision
 }
 
 export async function reviewUpdates(filters: { kind?: string; state?: string; barrier?: string; cursor?: string }) {
-  let query = database().collection(collection).where("status", "==", "verified").orderBy("__name__").limit(50);
+  let query = database().collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
-  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; verifiedAt: number; alerts: number; queued: boolean; failed: number })[] = [];
+  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; alerts: number; queued: boolean; failed: number })[] = [];
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
@@ -343,7 +442,10 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details, verifiedAt: row.verifiedAt,
+      rows.push({ id: doc.id, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details,
+        ...(row.internalTest ? { internalTest: true } : {}),
+        ...(row.status === "verified" ? { verifiedAt: row.verifiedAt }
+          : { waitlistedAt: row.waitlistedAt, welcomeFailed: row.welcomeFailed }),
         alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
     }
   }
@@ -365,6 +467,11 @@ export async function savedUpdate(token: string) {
   const id = token.split(".")[0];
   const row = (await database().collection(collection).doc(id).get()).data() as RecordData | undefined;
   if (!row || !same(stopCode(id, row.nonce), token)) return null;
+  // A stop code alone must never unlock private answers submitted without inbox proof.
+  if (row.status === "waitlisted") {
+    const r = await readable(id, row, opened);
+    return { waitlisted: true, verified: false, until: row.waitlistedAt + YEAR, roundup: r?.roundup };
+  }
   const verified = active(row);
   const request = await readable(id, row, opened);
   // Still shown as theirs, so they can stop and delete it.
@@ -383,7 +490,7 @@ export async function readMatch(token: string) {
   if (!doc) return null;
   return store.runTransaction(async tx => {
     const row = (await tx.get(doc.ref)).data() as RecordData | undefined;
-    if (!active(row)) return null;
+    if (!active(row) || row.status !== "verified") return null;
     const link = row.reviews?.find(entry => entry.hash === hash);
     if (!link || link.until <= Date.now()) return null;
     const { change, preview } = JSON.parse(await decryptBoundFieldValue(link.sealed,
@@ -397,7 +504,7 @@ export async function readMatch(token: string) {
   });
 }
 
-function markSent(row: RecordData & { status: "verified" }, key: string, link?: ReviewLink) {
+function markSent(row: Subscription, key: string, link?: ReviewLink) {
   const reviews = (row.reviews ?? []).filter(item => item.until > Date.now());
   if (link) reviews.push(link);
   return { sent: [...row.sent, key], reviews, reviewKeys: reviews.map(item => item.hash) };
@@ -405,7 +512,7 @@ function markSent(row: RecordData & { status: "verified" }, key: string, link?: 
 
 async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: RecordData, request: UpdateRequest, change: Change) {
   if (!active(row)) return null;
-  const update = await readChange(tx, request, row.verifiedAt, change);
+  const update = await readChange(tx, request, signupAt(row), change);
   if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
   const subject = subjectFor(request);
   return { subject, text: update.text, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
@@ -426,7 +533,7 @@ export async function reviewChange(id: string, change: Change, approval?: string
       const now = Date.now();
       let body = update.text;
       let link: ReviewLink | undefined;
-      if ("offer" in change && !change.plain) {
+      if (row.status === "verified" && "offer" in change && !change.plain) {
         const token = randomBytes(32).toString("hex"), hash = digest(token);
         const sealed = await encryptBoundFieldValue(JSON.stringify({ change, preview }), collection + "/" + id + "/review/" + hash);
         link = { hash, sealed, until: now + 7 * 86400000 };
@@ -464,8 +571,8 @@ export async function deliverOne(id: string) {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!row?.delivery || row.deliverAt === undefined || row.deliverAt > Date.now()) return;
     const { delivery } = row;
-    if (row.version !== UPDATE_VERSION || delivery.until <= Date.now()) {
-      tx.set(ref, clearLetter(row));
+    if (!currentVersion(row) || delivery.until <= Date.now()) {
+      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true} : {}) });
       return;
     }
     const { key, sealed } = delivery;
@@ -473,7 +580,7 @@ export async function deliverOne(id: string) {
     const request = await unseal(id, row);
     const match = letter.match && await previewFor(tx, id, row, request, letter.match.change);
     const valid = letter.match ? match && match.preview === letter.match.preview
-      : canVerify(row);
+      : letter.purpose ? active(row) : canVerify(row);
     if (!valid || await isEmailSuppressed(request.email, "optional_updates", tx)) {
       tx.set(ref, clearLetter(row));
       return;
@@ -492,9 +599,9 @@ export async function deliverOne(id: string) {
   // at the transport boundary. A withdrawal after provider acceptance cannot recall a message.
   const privateRecipient = () => store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
-    if (row?.delivery?.lock !== lock || row.version !== UPDATE_VERSION || row.delivery.until <= Date.now()
+    if (row?.delivery?.lock !== lock || !currentVersion(row) || row.delivery.until <= Date.now()
       || !productionUpdatesEnabled() || await isEmailSuppressed(claim.mail.to, "optional_updates", tx)) return false;
-    if (!claim.reviewed) return canVerify(row);
+    if (!claim.reviewed) return row.delivery.purpose ? active(row) : canVerify(row);
     const fresh = await previewFor(tx, id, row, await unseal(id, row), claim.reviewed.change);
     return fresh?.preview === claim.reviewed.preview;
   });
@@ -508,7 +615,8 @@ export async function deliverOne(id: string) {
       return;
     }
     const final = clearLetter(row);
-    if (claim.changeKey && final.status === "verified") {
+    if (!result.sent && row.delivery.purpose === "welcome") final.welcomeFailed = true;
+    if (claim.changeKey && final.status !== "pending") {
       if (result.sent) Object.assign(final, markSent(final, claim.changeKey, claim.reviewed?.link));
       else final.failed = [...(final.failed ?? []), claim.changeKey];
     }

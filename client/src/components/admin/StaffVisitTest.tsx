@@ -34,7 +34,7 @@ export function StaffVisitTest({ post }: { post: (path: string, value: object) =
   return <details className="visit-panel">
     <summary>Staff test mode{present ? confirmed ? " · On" : " · Marker present" : ""}</summary>
     <div>
-      <p>Use this browser for up to 30 minutes. All tabs on this site share the setting. Test visits and checks stay out of acquisition totals. Processing still costs money and email requests still send mail. Meta tracking stays off.</p>
+      <p>Use this browser for up to 30 minutes. All tabs on this site share the setting. Test visits, checks and waitlist signups stay out of acquisition totals. Job checks still cost money. Meta tracking stays off.</p>
       <div className="visit-heading">
         <button type="button" className="staff-button-second" disabled={busy} onClick={() => void toggle(true)}>
           {present ? "Renew for 30 minutes" : "Start 30-minute test"}</button>

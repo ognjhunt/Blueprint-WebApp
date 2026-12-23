@@ -5,7 +5,7 @@ import {
   CLICK_TARGETS, CLIENT_EVENTS, DEVICES, MEASURE_PAGES, OUTCOMES, PAGE_PATHS,
   type MeasurementEvent, type MeasurePage, type OutcomeName,
 } from "../../client/src/lib/measurementContract";
-import { MEASUREMENT_ID, PIXEL_ID, metaEventName } from "../../client/src/lib/metaMeasurement";
+import { MEASUREMENT_ID, META_CLICK_HEADER, recentMetaClick, PIXEL_ID, metaEventName } from "../../client/src/lib/metaMeasurement";
 import { clientIp } from "./clientIp";
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
@@ -84,7 +84,8 @@ export async function forwardMeta(req: Request, name: OutcomeName, id: string, p
   if (process.env.FULLSHIFT_META_CAPI_ENABLED !== "1") return;
   const pixel = activeMetaPixel();
   const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
-  const eventName = metaEventName(name);
+  // First saves are server-only to avoid exposing whether this email was already on the list.
+  const eventName = name === "waitlist_joined" ? "WaitlistSignup" : metaEventName(name);
   if (!pixel || !token || !eventName || !MEASUREMENT_ID.test(id) || !MEASURE_PAGES.includes(page)
     || req.get("sec-gpc") === "1" || req.get("dnt") === "1") return;
   const version = process.env.META_GRAPH_API_VERSION?.trim() || "v25.0";
@@ -94,11 +95,13 @@ export async function forwardMeta(req: Request, name: OutcomeName, id: string, p
   // A custom agent header can contain a contact address or callback URL.
   if (!agent || agent.length > 512 || /[@\r\n]|:\/\//.test(agent) || !isIP(ip)) return;
   const testCode = process.env.META_TEST_EVENT_CODE?.trim();
+  const fbc = !testCode && process.env.VITE_FULLSHIFT_META_CLICK_MATCHING === "1"
+    ? recentMetaClick(req.get(META_CLICK_HEADER)) : undefined;
   await postJson(`https://graph.facebook.com/${version}/${pixel}/events`, {
     data: [{
       action_source: "website", event_name: eventName, event_id: id, event_time: Math.floor(Date.now() / 1000),
       event_source_url: BRAND.origin + PAGE_PATHS[page],
-      user_data: { client_user_agent: agent, client_ip_address: ip },
+      user_data: { client_user_agent: agent, client_ip_address: ip, ...(fbc ? { fbc } : {}) },
     }],
     ...(testCode ? { test_event_code: testCode } : {}),
   }, token);

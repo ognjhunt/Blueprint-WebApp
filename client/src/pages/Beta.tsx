@@ -40,15 +40,14 @@ export default function Beta() {
   const groups: Group[] = [
     // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
     // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
-    // staff after the six-digit code, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
+    // staff after signup, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
     // the job check sends screened task text on the visitor’s press (`ADVICE_NOTICE`);
-    // a stop code from any email at /post#stop-updates deletes the request; verified requests last 365 days, unverified
-    // ones expire within 24 hours.
+    // a stop code from any email at /post#stop-updates deletes the request; active requests last 365 days.
     { id: "checking", title: "Checking a job", rows: [
       { key: "posts", label: "Does checking post my job?",
         value: `No. Checking is private and needs no email or account.${POSTING_OPEN ? " A job is posted only if you later press “Post my job”." : ""}` },
       { key: "private-request", label: "Who sees my private request?",
-        value: "Only Fullshift staff, and only after you verify your email with a six-digit code. Companies never see it." },
+        value: "When you sign up for match alerts, only Fullshift staff can review your private request. Companies never see it." },
       { key: "ai", label: "What goes to AI?",
         value: "When you check a job, we send the description and any follow-up response to OpenAI, and any video to Google. Pay entered only in the calculator stays in your browser unless you choose to save it for matching. Leave out names, contact details and confidential information." },
       { key: "check-storage", label: "What does Fullshift save when I check a job?",
@@ -56,9 +55,9 @@ export default function Beta() {
       { key: "invitation", label: "What if I use an email invitation?",
         value: "If you submit a check from a personalized link, authorized staff can see which message and original recipient it came from. This includes forwarded links. We keep the invitation details separately for one year. Opening a link alone creates no job check and signing up for updates is optional." },
       { key: "emails", label: "What will trigger an email?",
-        value: "Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
+        value: "We send a welcome email when you join. Fullshift staff check new demos and offers against your request before emailing you. You can also choose a monthly roundup of robotics demos when you sign up." },
       { key: "stop", label: "How do I stop updates?",
-        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop the monthly roundup or delete the request. Verified requests are kept for a year, unverified ones for a day.</> },
+        value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop the monthly roundup or delete the request. We keep active requests for one year unless you delete them sooner.</> },
     ] },
     { id: "scope", title: "For sites", rows: [
       { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },
