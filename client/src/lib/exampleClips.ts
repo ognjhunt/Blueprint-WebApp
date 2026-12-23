@@ -45,7 +45,7 @@ export const clipPoster = (slug: string) => `/example-clip-posters/${slug}.webp`
 export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
   { slug: "pack-orders", title: "Pack orders into cartons", line: "Two arms pack an order. One takes a bottle from the supply box and hands it to the other, which lays it in the carton.", answers: [SENT_OFFER, APPLIED, MORE] },
   { slug: "palletize", title: "Stack cases on a pallet", line: "An arm lifts sealed cases from the end of the line and stacks them on a pallet.", answers: [CONFIRMED, APPLIED, MORE] },
-  { slug: "move-totes", title: "Move totes onto a conveyor", line: "A mobile robot with two arms moves totes from a cart onto a conveyor.", answers: [APPLIED, MORE] },
+  { slug: "move-totes", title: "Move totes onto a conveyor", line: "A mobile robot with two arms lifts totes off a roller table and sets them on a conveyor belt.", answers: [APPLIED, MORE] },
   { slug: "pharmacy", title: "Pick a medicine box for a pickup order", line: "A mobile robot with two arms takes a boxed medicine from the shelf, scans it and puts it in the order tray.", answers: [] },
   { slug: "grocery-restock", title: "Restock the dairy shelves overnight", line: "A mobile robot with two arms fills the gaps on a dairy shelf from a crate.", answers: [MORE, NOT_A_FIT] },
   { slug: "hospital-carts", title: "Move a supply cart into its bay", line: "A mobile robot with two arms pushes a loaded supply cart into its marked bay.", answers: [APPLIED] },
