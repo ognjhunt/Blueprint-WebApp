@@ -32,10 +32,10 @@ const watch = () => render(<TaskUpdates task={job} compact watch={{ clarify: vi.
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const sent = (call = 0) => JSON.parse(String(fetchMock.mock.calls[call][1]?.body));
 function email() {
-  change("Email for updates", "me@fixture.example");
+  change("Work email", "me@fixture.example");
 }
 async function send() {
-  await act(async () => { fireEvent.submit(screen.getByLabelText("Email for updates").closest("form")!); });
+  await act(async () => { fireEvent.submit(screen.getByLabelText("Work email").closest("form")!); });
 }
 
 it("joins the waitlist in one step and normalizes an edited description", async () => {
@@ -55,7 +55,7 @@ it("joins the waitlist in one step and normalizes an edited description", async 
   expect(screen.getByRole("heading", { name: "Thanks for your request!" })).toHaveFocus();
   expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when there’s a match for this job. Past unsubscribes still apply.");
   expect(screen.queryByLabelText("Verification code")).toBeNull();
-  expect(screen.queryByLabelText("Email for updates")).toBeNull();
+  expect(screen.queryByLabelText("Work email")).toBeNull();
   expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
   expect(metrics.measureResponse).not.toHaveBeenCalled();
 });
@@ -198,10 +198,10 @@ it("retains an unsent address across corrections and starts fresh after a comple
   const view = form();
   email();
   view.rerender(<TaskUpdates task={{ ...job, task: "Stack sealed cases on pallets." }} />);
-  expect(screen.getByLabelText("Email for updates")).toHaveValue("me@fixture.example");
+  expect(screen.getByLabelText("Work email")).toHaveValue("me@fixture.example");
   await send();
   expect(sent().request.task).toBe("Stack sealed cases on pallets.");
   view.rerender(<TaskUpdates task={job} />);
-  expect(screen.getByLabelText("Email for updates")).toHaveValue("");
+  expect(screen.getByLabelText("Work email")).toHaveValue("");
   expect(screen.queryByText("Thanks for your request!")).toBeNull();
 });

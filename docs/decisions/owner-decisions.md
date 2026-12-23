@@ -22,6 +22,9 @@ promising job.
   email, or for role beside the email box, was tried and dropped before going
   live. The owner: "why would we ask for role?? if we can just use their email
   to find all that info later on?"
+- **The box says "Work email"** and still accepts any address. Signed-in staff see
+  the address beside the request, so the owner can research companies by hand
+  each week ("doesnt need to be automated").
 - **Unchanged:** the welcome email, the optional questions under "Improve your
   match", and staff approval of every match email. Nothing sends questions or
   progress updates on its own.

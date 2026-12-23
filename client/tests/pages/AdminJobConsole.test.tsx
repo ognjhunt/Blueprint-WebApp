@@ -505,7 +505,7 @@ it("reviews one private criterion and clears approval when the company changes",
     const body = JSON.parse(String(init?.body));
     if (action === "review") {
       expect(body).toEqual({ state: "TX" });
-      return json({ rows: [{ id: "request", task: "Pack bottles", kind: "packing_kitting", state: "TX", waitlistedAt: 1, welcomeFailed: true, matchesOnly: true, alerts: 0, failed: 0,
+      return json({ rows: [{ id: "request", task: "Pack bottles", kind: "packing_kitting", state: "TX", email: "manager@fixture.example", waitlistedAt: 1, welcomeFailed: true, matchesOnly: true, alerts: 0, failed: 0,
         criterion: { barrier: "pace", minimum: { unit: "good_units_hour", value: 200 } } }], cursor: null });
     }
     expect(body.change).toEqual({ offer: slug, proof: { source: "https://fixture.example/test", goodUnitsPerHour: 220 } });
@@ -525,6 +525,7 @@ it("reviews one private criterion and clears approval when the company changes",
   expect(await screen.findByText("At least 200 good units an hour")).toBeInTheDocument();
   expect(screen.getByText(/^Joined waitlist /)).toBeInTheDocument();
   expect(screen.getByText("Welcome email failed.")).toBeInTheDocument();
+  expect(screen.getByText("Email · manager@fixture.example · Not confirmed")).toBeInTheDocument();
   expect(screen.getByText("Agreed to match emails only. Don’t send questions or progress updates.")).toBeInTheDocument();
   expect(screen.queryByText(/^Email verified /)).toBeNull();
   fireEvent.click(screen.getByText("Check a company"));

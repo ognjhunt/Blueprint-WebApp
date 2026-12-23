@@ -185,6 +185,13 @@ from pages opened before the change, stay active and stay limited to matches. So
 below. The staff list says **Agreed to match emails only** on each. Signing up again for the same job does
 not widen it.
 
+The box asks for a **Work email** and accepts any address. The staff list shows it with the request, to
+signed-in staff only, and marks a one-step signup **Not confirmed**: nobody has proved they own the
+address. It stays out of the change search, analytics, logs and AI providers. When you research a signup's
+company by hand, give an AI tool the part after the @ and the city, never the whole address or the
+person's name: the Privacy Policy covers reading the company's public website only. Never give the
+address to a company without the person's agreement.
+
 Every email about a request comes from Fullshift at `hello@tryblueprint.io`, in the shared
 email layout, and a reply goes to the same address.
 The welcome email contains a private one-use edit link and a stop code. It omits

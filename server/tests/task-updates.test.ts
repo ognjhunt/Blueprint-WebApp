@@ -206,8 +206,7 @@ it("keeps one encrypted request, verifies only the submitted answers, excludes j
   expect((await post("staff/review", {}, "company")).status).toBe(403);
   expect((await post("staff/review", {}, "other-ops")).status).toBe(200);
   const result = await post("staff/review", { kind: request.kind, state: "TX", barrier: "price" }, "reviewer");
-  expect(result.raw).not.toContain(request.email);
-  expect(result.body.rows).toEqual([expect.objectContaining({ task: request.task, criterion: request.criterion })]);
+  expect(result.body.rows).toEqual([expect.objectContaining({ email: request.email, task: request.task, criterion: request.criterion })]);
   expect((await post("staff/review", { state: "CA" }, "reviewer")).body.rows).toEqual([]);
   const feed = await fetch(base + "/jobs.json");
   expect(feed.status).toBe(200);
@@ -645,7 +644,6 @@ it("keeps reviewed requirements private and requires both a qualifying price and
   const { id } = await savedAndVerified(requestSchema.parse(full));
   const [row] = (await reviewUpdates({})).rows;
   expect(row).toMatchObject({ requirements, context: full.context, criterion: full.criterion });
-  expect(JSON.stringify(row)).not.toContain(full.email);
   const proof = (goodUnitsPerHour: number) => ({ offer: slug, proof: { goodUnitsPerHour, source: "https://fixture.example/run" } });
   await new Promise(resolve => setTimeout(resolve, 5));
   publish(0.56);
@@ -787,8 +785,8 @@ it("requires explicit pay permission and binds private details to verification",
   expect(JSON.stringify(record()[1])).not.toContain("19.73");
   expect(JSON.stringify(record()[1])).not.toContain(token);
   const row = (await reviewUpdates({ state: "OH" })).rows[0];
-  expect(row).toMatchObject({ task: request.task, details: update.details, criterion: request.criterion });
-  expect(row).not.toHaveProperty("email");
+  // An edit never changes the address staff see.
+  expect(row).toMatchObject({ email: request.email, task: request.task, details: update.details, criterion: request.criterion });
   expect((await post("saved", { token: mail().split("\n").at(-1) })).body.details).toEqual(update.details);
   const [id, data] = record();
   state.docs.set(id, { ...data, edit: { ...data.edit, until: 0 } });
@@ -1139,7 +1137,7 @@ it("creates one active waitlist request, protects existing answers and keeps sta
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({city:"Dallas",waitlistedAt:row.waitlistedAt,details:{role:"responsible"}});
   expect(rows[0]).not.toHaveProperty("verifiedAt");
-  expect(JSON.stringify(rows)).not.toContain(waitlist.email);
+  expect(rows[0].email).toBe(waitlist.email);
   const { jobActivity } = await import("../utils/jobActivity");
   expect(await jobActivity(7,false,Date.now()+1)).toMatchObject({waitlisted:1,verified:0});
   expect((await post("saved",{token:unsubscribe()})).body).toEqual({verified:false,waitlisted:true,until:Number(row.waitlistedAt)+365*86400000});

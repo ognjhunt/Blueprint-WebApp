@@ -436,7 +436,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   let query = database().collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
-  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; matchesOnly?: true; alerts: number; queued: boolean; failed: number })[] = [];
+  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; email?: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; matchesOnly?: true; alerts: number; queued: boolean; failed: number })[] = [];
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
@@ -446,7 +446,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details,
+      rows.push({ id: doc.id, email, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details,
         ...(row.internalTest ? { internalTest: true } : {}),
         ...(row.version !== WAITLIST_VERSION ? { matchesOnly: true as const } : {}),
         ...(row.status === "verified" ? { verifiedAt: row.verifiedAt }
@@ -463,7 +463,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
 export async function candidatesFor(change: Change, cursor?: string) {
   const page = await reviewUpdates({ cursor });
   const rows: typeof page.rows = [];
-  for (const row of page.rows) if (!row.queued && await reviewChange(row.id, change)) rows.push(row);
+  for (const row of page.rows) if (!row.queued && await reviewChange(row.id, change)) rows.push({ ...row, email: undefined });
   return { rows, cursor: page.cursor };
 }
 
