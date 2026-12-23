@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { ANNOUNCED_SUPERSEDED_VERSION, CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION,
   DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, LEGAL_VERSIONS_THAT_ASK_AGAIN,
   FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, LIBRARY_MODEL_TERMS_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION,
-  NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, legalEffectiveAtMs, versionsStillCounting } from "@/lib/legalAcceptance";
+  NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, US_MEASUREMENT_PRIVACY_VERSION, legalEffectiveAtMs, versionsStillCounting } from "@/lib/legalAcceptance";
 import { PAIRS_A_PAGE_SHOWED, ANTIQUATED_TERMS_VERSION, PREVIOUS_TERMS_VERSION, PRIVACY_VERSION, TERMS_VERSION, TERMS_VERSIONS_CURRENT,
   acceptedVersionsAreCurrent, buildLegalAcceptanceRecord, isCurrentLegalAcceptance, shownVersionsCount } from "@/lib/legalAcceptance";
 
@@ -73,7 +73,8 @@ describe("Terms versions that still count", () => {
 
   it("keeps an account's acceptance of Terms 2026-12-15.1, 2026-12-09.1, 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 or 2026-11-12.2 current, and still asks whoever accepted an older version", () => {
     for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
-      COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, DEPLOYMENT_RECORD_VERSION, FULLSHIFT_NAME_VERSION]) {
+      COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, DEPLOYMENT_RECORD_VERSION, FULLSHIFT_NAME_VERSION,
+      US_MEASUREMENT_PRIVACY_VERSION]) {
       expect(acceptedVersionsAreCurrent("2026-11-12.2", privacy, AFTER), privacy).toBe(true);
       expect(acceptedVersionsAreCurrent(NO_FACE_BLUR_VERSION, privacy, AFTER), privacy).toBe(true);
       expect(acceptedVersionsAreCurrent(NO_EARLY_TRIAL_VERSION, privacy, AFTER), privacy).toBe(true);
@@ -95,7 +96,7 @@ describe("Terms versions that still count", () => {
   });
 
   it("records the new versions for a new acceptance, and leaves an earlier recorded acceptance as it is", () => {
-    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
+    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: US_MEASUREMENT_PRIVACY_VERSION });
     for (const earlier of [acceptance("2026-11-12.2", "2026-11-13.1"), acceptance(NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION),
       acceptance(NO_EARLY_TRIAL_VERSION, NO_EARLY_TRIAL_VERSION), acceptance(LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION),
       acceptance(LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION), acceptance(COMPANY_APPLICATION_VERSION, COMPANY_APPLICATION_VERSION),
@@ -131,12 +132,17 @@ describe("the versions a form may record", () => {
     // Since 2026-12-15.1 a start records both 2026-12-15.1, and a form opened before it the 2026-12-09.1 pair it showed.
     // Since Terms 2026-12-16.1 a start records Terms 2026-12-16.1 beside Privacy 2026-12-15.1, and a form opened before it
     // the 2026-12-15.1 pair it showed.
+    // Since Privacy 2026-12-23.1 a start records it beside Terms 2026-12-16.1, and a form opened before it the pair of Terms
+    // 2026-12-16.1 and Privacy 2026-12-15.1 it showed.
+    expect(shownVersionsCount(RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION, AFTER))
+      .toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: US_MEASUREMENT_PRIVACY_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[1]).toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
     expect(shownVersionsCount(RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION, AFTER))
       .toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[1]).toEqual({ terms_version: FULLSHIFT_NAME_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[2]).toEqual({ terms_version: FULLSHIFT_NAME_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
     expect(shownVersionsCount(FULLSHIFT_NAME_VERSION, FULLSHIFT_NAME_VERSION, AFTER))
       .toEqual({ terms_version: FULLSHIFT_NAME_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[2]).toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[3]).toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     expect(shownVersionsCount(DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION, AFTER))
       .toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     expect(shownVersionsCount(FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, AFTER))
@@ -188,7 +194,7 @@ describe("the versions a form may record", () => {
       [DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION],
       [FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION], [DEPLOYMENT_RECORD_VERSION, FULLSHIFT_NAME_VERSION],
       [RATES_BEFORE_POSTING_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION], [RATES_BEFORE_POSTING_TERMS_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION],
-      [FULLSHIFT_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION]])
+      [FULLSHIFT_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION], [FULLSHIFT_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION], [US_MEASUREMENT_PRIVACY_VERSION, US_MEASUREMENT_PRIVACY_VERSION]])
       expect(shownVersionsCount(terms, privacy, AFTER), `${terms} ${privacy}`).toBeNull();
     // An account that holds such a pair from before is still current: the check is on what a form may record.
     expect(acceptedVersionsAreCurrent(NO_FACE_BLUR_VERSION, "2026-11-13.1", AFTER)).toBe(true);

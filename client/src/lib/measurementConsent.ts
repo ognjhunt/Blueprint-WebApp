@@ -1,4 +1,5 @@
 import { CHECK_AD_NOTICE } from "./paidSource";
+import { databaseAccountBefore, storedAccountBefore } from "./accountAge";
 import { measurementConfig } from "./client-env";
 import { US_MEASUREMENT_PRIVACY_VERSION, legalEffectiveAtMs } from "./legalAcceptance";
 
@@ -59,16 +60,20 @@ function inUnitedStates() {
   try { return STARTS_ON_ZONES.has(new Intl.DateTimeFormat().resolvedOptions().timeZone) && canRemember(); } catch { return false; }
 }
 
-/** Whether someone is signed in here whose account is older than that policy, read from Firebase's saved session. */
-function holdsOlderAccount() {
-  try {
-    return [localStorage, sessionStorage].some(store => Object.keys(store).some(key => key.startsWith("firebase:authUser:") &&
-      !(Number(JSON.parse(store.getItem(key) || "null")?.createdAt) >= policyInForceAt)));
-  } catch { return true; }
-}
-// Firebase takes its session out of local storage for a moment as it starts, so a yes is kept until the page reloads.
-let olderAccount = typeof window !== "undefined" && holdsOlderAccount();
-const awaitingEmail = () => !measurementConfig().accountsTold && (olderAccount ||= holdsOlderAccount());
+/**
+ * Whether someone may be signed in here whose account is older than that policy. Firebase moves its session between stores
+ * as it starts, so both are read as this module first runs, and a yes is kept until the page reloads. The database takes a
+ * moment to answer: until it has, the answer is yes, and a no is announced like a changed choice.
+ */
+let olderAccount = typeof window !== "undefined" && storedAccountBefore(policyInForceAt);
+let readingDatabase = !olderAccount && typeof indexedDB !== "undefined";
+if (readingDatabase) void databaseAccountBefore(policyInForceAt).then(held => {
+  olderAccount ||= held;
+  readingDatabase = false;
+  window.dispatchEvent(new Event(CHOICES_CHANGED));
+});
+const awaitingEmail = () => !measurementConfig().accountsTold &&
+  (readingDatabase || (olderAccount ||= storedAccountBefore(policyInForceAt)));
 
 /** Whether optional measurement starts on here, with the choice kept in the footer's settings, instead of being asked for. */
 export function startsOn() {

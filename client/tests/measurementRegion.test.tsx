@@ -107,6 +107,40 @@ describe("where optional measurement starts on", () => {
     expect(fresh.currentChoices()).toMatchObject(on);
   });
 
+  it.each([
+    ["an older account", [{ fbase_key: "firebase:authUser:key:[DEFAULT]", value: { createdAt: String(IN_FORCE - 1) } }], refused],
+    ["a newer account", [{ fbase_key: "firebase:authUser:key:[DEFAULT]", value: { createdAt: String(IN_FORCE + 1) } }], on],
+    ["no account", [{ fbase_key: "firebase:other", value: "x" }], on],
+  ])("stays off until Firebase's own database says whose session it holds: %s", async (_name, records, then) => {
+    const answer = (result: unknown) => {
+      const request: Record<string, any> = {};
+      setTimeout(() => { request.result = result; request.onsuccess?.(); }, 0);
+      return request;
+    };
+    const store = { getAll: () => answer(records) };
+    vi.stubGlobal("indexedDB", { databases: async () => [{ name: "firebaseLocalStorageDb" }],
+      open: () => answer({ objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }), close: () => {} }) });
+    try {
+      vi.resetModules();
+      const fresh = await import("@/lib/measurementConsent");
+      visitFrom("America/Chicago");
+      expect(fresh.currentChoices()).toMatchObject(refused);
+      await new Promise(resolve => window.addEventListener(fresh.CHOICES_CHANGED, resolve, { once: true }));
+      expect(fresh.currentChoices()).toMatchObject(then);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("stays off when that database cannot be read", async () => {
+    vi.stubGlobal("indexedDB", { databases: () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error("blocked")), 0)) });
+    try {
+      vi.resetModules();
+      const fresh = await import("@/lib/measurementConsent");
+      visitFrom("America/Chicago");
+      await new Promise(resolve => window.addEventListener(fresh.CHOICES_CHANGED, resolve, { once: true }));
+      expect(fresh.currentChoices()).toMatchObject(refused);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("starts on for an account made under the new policy", async () => {
     vi.resetModules();
     const fresh = await import("@/lib/measurementConsent");
