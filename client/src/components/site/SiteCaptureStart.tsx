@@ -2224,7 +2224,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} task={inlineTask} suggested={suggestedCondition}
-              invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ? { match, benefit: review?.benefit } : undefined}
+              invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ?
+                { match, benefit: review?.benefit, clause: directUpdates ? review?.invitation : undefined } : undefined}
               watch={directUpdates ? {
                 goal, question: clarifyFirst ? undefined : review?.question, clarify,
                 baseline: check.conflict ? undefined : review?.baseline,

@@ -567,3 +567,43 @@ it("does not promote an unsupported yes or treat a partial step as a full soluti
   expect((await run("partial", false)).verdict).toBe("partial");
   expect((await run("likely", true)).verdict).toBe("likely");
 });
+
+it("writes and screens the invitation in the same review without changing the match", async () => {
+  const match = "pack shirts into mailers";
+  const edited = "show how one person could finish packing shirts without adding another packer";
+  const base = { approach: "An arm could pack the shirts.", match, question: null, verdict: "partial" };
+  const run = (text: unknown, changes = {}, input = task) => {
+    const call = vi.fn().mockResolvedValue(answer({ ...base, invitation: { draft: "unpublished copy", edited: text }, ...changes }));
+    return getJobAdvice(input, signal, call).then(review => {
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(call.mock.calls[0][1].text.format.schema.required).toContain("invitation");
+      expect(JSON.stringify(review)).not.toContain("unpublished copy");
+      return review;
+    });
+  };
+  const original = await run(null);
+  expect(await run(edited)).toEqual({ ...original, invitation: edited });
+  for (const bad of [42, "pack shirts", "show how to save $20", "show how to reach 400 shirts",
+    "show how to pack shirts. Click here", "show how to guarantee a faster shift", "show how to pack shirts by next Friday",
+    "show how to pack shirts with zero defects", "show how to pack shirts and to pack shirts and finish",
+    "show how to pack shirts for info@example.org", "show whether a <script> can help", "show how to " + "fold ".repeat(26) + "shirts"]) {
+    expect(await run(bad)).toEqual(original);
+  }
+  for (const changes of [{ uncertain: true }, { verdict: "unclear" }, { match: null }, { goal: "unknown" }])
+    expect((await run(edited, changes)).invitation).toBeUndefined();
+  expect((await run(edited, {}, "Our washer runs continuously. The cycle cannot be shortened.")).invitation).toBeUndefined();
+  const handoff = "show how to stage linen for an attendant to release";
+  const wait = "Move linen to the hatch. No attendant is there until opening.";
+  expect((await run(handoff + " at opening", {}, wait)).invitation).toBe(handoff);
+  expect((await run(handoff + " at opening", {}, wait + " Release at opening.")).invitation).toBe(handoff + " at opening");
+});
+
+it("attributes the site's throughput to the crew when a robot action ends with the volume slot", async () => {
+  const words = "We pack jars for 900 orders per day. Staff add fill.";
+  const baseline = { quote: "900 orders per day", value: 900, period: "day", unit: "orders" };
+  const review = (approach: string) => getJobAdvice(words, signal, vi.fn().mockResolvedValue(answer({ baseline, approach, question: null })));
+  expect((await review("An arm could pack jars for {volume}, with staff adding fill.")).approach)
+    .toBe("Your team handles 900 orders per day. An arm could pack jars, with staff adding fill.");
+  expect((await review("Your team handles {volume}. An arm could pack jars.")).approach)
+    .toBe("Your team handles 900 orders per day. An arm could pack jars.");
+});

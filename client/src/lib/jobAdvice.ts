@@ -71,6 +71,7 @@ export type JobAdvice = {
   verdict?: JobVerdict;
   scope?: string;
   benefit?: string;
+  invitation?: string;
   siteCity?: string;
   capacity?: { mode: "line_rate" | "fixed_cycle"; parallel: number; batch: number; seconds: number; quotes: string[] };
   basis?: JobBasis;

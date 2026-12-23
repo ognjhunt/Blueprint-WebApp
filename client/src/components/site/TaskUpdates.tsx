@@ -51,7 +51,7 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 }
 
 export function TaskUpdates({ task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: {
-  invitation?: { match: string; benefit?: string };
+  invitation?: { match: string; benefit?: string; clause?: string };
   route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string; initialCity?: string;
 }) {
   const [editToken, setEditToken] = useState<string>();
@@ -335,7 +335,7 @@ export function TaskUpdates({ task, route, compact, watch, invitation, close, in
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
         {!compact && taskFields}
-        {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit)}</p>}
+        {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
         <div className="dj-update-address">
           <label>Email for updates
             <input ref={emailField} onInput={() => {
