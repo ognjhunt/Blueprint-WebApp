@@ -40,3 +40,17 @@
 .rd-letter iframe {display:block;width:100%;height:840px;border:1px solid var(--rule);background:white}
 .rd-letter details {overflow-wrap:anywhere;margin:12px 0}
 .rd-letter details summary {cursor:pointer}
+
+.rd-add {margin:16px 0;background:#f6f5ef;border:1px solid var(--rule);padding:16px;border-radius:10px}
+.rd .rd-add fieldset {border:0;padding:0;margin:0;min-width:0}
+.rd-add .rd-switch {display:flex;background:#e7e6de;padding:3px;border-radius:8px}
+.rd-add .rd-switch button {padding:7px 10px;color:inherit;background:none}
+.rd-add .rd-switch button[aria-pressed=true] {background:white;box-shadow:0 1px 3px #181d1920}
+.rd-add .rd-pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:0 12px}
+.rd .rd-add label,.rd .rd-add button[type=submit] {margin-top:14px}
+.rd .rd-add input,.rd .rd-add select,.rd .rd-add textarea {display:block;width:100%;min-width:0;box-sizing:border-box;background:white;font:inherit;font-weight:400;color:inherit;padding:9px;border-radius:6px;border:1px solid #8e938f;margin:5px 0;resize:vertical}
+.rd .rd-add .rd-light {background:#fff}
+.rd .rd-add .rd-line>div:first-child {flex:1 1 230px}
+.rd .rd-add .rd-line>.rd-switch:first-child {flex:0 0 auto}
+.rd .rd-add form {border-top:1px solid var(--rule);padding-top:12px}
+@media(max-width:480px){.rd .rd-add{padding:12px}.rd .rd-add .rd-line{gap:4px}.rd .rd-add .rd-line>.rd-light{margin-top:8px}.rd .rd-add button[type=submit]{width:100%}}

@@ -2,7 +2,8 @@ import { priorities } from "../../client/src/lib/matchDetails";
 import { renderNote, type Note } from "./fieldNoteEmail";
 import { steps, type Milestone, type ResearchDeskData, type DispatchChoice } from "../../client/src/lib/researchDesk";
 import { composeResearch, progressFits, question, privateButton, welcomeSubject, welcomeText } from "./researchLetters";
-import { edition, findings, readWatch, researchSources, weeklyRun, decide } from "./weeklyResearch";
+import { submitResearch } from "./staffResearch";
+import { edition, findings, readWatch, readResearch, challenge, researchSources, weeklyRun, decide } from "./weeklyResearch";
 import { isUntouchedExample } from "../../client/src/lib/jobExamples";
 import { opportunityDecision, type SavedDecision, type Decision } from "../../client/src/lib/opportunityReview";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -704,7 +705,7 @@ export function startTaskUpdateRecovery() {
   if (!productionUpdatesEnabled()) return () => undefined;
   let running: Promise<void> | undefined;
   logger.info({ event: "weekly_research_config", enabled: process.env.FULLSHIFT_WEEKLY_RESEARCH === "1",
-    taskMailPaused: taskMailPaused(), researchMail: researchMode() }, "Weekly research configuration");
+    taskMailPaused: taskMailPaused(), privateMailReady: privateEmailAvailable(), researchMail: researchMode() }, "Weekly research configuration");
   async function recover() {
     if (taskMailPaused()) return;
     const store = database(), records = store.collection(collection);
@@ -801,7 +802,7 @@ async function researchPreview(tx: FirebaseFirestore.Transaction, id: string, ro
   const now = Date.now();
   if (!allowedReport(row, r, choice, now) || await isEmailSuppressed(r.email, "optional_updates", tx)) return;
   const db = database();
-  const message = composeResearch(choice, await readWatch(db, tx), r, signupAt(row), now);
+  const message = composeResearch(choice, await readResearch(db, now, tx), r, signupAt(row), now);
   if (!message) return;
   const key = choice.channel === "roundup" ? issueKey(choice.month) : digest(["progress", choice.finding]);
   if (row.updates?.some(u => u.key === key) || row.researchFailed?.includes(key)) return;
@@ -889,7 +890,7 @@ export async function recordStep(id: string, version: string, stage: Milestone, 
 }
 
 export async function researchDesk(): Promise<ResearchDeskData> {
-  const db = database(), now = Date.now(), state = await readWatch(db);
+  const db = database(), now = Date.now(), state = await readResearch(db, now);
   const all = findings(state, now), { month, items } = edition(all, now);
   const signals = state.signals.filter(f => f.decision !== "dismiss");
   const desk: ResearchDeskData = {
@@ -911,7 +912,8 @@ export async function researchDesk(): Promise<ResearchDeskData> {
       let group = desk.groups.find(g => g.kind === kind);
       if (!group) {
         group = { kind, requests: 0, qualified: 0, opted: 0, barriers: [],
-          sources: researchSources().filter(s => s.kinds.some(k => k === kind)).length };
+          sources: new Set([...researchSources(), ...signals.filter(s => s.origin)]
+            .filter(s => s.kinds.some(k => k === kind)).map(s => s.url)).size };
         desk.groups.push(group);
       }
       group.requests++;
@@ -957,4 +959,5 @@ export async function researchDesk(): Promise<ResearchDeskData> {
   return desk;
 }
 
+export const addResearch = (input: Parameters<typeof submitResearch>[1]) => submitResearch(database(), input, Date.now(), challenge);
 export const reviewSignal = (input: Parameters<typeof decide>[1]) => decide(database(), input);

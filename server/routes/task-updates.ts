@@ -1,6 +1,7 @@
 import { steps } from "../../client/src/lib/researchDesk";
+import { importSchema } from "../utils/staffResearch";
 import { rulingSchema } from "../utils/weeklyResearch";
-import { requestIntro, stopProgress, researchDesk, reviewReport, reviewSignal, recordStep } from "../utils/taskUpdates";
+import { addResearch, requestIntro, stopProgress, researchDesk, reviewReport, reviewSignal, recordStep } from "../utils/taskUpdates";
 import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { opportunityDecision } from "../../client/src/lib/opportunityReview";
 import { isQaRequest, recordOutcome } from "../utils/measurement";
@@ -167,6 +168,16 @@ const id = z.string().regex(/^[a-f0-9]{40}$/);
 router.post("/staff/research", handle(async (req, res) => {
   z.strictObject({}).parse(req.body);
   res.json(await researchDesk());
+}));
+router.post("/staff/research-import", handle(async (req, res) => {
+  const input = importSchema.safeParse(req.body);
+  if (!input.success) {
+    const [, row, field] = input.error.issues[0].path;
+    return res.status(400).json({error:"invalid", row:typeof row === "number" ? row+1 : undefined,
+      field:typeof field === "string" ? field : undefined});
+  }
+  const result = await addResearch(input.data);
+  res.status("error" in result ? 409 : 200).json(result);
 }));
 router.post("/staff/ruling", handle(async (req, res) => {
   const ok = await reviewSignal(rulingSchema.parse(req.body));

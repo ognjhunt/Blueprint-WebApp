@@ -1,3 +1,4 @@
+import { staffRef, currentSubmissions } from "./staffResearch";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { compare, pageText, readPage, signalLines, snapshotOf, sourcesToWatch, type FetchLike, type WatchSource } from "../../scripts/research/watch-core";
@@ -24,6 +25,13 @@ const empty = (): Watch => ({ checked: 0, failures: [], first: 0, snapshots: {},
 const ref = (db: FirebaseFirestore.Firestore) => db.collection("capabilityResearch").doc("weekly");
 export async function readWatch(db: FirebaseFirestore.Firestore, tx?: FirebaseFirestore.Transaction): Promise<Watch> {
   return (await (tx ? tx.get(ref(db)) : ref(db).get())).data() as Watch ?? empty();
+}
+
+export async function readResearch(db: FirebaseFirestore.Firestore, now: number, tx?: FirebaseFirestore.Transaction): Promise<Watch> {
+  const state = await readWatch(db, tx);
+  const inbox = staffRef(db);
+  const submitted = currentSubmissions((await (tx ? tx.get(inbox) : inbox.get())).data(), now);
+  return { ...state, signals: [...submitted, ...state.signals] };
 }
 
 export function weekOf(now: number) {
@@ -106,16 +114,19 @@ export const rulingSchema = z.discriminatedUnion("decision", [
 export async function decide(db: FirebaseFirestore.Firestore, input: z.infer<typeof rulingSchema>, now = Date.now()) {
   return db.runTransaction(async tx => {
     const state = await readWatch(db, tx);
-    const signal = state.signals.find(s => s.id === input.id);
+    const scanned = state.signals.find(s => s.id === input.id);
+    const submitted = scanned ? [] : currentSubmissions((await tx.get(staffRef(db))).data(), now);
+    const signal = scanned ?? submitted.find(s => s.id === input.id);
     if (!signal || signal.decision === "dismiss") return false;
     if (input.decision === "dismiss") signal.decision = "dismiss";
     else {
-      if (signal.decision || state.failures.includes(signal.url) || !signal.kinds.includes(input.kind)
+      if (signal.decision || (signal.origin && signal.published !== input.published) || state.failures.includes(signal.url) || !signal.kinds.includes(input.kind)
         || !observations[input.kind][input.action] || input.published > signal.seen
         || Date.parse(input.published) < now - 90 * day) return false;
       Object.assign(signal, { decision: input.decision, published: input.published, kind: input.kind, action: input.action, reviewed: iso(now) });
     }
-    tx.set(ref(db), state);
+    if (scanned) tx.set(ref(db), state);
+    else tx.set(staffRef(db), { signals: submitted });
     return true;
   });
 }
@@ -123,8 +134,8 @@ export function findings(state: Watch, now: number) {
   return state.signals.filter((s): s is Finding => !!s.kind && s.action !== undefined && !!observations[s.kind][s.action]
     && (s.decision === "demo" || s.decision === "trial") && !!s.reviewed && !!s.published
     && Date.parse(s.published) >= now - 90 * day && s.published <= s.seen && !state.failures.includes(s.url)
-    && !!state.week && Date.parse(state.week) > now - 10 * day
-    && researchSources().some(source => source.url === s.url && source.company === s.company && source.kinds.some(k => k === s.kind)));
+    && (s.origin ? s.kinds.includes(s.kind) : !!state.week && Date.parse(state.week) > now - 10 * day
+    && researchSources().some(source => source.url === s.url && source.company === s.company && source.kinds.some(k => k === s.kind))));
 }
 // Select up to three distinct prior-month reports. Never pad an issue with repeats.
 export function edition(all: Finding[], now: number) {

@@ -127,3 +127,21 @@ The application and the public watch CLI share the page reader and change detect
 On the production web service, set `FULLSHIFT_WEEKLY_RESEARCH=1`, `FULLSHIFT_TASK_MAIL_PAUSED=1` and `FULLSHIFT_RESEARCH_MAIL=0`. The startup log should report the pause and the weekly result should report the week, successes, baselines and failures. Check the staff research screen for unreadable sources. The public-page watch has no access to the mail transport.
 
 The hold blocks all private task deliveries including welcome, edit links, legacy codes, provider notices and scheduled retries. New signups receive no queued welcome to release later. The original tab can still edit or withdraw a new request for 30 minutes. Support can process deletion requests afterward. Other account mail is independent. Before lifting the hold, review outstanding deliveries. Only an explicit `FULLSHIFT_TASK_MAIL_PAUSED=0` permits task mail alongside the weekly scan. Keep research mail disabled until separately approved.
+
+### Staff submissions and welcome delivery
+
+In **Jobs → Waitlist and requests → Open research → Evidence**, select **Add research**. For a weekly search in Codex or Claude Code, use **Copy research prompt**. It includes the applicable job categories and public research questions only. Keep customer text, addresses, facility names, budgets and private links out of the search. Read the original sources yourself.
+
+Use **One source** or **Paste JSON**, select who did the research and save for review. An array can contain 1–20 records with exactly these fields.
+
+| Field | Value |
+| --- | --- |
+| company | Public company name, 2–80 characters |
+| kind | One of the task codes in the prompt |
+| published | Original date in YYYY-MM-DD format within the past 90 days |
+| url | Public HTTPS page or video, without tracking or private parameters |
+| summary | 12–500 characters covering the observed step, human help and limitations |
+
+A bad row rejects the batch. Existing links for the same category are skipped, including withdrawn evidence. The separate staff inbox has room for 150 recent records. Submissions age out of eligibility 90 days after publication. The server never fetches a pasted link or adds it to the weekly watch. Check the source, company name, date and claims before approving the demonstrated step. Check the link again before sending and withdraw evidence that disappears. Staff summaries stay out of outgoing text.
+
+For normal operation keep the weekly watch enabled. On the production web service set `FULLSHIFT_TASK_MAIL_PAUSED=0` to allow new welcome emails and requested edit links. Signups during the hold have no welcome queued for backfill. Set `FULLSHIFT_RESEARCH_MAIL=1` to allow individual staff approvals. A saved source, an approved finding and a preview each send zero messages. Check relevance, permission and the actual email before approving one recipient at a time. To suspend research delivery alone, set `FULLSHIFT_RESEARCH_MAIL=0`. To suspend all private request mail, restore the hold above.
