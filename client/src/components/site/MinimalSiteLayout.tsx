@@ -114,7 +114,7 @@ export function MinimalSiteLayout({ children, signInHref, browseCurrent = false,
             <button type="button" onClick={openCookieSettings}>{COOKIE_SETTINGS_LABEL}</button>
           </nav>
           {/* A page built in one year is taken up in the next: the printed year stands, and is no mismatch. */}
-          <small className="bare-site-copy" suppressHydrationWarning>© {new Date().getFullYear()} {COMPANY.legalName}</small>
+          <small className="bare-site-copy" suppressHydrationWarning>© {new Date().getFullYear()} {COMPANY.name}</small>
         </div>
       </footer>
     </div>

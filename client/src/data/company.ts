@@ -2,11 +2,17 @@
  * The company behind the site, stated once. The product's name and the site's address are in `./brand`.
  *
  * The footer, the About page, the legal pages and every email read from here,
- * so the entity name and mailing address a visitor sees cannot drift between
+ * so the company name and mailing address a visitor sees cannot drift between
  * surfaces. In-person capture visits are a separate fact and are stated as a
  * service area rather than inferred from the mailing address.
  */
 export const COMPANY = {
+  /** The company's name since it was legally renamed (owner, 2026-12-23): the site's footer, Questions and every email. */
+  name: "Fullshift Robotics",
+  /**
+   * The name every Terms and Privacy version so far was agreed under. The kept pages read it when they are shown, so
+   * changing it would rewrite them without failing their digests. A version under the new name reads its own value.
+   */
   legalName: "Blueprint Robotics, Inc.",
   mailingAddress: "6801 Burnet Rd, Austin, TX 78757",
   emails: {
@@ -22,5 +28,5 @@ export const COMPANY = {
   visitServiceArea: "Austin metro",
 } as const;
 
-/** The company identity and current mailing address for every postal footer. */
-export const COMPANY_POSTAL_LINE = `${COMPANY.legalName} · ${COMPANY.mailingAddress}`;
+/** The company's name and current mailing address, for every email footer. */
+export const COMPANY_POSTAL_LINE = `${COMPANY.name} · ${COMPANY.mailingAddress}`;

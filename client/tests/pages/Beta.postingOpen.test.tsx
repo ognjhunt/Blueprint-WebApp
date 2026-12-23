@@ -58,7 +58,7 @@ describe("the questions page, once a job can be posted", () => {
     expect(video).not.toHaveTextContent(/stays private|summary/);
     const who = screen.getByRole("region", { name: "Who we are" });
     expect(who).toHaveAttribute("id", "who-we-are");
-    expect(who).toHaveTextContent(COMPANY.legalName);
+    expect(who).toHaveTextContent(COMPANY.name);
     expect(who).toHaveTextContent(COMPANY.mailingAddress);
     expect(screen.getAllByRole("link", { name: "Post a job" })).toHaveLength(1);
   });

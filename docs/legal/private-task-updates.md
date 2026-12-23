@@ -177,6 +177,8 @@ The optional questions live under **Improve your match**. The notice under **Wha
 
 > When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.
 
+Every email about a request comes from Fullshift at `hello@tryblueprint.io`, in the shared
+email layout, and a reply goes to the same address.
 The welcome email contains a private one-use edit link and a stop code. It omits
 the task and answers. Use a private mailbox and check the address carefully.
 Anyone with the private link can access the saved answers. The app removes the
