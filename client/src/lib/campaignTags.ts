@@ -1,4 +1,4 @@
-import { campaignLanding, numericAd, packingAd, paidSource, shelfAd, stackingAd, towelAd } from "./paidSource";
+import { adRegistry, assetTag, campaignLanding, numericAd, paidSource, pilotAdSet, placementTag } from "./paidSource";
 import type { MeasureSource } from "./measurementContract";
 
 // Only the current public URL. The separate arrival record may belong to a private page.
@@ -15,7 +15,13 @@ export function getCampaignTags(search = typeof window === "undefined" ? "" : wi
   // in the consented session and never become fields on a job or application.
   if (paidSource(source, medium)) {
     const ad = slug("utm_content"), adset = slug("utm_term");
-    if (ad && numericAd.test(ad)) tags.ad = ad;
+    if (ad && numericAd.test(ad)) {
+      tags.ad = ad;
+      const placement = placementTag(slug("utm_placement"));
+      const asset = slug("fs_asset");
+      if (placement) tags.placement = placement;
+      if (asset && assetTag.test(asset)) tags.asset = asset;
+    }
     if (adset && numericAd.test(adset)) tags.adset = adset;
   }
   return tags;
@@ -25,20 +31,20 @@ export const adExamples = ["pack", "pick", "palletize", "fold"] as const;
 export type AdExample = typeof adExamples[number];
 
 // Use the same decision for the first HTML response and in-page navigation. Never
-// interpolate a query value into a filename. A new ad has no ID until it is saved,
-// so its one fixed hint is allowed only on a valid paid link for this campaign.
+// interpolate a query value into a filename. Registered IDs always take priority.
+// Newly copied ads can use a fixed hint scoped to the pilot campaign and ad set.
 export function landingExample(search: string): AdExample | "generic" | undefined {
   const tags = getCampaignTags(search);
   if (!campaignLanding(tags)) return;
-  if (tags.ad === packingAd) return "pack";
-  if (tags.ad === stackingAd) return "palletize";
-  if (tags.ad === shelfAd) return "pick";
-  if (tags.ad === towelAd) return "fold";
+  const known = adRegistry.find(row => row.id === tags.ad);
+  if (known) return known.example;
   const hints = new URLSearchParams(search).getAll("fs_example");
-  return hints.length === 1 && hints[0] === "pick" ? "pick" : "generic";
+  if (hints.length !== 1) return "generic";
+  if (hints[0] === "pick") return "pick"; // Original shelf URL predates the ad set guard.
+  return (tags.adset === pilotAdSet && adExamples.find(key => key === hints[0])) || "generic";
 }
 
-// Carry only validated numeric creative keys on the public home → check navigation.
+// Carry only validated campaign keys on the public home → check navigation.
 // Nothing goes into form data, persistent storage, private links or the arrival record.
 export function checkDestination(url: URL): string {
   if (window.location.pathname === "/" && !window.location.hash && url.pathname === "/post" &&
@@ -49,6 +55,8 @@ export function checkDestination(url: URL): string {
         tags.campaign === (url.searchParams.get("utm_campaign") ?? undefined)) {
       if (tags.ad) url.searchParams.set("utm_content", tags.ad);
       if (tags.adset) url.searchParams.set("utm_term", tags.adset);
+      if (tags.placement) url.searchParams.set("utm_placement", tags.placement);
+      if (tags.asset) url.searchParams.set("fs_asset", tags.asset);
     }
   }
   return url.pathname + url.search;

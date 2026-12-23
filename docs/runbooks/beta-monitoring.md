@@ -56,13 +56,22 @@ production service (never on the loopback launch smoke):
 It reports these as **warnings** (listed in `warnings`, never failing a deploy):
 
 - `slackOpsAlerts`: `SLACK_WEBHOOK_URL` unset, so alerts reach only email.
-- `redis`: `REDIS_URL` unset. Rate limits, idempotency and the leader lease
-  fall back to per-process state. Fine for a single instance; add Render Key
+- `redis`: `REDIS_URL` unset. Rate limits and idempotency fall back to per-process state. Fine for a single instance; add Render Key
   Value and set `REDIS_URL` before running more than one, or record the
   decision with `BLUEPRINT_READINESS_REDIS_WAIVED=1`.
 
 Redis outages fail open: rate limiting lets requests through within ~750 ms
 (`RATE_LIMIT_REDIS_COMMAND_TIMEOUT_MS`) instead of hanging `/api`.
+
+Web and worker scheduler leases use only Firestore, including after Redis recovers.
+Each named lease renews once a minute with a two-minute expiry. Four healthy worker
+leases together use about 5,760 document reads and 5,760 writes per day, excluding contention, restarts, extra replicas and other application traffic.
+An unconfirmed lease pauses new passes. A Firestore quota refusal delays the next
+attempt for that lease for five minutes. Look for `automation_lease_store_failure`
+and `automation_lease_store_recovered` in the logs. Production posts the failure
+to the existing ops Slack channel at most once per process per 15 minutes.
+Check the per-loop heartbeat and outbox age for progress after recovery. See
+the cutover and rollback procedure under Redis in `DEPLOYMENT.md`.
 
 ## What the founder must click (not automatable from the repo)
 

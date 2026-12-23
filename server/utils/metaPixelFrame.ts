@@ -3,13 +3,14 @@ import type { Request, Response } from "express";
 import { BRAND } from "../../client/src/data/brand";
 import { MEASUREMENT_ID, META_EVENTS, META_FRAME_PATH } from "../../client/src/lib/metaMeasurement";
 import { activeMetaPixel } from "./measurementVendors";
+import { isStaffQa } from "./staffQa";
 
 // Only this response can load the Meta SDK. Its absolute, fixed URL contains
 // no job route, search term, fragment or advertising click identifier.
 export function serveMetaPixelFrame(req: Request, res: Response) {
   res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" });
   const pixel = activeMetaPixel();
-  if (!pixel || req.get("sec-gpc") === "1" || req.get("dnt") === "1" || req.originalUrl !== META_FRAME_PATH
+  if (!pixel || isStaffQa(req) || req.get("sec-gpc") === "1" || req.get("dnt") === "1" || req.originalUrl !== META_FRAME_PATH
     || !BRAND.hosts.some(host => host === req.hostname)) {
     return res.sendStatus(404);
   }

@@ -2,6 +2,8 @@ import { measurementConfig } from "./client-env";
 import { BRAND } from "../data/brand";
 import { MEASURE_PAGES, type MeasurePage, type OutcomeName } from "./measurementContract";
 import { MEASUREMENT_ID, META_FRAME_PATH, PIXEL_ID, metaEventName } from "./metaMeasurement";
+import { currentChoices } from "./measurementConsent";
+import { staffQaActive } from "./staffQa";
 
 let frame: HTMLIFrameElement | undefined;
 let ready = false;
@@ -11,9 +13,8 @@ let pending: PixelCall[] = [];
 // bounded and in memory only, for the lifetime of the consented frame.
 const sentOutcomes = new Set<string>();
 
-function privacySignal() {
-  return (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true
-    || navigator.doNotTrack === "1";
+function permitted() {
+  return !staffQaActive() && currentChoices().marketing;
 }
 
 export function clearPixel(): void {
@@ -28,7 +29,7 @@ export function clearPixel(): void {
 // Its response also carries CSP sandbox, so direct navigation cannot remove isolation.
 export function firePixel(name: "page_view" | OutcomeName, id: string, page: MeasurePage): void {
   if (typeof window === "undefined") return;
-  if (privacySignal()) return clearPixel();
+  if (!permitted()) return clearPixel();
   const { analytics, pixelId: pixel } = measurementConfig();
   if (!analytics) return;
   const event = metaEventName(name);
@@ -57,7 +58,8 @@ export function firePixel(name: "page_view" | OutcomeName, id: string, page: Mea
   child.referrerPolicy = "no-referrer";
   child.addEventListener("load", () => {
     if (frame !== child) return;
-    if (privacySignal()) return clearPixel();
+    // Consent can expire or change in another tab while the frame is loading.
+    if (!permitted()) return clearPixel();
     ready = true;
     for (const call of pending) child.contentWindow?.postMessage(call, "*");
     pending = [];

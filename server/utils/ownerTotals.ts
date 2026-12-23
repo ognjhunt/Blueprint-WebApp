@@ -108,8 +108,8 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     best(async () => (await db.collection(JOB_CHECKS).where("startedAt", ">", yearStart).select("startedAt", "kind", "state", "goal", "viaEmail", "internalTest", "source").get())
       .docs.map(doc => doc.data()).filter(row => !row.internalTest && row.source !== "video")),
     // Requests to be told: verified, under the current notice, within their year. Omit staff-marked tests and count new requests by first verification.
-    best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "verified").select("version", "verifiedAt", "firstVerifiedAt", "qualification.reason").get()).docs
-      .map(doc => doc.data()).filter(row => row.version === UPDATE_VERSION && row.verifiedAt > yearStart && row.qualification?.reason !== "test")),
+    best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "verified").select("version", "verifiedAt", "firstVerifiedAt", "qualification.reason", "internalTest").get()).docs
+      .map(doc => doc.data()).filter(row => !row.internalTest && row.version === UPDATE_VERSION && row.verifiedAt > yearStart && row.qualification?.reason !== "test")),
     // Every company record, read once and counted in code: who applied, who waits, who can see jobs, and who is approved
     // but cannot see jobs yet (owner's goal, 2026-12-06).
     best(async () => (await db.collection(COMPANIES).get()).docs.map(doc => doc.data())),

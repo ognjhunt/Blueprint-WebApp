@@ -89,7 +89,7 @@ async function journey(mode, width, height) {
     await page.locator(".hero-box button[type=submit]").click();
     const form = page.locator(".dj-updates").first();
     await form.locator("input[name=email]").fill(email);
-    await form.locator('[data-measure-target="email_updates"]').click();
+    await form.locator('[data-measure-target="email_updates"]').first().click();
     await expect(form.locator("input[name=code]")).toBeVisible();
     await expect(form.locator("input[name=reviewPermission]")).toHaveCount(0);
     for (const code of ["000000", "111111"]) {
@@ -149,7 +149,12 @@ async function journey(mode, width, height) {
   await expect.poll(() => events.some(e => e.name === "signup_shown")).toBe(true);
   await address.fill(email);
   if (city) await location.fill(city);
-  await form.locator('[data-measure-target="email_updates"]').click();
+  if (mode === "checked") {
+    await form.locator(".dj-match-fields > summary").click();
+    const buttons = form.locator('[data-measure-target="email_updates"]');
+    await expect(buttons).toHaveText(["Notify me when there’s a match", "Notify me when there’s a match"]);
+    await buttons.last().click();
+  } else await form.locator('[data-measure-target="email_updates"]').first().click();
   const code = form.locator("input[name=code]");
   await expect(code).toBeVisible();
   await snap("verify");
@@ -157,7 +162,7 @@ async function journey(mode, width, height) {
     await form.getByRole("button", { name: "Review answers or retry" }).click();
     await expect(location).toHaveValue(city);
     await address.fill(email);
-    await form.locator('[data-measure-target="email_updates"]').click();
+    await form.locator('[data-measure-target="email_updates"]').first().click();
     await expect(code).toBeVisible();
     await expect.poll(() => events.some(e => e.name === "verification_retry")).toBe(true);
   }

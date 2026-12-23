@@ -16,7 +16,7 @@ export async function jobActivity(days: ActivityPeriod, includeAds: boolean, now
     dbAdmin.collection("privateJobChecks").where("startedAt", ">=", start).where("startedAt", "<", now)
       .select("startedAt", "source", "internalTest").limit(10001).get(),
     dbAdmin.collection("privateTaskUpdates").where("verifiedAt", ">=", start).where("verifiedAt", "<", now)
-      .select("status", "version", "verifiedAt", "firstVerifiedAt", "qualification").limit(10001).get(),
+      .select("status", "version", "verifiedAt", "firstVerifiedAt", "internalTest", "qualification").limit(10001).get(),
   ]);
   if (attempts.size > 10000 || requests.size > 10000) throw new Error("Activity range too large");
   const checks = attempts.docs.filter(doc => !doc.data().internalTest && doc.data().source !== "video")
@@ -25,7 +25,7 @@ export async function jobActivity(days: ActivityPeriod, includeAds: boolean, now
   let verified = 0;
   for (const doc of requests.docs) {
     const row = doc.data();
-    if (row.status !== "verified" || row.version !== UPDATE_VERSION ||
+    if (row.internalTest || row.status !== "verified" || row.version !== UPDATE_VERSION ||
         (row.firstVerifiedAt ?? row.verifiedAt) < start || row.qualification?.reason === "test") continue;
     verified++;
     const { reviewedAt: _time, ...decision } = row.qualification ?? {};

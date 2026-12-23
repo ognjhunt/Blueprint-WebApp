@@ -1,6 +1,6 @@
 import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { opportunityDecision } from "../../client/src/lib/opportunityReview";
-import { recordOutcome } from "../utils/measurement";
+import { isQaRequest, recordOutcome } from "../utils/measurement";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -45,7 +45,7 @@ async function padded<T>(action: Promise<T>) {
 }
 router.post("/request", handle(async (req, res) => {
   const input = requestSchema.parse(req.body);
-  await padded(requestUpdate(input, req.ip || "unknown").then(id => {
+  await padded(requestUpdate(input, req.ip || "unknown", isQaRequest(req)).then(id => {
     if (id && !demoUpdatesEnabled()) recordOutcome(req, res, "email_requested", id);
   }));
   // Same receipt for suppressed, duplicate, capped and new addresses.
@@ -55,9 +55,9 @@ router.post("/request", handle(async (req, res) => {
 const verify = z.object({ request: requestSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional(), code: z.string().regex(/^\d{6}$/) }).strict();
 router.post("/verify", handle(async (req, res) => {
   const { request, code, reviewPermission } = verify.parse(req.body);
-  const editToken = await padded(verifyForEditing(request, code, (id, at) => {
-    if (!demoUpdatesEnabled()) recordOutcome(req, res, "email_verified", id, { cityProvided: !!request.city, reviewPermission, at });
-  }));
+  const editToken = await padded(verifyForEditing(request, code, (id, at, internalTest) => {
+    if (!demoUpdatesEnabled()) recordOutcome(req, res, "email_verified", id, { cityProvided: !!request.city, reviewPermission, at, internalTest });
+  }, isQaRequest(req)));
   res.status(editToken ? 200 : 400).json(editToken ? { ok: true, editToken } : { ok: false });
 }));
 router.post("/details", handle(async (req, res) => {

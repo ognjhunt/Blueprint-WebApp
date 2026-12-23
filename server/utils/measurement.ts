@@ -1,4 +1,4 @@
-import { CHECK_AD_NOTICE, testCampaign, paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
+import { placements, assetTag, CHECK_AD_NOTICE, testCampaign, paidSource, numericAd, eligibleReviewAd, REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
@@ -8,6 +8,9 @@ import { CLICK_TARGETS, CLIENT_EVENTS, DEVICES, MEASURE_PAGES, OUTCOMES,
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 import { forwardMeasurement, forwardMeta } from "./measurementVendors";
 import { logger } from "../logger";
+
+import { applyStaffClassifications } from "./measurementQa";
+import { isStaffQa } from "./staffQa";
 
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 30;
@@ -25,7 +28,9 @@ const paidId = z.string().regex(numericAd);
 const tags = z.strictObject({
   source: tag.optional(), medium: tag.optional(), campaign: tag.optional(), ref: tag.optional(),
   ad: paidId.optional(), adset: paidId.optional(),
+  placement: z.enum(placements).optional(), asset: z.string().regex(assetTag).optional(),
 }).refine(value => {
+  if ((value.placement || value.asset) && !value.ad) return false;
   if (!value.ad && !value.adset) return true;
   return paidSource(value.source, value.medium);
 });
@@ -53,12 +58,21 @@ function readVisit(req: Request) {
 
 // A consented session can identify the first paid link even without verification.
 // Never pass visitor/session IDs, free text or advertising consent into the archive.
-export function checkAttribution(req: Request) {
+type CheckAttribution = { ad: string; notice: typeof CHECK_AD_NOTICE; internalTest?: true }
+  | { internalTest: true; ad?: undefined; notice?: undefined };
+export function checkAttribution(req: Request): CheckAttribution | undefined {
+  const staff = isStaffQa(req);
   const ctx = readVisit(req);
-  if (!ctx?.analytics || ctx.checkAdNotice !== CHECK_AD_NOTICE) return;
-  if (testCampaign(ctx.tags)) return { internalTest: true } as const;
-  const ad = eligibleReviewAd(ctx.tags);
-  if (ad) return { ad, notice: CHECK_AD_NOTICE } as const;
+  if (ctx?.analytics && testCampaign(ctx.tags)) return { internalTest: true };
+  if (ctx?.analytics && ctx.checkAdNotice === CHECK_AD_NOTICE) {
+    const ad = eligibleReviewAd(ctx.tags);
+    if (ad) return { ad, notice: CHECK_AD_NOTICE, ...(staff ? { internalTest: true as const } : {}) } as const;
+  }
+  if (staff) return { internalTest: true } as const;
+}
+
+export function isQaRequest(req: Request) {
+  return isStaffQa(req) || testCampaign(readVisit(req)?.tags);
 }
 
 const metrics = {
@@ -124,13 +138,14 @@ export async function ingestMeasurement(req: Request) {
   if (!permitsMeasurement(req)) return "ignored";
   const parsed = publicMeasurement.safeParse(req.body);
   if (!parsed.success) return "invalid";
-  const event = { ...parsed.data, at: Date.now() };
+  const internal = isStaffQa(req) || testCampaign(parsed.data.tags);
+  const event = { ...parsed.data, at: Date.now(), ...(internal ? { internalTest: true as const } : {}) };
   if (process.env.FULLSHIFT_REPLAY !== "on") {
     event.replay = false;
     delete event.x;
     delete event.y;
   }
-  if (await createEvent("client_" + event.id, event) && event.name !== "verification_started")
+  if (await createEvent("client_" + event.id, event) && !internal && event.name !== "verification_started")
     background(forwardMeasurement(event));
   return "accepted";
 }
@@ -138,14 +153,15 @@ export async function ingestMeasurement(req: Request) {
 const META_OUTCOMES: ReadonlySet<OutcomeName> = new Set(["email_verified", "job_posted", "check_completed"]);
 
 // Called on the server's successful business path. Measurement must never change its result.
-export function recordOutcome(req: Request, res: Response, name: OutcomeName, stableKey?: string, signup?: { cityProvided: boolean; reviewPermission?: typeof REVIEW_PERMISSION; at?: number }): void {
+export function recordOutcome(req: Request, res: Response, name: OutcomeName, stableKey?: string, signup?: { cityProvided: boolean; reviewPermission?: typeof REVIEW_PERMISSION; at?: number; internalTest?: boolean }): void {
   try {
     if (!OUTCOMES.includes(name)) return;
     const visit = readVisit(req);
     if (!visit) return;
     const { checkAdNotice: _privateNotice, ...ctx } = visit;
     if (process.env.FULLSHIFT_REPLAY !== "on") ctx.replay = false;
-    const meta = ctx.marketing && META_OUTCOMES.has(name);
+    const internal = signup?.internalTest === true || isStaffQa(req) || testCampaign(ctx.tags);
+    const meta = !internal && ctx.marketing && META_OUTCOMES.has(name);
     if (!ctx.analytics && !meta) return;
     const id = stableKey ? dailyCapSubjectKey("measurement-" + name, stableKey) : randomUUID();
     if (meta && !res.headersSent) res.set("X-Fullshift-Conversion", JSON.stringify({ name, id }));
@@ -154,14 +170,14 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
       if (meta) background(forwardMeta(req, name, id, ctx.page));
       return;
     }
-    const event = { ...ctx, id, name, at: name === "email_verified" && signup?.at ? signup.at : Date.now() };
+    const event = { ...ctx, id, name, ...(internal ? { internalTest: true as const } : {}), at: name === "email_verified" && signup?.at ? signup.at : Date.now() };
     // Keep field completion on the first-party record only. Never forward it.
     const stored: MeasurementEvent = name === "email_verified" && typeof signup?.cityProvided === "boolean"
       ? { ...event, cityProvided: signup.cityProvided,
-          ...(signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
+          ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
             ? { reviewPermission: REVIEW_PERMISSION } : {}) } : event;
     background(createEvent("outcome_" + id, stored).then(created => {
-      if (!created) return;
+      if (!created || internal) return;
       background(forwardMeasurement(event));
       if (meta) background(forwardMeta(req, name, id, ctx.page));
     }));
@@ -186,5 +202,5 @@ export async function readMeasurementRange(from: number, end: number) {
     const { expiresAt: _expiry, ...event } = doc.data();
     return event as MeasurementEvent;
   });
-  return { events, truncated: result.size > MAX_REPORT_ROWS };
+  return { events: await applyStaffClassifications(dbAdmin!, events), truncated: result.size > MAX_REPORT_ROWS };
 }

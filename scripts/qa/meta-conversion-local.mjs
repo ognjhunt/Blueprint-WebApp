@@ -1,24 +1,33 @@
-// Local-only Safari integration exercise for the website's opt-in measurement path.
+// Local-only integration exercise for the website's opt-in measurement path.
 // Start from the project root with node scripts/qa/meta-conversion-local.mjs.
-// All business outcomes are fixtures. The SDK and Graph API are replaced with
-// local collectors. No credentials, live website, Firestore or email are used.
+// All business outcomes are fixtures. The SDK is simulated by default. With
+// --sdk-dir the browser replays saved scripts offline. No live events are sent.
 import { build } from "esbuild";
 import { createServer } from "node:http";
+import { AsyncLocalStorage } from "node:async_hooks";
+import assert from "node:assert/strict";
 import { randomBytes, createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { resolve } from "node:path";
+import { parseArgs } from "node:util";
 
-const pixel = process.argv.slice(2).find(value => value !== "--browser-only") || "1234567890";
-if (!/^[1-9]\d{5,24}$/.test(pixel)) throw Error("Expected only the numeric public Pixel ID.");
+const { values, positionals } = parseArgs({
+  allowPositionals: true, options: { "browser-only": { type: "boolean" }, "sdk-dir": { type: "string" }, verify: { type: "boolean" } },
+});
+const sdkDir = values["sdk-dir"];
+const automated = Boolean(values.verify || sdkDir);
+const capi = !values["browser-only"] && (!sdkDir || values.verify);
+const pixel = positionals[0] ?? "1234567890";
+if (positionals.length > 1 || !/^[1-9]\d{5,24}$/.test(pixel)) throw Error("Expected only the numeric public Pixel ID.");
+if (sdkDir !== undefined && !sdkDir.trim()) throw Error("Expected a local SDK directory.");
 const host = "127.0.0.1";
-const web = createServer();
 const settings = {
   NODE_ENV: "production", FULLSHIFT_META_ENABLED: "1", FULLSHIFT_ANALYTICS: "on",
   META_PIXEL_ID: pixel, VITE_META_PIXEL_ID: pixel,
-  ...(process.argv.includes("--browser-only") ? {} : {
+  ...(capi ? {
     FULLSHIFT_META_CAPI_ENABLED: "1", META_CAPI_ACCESS_TOKEN: "offline-placeholder",
-  }),
+  } : {}),
   BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET: randomBytes(32).toString("hex"),
 };
 const server = await build({
@@ -41,9 +50,27 @@ const server = await build({
   }}],
 });
 const mod = { exports: {} };
+const requests = new AsyncLocalStorage();
 const sandbox = {
   module: mod, require: createRequire(import.meta.url), AbortSignal, URL, Buffer, process: { env: settings },
-  fetch: async () => { throw Error("External network disabled"); },
+  fetch: async (url, options) => {
+    const receipts = requests.getStore();
+    assert.ok(receipts, "Unexpected test transport");
+    assert.equal(url, "https://graph.facebook.com/v25.0/" + pixel + "/events");
+    const body = JSON.parse(options.body);
+    assert.deepEqual(Object.keys(body), ["data"]);
+    assert.equal(body.data.length, 1);
+    const [row] = body.data;
+    assert.deepEqual(Object.keys(row).sort(), ["action_source", "event_id", "event_name", "event_source_url", "event_time", "user_data"]);
+    assert.equal(row.action_source, "website");
+    assert.equal(row.event_source_url, BRAND.origin + "/post");
+    assert.ok(Math.abs(Date.now() / 1000 - row.event_time) < 30);
+    assert.deepEqual(Object.keys(row.user_data).sort(), ["client_ip_address", "client_user_agent"]);
+    assert.equal(row.user_data.client_ip_address, "192.0.2.1");
+    assert.ok(!options.body.includes("private-test-marker"));
+    receipts.push({name: row.event_name, id: row.event_id});
+    return { ok: true, json: async () => ({ events_received: 1 }) };
+  },
 };
 runInNewContext(server.outputFiles[0].text, sandbox);
 const { recordOutcome, serveMetaPixelFrame, BRAND } = mod.exports;
@@ -51,9 +78,10 @@ const { recordOutcome, serveMetaPixelFrame, BRAND } = mod.exports;
 const client = await build({
   bundle: true, platform: "browser", write: false, jsx: "automatic",
   alias: { "@": resolve("client/src") },
-  // Only the in-memory test bundle models the canonical HTTPS host on loopback.
-  define: { "process.env.NODE_ENV": '"production"', "window.location.protocol": '"https:"',
-    "window.location.hostname": JSON.stringify(BRAND.hosts[0]),
+  // The interactive fixture uses loopback. The offline browser already
+  // routes the canonical HTTPS origin to this fixture in memory.
+  define: { "process.env.NODE_ENV": '"production"',
+    ...(automated ? {} : { "window.location.protocol": '"https:"', "window.location.hostname": JSON.stringify(BRAND.hosts[0]) }),
     "import.meta.env": JSON.stringify({ VITE_FULLSHIFT_ANALYTICS: "on", VITE_META_PIXEL_ID: pixel }) },
   stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
     import { createRoot } from "react-dom/client";
@@ -87,8 +115,12 @@ const client = await build({
     document.getElementById("exercise").onclick = async function(){
       this.disabled = true;
       try {
-        for (const action of ["check_completed", "email_requested", "email_verified"]) {
+        for (const action of ["check_failed", "check_completed", "email_requested", "wrong_code", "email_verified", "used_code"]) {
           const response = await fetch("/fixture/" + action, { method: "POST", headers: measurementHeaders() });
+          if (["check_failed", "wrong_code", "used_code"].includes(action)) {
+            if (response.ok || response.headers.has("X-Fullshift-Conversion")) throw Error("Unexpected conversion on failure");
+            continue;
+          }
           if (!response.ok) throw Error("Local fixture failed");
           api.push(...await response.json());
           measureResponse(response);
@@ -110,8 +142,10 @@ h1{letter-spacing:-.04em;margin:0}small{font-weight:650;color:#276456}button{bac
 dialog{border:0;border-radius:16px;max-width:600px;padding:24px}dialog::backdrop{background:#0005}.site-dialog-head{display:flex;align-items:center;justify-content:space-between}
 fieldset{border:0;padding:0}label{display:block;margin-top:12px}input{width:18px;height:18px}svg{width:18px}aside{margin-top:30px}#runs{font-size:14px}</style>
 <small>FULLSHIFT &nbsp; / &nbsp; PRIVATE TEST</small><h1>Website conversions</h1>
-<p>Simulated job check, code request and verified signup. The last confirmation is replayed once. Nothing leaves this Mac.</p>
+<p>Try a failed and a successful job check, then a code request, a wrong code and a first verified signup. The last confirmation is replayed once. All outcomes are local fixtures.</p>
 <output aria-live="polite"></output>
+<input type="hidden" name="job" value="private-test-marker job text">
+<input type="hidden" name="email" value="private-test-marker@example.invalid">
 <button id="settings">Cookie preferences</button><button id="exercise">Run example</button><p id="runs"></p>
 <div id="preferences"></div><script src="/app.js"></script>`;
 
@@ -135,7 +169,7 @@ function fixtureFrame(html, res, origin) {
 }
 
 let origin;
-web.on("request", async (req, res) => {
+async function fixture(req, res) {
   const method = req.method;
   const path = req.url;
   const end = (status, value = "") => { res.statusCode = status; res.end(value); };
@@ -161,27 +195,28 @@ web.on("request", async (req, res) => {
       set: obj => { for (const key in obj) res.setHeader(key, obj[key]); },
       setHeader: (key, val) => res.setHeader(key, val), sendStatus: end,
       type() { res.setHeader("Content-Type", "text/html"); return this; },
-      send: html => fixtureFrame(html, res, origin),
+      send: html => automated ? res.end(html) : fixtureFrame(html, res, origin),
     });
   }
-  if (method !== "POST" || !/^\/fixture\/(check_completed|email_requested|email_verified)$/.test(path)) return end(404);
+  if (method !== "POST" || !/^\/fixture\/(check_failed|check_completed|email_requested|wrong_code|email_verified|used_code)$/.test(path)) return end(404);
   const action = path.split("/").pop();
+  if (action === "wrong_code" || action === "used_code") return end(400);
   const api = [];
-  const capture = async (url, options) => {
-    const body = JSON.parse(options.body);
-    if (url !== "https://graph.facebook.com/v25.0/" + pixel + "/events" || body.data.length !== 1) throw Error("Unexpected test envelope");
-    const [row] = body.data;
-    if (Object.keys(row.user_data).sort().join(",") !== "client_ip_address,client_user_agent") throw Error("Unexpected test fields");
-    api.push({name: row.event_name, id: row.event_id});
-    return { ok: true, json: async () => ({ events_received: 1 }) };
-  };
-  sandbox.fetch = capture;
-  recordOutcome(request, { set: (k, v) => res.setHeader(k, v) }, action, randomBytes(16).toString("hex"));
+  requests.run(api, () => recordOutcome(request, { set: (k, v) => res.setHeader(k, v) }, action, randomBytes(16).toString("hex")));
   await new Promise(resolve => setImmediate(resolve));
   res.setHeader("Content-Type", "application/json");
-  end(200, JSON.stringify(api));
-});
-web.listen(0, host, () => {
-  origin = "http://" + host + ":" + web.address().port;
-  console.log("Private test in Safari — " + origin + "/post");
-});
+  end(action === "check_failed" ? 503 : 200, JSON.stringify(api));
+}
+
+if (automated) {
+  // Never serve the unmodified SDK frame on a listening socket.
+  origin = BRAND.origin;
+  const { checkPixelTransport } = await import("./meta-pixel-transport.mjs");
+  await checkPixelTransport({ origin, pixel, sdkDir, fixture, capi });
+} else {
+  const web = createServer(fixture);
+  web.listen(0, host, () => {
+    origin = "http://" + host + ":" + web.address().port;
+    console.log("Private test in Safari — " + origin + "/post");
+  });
+}

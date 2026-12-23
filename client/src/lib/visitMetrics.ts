@@ -3,7 +3,8 @@ import { isRobotKind } from "./robotKinds";
 import { getCsrfToken } from "./csrf";
 import { clearPixel, firePixel } from "./metaPixel";
 import { MEASUREMENT_ID } from "./metaMeasurement";
-import { eligibleReviewAd } from "./paidSource";
+import { staffQaActive } from "./staffQa";
+import { assetTag, eligibleReviewAd, placementTag, testCampaign } from "./paidSource";
 import { getCampaignTags, landingExample } from "./campaignTags";
 import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
 import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
@@ -22,16 +23,26 @@ const privateEntry = typeof window !== "undefined" && Boolean(
   window.__jobEmailLink || (window as Window & { __fullshiftReview?: string }).__fullshiftReview,
 );
 
+// After the shared test marker ends, a previously opened test tab must not
+// start sending customer events on its next heartbeat. Reload to exit isolation.
+let staffDocument = false;
+
 /** Exact public pages only. An invitation token, private hash or unexpected query fails closed. */
 export function measurementPage(): MeasurePage | undefined {
   if (typeof window === "undefined" || privateEntry || location.hash) return;
+  if (installed && staffQaActive()) staffDocument = true;
+  else if (staffDocument) return;
   const page = (Object.keys(PAGE_PATHS) as MeasurePage[]).find(k => PAGE_PATHS[k] === location.pathname);
   if (!page) return;
   const params = new URLSearchParams(location.search);
   for (const [key, value] of params) {
     if (params.getAll(key).length !== 1) return;
-    // The shelf draft has one display-only hint. Never include it in event tags.
-    if (page === "home" && key === "fs_example" && value === "pick" && landingExample(location.search) === "pick") continue;
+    if (page === "home" && key === "fs_example" && value !== "generic" && landingExample(location.search) === value) continue;
+    if (key === "utm_placement" || key === "fs_asset") {
+      const tags = getCampaignTags(location.search);
+      if (tags.ad && (key === "utm_placement" ? tags.placement : tags.asset)) continue;
+      return;
+    }
     // Only validate directory facets. They never enter event tags.
     if (page === "companies" && (
       (key === "kind" && (PILOT_OFFER_JOB_TYPES as readonly string[]).includes(value)) ||
@@ -52,24 +63,43 @@ function safeTags(input: MeasureSource): MeasureSource {
     const value = input?.[key];
     if (typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value)) tags[key] = value;
   }
+  if (tags.ad && placementTag(input.placement)) tags.placement = placementTag(input.placement);
+  if (tags.ad && input.asset && assetTag.test(input.asset)) tags.asset = input.asset;
   return tags;
 }
 
+// A newly tagged paid arrival starts a visit even in an already open tab.
+// A normal handoff or a refresh keeps the visit. Never rewrite old checks.
+function changedArrival(tags: MeasureSource, prior?: MeasureSource) {
+  if (testCampaign(tags) && !testCampaign(prior)) return true;
+  if (!tags.ad) return false;
+  return tags.ad !== prior?.ad || tags.source !== prior.source || tags.campaign !== prior.campaign ||
+    !!(tags.adset && tags.adset !== prior.adset) || !!(tags.placement && tags.placement !== prior.placement) ||
+    !!(tags.asset && tags.asset !== prior.asset);
+}
+
 function context(page: MeasurePage): VisitContext | undefined {
-  const { analytics, marketing, replay } = currentChoices();
+  const { analytics, marketing: optedIn, replay } = currentChoices();
+  const incoming = getCampaignTags();
+  const staff = staffQaActive();
+  const marketing = optedIn && !staff && !testCampaign(incoming);
   if (!analytics && !marketing) return;
   const result: VisitContext = { analytics, marketing, replay, page };
   if (!analytics) return result;
   try {
     const now = Date.now();
-    const old = JSON.parse(localStorage.getItem(VISITOR) || "null");
-    const known = !!old && uuid.test(old.id) && old.until > now && old.until <= now + VISITOR_LIFE;
-    const visitor = known ? old.id as string : crypto.randomUUID();
-    if (!known) localStorage.setItem(VISITOR, JSON.stringify({ id: visitor, until: now + VISITOR_LIFE }));
     let session = JSON.parse(sessionStorage.getItem(SESSION) || "null");
-    if (!session || !uuid.test(session.id) || session.visitor !== visitor || typeof session.last !== "number" ||
+    const test = staff || testCampaign(incoming) || (!incoming.ad && testCampaign(session?.tags) &&
+      session.last <= now && now - session.last < SESSION_IDLE);
+    if (test) result.marketing = false;
+    const old = test ? null : JSON.parse(localStorage.getItem(VISITOR) || "null");
+    const known = !!old && uuid.test(old.id) && old.until > now && old.until <= now + VISITOR_LIFE;
+    const visitor = known ? old.id as string : test && session?.test && uuid.test(session.visitor)
+      ? session.visitor as string : crypto.randomUUID();
+    if (!known && !test) localStorage.setItem(VISITOR, JSON.stringify({ id: visitor, until: now + VISITOR_LIFE }));
+    if (!session || !!session.test !== test || changedArrival(incoming, session.tags) || !uuid.test(session.id) || session.visitor !== visitor || typeof session.last !== "number" ||
         session.last > now || now - session.last >= SESSION_IDLE) {
-      session = { id: crypto.randomUUID(), visitor, returning: known, tags: safeTags(getCampaignTags()) };
+      session = { id: crypto.randomUUID(), visitor, returning: known, test, tags: safeTags(incoming) };
     }
     session.last = now;
     sessionStorage.setItem(SESSION, JSON.stringify(session));
@@ -89,7 +119,9 @@ export function reviewAd() {
     const session = JSON.parse(sessionStorage.getItem(SESSION) || "null");
     const visitor = JSON.parse(localStorage.getItem(VISITOR) || "null");
     const now = Date.now();
-    if (visitor?.until > now && session?.visitor === visitor.id && uuid.test(session.id) &&
+    const validVisitor = staffQaActive() ? session?.test && uuid.test(session.visitor)
+      : visitor?.until > now && session?.visitor === visitor.id;
+    if (validVisitor && session && !changedArrival(getCampaignTags(), session.tags) && uuid.test(session.id) &&
         session.last <= now && session.last > now - SESSION_IDLE) return eligibleReviewAd(session.tags);
   } catch { /* Private browsing or unavailable storage leaves the choice off. */ }
 }
@@ -107,7 +139,7 @@ export function measurementHeaders(forCheck?: "check"): Record<string, string> {
 export function measureResponse(response: { headers: { get(name: string): string | null } }) {
   try {
     const page = measurementPage();
-    if (!page || !currentChoices().marketing) return;
+    if (!page || !currentChoices().marketing || staffQaActive() || testCampaign(getCampaignTags())) return;
     const { name, id } = JSON.parse(response.headers.get("X-Fullshift-Conversion") || "null");
     if (OUTCOMES.includes(name) && typeof id === "string" && MEASUREMENT_ID.test(id))
       firePixel(name as OutcomeName, id, page);
@@ -117,10 +149,12 @@ export function measureResponse(response: { headers: { get(name: string): string
 type Details = Pick<ClientMeasurement, "activeMs" | "depth" | "target" | "x" | "y">;
 
 async function transmit(event: ClientMeasurement) {
+  const staffAtCapture = staffQaActive();
   let refresh = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await getCsrfToken({ refresh });
     const choices = currentChoices();
+    if (staffAtCapture !== staffQaActive() || (staffDocument && !staffAtCapture)) return;
     if (!choices.analytics || (event.replay && !choices.replay)) return;
     const response = await fetch("/api/measurement", {
       method: "POST", credentials: "same-origin", referrerPolicy: "no-referrer", keepalive: true,
@@ -171,6 +205,8 @@ export function installVisitMetrics() {
   let analytics = false, marketing = false, initialized = false;
   let latestActivity = Date.now(), measuredAt = latestActivity, deepest = 0;
   let lastViewedSession: string | undefined;
+  let pixelViewed = false;
+  let arrival: MeasureSource | undefined, staff = false;
   function flush() {
     const now = Date.now();
     const activeMs = Math.min(ACTIVE_IDLE, Math.max(0, Math.min(now, latestActivity + ACTIVE_IDLE) - measuredAt));
@@ -181,10 +217,17 @@ export function installVisitMetrics() {
     const next = measurementPage(), choices = currentChoices();
     if (!choices.analytics && (!initialized || analytics)) removeIdentifiers();
     initialized = true;
-    if (marketing && (!choices.marketing || (page && !next))) clearPixel();
-    if (next === page && analytics === choices.analytics && marketing === choices.marketing) return;
-    if (choices.analytics && page && page !== next && !document.hidden) flush();
-    const changedPage = next !== page;
+    const incoming = next ? getCampaignTags() : {};
+    const nextStaff = staffQaActive();
+    const newArrival = changedArrival(incoming, arrival) || staff !== nextStaff;
+    if (marketing && (!choices.marketing || (page && !next) || nextStaff || testCampaign(incoming))) clearPixel();
+    if (!newArrival && next === page && analytics === choices.analytics && marketing === choices.marketing) return;
+    // Do not assign the previous page's active time to the next paid arrival.
+    if (choices.analytics && page && page !== next && !document.hidden && !newArrival) flush();
+    const changedPage = next !== page || newArrival;
+    if (changedPage) pixelViewed = false;
+    staff = nextStaff;
+    if (newArrival || !arrival) arrival = incoming;
     const newAnalytics = choices.analytics && (!analytics || changedPage);
     const newMarketing = choices.marketing && (!marketing || changedPage);
     page = next;
@@ -196,7 +239,10 @@ export function installVisitMetrics() {
       const visit = context(page);
       if (!visit) return;
       const id = crypto.randomUUID();
-      if (visit.marketing && newMarketing) firePixel("page_view", id, page);
+      if (visit.marketing && newMarketing && !pixelViewed) {
+        pixelViewed = true;
+        firePixel("page_view", id, page);
+      }
       if (visit.analytics && newAnalytics) {
         lastViewedSession = visit.session;
         void transmit({ ...visit, id, name: "page_view" }).catch(() => {});
@@ -211,7 +257,7 @@ export function installVisitMetrics() {
         deepest = 0;
         const id = crypto.randomUUID();
         void transmit({ ...visit, id, name: "page_view" }).catch(() => {});
-        if (visit.marketing) firePixel("page_view", id, page);
+        // Resuming an idle tab creates a first-party session, not another ad page load.
       }
     }
     measuredAt = latestActivity = now;
@@ -270,6 +316,7 @@ export function installVisitMetrics() {
   const interval = window.setInterval(tick, 15000);
   return () => {
     installed = false;
+    staffDocument = false;
     clearInterval(interval);
     window.removeEventListener(CHOICES_CHANGED, sync);
     window.removeEventListener("storage", stored);

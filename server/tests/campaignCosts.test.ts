@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { sharedFakeFirestore as db, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { DAY, parseWindow } from "../../client/src/lib/reportWindow";
 import { costMetrics, estimateCost } from "../../client/src/lib/campaignCosts";
-import { entrySchema, readAdEntries, saveAdEntry, summarizeUsage } from "../utils/campaignCosts";
+import { entrySchema, readAdEntries, saveAdEntry, summarizeUsage, taskMix } from "../utils/campaignCosts";
 import { buildMeasurementReport } from "../utils/measurementReport";
 import { completeness, opportunityDecision } from "../../client/src/lib/opportunityReview";
 
@@ -31,6 +31,7 @@ it("stores cents once per exact window and rejects concurrent overwrites", async
   expect(await saveAdEntry(db, range, entry)).toBe(true);
   expect(await saveAdEntry(db, range, entry)).toBe(false);
   expect(await saveAdEntry(db, range, { ...entry, revision: 1, cents: 15000 })).toBe(true);
+  expect((await readAdEntries(db, range)).history).toMatchObject([{ ...entry, revision: 1 }]);
   expect((await readAdEntries(db, range)).entries).toEqual([{ ...entry, revision: 2, cents: 15000 }]);
   expect((await readAdEntries(db, { ...range, start: range.start - 1 })).entries).toEqual([]);
   expect(costMetrics(entry, 5, false)).toEqual({ ctr: .05, cpc: 2, cpm: 100, perVerified: 20 });
@@ -55,4 +56,18 @@ it("scores content independently of qualification and rejects duplicate points",
   expect(opportunityDecision.safeParse({ ...record, mechanism: "none" }).success).toBe(false);
   expect(opportunityDecision.safeParse({ ...record, responsibility: "unknown" }).success).toBe(false);
   expect(opportunityDecision.safeParse({ ...record, evidence: [...record.evidence, "item"] }).success).toBe(false);
+});
+
+it("counts actual task categories without using private details, test records or video supplements", () => {
+  const ad = "120252725164200564";
+  const data = { kind: "palletizing", status: "completed", goal: "secret", sealedTask: "secret" };
+  const rows = [data, { ...data, source: "retry" }, { ...data, internalTest: true }, { ...data, source: "video" },
+    { ...data, status: "failed", kind: "confidential" }, { ...data }].map((item, i) => ({ id: String(i), data: item }));
+  const result = taskMix(rows, new Map(rows.slice(0, -1).map(row => [row.id, ad])));
+  expect(result).toEqual([
+    { ad, category: "Palletizing", checks: 2, failures: 0, retries: 1 },
+    { ad, category: "Unclassified", checks: 1, failures: 1, retries: 0 },
+  ]);
+  const timings = summarizeUsage([{ durationMs: 5500 }, { durationMs: 1200, internalTest: true }, { durationMs: 17999 }, {}]);
+  expect(timings).toMatchObject({ staff: 1, attempts: 4, p50Ms: 5500, p95Ms: 17999 });
 });

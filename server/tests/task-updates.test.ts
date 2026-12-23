@@ -989,6 +989,47 @@ it("credits only a first, permitted verification and removes the facility after 
   expect(sendEmail).not.toHaveBeenCalled();
 });
 
+it("returns one registration header for the first correct code across failures, retries and a fresh code", async () => {
+  const runtime = await import("../utils/taskUpdateRuntime");
+  vi.stubEnv("FULLSHIFT_ANALYTICS", "on");
+  vi.stubEnv("FULLSHIFT_META_CAPI_ENABLED", "");
+  vi.stubEnv("FULLSHIFT_POSTHOG_ENABLED", "");
+  const context = JSON.stringify({ analytics: true, marketing: true, replay: false, page: "post",
+    visitor: "1bbf6880-99f2-4937-9ac1-ec953bc965c6", session: "440367a2-6c14-4d6b-bcad-33eef70163c1",
+    returning: false, device: "mobile" });
+  // Only the verification route takes its production measurement branch. The
+  // code request uses the existing local mailbox and every write is in memory.
+  async function verify(proof: string) {
+    const demo = vi.spyOn(runtime, "demoUpdatesEnabled").mockReturnValue(false);
+    const production = vi.spyOn(runtime, "productionUpdatesEnabled").mockReturnValue(true);
+    try {
+      const res = await fetch(base + "/api/task-updates/verify", { method: "POST",
+        headers: { "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test",
+          "x-forwarded-for": "192.0.2." + network, "x-fullshift-visit": context },
+        body: JSON.stringify({ request, code: proof }) });
+      await res.arrayBuffer();
+      return { status: res.status, header: res.headers.get("x-fullshift-conversion") };
+    } finally {
+      demo.mockRestore();
+      production.mockRestore();
+    }
+  }
+  expect((await post("request", request)).status).toBe(202);
+  const first = code();
+  expect(await verify(first === "000000" ? "000001" : "000000")).toEqual({ status: 400, header: null });
+  const result = await verify(first);
+  expect(result.status).toBe(200);
+  const event = JSON.parse(result.header!);
+  expect(event).toEqual({ name: "email_verified", id: expect.stringMatching(/^[0-9a-f]{40}$/) });
+  expect(await verify(first)).toEqual({ status: 400, header: null });
+  expect((await post("request", request)).status).toBe(202);
+  expect(await verify(code())).toEqual({ status: 200, header: null });
+  const outcomes = [...state.docs.entries()].filter(([key]) => key.startsWith("websiteMeasurements/"));
+  expect(outcomes).toHaveLength(1);
+  expect(outcomes[0][1]).toMatchObject(event);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
 it("credits a private check without signup, excludes tagged tests and video supplements, and expires the link", async () => {
   const { checkAttribution } = await import("../utils/measurement");
   const { CHECK_AD_NOTICE, shelfAd } = await import("../../client/src/lib/paidSource");
@@ -997,8 +1038,8 @@ it("credits a private check without signup, excludes tagged tests and video supp
   const visit = { analytics: true, marketing: false, replay: false, checkAdNotice: CHECK_AD_NOTICE,
     page: "home", visitor: "1ec8900e-d1cb-4fc1-91e9-55a47e382119", session: "5c34fe1f-bac7-456d-8fae-142e2e000321",
     device: "mobile", returning: false, tags: { source: "ig", medium: "paid_social", ad: shelfAd } };
-  const source = (patch = {}, signal = "") => checkAttribution({ get: (name: string) =>
-    name === "x-fullshift-visit" ? JSON.stringify({ ...visit, ...patch }) : name === signal ? "1" : undefined } as express.Request);
+  const source = (patch = {}, signal = "", cookie?: string) => checkAttribution({ get: (name: string) =>
+    name === "x-fullshift-visit" ? JSON.stringify({ ...visit, ...patch }) : name === "cookie" ? cookie : name === signal ? "1" : undefined } as express.Request);
   expect(source()).toEqual({ ad: shelfAd, notice: CHECK_AD_NOTICE });
   for (const patch of [{ analytics: false, marketing: true }, { checkAdNotice: undefined }, { tags: undefined },
     { tags: { ...visit.tags, medium: "organic" } }, { tags: { ...visit.tags, ad: "bad" } }, { session: "bad" }])
@@ -1012,7 +1053,9 @@ it("credits a private check without signup, excludes tagged tests and video supp
   };
   const id = await submit("home", source());
   await submit("video", source());
-  const qa = await submit("post", source({ tags: { ...visit.tags, campaign: "fullshift_qa_20261222" } }));
+  const qa = await submit("post", source({ tags: { ...visit.tags, campaign: "fullshift_qa_20261222" }, checkAdNotice: undefined }));
+  const { staffQaCookie } = await import("../utils/staffQa");
+  const signedQa = await submit("post", source({}, "", "fs_staff_qa=" + staffQaCookie(Date.now() + 60_000)));
   await submit("home");
   expect(state.docs.get("privateJobChecks/" + qa)).toMatchObject({ internalTest: true });
   const archive = state.docs.get("privateJobChecks/" + id)!;
@@ -1020,6 +1063,7 @@ it("credits a private check without signup, excludes tagged tests and video supp
   expect(Object.keys(state.docs.get("privateJobCheckAds/" + id)!).sort()).toEqual(["ad", "expires_at", "notice"]);
   const rows = await post("staff/checks", {}, "reviewer");
   expect(rows.body.rows).toContainEqual(expect.objectContaining({ id, ad: shelfAd }));
+  expect(rows.body.rows).toContainEqual(expect.objectContaining({ id: signedQa, internalTest: true, ad: shelfAd }));
   expect(rows.raw).not.toMatch(/wrapped shirt|visitor|session|@/);
   const input = { days: 7, includeAds: true };
   expect((await post("staff/activity", input, "company")).status).toBe(403);
@@ -1036,4 +1080,17 @@ it("credits a private check without signup, excludes tagged tests and video supp
   expect((await post("staff/activity", input, "reviewer")).body.checks).toBe(2);
   state.docs.set("privateJobChecks/" + id, { ...archive, startedAt: Date.now() - 31 * DAY });
   expect((await post("staff/checks", {}, "reviewer")).body.rows.find((r: { id: string }) => r.id === id)).not.toHaveProperty("ad");
+});
+
+it("carries QA from a private signup to first verification, review and acquisition totals", async () => {
+  const { verifyForEditing } = await import("../utils/taskUpdates");
+  const { jobActivity } = await import("../utils/jobActivity");
+  const verified = vi.fn();
+  await requestUpdate(request, "qa", true);
+  expect(record()[1].internalTest).toBe(true);
+  await verifyForEditing(request, code(), verified);
+  expect(verified).toHaveBeenCalledWith(expect.any(String), expect.any(Number), true);
+  expect(record()[1]).toMatchObject({ status: "verified", internalTest: true, qualification: { stage: "excluded", reason: "test" } });
+  expect((await reviewUpdates({})).rows[0]?.qualification?.reason).toBe("test");
+  expect(await jobActivity(7, false, Date.now() + 1)).toMatchObject({ verified: 0, qualified: 0 });
 });

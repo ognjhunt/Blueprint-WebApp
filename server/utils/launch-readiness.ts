@@ -167,7 +167,7 @@ export function buildLaunchReadinessSnapshot() {
       // A production service without Redis stays visible as a warning.
       ready: redisReady && !(productionDeploy && !redisConfigured),
       detail: productionDeploy && !redisConfigured && !redisWaived
-        ? "REDIS_URL is not set in production: rate limits, idempotency and the automation leader lease fall back to per-process state that resets on restart. Set REDIS_URL (Render Key Value), or acknowledge a single-instance beta with BLUEPRINT_READINESS_REDIS_WAIVED=1."
+        ? "REDIS_URL is not set in production: rate limits and idempotency fall back to per-process state that resets on restart. Set REDIS_URL (Render Key Value), or acknowledge a single-instance beta with BLUEPRINT_READINESS_REDIS_WAIVED=1."
         : redisRequired
           ? liveSessionStore.redisConnected
             ? "Redis-backed live session state is connected."

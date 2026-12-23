@@ -7,10 +7,30 @@ import { readMeasurementRange, readMeasurementWindow } from "../utils/measuremen
 import { readFacilities } from "../utils/facilityAttribution";
 import { buildMeasurementReport } from "../utils/measurementReport";
 
+import { STAFF_QA_COOKIE, STAFF_QA_LIFETIME, staffQaCookie } from "../utils/staffQa";
+
 export const adminMeasurementRouter = Router();
 
 const input = z.strictObject({ from: z.string(), until: z.string(), zone: z.enum(["UTC", "America/Chicago"]) });
 const badRange = { error: "Choose a completed range in the last 30 days. Use UTC for ambiguous clock changes." };
+
+adminMeasurementRouter.post("/qa", requireExecutionRole, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const user = res.locals.firebaseUser;
+  if (!user?.email_verified || user.localRouteProof) return res.sendStatus(403);
+  const input = z.strictObject({ enabled: z.boolean() }).safeParse(req.body);
+  if (!input.success) return res.sendStatus(400);
+  const options = { path: "/", sameSite: "lax" as const, secure: process.env.NODE_ENV === "production" };
+  if (!input.data.enabled) {
+    res.clearCookie(STAFF_QA_COOKIE, options);
+    return res.json({ ok: true, enabled: false, until: null });
+  }
+  const until = Date.now() + STAFF_QA_LIFETIME;
+  try {
+    res.cookie(STAFF_QA_COOKIE, staffQaCookie(until), { ...options, expires: new Date(until) });
+    return res.json({ ok: true, enabled: true, until });
+  } catch { return res.status(503).json({ error: "Staff QA unavailable." }); }
+});
 
 adminMeasurementRouter.post("/costs", requireExecutionRole, async (req, res) => {
   res.set("Cache-Control", "private, no-store");
