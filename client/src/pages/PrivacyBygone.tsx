@@ -6,17 +6,18 @@ import { COMPANY } from "@/data/company";
 import { PREVIOUS_PRIVACY_URL, PREVIOUS_PRIVACY_VERSION, legalEffectiveDate } from "@/lib/legalAcceptance";
 
 /**
- * FROZEN: the Privacy Policy of version 2026-11-23.2, in force from 2026-11-23 until the next version replaced it
- * (owner, 2026-11-25: our first look stays with the site and is not shared with deployment companies, and a company
- * answers Apply, Not a fit or Need more details). Its sections are copied word for word from `Privacy.tsx` as it stood
- * at 2026-11-23.2. Do not edit the sections: they are the policy as it stood. Change Privacy.tsx instead.
+ * FROZEN: the Privacy Policy of version 2026-11-25.2, in force from 2026-11-25 until the next version replaced it
+ * (owner, 2026-11-29: "update the terms and privacy to match what's live": a job is posted from its description, a
+ * video is optional, and deployment offers and company pages are live). Its sections are copied word for word from
+ * `Privacy.tsx` as it stood at 2026-11-25.2. Do not edit the sections: they are the policy as it stood. Change
+ * Privacy.tsx instead.
  */
-const SHARING_SENTENCE = "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, your video without its sound, the simulation we build from it, what counts as the job done, and our first look at which robots fit.";
+const SHARING_SENTENCE = "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, your video without its sound, the simulation we build from it, and what counts as the job done.";
 const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.";
 const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
 const OLDER_JOB_SENTENCE = "A job started before November 12, 2026 is shared with companies only after you agree to share it on the job's page.";
-const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only when it accepts your application, after you applied or answered Tested it: can do. Answers you gave before November 23, 2026 stay under an alias.";
+const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer). Answers you gave before November 23, 2026 stay under an alias.";
 
 const privacyPolicySections = [
   {
@@ -254,8 +255,8 @@ export default function PrivacyPrevious() {
         <p>
           We share personal information with the providers below, only for the function listed and under contract.
           We also share each job with the robot deployment companies we approve. They receive the site&rsquo;s
-          description of the job, its video without its sound, the simulation, what counts as the job done and our first
-          look, only to decide whether they can do the job. They are not our providers. A site sees a company&rsquo;s name
+          description of the job, its video without its sound, the simulation and what counts as the job done, only to
+          decide whether they can do the job. They are not our providers. A site sees a company&rsquo;s name
           and website with each answer the company gives (an answer given before November 23, 2026 stays under an
           alias). A site&rsquo;s name, address and contact details go to a company only when the site accepts it, and the
           site then receives the company&rsquo;s contact details.

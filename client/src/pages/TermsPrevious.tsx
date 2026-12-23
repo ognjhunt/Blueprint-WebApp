@@ -6,10 +6,9 @@ import { PREVIOUS_TERMS_URL, PREVIOUS_TERMS_VERSION, legalEffectiveDate } from "
 type Section = { title: string; paragraphs?: readonly string[]; items?: readonly string[] };
 
 /**
- * FROZEN: the Terms of Service of version 2026-12-15.1, in force from 2026-12-15 until the next version replaced it
- * (owner, 2026-12-16, "yes approve the terms sentence": a company's terms are also shown to anyone who describes a job
- * of a kind it takes, when it publishes under the current offer statement). Its sections are copied word for word from
- * `Terms.tsx` as it stood at 2026-12-15.1.
+ * FROZEN: the Terms of Service of version 2026-12-16.1, in force from 2026-12-16 until the next version replaced it
+ * (owner, 2026-12-23: the company is legally renamed Fullshift Robotics, Inc.). Its sections are copied word for word from
+ * `Terms.tsx` as it stood at 2026-12-16.1, and it names the company as it was called then (`COMPANY.legalName`).
  * Do not edit the sections: they are the agreement as it stood. Change Terms.tsx instead.
  */
 const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
@@ -17,16 +16,16 @@ const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address
 const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
 const OLDER_JOB_SENTENCE = "A job started before November 12, 2026 is shared with companies only after you agree to share it on the job's page.";
-/** When a job with no video was shared (owner, 2026-11-29), as 2026-12-15.1 said it. */
+/** When a job with no video was shared (owner, 2026-11-29), as 2026-12-16.1 said it. */
 const NO_VIDEO_JOB_SENTENCE = "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.";
-/** What a company looking at one of a site's listed jobs was shown of its other jobs (owner, 2026-11-28), as 2026-12-15.1
+/** What a company looking at one of a site's listed jobs was shown of its other jobs (owner, 2026-11-28), as 2026-12-16.1
  * said it. */
 const OTHER_JOBS_SENTENCE = "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.";
-/** What a site could do when a company it agreed to meet drops out (owner, 2026-11-21), as 2026-12-15.1 said it. */
+/** What a site could do when a company it agreed to meet drops out (owner, 2026-11-21), as 2026-12-16.1 said it. */
 const REPLACEMENT_SENTENCE = "If a company you agreed to meet drops out, you can accept another company that applied.";
-/** What a company's answer showed a site, and when its contact details went, as 2026-12-15.1 said it. */
+/** What a company's answer showed a site, and when its contact details went, as 2026-12-16.1 said it. */
 const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only once you both agree to meet: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to agree to meet as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.";
-/** A model in a simulation that comes from a public library (owner, 2026-11-23), as 2026-12-15.1 said it. */
+/** A model in a simulation that comes from a public library (owner, 2026-11-23), as 2026-12-16.1 said it. */
 const LIBRARY_MODEL_SENTENCE = "A model in a simulation that comes from a public library stays under that library's license, named in the simulation's README: Fullshift does not own it, and these Terms do not restrict it.";
 
 export const previousTermsSections: readonly Section[] = [
@@ -76,7 +75,7 @@ export const previousTermsSections: readonly Section[] = [
     items: [
       "A deployment company applies for an account, and Fullshift approves each company. An approved company signs in, sees the jobs sites have shared, and can answer each one: Apply, Not a fit or Need more details.",
       `${COMPANY_APPLICATION_SENTENCE} If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.`,
-      "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Fullshift for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with your record on Fullshift: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, safety, repairs, remote operation and camera footage is shown on your page and to a site with your offer or your application, as your own statement. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it. A booking link you give with your offer reaches a site only once you both agree to meet.",
+      "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Fullshift for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with your record on Fullshift: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, safety, repairs, remote operation and camera footage is shown on your page and to a site with your offer or your application, as your own statement. Your terms are shown to a site whose job fits your offer. If you publish under the current offer statement, anyone who describes a job of a kind you take also sees them, before or after they post it. We fetch the icon from your website and keep a copy. If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it. A booking link you give with your offer reaches a site only once you both agree to meet.",
       "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.",
       "Fullshift does not charge companies today, and no price has been set.",
     ],

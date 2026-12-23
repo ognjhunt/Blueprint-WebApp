@@ -10,8 +10,13 @@ export const COMPANY = {
   /** The company's name since it was legally renamed (owner, 2026-12-23): the site's footer, Questions and every email. */
   name: "Fullshift Robotics",
   /**
-   * The name every Terms and Privacy version so far was agreed under. The kept pages read it when they are shown, so
-   * changing it would rewrite them without failing their digests. A version under the new name reads its own value.
+   * The company's registered name (owner, 2026-12-23: "Yes, with Inc."). Terms and Privacy 2026-12-23.2 and later name it.
+   * If the name changes again, add a new value: a page kept under this name reads it when it is shown.
+   */
+  registeredName: "Fullshift Robotics, Inc.",
+  /**
+   * The registered name before that, which every Terms and Privacy version up to 2026-12-23.1 was agreed under. The kept
+   * pages read it when they are shown, so changing it would rewrite them without failing their digests.
    */
   legalName: "Blueprint Robotics, Inc.",
   mailingAddress: "6801 Burnet Rd, Austin, TX 78757",
