@@ -81,11 +81,15 @@ export function CookieConsent() {
     saveChoices(choices);
     close();
   }
+  // One press either way, the two buttons alike: California's rules ask that saying no be as easy as saying yes. Accept covers
+  // only what the line names, so interaction replay stays a choice in the settings (owner, 2026-12-22).
   if (!isVisible) return ask && enabled ? (
     <aside ref={notice} className="ms-measure-notice" aria-label="Optional cookies" data-measure-ignore="">
-      <p>Allow {options.analytics && options.marketing ? "analytics and advertising" : options.analytics ? "analytics" : "advertising"} cookies?</p>
-      <div><button type="button" onClick={openCookieSettings}>Choose settings</button>
-        <button type="button" onClick={() => accept(declined)}>Decline optional</button></div>
+      {/* One line on a phone, so the notice stays clear of the page's main button. */}
+      <p>Allow {options.analytics && options.marketing ? "analytics and Meta ad" : options.analytics ? "analytics" : "Meta ad"} cookies?</p>
+      <div><button type="button" onClick={() => accept({ analytics: options.analytics, marketing: options.marketing, replay: false })}>Accept</button>
+        <button type="button" onClick={() => accept(declined)}>Decline</button>
+        <button type="button" className="ms-measure-settings" onClick={openCookieSettings}>Settings</button></div>
     </aside>
   ) : null;
 

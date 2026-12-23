@@ -63,7 +63,7 @@ async function journey(mode, width, height) {
   const ad = mode === "checked" ? "120252725030760564" : mode === "example" ? "6789123456" : "120252725164200564";
   const hint = mode === "example" ? "&fs_example=pick" : "";
   await page.goto(origin + "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=" + ad + hint + "&utm_term=120252725030750564");
-  const choose = page.getByRole("button", { name: "Choose settings" });
+  const choose = page.getByRole("button", { name: "Settings", exact: true });
   const accept = async () => {
     await choose.click();
     await page.getByRole("dialog").getByRole("checkbox").first().check();
@@ -75,7 +75,7 @@ async function journey(mode, width, height) {
   await expect(page.locator(".clip-card .bare-example-name:visible")).toContainText(lead);
   await expect(page.locator(".hero-box textarea")).toHaveValue("");
   if (mode === "decline") {
-    await page.getByRole("button", { name: "Decline optional" }).click();
+    await page.getByRole("button", { name: "Decline", exact: true }).click();
     const box = page.locator(".hero-box textarea");
     await box.fill(task);
     await page.locator(".hero-box input[type=file]").setInputFiles("client/public/example-clips/palletize.mp4");

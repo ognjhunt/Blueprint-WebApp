@@ -62,7 +62,7 @@ try {
     await page.goto(link(i), { waitUntil: "domcontentloaded" });
     await expect(page.locator("#root")).toHaveAttribute("data-home-example", ad.example);
     if (!i) {
-      await page.getByRole("button", { name: "Choose settings" }).click();
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("checkbox", { name: /Website analytics/ }).check();
       await page.getByRole("button", { name: "Save preferences" }).click();
     }
@@ -120,7 +120,7 @@ try {
       }, 20);
     });
     await p.goto(link(2), { waitUntil: "domcontentloaded", timeout: 45000 });
-    await p.getByRole("button", { name: "Choose settings" }).waitFor({ timeout: 45000 });
+    await p.getByRole("button", { name: "Settings", exact: true }).waitFor({ timeout: 45000 });
     await p.evaluate(() => document.fonts.ready);
     await p.waitForTimeout(450);
     const metrics = await p.evaluate(() => {
@@ -133,7 +133,7 @@ try {
     console.log(width, height, metrics);
     if (metrics.cls > 0.1 || metrics.overflow || metrics.clearance < 0 || (slow && metrics.moved !== 0)) failures.push(JSON.stringify({ width, height, ...metrics }));
     if (process.env.QA_SCREENSHOT_DIR) await p.screenshot({ path: resolve(process.env.QA_SCREENSHOT_DIR, "notice-" + width + ".png") });
-    await p.getByRole("button", { name: "Decline optional" }).click();
+    await p.getByRole("button", { name: "Decline", exact: true }).click();
     await expect(p.locator(".ms-measure-notice")).toHaveCount(0);
     await p.context().close();
   }

@@ -88,7 +88,7 @@ export async function checkPixelTransport({ origin, pixel, sdkDir, fixture, capi
       await page.getByRole("button", { name: "Save preferences" }).click();
     };
     const names = () => events.map(({ params }) => params.get("ev"));
-    await page.getByRole("button", { name: "Decline optional" }).click();
+    await page.getByRole("button", { name: "Decline", exact: true }).click();
     await run(1);
     assert.deepEqual([frames, loads, events.length, serverEvents.length, analytics], [0, 0, 0, 0, 0]);
 
