@@ -1,9 +1,10 @@
 import { z } from "zod";
-import type { CheckUsage, ModelUsage, TaskMix } from "../../client/src/lib/campaignCosts";
+import { billKeys, billShare, type BillReport, type CheckUsage, type ModelUsage, type MonthBill, type TaskMix } from "../../client/src/lib/campaignCosts";
 import type { ReportWindow } from "../../client/src/lib/reportWindow";
 import type { AdEntry, CostRevision } from "../../client/src/types/measurementReport";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS } from "../../client/src/lib/pilotOffers";
 import { numericAd, testCampaign } from "../../client/src/lib/paidSource";
+import { videoUsageCollection } from "./jobCheckVideo";
 
 const count = z.number().int().nonnegative().safe();
 export const entrySchema = z.strictObject({
@@ -41,39 +42,77 @@ export async function readAdEntries(db: FirebaseFirestore.Firestore, range: Repo
   return { entries, history: history.sort((a, b) => b.updatedAt - a.updatedAt), truncated: snapshot.size > 100 };
 }
 
-export const usageFields = ["model", "source", "overTenSeconds", "status", "inputTokens", "cachedTokens", "outputTokens", "internalTest", "durationMs", "startedAt", "kind"];
+// One record per month. A concurrent edit must reload first, as with an ad entry.
+const billCollection = "monthlyBills";
+const month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/);
+const cents = count.max(100000000);
+export const billSchema = z.strictObject({ month, revision: count, render: cents, google: cents, workspace: cents, other: cents });
+export async function saveBill(db: FirebaseFirestore.Firestore, bill: MonthBill) {
+  const ref = db.collection(billCollection).doc(bill.month);
+  return db.runTransaction(async tx => {
+    if (((await tx.get(ref)).data()?.revision ?? 0) !== bill.revision) return false;
+    tx.set(ref, { ...bill, revision: bill.revision + 1, updatedAt: Date.now() });
+    return true;
+  });
+}
+type Span = Pick<ReportWindow, "start" | "end">;
+export async function readBills(db: FirebaseFirestore.Firestore, { start, end }: Span): Promise<BillReport> {
+  const snapshot = await db.collection(billCollection).orderBy("month", "desc").limit(24).get();
+  const months = snapshot.docs.map(doc => {
+    const { updatedAt, ...bill } = doc.data();
+    return billSchema.parse(bill);
+  });
+  return { months, ...billShare(months, start, end) };
+}
+
+export const usageFields = ["model", "source", "overTenSeconds", "status", "inputTokens", "cachedTokens", "cacheWriteTokens", "outputTokens", "internalTest", "durationMs", "startedAt", "kind"];
 const valid = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-export function summarizeUsage(rows: Record<string, unknown>[], limit = 10000): CheckUsage {
+/** Token counts by model. A row without complete counts is an attempt whose cost is not known, never one that cost nothing. */
+export function modelUsage(rows: Record<string, unknown>[]): ModelUsage[] {
   const models = new Map<string, ModelUsage>();
+  for (const row of rows) {
+    const model = typeof row.model === "string" && /^[a-z0-9._-]{1,64}$/i.test(row.model) ? row.model : "unknown";
+    const group = models.get(model) ?? { model, attempts: 0, metered: 0, input: 0, cached: 0, written: 0, output: 0 };
+    models.set(model, group);
+    group.attempts++;
+    // A check from before cache writes were kept has none recorded, and counts them as plain input.
+    const { inputTokens, cachedTokens, cacheWriteTokens = 0, outputTokens } = row;
+    if (!valid(inputTokens) || !valid(cachedTokens) || !valid(cacheWriteTokens) || !valid(outputTokens)
+      || cachedTokens + cacheWriteTokens > inputTokens) continue;
+    group.metered++;
+    group.input += inputTokens;
+    group.cached += cachedTokens;
+    group.written += cacheWriteTokens;
+    group.output += outputTokens;
+  }
+  return [...models.values()];
+}
+export function summarizeUsage(rows: Record<string, unknown>[], limit = 10000): CheckUsage {
   const elapsed: number[] = [];
+  const kept = rows.slice(0, limit);
   const result: CheckUsage = { attempts: 0, staff: 0, failed: 0, completed: 0, slow: 0, retries: 0, videoPasses: 0,
-    truncated: rows.length > limit, models: [] };
-  for (const row of rows.slice(0, limit)) {
+    checks: 0, visitorChecks: 0, truncated: rows.length > limit, models: modelUsage(kept), videos: null };
+  for (const row of kept) {
     result.attempts++;
     if (row.internalTest === true) result.staff!++;
     if (valid(row.durationMs)) elapsed.push(row.durationMs);
     if (row.status === "failed") result.failed++;
-    if (row.status === "completed") result.completed++;
+    if (row.status === "completed") {
+      result.completed++;
+      if (row.source !== "video") {
+        result.checks++;
+        if (row.internalTest !== true) result.visitorChecks++;
+      }
+    }
     if (row.overTenSeconds === true) result.slow++;
     if (row.source === "retry") result.retries++;
     if (row.source === "video") result.videoPasses++;
-    const model = typeof row.model === "string" && /^[a-z0-9._-]{1,64}$/i.test(row.model) ? row.model : "unknown";
-    const group = models.get(model) ?? { model, attempts: 0, metered: 0, input: 0, cached: 0, output: 0 };
-    models.set(model, group);
-    group.attempts++;
-    const { inputTokens, cachedTokens, outputTokens } = row;
-    if (!valid(inputTokens) || !valid(cachedTokens) || !valid(outputTokens) || cachedTokens > inputTokens) continue;
-    group.metered++;
-    group.input += inputTokens;
-    group.cached += cachedTokens;
-    group.output += outputTokens;
   }
   if (elapsed.length) {
     elapsed.sort((a, b) => a - b);
     result.p50Ms = elapsed[Math.ceil(elapsed.length * .5) - 1];
     result.p95Ms = elapsed[Math.ceil(elapsed.length * .95) - 1];
   }
-  result.models = [...models.values()];
   return result;
 }
 // Aggregate only the closed task categories on existing, consented 30-day
@@ -95,12 +134,20 @@ export function taskMix(rows: { id: string; data: FirebaseFirestore.DocumentData
   return [...groups.values()].sort((a, b) => b.checks - a.checks);
 }
 
-export async function readUsage(db: FirebaseFirestore.Firestore, range: ReportWindow) {
-  const snapshot = await db.collection("privateJobChecks").where("startedAt", ">=", range.start)
-    .where("startedAt", "<", range.end).select(...usageFields).limit(10001).get();
+async function readVideoUsage(db: FirebaseFirestore.Firestore, { start, end }: Span) {
+  const snapshot = await db.collection(videoUsageCollection).where("at", ">=", start).where("at", "<", end).limit(10001).get();
+  return snapshot.size > 10000 ? null : modelUsage(snapshot.docs.map(doc => doc.data()));
+}
+/** `tasks` adds which jobs each ad brought, which reads a link for every check. */
+export async function readUsage(db: FirebaseFirestore.Firestore, range: Span, tasks = true) {
+  const [snapshot, videos] = await Promise.all([
+    db.collection("privateJobChecks").where("startedAt", ">=", range.start)
+      .where("startedAt", "<", range.end).select(...usageFields).limit(10001).get(),
+    readVideoUsage(db, range).catch(() => null),
+  ]);
   const rows = snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() }));
-  const usage = summarizeUsage(rows.map(row => row.data));
-  if (usage.truncated) return usage;
+  const usage: CheckUsage = { ...summarizeUsage(rows.map(row => row.data)), videos };
+  if (usage.truncated || !tasks) return usage;
   try {
     const { checkAds } = await import("./jobCheckArchive");
     const ads = await checkAds(rows.filter(row => !row.data.internalTest && row.data.source !== "video")

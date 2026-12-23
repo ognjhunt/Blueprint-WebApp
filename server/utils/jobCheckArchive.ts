@@ -9,7 +9,7 @@ import { logger } from "../logger";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { trackBackgroundWork } from "./gracefulShutdown";
 import { jobCheckLifetime as lifetime, jobLinkCollection, originalRecipient, resolveJobEmailLink } from "./jobEmailLinks";
-import { jobCheckVideoReading } from "./jobCheckVideo";
+import { jobCheckVideoReading, videoUsageCollection } from "./jobCheckVideo";
 import { reviewModel, type ReviewFlag, type ReviewTelemetry, type reviewFailure } from "./jobAdvice";
 
 // Separate from privateTaskUpdates. The optional lookup key identifies an
@@ -162,7 +162,7 @@ export async function readJobCheck(id: string) {
 // Fixed expiry, independent of signup, retry and staff reads. No TTL configuration
 // required. IDs are never reused. Reads reject expired rows even if cleanup is late.
 export async function purgeJobChecks() {
-  await Promise.all([collection, jobLinkCollection, adLinks].map(async name => {
+  await Promise.all([collection, jobLinkCollection, adLinks, videoUsageCollection].map(async name => {
     try {
       if (!dbAdmin) throw new Error("Storage unavailable");
       const expired = await dbAdmin.collection(name).where("expires_at", "<=", new Date()).select().limit(400).get();

@@ -100,6 +100,9 @@ What happens to the video:
 - **Kept:** a video no check used is deleted after one day. A video a check used
   is kept as long as that check, 365 days, then deleted with its file by the
   worker that deletes expired checks.
+- **Counted for cost:** `privateJobCheckVideoUsage` keeps when a reading ran,
+  which model ran it and how many tokens it used, for 365 days. It holds no
+  video, reading, check or visitor id, and stays when a video is deleted.
 - **Staff:** a check's row says it used a video, and opening the check shows what
   the reading said. The staff pages cannot play the video.
 - **Taken back:** while a video is in play, the line under the result ends with

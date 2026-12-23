@@ -236,6 +236,7 @@ export type ReviewTelemetry = {
   promptHash?: string;
   inputTokens?: number;
   cachedTokens?: number;
+  cacheWriteTokens?: number;
   outputTokens?: number;
   reasoningTokens?: number;
 };
@@ -243,7 +244,7 @@ export type ReviewTelemetry = {
 const tokens = z.number().int().nonnegative().safe();
 const usageSchema = z.object({ usage: z.object({
   input_tokens: tokens, output_tokens: tokens,
-  input_tokens_details: z.object({ cached_tokens: tokens }).nullish(),
+  input_tokens_details: z.object({ cached_tokens: tokens, cache_write_tokens: tokens.nullish() }).nullish(),
   output_tokens_details: z.object({ reasoning_tokens: tokens }).nullish(),
 }) });
 
@@ -274,6 +275,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
       telemetry.inputTokens = usage.input_tokens;
       telemetry.outputTokens = usage.output_tokens;
       if (usage.input_tokens_details) telemetry.cachedTokens = usage.input_tokens_details.cached_tokens;
+      if (usage.input_tokens_details?.cache_write_tokens != null) telemetry.cacheWriteTokens = usage.input_tokens_details.cache_write_tokens;
       if (usage.output_tokens_details) telemetry.reasoningTokens = usage.output_tokens_details.reasoning_tokens;
     }
   }

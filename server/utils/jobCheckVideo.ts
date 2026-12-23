@@ -25,7 +25,8 @@ import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
 import {
   JOB_CHECK_VIDEO_MAX_BYTES, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHECK_VIDEO_STATEMENT_VERSIONS, jobCheckVideoExtension, type JobCheckVideoState,
 } from "../../client/src/lib/jobCheckVideo";
-import { analyseAgenticVideo } from "../agents/adapters/gemini-video";
+import { GeminiVideoError, analyseAgenticVideo } from "../agents/adapters/gemini-video";
+import { normalizeSiteAssessmentUsage } from "../agents/adapters/site-assessment-budget";
 import { audioStripFailureCode, stripVideoAudio, type AudioFreeVideo, type VideoBytes } from "../agents/adapters/video-audio-strip";
 import { JOB_CHECK_VIDEO_READING_LIMIT, jobCheckVideoInstructions } from "../agents/job-check-video-instructions";
 import { getGeminiVideoApiKey, isGeminiVideoConfigured } from "../agents/provider-config";
@@ -39,6 +40,12 @@ import { probeCaptureVideo } from "./selfCaptureMediaMetadata";
 import { VIDEO_SIGNATURE_BYTES, isAcceptedVideoHeader } from "./videoMagicBytes";
 
 export const jobCheckVideoCollection = "privateJobCheckVideos";
+/**
+ * What each reading used, for the cost on the staff Numbers page. A video no check used is deleted after a day and one can
+ * be taken back sooner, so the count is kept apart: when, which model and how many tokens, with nothing that says whose
+ * video it was. Kept as long as a check, then deleted with them (`purgeJobChecks`).
+ */
+export const videoUsageCollection = "privateJobCheckVideoUsage";
 /** Its own prefix: not `scenes/` or `targets/`, no `raw/`, and never named `walkthrough`, so frame extraction skips it. */
 const OBJECT_PREFIX = "jobCheckVideos";
 /** How long a video no check has used is kept. */
@@ -84,7 +91,7 @@ export type JobCheckVideoDeps = {
   bucket: () => VideoBucket;
   probe: (path: string) => Promise<{ durationSeconds: number }>;
   strip: (video: VideoBytes) => Promise<AudioFreeVideo>;
-  read: (video: AudioFreeVideo) => Promise<{ text: string; model: string }>;
+  read: (video: AudioFreeVideo) => Promise<{ text: string; model: string; usage?: unknown }>;
   caps: DailyCapOptions;
 };
 
@@ -106,7 +113,7 @@ async function readWithProvider(video: AudioFreeVideo) {
   const model = jobCheckVideoModel();
   const result = await analyseAgenticVideo({ apiKey, model, prompt: jobCheckVideoInstructions(), video, processingMode: "STATIC",
     samplingFps: 2, maxOutputTokens: 8192 });
-  return { text: result.text, model: result.processing.model_version };
+  return { text: result.text, model: result.processing.model_version, usage: result.usage };
 }
 
 function resolve(over: Partial<JobCheckVideoDeps> = {}): JobCheckVideoDeps {
@@ -301,11 +308,24 @@ function parseReading(text: string) {
   }
 }
 
+/** Keep what one reading used. The model asked for is the one that is priced; counts not reported are left out, never 0. */
+async function recordUsage(usage: unknown, d: JobCheckVideoDeps): Promise<void> {
+  const { input_tokens: inputTokens, output_tokens: outputTokens } = normalizeSiteAssessmentUsage("gemini", usage);
+  const at = d.now();
+  try {
+    if (!dbAdmin) throw new Error("Video records unavailable");
+    await dbAdmin.collection(videoUsageCollection).doc(randomUUID()).set({ at, expires_at: new Date(at + jobCheckLifetime),
+      model: jobCheckVideoModel(d.env), ...(inputTokens !== null && outputTokens !== null ? { inputTokens, cachedTokens: 0, outputTokens } : {}) });
+  } catch { warning("record"); }
+}
+
 /** Read the stored copy once and record the outcome. What the video shows is kept sealed; a failure keeps only a fixed reason. */
 async function readStored(id: string, copy: AudioFreeVideo, d: JobCheckVideoDeps): Promise<void> {
   let outcome: Record<string, unknown>;
+  let used: unknown;
   try {
-    const { text, model } = await d.read(copy);
+    const { text, model, usage } = await d.read(copy);
+    used = usage;
     const reading = parseReading(text);
     const summary = tidy(reading?.summary ?? "").slice(0, JOB_CHECK_VIDEO_READING_LIMIT);
     if (!reading) outcome = { status: "unread", reason: "unparsed" };
@@ -320,8 +340,10 @@ async function readStored(id: string, copy: AudioFreeVideo, d: JobCheckVideoDeps
   } catch (error) {
     warning("read", errorCode(error));
     outcome = { status: "unread", reason: "reader_failed" };
+    // An answer that was cut off is still billed, and says what it used.
+    if (error instanceof GeminiVideoError) used = error.evidence?.usage;
   }
-  await records().doc(id).update({ ...outcome, readAt: d.now() }).catch(() => warning("record"));
+  await Promise.all([records().doc(id).update({ ...outcome, readAt: d.now() }).catch(() => warning("record")), recordUsage(used, d)]);
 }
 
 async function current(id: string, d: JobCheckVideoDeps) {

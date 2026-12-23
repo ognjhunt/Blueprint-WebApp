@@ -26,6 +26,7 @@ export interface VisitReportData {
   analysis: CampaignStats;
   costs?: { entries: AdEntry[]; history?: CostRevision[]; truncated: boolean } | null;
   usage?: import("../lib/campaignCosts").CheckUsage | null;
+  bills?: import("../lib/campaignCosts").BillReport | null;
   range?: import("../lib/reportWindow").ReportWindow;
   from: string;
   through: string;
