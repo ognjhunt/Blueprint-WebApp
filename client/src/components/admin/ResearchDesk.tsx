@@ -7,8 +7,8 @@ import "./researchDesk.css";
 type Call = (action: string, params: object) => Promise<Response>;
 type Draft = ResearchDeskData["drafts"][number];
 type Preview = { draft: Draft; subject: string; html?: string; text: string; preview: string };
-type Tab = "Evidence" | "Drafts" | "Introductions";
-const tabs = [["Evidence", Search], ["Drafts", Mail], ["Introductions", Handshake]] as const;
+type Tab = "Evidence" | "Drafts" | "Meetings";
+const tabs = [["Evidence", Search], ["Drafts", Mail], ["Meetings", Handshake]] as const;
 
 function Source({ signal: s, busy, decide }: { signal: Signal; busy: boolean; decide: (data: object) => void }) {
   return <details className="rd-row">
@@ -71,7 +71,7 @@ export function ResearchDesk({call}: {call: Call}) {
   return <section className="rd" data-measure-ignore="" aria-label="Weekly research">
     <div className="rd-line">
       <div><h3>Weekly research</h3><small>{board?.week ? "Week of " + board.week + " · " + board.checked + " sources read · " + board.first + " first readings" :
-        board ? "Waiting for the first source reading" : "Review new evidence, draft updates and track introductions."}</small></div>
+        board ? "Waiting for the first source reading" : "Review new evidence, draft updates and track meetings."}</small></div>
       <button type="button" className={board ? "rd-light" : ""} disabled={busy} onClick={() => void run()}>
         {board && <RefreshCw size={14} />}{busy ? "Checking…" : board ? "Refresh" : "Open research"}
       </button>
@@ -81,7 +81,7 @@ export function ResearchDesk({call}: {call: Call}) {
       {board.failures.length > 0 && <details><summary>Couldn’t read {board.failures.length} sources. Their drafts are on hold.</summary>
         {board.failures.map(url => <p key={url}>{url}</p>)}</details>}
       <div className="rd-stats">
-        {([["facilities","Qualified facilities"],["returns","Reopened requests"],["progress","Progress updates"],["requested","Intro requests"]] as const)
+        {([["facilities","Qualified facilities"],["returns","Reopened requests"],["progress","Progress updates"],["requested","Meeting requests"]] as const)
           .map(([key,label]) => <div key={key}><strong>{board.metrics[key]}</strong>{label}</div>)}
       </div>
       <div className="rd-grid">
@@ -115,9 +115,9 @@ export function ResearchDesk({call}: {call: Call}) {
                 onClick={() => void run("research-preview",{id:d.id,choice:d.choice},d)}>
                 <span><strong>{d.label}</strong><small>{d.reason}</small></span><ChevronRight size={18} /></button>)}
           </>}
-          {tab === "Introductions" && <>
+          {tab === "Meetings" && <>
             <p>Record confirmed milestones only. Nothing here contacts a provider or shares a customer’s details.</p>
-            {board.cases.length === 0 && <p>No introduction requests yet.</p>}
+            {board.cases.length === 0 && <p>No meeting requests yet.</p>}
             {board.cases.map(c => {
               const next = steps[steps.indexOf(c.stage)+1];
               return <div key={c.version} className="rd-body"><strong>{c.company} · {stageLabels[c.stage]}</strong><small>Reply reference {c.reference}</small><p>{c.task}</p>

@@ -35,7 +35,7 @@ export type DispatchChoice = { channel: "progress"; finding: string } | { channe
 export const steps = ["requested", "accepted", "introduced", "pilot", "deployed"] as const;
 export type Milestone = typeof steps[number];
 export const stageLabels = {
-  requested: "Introduction requested", accepted: "Provider interested", introduced: "Introduced",
+  requested: "Meeting requested", accepted: "Provider interested", introduced: "Agreed to meet",
   pilot: "On-site trial started", deployed: "Deployed",
 };
 export type ResearchDeskData = {

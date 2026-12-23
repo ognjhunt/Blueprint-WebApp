@@ -82,7 +82,7 @@ export function renderNote(note: Note, delivery?: {
       body = picture("offer") + block(eyebrow("New terms") + title(note.company)
         + aside("Published offer",note.summary) + small(esc(offerCaution))
         + small(link(note.url,"View company profile")) + button(access,"Review this offer")
-        + small("You can ask for an introduction after you review the offer. We haven’t shared your request. " + privateNotice));
+        + small("After reviewing the offer, you can ask to meet the team. We haven’t shared your request. " + privateNotice));
       break;
     }
     case "roundup": {
@@ -96,7 +96,7 @@ export function renderNote(note: Note, delivery?: {
   const footer = delivery ? `<div style="font:13px/21px ${font};color:${muted};text-align:center;padding:18px 14px">
     ${link(delivery.manage,"Manage updates")} &nbsp;·&nbsp; ${link(delivery.unsubscribe,"Unsubscribe")} &nbsp;·&nbsp; ${link("mailto:"+COMPANY.emails.hello,"Contact us")}
     <br>${esc(COMPANY_POSTAL_LINE)}
-    <div style="margin-top:10px;font:12px/17px ${font}">Use this stop code to change subscriptions or delete your request.</div>
+    <div style="margin-top:10px;font:12px/17px ${font}">Use this stop code to manage updates or delete your request.</div>
     <div style="font:12px/16px monospace;word-break:break-all;overflow-wrap:anywhere">${esc(delivery.stop)}</div></div>` : "";
   // A sandboxed staff preview uses this exact artwork and copy with no live links or recipients.
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${label}</title>

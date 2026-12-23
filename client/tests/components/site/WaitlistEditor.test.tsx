@@ -96,13 +96,13 @@ it("waits for a separate explicit introduction press after opening the inbox lin
   vi.stubGlobal("fetch",fetch);
   render(<WaitlistEditor token={token} />);
   fireEvent.click(screen.getByText("Open saved answers"));
-  const button=await screen.findByText("Request an introduction");
+  const button=await screen.findByText("Ask to meet");
   expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(button);
-  expect(await screen.findByText("Introduction requested")).toBeVisible();
+  expect(await screen.findByText("Meeting requested")).toBeVisible();
   expect(fetch).toHaveBeenLastCalledWith("/api/task-updates/introduction",expect.objectContaining({
     body:JSON.stringify({token:editToken,version:"reviewed",requestIntroduction:true}),
   }));
   expect(screen.getByText("write to Fullshift").getAttribute("href")).toContain("FS-ABC");
-  expect(screen.queryByText("Request an introduction")).toBeNull();
+  expect(screen.queryByText("Ask to meet")).toBeNull();
 });
