@@ -180,6 +180,10 @@ test("Request access centers the heading and form, keeping the heading visible o
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [[1440, 1050], [390, 844], [320, 480]]) {
     await page.setViewportSize({ width, height });
+    // The page measures the form again on the frame after a resize. On a busy machine the jump below could come first and
+    // use the height from before it, so wait for the new one.
+    await expect.poll(() => application.evaluate((element: HTMLElement) =>
+      element.style.getPropertyValue("--application-half-height") === `${element.offsetHeight / 2}px`)).toBe(true);
     await page.goto("/jobs#sample-job");
     await page.goto("/jobs#partner-application");
     await expect(page).toHaveURL(/#partner-application$/);
