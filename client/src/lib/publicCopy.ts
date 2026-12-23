@@ -106,8 +106,8 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   },
   {
     slug: "pharmacy", tab: "Pharmacy pickups", title: "Pick a medicine box for a pickup order",
-    sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box goes into the customer's open paper bag on the packing bench.",
-    done: "The right box is in the right bag, and nothing else on the shelf is knocked out of place.",
+    sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box is scanned at the bench and put in the order's tray.",
+    done: "The right box is in the right tray, and nothing else on the shelf is knocked out of place.",
     setting: "Pharmacy · Back room · Pickup orders",
     volume: "40",
     unit: "orders an hour",
