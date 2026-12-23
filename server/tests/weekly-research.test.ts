@@ -89,3 +89,51 @@ it("renders only escaped content, public artwork and labeled actions, with an in
   expect(html.match(/src="https:\/\/tryblueprint.io\/brand\/[\w./-]+"/g)).toHaveLength(3);
   expect(html).toContain("alt=");
 });
+
+import { importSchema, submitResearch } from "../utils/staffResearch";
+import { readResearch } from "../utils/weeklyResearch";
+
+const article = {company:"Example Robotics", published:"2027-01-02", kind:"packing_kitting",
+  url:"https://demo.fixture.org/news/packing", summary:"Mixed order packing, no shift data."};
+it("keeps external research untrusted and separate from the weekly readings", async () => {
+  const db = fake();
+  const input = importSchema.parse({origin:"Claude Code",rows:[article,{...article,url:article.url+"?utm_source=demo"}]});
+  expect(await submitResearch(db,input,first,challenge)).toEqual({added:1,duplicates:1});
+  expect(await submitResearch(db,input,first,challenge)).toEqual({added:0,duplicates:2});
+  const board = await readResearch(db,first);
+  const s = board.signals[0];
+  expect(s).toMatchObject({origin:"Claude Code",quote:article.summary,url:article.url});
+  expect(findings(board,first)).toEqual([]);
+  const rule = {id:s.id,decision:"demo",kind:"packing_kitting",action:0,published:article.published,verified:true} as const;
+  expect(await decide(db,{...rule,published:"2027-01-03"},first)).toBe(false);
+  expect(await decide(db,{...rule,kind:"palletizing"},first)).toBe(false);
+  expect(await decide(db,rule,first)).toBe(true);
+  const watch=vi.fn(baseline);
+  await weeklyRun(db,first+week,watch);
+  expect(watch.mock.calls.flat()).not.toContain(article.url);
+  expect((await readWatch(db)).signals).toEqual([]);
+  expect(findings(await readResearch(db,first+week),first+week)).toHaveLength(1);
+  expect((await readResearch(db,first+week*14)).signals).toEqual([]);
+  expect(await decide(db,{id:s.id,decision:"dismiss"},first+week)).toBe(true);
+  expect(await decide(db,rule,first+week)).toBe(false);
+  expect(findings(await readResearch(db,first+week),first+week)).toEqual([]);
+});
+it("rejects a bad batch before writing anything, and normalizes public video links",async()=>{
+  const db=fake();
+  const parse=(row:object)=>importSchema.safeParse({origin:"Codex",rows:[article,{...article,...row}]});
+  for (const url of ["javascript:alert(1)","http://demo.org","https://127.0.0.1","https://intranet.local",
+      "https://example.org","https://user:password@demo.org","https://demo.org/private?token=x",
+      "https://demo.org/invite/x","https://demo.org/post#edit-updates=secret","https://demo.org/%0Dmail"]) {
+    expect(parse({url}).success,url).toBe(false);
+  }
+  for(const change of [{decision:"demo"},{kind:"other"},{kind:"constructor"},{company:"<script>"},{company:"xyz.com"},
+      {summary:"A staff note admin@fixture.org"},{published:"2027-02-29"},{summary:"ok"}]) expect(parse(change).success).toBe(false);
+  expect(importSchema.safeParse({origin:"Codex", rows:Array(21).fill(article)}).success).toBe(false);
+  expect(importSchema.parse({origin:"Staff",rows:[{...article,url:"https://youtu.be/12345678901?si=foo"}]}).rows[0].url)
+    .toBe("https://www.youtube.com/watch?v=12345678901");
+  for(const published of ["2020-01-01","2027-01-05"]) {
+    const batch=parse({published});
+    expect(await submitResearch(db,batch.data!,first,challenge)).toEqual({error:"date"});
+  }
+  expect((await readResearch(db,first)).signals).toHaveLength(0);
+});

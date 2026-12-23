@@ -25,7 +25,9 @@ export const observations = {
   other: [],
 } satisfies Record<OfferJobType, string[][]>;
 
+export const researchOrigins = ["Codex", "Claude Code", "Staff"] as const;
 export type Signal = {
+  origin?: typeof researchOrigins[number];
   id: string; company: string; url: string; quote: string; seen: string; kinds: OfferJobType[];
   challenges: string[]; decision?: "dismiss" | "demo" | "trial"; kind?: OfferJobType;
   action?: number; published?: string; reviewed?: string;

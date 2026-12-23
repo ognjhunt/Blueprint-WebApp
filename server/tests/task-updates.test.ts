@@ -1527,3 +1527,40 @@ it("blocks an existing retry and rejects expired and inbox-based deletion leases
   expect((await post("withdraw-new", {token})).status).toBe(409);
   expect(state.docs.has(key)).toBe(true);
 });
+
+it("requires staff for imports, then separate evidence and individual email approvals",async()=>{
+  const clock=vi.spyOn(Date,"now").mockReturnValue(researchTime-20*86400000);
+  try {
+    await post("waitlist",{request:member});
+    clock.mockReturnValue(researchTime);
+    const row={company:"Example Robotics", published:"2027-02-01",kind:"palletizing",
+      url:"https://demo.fixture.org/news/stacking",summary:"Mixed cases stacked. Unconfirmed rates claimed."};
+    const batch={origin:"Codex",rows:[row]};
+    const route="staff/research-import";
+    expect((await post(route,batch)).status).toBe(401);
+    expect((await post(route,batch,"company")).status).toBe(403);
+    expect((await post(route,{...batch,rows:[row,{...row,url:"https://localhost"}]},"staff")).body)
+      .toMatchObject({error:"invalid",row:2,field:"url"});
+    expect((await researchDesk()).signals).toHaveLength(0);
+    expect((await post(route,batch,"staff")).body).toEqual({added:1,duplicates:0});
+    const desk=await researchDesk();
+    expect(desk.drafts).toHaveLength(0);
+    const ruling={id:desk.signals[0].id,kind:row.kind,published:row.published,decision:"demo",action:0,verified:true};
+    expect((await post("staff/ruling",ruling,"staff")).status).toBe(204);
+    const {id,choice}=(await researchDesk()).drafts[0];
+    const draft=await post("staff/research-preview",{id,choice},"staff");
+    expect(draft.body.text).toContain(row.url);
+    expect(draft.body.text).not.toContain(row.summary);
+    expect(draft.body.text).not.toContain(member.email);
+    fakeProduction();
+    vi.stubEnv("FULLSHIFT_WEEKLY_RESEARCH","1");
+    vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED","0");
+    vi.stubEnv("FULLSHIFT_RESEARCH_MAIL","1");
+    expect((await researchDesk()).delivery).toBe("live");
+    const approve={id,choice,preview:draft.body.preview,reviewed:true};
+    expect((await post("staff/research-approve",{...approve,reviewed:false},"staff")).status).toBe(400);
+    expect((await post("staff/ruling",{id:ruling.id,decision:"dismiss"},"staff")).status).toBe(204);
+    expect((await post("staff/research-approve",approve,"staff")).status).toBe(409);
+    expect(sendEmail).not.toHaveBeenCalled();
+  } finally {clock.mockRestore()}
+});

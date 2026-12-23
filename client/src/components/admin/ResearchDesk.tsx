@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowUpRight, ChevronRight, RefreshCw, Search, Mail, Handshake } from "lucide-react";
 import { observations, stageLabels, steps, type ResearchDeskData, type Signal } from "@/lib/researchDesk";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
+import { ResearchImport } from "./ResearchImport";
 import "./researchDesk.css";
 
 type Call = (action: string, params: object) => Promise<Response>;
@@ -12,10 +13,10 @@ const tabs = [["Evidence", Search], ["Drafts", Mail], ["Meetings", Handshake]] a
 
 function Source({ signal: s, busy, decide }: { signal: Signal; busy: boolean; decide: (data: object) => void }) {
   return <details className="rd-row">
-    <summary><span><strong>{s.company}</strong><small>{s.kinds.map(jobKindLabel).join(" · ")}</small></span>
+    <summary><span><strong>{s.company}</strong><small>{s.kinds.map(jobKindLabel).join(" · ")} · {s.origin ?? "Weekly watch"}</small></span>
       <span className={s.decision ? "rd-ok" : "rd-review"}>{s.decision === "demo" ? "Demo" : s.decision ? "Trial" : "Needs review"}</span></summary>
     <div className="rd-body">
-      <a href={s.url} target="_blank" rel="noreferrer">Read the source <ArrowUpRight size={15} /></a> · First seen {s.seen}
+      <a href={s.url} target="_blank" rel="noreferrer">Read the source <ArrowUpRight size={15} /></a> · {new URL(s.url).hostname} · First seen {s.seen}
       <blockquote>{s.quote}</blockquote>
       <strong>Try to disprove it</strong>
       <ul>{s.challenges.map(c => <li key={c}>{c}</li>)}</ul>
@@ -34,9 +35,9 @@ function Source({ signal: s, busy, decide }: { signal: Signal; busy: boolean; de
           </label>
           <div className="rd-line">
             <label>Evidence<select name="grade"><option value="demo">Demonstration</option><option value="trial">Customer trial</option></select></label>
-            <label>Source publication date<input name="published" type="date" max={s.seen} required /></label>
+            <label>Source publication date<input name="published" type="date" max={s.seen} required defaultValue={s.published} readOnly={!!s.origin} /></label>
           </div>
-          <label className="rd-check"><input type="checkbox" required />I verified the date, action, human assistance and type of evidence against the original source.</label>
+          <label className="rd-check"><input type="checkbox" required />I verified the public link, date, action, human assistance and type of evidence against the original source.</label>
           <button type="submit" disabled={busy}>Approve for drafts</button>
         </form>}
       <button className="rd-link" disabled={busy} onClick={() => decide({ id:s.id, decision:"dismiss" })}>{s.decision ? "Withdraw evidence" : "Dismiss this change"}</button>
@@ -50,6 +51,35 @@ export function ResearchDesk({call}: {call: Call}) {
   const [message, say] = useState("");
   const [tab, select] = useState<Tab>("Evidence");
   const [letter, preview] = useState<Preview>();
+  async function save(body: object) {
+    if (busy) return false;
+    lock(true);
+    say("");
+    let saved = false;
+    try {
+      const response = await call("research-import", body);
+      const result = await response.json();
+      if (!response.ok) {
+        const issue = result.error === "date" ? "Use publication dates within the last 90 days." :
+          result.error === "full" ? "The research inbox is full." :
+          result.error === "invalid" ? (result.row ? "Row " + result.row + ". " : "") + (result.field === "url"
+            ? "Use a direct public HTTPS link without private parameters."
+            : "Check " + (result.field ?? "the required fields") + ". Use plain text without contact details.") :
+          "Check your staff access and try again.";
+        say(issue);
+        return false;
+      }
+      saved = true;
+      const refresh = await call("research", {});
+      if (!refresh.ok) throw new Error();
+      show(await refresh.json());
+      say(result.added + " added for review · " + result.duplicates + " duplicates skipped.");
+      return true;
+    } catch {
+      say(saved ? "Saved. Refresh to see the new evidence." : "Couldn’t confirm the import. Refresh and check before retrying.");
+      return saved;
+    } finally { lock(false); }
+  }
   async function run(action = "research", args: object = {}, draft?: Draft) {
     if (busy) return;
     lock(true);
@@ -90,6 +120,7 @@ export function ResearchDesk({call}: {call: Call}) {
             disabled={busy} onClick={() => { select(name); preview(undefined); say(""); }}>
             <Icon size={16}/>{name}</button>)}</div>
           {tab === "Evidence" && <>
+            <ResearchImport busy={busy} groups={board.groups} save={save} />
             {board.signals.length === 0 && <p>No new evidence to review. First readings set the baseline.</p>}
             {board.signals.map(s => <Source key={s.id} signal={s} busy={busy} decide={body => void run("ruling",body)} />)}
           </>}
