@@ -32,8 +32,8 @@ describe("the branded email layout", () => {
 
   it("gives both parts the same company identity", () => {
     const message = brandedEmail({ subject: "s", text: "Body." });
-    expect(message.text).toBe("Body.\n\n--\nBlueprint Robotics, Inc. · 6801 Burnet Rd, Austin, TX 78757\nhttps://tryblueprint.io");
-    expect(message.html).toContain("Blueprint Robotics, Inc. · 6801 Burnet Rd, Austin, TX 78757");
+    expect(message.text).toBe("Body.\n\n--\nFullshift Robotics · 6801 Burnet Rd, Austin, TX 78757\nhttps://tryblueprint.io");
+    expect(message.html).toContain("Fullshift Robotics · 6801 Burnet Rd, Austin, TX 78757");
     expect(withTextFooter(message.text)).toBe(message.text);
   });
 
@@ -58,7 +58,7 @@ describe("the branded email layout", () => {
 
   // e-008: a footer the template carries (the new-job email's commercial footer) stays in the text part only.
   it("keeps a template's own text footer out of the HTML part", () => {
-    const text = "A site has posted a new job.\n\n--\nBlueprint Robotics, Inc. · 6801 Burnet Rd, Austin, TX 78757\n"
+    const text = "A site has posted a new job.\n\n--\nFullshift Robotics · 6801 Burnet Rd, Austin, TX 78757\n"
       + "Privacy: https://tryblueprint.io/privacy\nUnsubscribe from new-job emails and Fullshift updates: https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co";
     const message = brandedEmail({ subject: "New job on Fullshift", text, unsubscribeUrl: "https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co" });
     expect(message.text).toBe(text);
@@ -88,7 +88,7 @@ describe("the branded email layout", () => {
     // The name is a PNG (Gmail shows no SVG) drawn at 2x; blocked images fall back to its alt text, the product's name. The
     // text part names the company behind it.
     expect(message.html).toMatch(new RegExp(`class="email-wordmark"[^>]*><img src="${escapeRegExp(BRAND.origin + BRAND.emailWordmarkPath)}" alt="${BRAND.name}" width="${EMAIL_WORDMARK_WIDTH}" height="36"`));
-    expect(message.text).toContain("Blueprint Robotics, Inc.");
+    expect(message.text).toContain("Fullshift Robotics");
     expect(withoutImages).toContain("Your walkthrough arrived safely.");
     expect(withoutImages).toContain("6801 Burnet Rd, Austin, TX 78757");
     expect(message.html).toContain(`src="${BRAND.origin}${BRAND.emailMarkPath}" alt="" width="36" height="36"`);

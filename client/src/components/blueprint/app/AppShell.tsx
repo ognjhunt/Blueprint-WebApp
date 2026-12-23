@@ -239,7 +239,7 @@ export function AppShell({
               {footLinks.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
               <button type="button" onClick={openCookieSettings}>{COOKIE_SETTINGS_LABEL}</button>
             </nav>
-            <span className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</span>
+            <span className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.name}</span>
           </div>
         </footer>
       </div>

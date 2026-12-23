@@ -77,7 +77,7 @@ describe("sending composes a film-scoped link and reports honestly", () => {
     // from the same address, in the same layout (e-021): a stranger's first email from Fullshift should not look like spam.
     expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ replyTo: "hello@tryblueprint.io", fromEmail: "hello@tryblueprint.io",
       fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName });
-    expect(text).toContain("\n\n--\nBlueprint Robotics, Inc.");
+    expect(text).toContain("\n\n--\nFullshift Robotics");
     expect(html).toContain(">Film the job</a>");
     expect(text).toContain(`\n\nFilm the job:\n${result.filmUrl}\n\n`);
     // Says what opens: the browser recorder, on every phone. No capture app is in use (owner, 2026-11-11), so

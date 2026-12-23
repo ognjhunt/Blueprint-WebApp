@@ -50,7 +50,7 @@ describe("the questions page", () => {
     render(<Beta />);
     const who = screen.getByRole("region", { name: "Who we are" });
     expect(who).toHaveAttribute("id", "who-we-are");
-    expect(who).toHaveTextContent(COMPANY.legalName);
+    expect(who).toHaveTextContent(COMPANY.name);
     expect(who).toHaveTextContent(COMPANY.mailingAddress);
   });
 });
