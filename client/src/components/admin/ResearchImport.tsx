@@ -13,7 +13,7 @@ function researchPrompt(groups: Groups) {
     ...(active.length ? active : categories).map(k => k + " — " + observations[k].map(o => o[1]).join(" or ")),
     "Return only a JSON array with up to 20 objects. Use exactly five string fields per object.",
     "company (company name only), kind (category code), published (YYYY-MM-DD, within the last 90 days), url (direct public HTTPS source without tracking tags), summary (12–500 characters on what was shown, human help, limitations and what remains unproven).",
-    "Use one line per summary with no links or contact details. Omit undated or unverified claims. Never invent sources, dates or results. Return [] if nothing qualifies."
+    "Keep links and contact details out of the summary. Omit undated or unverified claims. Never invent sources, dates or results. Return [] if nothing qualifies."
   ].join("\n");
 }
 
