@@ -20,9 +20,9 @@ const APPLIED = answer("interested");
 const MORE = answer("needs_something");
 const NOT_A_FIT = answer("declined");
 
-export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; checks?: readonly string[] };
+export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number; checks?: readonly string[] };
 
-/** Every clip runs this long. */
+/** How long a clip runs, unless it says otherwise (`seconds`). */
 export const EXAMPLE_CLIP_SECONDS = 8;
 /** How long a clip stays up before the next: it plays once, then holds its last frame while the reader finishes the card. */
 export const EXAMPLE_CLIP_SHOWN_SECONDS = 11;
@@ -53,7 +53,7 @@ export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
   { slug: "portion-food", title: "Portion food into meal trays", line: "An arm scoops food from a pan and fills trays on a belt.", answers: [] },
   { slug: "sort-parcels", title: "Feed parcels onto a sorter", line: "Two arms take mixed parcels from a pile and lay them on the sorter belt.", answers: [SENT_OFFER, MORE] },
   { slug: "cafe-cups", title: "Fill cups from a tap dispenser", line: "Two arms work one tap. One holds the cup, the other pulls the handle.", answers: [NOT_A_FIT, MORE] },
-  { slug: "datacentre-cables", title: "Move a fibre patch cord to another port", line: "A mobile robot with two arms unplugs a patch cord and plugs it into another port.", answers: [] },
+  { slug: "datacentre-cables", title: "Move a fibre patch cord to another port", line: "Data hall cold aisle. Wheeled humanoid.", seconds: 11, answers: [] },
   { slug: "greenhouse-tomatoes", title: "Pick ripe tomato trusses", line: "A mobile robot with two arms cuts ripe trusses and lays them in a crate.", answers: [MORE, NOT_A_FIT] },
 ];
 
