@@ -12,7 +12,11 @@ The three priority drafts use eight-second videos with the opening job question 
 
 ## Optimization to verify
 
-The shared ad set currently uses Complete registration. A waitlist join never sends that event. For this pilot, first check whether Website leads can select the successful assessment event `JobCheckCompleted` on dataset `2179545846025358`. If needed, define a website custom conversion in Events Manager based only on that exact event. A page visit, button click, code request or waitlist join is insufficient. Confirm the conversion fires, appears in the selector and is eligible for the ad set. The Meta connector can list custom conversions. It cannot create this event-based rule. Changing the shared ad set affects every child including the held draft.
+The paused draft uses `OFFSITE_CONVERSIONS` with dataset `2179545846025358`, category `OTHER` and a direct event rule matching only `JobCheckCompleted`. Confirm that the saved rule, not just the category, survives every edit. Verify the exact event appears in Meta after a successful check. Never count a page visit, button click, code request or waitlist join as a completed check. Changing the shared ad set affects every child including the held draft.
+
+    node --import tsx scripts/ops/pilot-conversion.ts --direct < adset.json
+
+Use the saved ad set fields `account_id`, `campaign_id`, `id`, `optimization_goal` and `promoted_object` as a flat JSON object. A passing check verifies the saved configuration only. If a direct rule becomes unavailable, the alternative is a separate website custom conversion set up in Events Manager. The connector can list those conversions. It cannot create them.
 
 For the custom conversion route, save a local JSON object with `ad_account_id`, `dataset_id`, `custom_conversions` and `page_info` from the dataset-filtered MCP request and complete response. Supply the ID only after checking selectability in Ads Manager.
 

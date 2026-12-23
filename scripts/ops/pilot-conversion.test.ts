@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkConversion, pilot } from "./pilot-conversion";
+import { checkConversion, directCheck, pilot } from "./pilot-conversion";
 
 const rule = { id: "123456789", is_archived: false, last_fired_time: "2026-12-20T09:00:00Z",
   pixel_rule: JSON.stringify({ and: [{ event: { eq: "JobCheckCompleted" } }] }) };
@@ -26,4 +26,16 @@ describe("offline pilot conversion proposal", () => {
       optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { custom_conversion_id: rule.id },
     });
   });
+});
+
+it("checks the direct website rule against the exact account, event and ad set", () => {
+  const promoted_object = { pixel_id: pilot.dataset_id, custom_event_type: "OTHER", pixel_rule: rule.pixel_rule };
+  const draft = { account_id: pilot.ad_account_id, id: pilot.adSet, campaign_id: pilot.campaign,
+    optimization_goal: "OFFSITE_CONVERSIONS", promoted_object };
+  expect(directCheck(draft)).toBe(true);
+  expect(directCheck({ ...draft, id: "1234567" })).toBe(false);
+  expect(directCheck({ ...draft, optimization_goal: "LINK_CLICKS" })).toBe(false);
+  for (const change of [{ pixel_rule: "" }, { pixel_rule: '{"event":{"eq":"PageView"}}' },
+    { pixel_id: "12345678" }, { custom_event_type: "COMPLETE_REGISTRATION" }])
+    expect(directCheck({ ...draft, promoted_object: { ...promoted_object, ...change } })).toBe(false);
 });

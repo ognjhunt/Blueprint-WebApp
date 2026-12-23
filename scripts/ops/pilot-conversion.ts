@@ -22,6 +22,19 @@ const snapshot = z.object({
 const event = z.strictObject({ event: z.strictObject({ eq: z.literal(pilot.event) }) });
 const exact = z.union([event, z.strictObject({ and: z.tuple([event]) }), z.strictObject({ or: z.tuple([event]) })]);
 
+export function directCheck(input: unknown) {
+  const result = z.object({
+    account_id: z.literal(pilot.ad_account_id), id: z.literal(pilot.adSet),
+    campaign_id: z.literal(pilot.campaign), optimization_goal: z.literal("OFFSITE_CONVERSIONS"),
+    promoted_object: z.strictObject({
+      pixel_id: z.literal(pilot.dataset_id), custom_event_type: z.literal("OTHER"), pixel_rule: z.string(),
+    }),
+  }).safeParse(input);
+  if (!result.success) return false;
+  try { return exact.safeParse(JSON.parse(result.data.promoted_object.pixel_rule)).success; }
+  catch { return false; }
+}
+
 export function checkConversion(input: unknown, selectableId?: string) {
   const pending = (reason: string) => ({ ...pilot, reason, proposal: null });
   const parsed = snapshot.safeParse(input);
@@ -43,11 +56,18 @@ export function checkConversion(input: unknown, selectableId?: string) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const result = checkConversion(JSON.parse(readFileSync(0, "utf8")), process.argv[2]);
-    console.log(JSON.stringify(result, null, 2));
-    if (!result.proposal) process.exitCode = 2;
+    const input = JSON.parse(readFileSync(0, "utf8"));
+    if (process.argv[2] === "--direct") {
+      const matches = directCheck(input);
+      console.log(JSON.stringify({ ...pilot, matches }, null, 2));
+      if (!matches) process.exitCode = 2;
+    } else {
+      const result = checkConversion(input, process.argv[2]);
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.proposal) process.exitCode = 2;
+    }
   } catch {
-    console.error("Provide a local dataset-filtered conversion snapshot as JSON on stdin.");
+    console.error("Provide a local ad set or dataset-filtered conversion snapshot as JSON on stdin.");
     process.exitCode = 1;
   }
 }
