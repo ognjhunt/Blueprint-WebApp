@@ -378,7 +378,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   // an unsupported robot rate. Attribute it separately before substitution.
   const approach = explain(parsed.approach?.replace(
     /^((?:an? |the )?(?:robot(?:ic arm)?|arm|machine|gripper) (?:can|could|might) [^.!?{}]+?) (?:for|at) \{volume\}(?=[,.]|$)/i,
-    baseline ? "Your team handles {volume}. $1" : "$1",
+    (_sentence, action: string) => baseline ? "Your team handles {volume}. " + action : action,
   ) ?? null);
   const limitation = explain(parsed.limitation ?? null);
   // A proposed notification sentence may include an amount or contact.
