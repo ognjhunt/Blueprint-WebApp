@@ -13,8 +13,9 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * answers; Find jobs shows the other six in a section of its own, with no answers, since there the reader is a company.
  *
  * Clips play muted only while in view and, under "reduce motion", start paused on a poster with a Play button.
- * The home card's clip plays once and holds its final frame for reading. The card advances after `EXAMPLE_CLIP_SHOWN_SECONDS`, unless
- * paused, held by keyboard focus or by the page (`holdMotion`, while the visitor types beside it), or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
+ * The home card's clip plays once and the card moves on the moment it ends (owner, 2026-12-22: no wait on the last frame), or after
+ * `EXAMPLE_CLIP_SHOWN_SECONDS` if the video never plays. It does not move on while paused, held by focus on its arrows or by the page (`holdMotion`, while the visitor types beside it), or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
+ * A clip that ends while the arrows have focus stays on its last frame with a Replay button.
  *
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
  * children once, when the first is inserted into it with no `src`; changing them afterwards does nothing. So each video is
@@ -96,10 +97,9 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
  * sources on the server or in the first client render (so it hydrates); the active one gets them once the card is seen; the next gets them once
  * the active clip can play through and the card is in view. Hidden ones are paused (and wound back), `aria-hidden` and not focusable.
  */
-function ClipStack({ clips, active, paused, onReplay, box }: { clips: readonly ExampleClip[]; active: number; paused: boolean;
-  onReplay: () => void; box: React.RefObject<HTMLDivElement> }) {
+function ClipStack({ clips, active, paused, replay, onEnded, onPlay, onPlaying, box }: { clips: readonly ExampleClip[]; active: number; paused: boolean;
+  replay: boolean; onEnded: () => void; onPlay: () => void; onPlaying: () => void; box: React.RefObject<HTMLDivElement> }) {
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
-  const [finished, setFinished] = useState<number>();
   const visible = useSeen(box, { threshold: HERO_VIDEO_THRESHOLD });
   const [ready, setReady] = useState<ReadonlySet<number>>(() => new Set());
   const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set());
@@ -129,20 +129,20 @@ function ClipStack({ clips, active, paused, onReplay, box }: { clips: readonly E
         return (
           <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
             muted playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
-            onEnded={() => { if (shown) setFinished(i); }} onPlay={() => { if (shown) setFinished(undefined); }}
+            onEnded={() => { if (shown) onEnded(); }} onPlay={() => { if (shown) onPlay(); }} onPlaying={() => { if (shown) onPlaying(); }}
             aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
             onCanPlayThrough={() => markReady(i)}>
             {has && <ClipSources slug={clip.slug} />}
           </video>
         );
       })}
-      {finished === active && !paused && (
+      {replay && !paused && (
         <button type="button" className="clip-replay" aria-label="Replay example" onClick={() => {
           const video = videos.current[active];
           if (!video) return;
           video.currentTime = 0;
           void video.play().catch(() => undefined);
-          onReplay();
+          onPlay();
         }}><LineIcon name="play" /> Replay</button>
       )}
     </div>
@@ -245,11 +245,13 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
   const paused = choice ?? reduced;
   const [held, setHeld] = useState(false);
   const media = useRef<HTMLDivElement>(null);
-  const [replays, setReplays] = useState(0);
-  useAutoAdvance(media, { threshold: HERO_VIDEO_THRESHOLD, delayMs: EXAMPLE_CLIP_SHOWN_SECONDS * 1000,
-    stopped: paused || held || holdMotion, key: `${active}-${replays}`,
-    onAdvance: () => setActive(i => (i + 1) % clips.length) });
-  const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
+  // How the shown clip ended: "done" moves the card on at once; "held" (the arrows had focus) leaves it up with a Replay button.
+  const [ended, setEnded] = useState<"done" | "held">();
+  // Counts each time a clip really starts, or starts again after loading: the time limit runs from there, so a slow one is not cut off.
+  const [starts, setStarts] = useState(0);
+  const step = useCallback((by: number) => { setEnded(undefined); setActive(i => (i + by + clips.length) % clips.length); }, [clips.length]);
+  useAutoAdvance(media, { threshold: HERO_VIDEO_THRESHOLD, delayMs: ended === "done" ? 0 : EXAMPLE_CLIP_SHOWN_SECONDS * 1000,
+    stopped: paused || held || holdMotion, key: `${active}-${ended}-${starts}`, onAdvance: () => step(1) });
   const changed = useRef(onClipChange);
   changed.current = onClipChange;
   useEffect(() => { changed.current?.(clips[active].slug); }, [active, clips]);
@@ -274,7 +276,8 @@ export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange, h
             </button>
           </div>
         </div>
-        <ClipStack box={media} clips={clips} active={active} paused={paused || holdMotion} onReplay={() => setReplays(count => count + 1)} />
+        <ClipStack box={media} clips={clips} active={active} paused={paused || holdMotion} replay={ended === "held"}
+          onEnded={() => setEnded(held ? "held" : "done")} onPlay={() => setEnded(undefined)} onPlaying={() => setStarts(count => count + 1)} />
       </div>
       <div className="bare-example-content">
         {/* All the panels share one grid cell, so the card keeps the height of the tallest and nothing moves as it rotates. */}
