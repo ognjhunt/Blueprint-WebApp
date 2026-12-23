@@ -45,7 +45,7 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
           <ClipVideo clip={clip} paused={paused} />
           <button type="button" className="fj-watch" onClick={togglePlayback}>
             <LineIcon name={paused ? "play" : "pause"} />{paused ? "Watch example" : "Pause video"}
-            <span>0:{String(clip.seconds ?? EXAMPLE_CLIP_SECONDS).padStart(2, "0")}</span>
+            <span>0:{String(EXAMPLE_CLIP_SECONDS).padStart(2, "0")}</span>
           </button>
         </div>
         <figcaption><LineIcon name="info" /> Computer-generated example. No site footage is shown.</figcaption>
