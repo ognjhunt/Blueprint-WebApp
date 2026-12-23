@@ -374,7 +374,12 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     const kept = sound(text) ? text : text.split(/(?<=[.!?])\s+/).filter(s => s.trim() && sound(s)).join(" ");
     return kept ? kept.trim().replaceAll("{volume}", volume) : undefined;
   };
-  const approach = explain(parsed.approach);
+  // "An arm could pack boxes for {volume}" turns the site's count into
+  // an unsupported robot rate. Attribute it separately before substitution.
+  const approach = explain(parsed.approach?.replace(
+    /^((?:an? |the )?(?:robot(?:ic arm)?|arm|machine|gripper) (?:can|could|might) [^.!?{}]+?) (?:for|at) \{volume\}(?=[,.]|$)/i,
+    baseline ? "Your team handles {volume}. $1" : "$1",
+  ) ?? null);
   const limitation = explain(parsed.limitation ?? null);
   // A proposed notification sentence may include an amount or contact.
   // Preserve the sourced constraint without exposing the rejected sentence.

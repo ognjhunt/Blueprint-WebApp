@@ -597,3 +597,13 @@ it("writes and screens the invitation in the same review without changing the ma
   expect((await run(handoff + " at opening", {}, wait)).invitation).toBe(handoff);
   expect((await run(handoff + " at opening", {}, wait + " Release at opening.")).invitation).toBe(handoff + " at opening");
 });
+
+it("attributes the site's throughput to the crew when a robot action ends with the volume slot", async () => {
+  const words = "We pack jars for 900 orders per day. Staff add fill.";
+  const baseline = { quote: "900 orders per day", value: 900, period: "day", unit: "orders" };
+  const review = (approach: string) => getJobAdvice(words, signal, vi.fn().mockResolvedValue(answer({ baseline, approach, question: null })));
+  expect((await review("An arm could pack jars for {volume}, with staff adding fill.")).approach)
+    .toBe("Your team handles 900 orders per day. An arm could pack jars, with staff adding fill.");
+  expect((await review("Your team handles {volume}. An arm could pack jars.")).approach)
+    .toBe("Your team handles 900 orders per day. An arm could pack jars.");
+});
