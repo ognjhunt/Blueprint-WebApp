@@ -15,7 +15,8 @@ type Typed = Record<string, Partial<Record<keyof Rates, string>>>;
  * readings are in it. All-in adds the bills' share and divides by visitors' checks, so our tests add cost and not count.
  */
 export function checkCosts(usage: CheckUsage, bills: BillReport | null, ratesFor: (model: string) => Rates | undefined) {
-  const costs = !usage.videos ? [null] : [...usage.models, ...usage.videos].filter(row => row.metered > 0).map(row => {
+  // Past the row limit the checks are a part of the window, while the videos and the bills are all of it.
+  const costs = usage.truncated || !usage.videos ? [null] : [...usage.models, ...usage.videos].filter(row => row.metered > 0).map(row => {
     const rates = ratesFor(row.model);
     return rates ? estimateCost(row, rates) : null;
   });
@@ -25,8 +26,7 @@ export function checkCosts(usage: CheckUsage, bills: BillReport | null, ratesFor
   return {
     ai, share,
     perCheck: ai !== null && usage.checks ? ai / usage.checks : null,
-    // Past the row limit the checks are a part of the window and the bills are all of it.
-    allIn: ai !== null && share !== null && usage.visitorChecks && !usage.truncated ? (ai + share) / usage.visitorChecks : null,
+    allIn: ai !== null && share !== null && usage.visitorChecks ? (ai + share) / usage.visitorChecks : null,
   };
 }
 
@@ -57,7 +57,7 @@ export function CheckCosts({ usage, bills, save }: { usage: CheckUsage | null; b
       <div><dt>Bills in this window</dt><dd>{dollars(share)}</dd></div>
     </dl>
     <p>AI cost is an estimate that covers every attempt, including retries, failures, staff tests and video. All-in adds your monthly bills and divides by checks not marked as staff tests. Ad spend is not included.</p>
-    {usage.truncated && <p role="alert">Only the first 10,000 attempts are included.</p>}
+    {usage.truncated && <p role="alert">This window has more than 10,000 attempts, and only the first 10,000 are counted. Choose a shorter window to see costs.</p>}
     {!usage.videos && <p role="alert">Video costs could not be read, so the AI cost is not shown.</p>}
     {unpriced.length > 0 && <p role="alert">No price for {unpriced.join(", ")}. Enter it under How the AI cost is worked out.</p>}
     {uncounted > 0 && <p>{uncounted} {uncounted === 1 ? "attempt has" : "attempts have"} no token count, usually after a timeout, so the real cost can be a little higher.</p>}

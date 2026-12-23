@@ -154,6 +154,10 @@ describe("cost per check", () => {
     rerender(<VisitReportBody data={{ ...report(), usage: { ...usage, videos: [{ ...usage.videos[0], model: "new-model" }] }, bills }} />);
     expect(figure("AI cost per check")).toHaveTextContent("—");
     expect(screen.getByRole("alert")).toHaveTextContent("No price for new-model");
+    // Past the row limit only some checks are read, beside every video and the whole of the bills.
+    rerender(<VisitReportBody data={{ ...report(), usage: { ...usage, truncated: true }, bills }} />);
+    for (const label of ["AI cost per check", "All-in cost per visitor check", "AI cost in this window"]) expect(figure(label)).toHaveTextContent("—");
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a shorter window to see costs.");
     // A video read before readings were counted: the known part is shown, and the gap is said.
     rerender(<VisitReportBody data={{ ...report(), usage: { ...usage, videos: [] }, bills }} />);
     expect(screen.getByText("1 video reading was not recorded, so the real cost is a little higher.")).toBeInTheDocument();
