@@ -70,7 +70,7 @@ export default function Beta() {
     // What a posted job holds, who answers it and who sees it: only while a job can be posted.
     ...(POSTING_OPEN ? postedJobGroups : []),
     { id: "who-we-are", title: "Who we are", rows: [
-      { key: "company", label: "Company", value: COMPANY.legalName },
+      { key: "company", label: "Company", value: COMPANY.name },
       { key: "address", label: "Address", value: COMPANY.mailingAddress },
       { key: "email", label: "Email", value: <a href={`mailto:${COMPANY.emails.hello}`}>{COMPANY.emails.hello}</a> },
       { key: "privacy", label: "Privacy", value: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a> },
