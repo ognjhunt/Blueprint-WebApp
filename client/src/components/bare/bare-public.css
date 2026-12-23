@@ -632,6 +632,9 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
  .paid-landing .home-hero-left {gap:7px}
  .paid-landing .hero-box-describe label {line-height:1.25}
  .paid-landing .hero-box-row {margin-top:5px}
+ /* Keep the submit target clear of the optional cookie notice on small phones. */
+ .home-hero.paid-landing .hero-box textarea { padding-block: 8px 34px; min-height: 108px; }
+ .home-hero.paid-landing .hero-box .pp-button { min-height: 46px; padding-block: 8px; }
 }
 /* Where the placeholder types the fuller example (owner, 2026-12-17: "just add the second sentence in genreal for the
    placeholders"), the box rests tall enough for the longest of the twelve with "e.g. " and one free line under it for the
@@ -675,10 +678,4 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
     padding-block: 6px; }
   /* A label too long for one line (the narrowest phones) splits into even halves, not "… $8,500 a" and "month". */
   .clip-estimate .bare-example-answers > li > span { text-wrap: balance; }
-}
-
-/* Keep the submit target clear of the optional cookie notice on small phones. */
-@media (max-width: 580px) and (max-height: 625px) {
-  .home-hero.paid-landing .hero-box textarea { padding-block: 8px 34px; min-height: 108px; }
-  .home-hero.paid-landing .hero-box .pp-button { min-height: 46px; padding-block: 8px; }
 }
