@@ -36,7 +36,7 @@ export const steps = ["requested", "accepted", "introduced", "pilot", "deployed"
 export type Milestone = typeof steps[number];
 export const stageLabels = {
   requested: "Introduction requested", accepted: "Provider interested", introduced: "Introduced",
-  pilot: "Pilot started", deployed: "Deployed",
+  pilot: "On-site trial started", deployed: "Deployed",
 };
 export type ResearchDeskData = {
   week?: string; checked: number; failures: string[]; first: number; signals: Signal[];
