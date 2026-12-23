@@ -13,7 +13,7 @@ const ad = "123456789012345678";
 const url = origin + "/?utm_source=meta&utm_medium=paid_social&utm_campaign=123456789&utm_content=" + ad + "&utm_term=1234567&fbclid=discardme";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 async function exercise(width, mode) {
-  const context = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+  const context = await browser.newContext({ timezoneId: "Europe/London", viewport: { width, height: 844 }, serviceWorkers: "block" });
   const events = [], checks = [], vendors = [], pageErrors = [];
   await context.route("**/*", async route => {
     const request = route.request();

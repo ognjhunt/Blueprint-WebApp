@@ -9,7 +9,8 @@
  */
 import express from "express";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION,
+  RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION }
   from "../../client/src/lib/legalAcceptance";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -1042,5 +1043,15 @@ describe("T5 the withdrawal notice goes to every company the job was sent to, wh
     expect(await withdrawalNoticeIsCurrent(notice(SOUTH))).toBe(true);
     expect(await withdrawalNoticeIsCurrent(notice(TECH))).toBe(false);
     expect(await withdrawalNoticeIsCurrent(notice(PENDING))).toBe(false);
+  });
+});
+
+describe("Privacy 2026-12-23.1 asks no approved company to agree again", () => {
+  // Owner, 2026-12-22: website analytics and Meta advertising measurement start on in the United States. Nothing a company may
+  // do with a job changes, so the pair it accepted before still counts.
+  it.each([[RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION], [RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION],
+    [DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION]])("Terms %s with Privacy %s keeps seeing jobs", (terms, privacy) => {
+    expect(companyMaySeeJobs({ status: "approved", partnerRole: "deployment", termsAcceptedByUid: "uid-company",
+      termsAcceptance: { ...currentTermsAcceptance(), terms_version: terms, privacy_version: privacy } } as never)).toBe(true);
   });
 });

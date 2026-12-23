@@ -46,11 +46,18 @@ export const POSTING_OPEN: boolean = typeof import.meta.env === "object"
 export const isDevelopmentBuild = typeof import.meta.env === "object" && import.meta.env.DEV === true;
 
 /**
- * Whether optional measurement starts on, with no notice, for a visitor in the United States outside California (owner,
- * 2026-12-22). Everyone else is still asked. Turn it on only in the change that publishes the Privacy Policy and the
- * website notice that say so: `client/tests/measurementRegion.test.tsx` fails while they promise it stays off.
+ * Whether website analytics and Meta advertising measurement start on, with no banner, for a visitor in the United States
+ * (owner, 2026-12-22). Everyone else is still asked. Privacy 2026-12-23.1 and the website notice say so:
+ * `client/tests/measurementRegion.test.tsx` fails if this is on while they promise that measurement stays off.
  */
-export const US_STARTS_ON: boolean = false;
+export const US_STARTS_ON: boolean = true;
+
+/**
+ * Whether people whose account is older than Privacy 2026-12-23.1 have been emailed about it, as the policy before it
+ * promises: the accounts with a confirmed address were, on December 23, 2026, before it took effect. Measurement stays
+ * off, with no banner, in a browser where an older account without a confirmed address is signed in.
+ */
+export const ACCOUNTS_TOLD: boolean = true;
 
 /** Only public build flags and the public pixel number. Server tokens never belong in the bundle. */
 export function measurementConfig() {
@@ -62,5 +69,6 @@ export function measurementConfig() {
     pixelId: env?.VITE_FULLSHIFT_ANALYTICS === "on" && /^[1-9][0-9]{5,24}$/.test(pixelId) ? pixelId : "",
     metaClickMatching: env?.VITE_FULLSHIFT_META_CLICK_MATCHING === "1",
     usStartsOn: US_STARTS_ON,
+    accountsTold: ACCOUNTS_TOLD,
   };
 }
