@@ -63,10 +63,40 @@ const decision = z.strictObject({
 // answer ran to a second pair of sentences (limitation), which the model no longer writes.
 const extraction = job.extend({ target: output, ...assessment.shape, outlook: assessment.shape.outlook.optional(),
   limitation: z.string().nullable().optional() });
+const invitation = z.strictObject({ draft: z.string(), edited: line }).nullable();
 const schema = z.toJSONSchema(job.extend({
   priorityQuote: z.string().nullable(), basis: basisSchema.required(), baseline: output, target: output,
-  capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...decision.shape, ...assessment.shape,
+  capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...decision.shape, ...assessment.shape, invitation,
 }));
+
+// Keep the earlier match wording if a fixed process is already at capacity.
+// The edited clause is display copy only. Reject it as a whole instead of
+// salvaging a sentence that may no longer contain the owner's constraint.
+function readInvitation(task: string, text: string) {
+  const fixed = /\b(fixed|can(?:not|'t|’t) (?:be (?:shortened|changed|reduced)|cool faster|change)|must (?:dry|cool|cure)|needs? (?:exactly )?\w+ (?:minutes|hours))\b/i;
+  const busy = /\b(non-?stop|continuously|(?:always|already runs?|already running) full|never idle|without a break|around the clock|runs? full)\b/i;
+  if (fixed.test(task) && busy.test(task)) return;
+  if (!/^show (?:how|whether) [a-z]/.test(text) || !/^[\p{L} ,’'-]+\p{L}$/u.test(text) ||
+    /\b(?:never miss|perfect|zero (?:errors?|leaks?|defects?)|always|already|proven|will|available|by next|next (?:week|month|year)|within (?:days|weeks|months))\b/i.test(text)) return;
+  const words = text.toLowerCase().replaceAll(",", "").split(/\s+/);
+  if (words.length < 5 || words.length > 24) return;
+  const phrases = words.slice(3).map((_, i) => words.slice(i, i + 4).join(" "));
+  if (new Set(phrases).size !== phrases.length) return;
+
+  // "No attendant until opening" doesn't promise a release at opening.
+  // Strip only a staff action's trailing time, preserving actual deadlines.
+  const end = / at (opening|dawn|sunrise|noon|midnight|closing)$/i.exec(text);
+  if (!end) return text;
+  const time = end[1].toLowerCase();
+  const lower = task.toLowerCase();
+  const boundary = lower.indexOf("until " + time);
+  if (boundary < 0 || new RegExp("\\b(?:at|by|before) " + time + "\\b").test(lower)) return text;
+  const context = lower.slice(0, boundary).split(/[.!?]/).at(-1) ?? "";
+  const remaining = text.slice(0, end.index);
+  return /\b(?:no|not|nobody|unavailable|isn't|isn’t|won't|won’t)\b.{0,60}$/.test(context) &&
+    /\b(?:attendant|employee|operator|staff|clerk|driver|crew|supervisor|worker)\b[^,]{0,42}\b(?:must|has to|to) [^,]{2,55}$/i.test(remaining)
+    ? remaining : text;
+}
 
 // A short quote may also occur inside a larger amount. Verify each
 // occurrence in the source, including the digits outside the quote.
@@ -250,7 +280,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
-  const { verdict: rawVerdict, scope, benefit, siteCity: rawCity, progress: rawProgress,
+  const { verdict: rawVerdict, scope, benefit, invitation: rawInvitation, siteCity: rawCity, progress: rawProgress,
     capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
   // Quotes can travel to a match request. Keep only excerpts that also
@@ -344,7 +374,12 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     const kept = sound(text) ? text : text.split(/(?<=[.!?])\s+/).filter(s => s.trim() && sound(s)).join(" ");
     return kept ? kept.trim().replaceAll("{volume}", volume) : undefined;
   };
-  const approach = explain(parsed.approach);
+  // "An arm could pack boxes for {volume}" turns the site's count into
+  // an unsupported robot rate. Attribute it separately before substitution.
+  const approach = explain(parsed.approach?.replace(
+    /^((?:an? |the )?(?:robot(?:ic arm)?|arm|machine|gripper) (?:can|could|might) [^.!?{}]+?) (?:for|at) \{volume\}(?=[,.]|$)/i,
+    (_sentence, action: string) => baseline ? "Your team handles {volume}. " + action : action,
+  ) ?? null);
   const limitation = explain(parsed.limitation ?? null);
   // A proposed notification sentence may include an amount or contact.
   // Preserve the sourced constraint without exposing the rejected sentence.
@@ -364,6 +399,9 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   };
   const scopeLabel = verdict && !parsed.uncertain ? phrase(scope, 48) : undefined;
   const outcome = verdict && !parsed.uncertain && match && parsed.goal !== "unknown" ? phrase(benefit, 84) : undefined;
+  const edit = invitation.safeParse(rawInvitation).data?.edited;
+  const invitationText = edit && match && verdict && verdict !== "unclear" && !limit && parsed.goal !== "unknown"
+    ? readInvitation(shareable, edit) : undefined;
   // Only a current report about a specific step or a reviewed demonstration
   // can support a near-term outlook. A delivery date is never a model output.
   const progress = decision.shape.progress.safeParse(rawProgress).data;
@@ -406,6 +444,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     }
   }
   return { ...result, ...(verdict ? { verdict } : {}), ...(scopeLabel ? { scope: scopeLabel } : {}),
-    ...(outcome ? { benefit: outcome } : {}), ...(siteCity ? { siteCity } : {}), ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related, ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
+    ...(invitationText ? { invitation: invitationText } : {}), ...(outcome ? { benefit: outcome } : {}),
+    ...(siteCity ? { siteCity } : {}), ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related, ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain };
 }
