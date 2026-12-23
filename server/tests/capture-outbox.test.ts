@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sharedFakeFirestore as db, sharedFakeFirestoreState } from "./helpers/fake-firestore";
+import { createAutomationLeaderLease } from "../utils/automationLeaderLease";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 
 const sendEmailMock = vi.fn();
@@ -191,6 +192,31 @@ describe("delivery sends what is pending, once", () => {
     expect(receipts).toHaveLength(1);
     expect(receipts[0][1]).toMatchObject({ runtime, requestedSender, messageId: "accepted" });
   });
+  it("delivers one queued message through a lease quota outage, takeover and recovery", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const first = createAutomationLeaderLease({ instanceId: "first", now: Date.now });
+    const standby = createAutomationLeaderLease({ instanceId: "standby", now: Date.now });
+    expect(await first.tick()).toBe(true);
+    await enqueueOutbox(entry());
+    sendEmailMock.mockResolvedValue({ sent: true, provider: "resend", messageId: "accepted-after-takeover" });
+
+    vi.spyOn(db, "runTransaction").mockRejectedValueOnce(Object.assign(new Error("RESOURCE_EXHAUSTED"), { code: 8 }));
+    expect(await first.tick()).toBe(false);
+    expect(await standby.tick()).toBe(false);
+    expect(sendEmailMock).not.toHaveBeenCalled();
+
+    vi.setSystemTime(Date.now() + 120_001);
+    expect(await standby.tick()).toBe(true);
+    await deliverOutbox();
+    vi.setSystemTime(Date.now() + 180_000);
+    const leaders = await Promise.all([first.tick(), standby.tick()]);
+    expect(leaders.filter(Boolean)).toHaveLength(1);
+    await deliverOutbox();
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    expect(sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received")).toMatchObject({ status: "sent" });
+    await Promise.all([first.stop(), standby.stop()]);
+  });
+
   it("admits one sender when request and worker passes overlap", async () => {
     await enqueueOutbox(entry());
     let release!: () => void;

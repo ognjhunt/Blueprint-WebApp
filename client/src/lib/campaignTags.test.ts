@@ -44,3 +44,15 @@ it("allows one fixed shelf marker only for a new paid ad in this campaign", () =
   expect(landingExample("?fs_example=pick")).toBeUndefined();
   expect(JSON.stringify(getCampaignTags(shelf))).not.toContain("pick");
 });
+
+it("keeps approved placement and fixed asset labels on the private check handoff only", () => {
+  const query = "?utm_source=wa&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=120252725030760564&utm_term=120252725030750564&fs_asset=still_4x5_v1&utm_placement=WhatsApp_Status";
+  history.replaceState({}, "", "/" + query);
+  const arrival = arrivalSourceFrom(query, "", location.hostname);
+  const path = checkDestination(new URL(withArrivalTags("/post", location.origin, arrival)));
+  expect(path).toContain("utm_placement=whatsapp_status");
+  expect(path).toContain("fs_asset=still_4x5_v1");
+  expect(JSON.stringify(arrival)).not.toMatch(/whatsapp_status|still_4x5/i);
+  expect(landingExample(query.replace("120252725030760564", "999999999999999999") + "&fs_example=fold")).toBe("fold");
+  history.replaceState({}, "", "/");
+});

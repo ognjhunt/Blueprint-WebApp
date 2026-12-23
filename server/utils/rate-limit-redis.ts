@@ -15,8 +15,7 @@ function commandTimeoutMs() {
 
 /**
  * A Redis outage must degrade to "no shared rate limit", never to a hung
- * /api. The client keeps its offline queue (the automation leader lease and
- * other boot-time callers rely on it), so callers on the request path check
+ * /api. The client keeps its offline queue, so callers on the request path check
  * `isRedisCommandReady()` / use the fail-open store below, which never wait
  * on a disconnected or slow Redis.
  */

@@ -87,3 +87,27 @@ it("shows cost per unique qualified facility and withholds it during review or i
   rerender(<VisitReportBody data={{ ...data }} />);
   expect(total()).toHaveTextContent("—");
 });
+
+it("shows the consented ad funnel, verified placement tags, previous revisions and aggregate task mix", () => {
+  const now = Date.UTC(2027, 0, 12);
+  const ad = "120252725164200564";
+  const range = { zone: "UTC" as const, from: "2027-01-11T00:00", until: "2027-01-12T00:00", start: now - 86400000, end: now };
+  const data = buildMeasurementReport({ events: [{ name: "page_view", page: "home", id: "e", visitor: "v", session: "s",
+    at: now - 10, analytics: true, marketing: false, replay: false, tags: { source: "ig", ad, medium: "paid", placement: "instagram_reels" } }],
+    days: 1, now, range, truncated: false });
+  data.costs = { entries: [{ ad, cents: 1200, revision: 2, impressions: 200, reach: 100, outbound: 4, landings: 3 }],
+    history: [{ ad, cents: 900, updatedAt: now, revision: 1 }], truncated: false };
+  data.usage = { attempts: 2, failed: 0, completed: 2, slow: 1, retries: 1, videoPasses: 0, truncated: false, models: [],
+    tasks: [{ ad, category: "Pick and place", checks: 2, failures: 0, retries: 1 }] };
+  render(<VisitReportBody data={data} />);
+  fireEvent.click(screen.getByText("Where people stop by ad"));
+  expect(screen.getByRole("table", { name: "Tagged placements and assets" })).toHaveTextContent("instagram reels");
+  expect(screen.getByRole("table", { name: "Check journey by ad" })).toHaveTextContent("Packing boxes");
+  fireEvent.click(screen.getByText("Tasks submitted by ad"));
+  expect(screen.getByRole("region", { name: "Task mix" })).toHaveTextContent("Pick and place");
+  fireEvent.click(screen.getByText("Previous spend entries"));
+  expect(screen.getByRole("region", { name: "Spend history" })).toHaveTextContent("$9.00");
+  expect(screen.getByText("Entered spend").parentElement).toHaveTextContent("$12.00");
+  fireEvent.click(screen.getByText("Delivery and verified signups by ad"));
+  expect(screen.getByRole("region", { name: "Delivery and verified signups by ad" })).toHaveTextContent("75.0%");
+});

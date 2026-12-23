@@ -125,3 +125,51 @@ it("separates code entry from verification and leaves pre-field city coverage un
   expect(result.totals.verified).toBe(3);
   expect(result.analysis.signupDetails).toEqual({ codeStarted: 2, verifiedAfterCode: 1, withCity: 1, cityKnown: 2 });
 });
+
+it("separates visits, retries, partial journeys and tagged asset/placement without exposing any identifiers", () => {
+  const ad = "120252725164200564";
+  const tags = { source: "wa", medium: "paid_social", ad, placement: "whatsapp_status", asset: "video_9x16_v3" };
+  const first = (name: MeasurementEvent["name"]) => event(name, { tags });
+  const start = first("check_started");
+  const r = report([
+    first("page_view"), first("job_typing"), first("check_clicked"), start, start, first("check_failed"), first("check_started"),
+    first("check_completed"), first("result_visible"), first("signup_shown"), first("email_started"), first("email_requested"),
+    first("verification_started"), first("verification_failed"), first("verification_retry"), first("email_verified"),
+    event("job_typing", { tags: { ...tags, placement: "private street", asset: "person@example.org" }, session: "partial" }),
+    event("email_requested", { tags, session: "partial" }),
+    event("page_view", { tags, session: "qa", internalTest: true }),
+    event("email_verified", { tags, session: "qa" }),
+  ]);
+  expect(r.analysis.journey?.ads).toEqual([{ ad, sessions: 2, viewed: 1, typed: 2, typedWithoutClick: 1, previews: 0,
+    clicked: 1, started: 1, completed: 1, failed: 1, repeated: 1, visible: 1, offered: 1, emailStarted: 1, requested: 2,
+    codeStarted: 1, retried: 1, codeFailed: 1, verified: 1, requestedWithoutVerification: 1 }]);
+  expect(r.analysis.journey?.links).toMatchObject([
+    { source: "wa", placement: tags.placement, asset: tags.asset, sessions: 1, checks: 1, verified: 1 },
+    { placement: "Unknown", asset: "Unknown", sessions: 1, checks: 0, verified: 0 },
+  ]);
+  expect(r.analysis.excluded).toBe(1);
+  expect(JSON.stringify(r)).not.toMatch(/secret-visitor|secret-session|private street|person@example/);
+});
+
+it("flags bounded link results and deduplicates distinct browser sessions in a large sample", () => {
+  const r = report(Array.from({ length: 151 }, (_, i) => event("page_view", {
+    tags: { ad: String(1234567 + i), source: "fb", medium: "paid" }, session: String(i),
+  })));
+  expect(r.analysis.journey?.ads).toHaveLength(50);
+  expect(r.analysis.journey?.links).toHaveLength(150);
+  expect(r.analysis.journey?.limited).toBe(true);
+  expect(r.totals.sessions).toBe(151);
+});
+
+it("times clean completed journeys and omits ambiguous, failed, preview and reversed sequences", () => {
+  const tags = { ad: "120252725164200564", source: "fb" };
+  const timed = (session: string, ms: number, extra?: MeasurementEvent["name"]) => {
+    const step = (name: MeasurementEvent["name"], elapsed: number) => event(name, { tags, session, at: now - 60000 + elapsed });
+    return [step("check_clicked", 0), step("check_started", 50), step("check_completed", 500),
+      step("result_visible", ms), ...(extra ? [step(extra, 100)] : [])];
+  };
+  const row = report([...timed("a", 8600), ...timed("b", 12000), ...timed("c", 7300), ...timed("d", 100),
+    ...timed("e", 17000, "check_started"), ...timed("f", 25000, "check_failed"),
+    ...timed("g", 6000, "example_preview")]).analysis.journey!.ads[0];
+  expect(row.timing).toEqual({ samples: 3, medianMs: 8600, p95Ms: 12000 });
+});

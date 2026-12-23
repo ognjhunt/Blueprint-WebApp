@@ -1,12 +1,7 @@
-import { packingAd, shelfAd, stackingAd, towelAd } from "./paidSource";
+import { adRegistry } from "./paidSource";
 import type { AdEntry } from "../types/measurementReport";
 
-export const creativeNames: Readonly<Record<string, string>> = {
-  [stackingAd]: "Case stacking",
-  [packingAd]: "Packing boxes",
-  [shelfAd]: "Shelf picking",
-  [towelAd]: "Folding towels",
-};
+export const creativeNames: Readonly<Record<string, string>> = Object.fromEntries(adRegistry.map(ad => [ad.id, ad.label]));
 export function costMetrics(entry: AdEntry, verified: number, partial: boolean) {
   const dollars = entry.cents / 100;
   return {
@@ -17,7 +12,8 @@ export function costMetrics(entry: AdEntry, verified: number, partial: boolean) 
   };
 }
 export type ModelUsage = { model: string; attempts: number; metered: number; input: number; cached: number; output: number };
-export type CheckUsage = { attempts: number; failed: number; completed: number; slow: number;
+export type TaskMix = { ad: string; category: string; checks: number; failures: number; retries: number };
+export type CheckUsage = { tasks?: TaskMix[] | null; staff?: number; p50Ms?: number; p95Ms?: number; attempts: number; failed: number; completed: number; slow: number;
   retries: number; videoPasses: number; truncated: boolean; models: ModelUsage[] };
 export function estimateCost(usage: ModelUsage, rates: { input: number; cached: number; output: number }) {
   if (!usage.metered || Object.values(rates).some(rate => !Number.isFinite(rate) || rate < 0)) return null;

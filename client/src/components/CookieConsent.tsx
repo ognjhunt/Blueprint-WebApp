@@ -19,6 +19,7 @@ export function CookieConsent() {
   const [isVisible, setIsVisible] = useState(false);
   const [ask, setAsk] = useState(false);
   const [draft, setDraft] = useState<Choices>(declined);
+  const notice = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const options = measurementOptions();
@@ -60,6 +61,17 @@ export function CookieConsent() {
     else element.setAttribute("open", "");
   }, [isVisible]);
 
+  useEffect(() => {
+    const element = notice.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const style = document.documentElement.style;
+    const update = () => style.setProperty("--notice-height", element.offsetHeight + 8 + "px");
+    const observer = new ResizeObserver(update);
+    update();
+    observer.observe(element);
+    return () => { observer.disconnect(); style.removeProperty("--notice-height"); };
+  }, [ask, enabled, isVisible]);
+
   function close() {
     if (dialog.current?.open && typeof dialog.current.close === "function") dialog.current.close();
     setIsVisible(false);
@@ -70,8 +82,8 @@ export function CookieConsent() {
     close();
   }
   if (!isVisible) return ask && enabled ? (
-    <aside className="ms-measure-notice" aria-label="Optional cookies" data-measure-ignore="">
-      <p>Allow optional cookies to measure {options.analytics && options.marketing ? "visits and advertising results" : options.analytics ? "visits" : "advertising results"}?</p>
+    <aside ref={notice} className="ms-measure-notice" aria-label="Optional cookies" data-measure-ignore="">
+      <p>Allow {options.analytics && options.marketing ? "analytics and advertising" : options.analytics ? "analytics" : "advertising"} cookies?</p>
       <div><button type="button" onClick={openCookieSettings}>Choose settings</button>
         <button type="button" onClick={() => accept(declined)}>Decline optional</button></div>
     </aside>

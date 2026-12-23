@@ -395,6 +395,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         get: (ref: MockDocRef) => Promise<{
           id: string;
           exists: boolean;
+          readTime: { toMillis: () => number; toDate: () => Date };
           data: () => StoredDoc | undefined;
         }>;
         set: (ref: MockDocRef, payload: StoredDoc, options?: SetOptions) => void;
@@ -422,10 +423,12 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             return (ref as { get: () => Promise<never> }).get();
           }
           const docRef = ref as MockDocRef;
+          const readAt = Date.now();
           countRead(docRef.__collection);
           return {
             id: docRef.id,
             exists: Boolean(readDoc(docRef.__collection, docRef.id)),
+            readTime: { toMillis: () => readAt, toDate: () => new Date(readAt) },
             data: () => readDoc(docRef.__collection, docRef.id),
             ref: docRef,
           };

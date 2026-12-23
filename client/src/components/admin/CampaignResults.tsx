@@ -10,6 +10,10 @@ export function RangePicker({ apply }: { apply: (range: WindowInput) => void }) 
   const [error, fail] = useState(false);
   return <details className="visit-panel"><summary>Campaign performance · custom dates and costs</summary>
     <p>Choose a completed interval within the last 30 days. Use the same clock as your spend report. Changing the zone keeps the clock times you entered.</p>
+    <button type="button" className="staff-text-button" onClick={() => {
+      fail(false);
+      set({ from: "2027-01-04T20:04", until: "2027-01-11T20:04", zone: "America/Chicago" });
+    }}>Fill scheduled TX + CA week · Jan 4–11, 2027, Central time</button>
     <form className="visit-cost-inputs" onSubmit={e => {
       e.preventDefault();
       if (!parseWindow(draft, Date.now())) return fail(true);
@@ -27,7 +31,7 @@ export function RangePicker({ apply }: { apply: (range: WindowInput) => void }) 
 }
 
 const money = (n: number | null) => n === null ? "—" : n.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const fields = { impressions: "Impressions", reach: "Reach", clicks: "Link clicks", landings: "Landing views" } as const;
+const fields = { impressions: "Impressions", reach: "Reach", clicks: "Link clicks", outbound: "Outbound clicks", landings: "Landing views" } as const;
 const keys = Object.keys(fields) as (keyof typeof fields)[];
 type Save = (row: AdEntry) => Promise<boolean>;
 
@@ -128,8 +132,8 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
     </div>
     <p>The arm count includes fixed and mobile arms on the credited task. Cost divides spend by linked, qualified sites. Pending reviews can change which ad gets credit, so costs wait for all linked reviews. A dash means insufficient data.</p>
     <details className="visit-panel"><summary>Delivery and verified signups by ad</summary>
-    <div className="visit-table" role="region" aria-label="Campaign performance" tabIndex={0}>
-      <table className="staff-table"><thead><tr>{["Ad", "Spend", "Sessions", "Checks", "Verified", "Signup rate", "Cost / verified", "CTR", "CPC", "CPM", "Reach", "Landing views"].map(title =>
+    <div className="visit-table" role="region" aria-label="Delivery and verified signups by ad" tabIndex={0}>
+      <table className="staff-table"><thead><tr>{["Ad", "Spend", "Sessions", "Checks", "Verified", "Signup rate", "Cost / verified", "CTR", "CPC", "CPM", "Reach", "Frequency", "Outbound clicks", "Landing views", "Landing / outbound"].map(title =>
         <th key={title} scope="col">{title}</th>)}</tr></thead><tbody>
         {ads.map(ad => {
           const row = metaAds.find(r => r.ad === ad);
@@ -141,18 +145,43 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
             <td>{!partial && row?.sessions ? (100 * row.verified / row.sessions).toFixed(1) + "%" : "—"}</td>
             <td>{money(cost?.perVerified ?? null)}</td>
             <td>{cost?.ctr != null ? (cost.ctr * 100).toFixed(2) + "%" : "—"}</td>
-            <td>{money(cost?.cpc ?? null)}</td><td>{money(cost?.cpm ?? null)}</td><td>{entry?.reach ?? "—"}</td><td>{entry?.landings ?? "—"}</td></tr>;
+            <td>{money(cost?.cpc ?? null)}</td><td>{money(cost?.cpm ?? null)}</td><td>{entry?.reach ?? "—"}</td>
+            <td>{entry?.reach && entry.impressions !== undefined ? (entry.impressions / entry.reach).toFixed(2) : "—"}</td>
+            <td>{entry?.outbound ?? "—"}</td><td>{entry?.landings ?? "—"}</td>
+            <td>{entry?.outbound && entry.landings !== undefined ? (100 * entry.landings / entry.outbound).toFixed(1) + "%" : "—"}</td></tr>;
         })}
       </tbody></table>
     </div>
     <p>Totals cover the ads shown. Combined costs require spend for each ad. Enter 0 for an ad with confirmed zero spend. Missing spend or zero signups leave the comparison inconclusive.</p>
     </details>
     {costs && !costs.truncated && save && <EntryForm ads={ads} entries={entries} save={save} />}
+    {costs?.history?.length ? <details className="visit-panel"><summary>Previous spend entries</summary>
+      <p>Up to 20 earlier revisions per ad in this interval. Only the current revision counts toward total spend.</p>
+      <div className="visit-table" tabIndex={0} role="region" aria-label="Spend history">
+        <table className="staff-table"><thead><tr>{["Ad", "Revision", "Saved (UTC)", "Spend", ...Object.values(fields)].map(field => <th key={field}>{field}</th>)}</tr></thead>
+        <tbody>{costs.history.map(r => <tr key={r.ad + "-" + r.revision}>
+          <th scope="row">{creativeNames[r.ad] ?? r.ad}</th><td>{r.revision}</td><td>{new Date(r.updatedAt).toISOString().slice(0, 16).replace("T", " ")}</td>
+          <td>{money(r.cents / 100)}</td>{keys.map(k => <td key={k}>{r[k] ?? "—"}</td>)}
+        </tr>)}</tbody></table>
+      </div>
+    </details> : null}
+    <details className="visit-panel"><summary>Tasks submitted by ad</summary>
+      <p>Consented checks with a current ad link, grouped by the task the assessment identified. Counts include retries and exclude staff tests and video supplements. One visit can include multiple checks.</p>
+      {!usage?.tasks ? <p>Task breakdown unavailable.</p> : !usage.tasks.length ? <p>No eligible checks in this interval.</p> :
+        <div className="visit-table" tabIndex={0} role="region" aria-label="Task mix"><table className="staff-table">
+          <thead><tr>{["Ad", "Task category", "Checks", "Failed", "Retries", "Retry share"].map(field => <th key={field}>{field}</th>)}</tr></thead>
+          <tbody>{usage.tasks.map(row => <tr key={row.ad + row.category}><th scope="row">{creativeNames[row.ad] ?? row.ad}</th>
+            <td>{row.category}</td><td>{row.checks}</td><td>{row.failures}</td><td>{row.retries}</td><td>{(100 * row.retries / row.checks).toFixed(1)}%</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </details>
     <details className="visit-panel"><summary>AI usage and estimated cost</summary>
       <p>All archived job check attempts during this interval, including retries. Separate video processing charges are excluded.</p>
       {usage ? <>
         {usage.truncated && <p role="alert">Only the first 10,000 attempts are included.</p>}
         <p>{usage.attempts} attempts · {usage.completed} completed · {usage.failed} failed · {usage.slow} over 10 seconds · {usage.retries} retries · {usage.videoPasses} video rechecks</p>
+        <p>{usage.staff ?? 0} marked staff attempts included in operational usage.
+          {usage.p50Ms !== undefined && usage.p95Ms !== undefined && <> Median {(usage.p50Ms / 1000).toFixed(1)} s · 95th percentile {(usage.p95Ms / 1000).toFixed(1)} s for timed attempts.</>}</p>
         {usage.models.map(model => <ModelEstimate key={model.model} usage={model} />)}
       </> : <p>Usage unavailable.</p>}
     </details>

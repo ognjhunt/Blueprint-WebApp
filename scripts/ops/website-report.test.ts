@@ -68,3 +68,17 @@ it("reports optional city completion without projecting the city, email, role or
   expect(result.analysis?.signupDetails).toEqual({ cityKnown: 1, withCity: 1, codeStarted: 1, verifiedAfterCode: 1 });
   expect(JSON.stringify(result)).not.toContain("Plano");
 });
+
+it("applies the server's retrospective QA classification before daily conversion counts", async () => {
+  const now = 3 * 86_400_000;
+  const [latest] = await completedDays(now, async query => {
+    const start = query.where.compositeFilter.filters[0].fieldFilter.value.integerValue;
+    return ["qa", "external"].map(session => ({ document: { fields: {
+      id: { stringValue: session }, analytics: { booleanValue: true }, page: { stringValue: "home" },
+      name: { stringValue: "check_completed" }, at: { integerValue: start },
+      visitor: { stringValue: "browser" }, session: { stringValue: session },
+    } } }));
+  }, async events => events.map(e => e.session === "qa" ? { ...e, internalTest: true } : e));
+  expect(latest.totals).toMatchObject({ sessions: 1, checks: 1 });
+  expect(latest.analysis?.excluded).toBe(1);
+});

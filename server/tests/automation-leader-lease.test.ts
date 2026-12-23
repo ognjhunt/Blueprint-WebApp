@@ -1,63 +1,17 @@
 // @vitest-environment node
-//
-// Leader election for the ops automation scheduler: exactly one instance may
-// hold the "ops-automation-leader" lease at a time (Redis SET NX PX when Redis
-// is configured, Firestore transaction lease otherwise), non-holders keep
-// retrying, and a released or expired lease is claimable by another instance.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createAutomationLeaderLease,
   releaseAutomationLeases,
   type LeaseFirestoreClient,
-  type LeaseRedisClient,
 } from "../utils/automationLeaderLease";
 
-function makeFakeRedis() {
-  const store = new Map<string, { value: string; expiresAtMs: number }>();
-  let nowMs = 0;
-  const alive = (key: string) => {
-    const entry = store.get(key);
-    if (!entry) {
-      return null;
-    }
-    if (entry.expiresAtMs <= nowMs) {
-      store.delete(key);
-      return null;
-    }
-    return entry;
-  };
-  const client: LeaseRedisClient = {
-    set: async (key, value, options) => {
-      if (options.NX && alive(key)) {
-        return null;
-      }
-      store.set(key, { value, expiresAtMs: nowMs + options.PX });
-      return "OK";
-    },
-    eval: async (script, { keys, arguments: args }) => {
-      const entry = alive(keys[0]);
-      if (!entry || entry.value !== args[0]) {
-        return 0;
-      }
-      if (script.includes("pexpire")) {
-        entry.expiresAtMs = nowMs + Number(args[1]);
-        return 1;
-      }
-      store.delete(keys[0]);
-      return 1;
-    },
-  };
-  return {
-    client,
-    holder: (key: string) => alive(key)?.value ?? null,
-    advance: (ms: number) => {
-      nowMs += ms;
-    },
-  };
-}
+import { sendRateLimitedOpsAlert } from "../utils/opsProcessAlerts";
 
-function makeFakeFirestore() {
+vi.mock("../utils/opsProcessAlerts", () => ({ sendRateLimitedOpsAlert: vi.fn() }));
+
+function makeFakeFirestore(storeNow = Date.now) {
   const docs = new Map<string, Record<string, unknown>>();
   let txChain: Promise<unknown> = Promise.resolve();
   const firestore: LeaseFirestoreClient = {
@@ -73,6 +27,7 @@ function makeFakeFirestore() {
             const data = docs.get(ref.__path);
             return {
               exists: Boolean(data),
+              readTime: { toMillis: storeNow, toDate: () => new Date(storeNow()) },
               data: () => (data ? { ...data } : undefined),
             };
           },
@@ -99,6 +54,7 @@ function makeFakeFirestore() {
   };
   return {
     firestore,
+    docs,
     holder: () =>
       (docs.get("opsAutomationLeases/ops-automation-leader")?.holder_id as
         | string
@@ -109,91 +65,18 @@ function makeFakeFirestore() {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
-describe("automation leader lease (Redis)", () => {
-  it("grants the lease to one instance and keeps the other in standby", async () => {
-    const redis = makeFakeRedis();
-    const first = createAutomationLeaderLease({
-      instanceId: "instance-a",
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-    const second = createAutomationLeaderLease({
-      instanceId: "instance-b",
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-
-    expect(await first.tick()).toBe(true);
-    expect(await second.tick()).toBe(false);
-    expect(first.isLeader()).toBe(true);
-    expect(second.isLeader()).toBe(false);
-    expect(redis.holder("ops-automation-leader")).toBe("instance-a");
-
-    // Renewal keeps the same holder.
-    expect(await first.tick()).toBe(true);
-    expect(redis.holder("ops-automation-leader")).toBe("instance-a");
-  });
-
-  it("lets a standby instance take over after the lease expires", async () => {
-    const redis = makeFakeRedis();
-    const first = createAutomationLeaderLease({
-      instanceId: "instance-a",
-      ttlMs: 60_000,
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-    const second = createAutomationLeaderLease({
-      instanceId: "instance-b",
-      ttlMs: 60_000,
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-
-    expect(await first.tick()).toBe(true);
-    redis.advance(61_000);
-    expect(await second.tick()).toBe(true);
-    expect(redis.holder("ops-automation-leader")).toBe("instance-b");
-    // The stale leader loses the lease on its next tick.
-    expect(await first.tick()).toBe(false);
-  });
-
-  it("releases the lease on stop so another instance can acquire immediately", async () => {
-    const redis = makeFakeRedis();
-    const first = createAutomationLeaderLease({
-      instanceId: "instance-a",
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-    const second = createAutomationLeaderLease({
-      instanceId: "instance-b",
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-
-    expect(await first.tick()).toBe(true);
-    await first.stop();
-    expect(redis.holder("ops-automation-leader")).toBeNull();
-    expect(await second.tick()).toBe(true);
-  });
-});
-
-describe("automation leader lease (Firestore fallback)", () => {
+describe("Firestore scheduler lease", () => {
   it("grants the lease via transaction and blocks a second holder until expiry", async () => {
     let nowMs = 1_000_000;
-    const backing = makeFakeFirestore();
+    const backing = makeFakeFirestore(() => nowMs);
     const first = createAutomationLeaderLease({
       instanceId: "instance-a",
       ttlMs: 60_000,
       now: () => nowMs,
-      getRedisClient: () => null,
       getFirestore: () => backing.firestore,
       isForced: () => false,
     });
@@ -201,7 +84,6 @@ describe("automation leader lease (Firestore fallback)", () => {
       instanceId: "instance-b",
       ttlMs: 60_000,
       now: () => nowMs,
-      getRedisClient: () => null,
       getFirestore: () => backing.firestore,
       isForced: () => false,
     });
@@ -221,11 +103,18 @@ describe("automation leader lease (Firestore fallback)", () => {
     expect(backing.holder()).toBe("instance-b");
   });
 
+  it("does not replace a foreign holder whose recorded expiry cannot be read", async () => {
+    const backing = makeFakeFirestore();
+    backing.docs.set("opsAutomationLeases/ops-automation-leader", { holder_id: "existing", expires_at_ms: "bad" });
+    const lease = createAutomationLeaderLease({ getFirestore: () => backing.firestore });
+    expect(await lease.tick()).toBe(false);
+    expect(backing.holder()).toBe("existing");
+  });
+
   it("clears the holder on stop", async () => {
     const backing = makeFakeFirestore();
     const lease = createAutomationLeaderLease({
       instanceId: "instance-a",
-      getRedisClient: () => null,
       getFirestore: () => backing.firestore,
       isForced: () => false,
     });
@@ -238,7 +127,6 @@ describe("automation leader lease (Firestore fallback)", () => {
   it("fails closed when the transaction errors", async () => {
     const lease = createAutomationLeaderLease({
       instanceId: "instance-a",
-      getRedisClient: () => null,
       getFirestore: () =>
         ({
           collection: () => ({ doc: () => ({}) }),
@@ -255,55 +143,102 @@ describe("automation leader lease (Firestore fallback)", () => {
 });
 
 describe("automation leader lease (defaults and overrides)", () => {
-  it("acts as leader when no coordination store is available", async () => {
-    const lease = createAutomationLeaderLease({
-      getRedisClient: () => null,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-    expect(await lease.tick()).toBe(true);
-    expect(lease.isLeader()).toBe(true);
+  it("stays idle without a coordination store, even if Redis is configured", async () => {
+    vi.stubEnv("REDIS_URL", "redis://unused.invalid");
+    const lease = createAutomationLeaderLease({ getFirestore: () => null });
+    expect(await lease.tick()).toBe(false);
+    expect(lease.isLeader()).toBe(false);
   });
 
-  it("honors the force-leader kill switch even without acquiring the lease", async () => {
-    const redis = makeFakeRedis();
-    const holder = createAutomationLeaderLease({
-      instanceId: "instance-a",
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-      isForced: () => false,
-    });
-    expect(await holder.tick()).toBe(true);
-
+  it("allows a local override until stopped and ignores it in production", async () => {
     vi.stubEnv("BLUEPRINT_OPS_AUTOMATION_FORCE_LEADER", "true");
-    const forced = createAutomationLeaderLease({
-      instanceId: "instance-b",
-      getRedisClient: () => redis.client,
-      getFirestore: () => null,
-    });
+    const forced = createAutomationLeaderLease({ getFirestore: () => null });
     expect(forced.isLeader()).toBe(true);
     expect(await forced.tick()).toBe(true);
+    await forced.stop();
+    expect(forced.isLeader()).toBe(false);
+
+    vi.stubEnv("NODE_ENV", "production");
+    const deployed = createAutomationLeaderLease({ getFirestore: () => null });
+    expect(deployed.isLeader()).toBe(false);
+    expect(await deployed.tick()).toBe(false);
   });
 
-  it("falls back to Firestore when Redis errors", async () => {
+  it("renews once per minute and stops polling after shutdown", async () => {
+    vi.useFakeTimers();
     const backing = makeFakeFirestore();
-    const lease = createAutomationLeaderLease({
-      instanceId: "instance-a",
-      getRedisClient: () =>
-        ({
-          set: async () => {
-            throw new Error("redis down");
-          },
-          eval: async () => {
-            throw new Error("redis down");
-          },
-        }) as LeaseRedisClient,
-      getFirestore: () => backing.firestore,
-      isForced: () => false,
-    });
+    const transactions = vi.spyOn(backing.firestore, "runTransaction");
+    const lease = createAutomationLeaderLease({ getFirestore: () => backing.firestore });
+    lease.start();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(transactions).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(transactions).toHaveBeenCalledTimes(2);
+    await lease.stop();
+    expect(transactions).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(transactions).toHaveBeenCalledTimes(3);
+  });
 
+  it("recovers from quota exhaustion without giving work to two instances", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    let nowMs = 500;
+    const now = () => nowMs;
+    const backing = makeFakeFirestore(now);
+    const first = createAutomationLeaderLease({ instanceId: "first", now, getFirestore: () => backing.firestore });
+    const second = createAutomationLeaderLease({ instanceId: "second", now, getFirestore: () => backing.firestore });
+    expect(await first.tick()).toBe(true);
+
+    const transactions = vi.spyOn(backing.firestore, "runTransaction");
+    transactions.mockRejectedValueOnce(Object.assign(new Error("quota"), { code: 8 }));
+    expect(await first.tick()).toBe(false);
+    expect(first.isLeader()).toBe(false);
+    expect(sendRateLimitedOpsAlert).toHaveBeenCalledTimes(1);
+    nowMs += 299_999;
+    expect(await first.tick()).toBe(false);
+    expect(transactions).toHaveBeenCalledTimes(1);
+
+    expect(await second.tick()).toBe(true);
+    nowMs++;
+    const processed: string[] = [];
+    for (const lease of [first, second]) {
+      if (await lease.tick()) processed.push(lease.instanceId);
+    }
+    expect(processed).toEqual(["second"]);
+    await second.stop();
+    expect(await first.tick()).toBe(true);
+    await first.stop();
+  });
+
+  it("expires local ownership during a hung renewal and coalesces overlapping ticks", async () => {
+    let nowMs = 0;
+    const backing = makeFakeFirestore(() => nowMs);
+    const lease = createAutomationLeaderLease({ now: () => nowMs, getFirestore: () => backing.firestore });
     expect(await lease.tick()).toBe(true);
-    expect(backing.holder()).toBe("instance-a");
+    let finish!: (value: boolean) => void;
+    const late = new Promise<boolean>(resolve => { finish = resolve; });
+    const renewal = vi.spyOn(backing.firestore, "runTransaction").mockReturnValueOnce(late);
+    const pending = lease.tick();
+    expect(lease.tick()).toBe(pending);
+    expect(renewal).toHaveBeenCalledTimes(1);
+    nowMs += 120_001;
+    expect(lease.isLeader()).toBe(false);
+    finish(true);
+    expect(await pending).toBe(false);
+    await lease.stop();
+  });
+
+  it("compares expiry in Firestore time across instances with different clocks", async () => {
+    let storeNow = 500;
+    const backing = makeFakeFirestore(() => storeNow);
+    const first = createAutomationLeaderLease({ now: () => storeNow, getFirestore: () => backing.firestore });
+    const ahead = createAutomationLeaderLease({ now: () => storeNow + 9_000_000, getFirestore: () => backing.firestore });
+    expect(await first.tick()).toBe(true);
+    expect(await ahead.tick()).toBe(false);
+    storeNow += 120_001;
+    expect(await ahead.tick()).toBe(true);
+    await first.stop();
+    expect(backing.holder()).toBe(ahead.instanceId);
   });
 });
 
@@ -316,7 +251,7 @@ describe("handing back leases at shutdown (audit R2, 2026-12-02)", () => {
       collection: backing.firestore.collection,
       runTransaction: async (update) => { await held; return backing.firestore.runTransaction(update); },
     };
-    const lease = createAutomationLeaderLease({ instanceId: "instance-a", getRedisClient: () => null,
+    const lease = createAutomationLeaderLease({ instanceId: "instance-a",
       getFirestore: () => slow, isForced: () => false });
     const renewal = lease.tick();
     const stopped = lease.stop();
@@ -334,7 +269,7 @@ describe("handing back leases at shutdown (audit R2, 2026-12-02)", () => {
   it("hands back every lease this process started, so the next instance can take each at once", async () => {
     const backing = makeFakeFirestore();
     const leases = ["ops-automation-leader", "website-job-window-sweep-leader"].map(leaseName => createAutomationLeaderLease({
-      leaseName, instanceId: "old-instance", getRedisClient: () => null, getFirestore: () => backing.firestore, isForced: () => false }));
+      leaseName, instanceId: "old-instance", getFirestore: () => backing.firestore, isForced: () => false }));
     for (const lease of leases) {
       lease.start();
       await vi.waitFor(() => expect(lease.isLeader()).toBe(true));
@@ -342,7 +277,7 @@ describe("handing back leases at shutdown (audit R2, 2026-12-02)", () => {
     await releaseAutomationLeases();
     expect(leases.map(lease => lease.isLeader())).toEqual([false, false]);
     const next = createAutomationLeaderLease({ leaseName: "website-job-window-sweep-leader", instanceId: "new-instance",
-      getRedisClient: () => null, getFirestore: () => backing.firestore, isForced: () => false });
+      getFirestore: () => backing.firestore, isForced: () => false });
     expect(await next.tick()).toBe(true);
   });
 
@@ -357,7 +292,7 @@ describe("handing back leases at shutdown (audit R2, 2026-12-02)", () => {
         return new Promise<T>(() => undefined);
       },
     };
-    const lease = createAutomationLeaderLease({ leaseName: "silent", instanceId: "instance-a", getRedisClient: () => null,
+    const lease = createAutomationLeaderLease({ leaseName: "silent", instanceId: "instance-a",
       getFirestore: () => silent, isForced: () => false });
     lease.start();
     await vi.waitFor(() => expect(lease.isLeader()).toBe(true));

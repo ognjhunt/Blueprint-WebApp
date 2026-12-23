@@ -5,13 +5,15 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { GoogleAuth } from "google-auth-library";
+import { Firestore } from "firebase-admin/firestore";
+import { applyStaffClassifications } from "../../server/utils/measurementQa";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import { buildMeasurementReport } from "../../server/utils/measurementReport";
 
 const day = 86_400_000;
 const limit = 10_000;
 const fields = ["id", "visitor", "session", "returning", "analytics", "at", "name", "page", "device",
-  "depth", "activeMs", "target", "cityProvided", "tags.source", "tags.ad", "tags.adset", "tags.campaign"];
+  "depth", "activeMs", "target", "cityProvided", "internalTest", "tags.medium", "tags.source", "tags.placement", "tags.asset", "tags.ad", "tags.adset", "tags.campaign"];
 
 type Field = { integerValue?: string; stringValue?: string; booleanValue?: boolean; mapValue?: { fields?: Record<string, Field> } };
 type Row = { document?: { fields?: Record<string, Field> } };
@@ -28,7 +30,7 @@ export function queryForDay(start: number) {
   };
 }
 
-export function dailySummary(rows: Row[], start: number) {
+function readRows(rows: Row[]) {
   const records = rows.flatMap(row => row.document?.fields ? [row.document.fields] : []);
   const events = records.slice(0, limit).map(record => {
     const tags = record.tags?.mapValue?.fields;
@@ -36,13 +38,21 @@ export function dailySummary(rows: Row[], start: number) {
       ...Object.fromEntries(Object.entries(record).map(([k,v]) => [
         k, v.integerValue !== undefined ? Number(v.integerValue) : v.stringValue ?? v.booleanValue,
       ])),
-      tags: { source: tags?.source?.stringValue, ad: tags?.ad?.stringValue, adset: tags?.adset?.stringValue,
+      tags: { source: tags?.source?.stringValue, medium: tags?.medium?.stringValue, placement: tags?.placement?.stringValue, asset: tags?.asset?.stringValue, ad: tags?.ad?.stringValue, adset: tags?.adset?.stringValue,
         campaign: tags?.campaign?.stringValue }, replay: false, marketing: false,
     } as MeasurementEvent;
   });
+  return { events, truncated: records.length > limit };
+}
+
+export function dailySummary(rows: Row[], start: number) {
+  return summarize(readRows(rows), start);
+}
+
+function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, start: number) {
   const { from, truncated, analysis, totals, pages, clicks, interactions, funnel, typingFunnel, metaAds, devices, findings } =
-    buildMeasurementReport({ events, truncated: records.length > limit, days: 1, now: start + day - 1 });
-  if (records.length && !totals.sessions && !analysis.excluded) throw new Error("Unrecognized measurement schema");
+    buildMeasurementReport({ ...sample, days: 1, now: start + day - 1 });
+  if (sample.events.length && !totals.sessions && !analysis.excluded) throw new Error("Unrecognized measurement schema");
   if (!totals.sessions) return { dateUTC: from, truncated, excluded: analysis.excluded, status: "No consenting visits observed. Traffic and tracking status unknown." };
   const step = analysis.signup[2];
   const guidance = truncated ? "Partial day sample. Do not compare conversion rates."
@@ -60,11 +70,13 @@ export function compareDays(latest: ReturnType<typeof dailySummary>, previous: R
     unknownSource: latest.analysis.attribution.unknown.sessions - previous.analysis.attribution.unknown.sessions };
 }
 
-export async function completedDays(now: number, read: (query: ReturnType<typeof queryForDay>) => Promise<Row[]>) {
+export async function completedDays(now: number, read: (query: ReturnType<typeof queryForDay>) => Promise<Row[]>,
+  classify: (events: MeasurementEvent[]) => Promise<MeasurementEvent[]> = async events => events) {
   const today = Math.floor(now / day) * day;
   const results = [];
   for (const start of [today - day, today - 2 * day]) {
-    results.push(dailySummary(await read(queryForDay(start)), start));
+    const sample = readRows(await read(queryForDay(start)));
+    results.push(summarize({ ...sample, events: await classify(sample.events) }, start));
   }
   const [latest, previous] = results;
   return [{ ...latest, changeVsPriorDay: compareDays(latest, previous) }, previous] as const;
@@ -78,11 +90,16 @@ async function main() {
   const auth = new GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/datastore"] });
   const client = await auth.getClient();
   const url = "https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents:runQuery";
-  const results = await completedDays(Date.now(), async structuredQuery => {
+  const db = new Firestore({ projectId: project, credentials, preferRest: true });
+  const now = Date.now();
+  // The read-only CLI runs outside the server. Resolve historical outcome IDs with
+  // production signing rules, even when the caller's NODE_ENV is development.
+  const env = { ...process.env, NODE_ENV: "production" };
+  const results = await completedDays(now, async structuredQuery => {
     const { data } = await client.request<Row[]>({ url, method: "POST", data: { structuredQuery },
       retry: false, timeout: 25000 });
     return data;
-  });
+  }, events => applyStaffClassifications(db, events, now, env));
   console.log(JSON.stringify(results, null, 2));
 }
 
