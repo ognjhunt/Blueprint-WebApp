@@ -109,3 +109,21 @@ commit a snapshot made on your machine. Exit codes: 0 nothing changed, 2 somethi
 
 Before telling customers about follow-up widely, do one full round trip with a test mailbox: save a request, verify it,
 send yourself an approved update, open the review link, then delete the request with the stop code.
+
+## Private follow-up in the staff console
+
+The application and the public watch CLI share the page reader and change detector. They keep separate baselines. The application uses a fixed list of public pages and deterministic rules. It calls no language model and submits no job data to providers.
+
+- Both switches in `.env.example` default to off. On the production recovery worker, `FULLSHIFT_WEEKLY_RESEARCH=1` enables a weekly scan. The worker checks hourly, starting a new week on Monday at 07:00 UTC. It catches up after downtime. A lease prevents overlap. A local run can exercise the same loop with fixture pages in `server/tests/weekly-research.test.ts`.
+- The first read records a baseline. The next scan compares page text, proposes changes and lists reasons to doubt each claim. A missing or failed source puts its drafts on hold. Only recent, dated changes from the allowed list can be reviewed. Keep private data out of public research.
+- Under **Jobs → Waitlist and requests → Open research**, compare the needs by job type with the source list. Check the original page, date, assistance, failures, sustained output and relevance. Reject stale or unsupported claims. Classify only the demonstrated step. A trial reported by a company still needs independent validation. Withdraw the finding if the evidence changes.
+- **Drafts** compares findings with eligible private requests on demand. Read the private context separately from the outgoing preview. A generic illustration conveys the task. The linked public source is the evidence. Discard a poor fit. Never infer a provider match from a demo.
+- **Delivery** stays off until a separate production setting, `FULLSHIFT_RESEARCH_MAIL=1`, is enabled. The scan never sends. Each individual message still needs review and approval. The scheduler retries only previously authorized messages. Sandbox mode writes to an isolated test inbox. Do not enable either production switch for local tests.
+- **Introductions** records the customer request. Confirm the provider’s interest independently and obtain permission on both sides before sharing anything. Record each subsequent step only after it happens. This console never discloses the saved job to a provider.
+- Review misses each week. Check source gaps, overturned findings, actual provider responses and pilots. Summary figures cover active, eligible requests and can fall as requests expire or are withdrawn. An accepted message cannot prove a human read it. Reopens count requests, not email opens.
+
+### Research-only rollout
+
+On the production web service, set `FULLSHIFT_WEEKLY_RESEARCH=1`, `FULLSHIFT_TASK_MAIL_PAUSED=1` and `FULLSHIFT_RESEARCH_MAIL=0`. The startup log should report the pause and the weekly result should report the week, successes, baselines and failures. Check the staff research screen for unreadable sources. The public-page watch has no access to the mail transport.
+
+The hold blocks all private task deliveries including welcome, edit links, legacy codes, provider notices and scheduled retries. New signups receive no queued welcome to release later. The original tab can still edit or withdraw a new request for 30 minutes. Support can process deletion requests afterward. Other account mail is independent. Before lifting the hold, review outstanding deliveries. Only an explicit `FULLSHIFT_TASK_MAIL_PAUSED=0` permits task mail alongside the weekly scan. Keep research mail disabled until separately approved.

@@ -1,10 +1,15 @@
+import { priorities } from "../../client/src/lib/matchDetails";
+import { renderNote, type Note } from "./fieldNoteEmail";
+import { steps, type Milestone, type ResearchDeskData, type DispatchChoice } from "../../client/src/lib/researchDesk";
+import { composeResearch, progressFits, question, privateButton, welcomeSubject, welcomeText } from "./researchLetters";
+import { edition, findings, readWatch, researchSources, weeklyRun, decide } from "./weeklyResearch";
 import { isUntouchedExample } from "../../client/src/lib/jobExamples";
 import { opportunityDecision, type SavedDecision, type Decision } from "../../client/src/lib/opportunityReview";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
-import { ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { BARRIERS, PROGRESS_VERSION, ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
@@ -15,7 +20,7 @@ import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
-import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
+import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "./taskUpdateRuntime";
 import { purgeJobChecks } from "./jobCheckArchive";
 import { purgeJobCheckVideos } from "./jobCheckVideo";
 import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
@@ -45,6 +50,8 @@ async function recordFor(tx: FirebaseFirestore.Transaction, r: UpdateRequest) {
 }
 const codeHash = (r: UpdateRequest, code: string) =>
   posterEmailCodeHash("private-task-" + digest(r), posterEmailKey(r.email)!, code);
+// A public correlation label for voluntary replies. Never accepted as a credential.
+const reference = (nonce: string) => "FS-" + digest(["reply", nonce]).slice(0, 10).toUpperCase();
 const stopCode = (id: string, nonce: string) => id + "." + posterEmailCodeHash("private-stop", id, nonce);
 const stopLine = (id: string, nonce: string) =>
   finePrint(`Manage updates or stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`);
@@ -55,13 +62,19 @@ type ReviewLink = {
 };
 type Challenge = { code: string; tries: number; consentAt: number; jobOnly?: boolean };
 type RecordData = {
+  returnedAt?: number;
+  updates?: { key: string; at: number; channel: DispatchChoice["channel"] }[];
+  researchFailed?: string[];
+  invitation?: { sealed: RecordData["sealed"]; revision: string };
+  milestones?: { stage: Milestone; at: number; by?: string }[];
+  reportLink?: { hash: string; until: number };
   internalTest?: true;
   firstVerifiedAt?: number;
   manage?: { hash: string; until: number };
   welcomeFailed?: boolean;
   qualification?: SavedDecision | null;
   lookupKey?: string;
-  edit?: { hash: string; until: number };
+  edit?: { hash: string; until: number; inbox?: true };
   matchRevision?: string;
   reviewKeys?: string[];
   reviews?: ReviewLink[];
@@ -101,19 +114,26 @@ function active(row?: RecordData): row is Subscription {
 
 type Delivery = {
   key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
-  lock?: string; purpose?: "welcome" | "manage";
+  issue?: string; lock?: string; purpose?: "welcome" | "manage";
 };
-type Letter = { purpose?: Delivery["purpose"]; subject: string; text: string; html?: string; match?: { change: Change; preview: string; link?: ReviewLink } };
+type Letter = {
+  research?: { choice: DispatchChoice; preview: string };
+  reportLink?: RecordData["reportLink"];
+  invitation?: RecordData["invitation"];
+  purpose?: Delivery["purpose"]; subject: string; text: string; html?: string; match?: { change: Change; preview: string; link?: ReviewLink } };
 
 // Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
 // A retry must use the original bytes, including unsubscribe token, within Resend’s 24-hour window.
-async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
-  const key = digest([id, nonce, letter.match?.preview ?? "verify"]);
+async function enqueue(id: string, nonce: string, letter: Letter, now: number, design?: { note: Note; access?: string; stop: string }) {
+  const key = digest([id, nonce, letter.match?.preview ?? letter.research?.preview ?? "verify"]);
   const { subject, text } = letter;
-  const html = renderBrandedEmailHtml({ subject, text, unsubscribeUrl: commercialUnsubscribeUrl(text) });
+  const unsubscribeUrl = commercialUnsubscribeUrl(text);
+  const html = design && unsubscribeUrl
+    ? renderNote(design.note, { ...design, manage: appOrigin() + "/post#stop-updates", unsubscribe: unsubscribeUrl })
+    : renderBrandedEmailHtml({subject, text, unsubscribeUrl});
   const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutFinePrintMarks(text), html }),
     collection + "/" + id + "/" + key);
-  return { delivery: { key, sealed, ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
+  return { delivery: { key, sealed, ...(letter.research?.choice.channel === "roundup" ? { issue: letter.research.choice.month } : {}), ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
 }
 
 const randomToken = () => randomBytes(20).toString("hex") + "." + randomBytes(32).toString("hex");
@@ -124,7 +144,7 @@ const editLease = (token: string, now: number) => ({ hash: digest(token), until:
 async function managementLetter(id: string, nonce: string, email: string, now: number, welcome: boolean) {
   const token = id + "." + randomBytes(32).toString("hex");
   const intro = welcome
-    ? "We’ll email you when we find a match for your job. You don’t need to do anything else."
+    ? welcomeText + "\n\nReply reference " + reference(nonce) + ". Remove the quoted message to keep your private link and stop code out of your reply."
     : "You asked for a new link to manage your Fullshift request.";
   const text = appendCommercialEmailFooter({ email, scope: "optional_updates",
     text: [intro, "This private link works once and expires in 24 hours. Don’t forward it.",
@@ -133,13 +153,14 @@ async function managementLetter(id: string, nonce: string, email: string, now: n
       stopLine(id, nonce)].join("\n\n") });
   return { manage: { hash: digest(token), until: now + 86400000 },
     ...await enqueue(id, randomBytes(24).toString("hex"), {
-      subject: welcome ? "You’re on the Fullshift list" : "Your private Fullshift edit link",
+      subject: welcome ? welcomeSubject : "Your private Fullshift edit link",
       text, purpose: welcome ? "welcome" : "manage",
-    }, now) };
+    }, now, welcome ? {note:{type:"welcome",reference:reference(nonce)}, access:appOrigin() + "/post#edit-updates=" + token,
+      stop:stopCode(id, nonce)} : undefined) };
 }
 
 async function mailBudget(email: string, ip: string) {
-  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || !privateEmailAvailable())) throw new Error("Mail unavailable");
+  if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || (!taskMailPaused() && !privateEmailAvailable()))) throw new Error("Mail unavailable");
   // Share caps with the legacy code path. Changing endpoints cannot double the allowance.
   const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps: [
     { name: "task_verification_address", subject: mailboxSubject(email), limit: 5 },
@@ -171,16 +192,32 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
       lookupKey: lookupKey(r), sent: [], expires_at: new Date(now + YEAR), edit: editLease(token, now),
       ...(test ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
         evidence: [], responsibility: "unknown", reviewedAt: now } } : {}),
-      ...await managementLetter(ref.id, nonce, r.email, now, true),
+      ...(taskMailPaused() ? {} : await managementLetter(ref.id, nonce, r.email, now, true)),
     };
     tx.set(ref, saved);
     return { id: ref.id, at: now, internalTest: test };
   });
-  if (joined) await dispatch(joined.id);
+  if (joined && !taskMailPaused()) await dispatch(joined.id);
   return { token, limited: false, joined };
 }
 
+// Only the original, short-lived signup lease can withdraw that one request.
+// Never grant control over other subscriptions at the same (unverified) address.
+export async function withdrawNew(token: string) {
+  const db = database();
+  const [found] = (await db.collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
+  if (!found) return false;
+  return db.runTransaction(async tx => {
+    const row = (await tx.get(found.ref)).data() as RecordData | undefined;
+    if (row?.status !== "waitlisted" || !row.edit || row.edit.inbox || row.edit.until <= Date.now()
+      || !same(row.edit.hash, digest(token))) return false;
+    tx.delete(found.ref);
+    return true;
+  });
+}
+
 export async function requestEditLink(token: string, ip: string) {
+  if (taskMailPaused()) return false;
   const id = token.split(".")[0], store = database(), ref = store.collection(collection).doc(id);
   const row = (await ref.get()).data() as RecordData | undefined;
   if (!active(row) || !same(stopCode(id, row.nonce), token)) return false;
@@ -201,17 +238,21 @@ export async function openEditLink(token: string) {
   return store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     const now = Date.now();
-    if (!active(row) || !row.manage || row.manage.until <= now || !same(row.manage.hash, digest(token))) return null;
+    if (!active(row)) return null;
+    const proof = [row.manage, row.reportLink].find(link => link && link.until > now && same(link.hash, digest(token)));
+    if (!proof) return null;
     const {kind, task, state, city, criterion, details, email} = await unseal(id, row);
     if (await isEmailSuppressed(email, "optional_updates", tx)) return null;
     const editToken = randomToken();
-    const {manage, ...saved} = row;
-    tx.set(ref, {...saved, edit: editLease(editToken, now)});
-    return {kind, task, state, city, criterion, details, editToken};
+    const {manage, reportLink, ...saved} = row;
+    const offer = await currentInvitation(tx, id, row).catch(() => undefined);
+    tx.set(ref, {...saved, returnedAt: now, edit: { ...editLease(editToken, now), inbox: true }});
+    return {kind, task, state, city, criterion, details, editToken, offer, reference:reference(row.nonce)};
   });
 }
 
 export async function requestUpdate(r: UpdateRequest, ip: string, internalTest = false) {
+  if (taskMailPaused()) throw new Error("Mail unavailable");
   if (r.consent !== UPDATE_VERSION) throw new Error("Wrong verification terms");
   const store = database();
   if (!(await mailBudget(r.email, ip)).allowed) return;
@@ -436,7 +477,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   let query = database().collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
-  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; alerts: number; queued: boolean; failed: number })[] = [];
+  const rows: (Omit<UpdateRequest, "consent" | "email"> & { id: string; version: string; qualification?: SavedDecision; internalTest?: boolean; verifiedAt?: number; waitlistedAt?: number; welcomeFailed?: boolean; reference: string; alerts: number; queued: boolean; failed: number })[] = [];
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
@@ -450,7 +491,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
         ...(row.internalTest ? { internalTest: true } : {}),
         ...(row.status === "verified" ? { verifiedAt: row.verifiedAt }
           : { waitlistedAt: row.waitlistedAt, welcomeFailed: row.welcomeFailed }),
-        alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
+        reference:reference(row.nonce), alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
     }
   }
   return { rows, cursor: docs.length === 50 ? docs[49].id : null };
@@ -474,7 +515,7 @@ export async function savedUpdate(token: string) {
   // A stop code alone must never unlock private answers submitted without inbox proof.
   if (row.status === "waitlisted") {
     const r = await readable(id, row, opened);
-    return { waitlisted: true, verified: false, until: row.waitlistedAt + YEAR, roundup: r?.roundup };
+    return { waitlisted: true, verified: false, until: row.waitlistedAt + YEAR, roundup: r?.roundup, progress: r?.progress };
   }
   const verified = active(row);
   const request = await readable(id, row, opened);
@@ -515,14 +556,16 @@ function markSent(row: Subscription, key: string, link?: ReviewLink) {
 }
 
 async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: RecordData, request: UpdateRequest, change: Change) {
-  if (!active(row)) return null;
+  if (!active(row) || (row.milestones?.length && "offer" in change && !change.plain)) return null;
   const update = await readChange(tx, request, signupAt(row), change);
   if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
   const subject = subjectFor(request);
-  return { subject, text: update.text, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
+  const text = update.text;
+  return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
 }
 
 export async function reviewChange(id: string, change: Change, approval?: string, reviewer?: string) {
+  if (approval && taskMailPaused()) return null;
   const store = database(), ref = store.collection(collection).doc(id);
   const result = await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
@@ -536,7 +579,20 @@ export async function reviewChange(id: string, change: Change, approval?: string
       if (!reviewer || approval !== preview) return null;
       const now = Date.now();
       let body = update.text;
+      let design: {note: Note; access:string; stop:string} | undefined;
       let link: ReviewLink | undefined;
+      let invitation: RecordData["invitation"];
+      let reportLink: RecordData["reportLink"];
+      if (row.status === "waitlisted" && "offer" in change && !change.plain) {
+        const access = reportAccess(id, now);
+        reportLink = access.link;
+        invitation = { sealed: await encryptBoundFieldValue(JSON.stringify({ change, preview, company: update.company }), collection + "/" + id + "/invitation"),
+          revision: row.matchRevision ?? "" };
+        if (!update.company || !update.summary) return null;
+        design = { note:{type:"offer",company:update.company,summary:update.summary,url:appOrigin()+"/companies/"+change.offer},
+          access:access.url,stop:stopCode(id,row.nonce) };
+        body = body.replace(privateButton, access.url);
+      }
       if (row.status === "verified" && "offer" in change && !change.plain) {
         const token = randomBytes(32).toString("hex"), hash = digest(token);
         const sealed = await encryptBoundFieldValue(JSON.stringify({ change, preview }), collection + "/" + id + "/review/" + hash);
@@ -545,7 +601,7 @@ export async function reviewChange(id: string, change: Change, approval?: string
       }
       const text = appendCommercialEmailFooter({ email: request.email, scope: "optional_updates",
         text: body + "\n\n" + stopLine(id, row.nonce) });
-      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, match: { change, preview, link } }, now),
+      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, invitation, reportLink, match: { change, preview, link } }, now, design),
         lastReview: { by: digest(reviewer), at: now, preview } });
     }
     return { subject, text: update.text, preview };
@@ -556,6 +612,7 @@ export async function reviewChange(id: string, change: Change, approval?: string
 
 const reportFailure = () => logger.error({ event: "task_update_dispatch_error" }, "Private update delivery needs attention");
 async function dispatch(id: string) {
+  if (taskMailPaused()) return;
   if (demoUpdatesEnabled()) return deliverOne(id);
   // The public receipt never waits for the provider. A process crash leaves the intent for recovery.
   if (productionUpdatesEnabled()) void deliverOne(id).catch(reportFailure);
@@ -567,6 +624,7 @@ function clearLetter(row: RecordData) {
 }
 
 export async function deliverOne(id: string) {
+  if (taskMailPaused()) return;
   const demo = demoUpdatesEnabled();
   if (!demo && !productionUpdatesEnabled()) return;
   const store = database(), ref = store.collection(collection).doc(id);
@@ -583,7 +641,9 @@ export async function deliverOne(id: string) {
     const letter: Letter = JSON.parse(await decryptBoundFieldValue(sealed, collection + "/" + id + "/" + key));
     const request = await unseal(id, row);
     const match = letter.match && await previewFor(tx, id, row, request, letter.match.change);
-    const valid = letter.match ? match && match.preview === letter.match.preview
+    const research = letter.research && active(row) && researchMode() !== "off"
+      ? await researchPreview(tx, id, row, request, letter.research.choice) : undefined;
+    const valid = letter.research ? research?.preview === letter.research.preview : letter.match ? match && match.preview === letter.match.preview
       : letter.purpose ? active(row) : canVerify(row);
     if (!valid || await isEmailSuppressed(request.email, "optional_updates", tx)) {
       tx.set(ref, clearLetter(row));
@@ -594,19 +654,24 @@ export async function deliverOne(id: string) {
       ...(letter.html ? { html: letter.html, ...CUSTOMER_JOB_EMAIL_IDENTITY } : {}) };
     if (demo) {
       tx.set(store.collection(mailbox).doc(id), { ...mail, expires_at: row.expires_at });
-      tx.set(ref, { ...clearLetter(row), ...(match && active(row) ? markSent(row, match.key, letter.match?.link) : {}) });
+      tx.set(ref, { ...clearLetter(row), ...(active(row) ? delivered(row, letter, match?.key, research?.key) : {}) });
       return;
     }
     tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1 } });
-    return { mail, key, changeKey: match?.key, reviewed: letter.match };
+    return { mail, key, changeKey: match?.key, reviewed: letter.match, letter, reportKey: research?.key };
   });
   if (!claim) return;
   // Provider pacing may have waited behind other mail. Check the lease and permission again
   // at the transport boundary. A withdrawal after provider acceptance cannot recall a message.
   const privateRecipient = () => store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
-    if (row?.delivery?.lock !== lock || !currentVersion(row) || row.delivery.until <= Date.now()
+    if (taskMailPaused() || row?.delivery?.lock !== lock || !currentVersion(row) || row.delivery.until <= Date.now()
       || !productionUpdatesEnabled() || await isEmailSuppressed(claim.mail.to, "optional_updates", tx)) return false;
+    if (claim.letter.research) {
+      if (!active(row) || researchMode() !== "live") return false;
+      const latest = await researchPreview(tx, id, row, await unseal(id, row), claim.letter.research.choice);
+      return latest?.preview === claim.letter.research.preview;
+    }
     if (!claim.reviewed) return row.delivery.purpose ? active(row) : canVerify(row);
     const fresh = await previewFor(tx, id, row, await unseal(id, row), claim.reviewed.change);
     return fresh?.preview === claim.reviewed.preview;
@@ -622,9 +687,10 @@ export async function deliverOne(id: string) {
     }
     const final = clearLetter(row);
     if (!result.sent && row.delivery.purpose === "welcome") final.welcomeFailed = true;
-    if (claim.changeKey && final.status !== "pending") {
-      if (result.sent) Object.assign(final, markSent(final, claim.changeKey, claim.reviewed?.link));
-      else final.failed = [...(final.failed ?? []), claim.changeKey];
+    if (final.status !== "pending") {
+      if (result.sent) Object.assign(final, delivered(final, claim.letter, claim.changeKey, claim.reportKey));
+      else if (claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
+      else if (claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
     }
     tx.set(ref, final);
   });
@@ -636,7 +702,10 @@ export async function deliverOne(id: string) {
 export function startTaskUpdateRecovery() {
   if (!productionUpdatesEnabled()) return () => undefined;
   let running: Promise<void> | undefined;
+  logger.info({ event: "weekly_research_config", enabled: process.env.FULLSHIFT_WEEKLY_RESEARCH === "1",
+    taskMailPaused: taskMailPaused(), researchMail: researchMode() }, "Weekly research configuration");
   async function recover() {
+    if (taskMailPaused()) return;
     const store = database(), records = store.collection(collection);
     const due = (await records.where("deliverAt", "<=", Date.now()).limit(1).get()).docs[0];
     if (!due) return;
@@ -660,10 +729,231 @@ export function startTaskUpdateRecovery() {
       });
     }
   }
+  let nextWatch = 0;
+  let scanning: Promise<unknown> | undefined;
   const timer = setInterval(() => {
+    if (!scanning && Date.now() >= nextWatch && process.env.FULLSHIFT_WEEKLY_RESEARCH === "1") {
+      nextWatch = Date.now() + 3600000;
+      scanning = weeklyRun(database()).then(async ran => {
+        const {week, checked, failures, first, signals} = await readWatch(database());
+        logger.info({event:"weekly_research_complete", ran, week, checked, failed:failures.length,
+          first, signals:signals.length, taskMailPaused:taskMailPaused(), researchMail:researchMode()}, "Weekly research check");
+      }).catch(() => logger.error({event:"research_failed"}, "Weekly research needs attention"))
+        .finally(() => { scanning = undefined; });
+    }
     if (!running) running = Promise.all([recover().catch(reportFailure), cleanUp().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
       .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();
-  return () => { clearInterval(timer); return running; };
+  return () => { clearInterval(timer); return Promise.all([running, scanning]).then(() => undefined); };
 }
+
+// Research has no power to send a letter. It builds a read-only list on demand.
+// Each approval below binds one request, the evidence and the actual copy.
+function researchMode(): ResearchDeskData["delivery"] {
+  if (taskMailPaused()) return "off";
+  if (demoUpdatesEnabled()) return "sandbox";
+  return productionUpdatesEnabled() && process.env.FULLSHIFT_RESEARCH_MAIL === "1" ? "live" : "off";
+}
+
+function reportAccess(id: string, now: number) {
+  const token = id + "." + randomBytes(32).toString("hex");
+  return { link: { hash: digest(token), until: now + 86400000 }, url: appOrigin() + "/post#edit-updates=" + token };
+}
+
+function delivered(row: Subscription, letter: Letter, matchKey?: string, reportKey?: string) {
+  return {
+    ...(matchKey ? markSent(row, matchKey, letter.match?.link) : {}),
+    ...(letter.reportLink ? { reportLink: letter.reportLink } : {}),
+    ...(letter.invitation && !row.milestones?.length ? { invitation: letter.invitation } : {}),
+    ...(reportKey && letter.research ? { updates: [...(row.updates ?? []), {
+      key: reportKey, channel: letter.research.choice.channel, at: Date.now(),
+    }] } : {}),
+  };
+}
+
+export async function stopProgress(token: string) {
+  const id = token.split(".")[0], store = database(), ref = store.collection(collection).doc(id);
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!active(row) || !same(stopCode(id, row.nonce), token)) return false;
+    const { progress, ...saved } = await opened(id, row);
+    if (!progress) return false;
+    tx.update(ref, { sealed: await encryptBoundFieldValue(JSON.stringify(saved), collection + "/" + id) });
+    return true;
+  });
+}
+
+function reportEligible(row: Subscription) {
+  return !row.internalTest && row.qualification?.stage !== "excluded" && !row.welcomeFailed;
+}
+const interval = 30 * 86_400_000;
+function allowedReport(row: Subscription, r: UpdateRequest, choice: DispatchChoice, now: number) {
+  if (!reportEligible(row)) return false;
+  if (choice.channel === "roundup") return r.roundup === ROUNDUP_VERSION;
+  return r.progress === PROGRESS_VERSION && row.status === "waitlisted" &&
+    !row.updates?.some(u => u.channel === "progress" && u.at + interval > now);
+}
+const issueKey = (month: string) => digest(["roundup", month]);
+
+async function researchPreview(tx: FirebaseFirestore.Transaction, id: string, row: Subscription, r: UpdateRequest, choice: DispatchChoice) {
+  const now = Date.now();
+  if (!allowedReport(row, r, choice, now) || await isEmailSuppressed(r.email, "optional_updates", tx)) return;
+  const db = database();
+  const message = composeResearch(choice, await readWatch(db, tx), r, signupAt(row), now);
+  if (!message) return;
+  const key = choice.channel === "roundup" ? issueKey(choice.month) : digest(["progress", choice.finding]);
+  if (row.updates?.some(u => u.key === key) || row.researchFailed?.includes(key)) return;
+  if (choice.channel === "roundup") {
+    if (await isEmailSuppressed(r.email, "growth_campaign", tx)) return;
+    // The transaction serializes competing approvals for one mailbox across
+    // different tasks. No parallel copy of the mailing list survives deletion.
+    const keys = PILOT_OFFER_JOB_TYPES.map(kind => lookupKey({ ...r, kind }));
+    const siblings = await tx.get(db.collection(collection).where("lookupKey", "in", keys));
+    if (siblings.docs.some(doc => {
+      const other = doc.data() as RecordData;
+      return doc.id !== id && (other.delivery?.issue === choice.month || other.updates?.some(u => u.key === key));
+    })) return;
+  }
+  const html = renderNote(message.note);
+  return { key, subject: message.subject, text: message.text, note:message.note, html, preview: digest([id, reviewVersion(row), choice, message, html]) };
+}
+
+export async function reviewReport(id: string, choice: DispatchChoice, approval?: { preview: string; reviewer: string }) {
+  const store = database(), ref = store.collection(collection).doc(id);
+  const result = await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!active(row) || row.delivery) return;
+    const r = await unseal(id, row);
+    const draft = await researchPreview(tx, id, row, r, choice);
+    if (!draft) return;
+    if (approval) {
+      if (!approval.reviewer || approval.preview !== draft.preview || researchMode() === "off") return;
+      const now = Date.now();
+      const access = choice.channel === "progress" ? reportAccess(id, now) : undefined;
+      const body = access ? draft.text.replace(privateButton, access.url) +
+        "\n\nThis private link works once for 24 hours. Don’t forward it. You can stop progress updates separately with your stop code." : draft.text;
+      const text = appendCommercialEmailFooter({ email: r.email, scope: "optional_updates", text: body + "\n\n" + stopLine(id, row.nonce) });
+      const letter = { subject: draft.subject, text, reportLink: access?.link, research: { choice, preview: draft.preview } };
+      tx.update(ref, { ...await enqueue(id, row.nonce, letter, now, {note:draft.note,access:access?.url,stop:stopCode(id,row.nonce)}),
+        lastReview: { by: digest(approval.reviewer), at: now, preview: draft.preview } });
+    }
+    return draft;
+  });
+  if (approval && result) await dispatch(id);
+  return result;
+}
+
+// The original receipt from the signup tab is never sufficient. Only a
+// one-time inbox exchange unlocks an introduction request. No sharing here.
+async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, row: Subscription) {
+  if (!row.invitation || row.invitation.revision !== (row.matchRevision ?? "")) return;
+  const r = await unseal(id, row);
+  const { change, preview } = JSON.parse(await decryptBoundFieldValue(row.invitation.sealed,
+    collection + "/" + id + "/invitation")) as { change: Extract<Change, {offer:string}>; preview: string };
+  const updated = await readChange(tx, r, signupAt(row), change);
+  if (!updated || !("company" in updated) || !row.sent.includes(updated.key) ||
+    digest([id, row.nonce, updated, subjectFor(r), ...(row.matchRevision ? [row.matchRevision] : [])]) !== preview) return;
+  return { company: updated.company, summary: updated.summary, slug: change.offer, version: digest([preview, row.milestones ?? []]),
+    stage: row.milestones?.at(-1)?.stage };
+}
+
+export async function requestIntro(token: string, version: string) {
+  const store = database();
+  const [found] = (await store.collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
+  if (!found) return false;
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(found.ref)).data() as RecordData | undefined;
+    if (!active(row) || !row.edit?.inbox || row.edit.hash !== digest(token) || row.edit.until <= Date.now()
+      || row.milestones?.length || !reportEligible(row)) return false;
+    if ((await currentInvitation(tx, found.id, row))?.version !== version
+      || await isEmailSuppressed((await unseal(found.id, row)).email, "optional_updates", tx)) return false;
+    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now() }] });
+    return true;
+  });
+}
+
+// A staff attestation of an actual offline milestone, never consent to disclose
+// data and never a shortcut to the product's two-sided introduction process.
+export async function recordStep(id: string, version: string, stage: Milestone, staff: string) {
+  const store = database(), ref = store.collection(collection).doc(id);
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!staff || !active(row) || !row.milestones?.length || !reportEligible(row) ||
+      steps[row.milestones.length] !== stage || digest([row.nonce, row.milestones]) !== version) return false;
+    if (await isEmailSuppressed((await unseal(id, row)).email, "optional_updates", tx)) return false;
+    tx.update(ref, { milestones: [...row.milestones, { stage, at: Date.now(), by: digest(staff) }] });
+    return true;
+  });
+}
+
+export async function researchDesk(): Promise<ResearchDeskData> {
+  const db = database(), now = Date.now(), state = await readWatch(db);
+  const all = findings(state, now), { month, items } = edition(all, now);
+  const signals = state.signals.filter(f => f.decision !== "dismiss");
+  const desk: ResearchDeskData = {
+    week: state.week, checked: state.checked, failures: state.failures, first: state.first, signals,
+    groups: [], drafts: [], month, issue: items.map(i => i.company), cases: [], delivery: researchMode(),
+    metrics: { facilities: 0, returns: 0, progress: 0, roundup: 0, matches: 0, requested: 0, accepted: 0, introduced: 0, pilot: 0, deployed: 0 },
+  };
+  const facilities = new Set<string>(), readers = new Map<string, string>(), covered = new Set<string>();
+  const base = db.collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
+  let cursor: string | undefined;
+  do {
+    const page = await (cursor ? base.startAfter(cursor) : base).get();
+    for (const doc of page.docs) {
+      const row = doc.data() as RecordData;
+      if (!active(row) || !reportEligible(row)) continue;
+      const r = await readable(doc.id, row);
+      if (!r || await isEmailSuppressed(r.email, "optional_updates")) continue;
+      const { kind } = r;
+      let group = desk.groups.find(g => g.kind === kind);
+      if (!group) {
+        group = { kind, requests: 0, qualified: 0, opted: 0, barriers: [],
+          sources: researchSources().filter(s => s.kinds.some(k => k === kind)).length };
+        desk.groups.push(group);
+      }
+      group.requests++;
+      const barrier = r.criterion && BARRIERS[r.criterion.barrier];
+      if (barrier && !group.barriers.includes(barrier)) group.barriers.push(barrier);
+      if (row.qualification?.facility && ["qualified", "ready"].includes(row.qualification.stage)) {
+        group.qualified++;
+        facilities.add(row.qualification.facility);
+      }
+      if (row.returnedAt) desk.metrics.returns++;
+      desk.metrics.matches += row.sent.length;
+      for (const update of row.updates ?? []) desk.metrics[update.channel]++;
+      if (row.milestones?.length && row.invitation) {
+        for (const item of row.milestones) desk.metrics[item.stage]++;
+        const source = JSON.parse(await decryptBoundFieldValue(row.invitation.sealed, collection + "/" + doc.id + "/invitation"));
+        desk.cases.push({ id: doc.id, reference: reference(row.nonce), company: source.company ?? source.change.offer, task: r.task,
+          stage: row.milestones.at(-1)!.stage, version: digest([row.nonce, row.milestones]) });
+      }
+      if (row.delivery?.issue === month || row.updates?.some(u => u.key === issueKey(month))) covered.add(r.email);
+      if (r.progress) group.opted++;
+      if (row.delivery) continue;
+      if (items.length && r.roundup && !readers.has(r.email) && !row.researchFailed?.includes(issueKey(month))
+        && !await isEmailSuppressed(r.email, "growth_campaign")) readers.set(r.email, doc.id);
+      for (const f of all) {
+        const choice: DispatchChoice = { channel: "progress", finding: f.id };
+        const key = digest(["progress", f.id]);
+        if (allowedReport(row, r, choice, now) && progressFits(r, f, signupAt(row))
+          && !row.updates?.some(u => u.key === key) && !row.researchFailed?.includes(key)) {
+          desk.drafts.push({ id: doc.id, label: jobKindLabel(kind) + " · " + f.company, choice,
+            context: [r.task, r.details?.priority && priorities[r.details.priority], r.details?.keyRequirement,
+              r.details?.people && "Crew of " + r.details.people, r.state && "Check coverage in " + r.state].filter(Boolean).join(" · "),
+            reason: question(r, f) });
+        }
+      }
+    }
+    cursor = page.docs.length === 50 ? page.docs.at(-1)!.id : undefined;
+  } while (cursor);
+  for (const [email, id] of readers) {
+    if (!covered.has(email)) desk.drafts.push({ id, label: "Monthly roundup", reason: items.map(f => f.company).join(" · "), choice: { channel: "roundup", month } });
+  }
+  desk.metrics.facilities = facilities.size;
+  desk.groups.sort((a, b) => b.qualified - a.qualified || b.requests - a.requests);
+  return desk;
+}
+
+export const reviewSignal = (input: Parameters<typeof decide>[1]) => decide(database(), input);

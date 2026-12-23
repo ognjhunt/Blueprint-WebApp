@@ -6,11 +6,11 @@ import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Waitlisted = { waitlisted: true; verified: false; until: number; roundup?: string };
-type Saved = Waitlisted | { waitlisted?: false; details?: MatchDetails; roundup?: string; kind: OfferJobType; task: string; state?: string; city?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
+type Waitlisted = { waitlisted: true; verified: false; until: number; progress?: string; roundup?: string };
+type Saved = Waitlisted | { waitlisted?: false; details?: MatchDetails; progress?: string; roundup?: string; kind: OfferJobType; task: string; state?: string; city?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
 
 // The stop code is typed or pasted and kept in memory only: never read from or written to the address.
-async function api(action: "saved" | "stop" | "stop-roundup" | "manage-link", token: string) {
+async function api(action: "saved" | "stop-progress" | "stop" | "stop-roundup" | "manage-link", token: string) {
   return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
     headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
@@ -63,20 +63,29 @@ export function ManageUpdates() {
     setMessage("");
     try {
       const response = await api("manage-link", token);
+      if (response.status === 503 && (await response.json()).mailPaused) {
+        setMessage("Email is paused. You can still stop updates or delete this request here.");
+        return;
+      }
       if (response.status !== 202 || (await response.json())?.ok !== true) throw new Error();
       setMessage("Check the inbox you used to sign up. If a new edit link is available, we’ll email it there. It expires in 24 hours.");
     } catch { setMessage("We couldn’t request a new link. Please try again."); }
     finally { setBusy(false); }
   }
 
-  async function remove(onlyRoundup = false) {
+  async function remove(onlyRoundup = false, progress = false) {
     if (busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const response = await api(onlyRoundup ? "stop-roundup" : "stop", token);
+      const response = await api(progress ? "stop-progress" : onlyRoundup ? "stop-roundup" : "stop", token);
       if (response.status === 400) return setMessage("Check the stop code in your email.");
       if (!response.ok) throw new Error();
+      if (progress && saved) {
+        setSaved({ ...saved, progress: undefined });
+        setMessage("Progress updates stopped for this job. Match alerts are still on.");
+        return;
+      }
       if (onlyRoundup && saved) {
         setSaved({ ...saved, roundup: undefined });
         setMessage("Monthly roundup stopped for this email. Job alerts are still on.");
@@ -119,6 +128,7 @@ export function ManageUpdates() {
     </>}
     {(saved.waitlisted || (saved.verified && saved.until && !saved.unreadable)) &&
       <button type="button" className="dj-skip" disabled={busy} onClick={() => void sendEditLink()}>Email me a new edit link</button>}
+    {saved.progress && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(false, true)}>Stop progress updates for this job</button>}
     {saved.roundup && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(true)}>Stop the monthly roundup</button>}
     {!saved.waitlisted && <p>A review link in one of our emails works for seven days. After that, check your job again. Your saved request stays until you delete it.</p>}
     <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void remove()}>Stop updates and delete my request</button>

@@ -14,3 +14,9 @@ export function productionUpdatesEnabled(env = process.env) {
     && !env.BLUEPRINT_E2E && env.BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER !== "1"
     && env.VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH !== "1";
 }
+
+// A research-only rollout fails closed unless task delivery is explicitly allowed.
+export function taskMailPaused(env = process.env) {
+  return env.FULLSHIFT_TASK_MAIL_PAUSED === "1"
+    || (env.FULLSHIFT_WEEKLY_RESEARCH === "1" && env.FULLSHIFT_TASK_MAIL_PAUSED !== "0");
+}

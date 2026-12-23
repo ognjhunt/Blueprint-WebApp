@@ -1,3 +1,4 @@
+import { privateButton } from "./researchLetters";
 import { publishedRate } from "../../client/src/lib/jobOfferSummary";
 import { z } from "zod";
 import { POSTING_OPEN } from "../../client/src/lib/client-env";
@@ -129,7 +130,9 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   }
   const company = profile.name;
   const summary = offerRateWords(terms) + ".";
-  const next = publicOnly || change.plain
+  const next = publicOnly && !change.plain
+    ? "\nReview this offer and request an introduction:\n" + privateButton + "\n\nThis private link works once for 24 hours. Don’t forward it."
+    : change.plain
     ? `Still interested? ${POSTING_OPEN ? `Describe your job at ${appOrigin()}/post and choose “Ask to meet”.` : "Email hello@tryblueprint.io."}`
     : `Fullshift checked this offer against your request. The company hasn’t seen your job. Review the offer:\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {

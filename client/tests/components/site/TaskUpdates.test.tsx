@@ -205,3 +205,31 @@ it("retains an unsent address across corrections and starts fresh after a comple
   expect(screen.getByLabelText("Email for updates")).toHaveValue("");
   expect(screen.queryByText("Thanks for your request!")).toBeNull();
 });
+
+it("keeps early progress and editorial choices independent of a match request",async()=>{
+  const {PROGRESS_VERSION}=await import("@/lib/taskUpdates");
+  watch();
+  const box=screen.getByLabelText(/Also tell me about progress/);
+  expect(box).not.toBeChecked();
+  fireEvent.click(box);
+  email();
+  await send();
+  expect(sent().request.progress).toBe(PROGRESS_VERSION);
+  expect(sent().request.roundup).toBeUndefined();
+});
+
+it("explains a mail hold and can withdraw just the new signup without a welcome email", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit", mailPaused: true }), { status: 202 }));
+  watch();
+  email();
+  await send();
+  expect(screen.getByText(/Email is paused/)).toBeInTheDocument();
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ok:true}), {status:200}));
+  const yes = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Delete this new request" })); });
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/task-updates/withdraw-new");
+    expect(sent(1)).toEqual({token:"local-edit"});
+    expect(screen.getByText("Your new request was deleted.")).toBeInTheDocument();
+  } finally { yes.mockRestore(); }
+});

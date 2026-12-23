@@ -1,3 +1,6 @@
+import { steps } from "../../client/src/lib/researchDesk";
+import { rulingSchema } from "../utils/weeklyResearch";
+import { requestIntro, stopProgress, researchDesk, reviewReport, reviewSignal, recordStep } from "../utils/taskUpdates";
 import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { opportunityDecision } from "../../client/src/lib/opportunityReview";
 import { isQaRequest, recordOutcome } from "../utils/measurement";
@@ -7,13 +10,13 @@ import { z } from "zod";
 import { logger } from "../logger";
 import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
 import { changeSchema } from "../utils/taskUpdateChanges";
-import { demoUpdatesEnabled, productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
+import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
 import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
-  verifyForEditing, editMatch, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
+  verifyForEditing, editMatch, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
 import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
 import { listJobChecks, markCheckTest, readJobCheck } from "../utils/jobCheckArchive";
@@ -53,7 +56,7 @@ router.post("/waitlist", handle(async (req, res) => {
       cityProvided: !!request.city, reviewPermission, at: joined.at, internalTest: joined.internalTest,
     });
   }
-  res.status(202).json({ ok: true, editToken: token });
+  res.status(202).json({ ok: true, editToken: token, ...(taskMailPaused() ? { mailPaused: true } : {}) });
 }));
 
 // Old tabs can still finish a code they requested. The waitlist never enters this flow.
@@ -85,7 +88,13 @@ router.post("/match", handle(async (req, res) => {
   res.status(match ? 200 : 404).json(match);
 }));
 const stopToken = z.object({ token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/) }).strict();
+router.post("/withdraw-new", handle(async (req, res) => {
+  const { token } = stopToken.parse(req.body);
+  const ok = await padded(withdrawNew(token));
+  res.status(ok ? 200 : 409).json({ ok });
+}));
 router.post("/manage-link", handle(async (req, res) => {
+  if (taskMailPaused()) return res.status(503).json({ ok: false, mailPaused: true });
   const { token } = stopToken.parse(req.body);
   const queued = await padded(requestEditLink(token, req.ip || "unknown"));
   res.status(queued ? 202 : 409).json({ ok: queued });
@@ -99,6 +108,17 @@ router.post("/saved", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
   const saved = await savedUpdate(token);
   res.status(saved ? 200 : 404).json(saved);
+}));
+const revision = z.string().regex(/^[a-f0-9]{64}$/);
+router.post("/introduction", handle(async (req, res) => {
+  const { token, version } = stopToken.extend({ version: revision, requestIntroduction: z.literal(true) }).parse(req.body);
+  const ok = await requestIntro(token, version);
+  res.status(ok ? 200 : 409).json({ok});
+}));
+router.post("/stop-progress", handle(async (req, res) => {
+  const { token } = stopToken.parse(req.body);
+  const ok = await stopProgress(token);
+  res.status(ok ? 200 : 400).json({ok});
 }));
 router.post("/stop-roundup", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
@@ -144,6 +164,34 @@ router.post("/staff/check", handle(async (req, res) => {
   res.status(check ? 200 : 404).json(check);
 }));
 const id = z.string().regex(/^[a-f0-9]{40}$/);
+router.post("/staff/research", handle(async (req, res) => {
+  z.strictObject({}).parse(req.body);
+  res.json(await researchDesk());
+}));
+router.post("/staff/ruling", handle(async (req, res) => {
+  const ok = await reviewSignal(rulingSchema.parse(req.body));
+  res.sendStatus(ok ? 204 : 409);
+}));
+router.post("/staff/milestone", handle(async (req, res) => {
+  const item = z.strictObject({ id, version: revision, stage: z.enum(steps), confirmed: z.literal(true) }).parse(req.body);
+  const ok = await recordStep(item.id, item.version, item.stage, res.locals.firebaseUser?.uid ?? "");
+  res.sendStatus(ok ? 204 : 409);
+}));
+const report = z.strictObject({ id, choice: z.discriminatedUnion("channel", [
+  z.strictObject({ channel: z.literal("progress"), finding: revision }),
+  z.strictObject({ channel: z.literal("roundup"), month: z.string().regex(/^\d{4}-\d{2}$/) }),
+]) });
+router.post("/staff/research-preview", handle(async (req, res) => {
+  const input = report.parse(req.body);
+  const result = await reviewReport(input.id, input.choice);
+  if (!result) return res.sendStatus(409);
+  res.json(result);
+}));
+router.post("/staff/research-approve", handle(async (req, res) => {
+  const input = report.extend({ preview: revision, reviewed: z.literal(true) }).parse(req.body);
+  const result = await reviewReport(input.id, input.choice, { preview: input.preview, reviewer: res.locals.firebaseUser?.uid ?? "" });
+  res.sendStatus(result ? 202 : 409);
+}));
 const filters = z.object({
   kind: z.enum(PILOT_OFFER_JOB_TYPES).optional(), state: stateCode.optional(), cursor: id.optional(),
   barrier: z.string().refine(b => b === "unspecified" || Object.keys(BARRIERS).includes(b)).optional(),

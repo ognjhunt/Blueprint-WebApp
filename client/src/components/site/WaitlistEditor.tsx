@@ -5,6 +5,7 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { MatchDetails } from "@/lib/matchDetails";
 import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { CITY_MAX, cleanCity, validCity, type Criterion } from "@/lib/taskUpdates";
+import { stageLabels, type Milestone } from "@/lib/researchDesk";
 import { MatchFields, matchingFields, type Watch } from "./MatchFields";
 
 type SavedAnswers = {
@@ -15,9 +16,11 @@ type SavedAnswers = {
   details?: MatchDetails;
   criterion?: Criterion;
   editToken: string;
+  reference?: string;
+  offer?: { company: string; summary: string; version: string; slug: string; stage?: Milestone };
 };
 
-async function request(action: "open-edit" | "details", body: object) {
+async function request(action: "open-edit" | "details" | "introduction", body: object) {
   return fetch(`/api/task-updates/${action}`, {
     method: "POST",
     credentials: "same-origin",
@@ -50,9 +53,9 @@ export function WaitlistEditor({ token }: { token: string }) {
       const response = await request("open-edit", { token });
       if (response.status === 404 || response.status === 409) return setView("expired");
       if (!response.ok) throw new Error();
-      const { kind, task, city, state, details, criterion, editToken }: SavedAnswers = await response.json();
+      const { kind, task, city, state, details, criterion, editToken, offer, reference }: SavedAnswers = await response.json();
       if (typeof task !== "string" || typeof editToken !== "string" || !editToken) throw new Error();
-      setAnswers({ kind, task, city, state, details, criterion, editToken });
+      setAnswers({ kind, task, city, state, details, criterion, editToken, offer, reference });
       setView("editing");
     } catch {
       setView("unavailable");
@@ -70,6 +73,21 @@ export function WaitlistEditor({ token }: { token: string }) {
     teamHours: details?.teamHours,
     pay: details?.wage?.hourly,
   };
+
+  async function introduce() {
+    const offer = answers?.offer;
+    if (!answers || !offer || offer.stage || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await request("introduction", { token: answers.editToken, version: offer.version, requestIntroduction: true });
+      if (!res.ok) throw new Error();
+      setAnswers({ ...answers, offer: { ...offer, stage: "requested" } });
+      setMessage("Fullshift received your request. The company hasn’t received your details.");
+    } catch { setError("We couldn’t confirm this request. Reopen your answers with a fresh link to check the current offer."); }
+    finally { saving.current = false; setBusy(false); }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,6 +107,7 @@ export function WaitlistEditor({ token }: { token: string }) {
       }
       if (response.status === 400) return setError("Check your answers and try again.");
       if (!response.ok) throw new Error();
+      setAnswers({ ...answers, offer: undefined });
       setMessage("Your answers were saved.");
     } catch {
       setError("We couldn’t confirm that your answers were saved. Try again.");
@@ -114,6 +133,17 @@ export function WaitlistEditor({ token }: { token: string }) {
     {view === "editing" && answers && <>
       <p><strong>{jobKindLabel(answers.kind)}</strong></p>
       <p style={{ whiteSpace: "pre-wrap" }}>{answers.task}</p>
+      {answers.offer && <div className="dj-match-card">
+        <h3>{answers.offer.company}</h3>
+        <p>{answers.offer.summary}</p>
+        <p>Confirm sustained output, staffing and local support before a trial. These are published terms, not a quote.</p>
+        <a href={"/companies/" + answers.offer.slug} target="_blank" rel="noreferrer" className="bare-inline-link">Review the company</a>
+        {answers.offer.stage ? <div><strong>{stageLabels[answers.offer.stage]}</strong>
+          {answers.offer.stage === "requested" && <p>To arrange a conversation, <a className="bare-inline-link" href={"mailto:hello@tryblueprint.io?subject=" + encodeURIComponent("Introduction " + answers.reference)}>write to Fullshift</a> with reference {answers.reference}. You choose what to share.</p>}</div> :
+          <><p>Ask Fullshift to help you meet this team. We’ll need both sides to agree before sharing contact details. Your saved answers stay private.</p>
+            <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void introduce()}>Request an introduction</button>
+          </>}
+      </div>}
       <form method="post" autoComplete="off" onSubmit={save} onChange={() => setMessage("")}>
         <MatchFields watch={watch} suggested={answers.criterion} savedDetails={details} editing defaultExpanded busy={busy} consent={null}
           stateField={<>

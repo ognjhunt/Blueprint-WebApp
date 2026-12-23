@@ -87,3 +87,22 @@ it("strips edit fragments before app initialization and keeps the whole document
   delete window.__fullshiftEdit;
   expect(measurementPage()).toBeUndefined();
 });
+
+it("waits for a separate explicit introduction press after opening the inbox link", async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+    kind:"packing_kitting",task:"Pack mixed orders",editToken,reference:"FS-ABC",
+    offer:{company:"Test Robotics",slug:"example",version:"reviewed",summary:"Public trial terms"},
+  }))).mockResolvedValueOnce(new Response('{"ok":true}'));
+  vi.stubGlobal("fetch",fetch);
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByText("Open saved answers"));
+  const button=await screen.findByText("Request an introduction");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(button);
+  expect(await screen.findByText("Introduction requested")).toBeVisible();
+  expect(fetch).toHaveBeenLastCalledWith("/api/task-updates/introduction",expect.objectContaining({
+    body:JSON.stringify({token:editToken,version:"reviewed",requestIntroduction:true}),
+  }));
+  expect(screen.getByText("write to Fullshift").getAttribute("href")).toContain("FS-ABC");
+  expect(screen.queryByText("Request an introduction")).toBeNull();
+});
