@@ -28,11 +28,47 @@ export function privacySignal() {
     (window as Window & { doNotTrack?: string }).doNotTrack === "1";
 }
 
+/**
+ * The United States outside the Pacific time zone, which holds all of California. The device's own time zone says where a
+ * visitor is without looking up or sending anything. Washington, Oregon and Nevada share the zone, so they are asked too.
+ * A zone that is not on this list, or none at all, is asked.
+ */
+const STARTS_ON_ZONES = new Set([
+  "New_York", "Detroit", "Louisville", "Kentucky/Louisville", "Kentucky/Monticello", "Indianapolis",
+  ...["Indianapolis", "Vincennes", "Winamac", "Marengo", "Petersburg", "Vevay", "Tell_City", "Knox"].map(name => "Indiana/" + name),
+  "Chicago", "Menominee", "North_Dakota/Center", "North_Dakota/New_Salem", "North_Dakota/Beulah",
+  "Denver", "Boise", "Phoenix", "Anchorage", "Juneau", "Sitka", "Metlakatla", "Yakutat", "Nome", "Adak",
+].map(name => "America/" + name).concat("Pacific/Honolulu"));
+
+let remembers: boolean | undefined;
+/** Starting on is only fair where a later no can be kept. */
+function canRemember() {
+  if (remembers === undefined) try {
+    localStorage.setItem(CHOICES_KEY + ".test", "1");
+    localStorage.removeItem(CHOICES_KEY + ".test");
+    remembers = true;
+  } catch { remembers = false; }
+  return remembers;
+}
+
+/** Whether optional measurement starts on here, with the choice kept in the footer's settings, instead of being asked for. */
+export function startsOn() {
+  if (!measurementConfig().usStartsOn || privacySignal()) return false;
+  try { return STARTS_ON_ZONES.has(new Intl.DateTimeFormat().resolvedOptions().timeZone) && canRemember(); } catch { return false; }
+}
+
 export function currentChoices(): Choices & { decided: boolean; checkAdNotice?: typeof CHECK_AD_NOTICE } {
   const options = measurementOptions();
   if (preferenceWriteFailed || (!options.analytics && !options.marketing) || privacySignal()) return { ...declined, decided: true };
   try {
-    const raw = JSON.parse(localStorage.getItem(CHOICES_KEY) || "null");
+    const saved = localStorage.getItem(CHOICES_KEY);
+    // Only a browser that has never answered starts on. An answer that has run out is asked for again, so a no is never
+    // turned into a yes. Interaction replay always waits for a choice.
+    if (saved === null && startsOn()) return {
+      analytics: options.analytics, marketing: options.marketing, replay: false, decided: true,
+      ...(options.analytics ? { checkAdNotice: CHECK_AD_NOTICE } : {}),
+    };
+    const raw = JSON.parse(saved || "null");
     if (raw && Number.isFinite(raw.until) && raw.until > Date.now() && raw.until <= Date.now() + SIX_MONTHS &&
         [raw.analytics, raw.marketing, raw.replay].every(value => typeof value === "boolean")) {
       return {

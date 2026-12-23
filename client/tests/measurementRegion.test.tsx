@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+/** Who is asked about optional measurement, and who can turn it off instead (owner, 2026-12-22). */
+import { readFileSync } from "node:fs";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const env = vi.hoisted(() => ({ usStartsOn: true }));
+vi.mock("@/lib/client-env", async original => ({
+  ...await original<typeof import("@/lib/client-env")>(),
+  measurementConfig: () => ({ analytics: true, replay: true, pixelId: "12345678", usStartsOn: env.usStartsOn }),
+}));
+
+import { CookieConsent, openCookieSettings } from "@/components/CookieConsent";
+import { US_STARTS_ON } from "@/lib/client-env";
+import { CHOICES_KEY, currentChoices, saveChoices, declined, startsOn } from "@/lib/measurementConsent";
+
+const on = { analytics: true, marketing: true, replay: false, decided: true };
+const asked = { analytics: false, marketing: false, replay: false, decided: false };
+const refused = { ...asked, decided: true };
+function visitFrom(timeZone: string | undefined) {
+  vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+}
+const banner = () => screen.queryByRole("complementary", { name: "Optional cookies" });
+
+beforeEach(() => {
+  env.usStartsOn = true;
+  localStorage.clear();
+  window.history.pushState({}, "", "/");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "globalPrivacyControl");
+});
+
+describe("where optional measurement starts on", () => {
+  it.each(["America/Chicago", "America/New_York", "America/Denver", "America/Phoenix", "America/Indianapolis", "Pacific/Honolulu"])(
+    "starts on without a notice in %s, and leaves interaction replay off", zone => {
+      visitFrom(zone);
+      expect(currentChoices()).toMatchObject(on);
+      render(<CookieConsent />);
+      expect(banner()).toBeNull();
+    });
+
+  it.each(["America/Los_Angeles", "US/Pacific", "America/Toronto", "America/Mexico_City", "America/Tijuana", "Europe/London", "Asia/Tokyo", "UTC", "", undefined])(
+    "asks first in %s", zone => {
+      visitFrom(zone);
+      expect(currentChoices()).toMatchObject(asked);
+      render(<CookieConsent />);
+      expect(banner()).toBeInTheDocument();
+    });
+
+  it("keeps everything off for a browser that sends a privacy signal", () => {
+    visitFrom("America/Chicago");
+    Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true });
+    expect(startsOn()).toBe(false);
+    expect(currentChoices()).toMatchObject(refused);
+  });
+
+  it("never turns a no into a yes, even after it runs out", () => {
+    visitFrom("America/Chicago");
+    saveChoices(declined);
+    expect(currentChoices()).toMatchObject(refused);
+    const saved = JSON.parse(localStorage.getItem(CHOICES_KEY)!);
+    localStorage.setItem(CHOICES_KEY, JSON.stringify({ ...saved, until: Date.now() - 1 }));
+    expect(currentChoices()).toMatchObject(asked);
+    localStorage.setItem(CHOICES_KEY, "not a record");
+    expect(currentChoices()).toMatchObject(asked);
+  });
+
+  it("asks where a no could not be kept", async () => {
+    vi.resetModules();
+    const fresh = await import("@/lib/measurementConsent");
+    visitFrom("America/Chicago");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    expect(fresh.currentChoices()).toMatchObject(asked);
+  });
+
+  it("shows what is on in the settings and turns it all off in one press", () => {
+    visitFrom("America/Chicago");
+    render(<CookieConsent />);
+    act(() => openCookieSettings());
+    expect(screen.getByRole("dialog", { name: "Cookie preferences" })).toHaveTextContent("The settings below are on unless you turn them off.");
+    expect(screen.getByRole("checkbox", { name: /Website analytics/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Meta advertising/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Interaction replay/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Turn all off" }));
+    expect(currentChoices()).toMatchObject(refused);
+    expect(banner()).toBeNull();
+  });
+});
+
+describe("while the switch is off", () => {
+  it("asks everyone", () => {
+    env.usStartsOn = false;
+    visitFrom("America/Chicago");
+    expect(currentChoices()).toMatchObject(asked);
+    render(<CookieConsent />);
+    expect(banner()).toBeInTheDocument();
+  });
+
+  it("cannot be turned on while the published pages promise that measurement stays off", () => {
+    const read = (file: string) => readFileSync(file, "utf8").replace(/\s+/g, " ");
+    const promised = read("client/src/pages/Privacy.tsx").includes("stay off until you allow") ||
+      read("client/src/components/site/MeasurementNotice.tsx").includes("Each choice starts off");
+    expect(US_STARTS_ON && promised, "Publish the approved Privacy Policy and website notice in the same change.").toBe(false);
+  });
+});

@@ -9,7 +9,7 @@ import { LegalUpdateBanner } from "@/components/site/LegalVersionNotes";
 import { BrandLogo } from "@/components/site/BrandLogo";
 import { LineIcon } from "@/components/site/BenchArt";
 import { footerLinks, menuLinks, OFFERS_LINK, SETTINGS_LINK, signedInLinks, type NavLink } from "@/components/site/navigation";
-import { openCookieSettings } from "@/components/CookieConsent";
+import { COOKIE_SETTINGS_LABEL, openCookieSettings } from "@/components/CookieConsent";
 import type { WorkspaceRole } from "@/types/workspace";
 import "@/components/workspace/workspaceStyles";
 import "@/components/workspace/workspace.css";
@@ -237,7 +237,7 @@ export function AppShell({
           <div className="bare-site-foot-row">
             <nav aria-label="Footer navigation">
               {footLinks.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
-              <button type="button" onClick={openCookieSettings}>Cookie settings</button>
+              <button type="button" onClick={openCookieSettings}>{COOKIE_SETTINGS_LABEL}</button>
             </nav>
             <span className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</span>
           </div>
