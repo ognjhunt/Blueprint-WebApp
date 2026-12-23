@@ -95,19 +95,20 @@
   .bench-page .b-diagram svg { max-width: 210px; }
 }
 
-/* The packing preview and the only provider application share the first screen. */
+/* The example preview and the only provider application share the first screen. */
 .find-jobs { width: min(calc(100% - 2 * var(--b-gutter)), var(--site-page)); margin-inline: auto; }
 .fj-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .94fr); align-items: start; gap: clamp(28px, 6vw, 76px); padding: 48px 0 56px; }
 .find-jobs .fj-pitch h1 { margin: 0; max-width: 15ch; font-size: clamp(46px, 5.8vw, 80px); line-height: 1; letter-spacing: -.063em; }
 .find-jobs .fj-lead { margin: 20px 0 28px; max-width: 39ch; font-size: clamp(18px, 1.72vw, 22px); color: var(--site-muted); line-height: 1.38; }
 .fj-intro a { color: var(--site-link); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .fj-intro a:hover { color: var(--site-link-hover); }
-.fj-play { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.89; padding: 0; border: 0; border-radius: 8px;
-  overflow: hidden; background: var(--site-ink); cursor: pointer; }
-.fj-play img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.fj-play .bench-ic { position: relative; width: 52px; height: 52px; padding: 13px; background: #111a; color: white; fill: currentColor;
-  border: 1px solid white; border-radius: 50%; }
-.fj-play:hover .bench-ic { background: var(--site-ink); }
+/* The clip lies over its own poster image, clear until it plays; the whole frame opens the larger player, the corner button pauses. */
+.fj-play { position: relative; width: 100%; aspect-ratio: 1.89; border-radius: 8px; background: var(--site-ink); }
+.fj-play :is(img, .clip-media, .fj-enlarge) { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+.fj-play img { object-fit: cover; }
+.fj-play .clip-media { aspect-ratio: auto; background: transparent; }
+.fj-enlarge { padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.fj-play .clip-toggle .bench-ic { width: 16px; height: 16px; }
 .fj-preview .video-dialog p { margin: 0 0 10px; font-size: 14px; }
 .fj-details { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 16px; font-size: 15px; }
 .fj-details strong { border-left: 4px solid var(--site-accent); padding-left: 8px; }
@@ -127,7 +128,7 @@
   .find-jobs .fj-lead { margin: 12px 0 22px; font-size: 17px; }
   .fj-preview { display: flex; align-items: center; gap: 15px; }
   .fj-play { width: min(34%, 154px); flex: none; aspect-ratio: 1.1; }
-  .fj-play .bench-ic { width: 36px; height: 36px; padding: 9px; }
+  .fj-play .clip-toggle { right: 0; bottom: 0; }
   .fj-details { display: block; margin: 0; font-size: 13px; }
   .find-jobs .fj-details h2 { margin: 6px 0 0; font-size: 19px; }
   .find-jobs .fj-details p { display: none; }

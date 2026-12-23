@@ -136,12 +136,13 @@ describe("the page for deployment companies", () => {
   // On a phone the clip is nearly three screens down: its poster waits until the clip is within 1000 px of the screen (its
   // sources until 300 px), so the page does not download it alongside the scripts that show the open jobs.
   it("gives the example clips their posters only once a clip has been near the screen", () => {
+    // The example jobs' own observers; the clip beside the application has its own.
     const observers: Array<{ rootMargin?: string; callback: (entries: Array<{ isIntersecting: boolean }>) => void }> = [];
     vi.stubGlobal("IntersectionObserver", class {
-      constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void, options?: IntersectionObserverInit) {
-        observers.push({ rootMargin: options?.rootMargin, callback });
+      constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void, private readonly options?: IntersectionObserverInit) {}
+      observe(element: Element) {
+        if (element.closest("#sample-job")) observers.push({ rootMargin: this.options?.rootMargin, callback: this.callback });
       }
-      observe() {}
       disconnect() {}
     });
     render(<Partners />);
@@ -421,11 +422,60 @@ describe("the page for deployment companies", () => {
     expect(scroll.mock.contexts[0]).toBe(sample);
   });
 
+  // Owner, 2026-12-22: "make this video autoplay just like the others."
+  const allInView = () => vi.stubGlobal("IntersectionObserver", class {
+    constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]); }
+    disconnect() {}
+  });
+
+  it("plays one example beside the application, not the packing job, muted and looping, and holds it while paused, enlarged or typing", () => {
+    allInView();
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    const shown = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    try {
+      render(<Partners />);
+      const clip = document.querySelector<HTMLVideoElement>(".fj-play video")!;
+      const plays = () => play.mock.contexts.filter(video => video === clip).length;
+      const pauses = () => pause.mock.contexts.filter(video => video === clip).length;
+      expect(document.querySelector(".fj-details")).toHaveTextContent("Example job · 3 of 7");
+      expect(document.querySelector(".fj-details")).toHaveTextContent("250 pots an hour · 2 people");
+      expect(clip.muted && clip.loop).toBe(true);
+      expect(clip).not.toHaveAttribute("autoplay");
+      expect(clip.querySelector("source")).toHaveAttribute("src", "/example-clips/grocery-restock.av1.mp4");
+      const stopsAndStarts = (stop: () => void, start: () => void) => {
+        pause.mockClear(); act(stop); expect(pauses()).toBeGreaterThan(0);
+        play.mockClear(); act(start); expect(plays()).toBeGreaterThan(0);
+      };
+      expect(plays()).toBeGreaterThan(0);
+      stopsAndStarts(() => { fireEvent.click(screen.getByRole("button", { name: "Pause preview" })); },
+        () => { fireEvent.click(screen.getByRole("button", { name: "Play preview" })); });
+      stopsAndStarts(() => screen.getByLabelText("Your name").focus(), () => screen.getByLabelText("Your name").blur());
+      stopsAndStarts(() => { fireEvent.click(screen.getByRole("button", { name: /Open larger video/ })); },
+        () => { fireEvent(document.querySelector(".video-dialog")!, new Event("close")); });
+    } finally {
+      HTMLDialogElement.prototype.showModal = shown;
+    }
+  });
+
+  it("keeps the preview still under reduced motion until the visitor plays it", () => {
+    allInView();
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query }) as MediaQueryList);
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
+    render(<Partners />);
+    const clip = document.querySelector(".fj-play video")!;
+    expect(play.mock.contexts).not.toContain(clip);
+    fireEvent.click(screen.getByRole("button", { name: "Play preview" }));
+    expect(play.mock.contexts).toContain(clip);
+  });
+
   it("puts the preview, one application and sign-in together in the intro", () => {
     render(<Partners />);
     const intro = screen.getByRole("heading", { level: 1 }).closest("section")!;
     const apply = within(intro).getByRole("button", { name: "Request access" });
-    expect(within(intro).getByRole("button", { name: /Play example video/ })).toBeVisible();
+    expect(within(intro).getByRole("button", { name: "Open larger video: Restock the dairy shelves overnight" })).toBeVisible();
     const signIn = within(intro).getByRole("link", { name: "Sign in" });
     expect(signIn.closest("p")).toHaveTextContent(/^Already approved\? Sign in$/);
     const sample = document.getElementById("sample-job")!;
