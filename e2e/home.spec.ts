@@ -208,6 +208,8 @@ for (const [ad, kind, title, prompt] of [
     const response = await page.goto("/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=" + ad);
     const html = await response!.text();
     expect(html).toContain(`data-home-example="${kind}"`);
+    const summary = html.match(/id="home-summary"[^>]*>([^<]+)/)?.[1];
+    expect(summary).toMatch(/^See if a robot could .+ Free\. No email needed\.$/);
     expect(html.match(/class="hero-example-title">([^<]+)/)?.[1]).toBe(title);
     expect(html.match(/class="bare-example-name">([^<]+)/)?.[1]).toContain(title);
     const box = page.locator(".hero-box textarea");
@@ -224,6 +226,7 @@ for (const [ad, kind, title, prompt] of [
     expect([`/example-clips/${slug}.av1.mp4`, `/example-clips/${slug}.mp4`]).toContain(source);
     await expect(video).toHaveJSProperty("paused", true);
     await page.locator(".hero-starter").first().click();
+    await expect(page.locator("#home-summary")).toHaveText(summary!);
     await expect(box).toHaveValue(new RegExp(prompt));
     expect(errors).toEqual([]);
   });

@@ -1112,6 +1112,11 @@ it.each([
   try {
     history.replaceState({}, "", adLink + ad);
     const view = render(<Home />);
+    const summary = view.container.querySelector("#home-summary");
+    expect(summary).toHaveTextContent(/^See if a robot could .+ Free\. No email needed\.$/);
+    if (title === "Feed parcels") expect(summary).toHaveTextContent("feed parcels onto your sorter");
+    if (title === "Move totes") expect(summary).toHaveTextContent("move totes onto your conveyor");
+    if (title === "Pack orders") expect(summary).toHaveTextContent("busiest packing shift");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
     expect(screen.getByRole("button", { name: "Check my job" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "I deploy robots" })).toBeNull();
