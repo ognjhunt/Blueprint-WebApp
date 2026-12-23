@@ -3,8 +3,11 @@ import type { Goal } from "./checkModel";
 import type { OfferJobType } from "./pilotOffers";
 
 // Separate permission for private updates. See docs/legal/private-task-updates.md.
-export const WAITLIST_VERSION = "task-waitlist-2026-12-23.v1";
-export const WAITLIST_CONSENT = "When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.";
+export const WAITLIST_VERSION = "task-waitlist-2026-12-23.v2";
+export const WAITLIST_CONSENT = "When you sign up, Fullshift staff can review this request and email you about matches, questions and robot progress for this job. Companies won’t see your request. Stop and delete anytime.";
+// v1 said "email you about matches for this job". A signup under it stays active, and stays limited to matches.
+export const WAITLIST_VERSIONS = [WAITLIST_VERSION, "task-waitlist-2026-12-23.v1"] as const;
+export const isWaitlistVersion = (version: unknown) => (WAITLIST_VERSIONS as readonly unknown[]).includes(version);
 // Older forms and verified records retain the consent terms in force when submitted.
 export const UPDATE_VERSION = "task-updates-2026-12-16.v1";
 export const UPDATE_CONSENT = "We’ll save this privately. Once you verify your email, Fullshift staff can review your request and email you about matches. Companies won’t see it. Stop and delete anytime.";
@@ -66,5 +69,5 @@ export type ReviewedTask = TaskMatch & { ask: boolean };
 export type UpdateRequest = UpdateTask & {
   details?: import("./matchDetails").MatchDetails;
   roundup?: typeof ROUNDUP_VERSION;
-  email: string; state?: string; city?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION | typeof WAITLIST_VERSION;
+  email: string; state?: string; city?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION | typeof WAITLIST_VERSIONS[number];
 };

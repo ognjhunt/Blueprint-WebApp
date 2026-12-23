@@ -286,7 +286,7 @@ for (const device of ["desktop", "mobile"] as const) {
       if (device === "desktop") await page.setViewportSize({ width: 1280, height: 850 });
       const { load } = await openWithOffersHeld(page, "no company");
       await page.locator("#request-updates").click();
-      const field = page.getByRole("textbox", { name: "Email for updates" });
+      const field = page.getByRole("textbox", { name: "Work email" });
       await expect(field).toBeFocused();
       await expect(field).toBeInViewport({ ratio: 1 });
       const before = await topOf(field);

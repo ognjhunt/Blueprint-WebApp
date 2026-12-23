@@ -324,13 +324,13 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
           {!compact && taskFields}
           {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
           <div className="dj-update-address">
-            <label>Email for updates
+            <label>Work email
               <input ref={emailField} onInput={() => {
                 if (!emailStarted.current) {
                   emailStarted.current = true;
                   measure("email_started");
                 }
-              }} className="bare-input" placeholder={watch ? "you@company.com" : undefined} type="email" name="email" autoComplete="email" required maxLength={320} />
+              }} className="bare-input" placeholder="you@company.com" type="email" name="email" autoComplete="email" required maxLength={320} />
             </label>
             {cityField}
             {watch && !reviewPermission && watchButton}

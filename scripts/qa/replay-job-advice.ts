@@ -170,7 +170,7 @@ async function replay(s: Scenario) {
     }
     if (!direct) await cta.click();
     else {
-      await expect(page.getByLabel("Email for updates")).toBeVisible();
+      await expect(page.getByLabel("Work email")).toBeVisible();
       await expect(page.locator('input[name="roundup"]')).not.toBeChecked();
     }
     if (s.siteState !== undefined && advice) {
@@ -188,7 +188,7 @@ async function replay(s: Scenario) {
         await field.selectOption(s.siteState);
       }
     }
-    await page.getByLabel("Email for updates").fill("updates@example.test");
+    await page.getByLabel("Work email").fill("updates@example.test");
     if (direct) await cta.click();
     else await page.getByRole("button", { name: "Get updates" }).click();
     await page.getByLabel("Verification code").fill("123456");

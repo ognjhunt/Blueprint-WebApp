@@ -174,11 +174,23 @@ lookup for all uses of that link. Handle requests to delete checks separately.
 
 ## Match alerts and saved answers
 
-Permission `task-waitlist-2026-12-23.v1` covers one job. Pressing the signup button saves
+Permission `task-waitlist-2026-12-23.v2` covers one job. Pressing the signup button saves
 the request and starts alerts immediately. Checking a job alone grants no permission.
 The optional questions live under **Improve your match**. The notice under **What we save** reads
 
-> When you sign up, Fullshift staff can review this request and email you about matches for this job. Companies won’t see your request. Stop and delete anytime.
+> When you sign up, Fullshift staff can review this request and email you about matches, questions and robot progress for this job. Companies won’t see your request. Stop and delete anytime.
+
+Version `task-waitlist-2026-12-23.v1` read "email you about matches for this job". Signups under it, and
+from pages opened before the change, stay active and stay limited to matches. So do the legacy requests
+below. The staff list says **Agreed to match emails only** on each. Signing up again for the same job does
+not widen it.
+
+The box asks for a **Work email** and accepts any address. The staff list shows it with the request, to
+signed-in staff only, and marks a one-step signup **Not confirmed**: nobody has proved they own the
+address. It stays out of the change search, analytics, logs and AI providers. When you research a signup's
+company by hand, give an AI tool the part after the @ and the city, never the whole address or the
+person's name: the Privacy Policy covers reading the company's public website only. Never give the
+address to a company without the person's agreement.
 
 Every email about a request comes from Fullshift at `hello@tryblueprint.io`, in the shared
 email layout, and a reply goes to the same address.

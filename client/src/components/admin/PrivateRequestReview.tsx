@@ -12,6 +12,7 @@ import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails"
 
 type Row = UpdateTask & {
   id: string;
+  email?: string;
   version: string;
   qualification?: SavedDecision;
   details?: MatchDetails;
@@ -21,6 +22,7 @@ type Row = UpdateTask & {
   verifiedAt?: number;
   waitlistedAt?: number;
   welcomeFailed?: boolean;
+  matchesOnly?: boolean;
   internalTest?: boolean;
   alerts: number;
   queued: boolean;
@@ -173,6 +175,8 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
             {row.internalTest || row.qualification?.reason === "test" ? "Internal test" : stages[row.qualification?.stage ?? "unreviewed"]}
           </span></summary>
         <div className="bare-group">
+        {row.email && <p>Email · {row.email}{row.waitlistedAt !== undefined && " · Not confirmed"}</p>}
+        {row.matchesOnly && <p>Agreed to match emails only. Don’t send questions or progress updates.</p>}
         {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}
         <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
         {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}

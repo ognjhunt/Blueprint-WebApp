@@ -24,7 +24,7 @@ import { INTERNAL_TEST_FIELD, isInternalTestJob } from "./internalTestJob";
 import { isApprovedNotYetIn } from "./goalCounts";
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker } from "./internalTestCompany";
-import { UPDATE_VERSION, WAITLIST_VERSION } from "../../client/src/lib/taskUpdates";
+import { UPDATE_VERSION, isWaitlistVersion } from "../../client/src/lib/taskUpdates";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { iso } from "./workspace-projection";
 import type { AdminJobTotals, AdminJobTotalsTally } from "../../client/src/types/jobConsole";
@@ -112,7 +112,7 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
       .map(doc => doc.data()).filter(row => !row.internalTest && row.version === UPDATE_VERSION && row.verifiedAt > yearStart && row.qualification?.reason !== "test")),
     best(async () => (await db.collection(UPDATE_REQUESTS).where("status", "==", "waitlisted")
       .select("version", "waitlistedAt", "qualification.reason", "internalTest").get()).docs
-      .map(doc => doc.data()).filter(row => !row.internalTest && row.version === WAITLIST_VERSION && row.waitlistedAt > yearStart
+      .map(doc => doc.data()).filter(row => !row.internalTest && isWaitlistVersion(row.version) && row.waitlistedAt > yearStart
         && row.waitlistedAt <= now.getTime() && row.qualification?.reason !== "test")),
     // Every company record, read once and counted in code: who applied, who waits, who can see jobs, and who is approved
     // but cannot see jobs yet (owner's goal, 2026-12-06).
