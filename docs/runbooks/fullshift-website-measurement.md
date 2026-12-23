@@ -8,7 +8,7 @@ While public posting is closed, use **verified update signups** as the main webs
 
 ## First-party setup
 
-1. The December 22, 2026 [optional measurement notice](https://tryblueprint.io/privacy) covers first-party analytics and the browser Pixel. Each has its own choice. Earlier choices do not grant Pixel permission. Keep replay, PostHog and server delivery off for this release. Leave job posting unchanged.
+1. The December 23, 2026 [optional measurement notice](https://tryblueprint.io/privacy) covers first-party analytics and the browser Pixel. Each has its own choice. With a United States time zone both start on without a banner. Elsewhere the banner asks first. An earlier no stays a no. Keep replay, PostHog and server delivery off for this release. Leave job posting unchanged.
 2. In the [Google Cloud Firestore console](https://console.cloud.google.com/firestore/databases?project=blueprint-8c1ca), select database `(default)`, then **Time-to-live**. Create a policy for collection group `websiteMeasurements`, timestamp field `expiresAt`. An administrator with `datastore.indexes.update` can use Cloud Shell instead.
 
    ```sh
@@ -22,7 +22,7 @@ While public posting is closed, use **verified update signups** as the main webs
 
 | Product | Render settings | Activation |
 | --- | --- | --- |
-| Website visits | `VITE_FULLSHIFT_ANALYTICS=on` and `FULLSHIFT_ANALYTICS=on` | Required for this feature. Everything starts off. |
+| Website visits | `VITE_FULLSHIFT_ANALYTICS=on` and `FULLSHIFT_ANALYTICS=on` | Required for this feature. |
 | Click maps and timed steps | `VITE_FULLSHIFT_REPLAY=on` and `FULLSHIFT_REPLAY=on` | Optional. Requires a separate visitor opt-in on top of analytics. |
 | PostHog | `FULLSHIFT_POSTHOG_ENABLED=1`, `POSTHOG_PROJECT_TOKEN`, `POSTHOG_HOST` | Optional server-side forwarding. Use the project token. |
 | Browser Pixel | `FULLSHIFT_META_ENABLED=1`, `META_PIXEL_ID`, `VITE_META_PIXEL_ID` | Set both IDs to `2179545846025358` on the web service. Only the ID is public. Rebuild. No access token needed. |
@@ -84,8 +84,8 @@ For an authorized live check, record the time, the outgoing event name and Pixel
 
 ## Verification before spending
 
-1. In a new private browser open the [tagged test](https://tryblueprint.io/?utm_source=meta&utm_medium=paid_social&utm_campaign=123456789&utm_content=123456789012345678&utm_term=1234567). These are sample IDs. Exclude this sample from results. Wait before making a choice and then decline. No measurement POST or advertising frame should load. Try Global Privacy Control separately.
-2. In another fresh browser, select only **Website analytics**, use a fictional job description, request a check, scroll, and switch tabs. In an isolated test fixture confirm both page views. The staff report excludes the tagged sample. Confirm the check started, completed and appeared to the visitor. Active time stops while hidden and caps at 30 seconds of inactivity. Rejecting the preference later in Cookie settings must stop new measurement.
+1. In a new private browser open the [tagged test](https://tryblueprint.io/?utm_source=meta&utm_medium=paid_social&utm_campaign=123456789&utm_content=123456789012345678&utm_term=1234567). These are sample IDs. Exclude this sample from results. With a United States time zone there is no banner and both start on: press **Your privacy choices** in the footer, then **Turn all off**, reload, and check that no measurement POST or advertising frame loads. With another time zone, wait before making a choice and then decline: nothing should load. Try Global Privacy Control separately.
+2. In another fresh browser, select only **Website analytics**, use a fictional job description, request a check, scroll, and switch tabs. In an isolated test fixture confirm both page views. The staff report excludes the tagged sample. Confirm the check started, completed and appeared to the visitor. Active time stops while hidden and caps at 30 seconds of inactivity. Rejecting the preference later in **Your privacy choices** must stop new measurement.
 3. For a live signup test use your own authorized inbox and a harmless example. A first code request and a first successful verification are different events. Resends and re-verifications should not create extra conversions. Review any actual submission, email or paid model call before testing. Do not create a public job for this test.
 4. If enabled, confirm PostHog receives the expected events. With separate interaction consent confirm a coarse click grid and timed actions in Numbers. There are no screen captures. Verify that form values, private links and files are absent.
 5. After Meta setup and privacy approval, use **Test Events** and a separate browser marketing opt-in. Check `PageView` from the browser, `JobCheckCompleted` for completed checks, `CompleteRegistration` for verified signups, and `Lead` only for a real post when posting is open. For the browser-only release expect Browser as the event source. Inspect Diagnostics. If a future release enables the Conversions API, confirm matching names and IDs deduplicate and remove any temporary server test code. Test Events does not sandbox all browser traffic. The sandboxed Pixel cannot read the site forms or first-party cookies. Its matching may be limited. The server sends a canonical page, event metadata, IP and browser information. Do not relax isolation to improve match rates.

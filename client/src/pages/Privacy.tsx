@@ -40,7 +40,7 @@ export const privacyPolicySections = [
   {
     title: "Your choices",
     body:
-      `Depending on where you live, you can ask to access, correct, delete or get a copy of your personal information, object to or restrict how we use it, and withdraw consent you gave, including consent to use your footage. ${WITHDRAWAL_SENTENCE} You can also change your cookie choices at any time, and we treat a Global Privacy Control signal from your browser as a choice to keep analytics and marketing cookies off.`,
+      `Depending on where you live, you can ask to access, correct, delete or get a copy of your personal information, object to or restrict how we use it, and withdraw consent you gave, including consent to use your footage. ${WITHDRAWAL_SENTENCE} You can also change your privacy choices for website analytics and advertising measurement at any time, and we treat a Global Privacy Control or Do Not Track signal from your browser as a choice to keep both off.`,
     icon: SlidersHorizontal,
   },
 ] as const;
@@ -126,8 +126,8 @@ export const privacyRightsRequestSteps = [
 /** California (CCPA as amended by the CPRA). */
 export const californiaPrivacyRows = [
   ["Selling", "We do not sell personal information, and we have not sold it in the past 12 months. We do not knowingly sell or share the personal information of anyone under 16."],
-  ["Sharing for advertising", "If you turn on marketing cookies, Google Analytics may use them to measure whether our outreach and ads work. California law can treat that as sharing personal information for cross-context behavioral advertising. It happens only after you turn marketing cookies on, and you can turn them off at any time in cookie settings."],
-  ["Global Privacy Control", "If your browser sends a Global Privacy Control signal, we treat it as your request to opt out of sale and sharing: analytics and marketing cookies stay off and are not pre-selected. You can still turn them on yourself in cookie settings."],
+  ["Sharing for advertising", "While Meta advertising measurement is on, the Meta Pixel tells Meta about visits to our public pages and steps such as a completed job check, so we can see which ads work. California law can treat that as sharing personal information for cross-context behavioral advertising. It starts on for visitors in the United States. You can turn it off at any time in your privacy choices, linked in the footer of every page."],
+  ["Global Privacy Control", "If your browser sends a Global Privacy Control or Do Not Track signal, we treat it as your request to opt out of sale and sharing: website analytics and Meta advertising measurement stay off for as long as it sends one."],
   ["Sensitive information", "We do not use sensitive personal information to infer characteristics about you, and we use it only as needed to provide the Service."],
   ["Your rights", "California residents can ask to know, access, correct or delete their personal information and to opt out of sale or sharing, as described above, without being treated differently for asking."],
 ] as const;
@@ -158,10 +158,11 @@ export const privacySubprocessorCategories = [
     ],
   },
   {
-    category: "Analytics and error monitoring",
+    category: "Analytics, advertising measurement and error monitoring",
     providers: [
-      ["Google Analytics", "Website analytics, with cookies only if you allow analytics or marketing cookies"],
-      ["PostHog", "Product analytics, with cookies only if you allow analytics"],
+      ["Google Analytics", "Website analytics, only while website analytics is on"],
+      ["PostHog", "Website analytics, only while website analytics is on"],
+      ["Meta Pixel", "Measuring which of our ads on Meta work, only while Meta advertising measurement is on. Meta receives the event name and time, a measurement page address, your IP address and browser information, and may connect them to its own accounts and ads"],
       ["Sentry", "Error reports from the website, which can include your browser, IP address and the page you were on"],
     ],
   },
@@ -205,7 +206,7 @@ export const betaResidencyTransferRows = [
   {
     label: "Provider limits",
     detail:
-      "Each provider receives only what it needs for the function listed above, under contract, and may not use it for its own purposes. We do not send site footage to any provider as general training data.",
+      "Each provider receives only what it needs for the function listed above, under contract, and may not use it for its own purposes. The one exception is Meta advertising measurement, where Meta also uses what the Meta Pixel sends under its own privacy policy. We do not send site footage to any provider as general training data.",
   },
 ] as const;
 
@@ -232,27 +233,35 @@ export default function Privacy() {
       <section>
         <h2>Cookies and similar technologies</h2>
         <p>
-          Essential cookies and browser storage keep you signed in, protect forms from forgery, remember your cookie
+          Essential cookies and browser storage keep you signed in, protect forms from forgery, remember your privacy
           choices and keep an unsent job draft on your device. They are always on, because the website does not work without them.
         </p>
         <p>
-          Analytics cookies, from Google Analytics and PostHog, tell us which pages are used so we can improve them.
-          Marketing cookies let Google Analytics measure whether our outreach works. Google Analytics, PostHog and
-          optional analytics events sent to our own servers stay off until you allow the corresponding category, and
-          neither category is pre-selected. We do not record sessions. If your browser sends a Global Privacy Control
-          signal, we keep both off unless you turn them on yourself.
+          Website analytics counts visits, time on a page, scrolling, selected actions and the ad or link that brought you
+          here, so we can improve the website. We keep those records on our own servers, and may also use Google Analytics
+          and PostHog. Meta advertising measurement uses the Meta Pixel to tell Meta when you visit a public page or take a
+          step such as finishing a job check, so we can see which ads work. We leave out what you type, your email address,
+          your video and private links. We do not record sessions.
+        </p>
+        <p>
+          If your device is set to a United States time zone, website analytics and Meta advertising measurement start on
+          when you visit, and you can turn them off at any time. Everywhere else they stay off until you allow them. We
+          read your device&rsquo;s time zone in your browser to tell which applies, and do not save or send it for this.
+          If your browser sends a Global Privacy Control or Do Not Track signal, we keep both off.
         </p>
         <p>
           You can change your choice at any time:{" "}
-          <button type="button" className="ms-inline-link" onClick={openCookieSettings}>open cookie settings</button>
-          {" "}(also in the footer of every page).
+          <button type="button" className="ms-inline-link" onClick={openCookieSettings}>open your privacy choices</button>
+          {" "}(also in the footer of every page). &ldquo;Turn all off&rdquo; stops both in that browser. What we count is
+          described under &ldquo;Optional website analytics and Meta advertising notice&rdquo; on this page.
         </p>
       </section>
 
       <section>
         <h2>Who we share it with</h2>
         <p>
-          We share personal information with the providers below, only for the function listed and under contract.
+          We share personal information with the providers below, only for the function listed and under contract. Meta also
+          uses what the Meta Pixel sends under its own privacy policy.
           We also share each job with the robot deployment companies we approve. They receive the site&rsquo;s
           description of the job after an automated check that is designed to take names, addresses and contact details
           out of it, its answers, the kind of job, the city and state, its video without its sound if it has one, any simulation and what counts as the job done if

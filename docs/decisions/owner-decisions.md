@@ -9,6 +9,31 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-22: website measurement starts on in the United States (owner)
+
+The owner asked why the site shows a cookie banner when well-known startups do
+not, then said "no privacy policy is outdated - we want to track everything",
+chose "No banner in the US" and "Analytics and Meta ads", and said "switch on".
+
+- **United States:** a visitor whose device is set to a US time zone sees no
+  banner. Website analytics and the Meta Pixel start on. "Your privacy choices"
+  in every footer turns them off, in one press with "Turn all off".
+- **Everywhere else:** the one-line banner still asks, and both stay off until
+  the visitor accepts.
+- **Always off:** a browser that sends a Global Privacy Control or Do Not Track
+  signal, and any browser that has said no. Click maps and timed steps still wait
+  for their own choice.
+- **The Privacy Policy** says so from version 2026-12-23.1, effective December 23,
+  2026. Measurement does not start on before it takes effect. The Terms do not
+  change, and nobody is asked to agree again.
+- **Account holders:** the policy promises them an email before a material change.
+  It went to the accounts with a confirmed address on December 23, 2026, before
+  the version took effect (approved by the owner; notice
+  `privacy-2026-12-23-us-measurement-v1`). Measurement stays off in a browser
+  where an older account without a confirmed address is signed in.
+  `ACCOUNTS_TOLD` in `client/src/lib/client-env.ts` holds this.
+- **The switch:** `US_STARTS_ON`, in the same file.
+
 ## 2026-12-21: posting a job is off until both sides are ready (owner)
 
 After a set of redesign mockups, the owner said: "idt there's actually a need

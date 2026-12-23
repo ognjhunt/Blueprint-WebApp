@@ -120,7 +120,7 @@ export function CookieConsent() {
           <p>Read our <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy{options.marketing ? " and Meta advertising notice" : ""}</a>.</p>
         </> : <>
           <p>We use only essential cookies and browser storage: they keep you signed in, protect forms from forgery and keep an unsent job draft on your device. Read our <a href="/privacy">Privacy Policy</a>.</p>
-          <p>Our Privacy Policy describes optional analytics and marketing cookies; none are in use, and we would ask here before turning any on.</p>
+          <p>Our Privacy Policy describes optional analytics and marketing cookies; none are in use.</p>
         </>}
         {startsOn() && enabled && <button type="button" className="site-button-alt" onClick={() => accept(declined)}>Turn all off</button>}{" "}
         <button type="button" className="site-button-alt" onClick={() => enabled && !privacySignal() ? accept(draft) : close()}>{enabled && !privacySignal() ? "Save preferences" : "Close"}</button>

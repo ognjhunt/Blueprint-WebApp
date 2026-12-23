@@ -45,7 +45,7 @@ const link = (i: number) => {
   return origin + "/?" + params;
 };
 const phone = async (width: number, height: number) => {
-  const p = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+  const p = await browser.newPage({ timezoneId: "Europe/London", viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
   p.on("pageerror", err => issues.push(err.message));
   await p.route("**/*", route => {
     if (new URL(route.request().url()).origin === origin) return route.continue();
