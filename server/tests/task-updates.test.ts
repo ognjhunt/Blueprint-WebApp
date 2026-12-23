@@ -1125,7 +1125,6 @@ it("creates one active waitlist request, protects existing answers and keeps sta
   expect(JSON.stringify(row)).not.toContain(signup.body.editToken);
   const originalMail = mail();
   expect(originalMail).toContain("Unsubscribe");
-  expect(originalMail).toContain("We’ll email you when we find a match for your job.\n\nTwo quick questions\n1. Do you run this work?\n2. Which site is it at?\nJust reply to this email.\n\n");
   expect(originalMail).not.toMatch(/Fragile cartons|Stack sealed cases|Fort Worth|Enter \d{6}/);
   const duplicate = await post("waitlist", {request:{...waitlist, email:waitlist.email.toUpperCase(), task:"Stack SEALED cases!", city:"Austin",roundup:ROUNDUP_VERSION}});
   expect(duplicate.status).toBe(202);
@@ -1243,7 +1242,7 @@ it("sends every request email under the Fullshift name, logo and company, with a
   const { text, html } = send.mock.calls[0][0];
   const link = text.match(/https:\S+#edit-updates=\S+/)![0];
   expect(html).toContain(`href="${link}"`);
-  expect(html).toContain(">View or edit your request</a>");
+  expect(html).toContain(">View or edit your answers</a>");
   expect(html).toContain(`href="${text.match(/Unsubscribe from [^\n:]+: (\S+)/)![1]}"`);
   expect(html).toContain(text.match(/stop code:\n(\S+)/)![1]);
   expect(html).not.toMatch(/Fragile cartons|Stack sealed cases|Fort Worth/);

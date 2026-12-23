@@ -9,21 +9,22 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
-## 2026-12-23: the welcome email asks who runs the work, and the signup notice covers questions and progress (owner)
+## 2026-12-23: the signup notice covers questions and progress (owner)
 
-Shown that staff could not tell who runs a site or ask, and that a signup agreed
-to match emails only, the owner chose "Make both changes".
+A signup agreed to match emails only, so staff could not follow up on a
+promising job.
 
-- **The welcome email** asks "Do you run this work?" and "Which site is it at?",
-  answered by a reply. It no longer says "You don't need to do anything else."
-  The owner found one line of text easy to miss ("the formatting of the question
-  isnt obvious"), so the questions sit in their own panel.
 - **The signup notice** says "email you about matches, questions and robot
   progress for this job" (`task-waitlist-2026-12-23.v2`).
 - **Earlier signups** keep what they agreed to: match emails only. The staff list
   says so on each one.
-- **Unchanged:** staff still approve every match email one at a time, and nothing
-  sends questions or progress updates on its own.
+- **Nothing more is asked at signup.** Asking for role and site in the welcome
+  email, or for role beside the email box, was tried and dropped before going
+  live. The owner: "why would we ask for role?? if we can just use their email
+  to find all that info later on?"
+- **Unchanged:** the welcome email, the optional questions under "Improve your
+  match", and staff approval of every match email. Nothing sends questions or
+  progress updates on its own.
 
 ## 2026-12-23: the company is Fullshift Robotics, Inc. (owner)
 

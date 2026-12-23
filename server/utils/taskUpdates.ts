@@ -10,7 +10,7 @@ import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
 import { consumeDailyCaps, dailyCapSubjectKey } from "./durableDailyCaps";
 import { appendCommercialEmailFooter, commercialUnsubscribeUrl, isEmailSuppressed } from "./email-suppression";
-import { CUSTOMER_JOB_EMAIL_IDENTITY, askPanel, finePrint, renderBrandedEmailHtml, withoutLayoutMarks } from "./emailLayout";
+import { CUSTOMER_JOB_EMAIL_IDENTITY, finePrint, renderBrandedEmailHtml, withoutFinePrintMarks } from "./emailLayout";
 import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_MS } from "./posterEmailCode";
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
@@ -111,7 +111,7 @@ async function enqueue(id: string, nonce: string, letter: Letter, now: number) {
   const key = digest([id, nonce, letter.match?.preview ?? "verify"]);
   const { subject, text } = letter;
   const html = renderBrandedEmailHtml({ subject, text, unsubscribeUrl: commercialUnsubscribeUrl(text) });
-  const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutLayoutMarks(text), html }),
+  const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutFinePrintMarks(text), html }),
     collection + "/" + id + "/" + key);
   return { delivery: { key, sealed, ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
 }
@@ -123,14 +123,12 @@ const editLease = (token: string, now: number) => ({ hash: digest(token), until:
 // never consumes it. Only an explicit, protected POST can exchange it for a lease.
 async function managementLetter(id: string, nonce: string, email: string, now: number, welcome: boolean) {
   const token = id + "." + randomBytes(32).toString("hex");
-  // A reply is the only way staff learn whom to ask and which site it is: neither is in the saved request.
   const intro = welcome
-    ? "We’ll email you when we find a match for your job.\n\n"
-      + askPanel("Two quick questions", ["Do you run this work?", "Which site is it at?"], "Just reply to this email.")
+    ? "We’ll email you when we find a match for your job. You don’t need to do anything else."
     : "You asked for a new link to manage your Fullshift request.";
   const text = appendCommercialEmailFooter({ email, scope: "optional_updates",
     text: [intro, "This private link works once and expires in 24 hours. Don’t forward it.",
-      "View or edit your request:\n" + appOrigin() + "/post#edit-updates=" + token,
+      "View or edit your answers:\n" + appOrigin() + "/post#edit-updates=" + token,
       finePrint("If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code."),
       stopLine(id, nonce)].join("\n\n") });
   return { manage: { hash: digest(token), until: now + 86400000 },

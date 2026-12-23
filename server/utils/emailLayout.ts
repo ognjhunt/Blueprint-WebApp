@@ -16,8 +16,6 @@
  * - a paragraph that starts with FINE_PRINT_MARK is fine print: smaller, muted, and moved after the button
  *   (bare bones, 2026-11-11: the standing note a site must read stays, set as fine print). The text part
  *   drops the mark;
- * - a paragraph that starts with ASK_MARK is what we need the reader to answer: a tinted panel with its first line as
- *   the heading, "1. " lines as numbered questions, and any other line in bold. The text part drops the mark;
  * - a text footer the template already carries ("--" and what follows, `TEXT_FOOTER_MARKER`) stays in the
  *   text part only: the HTML part has its own footer.
  * Everything else is escaped, so template text can never inject markup.
@@ -51,17 +49,9 @@ export function finePrintLast(text: string): string {
   return [...paragraphs.filter((paragraph) => !paragraph.startsWith(FINE_PRINT_MARK)), ...fine].join("\n\n");
 }
 
-/** Marks a paragraph as questions for the reader (see the module comment). Never shown to the reader. */
-const ASK_MARK = "[ask] ";
-
-/** Questions the reader answers by replying, set apart from the rest of the email. */
-export function askPanel(heading: string, questions: string[], how: string): string {
-  return ASK_MARK + [heading, ...questions.map((question, index) => `${index + 1}. ${question}`), how].join("\n");
-}
-
-/** The text part: layout marks removed. */
-export function withoutLayoutMarks(text: string): string {
-  return text.split(FINE_PRINT_MARK).join("").split(ASK_MARK).join("");
+/** The text part: fine-print marks removed. */
+export function withoutFinePrintMarks(text: string): string {
+  return text.split(FINE_PRINT_MARK).join("");
 }
 
 /**
@@ -130,24 +120,7 @@ function buttonHtml(label: string, url: string): string {
     + `<a class="email-link" href="${safeUrl}" style="color:${LINK};text-decoration:underline;overflow-wrap:anywhere;word-break:break-word;">${safeUrl}</a></p>`;
 }
 
-function askHtml(paragraph: string): string {
-  const [heading, ...lines] = paragraph.split("\n").map((line) => linkify(escapeHtml(line)));
-  const font = `font-family:${FONT};color:${INK};overflow-wrap:anywhere;word-break:break-word;`;
-  const rows = lines.map((line) => {
-    const question = line.match(/^(\d+\.) (.+)$/);
-    return question
-      ? `<tr><td class="email-copy" width="24" valign="top" style="padding:0 0 10px;${font}font-size:17px;line-height:1.5;">${question[1]}</td>`
-        + `<td class="email-copy" valign="top" style="padding:0 0 10px;${font}font-size:17px;line-height:1.5;">${question[2]}</td></tr>`
-      : `<tr><td class="email-copy" colspan="2" style="padding:6px 0 0;${font}font-size:16px;line-height:1.5;font-weight:700;">${line}</td></tr>`;
-  }).join("");
-  return `<table class="email-ask" role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 28px;"><tr>`
-    + `<td class="email-ask-panel" bgcolor="${PAPER}" style="background:${PAPER};border:1px solid ${RULE};border-radius:5px;padding:20px 22px;">`
-    + `<h2 class="email-copy" style="margin:0 0 14px;${font}font-size:20px;line-height:1.3;font-weight:700;">${heading}</h2>`
-    + `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${rows}</table></td></tr></table>`;
-}
-
 function paragraphHtml(paragraph: string): string {
-  if (paragraph.startsWith(ASK_MARK)) return askHtml(paragraph.slice(ASK_MARK.length));
   if (paragraph.startsWith(FINE_PRINT_MARK)) {
     const fine = paragraph.slice(FINE_PRINT_MARK.length).split("\n").map((line) => linkify(escapeHtml(line))).join("<br />");
     return `<p class="email-muted email-fine" style="margin:0 0 16px;font-family:${FONT};font-size:13px;line-height:1.55;color:${MUTED};overflow-wrap:anywhere;word-break:break-word;">${fine}</p>`;
@@ -198,7 +171,7 @@ function withoutTextFooter(text: string): string {
 
 /** The same identity footer the HTML part carries, for the text part. */
 export function withTextFooter(text: string): string {
-  text = withoutLayoutMarks(finePrintLast(text));
+  text = withoutFinePrintMarks(finePrintLast(text));
   if (text.includes(TEXT_FOOTER_MARKER)) return text;
   return `${text.trimEnd()}${TEXT_FOOTER_MARKER}${COMPANY_POSTAL_LINE}\n${BRAND.origin}`;
 }
@@ -238,7 +211,6 @@ export function renderBrandedEmailHtml(params: {
         .email-copy, .email-heading, .email-wordmark { color:${PAPER} !important; }
         .email-muted { color:#b9bbb6 !important; }
         .email-link { color:${BRAND.colors.mid} !important; }
-        .email-ask-panel { background:#121312 !important; border-color:#3a3d3b !important; }
         .email-button td { background:${PAPER} !important; }
         .email-button-link { background:${PAPER} !important; border-color:${PAPER} !important; color:${INK} !important; }
       }

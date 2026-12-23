@@ -30,7 +30,7 @@ export function OpportunityReview({ initial, save, busy }: Props) {
       <div className="opportunity-columns">
       <fieldset disabled={busy}>
         <legend>Description completeness · {completeness(value.evidence)} / 100</legend>
-        <p>Only mark details supported by the request or the person’s own reply. A complete description alone cannot confirm site responsibility.</p>
+        <p>Only mark details supported by the request. A complete description alone cannot confirm site responsibility.</p>
         {evidence.map(([key, label, points]) => <label key={key}><input type="checkbox" checked={value.evidence.includes(key)}
           onChange={e => setValue({ ...value, evidence: e.target.checked ? [...value.evidence, key] : value.evidence.filter(k => k !== key) })} />
           {" "}{label} · {points}</label>)}
