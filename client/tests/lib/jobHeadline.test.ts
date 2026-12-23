@@ -19,3 +19,11 @@ describe("the answer for this job", () => {
     expect(matchPromise(false, undefined, "avoid hiring a third packer")).not.toContain("third packer");
   });
 });
+
+it("renders one demonstration alert for a reviewed job and keeps the generic fallback", () => {
+  const clause = "show how to pack mixed orders with two people including the handoff to the tape machine";
+  expect(matchPromise("pack mixed orders", "California", "avoid hiring a third packer", clause))
+    .toBe(`We’ll email you when a team serving California can ${clause}.`);
+  expect(matchPromise("pack mixed orders", undefined, undefined, clause)).toBe(`We’ll email you when a team can ${clause}.`);
+  expect(matchPromise(false, "California", undefined, clause)).toBe(matchPromise(false, "California"));
+});
