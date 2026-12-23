@@ -356,11 +356,12 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
               }} className="bare-input" placeholder="you@company.com" type="email" name="email" autoComplete="email" required maxLength={320} />
             </label>
             {cityField}
+            {watch && !reviewPermission && watchButton}
           </div>
           <label className="dj-roundup" data-measure-ignore=""><input type="checkbox" name="progress" />{PROGRESS_CONSENT}</label>
           {reviewPermission}
           {watch ? <>
-            {watchButton}
+            {reviewPermission && watchButton}
             <p className="dj-watch-privacy">Use a private inbox for your updates. {UPDATE_PRIVACY}</p>
           </> : <>
             <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>
