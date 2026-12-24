@@ -291,7 +291,8 @@ export function LocationAutocomplete(props: {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const debounce = useRef<number | null>(null);
-  /** The last lookup that found places: what `settle` uses when the field and the nearby place are still those. */
+  /** The last lookup that found places: what `settle` uses when the field and the nearby place are still those. Gone once
+   * a place is taken: that ends Google's session, and a result of a closed session has no city or state to give. */
   const found = useRef<{ text: string; origin: LocationOrigin | null; results: Suggestion[] } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const selectionGeneration = useRef(0);
@@ -419,12 +420,14 @@ export function LocationAutocomplete(props: {
     // this very text and nearby place and found something.
     cancelQuery();
     const controller = new AbortController();
+    const origin = nearbyOrigin.current;
     const last = found.current;
-    const results = last && last.text === text && last.origin === nearbyOrigin.current
+    const results = last && last.text === text && last.origin === origin
       ? last.results : await lookUp(text, controller, true).catch(() => null);
     // Typed on while it looked: what the field holds is not settled, so nothing is sent; the list follows the new text.
     if (read() !== text) return { kind: "choose", changed: true };
     if (results?.length) {
+      found.current = { text, origin, results };
       allowRefresh.current = false;
       setSuggestions(rankLocations(text, results, Boolean(nearbyOrigin.current)));
       setActive(-1);
@@ -497,6 +500,7 @@ export function LocationAutocomplete(props: {
             allowRefresh.current = false;
             sessionToken.current = null;
             browserSessionToken.current = null;
+            found.current = null;
             setValue(place.label);
             setSuggestions([]);
             setOpen(false);
@@ -569,6 +573,7 @@ export function LocationAutocomplete(props: {
     const pickedSession = sessionToken.current;
     sessionToken.current = null;
     browserSessionToken.current = null;
+    found.current = null;
     setValue(suggestion.label);
     setSuggestions([]);
     setOpen(false);

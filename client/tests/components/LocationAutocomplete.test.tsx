@@ -862,6 +862,33 @@ describe("lookups cost money, so no more are sent than needed", () => {
     expect(asked()).toBe(before);
   });
 
+  it("does not look the same text up again when the form is sent a second time", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(durham());
+    const { ref, input } = withRef();
+    fireEvent.change(input, { target: { value: "durham" } });
+    // Sent before the list came: this send looks it up.
+    await act(async () => { await ref.current!.settle(); });
+    const before = asked();
+    expect(before).toBeGreaterThan(0);
+    await act(async () => { expect(await ref.current!.settle()).toMatchObject({ kind: "choose" }); });
+    expect(asked()).toBe(before);
+  });
+
+  it("looks the same text up again after a pick, whose lookups Google has closed", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(durham());
+    const { ref, input } = withRef();
+    fireEvent.change(input, { target: { value: "durham" } });
+    await wait(300);
+    fireEvent.click(screen.getByRole("option"));
+    await wait(0);
+    const before = asked();
+    fireEvent.change(input, { target: { value: "durham" } });
+    await act(async () => { await ref.current!.settle(); });
+    expect(asked()).toBeGreaterThan(before);
+  });
+
   it("still looks up text whose last lookup found nothing, or that has changed since", async () => {
     vi.useFakeTimers();
     fetchMock.mockResolvedValue(photon([]));
