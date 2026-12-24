@@ -263,7 +263,8 @@ export function serveStatic(
     if (!example || example === "generic") return next();
     const html = readCachedHtml(path.resolve(distPath, "..", `home-${example}.html`));
     if (!html) return next();
-    res.type("html").set("Cache-Control", "private, no-store").send(html);
+    // Not `no-store`: the browser would then load the landing again on Back instead of showing it as it was left.
+    res.type("html").set("Cache-Control", "private, no-cache").send(html);
   });
 
   // A deployment company's sign-up (its invitation, or the robot-team persona) is another page than the one built at

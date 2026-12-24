@@ -539,7 +539,8 @@ it("selects the matching home HTML before the client loads, without exposing the
   const base = "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=";
   for (const [id, text] of [["120252725164200564", "packing"], ["120252725030760564", "stacking"], ["6789123456&fs_example=pick", "picking"]]) {
     const response = await fetch(site + base + id);
-    expect(response.headers.get("cache-control")).toContain("no-store");
+    // Kept by no shared cache, checked again on each load, and not `no-store`, which stops Back bringing the page back.
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
     expect(await response.text()).toBe(text);
   }
   for (const path of ["/", base + "6789123456", base + "6789123456&fs_example=../../private", "/?fs_example=pick"]) {
