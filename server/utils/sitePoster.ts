@@ -36,6 +36,8 @@ import { logger } from "../logger";
 
 /** The most jobs one site's group reads for a company's job page (the scan's cap); a larger group is said as "N+". */
 export const SITE_GROUP_SCAN_CAP = 60;
+/** How many of them are checked at once: each check reads the job's brief and video. */
+const SITE_GROUP_CHECKS_AT_ONCE = 10;
 /** The small cards "More from this site" shows; "See all" opens the rest on Find jobs. */
 export const SITE_GROUP_CARDS = 6;
 
@@ -178,19 +180,26 @@ export async function loadListedSiteGroup(requestId: string, record: Record<stri
   while (queue.length && !capped) {
     const key = queue.shift()!;
     const snapshot = await jobsWithKey(key, cap + 1).get();
+    const next: Array<{ id: string; data: Record<string, any> }> = [];
     for (const doc of snapshot.docs) {
       if (read.has(doc.id)) continue;
       if (read.size > cap) { capped = true; break; }
       read.add(doc.id);
       const data = doc.data() as Record<string, any>;
-      if (isInternalTestJob(data)) continue;
-      const { access, brief } = await loadCompanyJobAccess(doc.id, data);
-      // An older job listed as its card only (`olderJobCard.ts`) is never linked to the site's other jobs: its card is all
-      // its site agreed a company sees.
-      if (!access.listed || listedAsCardOnly(access)) continue;
-      jobs.push({ id: doc.id, record: data, brief, publishedAtIso: String(data.public_task_listing?.approvedAtIso ?? ""),
-        taskFamily: access.details.taskFamily, title: access.details.title });
-      for (const next of provenPosterKeys(data)) if (!keys.has(next)) { keys.add(next); queue.push(next); }
+      if (!isInternalTestJob(data)) next.push({ id: doc.id, data });
+    }
+    // Checked a few at once, and taken in the order found, so the group and its keys come out as one at a time would.
+    for (let at = 0; at < next.length; at += SITE_GROUP_CHECKS_AT_ONCE) {
+      const checked = await Promise.all(next.slice(at, at + SITE_GROUP_CHECKS_AT_ONCE)
+        .map(async ({ id, data }) => ({ id, data, ...await loadCompanyJobAccess(id, data) })));
+      for (const { id, data, access, brief } of checked) {
+        // An older job listed as its card only (`olderJobCard.ts`) is never linked to the site's other jobs: its card is
+        // all its site agreed a company sees.
+        if (!access.listed || listedAsCardOnly(access)) continue;
+        jobs.push({ id, record: data, brief, publishedAtIso: String(data.public_task_listing?.approvedAtIso ?? ""),
+          taskFamily: access.details.taskFamily, title: access.details.title });
+        for (const found of provenPosterKeys(data)) if (!keys.has(found)) { keys.add(found); queue.push(found); }
+      }
     }
   }
   return { jobs, keys: [...keys], capped };
@@ -245,7 +254,8 @@ export async function moreFromSiteForCompany(requestId: string, record: Record<s
   const jobs = await Promise.all(shown.map(async (job): Promise<SiteJobCard> => {
     const [place, known, screenings] = await Promise.all([companyPlaceOf(job.record).catch(() => null),
       knownSiteIdentity(job.record).catch(() => null), loadScreenings(job.id)]);
-    const thumbnail = taskThumbnailUrl(job.id, job.record) ? jobThumbnailViewUrl(job.id, companyId) : null;
+    const address = taskThumbnailUrl(job.id, job.record);
+    const thumbnail = address ? jobThumbnailViewUrl(job.id, companyId, address) : null;
     // The job's one title for companies (`companyJobTitle.ts`), as its own card and page name it.
     const titled = await import("./companyJobTitle").then(({ companyJobTitleFor }) => companyJobTitleFor(job.id));
     // The drawing its current brief chose for its picture, as its own card shows it (`jobDrawings.ts`).

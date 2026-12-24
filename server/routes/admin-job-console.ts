@@ -21,6 +21,7 @@ import { requireAdminRole } from "../middleware/requireAdminRole";
 import { logger } from "../logger";
 import { getJobConsoleDetail, jobScenePreview, jobSimulationPackage, listJobConsoleRows, loadSiteJobRecord, PAGE_LIMIT_MAX } from "../utils/jobConsoleData";
 import { billableEventsCsv, loadJobTotals } from "../utils/ownerTotals";
+import { sharedRead } from "../utils/sharedRead";
 import { loadMarketplaceNumbers } from "../utils/marketplaceNumbers";
 import { websiteScenePreviewAdminViewerUrl } from "../utils/websiteScenePreview";
 import { fetchCompanySimulation, forwardableRange } from "../utils/websiteCompanySimulation";
@@ -40,6 +41,9 @@ import {
   JobCompaniesError, loadAdminJobCompanies, setOperatorListingHold,
   type OperatorActor,
 } from "../utils/jobCompanies";
+
+/** The totals read every job and every answer, so each staff page load shares one read, kept five minutes. */
+const sharedTotals = sharedRead(() => loadJobTotals(), 5 * 60_000);
 
 const router = Router();
 router.use(requireAdminRole);
@@ -68,7 +72,9 @@ router.get("/", async (req: Request, res: Response) => {
 /** The owner's one line of totals (`server/utils/ownerTotals.ts`). Registered before `/:requestId`. */
 router.get("/totals", async (_req: Request, res: Response) => {
   try {
-    const totals = await loadJobTotals();
+    const totals = await sharedTotals.get();
+    // A number that could not be read is null; a line with one missing is not kept, so the next load asks again.
+    if (Object.values(totals).includes(null)) sharedTotals.forget();
     res.set("Cache-Control", "no-store");
     return res.json(totals);
   } catch (error) {

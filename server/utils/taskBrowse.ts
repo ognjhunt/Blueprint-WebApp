@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { sharedOpenNowScan } from "./openNowDemand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
 import { jobTitleForDisplay, type LibraryJobStage, type PublicLiveJob, type TaskBrowseCard, type TaskCardDetail } from "../../client/src/types/taskBrowse";
@@ -264,8 +265,9 @@ export function publicLiveJobRef(id: string): string | null {
 /** The job a public reference names, while it is still listed; null otherwise. Read for an approved company only. */
 export async function resolvePublicLiveJobRef(ref: string): Promise<string | null> {
   if (!db || !PUBLIC_LIVE_JOB_REF.test(ref)) return null;
+  // Ids only: the reference is a hash of the id. The job's page reads the record it needs and checks access on it.
   const snapshot = await db.collection("inboundRequests")
-    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).select().get();
   const match = snapshot.docs.find(doc => publicLiveJobRef(doc.id) === ref);
   return match ? match.id : null;
 }
@@ -298,8 +300,16 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
  * so never an internal test job, a withdrawn job or a card), each reduced to its kind and its US state code. Used only to
  * be counted: the rows never leave the server.
  */
-export async function listOpenNowRows(): Promise<OpenNowRow[]> {
-  return (await listOpenNowEntries()).map(entry => entry.row);
+export async function listOpenNowRows(options: { shared?: boolean } = {}): Promise<OpenNowRow[]> {
+  const { atMs, entries } = options.shared ? await sharedOpenNowEntries() : await readOpenNow();
+  // When the jobs were read, for the counts' own ten minutes (`cachedOpenNowDemand`); not one of the rows.
+  return Object.defineProperty(entries.map(entry => entry.row), "readAtMs", { value: atMs });
+}
+
+/** The listed jobs as "Open now" and the public pages' count share them (`sharedOpenNowScan`). */
+export const sharedOpenNowEntries = () => sharedOpenNowScan(readOpenNow);
+async function readOpenNow() {
+  return { atMs: Date.now(), entries: await listOpenNowEntries() };
 }
 
 /**

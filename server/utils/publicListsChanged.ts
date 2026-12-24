@@ -24,12 +24,18 @@ const marker = sharedRead(async () => {
   }
 }, PUBLIC_LISTS_CHECK_MS);
 
-/** For one cache: forgets it when the marker has changed since that cache last looked. */
+const forgets: Array<() => void> = [];
+let seen: string | undefined;
+
+/**
+ * Adds one cache to those emptied when the marker changes, and gives back the check its readers make first. All are
+ * emptied together, whichever is read first: they share a scan, so one kept past the change could refill another.
+ */
 export function forgetWhenPublicListsChange(forget: () => void): (nowMs?: number) => Promise<void> {
-  let seen: string | undefined;
+  forgets.push(forget);
   return async nowMs => {
     const current = await marker.get(nowMs);
-    if (seen !== undefined && current !== seen) forget();
+    if (seen !== undefined && current !== seen) for (const each of forgets) each();
     seen = current;
   };
 }

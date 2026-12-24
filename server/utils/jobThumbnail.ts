@@ -23,7 +23,7 @@ import { pipeline } from "node:stream/promises";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { resolveFfmpegBinary } from "../agents/adapters/video-audio-strip";
-import { sanitizeTaskThumbnail } from "./taskThumbnail";
+import { pngDigest, sanitizeTaskThumbnail } from "./taskThumbnail";
 import { fetchCompanyClip, storedCompanyClip, type WebsiteCompanyClip } from "./websiteCompanyClip";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { loadCompanyJobAccess, unlistedJobRecheckAtMs } from "./teamJobAccess";
@@ -44,6 +44,9 @@ export interface StoredJobThumbnail {
   source: JobThumbnailSource;
   digest: string;
   pngBase64: string;
+  /** The same pixels as WebP, about a tenth of the size, for a browser that takes it; a picture stored earlier has none. */
+  webpBase64?: string;
+  webpDigest?: string;
   /** A frame: the clip it came from. */
   clipDigest?: string;
   /** A render: the scene preview it was rendered from, and the Pipeline's own digest of the PNG it sent. */
@@ -79,13 +82,15 @@ export interface JobThumbnailDeps {
   extractFrame: (file: string, startSeconds: number) => Promise<Buffer | null>;
 }
 
-async function runFfmpeg(binary: string, args: string[]): Promise<Buffer | null> {
+async function runFfmpeg(binary: string, args: string[], input?: Buffer): Promise<Buffer | null> {
   return new Promise((resolve) => {
-    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "ignore"] });
+    const child = spawn(binary, args, { stdio: [input ? "pipe" : "ignore", "pipe", "ignore"] });
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(input);
     const chunks: Buffer[] = [];
     let size = 0;
     const timer = setTimeout(() => child.kill("SIGKILL"), FFMPEG_TIMEOUT_MS);
-    child.stdout.on("data", (chunk: Buffer) => {
+    child.stdout!.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_PNG_BYTES) child.kill("SIGKILL"); else chunks.push(chunk);
     });
@@ -110,6 +115,27 @@ export function defaultExtractFrame(file: string, startSeconds: number): Promise
   });
   frameTail = next.catch(() => undefined);
   return next;
+}
+
+/** The stored fields of the WebP copy of a sanitized PNG; none when ffmpeg cannot make a smaller one, whatever the reason (the PNG serves). */
+export async function webpCopy(pngBase64: string): Promise<Pick<StoredJobThumbnail, "webpBase64" | "webpDigest">> {
+  const png = Buffer.from(pngBase64, "base64");
+  const binary = await resolveFfmpegBinary();
+  const webp = binary ? await runFfmpeg(binary, ["-hide_banner", "-nostdin", "-v", "error", "-f", "png_pipe", "-i", "pipe:0",
+    "-map_metadata", "-1", "-c:v", "libwebp", "-quality", "75", "-f", "webp", "pipe:1"], png).catch(() => null) : null;
+  return webp && webp.length < png.length ? { webpBase64: webp.toString("base64"), webpDigest: pngDigest(webp) } : {};
+}
+
+/** The bytes to serve for a stored picture: its WebP copy to a browser that takes it, else the PNG. Null when damaged. */
+export function jobThumbnailBytes(image: FirebaseFirestore.DocumentData, accept: string | undefined): { type: "png" | "webp"; bytes: Buffer } | null {
+  const verified = (base64: unknown, digest: unknown) => {
+    const bytes = Buffer.from(String(base64 ?? ""), "base64");
+    return pngDigest(bytes) === digest ? bytes : null;
+  };
+  const webp = accept?.includes("image/webp") && image.webpBase64 ? verified(image.webpBase64, image.webpDigest) : null;
+  if (webp) return { type: "webp", bytes: webp };
+  const png = verified(image.pngBase64, image.digest);
+  return png && { type: "png", bytes: png };
 }
 
 const defaultDeps: JobThumbnailDeps = {
@@ -159,6 +185,7 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
     const png = await deps.extractFrame(file, frameSearchStart(clip.duration_seconds));
     if (!png) return "unavailable";
     const image = sanitizeTaskThumbnail(png.toString("base64"));
+    const smaller = await webpCopy(image.pngBase64);
     const jobRef = store.collection("inboundRequests").doc(jobId);
     const sessionRef = store.collection("captureUploadSessions").doc(captureId);
     const stored = await store.runTransaction(async (tx) => {
@@ -170,7 +197,7 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
       // A render that arrived meanwhile wins.
       if ((currentImage.data() as StoredJobThumbnail | undefined)?.source === "simulation_render") return false;
       const value: StoredJobThumbnail = { consentVersion: JOB_THUMBNAIL_VERSION, source: "company_clip_frame", digest: image.digest,
-        pngBase64: image.pngBase64, clipDigest: clip.digest, createdAtIso: deps.now().toISOString() };
+        pngBase64: image.pngBase64, ...smaller, clipDigest: clip.digest, createdAtIso: deps.now().toISOString() };
       tx.set(imageRef, value);
       tx.set(jobRef, { public_task_listing: { thumbnailDigest: image.digest, thumbnailSource: value.source } }, { merge: true });
       return true;
@@ -287,6 +314,7 @@ export async function recordJobThumbnailRender(requestId: string, sceneId: strin
     throw new Error("website_job_thumbnail_digest_invalid");
   let image: { pngBase64: string; digest: string };
   try { image = sanitizeTaskThumbnail(thumbnail.png_base64); } catch { throw new Error("website_job_thumbnail_invalid"); }
+  const smaller = await webpCopy(image.pngBase64);
   const binding = await resolveWebsiteCaptureBinding(requestId, sceneId, captureId);
   const acceptance = { schema_version: "website_job_thumbnail_acceptance.v1", accepted: true as const, digest: thumbnail.digest };
   return store.runTransaction(async (tx) => {
@@ -303,7 +331,7 @@ export async function recordJobThumbnailRender(requestId: string, sceneId: strin
     const stored = prior.data() as StoredJobThumbnail | undefined;
     if (stored?.source === "simulation_render" && stored.sourceDigest === thumbnail.digest) return acceptance;
     const value: StoredJobThumbnail = { consentVersion: JOB_THUMBNAIL_VERSION, source: "simulation_render", digest: image.digest,
-      pngBase64: image.pngBase64, scenePreviewDigest: thumbnail.scene_preview_digest, sourceDigest: thumbnail.digest,
+      pngBase64: image.pngBase64, ...smaller, scenePreviewDigest: thumbnail.scene_preview_digest, sourceDigest: thumbnail.digest,
       createdAtIso: now().toISOString() };
     tx.set(imageRef, value);
     if (record.public_task_listing?.consentVersion === JOB_SHARED_LISTING_VERSION)

@@ -466,9 +466,25 @@ describe("the company's page for one job (E3)", () => {
     // The page gives this company's ticketed address: a browser loads it as an image or poster with no sign-in token.
     const url = (await page()).body.item.thumbnailUrl as string;
     expect(url).toMatch(new RegExp(`^/api/site-worlds/tasks/${ID}/thumbnail\\?viewer=${sha(NORTH.email)}&expires=\\d+&signature=`));
+    state.readLog = [];
     const served = await realFetch(`${base}${url}`);
+    // The company, the job, its brief and session, and the picture: each read once.
+    expect(state.readLog.filter(name => !name.startsWith("captureOutbox"))).toHaveLength(5);
+    state.readLog = undefined;
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer()).toString("base64")).toBe(stored.pngBase64);
+    // A browser that takes WebP gets the smaller copy of the same picture, checked against its own digest.
+    const smaller = await realFetch(`${base}${url}`, { headers: { accept: "image/avif,image/webp,*/*" } });
+    expect([smaller.status, smaller.headers.get("content-type"), smaller.headers.get("vary")]).toEqual([200, "image/webp", "Accept"]);
+    const webp = Buffer.from(await smaller.arrayBuffer());
+    expect(webp.toString("base64")).toBe(stored.webpBase64);
+    expect(webp.subarray(8, 12).toString("latin1")).toBe("WEBP");
+    // A picture stored before there was a smaller copy is still served.
+    const { webpBase64: _webp, webpDigest: _digest, ...older } = stored;
+    state.docs.set(`taskThumbnails/${ID}`, older);
+    const before = await realFetch(`${base}${url}`, { headers: { accept: "image/webp" } });
+    expect(before.headers.get("content-type")).toBe("image/png");
+    state.docs.set(`taskThumbnails/${ID}`, stored);
     // A forged or another company's ticket, and the bare address with no token, give nothing.
     expect((await realFetch(`${base}${url.replace(/signature=[^&]+/, "signature=forged")}`)).status).toBe(404);
     expect((await realFetch(`${base}${url.replace(sha(NORTH.email), sha(SOUTH.email))}`)).status).toBe(404);

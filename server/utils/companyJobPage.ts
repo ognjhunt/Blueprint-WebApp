@@ -646,7 +646,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     video: clip && clipUrl ? { state: "ready", url: clipUrl, width: clip.width, height: clip.height, durationSeconds: clip.duration_seconds }
       : { state: "preparing" },
     // The ticketed address this company's browser can load as the video's poster (`jobThumbnailViewUrl`).
-    thumbnailUrl: taskThumbnailUrl(requestId, record) ? jobThumbnailViewUrl(requestId, mediaViewerId) : null,
+    thumbnailUrl: taskThumbnailUrl(requestId, record)
+      ? jobThumbnailViewUrl(requestId, mediaViewerId, taskThumbnailUrl(requestId, record)) : null,
     thumbnailSource: taskThumbnailUrl(requestId, record) ? thumbnailSourceOf(record) : null,
     // The drawing the job's current brief chose for its picture, when it kept one (`jobDrawings.ts`).
     ...(jobBrief.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),

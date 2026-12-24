@@ -40,6 +40,7 @@ const { setShellProvider } = await import("../utils/publicShell");
 const { jobsListDataScript } = await import("../utils/publicJobPageHtml");
 const { publicJobIndex, publicJobSlug, jobIdForPublicSlug, publicJobPathFor, PUBLIC_JOB_SLUG, queryPublicJobs, moreForApprovedCompanies } = await import("../utils/publicJobPages");
 const { listOpenNowRows } = await import("../utils/taskBrowse");
+const { resetOpenNowDemandCache } = await import("../utils/openNowDemand");
 const { buildJobSharedListing } = await import("../utils/jobSharedListing");
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -641,6 +642,61 @@ describe("one cached index", () => {
     expect(queryPublicJobs(index, { robot: "arm", state: "TX" }).jobs.every(job => job.robotKinds.includes("arm") && job.stateCode === "TX")).toBe(true);
     expect(queryPublicJobs(index, { page: 99 }).page).toBe(3);
     expect(queryPublicJobs(index, { robot: "not-a-kind", state: "ZZ" }).total).toBe(45);
+  });
+});
+
+describe("what a rebuild of the index reads", () => {
+  beforeEach(async () => { await screened(); });
+  const readsOfBuild = async () => {
+    forgetSharedReads();
+    state.readLog = [];
+    try {
+      const index = await publicJobIndex();
+      // What is read beside each job to decide it: its brief and its video's session.
+      return { index, reads: state.readLog.filter(name => name === "siteTaskBriefs" || name === "captureUploadSessions").length };
+    } finally { state.readLog = undefined; }
+  };
+
+  it("settles a job that is withdrawn, closed or held from its own record, with no further read", async () => {
+    await readsOfBuild();
+    await settled();
+    const open = await readsOfBuild();
+    await settled();
+    const closings = [{ capture_withdrawal: { withdrawn_at_iso: AT } }, { website_run_closures: { run1: { closedAtIso: AT } } },
+      { operator_listing_hold: { held: true, atIso: AT } }];
+    closings.forEach((closing, at) => putJob(postedJob({ ...closing, requestId: `closed-${at}` }), `closed-${at}`));
+    const { index, reads } = await readsOfBuild();
+    expect(reads).toBe(open.reads);
+    expect(index.gone.size).toBe(closings.length);
+    expect(index.open).toHaveLength(1);
+  });
+
+  it("reads every job however many there are, a page at a time", async () => {
+    for (let at = 0; at < 450; at += 1) putJob(postedJob({ capture_withdrawal: { withdrawn_at_iso: AT } }), `closed-${String(at).padStart(3, "0")}`);
+    const { index } = await readsOfBuild();
+    expect(index.gone.size).toBe(450);
+    expect(index.open).toHaveLength(1);
+  });
+
+  it("scans the listed jobs once for the count on /jobs and the \"Open now\" counts", async () => {
+    forgetSharedReads();
+    await moreForApprovedCompanies();
+    state.readLog = [];
+    try {
+      expect(await listOpenNowRows({ shared: true })).toHaveLength(1);
+      expect(state.readLog).toHaveLength(0);
+    } finally { state.readLog = undefined; }
+  });
+
+  // A withdrawal empties the "Open now" counts first and the page index a moment later, once its module is loaded: a count
+  // asked for in between must not be made again from the scan that still holds the withdrawn job.
+  it("reads the listed jobs again as soon as a withdrawal empties the \"Open now\" counts", async () => {
+    await moreForApprovedCompanies();
+    expect(await listOpenNowRows({ shared: true })).toHaveLength(1);
+    putJob(postedJob({ capture_withdrawal: { withdrawn_at_iso: AT } }));
+    resetOpenNowDemandCache();
+    expect(await listOpenNowRows({ shared: true })).toHaveLength(0);
+    expect(await moreForApprovedCompanies()).toBe(0);
   });
 });
 

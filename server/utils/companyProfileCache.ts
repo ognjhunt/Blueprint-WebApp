@@ -5,36 +5,62 @@
  */
 export const PUBLIC_COMPANIES_FRESH_MS = 60_000;
 
-let cached: { atMs: number; value: unknown } | null = null;
-/** How many times the cache has been emptied: a read begun before the last time is returned, never kept. */
+/** How many times the caches have been emptied: a read begun before the last time is returned, never kept. */
 let resets = 0;
 
+/** One answer kept `keptMs`, shared by everyone who asks while it is being read. A read that fails is not kept. */
+function kept(keptMs: number) {
+  let entry: { atMs: number; value: Promise<unknown> } | null = null;
+  return {
+    get<T>(load: () => Promise<T>, nowMs: number): Promise<T> {
+      if (entry && nowMs - entry.atMs <= keptMs) return entry.value as Promise<T>;
+      const begun = resets;
+      const value = load();
+      const made = { atMs: nowMs, value };
+      if (begun === resets) entry = made;
+      value.catch(() => { if (entry === made) entry = null; });
+      return value;
+    },
+    forget() { entry = null; },
+  };
+}
+
+const companies = kept(PUBLIC_COMPANIES_FRESH_MS);
 /** The cached value while it is under a minute old, else a fresh read (kept for the next minute). */
 export async function cachedPublicCompanies<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
-  if (cached && nowMs - cached.atMs <= PUBLIC_COMPANIES_FRESH_MS) return cached.value as T;
-  const begun = resets;
-  const value = await load();
-  if (begun === resets) cached = { atMs: nowMs, value };
-  return value;
+  return companies.get(load, nowMs);
 }
 
 /**
  * The listed companies' published offers for the job offers a described job sees (`publicJobOffers.ts`, owner,
  * 2026-12-16), kept the same minute and emptied by the same save as the list.
  */
-let cachedOffers: { atMs: number; value: unknown } | null = null;
+const offers = kept(PUBLIC_COMPANIES_FRESH_MS);
 export async function cachedPublicJobOffers<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
-  if (cachedOffers && nowMs - cachedOffers.atMs <= PUBLIC_COMPANIES_FRESH_MS) return cachedOffers.value as T;
-  const begun = resets;
-  const value = await load();
-  if (begun === resets) cachedOffers = { atMs: nowMs, value };
-  return value;
+  return offers.get(load, nowMs);
+}
+
+/**
+ * A company's introduction counts as its card on the list shows them, kept ten minutes: counting reads its whole history
+ * and the list is rebuilt every minute. Numbers only, never whether a company is listed. Emptied by the same save.
+ */
+export const COMPANY_COUNTS_FRESH_MS = 10 * 60_000;
+const COUNTS_KEPT_MOST = 2000;
+const counts = new Map<string, ReturnType<typeof kept>>();
+export async function cachedCompanyCounts<T>(companyId: string, load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+  let entry = counts.get(companyId);
+  if (!entry) {
+    if (counts.size >= COUNTS_KEPT_MOST) counts.delete(counts.keys().next().value!);
+    counts.set(companyId, entry = kept(COMPANY_COUNTS_FRESH_MS));
+  }
+  return entry.get(load, nowMs);
 }
 
 export function resetPublicCompaniesCache() {
   resets += 1;
-  cached = null;
-  cachedOffers = null;
+  companies.forget();
+  offers.forget();
+  counts.clear();
 }
 
 /** Who the company is on its approved record, for the screening of its own words (`profileTextProblem`). */

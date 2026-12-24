@@ -9,6 +9,7 @@
 import type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
 import { forgetWhenPublicListsChange } from "./publicListsChanged";
+import { sharedRead } from "./sharedRead";
 
 /** A state is shown under a kind only from this many jobs of that kind in it. */
 export const OPEN_NOW_MIN_JOBS = 3;
@@ -58,17 +59,32 @@ let cached: { atMs: number; value: Promise<unknown> } | null = null;
  * arrive while a read is running wait on that one read (stress test, 2026-12-08: 20 cold callers ran 20 loads); a read that
  * fails is not kept.
  */
-const forgetIfChanged = forgetWhenPublicListsChange(() => { cached = null; });
+const forgetIfChanged = forgetWhenPublicListsChange(resetOpenNowDemandCache);
 
-export async function cachedOpenNowDemand<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+export async function cachedOpenNowDemand<T>(load: (readAt: (atMs?: number) => void) => Promise<T>, nowMs = Date.now()): Promise<T> {
   await forgetIfChanged(nowMs);
   if (cached && nowMs - cached.atMs <= OPEN_NOW_FRESH_MS) return cached.value as Promise<T>;
-  const entry = { atMs: nowMs, value: Promise.resolve().then(load) as Promise<unknown> };
+  const entry = { atMs: nowMs, value: Promise.resolve() as Promise<unknown> };
+  // Counts of jobs read before now (a read shared with the public pages) are kept only for the rest of that read's time.
+  entry.value = entry.value.then(() => load((atMs = nowMs) => { entry.atMs = Math.min(entry.atMs, atMs); }));
   cached = entry;
   entry.value.catch(() => { if (cached === entry) cached = null; });
   return entry.value as Promise<T>;
 }
 
+let readScan: () => Promise<unknown>;
+const scan = sharedRead(() => readScan(), OPEN_NOW_FRESH_MS);
+/**
+ * The one scan of the listed jobs that these counts and the public pages' count share (`publicJobPages.ts`), kept ten
+ * minutes. It lives here so that one call empties it with the counts: they are never made again from a scan older than a
+ * withdrawal.
+ */
+export function sharedOpenNowScan<T>(read: () => Promise<T>): Promise<T> {
+  readScan = read;
+  return scan.get() as Promise<T>;
+}
+
 export function resetOpenNowDemandCache() {
   cached = null;
+  scan.forget();
 }

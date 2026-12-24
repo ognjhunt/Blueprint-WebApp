@@ -1,13 +1,12 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
-import { createHash } from "node:crypto";
 import { listTaskBrowseCards, projectTaskBrowseCard, readTaskCardDetail } from "../utils/taskBrowse";
 import { Request, Response, Router } from "express";
 import { companyViewerForRequest, libraryAccessForRequest, type CompanyViewer } from "../utils/robotTeamLibraryAccess";
 import { loadCompanyJobAccess } from "../utils/teamJobAccess";
 import { loadCompanyJobPage } from "../utils/companyJobPage";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
-import { JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
+import { jobThumbnailBytes, JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
 import { jobThumbnailOwnerKey, jobThumbnailViewUrl, verifyJobThumbnailOwnerTicket, verifyJobThumbnailTicket } from "../utils/jobThumbnailTicket";
 import { companyMediaRefusal } from "../utils/companyJobPage";
 import { STAFF_MEDIA_VIEWER_ID } from "../utils/staffViewer";
@@ -603,10 +602,11 @@ router.get("/tasks/:taskId/thumbnail", async (req, res) => {
     }
     if (viewer) {
       if (!verifyJobThumbnailTicket(id, viewer, req.query.expires, req.query.signature)) return res.status(404).end();
-      const { record } = await loadCompanyJobAccess(id);
-      if (!record || await companyMediaRefusal(id, siteWalkthroughIdentity(id, record as Record<string, any>).captureId, viewer, record))
+      // The record alone here: `companyMediaRefusal` reads the company and checks the whole sharing rule.
+      const record = (await db.collection("inboundRequests").doc(id).get()).data() as Record<string, any> | undefined;
+      if (!record || await companyMediaRefusal(id, siteWalkthroughIdentity(id, record).captureId, viewer, record))
         return res.status(404).end();
-      return await sendJobThumbnail(res, id, record as InboundRequest, "private, max-age=600");
+      return await sendJobThumbnail(res, id, record as unknown as InboundRequest, "private, max-age=600");
     }
     // The same check as the card: a signed-in approved viewer, and the whole sharing rule. An approved deployment company
     // without the current Terms gets the same 403 as every other surface, before any job is read (G5).
@@ -625,16 +625,17 @@ async function sendJobThumbnail(res: Response, id: string, record: InboundReques
   const listed = (record as unknown as Record<string, any>).public_task_listing?.thumbnailDigest;
   if (!image || (image.consentVersion !== JOB_THUMBNAIL_VERSION && image.consentVersion !== "public-task-thumbnail-v1")
     || !listed || image.digest !== listed) return res.status(404).end();
-  const bytes = Buffer.from(image.pngBase64, "base64");
-  if (createHash("sha256").update(bytes).digest("hex") !== image.digest) return res.status(404).end();
+  const picture = jobThumbnailBytes(image, res.req.headers.accept);
+  if (!picture) return res.status(404).end();
   res.set("Cache-Control", cache);
-  return res.type("png").send(bytes);
+  res.vary("Accept");
+  return res.type(picture.type).send(picture.bytes);
 }
 
 /** A card's thumbnail as this company's browser can load it: the ticketed address (`jobThumbnailViewUrl`). */
 function withViewerThumbnail<T extends { id: string; thumbnailUrl?: string | null }>(item: T, companyId: string | null): T {
   if (!item.thumbnailUrl) return item;
-  return { ...item, thumbnailUrl: (companyId ? jobThumbnailViewUrl(item.id, companyId) : null) ?? item.thumbnailUrl };
+  return { ...item, thumbnailUrl: (companyId ? jobThumbnailViewUrl(item.id, companyId, item.thumbnailUrl) : null) ?? item.thumbnailUrl };
 }
 
 // Site task cards are for robot teams in early access. Anyone else gets no

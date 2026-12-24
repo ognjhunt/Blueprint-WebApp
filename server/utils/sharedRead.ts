@@ -19,9 +19,15 @@ export interface SharedRead<T> {
   forget(): void;
 }
 
-const everyRead = new Set<SharedRead<unknown>>();
+const everyRead = new Set<{ forget(): void }>();
 
 export function sharedRead<T>(read: () => Promise<T>, keptMs: number): SharedRead<T> {
+  const shared = oneRead(read, keptMs);
+  everyRead.add(shared);
+  return shared;
+}
+
+function oneRead<T>(read: () => Promise<T>, keptMs: number): SharedRead<T> {
   let kept: { atMs: number; value: Promise<T> } | null = null;
   const shared: SharedRead<T> = {
     get(nowMs = Date.now()) {
@@ -34,11 +40,27 @@ export function sharedRead<T>(read: () => Promise<T>, keptMs: number): SharedRea
     },
     forget() { kept = null; },
   };
-  everyRead.add(shared as SharedRead<unknown>);
   return shared;
 }
 
 /** For tests: forget every shared read, so none outlives the test that made it. */
 export function forgetSharedReads(): void {
   for (const shared of everyRead) shared.forget();
+}
+
+/** `sharedRead`, one kept answer for each key; the oldest is dropped past `most`. */
+export function sharedReadByKey<T>(read: (key: string) => Promise<T>, keptMs: number, most = 2000) {
+  const kept = new Map<string, SharedRead<T>>();
+  everyRead.add({ forget: () => kept.clear() });
+  return {
+    get(key: string): Promise<T> {
+      let entry = kept.get(key);
+      if (!entry) {
+        if (kept.size >= most) kept.delete(kept.keys().next().value!);
+        kept.set(key, entry = oneRead(() => read(key), keptMs));
+      }
+      return entry.get();
+    },
+    forget(key: string) { kept.delete(key); },
+  };
 }

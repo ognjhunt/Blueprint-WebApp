@@ -17,7 +17,10 @@ function fakeStore(docs: Record<string, Row>) {
     const parts = path.split("/");
     const parentPath = parts.slice(0, -1).join("/");
     return { id: parts.at(-1), path, parent: { id: parts.at(-2), parent: parts.length > 2 ? refOf(parts.slice(0, -2).join("/")) : null, path: parentPath },
-      get: async () => snap(path) };
+      get: async () => snap(path),
+      // A record's own rows are the group's rows under its path, so a group that cannot be read cannot be read here either.
+      collection: (name: string) => { store.collectionGroup(name);
+        return query(p => p.startsWith(`${path}/${name}/`) && p.split("/").length === parts.length + 2, []); } };
   };
   const snap = (path: string) => ({ id: path.split("/").at(-1), ref: refOf(path), exists: path in docs, data: () => docs[path] });
   const query = (match: (path: string) => boolean, filters: Array<(row: Row) => boolean>): any => ({
@@ -82,6 +85,25 @@ describe("the owner's totals", () => {
       companyApplications: 2, companyApplicationsThisWeek: 0, companiesWaiting: 1, companiesThatMaySeeJobs: 0 });
     // Introductions made is a count query; the billable events are read (status and made time only) to tell made from not.
     expect(reads.counts).toBe(1);
+  });
+
+  // "Shown to companies" comes from the job's own send marker: the send rows, one for every company of every job, are read
+  // only for a job that has no marker (sent by hand, or sent before there was one).
+  it("counts the jobs shown to companies without reading every company's send row", async () => {
+    const docs: Record<string, Row> = {
+      "inboundRequests/marked": site("2026-11-20T00:00:00.000Z", { company_auto_send: { sentAtIso: "2026-11-20T00:00:00.000Z", count: 200 } }),
+      "inboundRequests/sending": site("2026-11-21T00:00:00.000Z", { company_auto_send_fanout: { sentAtIso: "2026-11-21T00:00:00.000Z", count: 20 } }),
+      "inboundRequests/claimed": site("2026-11-21T00:00:00.000Z", { company_auto_send_fanout: { sentAtIso: "2026-11-21T00:00:00.000Z", count: 0 } }),
+      "inboundRequests/byhand": site("2026-10-01T00:00:00.000Z"),
+      "inboundRequests/byhand/companySends/s1": { companyId: "c1" },
+      "inboundRequests/voided": site("2026-10-01T00:00:00.000Z"),
+      "inboundRequests/voided/companySends/s1": { companyId: "c1", voidedAtIso: "2026-10-02T00:00:00.000Z" },
+    };
+    for (let at = 0; at < 200; at += 1) docs[`inboundRequests/marked/companySends/system-c${at}`] = { companyId: `c${at}` };
+    const { store, reads } = fakeStore(docs);
+    expect((await loadJobTotals(NOW, store)).shownToCompanies).toBe(3);
+    // The five jobs, and the two rows of the two jobs with no marker (and no marked job's rows).
+    expect(reads.docs).toBe(5 + 2);
   });
 
   // What the site collects before anything is posted (owner, 2026-12-20): job checks, requests to be told, and the

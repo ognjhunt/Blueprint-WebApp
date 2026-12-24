@@ -15,7 +15,11 @@ const router = Router();
 
 router.get("/", async (_req: Request, res: Response) => {
   try {
-    const demand = await cachedOpenNowDemand(async () => openNowDemand(await listOpenNowRows()));
+    const demand = await cachedOpenNowDemand(async readAt => {
+      const rows = await listOpenNowRows({ shared: true });
+      readAt((rows as { readAtMs?: number }).readAtMs);
+      return openNowDemand(rows);
+    });
     res.set("Cache-Control", "private, no-cache");
     return res.json(demand);
   } catch (error) {
