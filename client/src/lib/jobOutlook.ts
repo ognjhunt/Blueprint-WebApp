@@ -9,6 +9,8 @@ import { SIMULATION_FROM_EARLIER_VIDEO_SITE, SIMULATION_NOT_BUILT_SITE, SIMULATI
  * "testing" or "result" phase: a built simulation is `simulation_ready` (ledger AL29).
  */
 export type JobPhase = "reading" | "building" | "simulation_ready" | "no_test" | "ended_by_site"
+  /** Finished, while simulation is switched off (owner, 2026-12-24): the sound-free video is ready. No line of its own. */
+  | "video_ready"
   /** The job waits for the site to say what the robot should do in one sentence (review, 2026-11-12). */
   | "waiting_on_site";
 export type JobOutlookReason =

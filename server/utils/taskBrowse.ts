@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { sharedOpenNowScan } from "./openNowDemand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
@@ -64,12 +65,14 @@ const NO_SIMULATION_ENDINGS: ReadonlySet<string> = new Set(["preparation_failed"
  */
 export async function libraryJobStage(id: string, record: Record<string, any>): Promise<LibraryJobStage | null> {
   try {
-    if (record?.pipeline?.artifacts?.worldlabs_world_manifest_uri) return "simulation_built";
+    if (simulationOn() && record?.pipeline?.artifacts?.worldlabs_world_manifest_uri) return "simulation_built";
     const [{ siteWalkthroughIdentity, savedWalkthrough }, { loadJobOutlookDecision }] = await Promise.all([
       import("./siteWalkthrough"), import("./jobOutlook")]);
     const walkthrough = await savedWalkthrough(siteWalkthroughIdentity(id, record));
     if (!walkthrough) return null;
     if (!walkthrough.received) return "no_video";
+    // Switched off (owner, 2026-12-24): a job with a video has no stage to label.
+    if (!simulationOn()) return null;
     const decision = await loadJobOutlookDecision(id);
     if (!decision.certain) return null;
     const { phase } = decision.outlook;
