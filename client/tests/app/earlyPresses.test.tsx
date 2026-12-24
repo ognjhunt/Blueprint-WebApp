@@ -76,6 +76,7 @@ function type(words: string) {
 }
 
 beforeEach(() => {
+  document.documentElement.removeAttribute("data-own-page");
   sent.mockClear();
   example.mockClear();
   console.error = (...args: unknown[]) => { if (!String(args[0]).includes("useLayoutEffect does nothing on the server")) consoleError(...args); };
@@ -172,5 +173,38 @@ describe("a press before the app is running", () => {
     await appArrives();
     expect(document.querySelector("[role=alert]")).toBeNull();
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a link from an email to /post", () => {
+  afterEach(() => { window.history.replaceState(null, "", "/"); delete (window as any).__fullshiftReview; });
+
+  it("hides the built form until the page it opens is drawn", async () => {
+    for (const set of [() => window.history.replaceState(null, "", "/post#stop-updates"),
+      () => { (window as any).__fullshiftReview = "ab".repeat(32); }]) {
+      set();
+      builtPage();
+      expect(document.documentElement.hasAttribute("data-own-page")).toBe(true);
+      window.__presses!.replay();
+      expect(document.documentElement.hasAttribute("data-own-page")).toBe(false);
+      window.history.replaceState(null, "", "/");
+      delete (window as any).__fullshiftReview;
+    }
+  });
+
+  it("shows the page, and says it did not load, when its script fails", () => {
+    window.history.replaceState(null, "", "/post#stop-updates");
+    builtPage();
+    window.__presses!.fail();
+    expect(document.documentElement.hasAttribute("data-own-page")).toBe(false);
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+  });
+
+  it("leaves the plain form alone", () => {
+    for (const address of ["/post", "/post?job=packing", "/#stop-updates"]) {
+      window.history.replaceState(null, "", address);
+      builtPage();
+      expect(document.documentElement.hasAttribute("data-own-page"), address).toBe(false);
+    }
   });
 });

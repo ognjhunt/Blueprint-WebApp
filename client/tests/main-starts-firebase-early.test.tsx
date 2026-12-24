@@ -126,4 +126,16 @@ describe("main.tsx at boot", () => {
       vi.restoreAllMocks();
     }
   });
+
+  it("draws an email link's page afresh instead of hydrating the form built at that address", async () => {
+    document.documentElement.setAttribute("data-own-page", "");
+    try {
+      boot.preloadMatchedRoute.mockReturnValue(Promise.resolve());
+      await bootAt("/post", "<main>Check your job</main>", true);
+      await vi.waitFor(() => expect(boot.createRoot).toHaveBeenCalledTimes(1));
+      expect(boot.hydrateRoot).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.removeAttribute("data-own-page");
+    }
+  });
 });

@@ -82,7 +82,10 @@ const rootElement = document.getElementById("root")!;
 const ROUTE_PRELOAD_TIMEOUT_MS = 3000;
 const hasPrerenderedMarkup = rootElement.hasChildNodes();
 
-const hydratable = rootElement.hasAttribute(HYDRATE_ATTRIBUTE) && hasPrerenderedMarkup;
+// Not for a link from an email, which opens another page than the one built at its address (`data-own-page`, set by
+// index.html's script): that one is drawn afresh.
+const hydratable = rootElement.hasAttribute(HYDRATE_ATTRIBUTE) && hasPrerenderedMarkup &&
+  !document.documentElement.hasAttribute("data-own-page");
 
 function mountApp() {
   // Any "did not finish loading" note goes: it did. A press held by index.html's guard is made once the page is live.

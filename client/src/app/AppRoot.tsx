@@ -70,7 +70,7 @@ const pageFailed = (
 function AppRoutes() {
   const [location] = useLocation();
   return (
-    <ErrorBoundary resetKey={location} fallback={pageFailed} onError={error => { if (isLoadFailure(error)) reloadOnceForCode(); }}>
+    <ErrorBoundary resetKey={location} fallback={<>{pageFailed}<PageLive /></>} onError={error => { if (isLoadFailure(error)) reloadOnceForCode(); }}>
       <Suspense fallback={<LoadingScreen />}>
         <Switch>
           {shellRoutes.map((route) =>

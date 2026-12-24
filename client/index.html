@@ -41,13 +41,21 @@
     <!-- A button pressed before the app is running would be dead, or the browser would send the form itself: a
          reload that loses the typed words and the address's tags, or "Not Found". The press is held and made once
          when the app is live (client/src/app/earlyPresses.tsx). Links and <summary> work on their own. If the
-         page's script cannot load (or has not after 30 s), a press says so and the words stay. -->
+         page's script cannot load (or has not after 30 s), a press says so and the words stay.
+         A link from an email (saved answers, a new offer, stop updates) opens a page of its own at /post, so the form
+         built there is hidden until that page is drawn (the style below, and main.tsx draws it afresh). -->
+    <style>html[data-own-page] #root{visibility:hidden}html[data-own-page] body::before{content:"Opening your link\2026";position:fixed;top:40%;left:0;right:0;text-align:center}</style>
     <script>(function () {
       var held = null, note = null, failed = false, types = ["click", "submit", "input"];
+      var page = document.documentElement;
+      // The script above has taken the first two kinds of link out of the address; stop updates stays in it.
+      var own = Boolean(window.__fullshiftPrivateEdit || window.__fullshiftReview ||
+        (/^\/(post|contact\/site-operator)\/?$/i.test(location.pathname) && location.hash === "#stop-updates"));
+      if (own) page.setAttribute("data-own-page", "");
       // An element React has taken up already answers for itself.
       function waiting(node) { for (var key in node) if (key.indexOf("__reactProps") === 0) return false; return true; }
       function say() {
-        if (!failed || !held || note) return;
+        if (!failed || !(held || own) || note) return;
         note = document.createElement("p");
         note.setAttribute("role", "alert");
         note.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99;margin:0;padding:12px 16px;background:#111;color:#fff;border-radius:8px";
@@ -65,7 +73,7 @@
         held = el;
         say();
       }
-      function fail() { failed = true; say(); }
+      function fail() { failed = true; page.removeAttribute("data-own-page"); say(); }
       function clear() { clearTimeout(timer); if (note) note.remove(); note = null; failed = false; }
       var timer = setTimeout(fail, 30000);
       types.forEach(function (type) { document.addEventListener(type, hear, true); });
@@ -77,6 +85,8 @@
         fail: fail,
         replay: function () {
           clear();
+          own = false;
+          page.removeAttribute("data-own-page");
           types.forEach(function (type) { document.removeEventListener(type, hear, true); });
           var el = held;
           held = null;

@@ -52,9 +52,12 @@ export default function PostJob() {
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
+  // The screens an email link opens name themselves in the tab; the form names its own.
+  const title = stop ? "Your saved request" : editToken !== undefined ? "Your saved answers"
+    : token && !reviewed ? "A new offer for your task" : heading;
   return (
     <>
-      <SEO title={`${heading} | Fullshift`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
+      <SEO title={`${title} | Fullshift`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
       <div className="bare-page dj-post-page">
         {stop ? <div className="bare-screen"><ManageUpdates /></div> : editToken !== undefined
           ? <div className="bare-screen"><WaitlistEditor key={editToken} token={editToken} /></div> : token && !reviewed
