@@ -578,3 +578,14 @@ it("passes on what the server said of a saved film it is holding or has not star
   expect(screen.getByText("Held until permission is confirmed.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
 });
+
+// Finding F7-8: the whole recording over the size limit is refused for good.
+it("offers to film again, not a Resume, when the whole video is over the size limit", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(413, { error: "That video is too large.", code: "video_too_large" }) : reply(200));
+  await press("Finish");
+  expect(screen.getByRole("alert")).toHaveTextContent("That video is too large.");
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
+});

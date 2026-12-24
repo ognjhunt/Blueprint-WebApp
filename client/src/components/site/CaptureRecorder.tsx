@@ -578,14 +578,14 @@ export function CaptureRecorder(props: {
 
     if (!result || result.status === "failed") {
       const status = response?.status ?? 0;
-      // Expired link, not a video, unreadable, another video saved first, or permission withdrawn: the same request
-      // would be refused again.
+      // Expired link, unreadable details, over the size limit, not a video, another video saved first, or permission
+      // withdrawn: the same request would be refused again.
       setState({
         status: "failed",
         message: error || "We could not finish your upload. What we have is saved — press resume to retry.",
-        recoverable: ![404, 415, 422].includes(status)
+        recoverable: ![400, 404, 413, 415, 422].includes(status)
           && code !== "capture_already_saved" && code !== "recording_consent_withdrawn",
-        retryCamera: [415, 422].includes(status),
+        retryCamera: [413, 415, 422].includes(status),
       });
       return;
     }
