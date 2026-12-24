@@ -1,7 +1,7 @@
 import type { OfferJobType } from "./pilotOffers";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Goal } from "./checkModel";
-import { withoutAmountRanges } from "./amountRange";
+import { withoutAmountRanges, withoutPlainFigures } from "./amountRange";
 
 // Independent of posting and email consent. A new purpose or provider needs a
 // new notice and version. Only the reviewed task goes to the model, and beside
@@ -131,7 +131,7 @@ export function noContactShapes(raw: string) {
   const text = raw.normalize("NFKC");
   return text.length <= REVIEW_LIMIT
     && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text.replace(RATE_AT, (_found, before: string, figure: string) => `${before} at ${figure}`))
-    && !/(?:\d[\s().+-]*){7}/.test(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `)))
+    && !/(?:\d[\s().+-]*){7}/.test(withoutPlainFigures(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `))))
     && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }
 
