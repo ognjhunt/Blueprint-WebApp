@@ -480,6 +480,8 @@ describe("'Did the visit happen?'", () => {
       expect(await answer(first, "yes")).toMatchObject({ ok: true });
       const { rev } = visit();
       expect(await answer(second, "no", { rev })).toMatchObject({ ok: true, stands: true });
+      // The emailed link pressed again says the same: the visit still stands, so it must not say it did not happen.
+      expect(await answer(second, "no", { rev })).toMatchObject({ ok: true, already: true, stands: true });
       expect(visit()).toMatchObject({ state: "confirmed", rev, happened: { by: first }, answers: { [first]: { a: "yes" }, [second]: { a: "no" } } });
       expect(visit()).not.toHaveProperty("didNotHappen");
     }

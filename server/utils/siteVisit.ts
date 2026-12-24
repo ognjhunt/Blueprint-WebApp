@@ -353,7 +353,8 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
     const decision = await decide({ visit: before, intro, record, nowMs: date.getTime(), atIso: date.toISOString(),
       companyId: input.companyId, requestId: input.requestId });
     if (!decision.ok) return decision;
-    if (decision.already) return { ok: true, rev: decision.next.rev, already: true };
+    const stands = decision.stands ? { stands: true as const } : {};
+    if (decision.already) return { ok: true, rev: decision.next.rev, already: true, ...stands };
     const next = decision.next;
     const company = (companySnap.data() ?? {}) as Data;
     const siteTo = await siteEmailAddress(record), companyTo = String(company.email ?? "").trim().toLowerCase();
@@ -367,7 +368,7 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
       tx.set(waitRef, { schemaVersion: 1, jobId: input.requestId, companyId: input.companyId, rev: next.rev, state: "open",
         remindAtIso: schedule.remindAtIso, followUpAtIso: schedule.followUpAtIso, zone: next.zone });
     } else if (decision.wait === "close" && waitSnap.exists) tx.set(waitRef, { state: "closed", closedAtIso: date.toISOString() }, { merge: true });
-    if (!decision.mail.length) return { ok: true, rev: next.rev, ...(decision.stands ? { stands: true as const } : {}) };
+    if (!decision.mail.length) return { ok: true, rev: next.rev, ...stands };
     const letter = storedAliases(record)[input.companyId] ?? null;
     const siteUrl = withApplicantFirst(toSection(captureUploadUrlFor(input.requestId, "owner", { via: "email" }), SITE_RESPONSES_SECTION), letter)
       .replace(/#.*$/, `#${SITE_VISIT_SECTION}`);
@@ -556,7 +557,7 @@ export async function cancelPendingWithdrawnVisits(now: () => Date = () => new D
  * A side's answer to "Did the visit happen?", from its page or its emailed link (`rev` names the visit the link asked about;
  * a changed visit makes it stale). "Yes" records the visit with its date: the "Site visit" mark with the visit's date for the
  * site, and the site visit answer (existing state) for the side, dated by the visit. "No" ends that visit: the page then
- * offers to propose or record a new time. Never before the visit's start.
+ * offers to propose or record a new time; after the other side's "Yes" it is only recorded. Never before the visit's start.
  */
 export function answerVisitHappened(input: { requestId: string; companyId: string; side: VisitSide; answer: VisitAnswer; rev?: number; now?: () => Date }):
   Promise<VisitResult> {
@@ -566,7 +567,8 @@ export function answerVisitHappened(input: { requestId: string; companyId: strin
     if (input.rev !== undefined && input.rev !== visit.rev) return { ok: false, reason: "stale" };
     if (ctx.nowMs < Date.parse(visit.start)) return { ok: false, reason: "past" };
     const mine = visit.answers?.[input.side];
-    if (mine?.a === input.answer) return { ok: true, wait: "keep", next: visit, mail: [], already: true };
+    // A visit still confirmed after this side's own "No" stands on the other side's "Yes": the same press again says so.
+    if (mine?.a === input.answer) return { ok: true, wait: "keep", next: visit, mail: [], already: true, ...(mine.a === "no" ? { stands: true as const } : {}) };
     const answers = { ...(visit.answers ?? {}), [input.side]: { a: input.answer, atIso: ctx.atIso } };
     const history = historyWith(visit, { atIso: ctx.atIso, by: input.side, event: input.answer === "yes" ? "happened" : "did_not_happen" });
     if (input.answer === "no") {
