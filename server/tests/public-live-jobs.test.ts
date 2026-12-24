@@ -126,20 +126,6 @@ describe("a withdrawal handled by another process", () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it("never counts a withdrawn job from a scan another list made, even at this list's first look", async () => {
-    vi.resetModules();
-    const { cachedOpenNowDemand, sharedOpenNowScan } = await import("../utils/openNowDemand");
-    const { moreForApprovedCompanies } = await import("../utils/publicJobPages");
-    const start = Date.now() + 120_000;
-    vi.useFakeTimers({ toFake: ["Date"], now: start });
-    try {
-      await cachedOpenNowDemand(() => sharedOpenNowScan(async () => ({ atMs: start, entries: [{ id: "since-withdrawn" }] })));
-      otherProcessWithdrew("elsewhere-2");
-      vi.setSystemTime(start + 5_000);
-      expect(await moreForApprovedCompanies()).toBe(0);
-    } finally { vi.useRealTimers(); }
-  });
-
   it("counts a marker that cannot be read as changed, once in five seconds", async () => {
     const { cachedPublicLiveJobs } = await import("../utils/publicLiveJobsCache");
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -157,5 +143,26 @@ describe("a withdrawal handled by another process", () => {
       expect(await cachedPublicLiveJobs(load, start + 6_000)).toBe(2);
       expect(await cachedPublicLiveJobs(load, start + 10_000)).toBe(3);
     } finally { broken.mockRestore(); }
+  });
+
+  it("never counts a withdrawn job from a scan another list made, even at this list's first look", async () => {
+    vi.resetModules();
+    const scanned = { entries: [{ id: "since-withdrawn" }] };
+    vi.doMock("../utils/taskBrowse", async () => {
+      const { sharedOpenNowScan } = await import("../utils/openNowDemand");
+      return { projectTaskBrowseCard: vi.fn(), sharedOpenNowEntries: () => sharedOpenNowScan(async () => ({ atMs: Date.now(), ...scanned })) };
+    });
+    const { cachedOpenNowDemand } = await import("../utils/openNowDemand");
+    const { sharedOpenNowEntries } = await import("../utils/taskBrowse");
+    const { moreForApprovedCompanies } = await import("../utils/publicJobPages");
+    const start = Date.now() + 120_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    try {
+      await cachedOpenNowDemand(sharedOpenNowEntries);
+      scanned.entries = [];
+      otherProcessWithdrew("elsewhere-2");
+      vi.setSystemTime(start + 5_000);
+      expect(await moreForApprovedCompanies()).toBe(0);
+    } finally { vi.useRealTimers(); vi.doUnmock("../utils/taskBrowse"); }
   });
 });
