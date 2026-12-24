@@ -19,6 +19,7 @@ import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { listAllBillableEvents, tallyBillableEvents } from "./billableEvents";
 import { CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { COMPANY_RESPONSES_COLLECTION, COMPANY_SENDS_COLLECTION, INTRODUCTIONS_COLLECTION } from "./jobCompanies";
+import { AUTO_SEND_FANOUT_FIELD, AUTO_SEND_FIELD } from "./jobAutoSend";
 import { INTRODUCTION_COMPANY_KIND } from "./jobIntroductionGate";
 import { INTERNAL_TEST_FIELD, isInternalTestJob } from "./internalTestJob";
 import { isApprovedNotYetIn } from "./goalCounts";
@@ -75,11 +76,30 @@ function tally(checks: Data[], field: "kind" | "state" | "goal", inLastWeek: (at
     || String(a.key).localeCompare(String(b.key)));
 }
 
+/** Jobs whose rows are read at once, among those with no send marker. */
+const ROW_READ_CONCURRENCY = 20;
+
+/**
+ * How many of the jobs were shown to at least one company. The job's own record says so for the automatic send
+ * (`company_auto_send`, or how far a send under way has got), so no row is read for it; a job with no marker (not sent,
+ * sent by hand, or sent before the marker) has its own rows read.
+ */
+async function jobsShownToCompanies(jobs: FirebaseFirestore.QueryDocumentSnapshot[]): Promise<number> {
+  const unmarked = jobs.filter(doc => !(doc.data()[AUTO_SEND_FIELD]?.count > 0 || doc.data()[AUTO_SEND_FANOUT_FIELD]?.count > 0));
+  let shown = jobs.length - unmarked.length;
+  for (let at = 0; at < unmarked.length; at += ROW_READ_CONCURRENCY) {
+    const rows = await Promise.all(unmarked.slice(at, at + ROW_READ_CONCURRENCY)
+      .map(doc => doc.ref.collection(COMPANY_SENDS_COLLECTION).select("voidedAtIso").get()));
+    shown += rows.filter(found => found.docs.some(row => !row.data().voidedAtIso)).length;
+  }
+  return shown;
+}
+
 export async function loadJobTotals(now: Date = new Date(), store: Store | null = dbAdmin): Promise<AdminJobTotals> {
   if (!store) throw new Error("job_totals_store_unavailable");
   const db = store;
   const jobDocs = await db.collection(JOBS).where("request.buyerType", "==", "site_operator")
-    .select("createdAt", INTERNAL_TEST_FIELD, "workspace_evaluation", "active_capture_id").get();
+    .select("createdAt", INTERNAL_TEST_FIELD, "workspace_evaluation", "active_capture_id", AUTO_SEND_FIELD, AUTO_SEND_FANOUT_FIELD).get();
   const jobs = jobDocs.docs.filter(doc => { const record = doc.data(); return !record.workspace_evaluation && !isInternalTestJob(record); });
   const ids = new Set(jobs.map(doc => doc.id));
   const weekStart = now.getTime() - WEEK_MS;
@@ -95,8 +115,7 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
       const sessions = await db.getAll(...refs, { fieldMask: ["browser_stored_upload", "browser_pending_delivery", "site_capture_bundle"] });
       return sessions.filter(session => hasVideo(session.data())).length;
     }),
-    best(async () => jobsWith((await db.collectionGroup(COMPANY_SENDS_COLLECTION).select("voidedAtIso").get()).docs
-      .filter(doc => !doc.data().voidedAtIso))),
+    best(() => jobsShownToCompanies(jobs)),
     best(async () => jobsWith((await db.collectionGroup(COMPANY_RESPONSES_COLLECTION).select().get()).docs)),
     best(async () => (await db.collectionGroup(INTRODUCTIONS_COLLECTION).select("outcomes").get()).docs
       .filter(doc => { const id = jobIdOf(doc); return Boolean(id && ids.has(id)); })),

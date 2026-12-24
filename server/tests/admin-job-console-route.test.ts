@@ -63,8 +63,9 @@ vi.mock("../utils/jobOutlook", () => ({
 }));
 const companies = vi.hoisted(() => ({ panel: null as null | Record<string, unknown> }));
 vi.mock("../utils/jobCompanies", () => ({ loadAdminJobCompanies: async () => companies.panel }));
+const totalsReads = vi.hoisted(() => ({ count: 0 }));
 vi.mock("../utils/ownerTotals", () => ({
-  loadJobTotals: async () => ({ siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1, answered: 0,
+  loadJobTotals: async () => (totalsReads.count += 1, { siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1, answered: 0,
     introductionsAsked: 0, introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0, billableEventsNotMade: 0, approvedNotYetIn: 0 }),
   billableEventsCsv: async () => '"event_id"\r\n',
 }));
@@ -133,6 +134,9 @@ describe("the owner's totals and billable events CSV", () => {
     const totals = await fetch(`${baseUrl}/totals`, admin);
     expect(totals.status).toBe(200);
     expect(await totals.json()).toMatchObject({ siteJobs: 2, siteJobsThisWeek: 1 });
+    // A second load within five minutes shares the one read of every job and answer.
+    expect((await fetch(`${baseUrl}/totals`, admin)).status).toBe(200);
+    expect(totalsReads.count).toBe(1);
     const csv = await fetch(`${baseUrl}/billable-events.csv`, admin);
     expect(csv.status).toBe(200);
     expect(csv.headers.get("content-type")).toMatch(/^text\/csv/);
