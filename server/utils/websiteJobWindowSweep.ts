@@ -135,7 +135,7 @@ function recordedForWindow(record: Record<string, any> | undefined, windowEndedA
  */
 async function storedOutcome(requestId: string, record: Record<string, any>, pastLiveGrace = false): Promise<JobWindowSweepSkip | null> {
   const captureId = siteWalkthroughIdentity(requestId, record).captureId;
-  const [{ readWebsiteSceneProgression }, { loadSceneScreening }, { storedSimulationRequest, simulationScanPaidOrHeld }] =
+  const [{ readWebsiteSceneProgression }, { loadSceneScreening }, { storedSimulationRequest, simulationBuiltOrHeld }] =
     await Promise.all([import("./websiteSceneProgression"), import("./sceneScreening"), import("./simulationRequest")]);
   const sceneProgression = await readWebsiteSceneProgression(requestId, captureId);
   const screening = await loadSceneScreening(requestId);
@@ -147,9 +147,9 @@ async function storedOutcome(requestId: string, record: Record<string, any>, pas
   const status = (await db!.collection(SESSIONS).doc(captureId).get()).data()?.website_preparation?.status;
   // A job waiting for a company to ask for its simulation: the wait is the job's state, never an ending. Only that
   // outcome, as the Pipeline sends it, and only while no company has asked: an asked job is ended like any other, so the
-  // company is told. Not once a scan is paid for or held: that simulation must not read as failed.
+  // company is told. Not once one was built or its scan is held (`simulationBuiltOrHeld`): that one must not read as failed.
   if (status?.state === "awaiting_inputs" && isAwaitingSimulationRequestOutcome(status.outcome)
-    && (!storedSimulationRequest(record) || simulationScanPaidOrHeld(record))) return "awaiting_simulation_request";
+    && (!storedSimulationRequest(record) || simulationBuiltOrHeld(record))) return "awaiting_simulation_request";
   // Preparation that ended for good is on the job page with its reason.
   if (status?.state === "failed_terminal") return "outcome_told";
   // A robot fit hold, and a geometry-only job's finished robot fit table, are the job's result.

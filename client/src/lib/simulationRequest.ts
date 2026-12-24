@@ -24,6 +24,8 @@ export const SIMULATION_ON_REQUEST_SITE = "A simulation of your site is built if
  * "There is no simulation for this job." for the same state.
  */
 export const SIMULATION_NOT_BUILT_SITE = "No simulation of your site will be built for this job.";
+/** The site's job page, when the simulation asked for was started from a video it has since replaced. */
+export const SIMULATION_FROM_EARLIER_VIDEO_SITE = "The simulation was started from your earlier video. None is being built from the new one.";
 /** The company library card's label while a job's simulation waits for a company to ask. */
 export const SIMULATION_ON_REQUEST_STAGE_LABEL = "Simulation on request";
 

@@ -43,8 +43,8 @@
  *   end the job.
  * - **A new video.** The Pipeline keeps a request per capture, so when the site's job selects another video the same
  *   request is pushed again, for that video (`simulationRequestForNewCapture`, called where `active_capture_id` changes and
- *   by the sweep for jobs left behind). Never once a simulation scan is paid for or held on the job: a second one does not
- *   fit the job's cap, and would read as a failure of a simulation that was paid for.
+ *   by the sweep for jobs left behind). Never once a simulation scan is paid for or held on the job, or a simulation is
+ *   stored: a second one does not fit the job's cap, and would read as a failure of a simulation that was paid for.
  * - **Withdrawal.** A withdrawn job is not listed, so the press is refused; a queued push stops on a withdrawal before it
  *   sends anything, and the Pipeline refuses one for a withdrawn capture.
  */
@@ -55,6 +55,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { crossRuntimeDigest } from "./crossRuntimeCanonical";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
+import { SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { signedWebsitePipelineRequest } from "./websitePipelineSignedRequest";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
@@ -152,34 +153,48 @@ export function storedSimulationRequestPush(record: Record<string, any> | null |
 }
 
 /**
- * The capture of each simulation scan the job has paid for or holds (null when the row does not say which), from its
- * reservations; a scan the provider refused cost nothing and is left out. A record that cannot be read counts as one.
+ * Each simulation scan on the job's reservations: its capture (null when the row does not say which), and whether it ended
+ * with nothing built and nothing charged. One the provider refused never started and is left out. A record that cannot be
+ * read counts as a scan still held.
  */
-function simulationScanCaptures(record: Record<string, any>): Array<string | null> {
+function simulationScans(record: Record<string, any>): Array<{ captureId: string | null; ended: boolean }> {
   const rows = record.website_preparation_reservations;
   if (rows === undefined) return [];
-  if (!rows || typeof rows !== "object") return [null];
+  if (!rows || typeof rows !== "object") return [{ captureId: null, ended: false }];
   return Object.values(rows as Record<string, any>).filter(row => row?.admission?.provider === "spaitial"
     && !(row.settlement?.status === "settled" && row.settlement.outcome === "refused"))
-    .map(row => typeof row.observation_binding?.capture_id === "string" ? row.observation_binding.capture_id : null);
+    .map(row => ({ captureId: typeof row.observation_binding?.capture_id === "string" ? row.observation_binding.capture_id : null,
+      ended: row.settlement?.status === "settled" && ["failed", "cancelled"].includes(row.settlement.outcome) }));
 }
-export const simulationScanPaidOrHeld = (record: Record<string, any>) => simulationScanCaptures(record).length > 0;
-/** Every scan the job paid for or holds is of a video other than its current one. */
-function scannedEarlierVideoOnly(record: Record<string, any>, requestId: string): boolean {
-  const captures = simulationScanCaptures(record), current = siteWalkthroughIdentity(requestId, record).captureId;
+/** The capture whose simulation was stored, whichever way it was built (its ready marker); none: empty. */
+function storedSimulationCaptures(record: Record<string, any>): Array<string | null> {
+  const marker = record[SIMULATION_READY_NOTICE_FIELD];
+  return marker ? [typeof marker.captureId === "string" ? marker.captureId : null] : [];
+}
+/** The captures a simulation was built from, or may still be: a scan paid for or held, and one already stored. */
+const simulationCaptures = (record: Record<string, any>) =>
+  [...simulationScans(record).filter(scan => !scan.ended).map(scan => scan.captureId), ...storedSimulationCaptures(record)];
+export const simulationBuiltOrHeld = (record: Record<string, any>) => simulationCaptures(record).length > 0;
+/** The job's simulation was asked for, and every one started is of a video other than its current one. */
+export function simulationFromEarlierVideoOnly(record: Record<string, any> | null | undefined, requestId: string): boolean {
+  if (!record || !storedSimulationRequest(record)) return false;
+  const captures = [...simulationScans(record).map(scan => scan.captureId), ...storedSimulationCaptures(record)];
+  const current = siteWalkthroughIdentity(requestId, record).captureId;
   return captures.length > 0 && captures.every(captureId => captureId !== null && captureId !== current);
 }
 
 /**
  * The job writes that send the request on record again, for `captureId`; empty when nothing is to be sent: no request, a
- * stopped push, a scan paid for or held, or a push already for this video. `previousCaptureId` is the video the job had
- * until now, known only to the write that changes it. Without it, a push that does not say its video is left alone unless
- * it was delivered, the job has moved off its first video, and the grant still has room: it may be building.
+ * stopped push, any scan the provider did not refuse, a simulation already stored, or a push already for this video.
+ * `previousCaptureId` is the video the job had until now, known only to the write that changes it. Without it, a push that
+ * does not say its video is left alone unless it was delivered, the job has moved off its first video, and the grant still
+ * has room: it may be building.
  */
 export function simulationRequestForNewCapture(record: Record<string, any> | undefined, requestId: string, captureId: string,
   nowMs: number, previousCaptureId?: string): Record<string, any> {
   const push = storedSimulationRequestPush(record);
-  if (!record || !storedSimulationRequest(record) || !push || push.state === "stopped" || simulationScanPaidOrHeld(record)) return {};
+  if (!record || !storedSimulationRequest(record) || !push || push.state === "stopped"
+    || simulationScans(record).length || storedSimulationCaptures(record).length) return {};
   const sentFor = push.capture_id ?? previousCaptureId;
   if (sentFor === captureId) return {};
   if (sentFor === undefined && (push.state !== "delivered" || captureId === `walkthrough-${requestId}`
@@ -246,11 +261,14 @@ export function simulationRequestState(record: Record<string, any> | null | unde
 /**
  * Whether a simulation that was asked for can no longer be built (owner, 2026-12-02: the company is told): a request is on
  * record, and its push stopped, or the job's stage says nothing will be built (`no_simulation`: an ending after which
- * nothing more is built, the job's cap among them). Never for a job whose simulation was not asked for.
+ * nothing more is built, the job's cap among them). Never for a job whose simulation was not asked for, nor while one was
+ * built, or may still be, from a video the site has since replaced: the ending is then the new video's, not that one's.
  */
 export function askedSimulationNotBuilt(record: Record<string, any> | null | undefined, requestId: string,
   stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000): boolean {
   if (!record || !simulationOnRequest(record) || !storedSimulationRequest(record) || stage === "simulation_built") return false;
+  const current = siteWalkthroughIdentity(requestId, record).captureId;
+  if (simulationCaptures(record).some(captureId => captureId !== null && captureId !== current)) return false;
   return stage === "no_simulation" || simulationRequestState(record, requestId, nowEpoch) === "cannot_ask";
 }
 
@@ -271,21 +289,22 @@ export async function simulationBuildUntilEpoch(record: Record<string, any> | nu
  * The company page's line about the simulation while neither its viewer nor its download is ready, and the request part
  * that offers the button. A job whose simulation is not on request keeps `SIMULATION_STATUS[stage]` exactly; so does a
  * job on request once its simulation is built or has ended (`simulation_built`, `no_simulation`), but for one that was
- * asked for and cannot be built, which says so (`SIMULATION_NOT_BUILT_COMPANY`). `buildUntilEpoch`: the bound
- * (`simulationBuildUntilEpoch`), said with the request while it waits.
+ * asked for and cannot be built, which says so (`SIMULATION_NOT_BUILT_COMPANY`), and one started only from a video the site
+ * has since replaced (`SIMULATION_FROM_EARLIER_VIDEO`). `buildUntilEpoch`: the bound (`simulationBuildUntilEpoch`), said
+ * with the request while it waits.
  */
 export function companySimulationStatus(record: Record<string, any> | null | undefined, requestId: string,
   stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000, buildUntilEpoch: number | null = null):
   { simulationStatus: string; simulationRequest?: CompanySimulationRequest } {
   if (askedSimulationNotBuilt(record, requestId, stage, nowEpoch)) return { simulationStatus: SIMULATION_NOT_BUILT_COMPANY };
   const state = simulationRequestState(record, requestId, nowEpoch);
-  const settled = stage === "simulation_built" || stage === "no_simulation";
-  if (state === "not_on_request" || settled) return { simulationStatus: SIMULATION_STATUS[stage ?? "unknown"] };
-  // "Being built" only once the request reached the Pipeline (its push delivered; finding D-06): until then, when it was asked.
-  if (state === "asked" && scannedEarlierVideoOnly(record!, requestId)) {
+  if (state !== "not_on_request" && stage !== "simulation_built" && simulationFromEarlierVideoOnly(record, requestId)) {
     const askedAtIso = storedSimulationRequest(record)!.first_requested_at_iso, day = simulationAskedOn(askedAtIso);
     return { simulationStatus: `${day ? `Asked ${day}. ` : ""}${SIMULATION_FROM_EARLIER_VIDEO}`, simulationRequest: { state: "asked", askedAtIso } };
   }
+  const settled = stage === "simulation_built" || stage === "no_simulation";
+  if (state === "not_on_request" || settled) return { simulationStatus: SIMULATION_STATUS[stage ?? "unknown"] };
+  // "Being built" only once the request reached the Pipeline (its push delivered; finding D-06): until then, when it was asked.
   const untilIso = typeof buildUntilEpoch === "number" && Number.isFinite(buildUntilEpoch) ? new Date(buildUntilEpoch * 1000).toISOString() : null;
   if (state === "asked") return { simulationStatus: simulationAskedLine(storedSimulationRequest(record)!.first_requested_at_iso,
     storedSimulationRequestPush(record)?.state === "delivered", untilIso),
@@ -374,7 +393,7 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
     if (plan.job) tx.update(jobRef, plan.job);
     return { ok: true, already: !plan.first, first: plan.first, askedAtIso: plan.summary.first_requested_at_iso,
       message: plan.first ? SIMULATION_ASKED
-        : scannedEarlierVideoOnly(record, taskId) ? SIMULATION_FROM_EARLIER_VIDEO : SIMULATION_ALREADY_ASKED };
+        : simulationFromEarlierVideoOnly(record, taskId) ? SIMULATION_FROM_EARLIER_VIDEO : SIMULATION_ALREADY_ASKED };
   });
   if (result.ok && result.first) pushSoon(taskId);
   if (result.ok) return { ok: true, already: result.already, askedAtIso: result.askedAtIso, message: result.message };
@@ -458,7 +477,7 @@ export async function deliverSimulationRequestPush(requestId: string, options: {
   else if (withdrawn(record)) ({ outcome, code } = { outcome: "stop", code: "withdrawn" });
   // A scan of an earlier video is paid for or held: nothing is sent for this one. Ended, not stopped: stopping would tell
   // the companies it could not be built.
-  else if (simulationScanCaptures(record).some(scanned => scanned !== captureId))
+  else if (simulationScans(record).some(scan => scan.captureId !== captureId))
     ({ outcome, code } = { outcome: "delivered", code: "scanned_earlier_video" });
   else if (!grantCoversSimulationBuild(record, requestId, now / 1000)) ({ outcome, code } = { outcome: "stop", code: "grant_window_passed" });
   else {

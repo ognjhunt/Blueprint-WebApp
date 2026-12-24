@@ -69,6 +69,8 @@ export interface JobOutlookInput {
    * `not_on_request` for every earlier job, whose outlook is exactly as before.
    */
   simulationRequest?: "not_on_request" | "can_ask" | "asked" | "cannot_ask";
+  /** The simulation asked for was started only from a video the site has since replaced (`simulationFromEarlierVideoOnly`). */
+  simulationFromEarlierVideo?: boolean;
 }
 
 /**
@@ -102,10 +104,11 @@ export function jobOutlook(input: JobOutlookInput): JobOutlook {
   if (input.closedByOwner === true) return outlook("ended_by_site", "closed_by_owner");
   // A job whose simulation waits for a company to ask (owner, 2026-11-28) is not being built: it says so, until a request
   // is on record or the Pipeline has moved on past its preparation (an older Pipeline that built it anyway).
-  const waitsForRequest = (input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask")
-    && input.preparation?.state !== "handed_off" && !input.scene;
+  const notMovedOn = input.preparation?.state !== "handed_off" && !input.scene;
+  const waitsForRequest = (input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask") && notMovedOn;
   const working = (): JobOutlook => input.scene?.state === "ready" || input.simulationDelivered === true ? outlook("simulation_ready")
     : waitsForRequest ? outlook("building", input.simulationRequest === "can_ask" ? "simulation_on_request" : "simulation_not_built")
+    : input.simulationFromEarlierVideo === true && notMovedOn ? outlook("building", "simulation_from_earlier_video")
     : outlook("building", input.preparation?.state === "failed_retryable" || input.scene?.attemptFailed ? "step_failed" : null);
   // Ordered by where each fact lives (review, 2026-11-11): the facts recorded on the website's side first (above, the
   // site's own endings; then every recorded ending). A read that failed elsewhere (`uncertain`) never hides one of
@@ -237,7 +240,7 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
   Promise<{ outlook: JobOutlook; certain: boolean; ending: JobOutlook | null; resultUnknown: boolean }> {
   const [{ siteWalkthroughIdentity }, { projectWebsiteCaptureRights }, { websiteRunClosure },
     { recordedWebsiteJobWindowEnding, recordedWebsiteJobNoGrantEnding }, { loadSiteAnswer },
-    { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview }, { storedCompanySimulation }, { simulationRequestState }] = await Promise.all([
+    { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview }, { storedCompanySimulation }, { simulationRequestState, simulationFromEarlierVideoOnly }] = await Promise.all([
     import("./siteWalkthrough"), import("./websiteCaptureRights"),
     import("./websiteRunClosure"), import("./websiteJobWindowEnding"), import("./siteAnswer"), import("./websiteAtlasPreview"),
     import("./websiteCompanySimulation"), import("./simulationRequest")]);
@@ -307,6 +310,7 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
     runStoppedByWindow, resultUnknown,
     awaitsSiteSentence,
     simulationRequest: simulationRequestState(record, requestId),
+    simulationFromEarlierVideo: simulationFromEarlierVideoOnly(record, requestId),
     atlasSpendingCapReached: atlasPreviewReachedSpendingCap(selectWebsiteAtlasPreview(record, captureId)),
     simulationDelivered: storedCompanySimulation(session, captureId) !== null,
     preparation, scene, proof, uncertain,

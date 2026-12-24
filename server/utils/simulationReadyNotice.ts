@@ -255,7 +255,8 @@ export async function queueSimulationNotBuiltNotices(jobId: string, now: () => D
 
 /**
  * One sweep pass over a few jobs with a simulation request on record (a single-field equality query, a rotating cursor),
- * passing by each already told, and sending again a request whose job changed video (`simulationRequest.ts`). Best effort per job: a failure is tried again on a later pass.
+ * passing by each already told, and sending again a request whose job changed video (`simulationRequest.ts`). Best effort
+ * per job: a failure is tried again on a later pass.
  */
 export async function sweepSimulationNotBuiltNotices(limit = 25): Promise<{ examined: number; queued: number }> {
   const summary = { examined: 0, queued: 0 };

@@ -100,7 +100,7 @@ describe("a new video on a job whose simulation was asked for", () => {
   });
 
   it.each([["still open", undefined], ["completed", { status: "settled", outcome: "completed" }],
-    ["failed after a charge", { status: "settled", outcome: "failed" }]])(
+    ["failed", { status: "settled", outcome: "failed" }]])(
     "never sends a second request once a scan is paid for or held (%s), and says which video it was for", async (_name, settlement) => {
       seed(scan(FIRST, settlement));
       await publishNewVideo();
@@ -110,6 +110,59 @@ describe("a new video on a job whose simulation was asked for", () => {
       expect(S.companySimulationStatus(jobDoc(), ID, "simulation_building", NOW / 1000).simulationStatus)
         .toBe("Asked November 28, 2026. The simulation was started from the site's earlier video. None is being built from the new one.");
     });
+
+  // A simulation built another way than by a scan leaves only its ready marker on the job.
+  const built = { company_simulation_ready_notice: { schemaVersion: 1, owed: false, captureId: FIRST, simulationRevision: "one" } };
+  const EARLIER = "Asked November 28, 2026. The simulation was started from the site's earlier video. None is being built from the new one.";
+
+  it("never sends a second request once a simulation of the earlier video was built, whichever way", async () => {
+    seed(built);
+    await publishNewVideo();
+    const { fetch, calls } = pipeline();
+    await queue(fetch);
+    expect(calls).toHaveLength(0);
+    expect(S.storedSimulationRequestPush(jobDoc())).toMatchObject({ state: "delivered" });
+    // Nor from the sweep, on a job that changed video before this was kept.
+    const { sweepSimulationNotBuiltNotices } = await import("../utils/simulationReadyNotice");
+    seed({ active_capture_id: NEW, ...built }, { capture_id: undefined });
+    await sweepSimulationNotBuiltNotices();
+    expect(S.storedSimulationRequestPush(jobDoc())).toMatchObject({ state: "delivered" });
+  });
+
+  it.each([["built another way", built], ["built from a paid scan", scan(FIRST, { status: "settled", outcome: "completed" })],
+    ["still being scanned", scan(FIRST)]])(
+    "does not say it could not be built when the new video fails and the earlier one was %s", (_name, extra) => {
+      seed({ active_capture_id: NEW, ...extra });
+      expect(S.askedSimulationNotBuilt(jobDoc(), ID, "no_simulation", NOW / 1000)).toBe(false);
+      expect(S.companySimulationStatus(jobDoc(), ID, "no_simulation", NOW / 1000).simulationStatus).toBe(EARLIER);
+      // On the video the job still has, an ending with nothing stored is told as before.
+      seed(extra);
+      expect(S.askedSimulationNotBuilt(jobDoc(), ID, "no_simulation", NOW / 1000)).toBe(true);
+    });
+
+  it("says it could not be built when the earlier scan failed and the new video ended with none", () => {
+    seed({ active_capture_id: NEW, ...scan(FIRST, { status: "settled", outcome: "failed" }) });
+    expect(S.askedSimulationNotBuilt(jobDoc(), ID, "no_simulation", NOW / 1000)).toBe(true);
+  });
+
+  it("tells the site and the library the same: none is being built from the new video", async () => {
+    const { jobOutlook } = await import("../utils/jobOutlook");
+    const base = { consentRevoked: false, closedByOwner: false, answer: { state: "ready" as const, unsized: false, reason: null },
+      windowEnded: false, noGrantEnded: false, preparation: { state: "awaiting_inputs", geometryOnlyEnd: false }, scene: null, proof: null,
+      simulationRequest: "asked" as const };
+    seed({ active_capture_id: NEW, ...scan(FIRST) });
+    expect(S.simulationFromEarlierVideoOnly(jobDoc(), ID)).toBe(true);
+    expect(jobOutlook({ ...base, simulationFromEarlierVideo: true })).toEqual({ phase: "building", reason: "simulation_from_earlier_video",
+      sentence: "The simulation was started from your earlier video. None is being built from the new one." });
+    // The new video's own work, once there is any, is said as before.
+    expect(jobOutlook({ ...base, simulationFromEarlierVideo: true, preparation: { state: "handed_off", geometryOnlyEnd: false } }))
+      .toEqual(jobOutlook({ ...base, preparation: { state: "handed_off", geometryOnlyEnd: false } }));
+    expect(jobOutlook({ ...base, simulationFromEarlierVideo: true, simulationDelivered: true }).phase).toBe("simulation_ready");
+    for (const extra of [{}, { active_capture_id: NEW }, scan(FIRST)]) {
+      seed(extra);
+      expect(S.simulationFromEarlierVideoOnly(jobDoc(), ID)).toBe(false);
+    }
+  });
 
   it("sends it when the earlier scan was refused and cost nothing", async () => {
     seed(scan(FIRST, { status: "settled", outcome: "refused" }));
@@ -162,7 +215,12 @@ describe("a new video on a job whose simulation was asked for", () => {
     state.docs.set(`captureUploadSessions/${NEW}`, { website_preparation: { status: WAITING } });
     seed({ active_capture_id: NEW, ...scan(FIRST) }, {}, -1);
     expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("awaiting_simulation_request");
+    seed({ active_capture_id: NEW, ...built }, {}, -1);
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("awaiting_simulation_request");
     seed({ active_capture_id: NEW }, {}, -1);
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("ended_no_notice");
+    // A scan that failed built nothing and charged nothing: the job ends, and the company is told.
+    seed({ active_capture_id: NEW, ...scan(FIRST, { status: "settled", outcome: "failed" }) }, {}, -1);
     expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("ended_no_notice");
   });
 });
