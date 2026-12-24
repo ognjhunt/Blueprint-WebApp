@@ -29,6 +29,56 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <details className="visit-panel"><summary>{title}</summary><div>{children}</div></details>;
 }
 
+const internalReasons = {
+  staff_test: "Marked as a staff test",
+  staff_browser: "A browser where staff signed in",
+  staff_network: "A network where staff recently signed in",
+  not_live_site: "A copy of the site that is not the live one",
+};
+const automatedReasons = {
+  declared_bot: "A program that says it is a bot",
+  automation: "A browser driven by a script",
+  meta_network: "Came from Meta’s own network, such as ad checks and previews",
+  cloud_network: "Came from a data center and did nothing on the page",
+  burst: "Arrived in a sudden rush from one ad and did nothing on the page",
+};
+const countries = new Intl.DisplayNames(["en"], { type: "region" });
+const countryName = (code: string) => /^[A-Z]{2}$/.test(code) ? countries.of(code) ?? code : code;
+// Staff sign-in leaves this marker, and the server leaves such a browser out.
+const staffBrowser = () => typeof document !== "undefined" && document.cookie.split(";").some(part => part.trim().startsWith("fs_staff_browser="));
+
+function WhoVisited({ data }: { data: VisitReportData }) {
+  const { traffic, paid, places, placesKnown } = data;
+  const { internal, automated } = traffic;
+  const leftOut = [
+    ...automated.reasons.map(row => ["Suspected automated", automatedReasons[row.reason], row.sessions]),
+    ...internal.reasons.map(row => ["Internal", internalReasons[row.reason], row.sessions]),
+  ];
+  return <>
+    <h3>Who visited</h3>
+    <dl className="visit-metrics">{[["Likely human", traffic.human], ["Suspected automated", automated.sessions], ["Internal (ours)", internal.sessions]]
+      .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <p className="staff-small">Each count is of visits. Likely human means nothing marked the visit as ours or automated. It is not proof of a person. Every figure further down counts likely human visits only.</p>
+    {staffBrowser() && <p className="staff-small">This browser is left out of the numbers because staff signed in here.</p>}
+    {leftOut.length > 0 && <Table title="Visits left out" columns={["Counted as", "Why", "Sessions"]} rows={leftOut} />}
+
+    <h3>Paid visits</h3>
+    <p>A tag in a link proves nothing by itself: anyone can open or share a tagged link. A visit is confirmed only up to the number of clicks Meta reports for that ad and the same dates.</p>
+    {paid.schedule && <p className="staff-small">Ads are scheduled from {paid.schedule.label}. To confirm visits, choose custom dates and enter Meta’s results for them.</p>}
+    {paid.rows.length ? <Table title="Paid visits" columns={["Ad", "Tagged", "Confirmed by Meta", "Waiting for Meta’s numbers", "Not confirmed"]}
+      rows={paid.rows.map(row => [creativeNames[row.ad] ?? row.ad, row.tagged, row.confirmed, row.waitingForMeta, row.notConfirmed])} />
+      : <p className="staff-muted">No likely human visit in this window carried a paid ad tag.</p>}
+
+    <h3>Where they came from</h3>
+    {placesKnown > 0 ? <>
+      <Table title="Where they came from" columns={["Country", "State", "City", "Sessions", "Checks", "Waitlist signups"]}
+        rows={places.map(row => [countryName(row.country), row.region, row.city, row.sessions, row.checks, row.waitlistJoined])} />
+      <p className="staff-small">Approximate, looked up from the network address, which is not kept. {traffic.human - placesKnown} of {traffic.human} likely human sessions had no place.
+        {" "}<a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a></p>
+    </> : <p className="staff-muted">No places were recorded in this window.</p>}
+  </>;
+}
+
 function AdJourneys({ data }: { data: VisitReportData }) {
   const report = data.analysis.journey;
   if (!report?.ads.length) return null;
@@ -152,11 +202,12 @@ export function VisitReportBody({ data, save, saveBill }: { data: VisitReportDat
     ["Verified sessions", totals.verified], ["Verification rate", rate(totals.verified, totals.sessions)], ["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
     ["Bounce rate", rate(totals.bounced, totals.sessions)], ["Page views", totals.views], ["Active time", duration(totals.activeSeconds)]];
   return <>
-    <p className="staff-small">{range ? <>{range.from.replace("T", " ")} until {range.until.replace("T", " ")} (exclusive) {zone}</> : <>{data.from} – {data.through} UTC · The current day is incomplete.</>} · Consenting visits only. {analysis.excluded} known test sessions excluded.</p>
+    <p className="staff-small">{range ? <>{range.from.replace("T", " ")} until {range.until.replace("T", " ")} (exclusive) {zone}</> : <>{data.from} – {data.through} UTC · The current day is incomplete.</>} · Consenting visits only.</p>
     {data.truncated && <p role="status" className="staff-alert">The event limit was reached. All figures cover a partial sample.</p>}
+    <WhoVisited data={data} />
     {data.usage !== undefined && <CheckCosts usage={data.usage} bills={data.bills ?? null} save={saveBill} />}
     {range && <CampaignResults data={data} save={save} />}
-    {range && <h3>All measured visits</h3>}
+    <h3>What likely human visitors did</h3>
     <dl className="visit-metrics visit-summary">{measures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <p>{totals.waitlistJoined} sessions joined the waitlist · {waitlistPaths.afterCheck} after a check · {waitlistPaths.direct} direct · {waitlistPaths.example} example · {waitlistPaths.unknown} unclear</p>
     <p className="staff-small">A visitor is one browser. Returning browsers report a prior visit or have multiple sessions in this window. A bounce is a session with one page view, under 10 active seconds and no click or funnel action.</p>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import type { MeasurementEvent } from "@/lib/measurementContract";
 import { VisitReportBody } from "@/components/admin/VisitReport";
 import { buildMeasurementReport } from "../../../server/utils/measurementReport";
 
@@ -180,5 +181,63 @@ describe("cost per check", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save bills" }));
     expect(await screen.findByText("Bills saved.")).toBeInTheDocument();
     expect(saved).toEqual([{ ...november, render: 8010 }]);
+  });
+});
+
+describe("who visited", () => {
+  const now = Date.UTC(2026, 11, 23, 23);
+  const ad = "120252725030760564";
+  let id = 0;
+  const visit = (session: string, extra: Partial<MeasurementEvent> = {}, names: MeasurementEvent["name"][] = ["page_view", "click"]) =>
+    names.map(name => ({ id: String(++id), name, page: "home" as const, visitor: session, session, at: now - 3600_000 + id,
+      analytics: true, marketing: false, replay: false, ...extra }));
+  const tags = { source: "fb", medium: "paid_social", ad, placement: "facebook_mobile_feed" };
+  const data = () => buildMeasurementReport({ days: 1, now, truncated: false, events: [
+    ...visit("person", { tags, place: { country: "US", region: "TX", city: "Austin" } }),
+    ...visit("unplaced"),
+    ...Array.from({ length: 12 }, (_, i) => visit("rush" + i, { tags }, ["page_view"])).flat(),
+    ...visit("preview", { origin: "meta_network" }, ["page_view"]),
+    ...visit("ours", { internalTest: true, internalReason: "staff_network" }),
+  ] });
+  const cells = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row")
+    .map(row => Array.from(row.children, cell => cell.textContent));
+  const figure = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement;
+  afterEach(() => { document.cookie = "fs_staff_browser=; max-age=0"; });
+
+  it("tells a non-technical owner who visited, which visits are paid and where they came from", () => {
+    render(<VisitReportBody data={data()} />);
+    expect(figure("Likely human")).toHaveTextContent("2");
+    expect(figure("Suspected automated")).toHaveTextContent("13");
+    expect(figure("Internal (ours)")).toHaveTextContent("1");
+    expect(cells("Visits left out")).toEqual([
+      ["Counted as", "Why", "Sessions"],
+      ["Suspected automated", "Arrived in a sudden rush from one ad and did nothing on the page", "12"],
+      ["Suspected automated", "Came from Meta’s own network, such as ad checks and previews", "1"],
+      ["Internal", "A network where staff recently signed in", "1"],
+    ]);
+    expect(screen.getByText(/A tag in a link proves nothing by itself: anyone can open or share a tagged link\./)).toBeInTheDocument();
+    expect(cells("Paid visits")).toEqual([
+      ["Ad", "Tagged", "Confirmed by Meta", "Waiting for Meta’s numbers", "Not confirmed"],
+      ["Case stacking", "1", "0", "0", "1"],
+    ]);
+    expect(screen.getByText(/Jan 4, 2027, 8:04 PM to Jan 11, 2027, 8:04 PM Central time/)).toBeInTheDocument();
+    expect(cells("Where they came from")).toEqual(expect.arrayContaining([
+      ["Country", "State", "City", "Sessions", "Checks", "Waitlist signups"],
+      ["United States", "TX", "Austin", "1", "0", "0"],
+      ["Unknown", "Unknown", "Unknown", "1", "0", "0"],
+    ]));
+    expect(screen.getByText(/1 of 2 likely human sessions had no place\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "IP Geolocation by DB-IP" })).toHaveAttribute("href", "https://db-ip.com");
+    expect(screen.queryByText(/This browser is left out/)).toBeNull();
+  });
+
+  it("says when this browser is left out, and shows no place table or credit without places", () => {
+    document.cookie = "fs_staff_browser=1.signature";
+    render(<VisitReportBody data={buildMeasurementReport({ events: [], days: 1, now, truncated: false })} />);
+    expect(screen.getByText("This browser is left out of the numbers because staff signed in here.")).toBeInTheDocument();
+    expect(screen.getByText("No places were recorded in this window.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "IP Geolocation by DB-IP" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Visits left out" })).toBeNull();
+    expect(screen.getByText("No likely human visit in this window carried a paid ad tag.")).toBeInTheDocument();
   });
 });
