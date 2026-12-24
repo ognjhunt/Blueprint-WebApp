@@ -204,3 +204,52 @@ it.each(["reload", "expired", "staff", "duplicate", "gpc", "dnt", "disabled"])("
     delete (navigator as { doNotTrack?: string }).doNotTrack;
   }
 });
+
+describe("visits that are not a visitor's", () => {
+  afterEach(() => {
+    document.cookie = "fs_staff_browser=; max-age=0; path=/";
+    delete (navigator as { webdriver?: boolean }).webdriver;
+    delete (document as { prerendering?: boolean }).prerendering;
+  });
+  const conversion = new Headers({ "X-Fullshift-Conversion": JSON.stringify({ name: "job_posted", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }) });
+
+  it("isolates a browser where staff signed in and keeps the Meta Pixel off", async () => {
+    document.cookie = "fs_staff_browser=marker; path=/";
+    saveChoices({ analytics: true, marketing: true, replay: false });
+    stop = installVisitMetrics();
+    measureResponse({ headers: conversion });
+    await Promise.resolve();
+    expect(visit()).toMatchObject({ analytics: true, marketing: false, returning: false });
+    expect(localStorage.getItem("fullshift.measurement.visitor.v1")).toBeNull();
+    expect(events()).toMatchObject([{ name: "page_view", marketing: false }]);
+    expect(firePixel).not.toHaveBeenCalled();
+  });
+
+  it("says when a script drives the browser and never fires the Meta Pixel for it", async () => {
+    Object.defineProperty(navigator, "webdriver", { configurable: true, value: true });
+    saveChoices({ analytics: true, marketing: true, replay: false });
+    stop = installVisitMetrics();
+    measureResponse({ headers: conversion });
+    await Promise.resolve();
+    expect(visit()).toMatchObject({ automated: true, marketing: false });
+    expect(events()).toMatchObject([{ name: "page_view", automated: true }]);
+    expect(firePixel).not.toHaveBeenCalled();
+    saveChoices({ ...declined, marketing: true });
+    expect(measurementHeaders()).toEqual({});
+  });
+
+  it("does not count a page the browser is only preparing", async () => {
+    Object.defineProperty(document, "prerendering", { configurable: true, value: true });
+    saveChoices({ ...declined, analytics: true });
+    stop = installVisitMetrics();
+    measure("signup_shown");
+    vi.advanceTimersByTime(30000);
+    await Promise.resolve();
+    expect(events()).toEqual([]);
+    expect(measurementHeaders()).toEqual({});
+    Object.defineProperty(document, "prerendering", { configurable: true, value: false });
+    document.dispatchEvent(new Event("prerenderingchange"));
+    await Promise.resolve();
+    expect(events()).toMatchObject([{ name: "page_view" }]);
+  });
+});

@@ -4,7 +4,7 @@ import { getCsrfToken } from "./csrf";
 import { clearPixel, firePixel } from "./metaPixel";
 import { measurementConfig } from "./client-env";
 import { META_CLICK_HEADER, META_CLICK_ID, META_CLICK_LIFETIME, META_NOTICE, recentMetaClick, MEASUREMENT_ID } from "./metaMeasurement";
-import { staffQaActive } from "./staffQa";
+import { automatedBrowser, internalBrowser, prerendering } from "./staffQa";
 import { assetTag, eligibleReviewAd, placementTag, revisionTag, testCampaign } from "./paidSource";
 import { getCampaignTags, landingExample } from "./campaignTags";
 import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
@@ -37,8 +37,8 @@ let staffDocument = false;
 
 /** Exact public pages only. An invitation token, private hash or unexpected query fails closed. */
 export function measurementPage(): MeasurePage | undefined {
-  if (typeof window === "undefined" || privateEntry || window.__fullshiftPrivateEdit || location.hash) return;
-  if (installed && staffQaActive()) staffDocument = true;
+  if (typeof window === "undefined" || prerendering() || privateEntry || window.__fullshiftPrivateEdit || location.hash) return;
+  if (installed && internalBrowser()) staffDocument = true;
   else if (staffDocument) return;
   const page = (Object.keys(PAGE_PATHS) as MeasurePage[]).find(k => PAGE_PATHS[k] === location.pathname);
   if (!page) return;
@@ -94,10 +94,11 @@ function changedArrival(tags: MeasureSource, prior?: MeasureSource) {
 function context(page: MeasurePage): VisitContext | undefined {
   const { analytics, marketing: optedIn, replay } = currentChoices();
   const incoming = getCampaignTags();
-  const staff = staffQaActive();
-  const marketing = optedIn && !staff && !testCampaign(incoming);
+  const staff = internalBrowser();
+  const automated = automatedBrowser();
+  const marketing = optedIn && !staff && !automated && !testCampaign(incoming);
   if (!analytics && !marketing) return;
-  const result: VisitContext = { analytics, marketing, replay, page };
+  const result: VisitContext = { analytics, marketing, replay, page, ...(automated ? { automated: true as const } : {}) };
   if (!analytics) return result;
   try {
     const now = Date.now();
@@ -132,7 +133,7 @@ export function reviewAd() {
     const session = JSON.parse(sessionStorage.getItem(SESSION) || "null");
     const visitor = JSON.parse(localStorage.getItem(VISITOR) || "null");
     const now = Date.now();
-    const validVisitor = staffQaActive() ? session?.test && uuid.test(session.visitor)
+    const validVisitor = internalBrowser() ? session?.test && uuid.test(session.visitor)
       : visitor?.until > now && session?.visitor === visitor.id;
     if (validVisitor && session && !changedArrival(getCampaignTags(), session.tags) && uuid.test(session.id) &&
         session.last <= now && session.last > now - SESSION_IDLE) return eligibleReviewAd(session.tags);
@@ -160,7 +161,7 @@ export function measurementHeaders(outcome?: "check" | "conversion"): Record<str
 export function measureResponse(response: { headers: { get(name: string): string | null } }) {
   try {
     const page = measurementPage();
-    if (!page || !currentChoices().marketing || staffQaActive() || testCampaign(getCampaignTags())) return;
+    if (!page || !currentChoices().marketing || internalBrowser() || automatedBrowser() || testCampaign(getCampaignTags())) return;
     const { name, id } = JSON.parse(response.headers.get("X-Fullshift-Conversion") || "null");
     if (OUTCOMES.includes(name) && typeof id === "string" && MEASUREMENT_ID.test(id))
       firePixel(name as OutcomeName, id, page);
@@ -170,12 +171,12 @@ export function measureResponse(response: { headers: { get(name: string): string
 type Details = Pick<ClientMeasurement, "activeMs" | "depth" | "target" | "x" | "y">;
 
 async function transmit(event: ClientMeasurement) {
-  const staffAtCapture = staffQaActive();
+  const staffAtCapture = internalBrowser();
   let refresh = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await getCsrfToken({ refresh });
     const choices = currentChoices();
-    if (staffAtCapture !== staffQaActive() || (staffDocument && !staffAtCapture)) return;
+    if (staffAtCapture !== internalBrowser() || (staffDocument && !staffAtCapture)) return;
     if (window.__fullshiftPrivateEdit || !choices.analytics || (event.replay && !choices.replay)) return;
     const response = await fetch("/api/measurement", {
       method: "POST", credentials: "same-origin", referrerPolicy: "no-referrer", keepalive: true,
@@ -219,7 +220,14 @@ const bucket = (point: number, extent: number) => Math.max(0, Math.min(19, Math.
 /** Installed once from the browser entry point, never during prerendering. */
 let installed = false;
 
-export function installVisitMetrics() {
+export function installVisitMetrics(): (() => void) | undefined {
+  // A page the browser prepares ahead of a click is not a visit until somebody opens it.
+  if (prerendering()) {
+    let stop: (() => void) | undefined;
+    const start = () => { stop = installVisitMetrics(); };
+    document.addEventListener("prerenderingchange", start, { once: true });
+    return () => { document.removeEventListener("prerenderingchange", start); stop?.(); };
+  }
   const options = measurementOptions();
   if ((!options.analytics && !options.marketing) || installed || typeof globalThis.crypto?.randomUUID !== "function") return;
   let page: MeasurePage | undefined;
@@ -263,10 +271,10 @@ export function installVisitMetrics() {
     if (!choices.analytics && (!initialized || analytics)) removeIdentifiers();
     initialized = true;
     const incoming = next ? getCampaignTags() : {};
-    const nextStaff = staffQaActive();
+    const nextStaff = internalBrowser();
     const newArrival = changedArrival(incoming, arrival) || staff !== nextStaff;
     if (arrival && newArrival) clearClick();
-    syncClick(next, choices, nextStaff || testCampaign(incoming));
+    syncClick(next, choices, nextStaff || automatedBrowser() || testCampaign(incoming));
     if (marketing && (!choices.marketing || (page && !next) || nextStaff || testCampaign(incoming))) clearPixel();
     if (!newArrival && next === page && analytics === choices.analytics && marketing === choices.marketing) return;
     // Do not assign the previous page's active time to the next paid arrival.

@@ -3,7 +3,7 @@ import { BRAND } from "../data/brand";
 import { MEASURE_PAGES, type MeasurePage, type OutcomeName } from "./measurementContract";
 import { MEASUREMENT_ID, META_FRAME_PATH, PIXEL_ID, metaEventName } from "./metaMeasurement";
 import { currentChoices } from "./measurementConsent";
-import { staffQaActive } from "./staffQa";
+import { automatedBrowser, internalBrowser, prerendering } from "./staffQa";
 
 let frame: HTMLIFrameElement | undefined;
 let ready = false;
@@ -14,7 +14,7 @@ let pending: PixelCall[] = [];
 const sentOutcomes = new Set<string>();
 
 function permitted() {
-  return !staffQaActive() && currentChoices().marketing;
+  return !internalBrowser() && !automatedBrowser() && !prerendering() && currentChoices().marketing;
 }
 
 export function clearPixel(): void {
