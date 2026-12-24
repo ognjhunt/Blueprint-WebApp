@@ -45,6 +45,7 @@ import {
   type OutcomeRecord,
 } from "./jobOutcomeGate";
 import { agreementShowsEnding } from "./finalTermsRecord";
+import { noSuperseded } from "./introductionRecord";
 import { askForReview, reviewAwaiting, reviewDueAtMs } from "./deploymentReviews";
 import { isInternalTestInbox, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -449,7 +450,9 @@ export async function recordOutcomeAnswer(token: string, now = new Date(),
     // A final answer is final for the side that gave it (planner, 2026-11-12, S3): after its own "Installed" or "Not going
     // ahead", a later link of the same side records nothing and says what that side said. The other side's answer never
     // refuses this one, and is never said to it (stress test round 2, 2026-11-24).
-    const final = existing.find(record => record && record.by === payload.by && FINAL_OUTCOME_STATES.has(record.state as OutcomeState));
+    const final = existing.find(record => record && record.by === payload.by && FINAL_OUTCOME_STATES.has(record.state as OutcomeState)
+      // A no that this side has since gone back on, in terms both agreed, is not final.
+      && !(record.state === "not_going_ahead" && noSuperseded(data as Record<string, unknown>, payload.by, record.atIso)));
     if (final) return { ok: true, state: payload.state, recorded: false, finalAlready: final.state as OutcomeState };
     // The same link used twice records once, however long apart.
     const link = createHash("sha256").update(token).digest("hex");
