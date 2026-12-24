@@ -12,6 +12,8 @@ import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test" } as null | { uid: string; email: string } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth }));
 vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (_user: unknown, headers: Record<string, string> = {}) => headers }));
+// The public words about a posted job, as they read once posting is open.
+vi.mock("@/lib/client-env", async (original) => ({ ...(await original<typeof import("@/lib/client-env")>()), POSTING_OPEN: true }));
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => headers }));
 vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }) }));
 
@@ -21,6 +23,9 @@ const { SiteAnswer, sureReason } = await import("@/components/site/SiteAnswer");
 const { SiteAnswerDetail } = await import("@/components/site/SiteAnswerDetails");
 const { RobotFit } = await import("@/components/site/RobotFit");
 const { TaskThumbnail } = await import("@/components/site/TaskThumbnail");
+const { default: Beta } = await import("@/pages/Beta");
+const { captureGroundedPublicCopy } = await import("@/lib/captureGroundedLanguage");
+const { siteAssessment } = await import("@/lib/evaluationPricing");
 
 const fetchMock = vi.fn();
 const json = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
@@ -189,5 +194,16 @@ describe("a job's picture", () => {
     unmount();
     render(<TaskThumbnail src="/frame.webp" source="company_clip_frame" title="Stack cartons" taskFamily="Palletizing" />);
     expect(screen.getByRole("img", { name: "A frame of the site's video: Stack cartons" })).toHaveAttribute("src", "/frame.webp");
+  });
+});
+
+describe("the public words about a posted job", () => {
+  it("offer and name no simulation: the questions page, the summary and the price", () => {
+    render(<Beta />);
+    expect(screen.getByRole("region", { name: "Your job packet" })).toHaveTextContent("It does not certify performance or safety.");
+    noSimulation();
+    for (const words of [captureGroundedPublicCopy.productSummary, siteAssessment.summary, ...siteAssessment.covers])
+      expect(words).not.toMatch(/simulat/i);
+    expect(captureGroundedPublicCopy.productSummary).toContain("never certifies physical performance or safety");
   });
 });

@@ -60,9 +60,9 @@ describe("site-content route", () => {
         safety: string;
       };
 
-      // Fullshift runs no robot software in the simulation (owner, 2026-11-14); companies may test the download themselves.
-      expect(payload.summary).toContain("Fullshift runs no robot software in the simulation; a company can test the downloaded simulation in its own tools.");
-      expect(payload.summary).toContain("A simulation is a bounded estimate; it is not physical proof and never certifies physical performance or safety.");
+      // Simulation is switched off (owner, 2026-12-24): the summary names none, and bounds the first look instead.
+      expect(payload.summary).not.toMatch(/simulat/i);
+      expect(payload.summary).toContain("The first look is a bounded estimate; it is not physical proof and never certifies physical performance or safety.");
       expect(payload.summary).not.toContain("Task Evaluation Run");
       expect(payload.definitions).toEqual(
         expect.arrayContaining([
@@ -87,8 +87,7 @@ describe("site-content route", () => {
       expect(payload.summary).toContain("We add a first look at which robots could fit when we have enough detail. We use published specifications and a cited track record.");
       expect(payload.summary).not.toMatch(/early trial|openly available/i);
       // Sharing is the service (2026-11-12): the job packet goes to approved companies; contact details only by introduction.
-      // The simulation is built when a deployment company asks for it (owner, 2026-11-28).
-      expect(payload.summary).toContain("The packet includes any video the site adds, without sound. A simulation of the site is built when a deployment company asks for one on a job with a video. Fullshift sends each job automatically to the deployment companies it has approved.");
+      expect(payload.summary).toContain("The packet includes any video the site adds, without sound. Fullshift sends each job automatically to the deployment companies it has approved.");
       // A deployment offer (owner, 2026-11-28: "deployment", never "pilot").
       expect(payload.summary).toContain("Fullshift sends each job automatically to the deployment companies it has approved. A company can publish a deployment offer, and a site whose job fits it on paper can ask for it.");
       expect(payload.summary).toContain("A site sees each company's name and website with its answer, and its own name, address and contact details go to a company only when the site accepts that company.");
