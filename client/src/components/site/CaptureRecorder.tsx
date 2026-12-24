@@ -188,6 +188,8 @@ export function CaptureRecorder(props: {
   token: string;
   /** Derived from the confirmed brief. Empty is valid and means "film the area". */
   checklist: readonly ChecklistItem[];
+  /** The camera was asked for: from here the page must not put anything else where the recorder is. */
+  onCameraOpen?: () => void;
   /** The server holds the recording: the page shows what it said, as it does for a file. */
   onSaved?: (result: VideoUploadResult) => void;
 }) {
@@ -353,6 +355,7 @@ export function CaptureRecorder(props: {
       return;
     }
     mimeRef.current = mime;
+    props.onCameraOpen?.();
     setState({ status: "requesting" });
 
     let stream: MediaStream;
@@ -414,7 +417,7 @@ export function CaptureRecorder(props: {
 
     // Unless the camera ended while the lock was being asked for.
     if (streamRef.current === stream) setState({ status: "ready" });
-  }, [cameraEnded]);
+  }, [cameraEnded, props]);
 
   const record = useCallback(() => {
     const stream = streamRef.current;

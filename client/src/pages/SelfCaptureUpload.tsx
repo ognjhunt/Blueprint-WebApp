@@ -307,6 +307,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo?.(0, 0);
   }), []);
+  // A running or unfinished take owns the screen (finding F7-4): opening the camera enters the filming step, so no status
+  // that arrives later puts the job's own page in the recorder's place. Nothing moves and focus stays where it is.
+  const cameraOpened = () => {
+    if (describedStep === "video" || isVideoUpdate) return;
+    shownStep.current = "video";
+    setDescribedStep("video");
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", "video");
+    window.history.replaceState(window.history.state, "", url);
+  };
   // Focus follows a described job's steps as it follows the screens below: the press that changed the step (a tap,
   // "See my job", "Add a video", "‹ Back to my job") is gone with its step, so the new step's heading takes focus.
   const shownStep = useRef(describedStep);
@@ -1307,6 +1317,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // 2026-11-29). "Add a video" (`?step=video`) still opens the filming step at once.
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
+  // The same for a link that can film now, but only until that first read ends: a failed read must not block filming. A
+  // job posted from its description has its own page, which would otherwise replace a filming step shown first.
+  const firstStatusOut = scope === "owner" && !statusReadEnded && !saved && !withdrawn && link.status === "valid"
+    && !isVideoUpdate && describedStep !== "video";
   // A saved job whose first status read has not ended yet in this page load: as above, the heading and where the job stands,
   // at the width of the first look's page, rather than the plain layout that page would replace at once. A read that fails
   // or is refused ends it, and the page is then drawn as it always was; a withdrawn recording, which no status read
@@ -1317,7 +1331,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // element (`key` below), so whatever the page turns out to be (the quick questions straight after posting, the job's own
   // page, a link that no longer works, a failed read) arrives as a new element in its place rather than that screen
   // growing and moving. A link held for another reason, or a failed read, ends it; the page is then drawn as before.
-  const checkingPending = view === "main" && !statusReadEnded && (link.status === "checking" || waitingForStatus);
+  const checkingPending = view === "main" && !statusReadEnded && (link.status === "checking" || waitingForStatus || firstStatusOut);
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
@@ -1670,6 +1684,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <CaptureRecorder
                 token={token}
                 checklist={shotList}
+                onCameraOpen={cameraOpened}
                 onSaved={(outcome) => { receivedLine.arm(); setVideoJustSent(true); setUpload(outcome); }}
               />
 
@@ -1834,7 +1849,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // owner's link nearly always lands on its job page; a link that turns out not to work, or a colleague's filming link,
   // then narrows (rare).
   const awaitingJobPage = scope === "owner" && !currentStatusKnown && !statusReadFailing && !withdrawn && !isVideoUpdate
-    && describedStep !== "video" && (ownerJob || waitingForStatus || link.status === "checking");
+    && describedStep !== "video" && (ownerJob || waitingForStatus || firstStatusOut || link.status === "checking");
 
   return (
     // This page renders in the "bare" shell, outside SiteLayout, so it wraps itself in the public layout
@@ -1871,7 +1886,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
         : describedPage ? describedPage
-        : waitingForStatus || statusPending ? <>
+        : waitingForStatus || firstStatusOut || statusPending ? <>
           <h1 tabIndex={-1}>Your job</h1>
           {statusUnknownNotice}
         </>
