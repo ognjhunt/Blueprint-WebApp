@@ -29,7 +29,8 @@ import { publicJobKind } from "../../client/src/lib/companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
 import { loadCompanyJobAccess, teamJobAccess } from "./teamJobAccess";
-import { openNowEntries, projectTaskBrowseCard } from "./taskBrowse";
+import { projectTaskBrowseCard, sharedOpenNowEntries } from "./taskBrowse";
+import { resetOpenNowDemandCache } from "./openNowDemand";
 import { companyBriefTitle, companyStateOf, countryOf, knownSiteIdentity, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { describedJobModelScreening, describedJobSentenceHold } from "./describedJob";
 import { companyJobTitle } from "./companyJobTitle";
@@ -220,7 +221,7 @@ export async function publicJobIndex(nowMs?: number): Promise<PublicJobIndex> {
 }
 
 /** The next reader reads again (a withdrawal calls it, so its page answers 410 at once). */
-export function forgetPublicJobIndex(): void { shared.forget(); openNowEntries.forget(); }
+export function forgetPublicJobIndex(): void { shared.forget(); resetOpenNowDemandCache(); }
 
 /**
  * How many jobs are listed to approved companies right now and have no public page (owner, 2026-12-10: "+ N more shown only
@@ -229,7 +230,7 @@ export function forgetPublicJobIndex(): void { shared.forget(); openNowEntries.f
  * is never negative. A total only: no state, no kind, no id leaves this function.
  */
 export async function moreForApprovedCompanies(): Promise<number> {
-  const [index, listed] = await Promise.all([shared.get(), openNowEntries.get()]);
+  const [index, listed] = await Promise.all([shared.get(), sharedOpenNowEntries()]);
   const withPage = new Set(index.open.map(job => index.jobIdBySlug.get(job.slug)));
   return new Set(listed.entries.map(entry => entry.id).filter(id => !withPage.has(id))).size;
 }

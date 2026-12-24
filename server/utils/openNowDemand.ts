@@ -8,6 +8,7 @@
  */
 import type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
+import { sharedRead } from "./sharedRead";
 
 /** A state is shown under a kind only from this many jobs of that kind in it. */
 export const OPEN_NOW_MIN_JOBS = 3;
@@ -67,6 +68,19 @@ export function cachedOpenNowDemand<T>(load: (readAt: (atMs?: number) => void) =
   return entry.value as Promise<T>;
 }
 
+let readScan: () => Promise<unknown>;
+const scan = sharedRead(() => readScan(), OPEN_NOW_FRESH_MS);
+/**
+ * The one scan of the listed jobs that these counts and the public pages' count share (`publicJobPages.ts`), kept ten
+ * minutes. It lives here so that one call empties it with the counts: they are never made again from a scan older than a
+ * withdrawal.
+ */
+export function sharedOpenNowScan<T>(read: () => Promise<T>): Promise<T> {
+  readScan = read;
+  return scan.get() as Promise<T>;
+}
+
 export function resetOpenNowDemandCache() {
   cached = null;
+  scan.forget();
 }

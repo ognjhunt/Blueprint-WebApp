@@ -1,6 +1,5 @@
 import { createHmac } from "node:crypto";
-import { sharedRead } from "./sharedRead";
-import { OPEN_NOW_FRESH_MS } from "./openNowDemand";
+import { sharedOpenNowScan } from "./openNowDemand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
 import { jobTitleForDisplay, type LibraryJobStage, type PublicLiveJob, type TaskBrowseCard, type TaskCardDetail } from "../../client/src/types/taskBrowse";
@@ -302,16 +301,13 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
  * be counted: the rows never leave the server.
  */
 export async function listOpenNowRows(options: { shared?: boolean } = {}): Promise<OpenNowRow[]> {
-  const { atMs, entries } = options.shared ? await openNowEntries.get() : await readOpenNow();
+  const { atMs, entries } = options.shared ? await sharedOpenNowEntries() : await readOpenNow();
   // When the jobs were read, for the counts' own ten minutes (`cachedOpenNowDemand`); not one of the rows.
   return Object.defineProperty(entries.map(entry => entry.row), "readAtMs", { value: atMs });
 }
 
-/**
- * The one scan of the listed jobs that "Open now" and the public pages' count share (`publicJobPages.ts`, which forgets it
- * on a withdrawal), kept ten minutes.
- */
-export const openNowEntries = sharedRead(() => readOpenNow(), OPEN_NOW_FRESH_MS);
+/** The listed jobs as "Open now" and the public pages' count share them (`sharedOpenNowScan`). */
+export const sharedOpenNowEntries = () => sharedOpenNowScan(readOpenNow);
 async function readOpenNow() {
   return { atMs: Date.now(), entries: await listOpenNowEntries() };
 }

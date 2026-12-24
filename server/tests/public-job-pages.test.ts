@@ -40,6 +40,7 @@ const { setShellProvider } = await import("../utils/publicShell");
 const { jobsListDataScript } = await import("../utils/publicJobPageHtml");
 const { publicJobIndex, publicJobSlug, jobIdForPublicSlug, publicJobPathFor, PUBLIC_JOB_SLUG, queryPublicJobs, moreForApprovedCompanies } = await import("../utils/publicJobPages");
 const { listOpenNowRows } = await import("../utils/taskBrowse");
+const { resetOpenNowDemandCache } = await import("../utils/openNowDemand");
 const { buildJobSharedListing } = await import("../utils/jobSharedListing");
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -685,6 +686,17 @@ describe("what a rebuild of the index reads", () => {
       expect(await listOpenNowRows({ shared: true })).toHaveLength(1);
       expect(state.readLog).toHaveLength(0);
     } finally { state.readLog = undefined; }
+  });
+
+  // A withdrawal empties the "Open now" counts first and the page index a moment later, once its module is loaded: a count
+  // asked for in between must not be made again from the scan that still holds the withdrawn job.
+  it("reads the listed jobs again as soon as a withdrawal empties the \"Open now\" counts", async () => {
+    await moreForApprovedCompanies();
+    expect(await listOpenNowRows({ shared: true })).toHaveLength(1);
+    putJob(postedJob({ capture_withdrawal: { withdrawn_at_iso: AT } }));
+    resetOpenNowDemandCache();
+    expect(await listOpenNowRows({ shared: true })).toHaveLength(0);
+    expect(await moreForApprovedCompanies()).toBe(0);
   });
 });
 
