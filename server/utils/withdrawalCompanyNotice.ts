@@ -19,7 +19,8 @@ import { jobTitleForDisplay, storedAnonymizedOpportunityDraft } from "../../clie
 import { listingDetailsForSentence } from "./taskListingDetails";
 import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
+import { SIMULATION_READY_NOTICE_FIELD, simulationWasOpenToCompanies } from "./simulationReadyNoticeMarker";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 
 export const WITHDRAWAL_COMPANY_KIND = "job_withdrawn_company";
 export const withdrawalCompanyKey = (requestId: string, companyId: string) => `${requestId}:${WITHDRAWAL_COMPANY_KIND}:${companyId}`;
@@ -61,10 +62,12 @@ function dateInWords(iso: string): string {
 }
 
 /** Whether a company could have downloaded this job's simulation: its ready marker, unless it was delivered while the
- * simulation was switched off; without a marker, a package stored for its current capture. Reads only. */
+ * simulation was switched off and none was open before it; else, with no marker or with simulation on again, a package
+ * stored for its current capture. Reads only. */
 async function couldDownloadSimulation(tx: Tx, requestId: string, record: Record<string, any> | undefined): Promise<boolean> {
   const marker = record?.[SIMULATION_READY_NOTICE_FIELD];
-  if (marker) return marker.closedReason !== "simulation_switched_off";
+  if (simulationWasOpenToCompanies(marker)) return true;
+  if (marker && !simulationOn()) return false;
   if (!db) return false;
   const { captureId } = siteWalkthroughIdentity(requestId, record ?? {});
   return Boolean((await tx.get(db.collection("captureUploadSessions").doc(captureId))).data()?.company_simulation);

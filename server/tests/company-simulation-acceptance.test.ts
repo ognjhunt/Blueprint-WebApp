@@ -285,6 +285,18 @@ describe("switched off", () => {
     expect([...state.docs.keys()].filter(key => key.startsWith("captureOutbox/"))).toEqual([]);
   });
 
+  // The withdrawal notice names a simulation a company may have saved (`withdrawalCompanyNotice.ts`).
+  it.each([["remembers that companies could already open an earlier video's simulation", { owed: false, captureId: "earlier", closedReason: null }, true],
+    ["does not claim so when the earlier one also came while off", { owed: false, captureId: "earlier", closedReason: "simulation_switched_off" }, undefined],
+    ])("%s", async (_label, earlier, kept) => {
+    seed({ company_simulation_ready_notice: earlier });
+    setSimulationOnForTests(false);
+    expect((await publish(sealed())).status).toBe(200);
+    const marker = (state.docs.get(REQUEST) as Record<string, any>).company_simulation_ready_notice;
+    expect(marker).toMatchObject({ captureId: CAPTURE, closedReason: "simulation_switched_off" });
+    expect(marker.earlierOpenToCompanies).toBe(kept);
+  });
+
   it("sends neither email: nothing is queued, and a row already queued is no longer current", async () => {
     const N = await import("../utils/simulationReadyNotice");
     setSimulationOnForTests(false);
