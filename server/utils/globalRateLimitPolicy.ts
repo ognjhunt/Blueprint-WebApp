@@ -4,11 +4,12 @@ import { clientIpRateLimitKey } from "./clientIp";
 import { createRateLimitRedisStore } from "./rate-limit-redis";
 
 /**
- * Routes that carry their own credential (the site's signed link, a signed media ticket, the Pipeline's signature) and
- * are asked for in bulk: a film goes up a part every four seconds, a video player reads many ranges, and the Pipeline
- * calls from one address. Paths are below the `/api` mount.
+ * Routes that carry their own credential (the site's signed link, a signed media ticket, the Pipeline's signature, a
+ * Fleet token) and are asked for in bulk: a film goes up a part every four seconds, a video player reads many ranges, the
+ * Pipeline calls from one address, and Fleet pages and stations call on a timer. Fleet's pairing routes take a short code,
+ * so they stay on the ordinary limit. Paths are below the `/api` mount.
  */
-const SIGNED_BULK_ROUTES = [/^\/self-capture\/uploads\/[^/]+\/parts(?:\/|$)/i, /^\/company-media\//i, /^\/internal\//i];
+const SIGNED_BULK_ROUTES = [/^\/self-capture\/uploads\/[^/]+\/parts(?:\/|$)/i, /^\/company-media\//i, /^\/internal\//i, /^\/fleet\/(?:stations|live|shifts|submit)\/?$/i];
 
 export function isSignedBulkRoute(pathname: string) {
   return SIGNED_BULK_ROUTES.some((route) => route.test(pathname));
