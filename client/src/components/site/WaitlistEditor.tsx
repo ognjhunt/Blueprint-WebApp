@@ -6,7 +6,7 @@ import type { MatchDetails } from "@/lib/matchDetails";
 import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { CITY_MAX, cleanCity, validCity, type Criterion } from "@/lib/taskUpdates";
 import { stageLabels, type Milestone } from "@/lib/researchDesk";
-import { MatchFields, matchingFields, type Watch } from "./MatchFields";
+import { MatchFields, matchingFields, openInvalidSections, type Watch } from "./MatchFields";
 
 type SavedAnswers = {
   kind: OfferJobType;
@@ -154,7 +154,7 @@ export function WaitlistEditor({ token }: { token: string }) {
             <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void introduce(offer)}>Ask to meet</button>
           </>}
       </div>)}
-      <form method="post" autoComplete="off" onSubmit={save} onChange={() => setMessage("")}>
+      <form method="post" autoComplete="off" onSubmit={save} onChange={() => setMessage("")} onInvalid={openInvalidSections}>
         <MatchFields watch={watch} suggested={answers.criterion} savedDetails={details} editing defaultExpanded busy={busy} consent={null}
           stateField={<>
             <label>Job site city (optional)<input className="bare-input" name="city" defaultValue={answers.city}

@@ -17,6 +17,15 @@ export type Watch = {
   pay?: number;
 };
 
+/**
+ * A form's `onInvalid`: opens every closed section around the field, before the browser moves to it. A field inside a
+ * closed section cannot take focus, so without this the press does nothing and says nothing.
+ */
+export function openInvalidSections(event: { target: EventTarget }) {
+  for (let section = (event.target as HTMLElement).closest("details"); section; section = section.parentElement?.closest("details") ?? null)
+    section.open = true;
+}
+
 export function matchingFields(fields: FormData, watch: Watch, original?: Criterion) {
   const str = (key: string) => String(fields.get(key) ?? "").trim().replace(/\s+/g, " ");
   const num = (key: string) => Number(str(key)) || undefined;
