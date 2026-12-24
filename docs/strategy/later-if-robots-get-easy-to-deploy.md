@@ -31,8 +31,7 @@ them is a trigger.
   setup fee.
 - More companies rent AI robots by the day or the week, not only by the month
   or year.
-- Deployment companies ask for a site's video or simulation instead of a
-  visit, or say they would send a robot straight from the job packet.
+- Deployment companies ask for a site's video instead of a visit, or say they would send a robot straight from the job packet.
 - Many small teams and individuals, not only funded companies, apply to be
   approved.
 - The safety standard for humanoids and other self-balancing robots
@@ -246,13 +245,12 @@ takes that over:
    practice runs. Berkeley found the same gap. So the visit becomes a
    deployment with a warm-up of hours, not weeks.
 
-**Where the mapping moves.** It moves before the visit, into the site's video
-and the simulation built from it. That is what Berkeley's one-video pipeline
-does, and what Blueprint's Pipeline does. Companies already ask for this:
+**Where the mapping moves.** It moves before the visit, into the site's video.
+Companies already ask for this:
 Ultra's form wants "links to videos of the tasks you want to automate", and
 Generalist's asks for task videos. Whether to send the robot is then decided
-from the job packet, the video and the simulation, so the information a team
-has before it goes becomes the bottleneck.
+from the job packet and the video, so the information a team has before it
+goes becomes the bottleneck.
 
 **Closer to the cybercab after all.** If setup takes minutes and the robot has
 wheels, a team can send a robot for a day or a week. Hourly rental already
@@ -305,12 +303,10 @@ listed applying by agent, agent keys and an MCP connector as later options
 (2026-12-08); this future moves them up. A site's own assistant could post
 jobs too.
 
-This also changes what the simulation is for. Agents will build simulations
-from video themselves; Berkeley's pipeline already does. The most useful thing
-the Pipeline makes may become a capture any agent can use: rights cleared,
-sound-free, measured, objects close up, the success rule attached. That fits
-"our edge is the site side". One way to find out: offer both that capture and
-Blueprint's simulation, and see which companies use.
+Agents will build what they need from the video themselves; Berkeley's
+pipeline already does. The most useful thing to give them may be a video any
+agent can use: rights cleared, sound-free, objects close up, the success rule
+attached. That fits "our edge is the site side".
 
 ### 3. Put evidence in the application
 
