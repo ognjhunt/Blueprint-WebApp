@@ -513,6 +513,8 @@ export async function stampSceneScreenGateBeforeDelivery(selected: BrowserPendin
 
 export async function publishBrowserPending(selected: BrowserPending): Promise<void> {
   if (!db) throw new Error("browser_pending_unavailable");
+  const [{ simulationRequestForNewCapture }, { siteWalkthroughIdentity }] = await Promise.all([
+    import("./simulationRequest"), import("./siteWalkthrough")]);
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(selected.capture_id);
   await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
@@ -545,7 +547,13 @@ export async function publishBrowserPending(selected: BrowserPending): Promise<v
       // the site sent a new video after the change.
       const screenGateEnded = value.capture_id === `walkthrough-${value.request_id}` && !request?.[SCENE_SCREEN_GATE_ENDED_FIELD]
         ? { [SCENE_SCREEN_GATE_ENDED_FIELD]: sceneScreenGateEndedMarker(value.request_id, new Date().toISOString()) } : {};
+      // A simulation a company asked for follows the new video (`simulationRequest.ts`).
+      const previous = siteWalkthroughIdentity(value.request_id, request).captureId;
+      const again = previous === value.capture_id ? {}
+        : simulationRequestForNewCapture(request, value.request_id, value.capture_id, Date.now(), previous);
       transaction.set(requestRef, { active_capture_id: value.capture_id, ...screenGateEnded }, { merge: true });
+      // Not merged: the push's earlier answer must not survive inside it.
+      if (Object.keys(again).length) transaction.update(requestRef, again);
       // The preparation watch starts with the upload (beta L3/L6), so an upload
       // the Pipeline never reports on still reaches an operator.
       transaction.set(ref, { browser_pending_delivery: { ...value, state: "published" },

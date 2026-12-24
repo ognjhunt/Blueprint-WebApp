@@ -72,6 +72,8 @@ export async function activateCaptureSupplement(payload: { requestId: string; sc
   if (!db) throw new Error("capture_store_unavailable");
   const { resolveWebsiteCaptureBinding, assertWebsiteCaptureBindingInTransaction } = await import("./websiteCaptureBinding");
   const binding = await resolveWebsiteCaptureBinding(payload.requestId, payload.sceneId, payload.captureId);
+  const [{ simulationRequestForNewCapture }, { siteWalkthroughIdentity }] = await Promise.all([
+    import("./simulationRequest"), import("./siteWalkthrough")]);
   await db.runTransaction(async tx => {
     const ref = db!.collection("inboundRequests").doc(payload.requestId);
     const current = (await tx.get(ref)).data();
@@ -80,6 +82,11 @@ export async function activateCaptureSupplement(payload: { requestId: string; sc
     if (!projectWebsiteCaptureRights(current).derived_scene_generation_allowed) throw new Error("source_revoked");
     if (current?.active_capture_id && ![payload.supplement!.parent_capture_id, payload.captureId].includes(current.active_capture_id))
       throw new Error("capture_update_superseded");
+    // A simulation a company asked for follows the new video (`simulationRequest.ts`).
+    const previous = siteWalkthroughIdentity(payload.requestId, current).captureId;
+    const again = previous === payload.captureId ? {}
+      : simulationRequestForNewCapture(current, payload.requestId, payload.captureId, Date.now(), previous);
     tx.set(ref, { active_capture_id: payload.captureId }, { merge: true });
+    if (Object.keys(again).length) tx.update(ref, again);
   });
 }

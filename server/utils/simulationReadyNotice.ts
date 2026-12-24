@@ -40,7 +40,8 @@ import { isInternalTestJob } from "./internalTestJob";
 import { companyWantsJobEmails, suppressedForJobAlerts } from "./newJobAlerts";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { askedSimulationNotBuilt, SIMULATION_REQUESTS_COLLECTION, storedSimulationRequest } from "./simulationRequest";
+import { askedSimulationNotBuilt, resendSimulationRequestForCurrentVideo, SIMULATION_REQUESTS_COLLECTION,
+  storedSimulationRequest } from "./simulationRequest";
 import { automationBatch } from "./automationBatch";
 
 import { SIMULATION_READY_NOTICE_FIELD, type SimulationReadyNoticeMarker } from "./simulationReadyNoticeMarker";
@@ -254,7 +255,7 @@ export async function queueSimulationNotBuiltNotices(jobId: string, now: () => D
 
 /**
  * One sweep pass over a few jobs with a simulation request on record (a single-field equality query, a rotating cursor),
- * passing by each already told. Best effort per job: a failure is tried again on a later pass.
+ * passing by each already told, and sending again a request whose job changed video (`simulationRequest.ts`). Best effort per job: a failure is tried again on a later pass.
  */
 export async function sweepSimulationNotBuiltNotices(limit = 25): Promise<{ examined: number; queued: number }> {
   const summary = { examined: 0, queued: 0 };
@@ -264,7 +265,11 @@ export async function sweepSimulationNotBuiltNotices(limit = 25): Promise<{ exam
   for (const doc of rows.docs) {
     if (doc.data()?.[SIMULATION_NOT_BUILT_NOTICE_FIELD]) continue;
     summary.examined += 1;
-    try { summary.queued += (await queueSimulationNotBuiltNotices(doc.id)).queued; }
+    try {
+      // A request left behind by a new video is sent again before anything is said about it.
+      if (await resendSimulationRequestForCurrentVideo(doc.id, doc.data() ?? {})) continue;
+      summary.queued += (await queueSimulationNotBuiltNotices(doc.id)).queued;
+    }
     catch (error) { logger.warn({ error, requestId: doc.id }, "The simulation-not-built notices were not queued; the sweep will try again"); }
   }
   return summary;
