@@ -53,7 +53,7 @@ router.post("/waitlist", handle(async (req, res) => {
   const result = await padded(joinWaitlist(request, req.ip || "unknown", isQaRequest(req)));
   if (result.limited) {
     res.set("Retry-After", String(result.retryAfterSeconds));
-    return res.status(429).json({ ok: false, code: "daily_limit" });
+    return res.status(429).json({ ok: false, code: result.network ? "network_limit" : "daily_limit" });
   }
   const { joined, token } = result;
   if (joined && !demoUpdatesEnabled()) {

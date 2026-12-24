@@ -208,7 +208,7 @@ held over, and one mailbox gets at most five a day. With no room within a week t
 welcome is given up, as below. A welcome the provider does not accept is tried again for up to 23 hours.
 If it is then given up, signing up again for the same job sends it once more; a
 refused address is not tried again. A day keeps at most 30 signups from one network and 500 in all. Past
-that the page asks the person to try again tomorrow.
+that the page says which limit it was and asks the person to try again tomorrow.
 
 Older forms can finish the six-digit challenge under `task-updates-2026-12-16.v1`.
 Previously verified requests retain their original permission, timestamps and stop

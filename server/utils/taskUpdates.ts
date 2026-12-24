@@ -240,7 +240,7 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
   if (!room.allowed) {
     // A full mailbox allowance answers like a success: the receipt never says whether an address is known.
     return room.cap === addressCap(r.email).name ? { token, limited: false as const, joined: undefined }
-      : { token, limited: true as const, retryAfterSeconds: room.retryAfterSeconds, joined: undefined };
+      : { token, limited: true as const, network: room.cap === networkCap(ip).name, retryAfterSeconds: room.retryAfterSeconds, joined: undefined };
   }
   const later = mailFull ? await laterPlace() : undefined;
   // No room within a week leaves the welcome given up: any later letter clears that, and so does signing up again.

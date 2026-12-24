@@ -198,11 +198,13 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         case 403:
           setError("Refresh this page and try again.");
           break;
-        case 429:
-          setError((await response.json().catch(() => null))?.code === "daily_limit"
-            ? "We can’t take more signups today. Please try again tomorrow."
+        case 429: {
+          const code = (await response.json().catch(() => null))?.code;
+          setError(code === "daily_limit" ? "We can’t take more signups today. Please try again tomorrow."
+            : code === "network_limit" ? "We can’t take more signups from your network today. Please try again tomorrow."
             : "Too many attempts. Wait a minute and try again.");
           break;
+        }
         case 503:
           setError("The waitlist is temporarily unavailable. Please try again later.");
           break;

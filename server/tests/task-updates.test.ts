@@ -1616,9 +1616,13 @@ it("says when to come back once one network has used its signups for the day", a
     headers: { "X-Forwarded-For": "192.0.2." + network, "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test" },
     body: JSON.stringify({ request: person(30) }) });
   expect(response.status).toBe(429);
-  expect(await response.json()).toEqual({ ok: false, code: "daily_limit" });
+  expect(await response.json()).toEqual({ ok: false, code: "network_limit" });
   expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
   expect(rows()).toHaveLength(30);
+  // Only the limit on everyone says so.
+  const { consumeDailyCaps } = await import("../utils/durableDailyCaps");
+  await consumeDailyCaps({ scope: "private_task", failClosed: true, amount: 470, caps: [{ name: "task_waitlist_global", limit: 500 }] });
+  expect(await joinWaitlist(person(31), "203.0.113.9", false)).toMatchObject({ limited: true, network: false });
 });
 
 /** Run the queued retries as the worker would, until the letter is sent or given up. */
