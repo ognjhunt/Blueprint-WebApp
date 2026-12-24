@@ -81,7 +81,7 @@ function placeName(value: unknown) {
   return PLACE_NAME.test(name) ? name : undefined;
 }
 // The file names a part of some cities after them: "Los Angeles (Westwood, Los Angeles)". Only the city is ours to keep.
-const cityName = (value: unknown) => typeof value === "string" ? placeName(value.replace(/\s*\(.*$/s, "")) : undefined;
+const cityName = (value: unknown) => typeof value === "string" ? placeName(value.replace(/\s*\(.*$/, "")) : undefined;
 const countryCode = (value: unknown) =>
   typeof value === "string" && /^[A-Z]{2}$/.test(value) && value !== "XX" ? value : undefined;
 
