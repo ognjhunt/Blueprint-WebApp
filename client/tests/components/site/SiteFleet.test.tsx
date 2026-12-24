@@ -59,3 +59,44 @@ it("shows a viewer the site counts without offering owner actions on that statio
   expect(screen.queryByText("Disconnect")).toBeNull();
   expect(screen.queryByText("Team access")).toBeNull();
 });
+
+it("prioritizes the incident over old controller data and subscribes only through the signed-in account",async()=>{
+  let alerts=false;
+  const fetcher=vi.fn(async(_:string,init:RequestInit)=>{
+    const b=JSON.parse(String(init.body));
+    if(b.action==="alerts") {
+      expect(b).toMatchObject({id:"a",enabled:!alerts});
+      if(b.enabled) expect(b.email).toBe("alex@example.com");
+      alerts=b.enabled;
+      return new Response(null,{status:204});
+    }
+    return Response.json({now:1000,stations:[{name:"North / Pack",id:"a",alerts,role:"technician",connected:true,
+      reports:[],live:{state:"running",current:{delivered:417}},received:999,
+      camera:{at:998000,opened:900000,observed:997000,state:"paused",stage:"response",confirmed:513,
+        detail:{step:"visit",causes:["alignment"],views:["overhead"],attempt:0}}}]});
+  });
+  vi.stubGlobal("fetch",fetcher);
+  render(<SiteFleet token="tech"/>);
+  expect(await screen.findByText(/Overhead camera/)).toBeVisible();
+  expect(screen.getByText("Review hold")).toBeVisible();
+  expect(screen.getByText("513")).toBeVisible();
+  expect(screen.queryByText("Running")).toBeNull();
+  expect(screen.queryByText("417")).toBeNull();
+  fireEvent.click(screen.getByText(/Email off/));
+  fireEvent.change(screen.getByLabelText(/Fleet sign-in email/),{target:{value:"alex@example.com"}});
+  fireEvent.click(screen.getByText("Turn on email alerts"));
+  fireEvent.click(await screen.findByText(/Email on/));
+  fireEvent.click(screen.getByText("Turn off email alerts"));
+  expect(await screen.findByText(/Email off/)).toBeVisible();
+});
+
+it("marks out-of-date telemetry and drops stale instructions even while ordinary reports are fresh",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({now:1000,stations:[{name:"North / Pack",id:"a",role:"viewer",
+    connected:true,reports:[],live:{state:"running",current:null},received:999,
+    camera:{at:820000,opened:800000,observed:820000,state:"paused",stage:"access",confirmed:513}}]})));
+  render(<SiteFleet token="site"/>);
+  expect(await screen.findByText("Camera status unavailable")).toBeVisible();
+  expect(screen.queryByText("Site access requested")).toBeNull();
+  expect(screen.queryByText("513")).toBeNull();
+  expect(screen.getByText("Check camera feed")).toBeVisible();
+});
