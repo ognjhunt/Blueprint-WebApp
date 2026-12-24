@@ -146,3 +146,18 @@ export async function backfillDuePage(options: { name: string; query: FirebaseFi
   await ref.set({ ...progress, last_id: after });
   return false;
 }
+
+/**
+ * A row read by a date (`where(field <= now)`) drops the date once nothing more is owed for it, or it stays at the head
+ * of every later read. A row finished without that (written before rows did it, or by an older process during a deploy)
+ * is cleared by the pass that meets it: read again first, as its id may have been given a new wait since the query.
+ */
+export async function clearSpentDates(ref: FirebaseFirestore.DocumentReference,
+  spent: (row: FirebaseFirestore.DocumentData) => string[]): Promise<void> {
+  if (!db) return;
+  await db.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data();
+    const fields = row ? spent(row).filter(field => typeof row[field] === "string") : [];
+    if (fields.length) tx.set(ref, Object.fromEntries(fields.map(field => [field, null])), { merge: true });
+  });
+}

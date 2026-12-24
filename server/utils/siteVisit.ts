@@ -21,6 +21,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import admin from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { clearSpentDates } from "./dueSweep";
 import {
   SITE_VISIT_SECTION, VISIT_RECORD_AHEAD_MS, VISIT_RECORD_PAST_MS, emptySiteVisit, isVisitZone, sanitizeVisitAgreed, sanitizeVisitProposal,
   sanitizeVisitRules, sanitizeVisitTimes, visitAddDays, visitBringInWords, visitInstant, visitInstantInWords, visitLine, visitLocalParts,
@@ -61,7 +62,9 @@ const FOLLOW_UP_LATE_MS = 3 * 86_400_000;
 const HISTORY_MAX = 50;
 const DAY_MS = 86_400_000;
 const WAIT_PAGE = 200;
-const WAIT_PAGES = 10;
+/** The dates a wait no longer owes: each once it has been sent (its flag), and both once the wait is finished. */
+const spentDates = (wait: FirebaseFirestore.DocumentData): string[] => wait.state !== "open" ? ["remindAtIso", "followUpAtIso"]
+  : [...(wait.remindedAtIso !== undefined ? ["remindAtIso"] : []), ...(wait.followedAtIso !== undefined ? ["followUpAtIso"] : [])];
 const WAITS_PER_PASS = 20;
 
 function requireDb() {
@@ -363,7 +366,7 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
       const schedule = visitSchedule(next.start, next.zone, date.getTime());
       tx.set(waitRef, { schemaVersion: 1, jobId: input.requestId, companyId: input.companyId, rev: next.rev, state: "open",
         remindAtIso: schedule.remindAtIso, followUpAtIso: schedule.followUpAtIso, zone: next.zone });
-    } else if (decision.wait === "close" && waitSnap.exists) tx.set(waitRef, { state: "closed", closedAtIso: date.toISOString() }, { merge: true });
+    } else if (decision.wait === "close" && waitSnap.exists) tx.set(waitRef, { state: "closed", closedAtIso: date.toISOString(), remindAtIso: null, followUpAtIso: null }, { merge: true });
     if (!decision.mail.length) return { ok: true, rev: next.rev };
     const letter = storedAliases(record)[input.companyId] ?? null;
     const siteUrl = withApplicantFirst(toSection(captureUploadUrlFor(input.requestId, "owner", { via: "email" }), SITE_RESPONSES_SECTION), letter)
@@ -625,21 +628,17 @@ const followUpLinks = (requestId: string, companyId: string, by: VisitSide, rev:
 export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
   if (!db || previewOnly()) return 0;
   const store = db;
-  const due: Array<{ id: string; at: string }> = [];
-  let after: string | null = null;
-  for (let page = 0; page < WAIT_PAGES; page += 1) {
-    let query = store.collection(SITE_VISIT_WAITS).where("state", "==", "open").orderBy("__name__").limit(WAIT_PAGE);
-    if (after) query = query.startAfter(after);
-    const { docs } = await query.get();
+  // Only the waits whose reminder or question has come, the earliest first: one with neither due costs nothing.
+  const due = new Map<string, string>();
+  const dueIso = new Date(nowMs).toISOString();
+  for (const field of ["remindAtIso", "followUpAtIso"] as const) {
+    const done = field === "remindAtIso" ? "remindedAtIso" : "followedAtIso";
+    const { docs } = await store.collection(SITE_VISIT_WAITS).where(field, "<=", dueIso).orderBy(field).limit(WAIT_PAGE).get();
     for (const doc of docs) {
       const wait = doc.data();
-      // A reminder or question already sent is not due again, so a full pass never stalls on waits with nothing left to send.
-      const times = [wait.remindedAtIso === undefined ? wait.remindAtIso : undefined, wait.followedAtIso === undefined ? wait.followUpAtIso : undefined]
-        .filter((value): value is string => typeof value === "string" && Date.parse(value) <= nowMs);
-      if (times.length) due.push({ id: doc.id, at: times.sort()[0] });
+      if (wait.state !== "open" || wait[done] !== undefined) await clearSpentDates(doc.ref, spentDates);
+      else if (!due.has(doc.id) || String(wait[field]) < due.get(doc.id)!) due.set(doc.id, String(wait[field]));
     }
-    if (docs.length < WAIT_PAGE) break;
-    after = docs[docs.length - 1].id;
   }
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   const { captureUploadUrlFor } = await import("./captureUploadToken");
@@ -647,7 +646,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
   const { storedAliases } = await import("./jobCompanies");
   const { ROBOT_TEAM_ACCESS_COLLECTION } = await import("./robotTeamEarlyAccess");
   let queued = 0;
-  for (const { id } of due.sort((a, b) => a.at.localeCompare(b.at)).slice(0, WAITS_PER_PASS)) {
+  for (const [id] of [...due].sort((a, b) => a[1].localeCompare(b[1])).slice(0, WAITS_PER_PASS)) {
     try {
       queued += await store.runTransaction(async (tx): Promise<number> => {
         const waitRef = store.collection(SITE_VISIT_WAITS).doc(id);
@@ -661,7 +660,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
         const jobWithdrawn = !!record && await withdrawn(record);
         if (!record || !intro || typeof intro.cancelledAtIso === "string" || !visit || visit.state !== "confirmed" || visit.rev !== wait.rev || !visit.start
           || jobWithdrawn) {
-          tx.set(waitRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString() }, { merge: true });
+          tx.set(waitRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString(), remindAtIso: null, followUpAtIso: null }, { merge: true });
           // Also a job withdrawn before its withdrawal cancelled visits.
           if (jobWithdrawn && stillPlanned(visit, nowMs)) tx.set(jobRef, { [VISITS_TO_CANCEL_FIELD]: true }, { merge: true });
           return 0;
@@ -698,7 +697,8 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
           buildOutboxEntry({ idempotencyKey: row.key, requestId: String(wait.jobId), kind: row.kind, to: row.to, subject: row.message.subject, body: row.message.body }));
         const nowIso = new Date(nowMs).toISOString();
         const finished = follow || (typeof wait.followUpAtIso === "string" && nowMs - Date.parse(wait.followUpAtIso) > FOLLOW_UP_LATE_MS);
-        tx.set(waitRef, { ...(remind ? { remindedAtIso: nowIso } : {}), ...(follow ? { followedAtIso: nowIso } : {}), ...(finished ? { state: "done" } : {}) }, { merge: true });
+        tx.set(waitRef, { ...(remind ? { remindedAtIso: nowIso, remindAtIso: null } : {}), ...(follow ? { followedAtIso: nowIso, followUpAtIso: null } : {}),
+          ...(finished ? { state: "done", remindAtIso: null, followUpAtIso: null } : {}) }, { merge: true });
         return rows.filter(row => !existing.has(row.key)).length;
       });
     } catch (error) {

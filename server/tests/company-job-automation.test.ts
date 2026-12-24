@@ -1288,7 +1288,7 @@ describe("the company's page for one job (E3)", () => {
         ["an internal test job", () => patchJob({ internal_test: INTERNAL_TEST })],
         ["not a fit now", async () => { expect((await answer(NORTH, { state: "declined", inputs: "Too heavy." })).status).toBe(200); }],
       ] as const) {
-        state.docs.set(waitKey(NORTH), { ...(state.docs.get(waitKey(NORTH)) as object), state: "open" });
+        state.docs.set(waitKey(NORTH), { ...(state.docs.get(waitKey(NORTH)) as object), state: "open", remindAtIso: new Date(due).toISOString() });
         await stop();
         expect(await remindWaitingApplications(due), label).toBe(0);
         expect(state.docs.get(waitKey(NORTH)), label).toMatchObject({ state: "closed" });
