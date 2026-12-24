@@ -24,6 +24,8 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
 });
 
 test("on a small phone both entry points are visible before scrolling", async ({ page }) => {
+  // The home page as it is from January 2, 2027; until then the site-wide Privacy Policy notice sits above it.
+  await page.clock.setFixedTime(new Date("2027-01-03T12:00:00Z"));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   // The hero's box with its button is a site's way in; the header has no second one here while posting is off (owner,

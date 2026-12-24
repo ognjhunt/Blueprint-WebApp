@@ -22,7 +22,10 @@ export function MeasurementNotice() {
       <p><strong>Website analytics.</strong> While this is on, we count visits, active time, scroll depth,
         selected actions and outcomes. This includes whether you started entering a code and whether a waitlist or verified signup
         included a city. The code, city name and job role stay out of analytics. We use random browser and session IDs, screen size categories and campaign
-        labels or ad IDs. For up to 30 days, Fullshift staff can see the first paid ad recorded for your visit
+        labels or ad IDs. From January 2, 2027, we also use your IP address to work out roughly where a visit comes from:
+        the country, the state and the city, never your exact location. We look this up on our own servers. We keep the
+        country, state and city with the visit record for 30 days, and we do not keep the IP address with it. We also use
+        the address to tell people from automated visits. For up to 30 days, Fullshift staff can see the first paid ad recorded for your visit
         alongside your private job check, even if you never sign up. Your description and assessment stay out of analytics.
         We schedule our event records for deletion after 30 days. Deletion can take longer.
         This schedule does not cover data Meta has already received.</p>

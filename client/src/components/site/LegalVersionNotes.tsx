@@ -4,6 +4,7 @@ import { COMPANY } from "@/data/company";
 import {
   ANCIENT_TERMS_VERSION,
   ANTIQUATED_TERMS_VERSION,
+  ARCHAIC_PRIVACY_VERSION,
   ARCHAIC_TERMS_VERSION,
   BYGONE_PRIVACY_VERSION,
   BYGONE_TERMS_VERSION,
@@ -52,6 +53,9 @@ import {
  * announces it. No email is sent for this update.
  */
 type LegalDocument = "terms" | "privacy";
+
+/** True while this document's published version is announced but not yet in force. */
+const pending = (version: string) => Date.now() < legalEffectiveAtMs(version);
 
 const documents = {
   terms: {
@@ -109,28 +113,30 @@ const pastVersions: Record<LegalDocument, ReadonlyArray<{ version: string; url?:
     { version: EARLIER_TERMS_VERSION },
   ],
   privacy: [
+    // 2026-12-23.2 is replaced on January 2, 2027.
+    { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL },
     // 2026-12-23.1 was replaced by 2026-12-23.2 on the day it took effect.
-    { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL, replacedSameDay: true },
+    { version: OLDER_PRIVACY_VERSION, replacedSameDay: true },
     // 2026-12-15.1 took effect on December 15 and was replaced on December 23.
-    { version: OLDER_PRIVACY_VERSION },
-    // 2026-12-09.1 took effect on December 9 and was replaced on December 15.
     { version: FORMER_PRIVACY_VERSION },
-    // 2026-12-01.1 took effect on December 1 and was replaced on December 9.
+    // 2026-12-09.1 took effect on December 9 and was replaced on December 15.
     { version: PRIOR_PRIVACY_VERSION },
-    // 2026-11-29.1 took effect on November 29 and was replaced on December 1.
+    // 2026-12-01.1 took effect on December 1 and was replaced on December 9.
     { version: PAST_PRIVACY_VERSION },
-    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
+    // 2026-11-29.1 took effect on November 29 and was replaced on December 1.
     { version: BYGONE_PRIVACY_VERSION },
-    // 2026-11-23.2 took effect on November 23 and was replaced on November 25.
+    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: LAPSED_PRIVACY_VERSION },
+    // 2026-11-23.2 took effect on November 23 and was replaced on November 25.
+    { version: EXPIRED_PRIVACY_VERSION },
     // 2026-11-23.1 was replaced by 2026-11-23.2 on the day it took effect.
-    { version: EXPIRED_PRIVACY_VERSION, replacedSameDay: true },
-    { version: RETIRED_PRIVACY_VERSION },
+    { version: RETIRED_PRIVACY_VERSION, replacedSameDay: true },
     { version: OUTDATED_PRIVACY_VERSION },
     { version: OBSOLETE_PRIVACY_VERSION },
     { version: DEFUNCT_PRIVACY_VERSION },
-    // 2026-11-12.2 has the same words as 2026-11-12.1, in force from the same day: one entry.
     { version: OUTMODED_PRIVACY_VERSION },
+    // 2026-11-12.2 has the same words as 2026-11-12.1, in force from the same day: one entry.
+    { version: ARCHAIC_PRIVACY_VERSION },
     { version: EARLIER_PRIVACY_VERSION },
   ],
 };
@@ -167,7 +173,7 @@ export function CurrentLegalVersionNote({ document }: { document: LegalDocument 
   const previous = <a href={doc.previous.url}>previous version</a>;
   return <>
     <p className="ms-legal-version">{versionLine(doc.current.version)}.</p>
-    {legalUpdatePending() ? (
+    {pending(doc.current.version) ? (
       <p className="ms-legal-version">
         This version takes effect on {legalEffectiveDate(doc.current.version)}. Until then, the {previous} (version{" "}
         {doc.previous.version}, effective {legalEffectiveDate(doc.previous.version)}) applies.
@@ -187,7 +193,7 @@ export function PreviousLegalVersionNote({ document }: { document: LegalDocument
   const date = legalEffectiveDate(doc.current.version);
   return <>
     <p className="ms-legal-version">{versionLine(doc.previous.version)}.</p>
-    {legalUpdatePending() ? (
+    {pending(doc.current.version) ? (
       <p className="ms-legal-version">
         This version applies until {date}, when the <a href={doc.current.url}>updated {doc.name}</a> (version{" "}
         {doc.current.version}) {doc.verb.future} effect.
@@ -213,11 +219,13 @@ function noticeDismissed(): boolean {
   }
 }
 
-/** The site-wide notice of an announced update, shown until it takes effect. */
+/** The site-wide notice of an announced update, shown until it takes effect. It names only what changes. */
 export function LegalUpdateBanner() {
   const [dismissed, setDismissed] = useState(noticeDismissed);
+  const terms = pending(TERMS_VERSION), privacy = pending(PRIVACY_VERSION);
   if (dismissed || !legalUpdatePending()) return null;
   const effective = legalEffectiveAtMs(TERMS_VERSION) >= legalEffectiveAtMs(PRIVACY_VERSION) ? TERMS_VERSION : PRIVACY_VERSION;
+  const names = terms && privacy ? "Terms and Privacy Policy" : terms ? "Terms" : "Privacy Policy";
   const dismiss = () => {
     try {
       window.localStorage.setItem(DISMISS_KEY, NOTICE_ID);
@@ -227,12 +235,13 @@ export function LegalUpdateBanner() {
     setDismissed(true);
   };
   return (
-    <div className="legal-update-banner" role="region" aria-label="Terms and Privacy Policy update">
+    <div className="legal-update-banner" role="region" aria-label={`${names} update`}>
       <p>
-        Our updated <a href={TERMS_URL}>Terms of Service</a> and <a href={PRIVACY_URL}>Privacy Policy</a> take effect on{" "}
-        {legalEffectiveDate(effective)}. Until then, the previous versions apply.
+        Our updated {terms && <a href={TERMS_URL}>Terms of Service</a>}{terms && privacy && " and "}
+        {privacy && <a href={PRIVACY_URL}>Privacy Policy</a>} {terms ? "take" : "takes"} effect on{" "}
+        {legalEffectiveDate(effective)}. Until then, the previous {terms && privacy ? "versions apply" : "version applies"}.
       </p>
-      <button type="button" aria-label="Dismiss the Terms and Privacy Policy update notice" onClick={dismiss}>
+      <button type="button" aria-label={`Dismiss the ${names} update notice`} onClick={dismiss}>
         <X size={16} aria-hidden="true" />
       </button>
     </div>

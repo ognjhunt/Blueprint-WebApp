@@ -244,6 +244,12 @@ export default function Privacy() {
           your video and private links. We do not record sessions.
         </p>
         <p>
+          While website analytics is on, we use your IP address to work out roughly where a visit comes from: the country,
+          the state and the city, never your exact location. We look this up on our own servers. We keep the country, state
+          and city with the visit record for 30 days, and we do not keep the IP address with it. We also use the address to
+          tell people from automated visits.
+        </p>
+        <p>
           If your device is set to a United States time zone, website analytics and Meta advertising measurement start on
           when you visit, and you can turn them off at any time. Everywhere else they stay off until you allow them. We
           read your device&rsquo;s time zone in your browser to tell which applies, and do not save or send it for this.
