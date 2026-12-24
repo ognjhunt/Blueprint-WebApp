@@ -178,18 +178,62 @@ export function measureResponse(response: { headers: { get(name: string): string
 
 type Details = Pick<ClientMeasurement, "activeMs" | "depth" | "target" | "x" | "y">;
 
-async function transmit(event: ClientMeasurement) {
-  const staffAtCapture = internalBrowser();
+// One request carries many events, so one record is stored for them. Active time, scroll and plain clicks wait for the
+// next flush. A page view and every step a form reports go at once and take whatever is waiting with them.
+const WAITS = new Set<ClientEventName>(["active_time", "scroll", "click"]);
+const BATCH = 20, MAX_ACTIVE_MS = 60000, FIRST_FLUSH = 15000, FLUSH_EVERY = 60000;
+type Queued = ClientMeasurement & { at: number; staff: boolean };
+let queue: Queued[] = [];
+// Events share a request only if everything about the visit but the page is the same.
+const visitKey = (e: Queued) => JSON.stringify([e.marketing, e.replay, e.visitor, e.session, e.returning, e.device, e.tags, e.staff]);
+
+function enqueue(event: ClientMeasurement) {
+  const item = { ...event, at: Date.now(), staff: internalBrowser() };
+  // One summed time and one deepest scroll for each page.
+  const same = (item.name === "active_time" || item.name === "scroll") &&
+    queue.find(e => e.name === item.name && e.page === item.page && visitKey(e) === visitKey(item));
+  if (!same) queue.push(item);
+  else if (item.name === "active_time") { same.activeMs! += item.activeMs!; same.at = item.at; }
+  else if (item.depth! > same.depth!) { same.depth = item.depth; same.at = item.at; }
+}
+
+/** Active time above a request's limit goes in the next one: at once when the page is being left. */
+function send(leaving = false) {
+  let later: Queued[] = [];
+  do {
+    while (queue.length) {
+      const key = visitKey(queue[0]);
+      const batch = queue.filter(e => visitKey(e) === key).slice(0, BATCH);
+      queue = queue.filter(e => !batch.includes(e));
+      for (const e of batch) if (e.activeMs! > MAX_ACTIVE_MS) {
+        later.push({ ...e, id: crypto.randomUUID(), activeMs: e.activeMs! - MAX_ACTIVE_MS });
+        e.activeMs = MAX_ACTIVE_MS;
+      }
+      void transmit(batch).catch(() => {});
+    }
+    if (leaving) { queue = later; later = []; }
+  } while (queue.length);
+  queue = later;
+}
+
+async function transmit(batch: Queued[]) {
+  const [first] = batch;
+  const { id: _id, name: _name, activeMs: _ms, depth: _depth, target: _target, x: _x, y: _y, at: _at, staff, ...visit } = first;
+  // A retry repeats this id, so the server stores the flush once.
+  const flush = crypto.randomUUID();
   let refresh = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await getCsrfToken({ refresh });
     const choices = currentChoices();
-    if (staffAtCapture !== internalBrowser() || (staffDocument && !staffAtCapture)) return;
-    if (window.__fullshiftPrivateEdit || !choices.analytics || (event.replay && !choices.replay)) return;
+    // Asked again as the queue leaves: a no, a privacy signal or a staff sign-in since then drops it.
+    if (staff !== internalBrowser() || (staffDocument && !staff)) return;
+    if (window.__fullshiftPrivateEdit || !choices.analytics || (visit.replay && !choices.replay)) return;
     const response = await fetch("/api/measurement", {
       method: "POST", credentials: "same-origin", referrerPolicy: "no-referrer", keepalive: true,
       headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-      body: JSON.stringify({ ...event, marketing: event.marketing && choices.marketing }),
+      body: JSON.stringify({ ...visit, marketing: visit.marketing && choices.marketing, id: flush,
+        events: batch.map(({ id, name, page, activeMs, depth, target, x, y, at }) => ({ id, name,
+          ageMs: Math.max(0, Date.now() - at), ...(page !== visit.page ? { page } : {}), activeMs, depth, target, x, y })) }),
     }).catch(() => undefined);
     if (response && response.status !== 403 && response.status < 500) return;
     refresh = response?.status === 403;
@@ -201,7 +245,9 @@ function record(name: ClientEventName, page: MeasurePage, details: Details = {})
   if (!visit) return;
   const id = crypto.randomUUID();
   if (name === "page_view" && visit.marketing) firePixel(name, id, page);
-  if (visit.analytics) void transmit({ ...visit, ...details, name, id }).catch(() => {});
+  if (!visit.analytics) return;
+  enqueue({ ...visit, ...details, name, id });
+  if (!WAITS.has(name) || queue.length >= BATCH) send();
 }
 
 export function measure(name: ClientEventName) {
@@ -246,6 +292,7 @@ export function installVisitMetrics(): (() => void) | undefined {
   let arrival: MeasureSource | undefined, staff = false;
   let mayCaptureLanding = measurementConfig().metaClickMatching;
   let clickExpiry: number | undefined;
+  let flushDue = Date.now() + FIRST_FLUSH;
   function clearClick() {
     window.clearTimeout(clickExpiry);
     mayCaptureLanding = false;
@@ -268,7 +315,7 @@ export function installVisitMetrics(): (() => void) | undefined {
       clickExpiry = window.setTimeout(clearClick, at + META_CLICK_LIFETIME - Date.now());
     }
   }
-  function flush() {
+  function addTime() {
     const now = Date.now();
     const activeMs = Math.min(ACTIVE_IDLE, Math.max(0, Math.min(now, latestActivity + ACTIVE_IDLE) - measuredAt));
     measuredAt = now;
@@ -278,6 +325,9 @@ export function installVisitMetrics(): (() => void) | undefined {
     const next = measurementPage(), choices = currentChoices();
     // Not yet known is not a no: send nothing and forget nothing. The answer announces itself and runs this again.
     if (choices.pending) return;
+    // A withdrawal empties what was waiting, unsent.
+    if (!choices.analytics) queue = [];
+    else if (!choices.replay) queue = queue.filter(e => !e.replay);
     if (!choices.analytics && (!initialized || analytics)) removeIdentifiers();
     initialized = true;
     const incoming = next ? getCampaignTags() : {};
@@ -288,7 +338,7 @@ export function installVisitMetrics(): (() => void) | undefined {
     if (marketing && (!choices.marketing || (page && !next) || nextStaff || testCampaign(incoming))) clearPixel();
     if (!newArrival && next === page && analytics === choices.analytics && marketing === choices.marketing) return;
     // Do not assign the previous page's active time to the next paid arrival.
-    if (choices.analytics && page && page !== next && !document.hidden && !newArrival) flush();
+    if (choices.analytics && page && page !== next && !document.hidden && !newArrival) addTime();
     const changedPage = next !== page || newArrival;
     if (changedPage) pixelViewed = false;
     staff = nextStaff;
@@ -300,9 +350,8 @@ export function installVisitMetrics(): (() => void) | undefined {
     marketing = choices.marketing;
     measuredAt = latestActivity = Date.now();
     deepest = 0;
-    if (page && (newAnalytics || newMarketing)) {
-      const visit = context(page);
-      if (!visit) return;
+    const visit = page && (newAnalytics || newMarketing) ? context(page) : undefined;
+    if (page && visit) {
       const id = crypto.randomUUID();
       if (visit.marketing && newMarketing && !pixelViewed) {
         pixelViewed = true;
@@ -310,9 +359,11 @@ export function installVisitMetrics(): (() => void) | undefined {
       }
       if (visit.analytics && newAnalytics) {
         lastViewedSession = visit.session;
-        void transmit({ ...visit, id, name: "page_view" }).catch(() => {});
+        enqueue({ ...visit, id, name: "page_view" });
       }
     }
+    // A page change or a new arrival is a flush: one request holds the last page's queue and the new view.
+    send();
   }
   function resume(now: number) {
     if (page && analytics && now - latestActivity >= SESSION_IDLE) {
@@ -321,7 +372,8 @@ export function installVisitMetrics(): (() => void) | undefined {
         lastViewedSession = visit.session;
         deepest = 0;
         const id = crypto.randomUUID();
-        void transmit({ ...visit, id, name: "page_view" }).catch(() => {});
+        enqueue({ ...visit, id, name: "page_view" });
+        send();
         // Resuming an idle tab creates a first-party session, not another ad page load.
       }
     }
@@ -331,12 +383,12 @@ export function installVisitMetrics(): (() => void) | undefined {
     sync();
     if (!page || !analytics || document.hidden) return;
     const now = Date.now();
-    if (now - latestActivity > ACTIVE_IDLE) { flush(); resume(now); }
+    if (now - latestActivity > ACTIVE_IDLE) { addTime(); resume(now); }
     else latestActivity = now;
   }
   function visibility() {
     sync();
-    if (document.hidden) flush();
+    if (document.hidden) { addTime(); send(true); }
     else resume(Date.now());
   }
   function clicked(event: MouseEvent) {
@@ -362,8 +414,13 @@ export function installVisitMetrics(): (() => void) | undefined {
     if (depth > deepest) { deepest = depth; record("scroll", page, { depth }); }
   }
   function stored(event: StorageEvent) { if (!event.key || event.key === CHOICES_KEY) sync(); }
-  function tick() { sync(); if (!document.hidden) flush(); }
-  function leave() { clearClick(); if (!document.hidden) flush(); }
+  function tick() {
+    sync();
+    if (!document.hidden) addTime();
+    // A second's grace, so a timer that fires a moment early does not wait for the next one.
+    if (Date.now() >= flushDue - 1000) { send(); flushDue = Date.now() + FLUSH_EVERY; }
+  }
+  function leave() { clearClick(); if (!document.hidden) addTime(); send(true); }
   installed = true;
   sync();
   window.addEventListener(CHOICES_CHANGED, sync);
@@ -382,6 +439,7 @@ export function installVisitMetrics(): (() => void) | undefined {
   return () => {
     installed = false;
     staffDocument = false;
+    queue = [];
     clearClick();
     clearInterval(interval);
     window.removeEventListener(CHOICES_CHANGED, sync);
