@@ -7,7 +7,7 @@
 import express from "express";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
 vi.mock("../logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
@@ -68,6 +68,31 @@ it("leaves a link whose video is still to come, or is the job's, as it was", asy
     state.docs.set("inboundRequests/job", { requestId: "job", active_capture_id: selected });
     expect((await fetch(`${origin}/${link()}/status`)).status).toBe(200);
   }
+});
+
+it("still opens the job from a link whose own video was used and later replaced, and takes no more video through it", async () => {
+  const parentOf = (captureId: string, parent: string) => state.docs.set(`captureSupplements/${captureId}`,
+    { requestId: "job", sceneId: "site-job", captureId, supplement: { ...supplement, parent_capture_id: parent } });
+  parentOf(NEWER, OLD);
+  expect((await fetch(`${origin}/${link()}/status`)).status).toBe(200);
+  expect((await fetch(`${origin}/${link("film")}/status`)).status).toBe(200);
+  // Replaced twice since.
+  const LATEST = `supplement-${"c".repeat(40)}`;
+  parentOf(LATEST, NEWER);
+  state.docs.set("inboundRequests/job", { requestId: "job", active_capture_id: LATEST });
+  expect((await fetch(`${origin}/${link()}/status`)).status).toBe(200);
+  await refused(await fetch(`${origin}/${link()}`, { method: "POST", body: video() }));
+  await refused(await json(`${link()}/parts/complete`, { parts: 1, extension: "mp4", sizeBytes: 1 }));
+  // One whose video never became the job's is refused, however many came since.
+  parentOf(NEWER, "walkthrough-job");
+  await refused(await fetch(`${origin}/${link()}/status`));
+});
+
+it("answers a failed send when the job cannot be read, instead of leaving the request open", async () => {
+  vi.spyOn(sharedFakeFirestore, "collection").mockImplementationOnce(() => { throw new Error("unavailable"); });
+  const outcome = await retainedProcessingFailure({ object_name: "o", generation: "1", size_bytes: 1, crc32c: "AAAAAA==" }, true,
+    { requestId: "job", sceneId: "site-job", captureId: OLD, supplement } as never);
+  expect(outcome).toMatchObject({ status: 502, body: { state: "status_unavailable" } });
 });
 
 it("never offers a retry for a video that lost the race while it was being sent", async () => {

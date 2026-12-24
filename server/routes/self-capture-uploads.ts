@@ -520,7 +520,7 @@ async function respondCaptureUploadStatus(req: Request, res: Response, recoverLe
         ...(textAlertsEnabled() ? { textAlertsAvailable: true } : {}) });
     }
 
-    const superseded = await supersededCapture(payload);
+    const superseded = await supersededCapture(payload, { forStatus: true });
     if (superseded) return res.status(superseded.status).json(superseded.body);
 
     const authorization = await authorizeCaptureUpload(payload.requestId);

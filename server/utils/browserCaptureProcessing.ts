@@ -38,15 +38,30 @@ export async function browserCaptureProcessingCurrent(payload: CaptureIdentity):
 /**
  * The answer on a "Send a new video" link whose job has since taken another new video: nothing sent through it can be
  * used, so it is final and offers no retry. Null for every other link. Reads the job once, and only for such a link.
+ * `forStatus`: a link whose own video was the job's until a later one replaced it still opens the job.
  */
-export async function supersededCapture(payload: CaptureIdentity & { scope?: string; supplement?: { parent_capture_id: string } }) {
+export async function supersededCapture(payload: CaptureIdentity & { scope?: string; supplement?: { parent_capture_id: string } },
+  options: { forStatus?: boolean } = {}) {
   if (!dbAdmin || !payload.supplement) return null;
   const selected = (await dbAdmin.collection("inboundRequests").doc(payload.requestId).get()).data()?.active_capture_id;
   if (!selected || selected === payload.captureId || selected === payload.supplement.parent_capture_id) return null;
+  if (options.forStatus && await videoCameBefore(payload, selected)) return null;
   const error = `A newer video already replaced this one. ${payload.scope === "film"
     ? "Ask whoever sent you this link for a new one." : "Open your job and choose Send a new video."}`;
   return { status: 409, body: { code: "capture_update_superseded", error, message: error, detail: error,
     processingRetryAvailable: false, retryAllowed: false } };
+}
+
+/** Whether the job's selected video follows this link's own, by the video each new one replaced. */
+async function videoCameBefore(payload: CaptureIdentity, selected: string): Promise<boolean> {
+  let captureId: unknown = selected;
+  for (let step = 0; step < 20 && typeof captureId === "string" && captureId.startsWith("supplement-"); step += 1) {
+    const link = (await dbAdmin!.collection("captureSupplements").doc(captureId).get()).data();
+    if (link?.requestId !== payload.requestId) return false;
+    captureId = link.supplement?.parent_capture_id;
+    if (captureId === payload.captureId) return true;
+  }
+  return false;
 }
 
 async function assertCurrent(payload: CaptureIdentity) {
@@ -68,7 +83,7 @@ export const processingPendingMessage = "Your video is saved. We could not confi
 
 export async function retainedProcessingFailure(video: WrittenObject, retryAvailable: boolean, payload: CaptureIdentity) {
   // Another new video was selected while this one was being sent: a retry could never use it.
-  const superseded = await supersededCapture(payload);
+  const superseded = await supersededCapture(payload).catch(() => null);
   if (superseded) return superseded;
   let retained = false;
   try { retained = await verifiedStoredVideo(video); } catch { /* Retention stays unconfirmed. */ }
