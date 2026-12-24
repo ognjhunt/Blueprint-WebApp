@@ -19,6 +19,7 @@ import { CookieConsent } from "@/components/CookieConsent";
 import { AuthProvider } from "@/contexts/AuthContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { appRoutes, type AppRoute } from "./routes";
+import { PageLive } from "./earlyPresses";
 
 function withShell<P extends object>(
   Component: ComponentType<P>,
@@ -80,6 +81,7 @@ function AppRoutes() {
             ),
           )}
         </Switch>
+        <PageLive />
       </Suspense>
     </ErrorBoundary>
   );

@@ -26,6 +26,8 @@ vi.mock("@/utils/clientLogger", () => ({ installClientLogger: () => {} }));
 vi.mock("@/lib/arrivalSource", () => ({ rememberArrivalSource: () => {}, carryArrivalTagsOnLinks: () => {} }));
 vi.mock("@/lib/csrfWarmUp", () => ({ installCsrfWarmUp: () => {} }));
 
+const presses = { clear: vi.fn(), fail: vi.fn(), replay: vi.fn() };
+
 /** Boots main.tsx afresh on `path`, with `markup` already in #root. */
 async function bootAt(path: string, markup: string, hydrate: boolean) {
   window.history.replaceState(null, "", path);
@@ -40,9 +42,12 @@ beforeEach(() => {
   boot.createRoot.mockReset().mockReturnValue({ render: boot.render });
   boot.hydrateRoot.mockReset();
   boot.render.mockReset();
+  presses.fail.mockClear();
+  window.__presses = presses;
 });
 
 afterEach(() => {
+  delete window.__presses;
   document.body.innerHTML = "";
   window.history.replaceState(null, "", "/");
 });
@@ -86,6 +91,8 @@ describe("main.tsx at boot", () => {
     expect(boot.hydrateRoot).not.toHaveBeenCalled();
     expect(boot.createRoot).not.toHaveBeenCalled();
     expect(document.getElementById("root")!.textContent).toBe("Every word of Find jobs");
+    // index.html's guard then says so on the next press, rather than holding it in silence.
+    expect(presses.fail).toHaveBeenCalledTimes(1);
   });
 
   // On a slow link the page's chunk can be many seconds behind the entry script. Mounting without it draws the Suspense
@@ -105,7 +112,10 @@ describe("main.tsx at boot", () => {
       boot.hydrateRoot.mockClear();
       boot.preloadMatchedRoute.mockReturnValue(Promise.resolve());
       // A stylesheet that never loads holds the page's code back for 3 seconds only.
-      document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="/assets/never.css">');
+      // Not put in the document: the test's DOM would try to fetch it.
+      const all = document.querySelectorAll.bind(document);
+      vi.spyOn(document, "querySelectorAll").mockImplementation(((selector: string) =>
+        selector.includes('href^="/assets/"') ? [document.createElement("link")] : all(selector)) as typeof all);
       await bootAt("/post", "<main>Check your job</main>", true);
       await vi.advanceTimersByTimeAsync(2_900);
       expect(boot.hydrateRoot).not.toHaveBeenCalled();
@@ -113,7 +123,7 @@ describe("main.tsx at boot", () => {
       expect(boot.hydrateRoot).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
-      document.head.innerHTML = "";
+      vi.restoreAllMocks();
     }
   });
 });

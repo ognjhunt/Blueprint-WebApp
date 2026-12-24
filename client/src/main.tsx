@@ -85,6 +85,8 @@ const hasPrerenderedMarkup = rootElement.hasChildNodes();
 const hydratable = rootElement.hasAttribute(HYDRATE_ATTRIBUTE) && hasPrerenderedMarkup;
 
 function mountApp() {
+  // Any "did not finish loading" note goes: it did. A press held by index.html's guard is made once the page is live.
+  window.__presses?.clear();
   if (hydratable) {
     hydrateRoot(rootElement, <AppRoot />, {
       onRecoverableError: (error) => {
@@ -134,7 +136,7 @@ if (routePreload) {
   // page and empty its fields. Only the stylesheet has a time limit. A chunk that cannot be loaded leaves the built
   // page on screen, readable.
   Promise.all([routePreload, Promise.race([siteStylesheetsLoaded(), timeout])])
-    .then(mountApp, () => {});
+    .then(mountApp, () => window.__presses?.fail());
 } else {
   if (!hasPrerenderedMarkup) {
     // Not awaited: the page mounts now. If the download fails, React.lazy
