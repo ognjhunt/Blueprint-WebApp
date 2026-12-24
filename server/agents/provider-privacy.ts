@@ -288,6 +288,35 @@ const AI_ROWS_2026_12_09: Record<string, PolicyRow> = {
 };
 
 /**
+ * The provider rows of version 2027-01-02.1 (owner, 2026-12-24: "Switch simulation off"): those of 2026-12-09.1, with the
+ * simulation taken out of what OpenAI, Google Gemini and Anthropic do, and Meta, World Labs and Vast.ai named only for
+ * simulations started before January 2, 2027. "See which robots could fit" says what the ranking and the first look already
+ * read. Every row names the same kinds of data as before: it permits exactly what 2026-12-09.1 to 2026-12-23.2 permit, and no
+ * earlier version's row changes. OpenAI's and Anthropic's rows keep "frames from its video": no lane here sends them frames,
+ * and whether the Pipeline does outside a simulation is not confirmed.
+ */
+const AI_ROWS_2027_01_02: Record<string, PolicyRow> = {
+  ...AI_ROWS_2026_12_09,
+  OpenAI: {
+    words: "Reading what the site wrote about the job and frames from its video to draft the job description and see which robots could fit, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies or asks us to draft its offer, reading the public website of the company a site's work email names, drafting replies, and sorting incoming requests",
+    classes: AI_ROWS_2026_12_09.OpenAI.classes,
+  },
+  "Google Gemini": {
+    words: "Watching site footage, with its sound removed, and frames from it, together with what the site wrote about the job, to check the footage, to draft and check the job description and to see which robots could fit",
+    classes: AI_ROWS_2026_12_09["Google Gemini"].classes,
+  },
+  Meta: { words: "Only for simulations started before January 2, 2027: outlining objects and areas in site footage, with its sound removed",
+    classes: AI_ROWS_2026_12_09.Meta.classes },
+  Anthropic: {
+    words: "May read what the site wrote about the job and frames from its video to draft the job description and see which robots could fit, draft replies, and sort incoming requests, for jobs started and requests sent under the version of this policy effective November 13, 2026, or a later one. For earlier jobs: only drafting the job description from video frames, when the site chose that option. Also reading the public website of the company a site's work email names, and drafting and sorting internal work where we configure it",
+    classes: AI_ROWS_2026_12_09.Anthropic.classes,
+  },
+  "World Labs": { words: "Only for simulations started before January 2, 2027: rebuilding a work area as a 3D scene from site footage, with its sound removed",
+    classes: AI_ROWS_2026_12_09["World Labs"].classes },
+  "Vast.ai": { words: "Only for simulations started before January 2, 2027: cloud GPU servers that build and check them", classes: AI_ROWS_2026_12_09["Vast.ai"].classes },
+};
+
+/**
  * Rows the Privacy Policy states for a company no lane of this website's agent
  * runtime can route to: no provider id here names the row, so it permits
  * nothing (its classes are empty). Each is named with the reason the page keeps
@@ -352,9 +381,9 @@ export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: 
   // 2026-12-23.2 (the company's new registered name) changes no provider row: it permits exactly what 2026-12-23.1 does, with
   // the same rows (`AI_ROWS_2026_12_09`).
   [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_12_09 },
-  // 2027-01-02.1 (approximate location of a website visit) changes no provider row: it permits exactly what 2026-12-23.2
-  // does, with the same rows (`AI_ROWS_2026_12_09`).
-  [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2026_12_09 },
+  // 2027-01-02.1 (approximate location of a website visit; no more simulations) takes the simulation out of the rows, with the
+  // same kinds of data: it permits exactly what 2026-12-23.2 does, and no earlier version's row changes.
+  [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2027_01_02 },
 };
 
 /**

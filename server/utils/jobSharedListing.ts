@@ -8,7 +8,7 @@
  * (`isOlderJobCardListing`), and a sharing statement agreed since replaces it with its own.
  */
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
-import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION,
+import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION, RECORDING_RIGHTS_STATEMENT_V12_VERSION,
   isSharingRecordingStatementVersion }
   from "../../client/src/lib/recordingRightsStatement";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, isDescribedJobAuthorityVersion,
@@ -157,7 +157,7 @@ export function describedConsentWrite(params: { record: Record<string, any>; atI
  * record replaces any older card whole and no older card detail survives inside it. The v4 sentence begins "By sending,
  * you agree to our Terms and Privacy Policy", so accepting it records the current Terms and Privacy versions on the job
  * (`terms_acceptance`), keeping the earlier acceptance in `terms_acceptance_earlier`. Under v4 that acceptance is written
- * with the listing record; v6 and v8 record it with every grant they record (`TERMS_WITH_EVERY_GRANT`).
+ * with the listing record; v6, v8 and v12 record it with every grant they record (`TERMS_WITH_EVERY_GRANT`).
  */
 export type RecordingConsentWrite =
   | { outcome: "granted" | "upgraded" | "existing"; request: Record<string, unknown> | null; listing: Record<string, unknown> | null;
@@ -168,12 +168,14 @@ export type RecordingConsentWrite =
 /**
  * The recording statements that record the current Terms and Privacy versions with every grant they record, not only with
  * a listing record they write: v8, the sentence at "Add a video" (owner, 2026-11-30; stress-test finding D-7), and v6, the
- * sentence "Add a video" shows while v8 is off (owner, 2026-11-29; finding D-07). Each begins "By …, you agree to our
+ * sentence "Add a video" shows while v8 is off (owner, 2026-11-29; finding D-07), and v12, v8 without its simulation (owner,
+ * 2026-12-24). Each begins "By …, you agree to our
  * Terms and Privacy Policy", and on a described job, which has its listing record from posting, it would otherwise record
  * no acceptance. Recorded as the described-job agreement records it (`describedConsentWrite`), with the start form's
  * recorder (`buildLegalAcceptanceRecord`). v4 keeps exactly what it records.
  */
-const TERMS_WITH_EVERY_GRANT: readonly string[] = [RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION];
+const TERMS_WITH_EVERY_GRANT: readonly string[] = [RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION,
+  RECORDING_RIGHTS_STATEMENT_V12_VERSION];
 
 export function recordingConsentWrite(params: {
   record: Record<string, any>;

@@ -30,8 +30,8 @@ test("the cost row links no refunds, and the old refunds address lands on the Te
 
 /**
  * The Terms and Privacy Policy in force since 2027-01-02.1 (owner, 2026-12-24: the approximate location of a website visit; a
- * notice on the website, not an email, before a material change). The previous ones are 2026-12-23.2, which say in every
- * test below what the current pages say.
+ * notice on the website, not an email, before a material change; "Switch simulation off"). The previous ones are 2026-12-23.2,
+ * which say in every test below what the current pages say, except on simulations: the current pages no longer offer one.
  */
 const CURRENT = { id: "2027-01-02.1", version: "Version 2027-01-02.1.", effective: "Effective January 2, 2027" };
 
@@ -221,32 +221,38 @@ test("the Terms and Privacy Policy share no first look and offer no tested answe
 // company section's money line says only that Blueprint does not charge companies today and that no price has been set.
 // Since 2026-12-15.1 the current pages call the company Fullshift, and the previous pages (2026-12-09.1) keep the name Blueprint.
 test("the Terms and Privacy Policy say what is live, as the previous versions do", async ({ page }) => {
-  const SHARING = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
+  const SHARING = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound. If you tell us what counts as the job done, we share that too.";
+  // Since 2027-01-02.1 (owner, 2026-12-24: "Switch simulation off") the current pages share no simulation; the previous ones say what they said.
+  const SHARING_WITH_SIMULATION = SHARING.replace("we share it without its sound.", "we share it without its sound, and any simulation we build from it.");
+  const NO_SIMULATION = "no longer offers or shows them to sites or deployment companies.";
   const NO_VIDEO = "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.";
   const SHARING_THEN = "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved";
   const article = page.locator("article");
   await page.goto("/terms");
   await expect(article).toContainText(CURRENT.effective);
   await expect(article).toContainText(SHARING);
+  await expect(article).not.toContainText(SHARING_WITH_SIMULATION);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).toContainText("When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means the site and the company have agreed to meet.");
   await expect(article).toContainText("Fullshift does not charge companies today, and no price has been set.");
+  await expect(article).toContainText(NO_SIMULATION);
   await expect(article).toContainText("Fullshift charges no fee for and takes no percentage of any pilot or deployment.");
   await expect(article).not.toContainText(SHARING_THEN);
   await expect(article).not.toContainText(/text alert|early trial/i);
   await page.goto("/terms/previous");
-  await expect(article).toContainText(SHARING);
+  await expect(article).toContainText(SHARING_WITH_SIMULATION);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).toContainText("When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means the site and the company have agreed to meet.");
   await expect(article).not.toContainText(SHARING_THEN);
   await page.goto("/privacy");
   await expect(article).toContainText(CURRENT.effective);
   await expect(article).toContainText(SHARING);
+  await expect(article).not.toContainText(SHARING_WITH_SIMULATION);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).toContainText("runs a check that is designed to take out the names and contact details our rules did not, for a job with or without a video.");
   await expect(article).not.toContainText(/text alert|early trial/i);
   await page.goto("/privacy/previous");
-  await expect(article).toContainText(SHARING);
+  await expect(article).toContainText(SHARING_WITH_SIMULATION);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).not.toContainText(SHARING_THEN);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

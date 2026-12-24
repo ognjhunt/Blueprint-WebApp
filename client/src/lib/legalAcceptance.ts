@@ -991,6 +991,12 @@ export const REGISTERED_NAME_VERSION = "2026-12-23.2";
  *   the address, and it also tells people from automated visits.
  * - "Changes to this policy" and Terms section 11 promise a notice on the website (`LegalUpdateBanner`) before a material
  *   change takes effect, in place of an email.
+ * - Both documents stop describing a simulation as something we build (owner, 2026-12-24: "Switch simulation off"; these words
+ *   need the owner's approval before release). A video is for deployment companies to look at. The Privacy Policy says in one
+ *   new row, "Simulations", what happened to footage used for one, how long a built one is kept and that a withdrawal removes
+ *   it. Meta, World Labs and Vast.ai stay listed, only for simulations started before January 2, 2027. A site shares less and
+ *   keeps every promise it had, and a company may still do with a simulation it saved what it could before.
+ *   Added in place, before this version was released anywhere, so nobody accepted it without these words.
  * Nothing else changes. Published ahead, as on 2026-10-15: published on 2026-12-24, in force from January 2, 2027
  * (`legalEffectiveAtMs`, 08:00 UTC). Until then 2026-12-23.2 applies, the notice says so, and no place is collected
  * (`server/utils/visitOrigin.ts`).
@@ -1005,15 +1011,17 @@ export const REGISTERED_NAME_VERSION = "2026-12-23.2";
  *
  * Both chains move one place: the 2026-12-23.2 pages are frozen at `*Previous.tsx`, and every older page one slot down,
  * byte for byte, with `TermsPrimeval.tsx` (2026-11-12.1) and `PrivacyArchaic.tsx` (2026-11-12.2) the new last slots
- * before `*Earlier.tsx`. `provider-privacy.ts` follows the Privacy pages; no provider row changes. The task context leaves
+ * before `*Earlier.tsx`. `provider-privacy.ts` follows the Privacy pages: the provider rows lose the simulation and permit
+ * the same kinds of data (`AI_ROWS_2027_01_02`). The task context leaves
  * this version out, as it does 2026-12-23.1 (`websiteTaskContext.ts`). The Pipeline blurs a job whose version is dated
  * after tomorrow UTC, so until December 31 a job started under this version is blurred there: stricter, not looser.
  */
 /**
  * The id of the 2027-01-02 Privacy Policy (approximate location of a visit), and the one place
  * it is written in code and tests. It is also when the place of a visit starts to be collected. To move the date, change it
- * here; then the date in `MeasurementNotice.tsx` and `CookieConsent.tsx` and the dates the tests and
- * `e2e/privacy-pages.spec.ts` expect the pages to print ("January 2, 2027").
+ * here; then the date in `MeasurementNotice.tsx` and `CookieConsent.tsx`, the date the Privacy Policy says simulations were
+ * built before (and `AI_ROWS_2027_01_02`), and the dates the tests and `e2e/privacy-pages.spec.ts` expect the pages to print
+ * ("January 2, 2027").
  */
 export const VISIT_LOCATION_PRIVACY_VERSION = "2027-01-02.1";
 /** The id of the 2027-01-02 Terms: the same id and date as that Privacy Policy. */
@@ -1139,8 +1147,8 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "c369cecefc4b84b026d5f8461048e3bb6d4fbe53528a1f5e7d2468b333919e78" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "5b40bf9b65fb78b84d7e6e255a4bd25b4ccffdd6fc067738d05a679973b9c952" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "8296520a9ce584c7bf8574ef0a819bcdce29a220c2c72e06a13dffac4cb33153" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
   "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "4897106c350fc4c4a963a4b7d2f5ae3c0a1d42da2720083844609324a04f60a8" },
@@ -1308,10 +1316,10 @@ const EARLIER_PRIVACY_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly 
   [REGISTERED_NAME_VERSION]: [US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION,
     DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION,
     NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
-  // 2027-01-02.1 says that an approximate place is worked out from a website visit's IP address (owner, 2026-12-24). It is
-  // about our public pages: it changes nothing we do with an account, a job or footage, and it rests on the visitor's own
-  // analytics choice, never on an acceptance. Every version that counted beside the current Terms before it still counts,
-  // and nobody is asked again.
+  // 2027-01-02.1 says that an approximate place is worked out from a website visit's IP address (owner, 2026-12-24), which
+  // rests on the visitor's own analytics choice, never on an acceptance, and that we no longer build simulations from footage
+  // (owner, 2026-12-24), so footage is used for less and reaches fewer providers than a site agreed to. Every version that
+  // counted beside the current Terms before it still counts, and nobody is asked again.
   [VISIT_LOCATION_PRIVACY_VERSION]: [REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION,
     DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION,
     CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
@@ -1443,8 +1451,9 @@ const EARLIER_TERMS_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly st
     LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
     NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
   // Terms 2027-01-02.1 replace the promise of an email before a material change with a notice on the website (owner,
-  // 2026-12-24) and change nothing else: nothing a company may do with a job changes and nothing new is asked of anyone,
-  // so every Terms version that counted before it still counts: nobody is asked again, and no company loses access.
+  // 2026-12-24) and stop offering a simulation (owner, 2026-12-24). A job shares less; what a company may do with a job, and
+  // with a simulation it saved earlier, does not change, and nothing new is asked of anyone, so every Terms version that
+  // counted before it still counts: nobody is asked again, and no company loses access.
   [WEBSITE_NOTICE_TERMS_VERSION]: [REGISTERED_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION,
     DEPLOYMENT_RECORD_VERSION, FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
     NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION,

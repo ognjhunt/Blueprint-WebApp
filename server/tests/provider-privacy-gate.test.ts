@@ -140,10 +140,21 @@ describe("the gate's decisions under every version", () => {
     // 2026-12-15.1 (owner, 2026-12-15: the documents call the company Fullshift) changes no row at all: its rows are those of
     // 2026-12-09.1, the same words and the same kinds of data, so it permits exactly what 2026-12-09.1 does.
     // 2026-12-23.1 (owner, 2026-12-22: website measurement starts on in the United States) changes no AI row either.
-    // Neither does 2026-12-23.2 (owner, 2026-12-23: the company's new registered name), nor 2027-01-02.1 (approximate
-    // location of a website visit; owner, 2026-12-24).
+    // Neither does 2026-12-23.2 (owner, 2026-12-23: the company's new registered name). 2027-01-02.1 (approximate location of
+    // a website visit; owner, 2026-12-24) takes the simulation out of the rows (owner, 2026-12-24: "Switch simulation off"),
+    // and every row names the same kinds of data: it permits exactly what 2026-12-23.2 does.
     expect(PRIVACY_VERSION).toBe(VISIT_LOCATION_PRIVACY_VERSION);
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].rows);
+    const noSimulation = PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].rows, registered = PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].rows;
+    expect(Object.keys(noSimulation)).toEqual(Object.keys(registered));
+    for (const row of Object.keys(registered)) expect(noSimulation[row].classes, row).toEqual(registered[row].classes);
+    expect(Object.keys(noSimulation).filter(row => noSimulation[row].words !== registered[row].words))
+      .toEqual(["OpenAI", "Google Gemini", "Meta", "Anthropic", "World Labs", "Vast.ai"]);
+    for (const row of ["OpenAI", "Google Gemini", "Anthropic"]) expect(noSimulation[row].words, row).not.toMatch(/simulation/i);
+    for (const row of ["Meta", "World Labs", "Vast.ai"])
+      expect(noSimulation[row].words, row).toMatch(/^Only for simulations started before January 2, 2027: /);
+    for (const kind of ALL_KINDS) for (const provider of Object.keys(PROVIDER_DESTINATIONS))
+      expect(privacyDecision(provider, kind, VISIT_LOCATION_PRIVACY_VERSION).permitted, `${kind} ${provider}`)
+        .toBe(privacyDecision(provider, kind, REGISTERED_NAME_VERSION).permitted);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[US_MEASUREMENT_PRIVACY_VERSION].rows);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[US_MEASUREMENT_PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[FULLSHIFT_NAME_VERSION].rows);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[FULLSHIFT_NAME_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[DEPLOYMENT_RECORD_VERSION].rows);
