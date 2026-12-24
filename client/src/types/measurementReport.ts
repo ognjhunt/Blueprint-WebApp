@@ -21,7 +21,26 @@ export interface FacilityCounts {
   qualified: number;
   arms: number;
 }
+export type AutomatedReason = import("../lib/measurementContract").VisitOrigin | "burst";
+export type ReasonCount<T extends string> = { reason: T; sessions: number };
+/** Every measured session is exactly one of likely human, ours or suspected automated. */
+export type TrafficSummary = {
+  human: number;
+  internal: { sessions: number; reasons: ReasonCount<import("../lib/measurementContract").InternalReason>[] };
+  automated: { sessions: number; reasons: ReasonCount<AutomatedReason>[]; adTagged: number };
+};
+export type PlaceRow = VisitOutcomes & { country: string; region: string; city: string };
+/** Likely human visits whose link names a paid Meta ad. `tagged` is the other three together. */
+export type PaidVisits = {
+  schedule: { from: number; until: number; label: string } | null;
+  rows: { ad: string; tagged: number; confirmed: number; waitingForMeta: number; notConfirmed: number }[];
+};
 export interface VisitReportData {
+  traffic: TrafficSummary;
+  /** Likely human visits, the 50 places with the most. */
+  places: PlaceRow[];
+  placesKnown: number;
+  paid: PaidVisits;
   facilities?: FacilityCounts[] | null;
   analysis: CampaignStats;
   costs?: { entries: AdEntry[]; history?: CostRevision[]; truncated: boolean } | null;

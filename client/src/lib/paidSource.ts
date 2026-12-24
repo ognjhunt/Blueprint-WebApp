@@ -15,6 +15,12 @@ export const adRegistry = [
   { id: towelAd, label: "Folding towels", example: "fold" },
 ] as const;
 
+/** When the paid ads are scheduled to run, read from Ads Manager on 2026-12-24. Change it when the schedule changes there. */
+export const adFlights: readonly { campaign: string; ads: readonly string[]; from: number; until: number }[] = [
+  { campaign: pilotCampaign, ads: [stackingAd, packingAd, shelfAd],
+    from: Date.parse("2027-01-04T20:04:00-06:00"), until: Date.parse("2027-01-11T20:04:00-06:00") },
+];
+
 export const metaSources = ["meta", "facebook", "instagram", "fb", "ig", "msg", "messenger", "an", "threads", "th", "wa", "whatsapp"];
 // Closed vocabulary only. A placement describes inventory, never which file won.
 // Asset tags are for links pinned to one file. Never infer them from dimensions.
