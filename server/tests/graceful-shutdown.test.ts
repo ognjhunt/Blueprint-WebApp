@@ -71,6 +71,41 @@ describe("shutdownProcess", () => {
     expect(releaseAutomationLeases).toHaveBeenCalledOnce();
   });
 
+  // The site's email waits on the web process's lease. With a long grace, one slow review must not keep it for minutes.
+  it("hands the web process's leases back after 25 seconds at most, however long its loops may still finish", async () => {
+    vi.useFakeTimers();
+    try {
+      const server = createServer();
+      let finish!: () => void;
+      const shutdown = shutdownProcess({ processName: "web", server, stops: [() => new Promise<void>(resolve => { finish = resolve; })],
+        graceMs: 295_000 });
+      await vi.advanceTimersByTimeAsync(24_000);
+      expect(releaseAutomationLeases).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(releaseAutomationLeases).toHaveBeenCalledOnce();
+      // The loop itself still has the whole grace.
+      await vi.advanceTimersByTimeAsync(60_000);
+      finish();
+      await expect(shutdown).resolves.toMatchObject({ loops: "finished" });
+      expect(releaseAutomationLeases).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  // The worker's loops each hand back their own lease when their pass is done: one is never given away mid-pass early.
+  it("keeps the worker's leases until its loops are done", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const shutdown = shutdownProcess({ processName: "worker", stops: [() => new Promise<void>(resolve => { finish = resolve; })],
+        graceMs: 295_000 });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(releaseAutomationLeases).not.toHaveBeenCalled();
+      finish();
+      await expect(shutdown).resolves.toMatchObject({ loops: "finished" });
+      expect(releaseAutomationLeases).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("does not wait on a kept-alive connection that is between requests", async () => {
     const { server, port } = await serving(0);
     const { Agent } = await import("node:http");

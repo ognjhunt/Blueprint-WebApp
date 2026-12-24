@@ -88,8 +88,8 @@ export type ShutdownSummary = {
 
 /**
  * Stops one process: every timer and loop at once (`stops`; a stop may return a promise that settles when the work it
- * had started is done) and the server's connections. Hands back every lease this process holds once the loops are done,
- * and waits for the requests and their own background work until the grace runs out.
+ * had started is done) and the server's connections. Hands back every lease this process holds once the loops are done
+ * (the web process within 25 seconds), and waits for the requests and their own background work until the grace runs out.
  */
 export async function shutdownProcess(options: {
   processName: "web" | "worker";
@@ -107,7 +107,11 @@ export async function shutdownProcess(options: {
   // The leases go back as soon as the loops are done, not after the requests: a long upload may hold the server open for
   // minutes, and the new instance sends email and runs the monitor only once it holds them.
   const loopsDone = untilDeadline(Promise.allSettled(stopping), deadlineMs);
-  const released = loopsDone.then(() => releaseAutomationLeases());
+  // The web process's go back after 25 seconds even so: with a longer grace, one slow review would hold every email back.
+  // Each email and review is claimed on its own record, so nothing is done twice. A worker loop returns its own lease.
+  const leasesDue = options.server
+    ? untilDeadline(loopsDone, Math.min(deadlineMs, startedMs + PRODUCTION_SHUTDOWN_GRACE_MS)) : loopsDone;
+  const released = leasesDue.then(() => releaseAutomationLeases());
   const [requests, loops] = await Promise.all([
     options.server ? closeHttpServer(options.server, deadlineMs) : Promise.resolve("none" as const),
     loopsDone,
