@@ -2,26 +2,24 @@
  * Who is this request from?
  *
  * Every per-IP rate limit and every request log line depends on the answer,
- * and the answer depends on how many proxies sit between the visitor and this
- * process. Render terminates TLS at its own proxy, which appends the peer it
- * saw to `X-Forwarded-For`. Trusting exactly that many hops from the right
- * gives the visitor; trusting fewer gives a proxy address (one shared bucket
- * for everybody behind it), and trusting more lets a visitor write their own
- * address into the header and mint a fresh quota per request.
+ * and the answer depends on the proxies between the visitor and this process.
+ * Render sits behind Cloudflare: Cloudflare sets `CF-Connecting-IP` to the
+ * visitor, and Render's proxy appends the peer it saw, a Cloudflare address,
+ * to `X-Forwarded-For`. So the trusted hops give Cloudflare's address for
+ * everybody, and the visitor is in the header.
  *
- * The hop count is therefore configuration with an evidence-based default,
- * not a constant:
+ * The header is read when at least one hop is trusted, it holds one valid
+ * address, and the address the trusted hops give is one of Cloudflare's
+ * (`cloudflareNetworks.ts`). A request that came straight from somewhere else
+ * has no Cloudflare peer, so a header written by the sender is ignored.
+ * Otherwise the answer is the address the trusted hops give. Trusting too many
+ * hops lets a visitor write their own address and mint a fresh quota.
  *
  * - `BLUEPRINT_TRUST_PROXY_HOPS` — how many proxies to trust. Default 1 in
- *   production (Render's proxy; the repo's DNS records show Namecheap, not a
- *   Cloudflare zone, in front of tryblueprint.io) and 0 elsewhere. If an
- *   operator-controlled Cloudflare proxy is ever put in front of Render, the
- *   default is wrong and this becomes 2 — or use the next setting.
- * - `BLUEPRINT_TRUST_CF_CONNECTING_IP=1` — read the visitor from Cloudflare's
- *   `CF-Connecting-IP` header instead. Only safe when every request reaches
- *   the app through Cloudflare, because Cloudflare overwrites that header and
- *   nothing else does: without Cloudflare in the path a visitor can set it to
- *   anything. Off unless explicitly set, and ignored when no proxy is trusted.
+ *   production (Render's proxy) and 0 elsewhere. 0 trusts nothing.
+ * - `BLUEPRINT_TRUST_CF_CONNECTING_IP=1` — read `CF-Connecting-IP` whatever
+ *   the peer. Only safe when every request reaches the app through Cloudflare.
+ *   Off unless set, and ignored when no proxy is trusted.
  *
  * DEPLOYMENT.md ("Client IP behind proxies") says how to confirm the setting
  * against one real request in production.
@@ -30,6 +28,7 @@
 import type { Request } from "express";
 import { ipKeyGenerator } from "express-rate-limit";
 import { isIP } from "node:net";
+import { isCloudflareAddress } from "./cloudflareNetworks";
 
 const MAX_TRUSTED_HOPS = 5;
 
@@ -80,13 +79,15 @@ function headerValue(req: Request, name: string): string | undefined {
  * the socket peer, then "unknown", so a limiter never keys on undefined.
  */
 export function clientIp(req: Request, config: ClientIpConfig = resolveClientIpConfig()): string {
-  if (config.trustCfConnectingIp && config.trustProxyHops > 0) {
-    const cf = headerValue(req, "cf-connecting-ip");
-    if (cf && isIP(cf.trim())) return normalizeAddress(cf);
-  }
-  // After pinClientIp has run, req.ip already holds this same answer.
+  // After pinClientIp, req.ip holds this function's own answer, and asking again gives it again: a visitor who is on
+  // a Cloudflare address themselves (WARP) is the one the header names.
   const derived = req.ip || req.socket?.remoteAddress;
-  return derived ? normalizeAddress(derived) : "unknown";
+  const peer = derived ? normalizeAddress(derived) : "unknown";
+  if (config.trustProxyHops > 0) {
+    const cf = headerValue(req, "cf-connecting-ip")?.trim();
+    if (cf && isIP(cf) && (config.trustCfConnectingIp || isCloudflareAddress(peer))) return normalizeAddress(cf);
+  }
+  return peer;
 }
 
 /**
@@ -101,8 +102,7 @@ export function clientIpRateLimitKey(req: Request): string {
 /**
  * Make `req.ip` itself the resolved address for the rest of the request, so
  * every limiter that uses express-rate-limit's default key, every log line and
- * every route reading `req.ip` agree with clientIp(). A no-op change unless
- * CF-Connecting-IP is enabled or the address needed normalising.
+ * every route reading `req.ip` agree with clientIp().
  */
 export function pinClientIp(config: ClientIpConfig = resolveClientIpConfig()) {
   return (req: Request, _res: unknown, next: () => void) => {
@@ -117,6 +117,7 @@ export type ClientIpSample = {
   trustProxyHops: number;
   trustCfConnectingIp: boolean;
   resolvedIp: string;
+  resolvedIsCloudflare: boolean;
   forwardedForEntries: number;
   resolvedIsLeftmostForwardedFor: boolean;
   cfRayPresent: boolean;
@@ -128,8 +129,8 @@ export type ClientIpSample = {
  * One structured line describing how a forwarded request was resolved, so the
  * hop count can be checked against reality without logging the whole header
  * chain. Compare `resolvedIp` with your own public address after making one
- * request. If they differ and `cfConnectingIpMatchesResolved` is false while
- * `cfRayPresent` is true, a Cloudflare hop sits in front of the trusted proxy.
+ * request. `resolvedIsCloudflare` true means the visitor was not found behind
+ * Cloudflare.
  */
 export function describeClientIpResolution(
   req: Request,
@@ -146,6 +147,7 @@ export function describeClientIpResolution(
     trustProxyHops: config.trustProxyHops,
     trustCfConnectingIp: config.trustCfConnectingIp,
     resolvedIp,
+    resolvedIsCloudflare: isCloudflareAddress(resolvedIp),
     forwardedForEntries: forwarded.length,
     resolvedIsLeftmostForwardedFor:
       forwarded.length > 0 && normalizeAddress(forwarded[0]) === resolvedIp,

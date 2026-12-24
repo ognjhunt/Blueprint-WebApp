@@ -142,17 +142,14 @@ key and one using `clientIpRateLimitKey` agree.
 | Variable | Default | Meaning |
 |---|---|---|
 | `BLUEPRINT_TRUST_PROXY_HOPS` | `1` in production, `0` elsewhere | Proxies trusted from the right of `X-Forwarded-For`. An integer 0–5; anything else logs `trust_proxy_hops_invalid` and keeps the default. |
-| `BLUEPRINT_TRUST_CF_CONNECTING_IP` | off | `1` reads the visitor from `CF-Connecting-IP` (when at least one hop is trusted and the value is a single address). |
+| `BLUEPRINT_TRUST_CF_CONNECTING_IP` | off | `1` reads the visitor from `CF-Connecting-IP` whatever the peer (when at least one hop is trusted and the value is a single address). Only needed if the peer is not a Cloudflare address. |
 
-Why the default is one hop: the evidence in this repo shows Render's proxy as
-the only proxy we operate. `tryblueprint.io` DNS is served by Namecheap
-(`docs/runbooks/resend-email.md`, setup evidence 2026-09-23), not by a
-Cloudflare zone; `render.yaml` and this file configure no CDN or proxy; and
-nothing in the server read a Cloudflare header before this change. Cloudflare
-appears only for the Paperclip tunnel (the CSP's `cdnjs` script host, which nothing
-loaded, was removed on 2026-12-02). That is
-repo evidence, not a production observation, and Render's own edge is not
-visible from here, so confirm it once after deploy:
+Render sits behind Cloudflare, so the peer Render's proxy appends to
+`X-Forwarded-For` is a Cloudflare address. The visitor is then read from
+`CF-Connecting-IP`: only when at least one hop is trusted and that peer is in
+Cloudflare's published ranges (`server/utils/cloudflareNetworks.ts`), so a
+header sent by anyone else is ignored. The one hop stays the default. Confirm it
+once after deploy:
 
 1. From a machine whose public address you know (check it at any "what is my
    IP" page), load any page on `https://tryblueprint.io` once.
@@ -161,19 +158,13 @@ visible from here, so confirm it once after deploy:
    request carrying `X-Forwarded-For`), or your own request's `ip` field.
 3. Read it:
    - `resolvedIp` equals your address: the setting is right. Nothing to do.
-   - `resolvedIp` is a proxy address, `forwardedForEntries` is 2 or more, and
-     `resolvedIsLeftmostForwardedFor` is false: there is one more proxy than
-     trusted. Set `BLUEPRINT_TRUST_PROXY_HOPS` to the hop count that reaches
-     your address (usually 2) and redeploy.
-   - `cfRayPresent` is true and `cfConnectingIpPresent` is true with
-     `cfConnectingIpMatchesResolved` false: Cloudflare is in the path. Either
-     raise the hop count as above, or set `BLUEPRINT_TRUST_CF_CONNECTING_IP=1`
-     — but only if every request reaches the app through Cloudflare, because a
-     visitor can set that header to anything when Cloudflare is not in front.
+   - `resolvedIsCloudflare` is true: `CF-Connecting-IP` was not read. If
+     Cloudflare's ranges have changed, update `cloudflareNetworks.ts`.
+   - `resolvedIp` is another proxy address and `forwardedForEntries` is 3 or
+     more: there is one more proxy than trusted. Set
+     `BLUEPRINT_TRUST_PROXY_HOPS` to the count that reaches the Cloudflare
+     peer (usually 2) and redeploy.
 4. Repeat steps 1–3 after any change to confirm `resolvedIp` is now yours.
-
-Never set `trust proxy` to `true`: `X-Forwarded-For` is client-supplied, and
-trusting all of it lets a visitor choose the address their quota is keyed on.
 
 ## Environment Variables
 
