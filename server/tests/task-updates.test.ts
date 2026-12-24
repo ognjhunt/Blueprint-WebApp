@@ -1716,3 +1716,41 @@ it("lets staff review and send an unanswered offer again after the answers chang
   expect(await reviewChange(id, { offer: slug })).toBeNull();
   expect((await press(fresh)).status).toBe(200);
 });
+
+const secondSlug = "c-" + "2".repeat(20);
+/** A second company publishes terms for the same kind of job. */
+function publishSecond() {
+  const email = "contact@second.example";
+  const id = createHash("sha256").update(email).digest("hex");
+  state.docs.set("robotTeamAccess/" + id, { company: "Second Robotics", name: "Second Person", website: "https://second.example",
+    email, partnerRole: "deployment", termsAcceptance: currentTermsAcceptance(), status: "approved", termsAcceptedByUid: "second" });
+  state.docs.set("pilotOffers/" + id, {
+    publicSlug: secondSlug, statementVersion: PILOT_OFFER_CURRENT_STATEMENT_VERSION, published: true,
+    publishedAtIso: new Date().toISOString(), kinds: ["palletizing"],
+    limits: { maxKg: null, maxSide: null, minHours: null, states: ["TX"] },
+    terms: { sitePays: { kind: "per_item", low: 0.4, high: 0.5 }, siteProvides: [], afterPilot: "per_task" },
+  });
+}
+
+it("keeps the first offer and its link when a second company's offer is sent", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1];
+  publish();
+  publishSecond();
+  const links: string[] = [];
+  for (const offer of [slug, secondSlug]) {
+    const draft = await reviewChange(id, { offer });
+    expect(await reviewChange(id, { offer }, draft!.preview, "staff")).toBeTruthy();
+    links.push(editLink());
+  }
+  const first = (await post("open-edit", { token: links[0] })).body;
+  expect(first.offers.map((offer: any) => offer.company)).toEqual(["Example Robotics", "Second Robotics"]);
+  expect((await post("open-edit", { token: links[0] })).status).toBe(404);
+  const second = (await post("open-edit", { token: links[1] })).body;
+  expect(second.offers).toHaveLength(2);
+  const chosen = second.offers[0];
+  const introduction = { requestIntroduction: true, token: second.editToken, version: chosen.version };
+  expect((await post("introduction", introduction)).status).toBe(200);
+  expect((await post("introduction", { ...introduction, version: second.offers[1].version })).status).toBe(409);
+  expect((await researchDesk()).cases).toEqual([expect.objectContaining({ company: "Example Robotics", stage: "requested" })]);
+});

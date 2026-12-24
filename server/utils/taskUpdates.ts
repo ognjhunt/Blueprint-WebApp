@@ -59,6 +59,14 @@ const stopLine = (id: string, nonce: string) =>
   finePrint(`Manage updates or stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`);
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+type Invitation = { sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>; revision: string; key?: string; offer?: string };
+type ReportLink = { hash: string; until: number };
+// Each delivered offer and each private link stands on its own, so a later letter never takes an earlier one away.
+const LIVE = 5;
+const invitationsOf = (row: { invitations?: Invitation[]; invitation?: Invitation }) =>
+  row.invitations ?? (row.invitation ? [row.invitation] : []);
+const linksOf = (row: { reportLinks?: ReportLink[]; reportLink?: ReportLink }) =>
+  row.reportLinks ?? (row.reportLink ? [row.reportLink] : []);
 type ReviewLink = {
   hash: string; until: number; sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
 };
@@ -67,9 +75,12 @@ type RecordData = {
   returnedAt?: number;
   updates?: { key: string; at: number; channel: DispatchChoice["channel"] }[];
   researchFailed?: string[];
-  invitation?: { sealed: RecordData["sealed"]; revision: string; key?: string };
-  milestones?: { stage: Milestone; at: number; by?: string }[];
-  reportLink?: { hash: string; until: number };
+  invitations?: Invitation[];
+  milestones?: { stage: Milestone; at: number; by?: string; offer?: string }[];
+  reportLinks?: ReportLink[];
+  // Records written before the lists above keep one of each.
+  invitation?: Invitation;
+  reportLink?: ReportLink;
   internalTest?: true;
   firstVerifiedAt?: number;
   manage?: { hash: string; until: number };
@@ -130,8 +141,8 @@ type Delivery = {
 };
 type Letter = {
   research?: { choice: DispatchChoice; preview: string };
-  reportLink?: RecordData["reportLink"];
-  invitation?: RecordData["invitation"];
+  reportLink?: ReportLink;
+  invitation?: Invitation;
   purpose?: Delivery["purpose"]; subject: string; text: string; html?: string; match?: { change: Change; preview: string; link?: ReviewLink } };
 
 // Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
@@ -280,15 +291,20 @@ export async function openEditLink(token: string) {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     const now = Date.now();
     if (!active(row)) return null;
-    const proof = [row.manage, row.reportLink].find(link => link && link.until > now && same(link.hash, digest(token)));
+    const links = linksOf(row);
+    const proof = [row.manage, ...links].find(link => link && link.until > now && same(link.hash, digest(token)));
     if (!proof) return null;
     const {kind, task, state, city, criterion, details, email} = await unseal(id, row);
     if (await isEmailSuppressed(email, "optional_updates", tx)) return null;
     const editToken = randomToken();
-    const {manage, reportLink, ...saved} = welcomed(row);
-    const offer = await currentInvitation(tx, id, row).catch(() => undefined);
-    tx.set(ref, {...saved, returnedAt: now, edit: { ...editLease(editToken, now), inbox: true }});
-    return {kind, task, state, city, criterion, details, editToken, offer, reference:reference(row.nonce)};
+    const {manage, reportLink, reportLinks, ...saved} = welcomed(row);
+    const offers = await currentOffers(tx, id, row);
+    // Only the link that was used is spent.
+    const unused = links.filter(link => link !== proof && link.until > now);
+    tx.set(ref, {...saved, ...(manage && manage !== proof ? { manage } : {}), ...(unused.length ? { reportLinks: unused } : {}),
+      returnedAt: now, edit: { ...editLease(editToken, now), inbox: true }});
+    // `offer` is what a page loaded before this list reads.
+    return {kind, task, state, city, criterion, details, editToken, offer: offers.at(-1), offers, reference:reference(row.nonce)};
   });
 }
 
@@ -604,7 +620,8 @@ async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: Re
   const update = await readChange(tx, request, signupAt(row), change);
   if (!update || row.failed?.includes(update.key)) return null;
   // Once, never twice. An unanswered offer the person's own edit ended may be reviewed and sent again.
-  const ended = !row.milestones?.length && row.invitation?.key === update.key && row.invitation.revision !== (row.matchRevision ?? "");
+  const ended = !row.milestones?.length
+    && invitationsOf(row).some(sent => sent.key === update.key && sent.revision !== (row.matchRevision ?? ""));
   if (row.sent.includes(update.key) && !ended) return null;
   const subject = subjectFor(request);
   const text = update.text;
@@ -628,13 +645,13 @@ export async function reviewChange(id: string, change: Change, approval?: string
       let body = update.text;
       let design: {note: Note; access:string; stop:string} | undefined;
       let link: ReviewLink | undefined;
-      let invitation: RecordData["invitation"];
-      let reportLink: RecordData["reportLink"];
+      let invitation: Invitation | undefined;
+      let reportLink: ReportLink | undefined;
       if (row.status === "waitlisted" && "offer" in change && !change.plain) {
         const access = reportAccess(id, now);
         reportLink = access.link;
         invitation = { sealed: await encryptBoundFieldValue(JSON.stringify({ change, preview, company: update.company }), collection + "/" + id + "/invitation"),
-          revision: row.matchRevision ?? "", key: update.key };
+          revision: row.matchRevision ?? "", key: update.key, offer: change.offer };
         if (!update.company || !update.summary) return null;
         design = { note:{type:"offer",company:update.company,summary:update.summary,url:appOrigin()+"/companies/"+change.offer},
           access:access.url,stop:stopCode(id,row.nonce) };
@@ -821,8 +838,9 @@ function reportAccess(id: string, now: number) {
 function delivered(row: Subscription, letter: Letter, matchKey?: string, reportKey?: string) {
   return {
     ...(matchKey ? markSent(row, matchKey, letter.match?.link) : {}),
-    ...(letter.reportLink ? { reportLink: letter.reportLink } : {}),
-    ...(letter.invitation && !row.milestones?.length ? { invitation: letter.invitation } : {}),
+    ...(letter.reportLink ? { reportLinks: [...linksOf(row).filter(link => link.until > Date.now()), letter.reportLink].slice(-LIVE) } : {}),
+    ...(letter.invitation && !row.milestones?.length ? { invitations:
+      [...invitationsOf(row).filter(sent => sent.offer !== letter.invitation!.offer), letter.invitation].slice(-LIVE) } : {}),
     ...(reportKey && letter.research ? { updates: [...(row.updates ?? []), {
       key: reportKey, channel: letter.research.choice.channel, at: Date.now(),
     }] } : {}),
@@ -903,16 +921,29 @@ export async function reviewReport(id: string, choice: DispatchChoice, approval?
 
 // The original receipt from the signup tab is never sufficient. Only a
 // one-time inbox exchange unlocks an introduction request. No sharing here.
-async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, row: Subscription) {
-  if (!row.invitation || row.invitation.revision !== (row.matchRevision ?? "")) return;
+async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, row: Subscription, invitation: Invitation) {
+  if (invitation.revision !== (row.matchRevision ?? "")) return;
   const r = await unseal(id, row);
-  const { change, preview } = JSON.parse(await decryptBoundFieldValue(row.invitation.sealed,
+  const { change, preview } = JSON.parse(await decryptBoundFieldValue(invitation.sealed,
     collection + "/" + id + "/invitation")) as { change: Extract<Change, {offer:string}>; preview: string };
   const updated = await readChange(tx, r, signupAt(row), change);
   if (!updated || !("company" in updated) || !row.sent.includes(updated.key) ||
     digest([id, row.nonce, updated, subjectFor(r), ...(row.matchRevision ? [row.matchRevision] : [])]) !== preview) return;
   return { company: updated.company, summary: updated.summary, slug: change.offer, version: digest([preview, row.milestones ?? []]),
     stage: row.milestones?.at(-1)?.stage };
+}
+
+// The company a meeting was asked for. Records from before it was noted have only one.
+function askedOf(row: RecordData) {
+  const sent = invitationsOf(row);
+  return sent.find(invitation => invitation.offer === row.milestones?.[0]?.offer) ?? sent.at(-1);
+}
+// A request is introduced to one company, so once it has asked, only that offer is listed.
+async function currentOffers(tx: FirebaseFirestore.Transaction, id: string, row: Subscription) {
+  const sent = row.milestones?.length ? [askedOf(row)] : invitationsOf(row);
+  const offers = await Promise.all(sent.map(invitation => invitation
+    && currentInvitation(tx, id, row, invitation).catch(() => undefined)));
+  return offers.flatMap(offer => offer ? [offer] : []);
 }
 
 export async function requestIntro(token: string, version: string) {
@@ -923,9 +954,9 @@ export async function requestIntro(token: string, version: string) {
     const row = (await tx.get(found.ref)).data() as RecordData | undefined;
     if (!active(row) || !row.edit?.inbox || row.edit.hash !== digest(token) || row.edit.until <= Date.now()
       || row.milestones?.length || !reportEligible(row)) return false;
-    if ((await currentInvitation(tx, found.id, row))?.version !== version
-      || await isEmailSuppressed((await unseal(found.id, row)).email, "optional_updates", tx)) return false;
-    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now() }] });
+    const chosen = (await currentOffers(tx, found.id, row)).find(offer => offer.version === version);
+    if (!chosen || await isEmailSuppressed((await unseal(found.id, row)).email, "optional_updates", tx)) return false;
+    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now(), offer: chosen.slug }] });
     return true;
   });
 }
@@ -981,9 +1012,10 @@ export async function researchDesk(): Promise<ResearchDeskData> {
       if (row.returnedAt) desk.metrics.returns++;
       desk.metrics.matches += row.sent.length;
       for (const update of row.updates ?? []) desk.metrics[update.channel]++;
-      if (row.milestones?.length && row.invitation) {
+      const asked = row.milestones?.length ? askedOf(row) : undefined;
+      if (row.milestones?.length && asked) {
         for (const item of row.milestones) desk.metrics[item.stage]++;
-        const source = JSON.parse(await decryptBoundFieldValue(row.invitation.sealed, collection + "/" + doc.id + "/invitation"));
+        const source = JSON.parse(await decryptBoundFieldValue(asked.sealed, collection + "/" + doc.id + "/invitation"));
         desk.cases.push({ id: doc.id, reference: reference(row.nonce), company: source.company ?? source.change.offer, task: r.task,
           stage: row.milestones.at(-1)!.stage, version: digest([row.nonce, row.milestones]) });
       }

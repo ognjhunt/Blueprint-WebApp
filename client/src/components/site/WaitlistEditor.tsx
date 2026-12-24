@@ -17,8 +17,10 @@ type SavedAnswers = {
   criterion?: Criterion;
   editToken: string;
   reference?: string;
-  offer?: { company: string; summary: string; version: string; slug: string; stage?: Milestone };
+  offer?: Offer;
+  offers?: Offer[];
 };
+type Offer = { company: string; summary: string; version: string; slug: string; stage?: Milestone };
 
 async function request(action: "open-edit" | "details" | "introduction", body: object) {
   return fetch(`/api/task-updates/${action}`, {
@@ -53,9 +55,9 @@ export function WaitlistEditor({ token }: { token: string }) {
       const response = await request("open-edit", { token });
       if (response.status === 404 || response.status === 409) return setView("expired");
       if (!response.ok) throw new Error();
-      const { kind, task, city, state, details, criterion, editToken, offer, reference }: SavedAnswers = await response.json();
+      const { kind, task, city, state, details, criterion, editToken, offer, offers = offer ? [offer] : [], reference }: SavedAnswers = await response.json();
       if (typeof task !== "string" || typeof editToken !== "string" || !editToken) throw new Error();
-      setAnswers({ kind, task, city, state, details, criterion, editToken, offer, reference });
+      setAnswers({ kind, task, city, state, details, criterion, editToken, offers, reference });
       setView("editing");
     } catch {
       setView("unavailable");
@@ -74,16 +76,18 @@ export function WaitlistEditor({ token }: { token: string }) {
     pay: details?.wage?.hourly,
   };
 
-  async function introduce() {
-    const offer = answers?.offer;
-    if (!answers || !offer || offer.stage || saving.current) return;
+  // A request is introduced to one company, so one press settles every card.
+  const asked = answers?.offers?.some(offer => offer.stage);
+
+  async function introduce(offer: Offer) {
+    if (!answers || asked || saving.current) return;
     saving.current = true;
     setBusy(true);
     setError("");
     try {
       const res = await request("introduction", { token: answers.editToken, version: offer.version, requestIntroduction: true });
       if (!res.ok) throw new Error();
-      setAnswers({ ...answers, offer: { ...offer, stage: "requested" } });
+      setAnswers({ ...answers, offers: answers.offers?.map(item => item === offer ? { ...offer, stage: "requested" } : item) });
       setMessage("Fullshift received your request. The company hasn’t received your details.");
     } catch { setError("We couldn’t confirm this request. Reopen your answers with a fresh link to check the current offer."); }
     finally { saving.current = false; setBusy(false); }
@@ -109,8 +113,9 @@ export function WaitlistEditor({ token }: { token: string }) {
       if (!response.ok) throw new Error();
       const { changed } = await response.json().catch(() => ({}));
       // An offer is checked against the answers, so only a change to them ends it. A meeting already asked for stands.
-      const ended = changed !== false && !!answers.offer && !answers.offer.stage;
-      setAnswers({ ...answers, offer: ended ? undefined : answers.offer });
+      const kept = changed === false ? answers.offers : answers.offers?.filter(offer => offer.stage);
+      const ended = (kept?.length ?? 0) < (answers.offers?.length ?? 0);
+      setAnswers({ ...answers, offers: kept });
       setMessage(ended ? "Your answers were saved. The earlier offer no longer applies to them." : "Your answers were saved.");
     } catch {
       setError("We couldn’t confirm that your answers were saved. Try again.");
@@ -136,17 +141,17 @@ export function WaitlistEditor({ token }: { token: string }) {
     {view === "editing" && answers && <>
       <p><strong>{jobKindLabel(answers.kind)}</strong></p>
       <p style={{ whiteSpace: "pre-wrap" }}>{answers.task}</p>
-      {answers.offer && <div className="dj-match-card">
-        <h3>{answers.offer.company}</h3>
-        <p>{answers.offer.summary}</p>
+      {answers.offers?.map(offer => <div className="dj-match-card" key={offer.slug}>
+        <h3>{offer.company}</h3>
+        <p>{offer.summary}</p>
         <p>Confirm sustained output, staffing and local support before a trial. These are published terms, not a quote.</p>
-        <a href={"/companies/" + answers.offer.slug} target="_blank" rel="noreferrer" className="bare-inline-link">Review the company</a>
-        {answers.offer.stage ? <div><strong>{stageLabels[answers.offer.stage]}</strong>
-          {answers.offer.stage === "requested" && <p>To arrange a conversation, <a className="bare-inline-link" href={"mailto:hello@tryblueprint.io?subject=" + encodeURIComponent("Meeting request " + answers.reference)}>write to Fullshift</a> with reference {answers.reference}. You choose what to share.</p>}</div> :
-          <><p>Ask Fullshift to help you meet this team. We’ll need both sides to agree before sharing contact details. Your saved answers stay private.</p>
-            <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void introduce()}>Ask to meet</button>
+        <a href={"/companies/" + offer.slug} target="_blank" rel="noreferrer" className="bare-inline-link">Review the company</a>
+        {offer.stage ? <div><strong>{stageLabels[offer.stage]}</strong>
+          {offer.stage === "requested" && <p>To arrange a conversation, <a className="bare-inline-link" href={"mailto:hello@tryblueprint.io?subject=" + encodeURIComponent("Meeting request " + answers.reference)}>write to Fullshift</a> with reference {answers.reference}. You choose what to share.</p>}</div> :
+          !asked && <><p>Ask Fullshift to help you meet this team. We’ll need both sides to agree before sharing contact details. Your saved answers stay private.</p>
+            <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void introduce(offer)}>Ask to meet</button>
           </>}
-      </div>}
+      </div>)}
       <form method="post" autoComplete="off" onSubmit={save} onChange={() => setMessage("")}>
         <MatchFields watch={watch} suggested={answers.criterion} savedDetails={details} editing defaultExpanded busy={busy} consent={null}
           stateField={<>

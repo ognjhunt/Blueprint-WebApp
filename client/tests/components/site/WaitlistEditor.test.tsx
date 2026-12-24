@@ -119,3 +119,21 @@ it.each([false, true])("keeps the offer on the page unless saving changed the an
   expect(screen.queryByText("Ask to meet") === null).toBe(changed);
   expect(screen.queryByText(/earlier offer no longer applies/) !== null).toBe(changed);
 });
+
+it("shows every current offer and asks to meet only one of them", async () => {
+  const offer = (company: string) => ({ company, slug: company[0], version: "v-" + company, summary: "Public trial terms" });
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+    kind: "packing_kitting", task: "Pack mixed orders", editToken, reference: "FS-ABC",
+    offer: offer("Second Robotics"), offers: [offer("Test Robotics"), offer("Second Robotics")],
+  }))).mockResolvedValueOnce(new Response('{"ok":true}'));
+  vi.stubGlobal("fetch", fetch);
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByText("Open saved answers"));
+  const buttons = await screen.findAllByRole("button", { name: "Ask to meet" });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[0]);
+  expect(await screen.findByText("Meeting requested")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Second Robotics" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
+  expect(JSON.parse(fetch.mock.calls[1][1].body).version).toBe("v-Test Robotics");
+});

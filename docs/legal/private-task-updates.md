@@ -307,7 +307,7 @@ The staff console prepares a monthly draft from up to three different providers 
 
 ### Returning from a match
 
-Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. The standard waitlist offer has a private one-use link valid for 24 hours. The customer can request an introduction after opening the saved answers and checking a current offer. The original signup tab cannot authorize an introduction. Staff record confirmed milestones. This does not share contact details or a job. The following seven-day review flow is for previously verified requests only.
+Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. The standard waitlist offer has a private one-use link valid for 24 hours. The customer can request an introduction after opening the saved answers and checking a current offer. A second company’s offer leaves the earlier offer and its link as they were. Opening a link spends only that link and shows every current offer; a request asks to meet one company. The original signup tab cannot authorize an introduction. Staff record confirmed milestones. This does not share contact details or a job. The following seven-day review flow is for previously verified requests only.
 
 For a verified request the default offer email includes a private review link valid for up to seven days.
 Anyone with the link can read the reviewed task and company terms. Do not forward it.
