@@ -6,7 +6,7 @@
  * the context of every job under an earlier version, and every digest bound to it, stays byte for byte what it was.
  */
 import { describe, expect, it, vi } from "vitest";
-import { REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
+import { REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import * as F from "./helpers/taskContextIdentityFixtures";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -47,6 +47,7 @@ describe("privacy_policy_version in the task context", () => {
       { ...NEW_JOB, privacy_version_at_submission: US_MEASUREMENT_PRIVACY_VERSION },
       { ...NEW_JOB, privacy_version_at_submission: REGISTERED_NAME_VERSION },
       { ...NEW_JOB, privacy_version_at_submission: VISIT_LOCATION_PRIVACY_VERSION },
+      { ...NEW_JOB, privacy_version_at_submission: POSTED_VIDEO_PRIVACY_VERSION },
       { ...NEW_JOB, privacy_version_at_submission: "2026-11-12.2" }]) {
       const context = await project(record);
       expect(context).not.toHaveProperty("privacy_policy_version");
@@ -56,7 +57,7 @@ describe("privacy_policy_version in the task context", () => {
   });
 
   it("is absent when the version is unknown: not a string, malformed, or not one this service knows", async () => {
-    for (const value of [undefined, null, 5, "", "later", "2027-01-01.1", "2027-01-02.2"]) {
+    for (const value of [undefined, null, 5, "", "later", "2027-01-01.1", "2027-01-02.99"]) {
       const context = await project({ ...NEW_JOB, privacy_version_at_submission: value });
       expect(context, String(value)).not.toHaveProperty("privacy_policy_version");
       expect(context.context_digest).toBe(BEFORE_PLAIN_DIGEST);

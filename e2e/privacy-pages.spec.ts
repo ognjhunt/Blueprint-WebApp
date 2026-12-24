@@ -32,8 +32,10 @@ test("the cost row links no refunds, and the old refunds address lands on the Te
  * The Terms and Privacy Policy in force since 2027-01-02.1 (owner, 2026-12-24: the approximate location of a website visit; a
  * notice on the website, not an email, before a material change; "Switch simulation off"). The previous ones are 2026-12-23.2,
  * which say in every test below what the current pages say, except on simulations: the current pages no longer offer one.
+ * Privacy 2027-01-02.2 (owner, the same day: one sentence about a video) replaced Privacy 2027-01-02.1 before it took effect.
  */
 const CURRENT = { id: "2027-01-02.1", version: "Version 2027-01-02.1.", effective: "Effective January 2, 2027" };
+const CURRENT_PRIVACY = { ...CURRENT, id: "2027-01-02.2", version: "Version 2027-01-02.2." };
 
 // Privacy 2026-12-23.1 (owner, 2026-12-22): website analytics and Meta advertising measurement start on in the United States;
 // everyone else is asked. Since 2026-12-23.2 the previous policy is 2026-12-23.1, which says the same; the 2026-12-15.1 policy,
@@ -43,6 +45,8 @@ test("privacy page offers deletion and says where website measurement starts on,
   await expect(page.getByRole("link", { name: "account deletion in Settings" })).toHaveAttribute("href", "/settings?privacy=1");
   await expect(page.getByText(/United States time zone, website analytics and Meta advertising measurement start on when you visit, and you can turn them off at any time\. Everywhere else they stay off until you allow them\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "open your privacy choices", exact: true })).toBeVisible();
+  // Privacy 2027-01-02.2 (owner, 2026-12-24): a video on the home page's job check is never shown to a company.
+  await expect(page.locator("article")).toContainText("A video on a posted job is optional and is for deployment companies to look at.");
   await expect(page.getByRole("link", { name: "previous version", exact: true })).toHaveAttribute("href", "/privacy/previous");
   await expect(page.getByRole("link", { name: "Refunds", exact: true })).toHaveCount(0);
   await page.goto("/privacy/previous");
@@ -182,7 +186,7 @@ test("each legal page and its past versions say their version id, so same-day ve
   await expect(article).toContainText("Version 2026-12-23.2.");
   await expect(article).toContainText(`when the current Terms (version ${CURRENT.id}) took effect.`);
   await page.goto("/privacy");
-  await expect(article).toContainText(CURRENT.version);
+  await expect(article).toContainText(CURRENT_PRIVACY.version);
   await expect(article).toContainText("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
   await page.goto("/privacy/previous");
   await expect(article).toContainText("Version 2026-12-23.2.");
@@ -319,7 +323,7 @@ test("the Terms say Fullshift does not charge companies today; the previous Term
   await expect(article).not.toContainText(NO_CHARGE_THEN);
   await expect(article).not.toContainText(/billable/i);
   await page.goto("/privacy");
-  await expect(article).toContainText(CURRENT.version);
+  await expect(article).toContainText(CURRENT_PRIVACY.version);
   await expect(article).toContainText("We keep a record of each time a site and a company agree to meet.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -351,7 +355,7 @@ test("the Terms say the service is free for sites and for deployment companies; 
   await expect(article.locator("section", { has: SITE }).locator("li").filter({ hasText: /^Free for sites\.$/ })).toHaveCount(0);
   await page.goto("/privacy");
   await expect(article).toContainText(CURRENT.effective);
-  await expect(article).toContainText(CURRENT.version);
+  await expect(article).toContainText(CURRENT_PRIVACY.version);
   await expect(article).not.toContainText("Free for sites");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -386,7 +390,7 @@ test("the Terms and Privacy Policy follow a deployment and show a company's reco
   await expect(article).not.toContainText(DEPLOYMENT_THEN);
   await expect(article).not.toContainText(PARKED);
   await page.goto("/privacy");
-  await expect(article).toContainText(CURRENT.version);
+  await expect(article).toContainText(CURRENT_PRIVACY.version);
   await expect(article).toContainText(COMPANY_RECORD);
   await expect(article).toContainText("a company's page shows only a count of what sites answered, once three have answered, and a company's answer about a site is shown to nobody.");
   await expect(article).not.toContainText(PARKED);
@@ -422,7 +426,7 @@ test("the Terms and Privacy Policy name Fullshift Robotics, Inc., doing business
   await expect(article).not.toContainText("Blueprint");
   await page.goto("/privacy");
   await expect(article).toContainText(CURRENT.effective);
-  await expect(article).toContainText(CURRENT.version);
+  await expect(article).toContainText(CURRENT_PRIVACY.version);
   await expect(article).toContainText("This policy explains how Fullshift Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.");
   await expect(article).toContainText("By post: Fullshift Robotics, Inc., 6801 Burnet Rd, Austin, TX 78757.");
   await expect(article).not.toContainText("Blueprint");
@@ -458,7 +462,7 @@ test("the Terms say who sees a company's terms, as the previous Terms do; the Pr
   await expect(article).not.toContainText(OLD);
   await page.goto("/privacy");
   await expect(article).toContainText(CURRENT.effective);
-  await expect(article).toContainText(CURRENT.version);
+  await expect(article).toContainText(CURRENT_PRIVACY.version);
   await expect(article).not.toContainText("before or after they post it");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -467,16 +471,16 @@ test("before January 2, 2027 the site says the updated documents are coming, and
   await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
   await page.setViewportSize({ width: 390, height: 844 });
   const article = page.locator("article");
-  for (const [path, name, takes, added] of [["/terms", "Terms", "take", "show a notice on the website before a material change takes effect"],
-    ["/privacy", "Privacy Policy", "takes", "We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it."]] as const) {
+  for (const [path, name, takes, shown, added] of [["/terms", "Terms", "take", CURRENT, "show a notice on the website before a material change takes effect"],
+    ["/privacy", "Privacy Policy", "takes", CURRENT_PRIVACY, "We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it."]] as const) {
     await page.goto(path);
     await expect(page.getByRole("region", { name: "Terms and Privacy Policy update" }))
       .toContainText("New Terms and Privacy Policy take effect January 2, 2027. Until then, the previous versions apply.");
-    await expect(article).toContainText(CURRENT.version);
+    await expect(article).toContainText(shown.version);
     await expect(article).toContainText("This version takes effect on January 2, 2027. Until then, the previous version (version 2026-12-23.2, effective December 23, 2026) applies.");
     await expect(article).toContainText(added);
     await page.goto(`${path}/previous`);
-    await expect(article).toContainText(`This version applies until January 2, 2027, when the updated ${name} (version 2027-01-02.1) ${takes} effect.`);
+    await expect(article).toContainText(`This version applies until January 2, 2027, when the updated ${name} (version ${shown.id}) ${takes} effect.`);
     await expect(article).not.toContainText(added);
     await expect(article).toContainText("email account holders before a material change takes effect");
   }

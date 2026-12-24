@@ -1,6 +1,6 @@
 import { ANNOUNCED_SUPERSEDED_VERSION, ARCHAIC_PRIVACY_VERSION, EXPIRED_PRIVACY_VERSION, EARLIER_PRIVACY_VERSION, OUTDATED_PRIVACY_VERSION, PAST_PRIVACY_VERSION,
   RETIRED_PRIVACY_VERSION, OUTMODED_PRIVACY_VERSION, PRIOR_PRIVACY_VERSION, DEFUNCT_PRIVACY_VERSION, LAPSED_PRIVACY_VERSION, FORMER_PRIVACY_VERSION,
-  BYGONE_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, PRIVACY_VERSION, OBSOLETE_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
+  BYGONE_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, PRIVACY_VERSION, OBSOLETE_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import type { AgentProvider, AgentTaskKind } from "./types";
 
 /**
@@ -288,7 +288,7 @@ const AI_ROWS_2026_12_09: Record<string, PolicyRow> = {
 };
 
 /**
- * The provider rows of version 2027-01-02.1 (owner, 2026-12-24: "Switch simulation off"): those of 2026-12-09.1, with the
+ * The provider rows of versions 2027-01-02.1 and 2027-01-02.2 (owner, 2026-12-24: "Switch simulation off"): those of 2026-12-09.1, with the
  * simulation taken out of what OpenAI, Google Gemini and Anthropic do, and Meta, World Labs and Vast.ai named only for
  * simulations started before January 2, 2027. "See which robots could fit" says what the ranking and the first look already
  * read. Every row names the same kinds of data as before: it permits exactly what 2026-12-09.1 to 2026-12-23.2 permit, and no
@@ -383,6 +383,9 @@ export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: 
   [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_12_09 },
   // 2027-01-02.1 (approximate location of a website visit; no more simulations) takes the simulation out of the rows, with the
   // same kinds of data: it permits exactly what 2026-12-23.2 does, and no earlier version's row changes.
+  [VISIT_LOCATION_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyAnnouncedLocation.tsx", rows: AI_ROWS_2027_01_02 },
+  // 2027-01-02.2 (one sentence: the video companies look at is one on a posted job) changes no provider row: it permits exactly
+  // what 2027-01-02.1 does, with the same rows (`AI_ROWS_2027_01_02`).
   [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2027_01_02 },
 };
 

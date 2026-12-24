@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FULLSHIFT_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION, REGISTERED_NAME_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FULLSHIFT_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION, REGISTERED_NAME_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -114,8 +114,8 @@ describe("the gate's decisions under every version", () => {
       for (const kind of ALL_KINDS) {
         const sendsRestricted = LANE_DATA_CLASSES[kind].classes.some((dataClass) => (restricted as readonly string[]).includes(dataClass));
         // 2026-11-13.1, 2026-11-17.1, 2026-11-19.1, 2026-11-21.1, 2026-11-23.1, 2026-11-23.2, 2026-11-25.2, 2026-11-29.1,
-        // 2026-12-01.1, 2026-12-09.1, 2026-12-15.1, 2026-12-23.1, 2026-12-23.2 and 2027-01-02.1 (none changes what a provider row permits) let Anthropic receive what OpenAI may.
-        const providers = [PRIVACY_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1"].includes(version) ? ["acp_harness", "openclaw", "codex_local"] as const
+        // 2026-12-01.1, 2026-12-09.1, 2026-12-15.1, 2026-12-23.1, 2026-12-23.2, 2027-01-02.1 and 2027-01-02.2 (none changes what a provider row permits) let Anthropic receive what OpenAI may.
+        const providers = [PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1"].includes(version) ? ["acp_harness", "openclaw", "codex_local"] as const
           : ["anthropic_agent_sdk", "acp_harness", "openclaw", "codex_local"] as const;
         for (const provider of providers) {
           if (sendsRestricted) expect(privacyDecision(provider, kind, version).permitted, `${version} ${kind} ${provider}`).toBe(false);
@@ -142,8 +142,10 @@ describe("the gate's decisions under every version", () => {
     // 2026-12-23.1 (owner, 2026-12-22: website measurement starts on in the United States) changes no AI row either.
     // Neither does 2026-12-23.2 (owner, 2026-12-23: the company's new registered name). 2027-01-02.1 (approximate location of
     // a website visit; owner, 2026-12-24) takes the simulation out of the rows (owner, 2026-12-24: "Switch simulation off"),
-    // and every row names the same kinds of data: it permits exactly what 2026-12-23.2 does.
-    expect(PRIVACY_VERSION).toBe(VISIT_LOCATION_PRIVACY_VERSION);
+    // and every row names the same kinds of data: it permits exactly what 2026-12-23.2 does. 2027-01-02.2 (one sentence about a
+    // video; owner, 2026-12-24) changes no row.
+    expect(PRIVACY_VERSION).toBe(POSTED_VIDEO_PRIVACY_VERSION);
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[POSTED_VIDEO_PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].rows);
     const noSimulation = PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].rows, registered = PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].rows;
     expect(Object.keys(noSimulation)).toEqual(Object.keys(registered));
     for (const row of Object.keys(registered)) expect(noSimulation[row].classes, row).toEqual(registered[row].classes);
@@ -212,7 +214,8 @@ describe("the gate's decisions under every version", () => {
       expect(current[row].words, row).toBe(row === "Anthropic" ? earlier[row].words.replace("under this version of the policy or a later one",
         "under the version of this policy effective November 13, 2026, or a later one") : earlier[row].words);
     }
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].page).toBe("client/src/pages/Privacy.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[POSTED_VIDEO_PRIVACY_VERSION].page).toBe("client/src/pages/Privacy.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyAnnouncedLocation.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].page).toBe("client/src/pages/PrivacyPrevious.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[US_MEASUREMENT_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyOlder.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[FULLSHIFT_NAME_VERSION].page).toBe("client/src/pages/PrivacyFormer.tsx");
