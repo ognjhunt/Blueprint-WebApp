@@ -5,6 +5,7 @@
  * from a job's link alone. Three reads, all checked on every request: the list, a job's picture, and "Open", which makes
  * a fresh owner link to that one job for that press (`captureUploadUrlFor`, marked as reached through the email).
  */
+import { thumbnailHidden } from "../utils/teamJobAccess";
 import { Router } from "express";
 import { z } from "zod";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
@@ -68,7 +69,7 @@ router.get("/:token/jobs/:jobId/thumbnail", async (req, res) => {
     const listed = record.public_task_listing?.thumbnailDigest;
     const image = (await db.collection("taskThumbnails").doc(jobId).get()).data();
     if (!image || (image.consentVersion !== JOB_THUMBNAIL_VERSION && image.consentVersion !== "public-task-thumbnail-v1")
-      || typeof listed !== "string" || image.digest !== listed) return res.status(404).end();
+      || typeof listed !== "string" || image.digest !== listed || thumbnailHidden(record)) return res.status(404).end();
     const picture = jobThumbnailBytes(image, req.headers.accept);
     if (!picture) return res.status(404).end();
     // The one answer here a browser may keep, and only its own: this site's picture, for as long as the other lists do.

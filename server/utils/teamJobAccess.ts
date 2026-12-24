@@ -40,6 +40,7 @@
  *
  * Every field read here is stored in plaintext, so pass the record as stored.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { thumbnailAddress } from "./jobThumbnailTicket";
 import type { TaskListingDetails, TeamEvaluationTerms } from "../../client/src/types/taskBrowse";
 import type { InboundRequest } from "../types/inbound-request";
@@ -391,7 +392,13 @@ export function thumbnailSourceOf(record: RecordLike): "simulation_render" | "co
     === "simulation_render" ? "simulation_render" : "company_clip_frame";
 }
 
+/** A render of the simulation is not shown while simulation is switched off (owner, 2026-12-24). */
+export function thumbnailHidden(record: RecordLike): boolean {
+  return !simulationOn() && thumbnailSourceOf(record) === "simulation_render";
+}
+
 export function taskThumbnailUrl(id: string, record: RecordLike): string | null {
+  if (thumbnailHidden(record)) return null;
   const digest = (record as { public_task_listing?: { thumbnailDigest?: unknown } } | null | undefined)
     ?.public_task_listing?.thumbnailDigest;
   return typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)

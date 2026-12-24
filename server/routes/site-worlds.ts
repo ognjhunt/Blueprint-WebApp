@@ -3,7 +3,7 @@ import type { InboundRequest } from "../types/inbound-request";
 import { listTaskBrowseCards, projectTaskBrowseCard, readTaskCardDetail } from "../utils/taskBrowse";
 import { Request, Response, Router } from "express";
 import { companyViewerForRequest, libraryAccessForRequest, type CompanyViewer } from "../utils/robotTeamLibraryAccess";
-import { loadCompanyJobAccess } from "../utils/teamJobAccess";
+import { thumbnailHidden, loadCompanyJobAccess } from "../utils/teamJobAccess";
 import { loadCompanyJobPage } from "../utils/companyJobPage";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
 import { jobThumbnailBytes, JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
@@ -624,7 +624,7 @@ async function sendJobThumbnail(res: Response, id: string, record: InboundReques
   const image = (await db!.collection("taskThumbnails").doc(id).get()).data();
   const listed = (record as unknown as Record<string, any>).public_task_listing?.thumbnailDigest;
   if (!image || (image.consentVersion !== JOB_THUMBNAIL_VERSION && image.consentVersion !== "public-task-thumbnail-v1")
-    || !listed || image.digest !== listed) return res.status(404).end();
+    || !listed || image.digest !== listed || thumbnailHidden(record)) return res.status(404).end();
   const picture = jobThumbnailBytes(image, res.req.headers.accept);
   if (!picture) return res.status(404).end();
   res.set("Cache-Control", cache);

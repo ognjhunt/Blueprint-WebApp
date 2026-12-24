@@ -12,7 +12,11 @@
  * job's listing (`public_task_listing.thumbnailDigest`), which the job cards and the company job page read
  * (`taskThumbnailUrl`); the image is served only to a viewer who may see the job (`site-worlds.ts`). Made when the
  * Pipeline delivers the clip and caught up by the ops monitor. Never on the public /jobs list.
+ *
+ * While simulation is switched off (owner, 2026-12-24) the picture is the video's frame: a render already stored is
+ * moved aside (`renderId`) when the frame is made, and one delivered is kept there.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
@@ -37,6 +41,8 @@ import { storedWebsiteScenePreview } from "./websiteScenePreview";
 
 export const JOB_THUMBNAIL_VERSION = "job-thumbnail-v1";
 export const JOB_THUMBNAIL_COLLECTION = "taskThumbnails";
+/** Where a render is kept, unshown, while simulation is switched off. */
+const renderId = (jobId: string) => `${jobId}.simulation_render`;
 /** The stored image's source: a render of the job's simulation, or a frame of its company clip. */
 export type JobThumbnailSource = "simulation_render" | "company_clip_frame";
 export interface StoredJobThumbnail {
@@ -170,7 +176,7 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
   const existing = (await imageRef.get()).data() as StoredJobThumbnail | undefined;
   const listedDigest = (record as Record<string, any>).public_task_listing?.thumbnailDigest;
   // A render of the simulation outranks a frame: kept, and named on the listing again if a re-share cleared it.
-  if (existing?.consentVersion === JOB_THUMBNAIL_VERSION && existing.source === "simulation_render") {
+  if (simulationOn() && existing?.consentVersion === JOB_THUMBNAIL_VERSION && existing.source === "simulation_render") {
     if (existing.digest !== listedDigest)
       await store.collection("inboundRequests").doc(jobId).set({ public_task_listing: { thumbnailDigest: existing.digest,
         thumbnailSource: existing.source } }, { merge: true });
@@ -195,7 +201,11 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
       if (!listing || listing.consentVersion !== JOB_SHARED_LISTING_VERSION
         || storedCompanyClip(currentSession.data(), captureId)?.digest !== clip.digest) return false;
       // A render that arrived meanwhile wins.
-      if ((currentImage.data() as StoredJobThumbnail | undefined)?.source === "simulation_render") return false;
+      const held = currentImage.data() as StoredJobThumbnail | undefined;
+      if (held?.source === "simulation_render") {
+        if (simulationOn()) return false;
+        tx.set(store.collection(JOB_THUMBNAIL_COLLECTION).doc(renderId(jobId)), held);
+      }
       const value: StoredJobThumbnail = { consentVersion: JOB_THUMBNAIL_VERSION, source: "company_clip_frame", digest: image.digest,
         pngBase64: image.pngBase64, ...smaller, clipDigest: clip.digest, createdAtIso: deps.now().toISOString() };
       tx.set(imageRef, value);
@@ -245,6 +255,23 @@ export async function sweepJobThumbnails(deps: JobThumbnailDeps = defaultDeps,
       await stampDueIfMissing(doc.ref, JOB_THUMBNAIL_DUE_FIELD, Number.isFinite(last) ? Math.max(nowMs, last + JOB_THUMBNAIL_RETRY_AFTER_MS) : nowMs);
     } });
   let attempts = 0, made = 0;
+  // Switched off: a listing that still names a render gets the video's frame instead.
+  if (!simulationOn()) {
+    const renders = await store.collection("inboundRequests")
+      .where("public_task_listing.thumbnailSource", "==", "simulation_render").limit(SWEEP_DUE_PER_PASS).get();
+    for (const doc of renders.docs) {
+      if (attempts >= SWEEP_ATTEMPTS_PER_PASS) break;
+      const attemptRef = store.collection(JOB_THUMBNAIL_ATTEMPTS_COLLECTION).doc(doc.id);
+      const last = Date.parse(String((await attemptRef.get()).data()?.failedAtIso ?? ""));
+      if (Number.isFinite(last) && nowMs < last + JOB_THUMBNAIL_RETRY_AFTER_MS) continue;
+      const outcome = await make(doc.id).catch(error => {
+        logger.warn({ error, jobId: doc.id }, "Could not put the video's frame in place of the render");
+        return null;
+      });
+      if (outcome === "made") { made += 1; attempts += 1; }
+      else if (outcome === "unavailable") { attempts += 1; await attemptRef.set({ failedAtIso: deps.now().toISOString() }); }
+    }
+  }
   for (const doc of await dueDocs("inboundRequests", JOB_THUMBNAIL_DUE_FIELD, nowMs, SWEEP_DUE_PER_PASS)) {
     if (attempts >= SWEEP_ATTEMPTS_PER_PASS) break;
     const record = doc.data() ?? {};
@@ -275,6 +302,7 @@ export async function deleteJobThumbnail(jobId: string): Promise<void> {
   if (!db) throw new Error("job_thumbnail_store_unavailable");
   const store = db;
   await store.collection(JOB_THUMBNAIL_COLLECTION).doc(jobId).delete();
+  await store.collection(JOB_THUMBNAIL_COLLECTION).doc(renderId(jobId)).delete();
   const jobRef = store.collection("inboundRequests").doc(jobId);
   if ((await jobRef.get()).data()?.public_task_listing?.thumbnailDigest)
     await jobRef.set({ public_task_listing: { thumbnailDigest: admin.firestore.FieldValue.delete(),
@@ -320,7 +348,7 @@ export async function recordJobThumbnailRender(requestId: string, sceneId: strin
   return store.runTransaction(async (tx) => {
     const jobRef = store.collection("inboundRequests").doc(requestId);
     const sessionRef = store.collection("captureUploadSessions").doc(captureId);
-    const imageRef = store.collection(JOB_THUMBNAIL_COLLECTION).doc(requestId);
+    const imageRef = store.collection(JOB_THUMBNAIL_COLLECTION).doc(simulationOn() ? requestId : renderId(requestId));
     const [job, session, prior] = await Promise.all([tx.get(jobRef), tx.get(sessionRef), tx.get(imageRef)]);
     await assertWebsiteCaptureBindingInTransaction(tx, requestId, binding);
     const record = job.data();
@@ -334,7 +362,7 @@ export async function recordJobThumbnailRender(requestId: string, sceneId: strin
       pngBase64: image.pngBase64, ...smaller, scenePreviewDigest: thumbnail.scene_preview_digest, sourceDigest: thumbnail.digest,
       createdAtIso: now().toISOString() };
     tx.set(imageRef, value);
-    if (record.public_task_listing?.consentVersion === JOB_SHARED_LISTING_VERSION)
+    if (simulationOn() && record.public_task_listing?.consentVersion === JOB_SHARED_LISTING_VERSION)
       tx.set(jobRef, { public_task_listing: { thumbnailDigest: image.digest, thumbnailSource: value.source } }, { merge: true });
     return acceptance;
   });

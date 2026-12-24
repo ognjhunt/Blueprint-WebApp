@@ -3542,3 +3542,38 @@ describe("switched off: the simulation's files", () => {
     expect((await media(item.video.url)).status).toBe(200);
   });
 });
+
+describe("switched off: a picture that is a render of the simulation", () => {
+  it("is not shown or served, gives way to the video's frame, is kept, and goes with a withdrawal", async () => {
+    const thumbnail = await import("../utils/jobThumbnail");
+    const { createHash } = await import("node:crypto");
+    const { createRequire } = await import("node:module");
+    const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+    const picture = (value: number) => PNG.sync.write({ width: 8, height: 5, data: Buffer.alloc(8 * 5 * 4, value) });
+    const frameDeps = { now: () => new Date(), downloadClip: async () => true, extractFrame: async () => picture(9) };
+    const render = picture(200);
+    const sent = { schema_version: "website_job_thumbnail.v1" as const, capture_id: CAPTURE, source: "simulation_render" as const,
+      camera: "scene_preview_start_view" as const, scene_preview_digest: scenePreview().preview_digest, width: 8, height: 5,
+      png_base64: render.toString("base64"), digest: `sha256:${createHash("sha256").update(render).digest("hex")}` };
+    const record = () => thumbnail.recordJobThumbnailRender(ID, `site-${ID}`, CAPTURE, sent);
+    const listing = () => (state.docs.get(`inboundRequests/${ID}`) as Record<string, any>).public_task_listing;
+    expect(await thumbnail.makeJobThumbnail(ID, frameDeps)).toBe("made");
+    await record();
+    const shown = (await page()).body.item.thumbnailUrl as string;
+    expect((await media(shown)).status).toBe(200);
+    setSimulationOnForTests(false);
+    expect((await page()).body.item.thumbnailUrl).toBeNull();
+    expect((await media(shown)).status).toBe(404);
+    // The sweep finds it, puts the frame back and keeps the render aside.
+    expect(await thumbnail.sweepJobThumbnails(frameDeps)).toBe(1);
+    expect(listing().thumbnailSource).toBe("company_clip_frame");
+    expect(state.docs.get(`taskThumbnails/${ID}.simulation_render`)).toMatchObject({ sourceDigest: sent.digest });
+    expect((await media((await page()).body.item.thumbnailUrl)).status).toBe(200);
+    // A render delivered now is accepted and kept, and never put over the frame.
+    expect(await record()).toMatchObject({ accepted: true });
+    expect(listing().thumbnailSource).toBe("company_clip_frame");
+    expect(state.docs.get(`taskThumbnails/${ID}`)).toMatchObject({ source: "company_clip_frame" });
+    await thumbnail.deleteJobThumbnail(ID);
+    expect([...state.docs.keys()].filter(key => key.startsWith("taskThumbnails/"))).toEqual([]);
+  });
+});
