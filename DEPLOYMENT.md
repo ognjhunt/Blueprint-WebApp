@@ -205,8 +205,8 @@ server-side Places API (New) on its billing-enabled project. **Never copy a
 private Gemini key into a `VITE_` variable.** The browser path uses only the
 explicitly configured browser Maps key and never receives a server secret.
 
-Both Google paths use session tokens and structured country details, a 150 ms
-debounce, bounded provider waits, and keyless Photon/manual fallback if Google
+Both Google paths use session tokens and structured country details, a 300 ms
+debounce from three characters, bounded provider waits, and keyless Photon/manual fallback if Google
 is unavailable. The server path validates and rate-limits address queries,
 omits address/session parameters from app logs, and returns `Cache-Control:
 no-store` with only sanitized failure codes for diagnosing configuration.

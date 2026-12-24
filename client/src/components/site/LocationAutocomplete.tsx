@@ -262,6 +262,10 @@ async function googleDetailsParts(placeId: string, sessionToken: string): Promis
   }
 }
 
+// Each lookup can be billed: asked only once typing pauses, and for enough to mean something.
+const LOOKUP_DELAY_MS = 300;
+const LOOKUP_MIN = 3;
+
 export function LocationAutocomplete(props: {
   id: string;
   /** The form's handle on the field (`LocationFieldHandle`). */
@@ -287,6 +291,8 @@ export function LocationAutocomplete(props: {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const debounce = useRef<number | null>(null);
+  /** The last lookup that found places: what `settle` uses when the field and the nearby place are still those. */
+  const found = useRef<{ text: string; origin: LocationOrigin | null; results: Suggestion[] } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const selectionGeneration = useRef(0);
   const sessionToken = useRef<string | null>(null);
@@ -327,7 +333,7 @@ export function LocationAutocomplete(props: {
       if (browserKey) void loadGoogleMaps(browserKey);
       focused.current = true;
       allowRefresh.current = true;
-      if (typed.trim().length >= 2) debounce.current = window.setTimeout(() => void query(typed.trim()), 150);
+      if (typed.trim().length >= LOOKUP_MIN) debounce.current = window.setTimeout(() => void query(typed.trim()), LOOKUP_DELAY_MS);
     }
   }, []);
 
@@ -377,10 +383,12 @@ export function LocationAutocomplete(props: {
       abort.current?.abort();
       const controller = new AbortController();
       abort.current = controller;
+      const origin = nearbyOrigin.current;
       try {
         const results = await lookUp(text, controller);
         if (controller.signal.aborted) return;
         if (results === null) throw new Error("no provider answered");
+        if (results.length) found.current = { text, origin, results };
         if (!controller.signal.aborted) {
           setSuggestions(rankLocations(text, results, Boolean(nearbyOrigin.current)));
           setOpen(focused.current && results.length > 0);
@@ -407,10 +415,13 @@ export function LocationAutocomplete(props: {
       if (place && place.label.trim() === read()) return { kind: "picked", place };
     }
     if (chosen.current && chosen.current.label.trim() === read()) return { kind: "picked", place: chosen.current };
-    // Typed and not picked: looked up once more, whatever the list showed, so a restored draft's text is checked too.
+    // Typed and not picked: looked up once more, so a restored draft's text is checked too, unless the last lookup was for
+    // this very text and nearby place and found something.
     cancelQuery();
     const controller = new AbortController();
-    const results = await lookUp(text, controller, true).catch(() => null);
+    const last = found.current;
+    const results = last && last.text === text && last.origin === nearbyOrigin.current
+      ? last.results : await lookUp(text, controller, true).catch(() => null);
     // Typed on while it looked: what the field holds is not settled, so nothing is sent; the list follows the new text.
     if (read() !== text) return { kind: "choose", changed: true };
     if (results?.length) {
@@ -447,7 +458,7 @@ export function LocationAutocomplete(props: {
       allowRefresh.current = true;
       inputRef.current?.focus();
     }
-    if (text.length >= 2 && focused.current && allowRefresh.current) void query(text);
+    if (text.length >= LOOKUP_MIN && focused.current && allowRefresh.current) void query(text);
   }
 
   function useMyLocation() {
@@ -540,12 +551,12 @@ export function LocationAutocomplete(props: {
     setValue(text);
     props.onSelectionChange?.(null);
     props.onInputChange?.(text);
-    if (text.trim().length < 2) {
+    if (text.trim().length < LOOKUP_MIN) {
       setSuggestions([]);
       setOpen(false);
       return;
     }
-    debounce.current = window.setTimeout(() => void query(text.trim()), 150);
+    debounce.current = window.setTimeout(() => void query(text.trim()), LOOKUP_DELAY_MS);
   }
 
   async function choose(suggestion: Suggestion) {

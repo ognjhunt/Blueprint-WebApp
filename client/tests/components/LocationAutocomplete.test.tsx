@@ -107,7 +107,7 @@ describe("the floor is always plain typing", () => {
   it("does not query on very short input", async () => {
     const input = field();
     fireEvent.change(input, { target: { value: "d" } });
-    await delay(320); // past the debounce
+    await delay(470); // past the debounce
     expect(fetchMock).not.toHaveBeenCalled();
     expect(input.value).toBe("d");
   });
@@ -116,7 +116,7 @@ describe("the floor is always plain typing", () => {
     fetchMock.mockRejectedValue(new Error("network"));
     const input = field();
     fireEvent.change(input, { target: { value: "durham" } });
-    await delay(320);
+    await delay(470);
     // No dropdown, but exactly what was typed is preserved and submittable.
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(input.value).toBe("durham");
@@ -265,7 +265,7 @@ describe("reporting the chosen place", () => {
   it("reuses a Google session while typing and starts a fresh one after a pick", async () => {
     const { fetchAutocompleteSuggestions } = googleFixture("London, United Kingdom");
     const input = field();
-    fireEvent.change(input, { target: { value: "lo" } });
+    fireEvent.change(input, { target: { value: "lon" } });
     await screen.findByRole("option");
     const firstToken = fetchAutocompleteSuggestions.mock.calls[0][0].sessionToken;
     fireEvent.change(input, { target: { value: "lond" } });
@@ -294,7 +294,7 @@ describe("reporting the chosen place", () => {
     fetchAutocompleteSuggestions.mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
     const input = field();
     fireEvent.change(input, { target: { value: "durham" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(1650); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1800); });
     expect(screen.getByRole("option", { name: "1005 Crete Street, Durham, United States" })).toBeInTheDocument();
     await act(async () => { complete({ suggestions: [] }); });
     expect(screen.getByRole("option", { name: "1005 Crete Street, Durham, United States" })).toBeInTheDocument();
@@ -307,7 +307,7 @@ describe("reporting the chosen place", () => {
     render(<LocationAutocomplete id="loc" name="startLocation" onSelect={onSelect} />);
     const input = screen.getByRole("combobox") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "london" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     fireEvent.click(screen.getByRole("option"));
     expect(input.value).toBe("London, United Kingdom");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
@@ -330,7 +330,7 @@ describe("request races and accessible options", () => {
   it("uses number-first street addresses without duplicated name parts", async () => {
     fetchMock.mockResolvedValue(photon([{ name: "Durham", city: "Durham" }]));
     const input = field();
-    fireEvent.change(input, { target: { value: "du" } });
+    fireEvent.change(input, { target: { value: "dur" } });
     const option = await screen.findByRole("option", { name: "Durham" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input.getAttribute("aria-controls")).toBe(screen.getByRole("listbox").id);
@@ -475,7 +475,7 @@ describe("the configured browser Maps key", () => {
   it("reuses a Google session while typing and starts a fresh one after a pick", async () => {
     const { fetchAutocompleteSuggestions } = googleFixture("London, United Kingdom");
     const input = field();
-    fireEvent.change(input, { target: { value: "lo" } });
+    fireEvent.change(input, { target: { value: "lon" } });
     await screen.findByRole("option");
     const firstToken = fetchAutocompleteSuggestions.mock.calls[0][0].sessionToken;
     fireEvent.change(input, { target: { value: "lond" } });
@@ -706,7 +706,7 @@ describe("the configured browser Maps key", () => {
     fetchMock.mockResolvedValue(photonRaw([{ name: "Durham" }]));
     const input = field();
     fireEvent.change(input, { target: { value: "durham" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(1350); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
     expect(screen.getByRole("option", { name: "Durham" })).toBeInTheDocument();
     await act(async () => { complete({ suggestions: [] }); });
     expect(screen.getByRole("option", { name: "Durham" })).toBeInTheDocument();
@@ -719,7 +719,7 @@ describe("the configured browser Maps key", () => {
     render(<LocationAutocomplete id="loc" name="startLocation" onSelect={onSelect} />);
     const input = screen.getByRole("combobox") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "london" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     fireEvent.click(screen.getByRole("option"));
     expect(input.value).toBe("London, United Kingdom");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
@@ -823,5 +823,58 @@ describe("a Google suggestion's country, from its own text", () => {
   it("is in the US when any of its texts says so", () => {
     expect(googleCountryCode("12 Main St", "Springfield, IL")).toBe("US");
     expect(googleCountryCode(null, undefined)).toBeNull();
+  });
+});
+
+describe("lookups cost money, so no more are sent than needed", () => {
+  const durham = () => photon([{ name: "Durham", state: "North Carolina", country: "United States" }]);
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const asked = () => fetchMock.mock.calls.length;
+
+  function withRef() {
+    const ref = { current: null as null | { settle(): Promise<{ kind: string }> } };
+    render(<LocationAutocomplete id="loc" name="startLocation" fieldRef={ref as never} />);
+    return { ref, input: screen.getByRole("combobox") as HTMLInputElement };
+  }
+
+  it("waits 300 ms after typing stops, and for three characters", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(durham());
+    const input = field();
+    fireEvent.change(input, { target: { value: "du" } });
+    await wait(1000);
+    expect(asked()).toBe(0);
+    fireEvent.change(input, { target: { value: "dur" } });
+    await wait(299);
+    expect(asked()).toBe(0);
+    await wait(1);
+    expect(asked()).toBeGreaterThan(0);
+  });
+
+  it("does not look the same text up again when the form is sent", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(durham());
+    const { ref, input } = withRef();
+    fireEvent.change(input, { target: { value: "durham" } });
+    await wait(300);
+    const before = asked();
+    await act(async () => { expect(await ref.current!.settle()).toMatchObject({ kind: "choose" }); });
+    expect(asked()).toBe(before);
+  });
+
+  it("still looks up text whose last lookup found nothing, or that has changed since", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(photon([]));
+    const { ref, input } = withRef();
+    fireEvent.change(input, { target: { value: "durham" } });
+    await wait(300);
+    let before = asked();
+    await act(async () => { await ref.current!.settle(); });
+    expect(asked()).toBeGreaterThan(before);
+    fetchMock.mockResolvedValue(durham());
+    fireEvent.change(input, { target: { value: "durham n" } });
+    before = asked();
+    await act(async () => { await ref.current!.settle(); });
+    expect(asked()).toBeGreaterThan(before);
   });
 });
