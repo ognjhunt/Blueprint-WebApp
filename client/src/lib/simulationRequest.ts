@@ -8,6 +8,23 @@
  */
 import { momentInWords } from "./dateWords";
 
+/**
+ * Whether the simulation is on (owner, 2026-12-24: "Switch simulation off"). Off: nothing new is asked for, pushed,
+ * granted, paid for, emailed or shown, and what was already paid for is stored, settled and cleaned up as before. The
+ * code is kept for later; turning it on is this one constant.
+ *
+ * Before turning it on: review the pushes left `pending` on jobs (a sent one can spend money), and have the owner
+ * approve the words a site agrees to.
+ */
+const SIMULATION_ENABLED: boolean = false;
+let simulationForTests: boolean | null = null;
+/** Read where it is used, never kept in a module-level value, so a test can turn it on. */
+export const simulationOn = (): boolean => simulationForTests ?? SIMULATION_ENABLED;
+/** Tests of the feature turn it on; `null` goes back to the constant. */
+export function setSimulationOnForTests(on: boolean | null): void {
+  simulationForTests = on;
+}
+
 /** On the job record, written once at creation: this job's simulation is built only when a company asks for it. A leaf
  * constant, so the task context projection (`server/utils/websiteTaskContext.ts`) reads it without importing more. */
 export const SIMULATION_ON_REQUEST_FIELD = "simulation_on_request";
