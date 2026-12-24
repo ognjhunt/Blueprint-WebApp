@@ -8,7 +8,7 @@ import { registerRoutes } from "./routes";
 import { measurementRequestGuard } from "./routes/measurement";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
-import { setupVite, serveStatic } from "./vite";
+import { setupVite, serveStatic, SPECULATION_RULES_PATH } from "./vite";
 import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
 import { shouldNoIndexPath } from "./utils/noIndexPaths";
@@ -168,6 +168,10 @@ app.use((req, res, next) => {
   res.setHeader("Permissions-Policy", permissionsPolicyForPath(req.path));
   if (isProduction) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  // Public pages say which links to fetch ahead; private ones name none.
+  if (!shouldNoIndexPath(req.path) && !/^\/api\/|\.[^/]*$/.test(req.path)) {
+    res.setHeader("Speculation-Rules", `"${SPECULATION_RULES_PATH}"`);
   }
   if (shouldNoIndexPath(req.path)) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");

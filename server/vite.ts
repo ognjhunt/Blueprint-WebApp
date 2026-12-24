@@ -133,6 +133,12 @@ function loadRoutePreloads(distPath: string): Record<string, string[]> | null {
 export const IMMUTABLE_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
 export const REVALIDATE_CACHE_CONTROL = "no-cache";
 export const PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=3600";
+/**
+ * Which pages a browser may fetch as a person reaches their link (`Speculation-Rules`, set in `server/index.ts`):
+ * prefetch only, so no script runs and no visit is counted. Only pages with nothing private in them and nothing that
+ * must leave at once: not `/jobs`, whose HTML lists the open jobs, so a withdrawn one could show from the fetch.
+ */
+export const SPECULATION_RULES_PATH = "/speculation-rules.json";
 
 const PUBLIC_MEDIA_EXTENSIONS = new Set([
   ".avif", ".gif", ".ico", ".jpeg", ".jpg", ".mp4", ".png", ".svg", ".webm", ".webp", ".woff2",
@@ -288,6 +294,8 @@ export function serveStatic(
       setHeaders: (res, filePath) => {
         const urlPath = `/${path.relative(distPath, filePath).split(path.sep).join("/")}`;
         res.setHeader("Cache-Control", cacheControlForStaticPath(urlPath));
+        // Chrome ignores a rules file sent as plain JSON.
+        if (urlPath === SPECULATION_RULES_PATH) res.setHeader("Content-Type", "application/speculationrules+json");
       },
     }),
   );

@@ -601,3 +601,14 @@ describe("a deployment company's sign-up address", () => {
     expect(await (await fetch(`${baseUrl}/signup/business?buyerType=site_operator`)).text()).toContain("sites' page");
   });
 });
+
+it("serves the rules for fetching pages ahead as Chrome reads them, naming no page with anything private or withdrawable", async () => {
+  const site = await createBuiltServer();
+  const rules = await fs.readFile("client/public/speculation-rules.json", "utf8");
+  await fs.writeFile(path.join(tmpRoots.at(-1)!, "public", "speculation-rules.json"), rules, "utf8");
+  const response = await fetch(`${site}/speculation-rules.json`);
+  expect(response.headers.get("content-type")).toBe("application/speculationrules+json");
+  const parsed = JSON.parse(await response.text());
+  expect(Object.keys(parsed)).toEqual(["prefetch"]);
+  expect(parsed.prefetch[0].where.href_matches).toEqual(["/post", "/questions", "/companies", "/privacy", "/terms"]);
+});
