@@ -39,9 +39,11 @@ export async function invitationAccountExists(email: string): Promise<boolean> {
 }
 
 /** Independent of client-writable profiles and library-open switches. */
-export async function accountHasAdmission(email: string, workspaceType: AccountInvitationPayload["workspaceType"]) {
+export async function accountHasAdmission(email: string, workspaceType: AccountInvitationPayload["workspaceType"],
+  /** The address's access record, when the caller has just read it. */
+  known?: Awaited<ReturnType<typeof getAccessRecordForEmail>>) {
   if (workspaceType === "site_operator") return true;
-  const record = await getAccessRecordForEmail(email);
+  const record = known !== undefined ? known : await getAccessRecordForEmail(email);
   return Boolean(record?.status === "approved" && record.decidedBy && record.decidedAtIso);
 }
 
