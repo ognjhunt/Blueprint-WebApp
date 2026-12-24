@@ -2126,7 +2126,9 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // state too long. It covers uploads the Pipeline never reported on.
     const preparationOverdue = payload.scope !== "film" && !request?.captureRights.consent_revoked
       && websitePreparationOverdue(captureSession?.data()?.website_preparation_watch);
-    const sceneProgressionWork = simulation && preparationStatus?.state === "handed_off"
+    // With simulation off and no video ready yet, the stored ending of the work is still the job's state.
+    const companyClipStored = storedCompanyClip(captureSession?.data(), payload.captureId) !== null;
+    const sceneProgressionWork = (simulation || !companyClipStored) && preparationStatus?.state === "handed_off"
       ? loadWebsiteSceneProgression(payload.requestId, payload.captureId) : Promise.resolve(null);
     // The site's answer needs only the preparation status read above (its robot fit).
     const answerParams = payload.scope === "owner" && request && !request.captureRights.consent_revoked
@@ -2194,7 +2196,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         preparationOverdue,
         sceneProgression,
         // The same stored fact as the job page's outlook and a company's download; never on a film-only link.
-        videoReady: storedCompanyClip(captureSession?.data(), payload.captureId) !== null,
+        videoReady: companyClipStored,
         simulationDelivered: simulation && payload.scope !== "film"
           && storedCompanySimulation(captureSession?.data(), payload.captureId) !== null,
         stage,
