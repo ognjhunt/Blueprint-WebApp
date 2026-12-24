@@ -93,7 +93,9 @@ export const applicationSchema = z
 /** What the application form is told when it cannot be recorded as sent: the field that failed, plainly. */
 export function applicationRefusal(issues: ReadonlyArray<{ code: string; path: ReadonlyArray<PropertyKey>; message: string }>): string {
   const own = issues.find(issue => issue.message === APPLICATION_NAME_HOLDS_CONTACT || issue.message === APPLICATION_WEBSITE_NOT_OWN);
-  return own?.message ?? "Check the form. Every field is needed, and the website is your company's own, such as example.com.";
+  if (own) return own.message;
+  if (issues.some(issue => issue.path[0] === "email")) return "Enter a valid email address, such as name@example.com.";
+  return "Check the form. Every field is needed, and the website is your company's own, such as example.com.";
 }
 
 /**
