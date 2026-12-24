@@ -178,6 +178,8 @@ function fieldAt(data: StoredDoc, path: string): unknown {
 
 function queryMatches(data: StoredDoc, filter: QueryFilter): boolean {
   const actual = fieldAt(data, filter.field);
+  // As Firestore does, a range filter passes over a document that lacks the field (or holds null).
+  if (actual == null && ["<=", ">=", "<", ">"].includes(filter.op)) return false;
   switch (filter.op) {
     case "==":
       return actual === filter.value;

@@ -183,11 +183,14 @@ afterEach(async () => {
   await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
 });
 
-/** The reads one status read makes that grow with the companies the job was sent to: its own send rows. */
+/**
+ * The job's own send rows. Since 2026-12-24 the automatic send's rows are counted, not read one per company
+ * (`siteSendsOf`): the row count, the automatic ones, any voided one and the first send.
+ */
 const SENDS = "inboundRequests/*/companySends";
 
 describe("one status read of the site's job page", () => {
-  it("costs the same reads with 50 or 500 approved companies, but for the job's own send rows", async () => {
+  it("costs the same reads with 50 or 500 approved companies, all of them sent the job", async () => {
     const reads: Record<number, Awaited<ReturnType<typeof readsOfOneStatusRead>>> = {};
     for (const count of [1, 50, 500]) {
       state.docs.clear();
@@ -203,12 +206,11 @@ describe("one status read of the site's job page", () => {
     }
     if (process.env.BLUEPRINT_PRINT_STATUS_READS === "1") console.log(JSON.stringify(Object.fromEntries(Object.entries(reads)
       .map(([count, read]) => [count, { total: read.total, byCollection: read.byCollection }])), null, 1));
-    // One read per company the job was sent to is its send rows (each read for the site's "sent to N companies"); nothing
-    // else grows with the approved companies: not the approved companies, not their offers, not their records.
-    for (const count of [50, 500]) expect(reads[count].byCollection[SENDS]).toBe(count);
-    const withoutSends = (count: number) => reads[count].total - reads[count].byCollection[SENDS];
-    expect(withoutSends(500)).toBe(withoutSends(50));
-    expect(withoutSends(500)).toBe(STATUS_READS_BESIDE_SENDS);
+    // Nothing grows with the approved companies: not them, not their offers, not their records, and not the job's send
+    // rows, one for each company it was sent to.
+    for (const count of [50, 500]) expect(reads[count].byCollection[SENDS]).toBe(4);
+    expect(reads[500].total).toBe(reads[50].total);
+    expect(reads[500].total - reads[500].byCollection[SENDS]).toBe(STATUS_READS_BESIDE_SENDS);
     expect(reads[500].byCollection.robotTeamAccess).toBeLessThanOrEqual(5);
     expect(reads[500].byCollection.pilotOffers ?? 0).toBe(0);
   }, 120_000);
