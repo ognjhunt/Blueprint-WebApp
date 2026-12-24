@@ -77,7 +77,7 @@ function readArg(name: string): string | null {
 
 async function main() {
   const limit = Math.max(1, Math.min(Number(readArg("--limit") ?? 2000) || 2000, 10000));
-  const { dbAdmin: db } = await import("../../client/src/lib/firebaseAdmin");
+  const { dbAdmin: db } = await import("../lib/firebaseSources");
   if (!db) throw new Error("Firestore is not configured; set FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS.");
   const snapshot = await db.collection("robotTeams").limit(limit).get();
   const rows = snapshot.docs.map(doc => ({ ...(doc.data() as RobotTeamRecord), id: doc.id }));
