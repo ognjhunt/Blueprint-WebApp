@@ -44,7 +44,7 @@ const server = await build({
       export const logger = {warn: () => { throw Error("Unexpected delivery failure"); }};
       export const dbAdmin = {collection: () => ({
         doc: () => ({create: async () => {}}),
-        where: () => ({limit: () => ({get: async () => ({ empty: true })})})
+        where: () => ({limit: () => ({get: async () => ({ empty: true, docs: [] })})})
       })};
     ` }));
   }}],
