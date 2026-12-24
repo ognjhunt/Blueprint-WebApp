@@ -37,6 +37,8 @@ npm run deploy:rollback -- --target <last-known-good-sha> --verify-command "npm 
 
 The rollback helper creates non-destructive revert commits, merged pull requests included, and refuses to run on a dirty worktree. It deploys nothing: open a pull request with the commits, and once it is live check that `https://tryblueprint.io/version.json` names the rollback commit and `https://tryblueprint.io/health/ready` answers 200. Incident owner, customer-comms, takedown, and closeout requirements are in [docs/beta-ops-incident-runbook-2026-07-08.md](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
 
+Prefer a fix forward over a rollback to a release from before 2026-12-24. On that older code, anyone who accepted the Terms and Privacy dated 2027-01-02.1 has to accept again, a page opened before the rollback has to be reloaded before it can post or sign up, and links in job-update emails sent in the last day stop working. After going forward again, delete the document `automationCursors/unpublished_video_due_backfill` once, so that a video uploaded on the older code and never sent on is still noticed.
+
 - Client build: Vite (`dist/public`)
 - Server build: esbuild bundle from `server/index.ts` (`dist/index.js`)
 - Runtime start command:
@@ -64,6 +66,12 @@ The repo includes [render.yaml](render.yaml) for the deployment.
   The deploy job reads both services from Render and fails unless each start
   command matches, `autoDeploy` is "no" and the branch is `main`
   (`.github/workflows/deploy.yml`).
+- Longer shutdown wait: optional, and in this order on the web service and the
+  worker. First set `maxShutdownDelaySeconds` to 300 through Render's API
+  (update service; that one field, not a sync of the whole file) and check that
+  the service reports it. Only then set `BLUEPRINT_SHUTDOWN_GRACE_MS=295000`.
+  The variable alone does harm: Render still stops the process after 30 seconds
+  while it plans for 295. With neither, the 25-second stop works as it is.
 - ffmpeg: Render's native Node runtime has no system ffmpeg, so the server uses
   the exact-pinned `ffmpeg-static` package, whose install script downloads the
   binary during `npm ci` (the build fails if that download fails). It strips
