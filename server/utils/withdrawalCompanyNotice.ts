@@ -18,27 +18,32 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, storedAnonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { listingDetailsForSentence } from "./taskListingDetails";
 import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
+import { siteWalkthroughIdentity } from "./siteWalkthrough";
+import { SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
 
 export const WITHDRAWAL_COMPANY_KIND = "job_withdrawn_company";
 export const withdrawalCompanyKey = (requestId: string, companyId: string) => `${requestId}:${WITHDRAWAL_COMPANY_KIND}:${companyId}`;
 export const WITHDRAWAL_COMPANY_SUBJECT = "A job you were sent has been withdrawn";
 /**
  * The ask the Terms promise ("we ask any company that saved a copy to delete it"), for any copy: a job posted from its
- * description has no video or simulation, but a company may have saved its job summary (the PDF on the job's page).
+ * description has no video, but a company may have saved its job summary (the PDF on the job's page). A simulation is
+ * named only for a job whose simulation a company could have downloaded (owner, 2026-12-24: simulation is switched off).
  */
-export const DELETE_YOUR_COPY = "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now.";
+export const DELETE_YOUR_COPY = "If you saved any copy of it, such as its job summary or its video, delete your copy now.";
+export const DELETE_YOUR_COPY_WITH_SIMULATION =
+  "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now.";
 /** The job is named as Find jobs and its page name it (`jobTitleForDisplay`), never by a stored "… opportunity" title. */
 // Every copy a company could have saved, as the Terms promise ("we ask any company that saved a copy to delete it"): the
-// job summary, the PDF of the job's page offered for every job, and the video and simulation when the job has them. A job
+// job summary, the PDF of the job's page offered for every job, and the video when the job has one. A job
 // posted from its description has neither of those (stress test 2026-11-29, lane G).
-export const withdrawalCompanyBody = (date: string, title: string) =>
+export const withdrawalCompanyBody = (date: string, title: string, simulation = false) =>
   `A site has withdrawn a job you were sent on ${date}: ${jobTitleForDisplay(title)}. It is no longer listed in Find jobs. `
-  + DELETE_YOUR_COPY;
+  + (simulation ? DELETE_YOUR_COPY_WITH_SIMULATION : DELETE_YOUR_COPY);
 /** For a company that opened the job without being sent it: the same notice, saying when it opened the job. */
 export const WITHDRAWAL_COMPANY_OPENED_SUBJECT = "A job you opened has been withdrawn";
-export const withdrawalCompanyOpenedBody = (date: string, title: string) =>
+export const withdrawalCompanyOpenedBody = (date: string, title: string, simulation = false) =>
   `A site has withdrawn a job you opened on ${date}: ${jobTitleForDisplay(title)}. It is no longer listed in Find jobs. `
-  + DELETE_YOUR_COPY;
+  + (simulation ? DELETE_YOUR_COPY_WITH_SIMULATION : DELETE_YOUR_COPY);
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Tx = FirebaseFirestore.Transaction;
@@ -53,6 +58,16 @@ export function categoryTitleOf(record: Record<string, any> | null | undefined, 
 /** "November 12, 2026", from an ISO instant; never a raw value. */
 function dateInWords(iso: string): string {
   return momentInWords(iso, { year: "numeric", month: "long", day: "numeric" }, SERVER_ZONE) ?? "an earlier date";
+}
+
+/** Whether a company could have downloaded this job's simulation: its ready marker, unless it was delivered while the
+ * simulation was switched off; without a marker, a package stored for its current capture. Reads only. */
+async function couldDownloadSimulation(tx: Tx, requestId: string, record: Record<string, any> | undefined): Promise<boolean> {
+  const marker = record?.[SIMULATION_READY_NOTICE_FIELD];
+  if (marker) return marker.closedReason !== "simulation_switched_off";
+  if (!db) return false;
+  const { captureId } = siteWalkthroughIdentity(requestId, record ?? {});
+  return Boolean((await tx.get(db.collection("captureUploadSessions").doc(captureId))).data()?.company_simulation);
 }
 
 /**
@@ -86,6 +101,7 @@ export async function planWithdrawalCompanyNotices(tx: Tx, requestId: string, re
   // The brief's sentence, read only to choose the closed category a job shared before its sentence existed now shows.
   const brief = (await tx.get(store.collection("siteTaskBriefs").doc(requestId))).data();
   const title = categoryTitleOf(record, typeof brief?.summary === "string" ? brief.summary : null);
+  const simulation = await couldDownloadSimulation(tx, requestId, record);
   const planned: Array<{ ref: FirebaseFirestore.DocumentReference; data: Record<string, unknown> }> = [];
   const notices = [...[...firstSent.entries()].map(([companyId, at]) => ({ companyId, at, opened: false })),
     ...[...firstOpened.entries()].map(([companyId, at]) => ({ companyId, at, opened: true }))]
@@ -98,7 +114,7 @@ export async function planWithdrawalCompanyNotices(tx: Tx, requestId: string, re
     if ((await tx.get(ref)).exists) continue;
     planned.push({ ref, data: buildOutboxEntry({ idempotencyKey: ref.id, requestId, kind: WITHDRAWAL_COMPANY_KIND as never, to,
       subject: opened ? WITHDRAWAL_COMPANY_OPENED_SUBJECT : WITHDRAWAL_COMPANY_SUBJECT,
-      body: (opened ? withdrawalCompanyOpenedBody : withdrawalCompanyBody)(dateInWords(at), title), replyTo: "hello@tryblueprint.io" }) as unknown as Record<string, unknown> });
+      body: (opened ? withdrawalCompanyOpenedBody : withdrawalCompanyBody)(dateInWords(at), title, simulation), replyTo: "hello@tryblueprint.io" }) as unknown as Record<string, unknown> });
   }
   return planned;
 }
