@@ -128,6 +128,32 @@ describe("the video reading and a call in flight for the same capture", () => {
   });
 });
 
+// The web process reads the videos itself once the worker's beat stops saying the worker does.
+describe("a video reading that never ends", () => {
+  it("is seen by the worker's own heartbeat after half an hour, and forgotten once the pass ends", async () => {
+    const { tickCoverageReviews } = await import("../utils/captureCoverageQueue");
+    const { writeWorkerHeartbeat } = await import("../utils/workerHeartbeat");
+    const env = { BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED: "true" } as NodeJS.ProcessEnv;
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const says = async () => { let written: Record<string, unknown> = {};
+      await writeWorkerHeartbeat({ env, store: { collection: () => ({ doc: () => ({ set: async data => { written = data; },
+        get: async () => ({ exists: false, data: () => undefined }) }) }) } });
+      return written.site_video_reading; };
+    let end!: (finding: null) => void;
+    seams.review.mockImplementation(() => new Promise(resolve => { end = resolve; }));
+    try {
+      const pass = tickCoverageReviews();
+      await vi.waitFor(() => expect(seams.review).toHaveBeenCalledOnce());
+      expect(await says()).toBe(true);
+      vi.setSystemTime(Date.now() + 31 * 60_000);
+      expect(await says()).toBe(false);
+      end(null);
+      await pass;
+      expect(await says()).toBe(true);
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
+
 // A deploy stops the process. A reading started then would be cut, and paid for again. Last: a process stops only once.
 describe("the video reading once its process is stopping", () => {
   it("claims no new reading", async () => {

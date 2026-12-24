@@ -7,6 +7,7 @@ import { isSiteVideoEvidenceEnabled } from "../config/env";
 import { reviewCaptureCoverage, type CoverageFailureReason, type CoverageWaitReason } from "./captureCoverageReview";
 import { logger } from "../logger";
 import { processIsStopping } from "./gracefulShutdown";
+import { noteSiteVideoReading } from "./workerHeartbeat";
 import { findPriorFootageReview } from "./captureFootageReview";
 import { mergeFootageIntoBrief } from "./siteTaskBriefReading";
 import { authorizeCaptureUpload } from "./captureUploadAuthorization";
@@ -100,9 +101,12 @@ export function isCoverageReviewActive() { return activePass !== null; }
  * shutdown can wait for its reading.
  */
 export function tickCoverageReviews(limit = 10, options: { notifyOwner?: boolean } = {}) {
-  if (!activePass) activePass = reconcileCoverageReviews(limit, options)
-    .catch(error => logger.warn({ error }, "Coverage reconciliation will resume on the next tick"))
-    .finally(() => { activePass = null; });
+  if (!activePass) {
+    noteSiteVideoReading(Date.now());
+    activePass = reconcileCoverageReviews(limit, options)
+      .catch(error => logger.warn({ error }, "Coverage reconciliation will resume on the next tick"))
+      .finally(() => { activePass = null; noteSiteVideoReading(null); });
+  }
   return activePass;
 }
 
@@ -157,6 +161,7 @@ export async function reconcileCoverageReviews(limit = 10, options: { notifyOwne
   for (const request of pending.docs) {
     // A stopping process claims no new reading: one cut short is paid for again.
     if (processIsStopping()) break;
+    noteSiteVideoReading(Date.now());
     const value = request.data();
     const params = value.capture_coverage_request;
     const privacy = value.capture_privacy_source_bound_decision || value.capture_privacy_screen;

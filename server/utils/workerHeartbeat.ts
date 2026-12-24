@@ -88,6 +88,12 @@ export function workerHeartbeatWriterEnabled(env: NodeJS.ProcessEnv = process.en
   return env.NODE_ENV === "production";
 }
 
+/** A reading still running after this has outlived its own claim (`captureCoverageQueue.ts`), as if its process died. */
+const VIDEO_READING_HUNG_MS = 30 * 60_000;
+let videoReadingSinceMs: number | null = null;
+/** The reading queue says when it took up the video it is on, and null once its pass is over. */
+export function noteSiteVideoReading(sinceMs: number | null) { videoReadingSinceMs = sinceMs; }
+
 export async function writeWorkerHeartbeat(options: { store?: HeartbeatStore | null; now?: () => number; startedAtIso?: string;
   env?: NodeJS.ProcessEnv } = {}) {
   const store = options.store === undefined ? defaultStore() : options.store;
@@ -107,9 +113,11 @@ export async function writeWorkerHeartbeat(options: { store?: HeartbeatStore | n
     withdrawal_notice: (({ addressConfigured, tokenConfigured }) => ({ pipeline_address_configured: addressConfigured,
       signing_token_configured: tokenConfigured }))(captureLifecycleNoticeSettings(env)),
     // While the worker reads the sites' videos, the web process does not (`captureOutbox.ts`): its launch-forward loop
-    // runs the queue, the reading is on and the model's key is here. Written each beat, so it never outlives that.
+    // runs the queue, the reading is on and the model's key is here. Written each beat, so it never outlives that. A
+    // reading that hangs would leave every other video unread, so after half an hour the web process reads them again.
     site_video_reading: ["1", "true", "yes", "on"].includes(String(env.BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED || "")
-      .trim().toLowerCase()) && isSiteVideoEvidenceEnabled() && isGeminiVideoConfigured(),
+      .trim().toLowerCase()) && isSiteVideoEvidenceEnabled() && isGeminiVideoConfigured()
+      && (videoReadingSinceMs === null || nowMs - videoReadingSinceMs < VIDEO_READING_HUNG_MS),
   }, { merge: true });
   return true;
 }
