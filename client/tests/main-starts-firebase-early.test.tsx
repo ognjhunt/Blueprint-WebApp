@@ -87,4 +87,33 @@ describe("main.tsx at boot", () => {
     expect(boot.createRoot).not.toHaveBeenCalled();
     expect(document.getElementById("root")!.textContent).toBe("Every word of Find jobs");
   });
+
+  // On a slow link the page's chunk can be many seconds behind the entry script. Mounting without it draws the Suspense
+  // "Loading" screen over the readable page and empties its fields.
+  it("waits for a prerendered page's own code however long it takes, and only a few seconds for its stylesheet", async () => {
+    vi.useFakeTimers();
+    try {
+      let chunkLoaded: () => void = () => {};
+      boot.preloadMatchedRoute.mockReturnValue(new Promise<void>((resolve) => { chunkLoaded = resolve; }));
+      await bootAt("/post", "<main>Check your job</main>", true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(boot.hydrateRoot).not.toHaveBeenCalled();
+      chunkLoaded();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(boot.hydrateRoot).toHaveBeenCalledTimes(1);
+
+      boot.hydrateRoot.mockClear();
+      boot.preloadMatchedRoute.mockReturnValue(Promise.resolve());
+      // A stylesheet that never loads holds the page's code back for 3 seconds only.
+      document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="/assets/never.css">');
+      await bootAt("/post", "<main>Check your job</main>", true);
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(boot.hydrateRoot).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(boot.hydrateRoot).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      document.head.innerHTML = "";
+    }
+  });
 });

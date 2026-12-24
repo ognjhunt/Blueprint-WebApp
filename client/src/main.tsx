@@ -68,8 +68,8 @@ const rootElement = document.getElementById("root")!;
 // page on the client, which is what every page did before.
 //
 // Other prerendered markup (a path the client answers with a redirect) is
-// replaced. Either way the matched route's chunk and the whole stylesheet are
-// awaited first (or a timeout), so React neither shows a loading fallback
+// replaced. Either way the matched route's chunk is awaited
+// first, and the whole stylesheet for a few seconds, so React neither shows a loading fallback
 // over the prerendered page nor draws anything unstyled. Routes with no
 // prerendered markup (app-shell.html) mount at once with the usual Suspense
 // fallback, and their chunk starts downloading at the same moment instead of
@@ -102,7 +102,7 @@ function mountApp() {
 // A prerendered page inlines only the CSS its own markup needs and loads the
 // whole stylesheet without blocking the first paint (scripts/criticalCss.ts).
 // React draws more than that markup (menus, toasts, the cookie notice), so
-// the swap also waits for the whole stylesheet, within the same timeout.
+// the swap also waits for the whole stylesheet, for ROUTE_PRELOAD_TIMEOUT_MS at most.
 function siteStylesheetsLoaded(): Promise<unknown> {
   const pending = Array.from(
     document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href^="/assets/"]'),
@@ -130,8 +130,10 @@ startFirebaseEarly(window.location.pathname);
 const routePreload = hasPrerenderedMarkup ? preloadMatchedRoute(window.location.pathname) : null;
 if (routePreload) {
   const timeout = new Promise((resolve) => setTimeout(resolve, ROUTE_PRELOAD_TIMEOUT_MS));
-  // The page's own code could not be loaded: the built page stays on screen, readable. Mounting would blank it.
-  Promise.race([Promise.all([routePreload, siteStylesheetsLoaded()]), timeout])
+  // The page's own code is waited for however long it takes: mounting without it would draw "Loading" over the built
+  // page and empty its fields. Only the stylesheet has a time limit. A chunk that cannot be loaded leaves the built
+  // page on screen, readable.
+  Promise.all([routePreload, Promise.race([siteStylesheetsLoaded(), timeout])])
     .then(mountApp, () => {});
 } else {
   if (!hasPrerenderedMarkup) {
