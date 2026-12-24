@@ -45,6 +45,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { FILM_AROUND_THE_JOB } from "@/lib/footageNotice";
+import { receivedVideoResult, type VideoUploadResult } from "@/lib/selfCaptureVideo";
 
 /** Emitted often enough that a dropped connection costs seconds, not minutes. */
 const TIMESLICE_MS = 4_000;
@@ -56,6 +57,13 @@ const TIMESLICE_MS = 4_000;
  * sees a recording that uploads nothing and then "connection dropped".
  */
 const PART_TIMEOUT_MS = 60_000;
+
+/**
+ * The longest the finish waits for its answer before asking the status instead: the server joins and reads the whole film
+ * first, which takes a while for a large one.
+ */
+const COMPLETE_TIMEOUT_MS = 5 * 60_000;
+const STATUS_TIMEOUT_MS = 15_000;
 
 /** Attempts per part, with backoff, before the recording waits for a resume. */
 const MAX_PART_ATTEMPTS = 4;
@@ -126,6 +134,8 @@ type Take = {
   finishing: boolean;
   /** Refused by the server, or replaced by a new take: nothing more is sent. */
   closed: boolean;
+  /** A finish was sent and its answer never read, so the server may hold this film already. */
+  answerLost?: boolean;
   /** Pieces still to send, and the index the first of them will take. */
   queue: Blob[];
   nextIndex: number;
@@ -178,8 +188,8 @@ export function CaptureRecorder(props: {
   token: string;
   /** Derived from the confirmed brief. Empty is valid and means "film the area". */
   checklist: readonly ChecklistItem[];
-  /** So the page can stop offering the file picker once a recording is saved. */
-  onSaved?: () => void;
+  /** The server holds the recording: the page shows what it said, as it does for a file. */
+  onSaved?: (result: VideoUploadResult) => void;
 }) {
   const [state, setState] = useState<State>({ status: "idle" });
 
@@ -496,73 +506,98 @@ export function CaptureRecorder(props: {
     }
 
     const video = videoRef.current;
-    // The headers are awaited inside: a token read that fails is a failure of
-    // this step like any other, and must reach the Resume below.
-    const send = async () => fetch(
-      `/api/self-capture/uploads/${props.token}/parts/complete`,
-      {
-        method: "POST",
-        credentials: "include",
-        headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" })),
-        body: JSON.stringify({
-          parts: take.nextIndex,
-          extension: "mp4",
-          recordingId: take.id,
-          sizeBytes: take.sentBytes,
-          // `JSON.stringify` drops the undefined fields: unknown stays absent.
-          metadata: {
-            widthPx: take.dimensions?.widthPx || video?.videoWidth || undefined,
-            heightPx: take.dimensions?.heightPx || video?.videoHeight || undefined,
-            fps: take.fps ?? undefined,
-            durationSeconds: Math.max(1, Math.round((Date.now() - take.startedAt) / 1000)),
-            recordedAtEpochMs: take.startedAt,
-          },
-        }),
-      },
-    );
-    let response = await send().catch(() => null);
-    for (let wait = response && limitWaitMs(response); wait; wait = response && limitWaitMs(response)) {
+    // Bounded, so a half-open connection ends in a question to the status rather than "Uploading" for good. The headers
+    // are awaited inside: a token read that fails is a failure of this step like any other, and must reach Resume below.
+    const send = async () => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), COMPLETE_TIMEOUT_MS);
+      let dispatched = false;
+      try {
+        const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }));
+        dispatched = true;
+        const response = await fetch(`/api/self-capture/uploads/${props.token}/parts/complete`, {
+          method: "POST",
+          credentials: "include",
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({
+            parts: take.nextIndex,
+            extension: "mp4",
+            recordingId: take.id,
+            sizeBytes: take.sentBytes,
+            // `JSON.stringify` drops the undefined fields: unknown stays absent.
+            metadata: {
+              widthPx: take.dimensions?.widthPx || video?.videoWidth || undefined,
+              heightPx: take.dimensions?.heightPx || video?.videoHeight || undefined,
+              fps: take.fps ?? undefined,
+              durationSeconds: Math.max(1, Math.round((Date.now() - take.startedAt) / 1000)),
+              recordedAtEpochMs: take.startedAt,
+            },
+          }),
+        });
+        const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+        return { response, body };
+      } catch {
+        return { response: null, body: null, dispatched };
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+    let answer = await send();
+    for (let wait = answer.response && limitWaitMs(answer.response); wait; wait = answer.response && limitWaitMs(answer.response)) {
       await sleep(wait);
-      response = await send().catch(() => null);
+      answer = await send();
+    }
+    const { response, body } = answer;
+    const code = body?.code;
+    const error = typeof body?.error === "string" && body.error ? body.error : undefined;
+    // No answer read, or one that cannot say whether the film was kept.
+    const lost = response ? !response.ok && (!body || body.state === "status_unavailable") : answer.dispatched === true;
+
+    // "Already saved" is this film only if an earlier finish of this take went unanswered. Otherwise another video got
+    // there first: the server's sentence says so, and nothing may say this one was received.
+    let result = code === "capture_already_saved" && !take.answerLost ? null : receivedVideoResult(body);
+    if (lost) {
+      take.answerLost = true;
+      // Asked once, before Resume is offered.
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
+      try {
+        const status = await fetch(`/api/self-capture/uploads/${props.token}/status`, { signal: controller.signal });
+        result = receivedVideoResult(await status.json());
+      } catch {
+        // Still unknown: Resume asks again.
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+    if (!result && response?.ok) {
+      const message = typeof body?.message === "string" ? body.message : "";
+      result = body?.state === "held" ? { status: "held", message } : { status: "done", message };
     }
 
-    const body = (await response?.json().catch(() => ({}))) as {
-      error?: string;
-      message?: string;
-      state?: string;
-      retryable?: boolean;
-      missing?: number[];
-    };
-
-    if (!response || !response.ok) {
+    if (!result || result.status === "failed") {
+      const status = response?.status ?? 0;
+      // Expired link, not a video, unreadable, another video saved first, or permission withdrawn: the same request
+      // would be refused again.
       setState({
         status: "failed",
-        message:
-          body?.error
-          || "We could not finish your upload. What we have is saved — press resume to retry.",
-        // Expired link, not a video, or unreadable: the same request would be
-        // refused again.
-        recoverable: ![404, 415, 422].includes(response?.status ?? 0),
-        retryCamera: [415, 422].includes(response?.status ?? 0),
+        message: error || "We could not finish your upload. What we have is saved — press resume to retry.",
+        recoverable: ![404, 415, 422].includes(status)
+          && code !== "capture_already_saved" && code !== "recording_consent_withdrawn",
+        retryCamera: [415, 422].includes(status),
       });
       return;
     }
 
-    if (body.state === "held") {
-      setState({
-        status: "held",
-        message: body.message || "Your video is saved. We're checking it.",
-        retryable: Boolean(body.retryable),
-      });
-      props.onSaved?.();
-      return;
+    if (result.status === "done") {
+      setState({ status: "saved", message: (typeof body?.message === "string" && body.message)
+        || "Your video is saved. You can close this page." });
+    } else {
+      setState({ status: "held", message: result.message || "Your video is saved. We're checking it.",
+        retryable: Boolean(body?.retryable) });
     }
-
-    setState({
-      status: "saved",
-      message: body.message || "Your video is saved. You can close this page.",
-    });
-    props.onSaved?.();
+    props.onSaved?.(result);
   }, [drainQueue, props, stopStream]);
 
   const finish = useCallback(async () => {

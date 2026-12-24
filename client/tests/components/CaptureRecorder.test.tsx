@@ -504,3 +504,77 @@ it("offers the camera again, not a Finish, when it stopped before anything was f
   expect(screen.getByRole("alert")).toHaveTextContent("The camera stopped.");
   expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
 });
+
+// A lost last answer (finding F7-2): the film is saved, and only the server can say so.
+const SAVED_ALREADY = "Your original video is saved. To send a complete new video, choose Send a new video on your job page.";
+const already = () => reply(409, { captureReceived: true, uploadState: "processing_ready", code: "capture_already_saved",
+  error: SAVED_ALREADY, message: SAVED_ALREADY, detail: SAVED_ALREADY });
+const statusReads = () => sent("GET").filter((call) => String(call[0]) === "/api/self-capture/uploads/tok/status");
+const noResumeAndSaved = () => {
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+};
+
+it("reads the status once after a lost last answer, and says saved when the film arrived", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.includes("/parts/complete")) throw new TypeError("connection lost");
+    if (url.endsWith("/status")) return reply(200, { captureReceived: true, uploadState: "processing_ready" });
+    return reply(200);
+  });
+  await press("Finish");
+  noResumeAndSaved();
+  expect(statusReads()).toHaveLength(1);
+  expect(onSaved).toHaveBeenCalledWith({ status: "done" });
+});
+
+it("stops waiting for a last answer that never comes", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.includes("/parts/complete")) return new Promise((_, reject) =>
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    if (url.endsWith("/status")) return reply(200, { captureReceived: false });
+    return reply(200);
+  });
+  await press("Finish");
+  await flush(10 * 60_000);
+  expect(screen.getByRole("button", { name: "Resume upload" })).toBeVisible();
+});
+
+it("takes the already-saved answer to a resume as this film arriving", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  let asked = 0;
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.includes("/parts/complete")) { asked += 1; if (asked === 1) throw new TypeError("connection lost"); return already(); }
+    if (url.endsWith("/status")) throw new TypeError("still offline");
+    return reply(200);
+  });
+  await press("Finish");
+  await press("Resume upload");
+  noResumeAndSaved();
+  expect(onSaved).toHaveBeenCalledTimes(1);
+});
+
+it("never says received when another video got there first, and offers no Resume", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  fetchMock.mockImplementation(async (url: string) => url.includes("/parts/complete") ? already() : reply(200));
+  await press("Finish");
+  expect(screen.getByRole("alert")).toHaveTextContent(SAVED_ALREADY);
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(onSaved).not.toHaveBeenCalled();
+});
+
+it("passes on what the server said of a saved film it is holding or has not started (findings F7-2, F7-7)", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  fetchMock.mockImplementation(async (url: string) => url.includes("/parts/complete")
+    ? reply(409, { captureReceived: true, state: "held", detail: "Held until permission is confirmed." }) : reply(200));
+  await press("Finish");
+  expect(onSaved).toHaveBeenCalledWith({ status: "held", message: "Held until permission is confirmed." });
+  expect(screen.getByText("Held until permission is confirmed.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+});
