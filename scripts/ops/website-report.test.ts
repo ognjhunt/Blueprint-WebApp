@@ -1,5 +1,8 @@
-import { expect, it } from "vitest";
-import { completedDays, dailySummary, queryForDay } from "./website-report";
+import { expect, it, vi } from "vitest";
+import { adResultsFor, completedDays, dailySummary, queryForDay } from "./website-report";
+
+const started = vi.hoisted(() => ({ server: false }));
+vi.mock("../../client/src/lib/firebaseAdmin", () => { started.server = true; return { dbAdmin: null, storageAdmin: null, authAdmin: null }; });
 
 it("reads one bounded UTC day from the measurement collection only", () => {
   const query = queryForDay(86400000);
@@ -129,4 +132,29 @@ it("confirms paid visits from the ad results entered for exactly that day", asyn
   expect(asked).toEqual([2 * DAY_MS, DAY_MS]);
   expect(latest.paid.rows).toEqual([{ ad, tagged: 2, confirmed: 1, waitingForMeta: 0, notConfirmed: 1 }]);
   expect(previous.paid.rows).toEqual([{ ad, tagged: 2, confirmed: 0, waitingForMeta: 0, notConfirmed: 2 }]);
+});
+
+it("reads the ad results of one day without starting the server's own database client", async () => {
+  const rows = [{ ad: "120252725030760564", cents: 500, revision: 1, outbound: 1, key: "86400000_172800000", start: 86_400_000, end: 172_800_000, updatedAt: 5 }];
+  const asked: unknown[][] = [];
+  const query = { where: (...args: unknown[]) => { asked.push(args); return query; }, limit: () => query,
+    get: async () => ({ size: rows.length, docs: rows.map(row => ({ data: () => row })) }) };
+  const db = { collection: () => query } as unknown as FirebaseFirestore.Firestore;
+  expect(await adResultsFor(db)(DAY_MS)).toEqual([{ ad: rows[0].ad, cents: 500, revision: 1, outbound: 1 }]);
+  expect(asked).toEqual([["key", "==", "86400000_172800000"]]);
+  // That client prints a line of its own, and this report's output is JSON.
+  expect(started.server).toBe(false);
+});
+
+it("still reports the day when the ad results cannot be read, and says so", async () => {
+  const [latest, previous] = await completedDays(3 * DAY_MS, async query => {
+    const start = Number(query.where.compositeFilter.filters[0].fieldFilter.value.integerValue);
+    return visitRows("a", start, ["page_view", "click"]);
+  }, undefined, async start => {
+    if (start === 2 * DAY_MS) throw new Error("unavailable");
+    return [];
+  });
+  expect(latest.totals?.sessions).toBe(1);
+  expect(latest.paidNote).toBe("Meta's results on file could not be read, so no visit is confirmed for this day.");
+  expect(previous.paidNote).toBeUndefined();
 });

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { GoogleAuth } from "google-auth-library";
 import { Firestore } from "firebase-admin/firestore";
+import { readAdEntries } from "../../server/utils/adEntries";
 import { applyStaffClassifications } from "../../server/utils/measurementQa";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import type { AdEntry } from "../../client/src/types/measurementReport";
@@ -53,9 +54,9 @@ export function dailySummary(rows: Row[], start: number) {
   return summarize(readRows(rows), start);
 }
 
-function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, start: number, results?: readonly AdEntry[]) {
+function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, start: number, results: readonly AdEntry[] | null = []) {
   const { from, truncated, analysis, totals, pages, clicks, interactions, funnel, typingFunnel, metaAds, devices, findings,
-    traffic, paid, places, placesKnown } = buildMeasurementReport({ ...sample, days: 1, now: start + day - 1, results });
+    traffic, paid, places, placesKnown } = buildMeasurementReport({ ...sample, days: 1, now: start + day - 1, results: results ?? [] });
   const sessions = traffic.human + traffic.internal.sessions + traffic.automated.sessions;
   if (sample.events.length && !sessions) throw new Error("Unrecognized measurement schema");
   const [waitlist] = analysis.waitlistSignup;
@@ -67,7 +68,9 @@ function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, s
     : verification.eligible > verification.reached ? "Review historical verification. Missing confirmations can reflect delivery, consent, timing or a visit that ended before verification."
     : !totals.waitlistJoined && !totals.verified ? "No measured waitlist signup or verification."
     : "Review the signup paths and unknown sources before comparing ads.";
-  return { dateUTC: from, truncated, excluded: analysis.excluded, traffic, paid, places, placesKnown,
+  return { dateUTC: from, truncated, excluded: analysis.excluded, traffic, paid,
+    ...(results ? {} : { paidNote: "Meta's results on file could not be read, so no visit is confirmed for this day." }),
+    places, placesKnown,
     // The licence of the place data asks for this wherever places are shown.
     ...(placesKnown ? { placeSource: "IP Geolocation by DB-IP (https://db-ip.com)" } : {}),
     ...(traffic.human ? {} : { status: "No likely human visits observed. Real visitor traffic and tracking status unknown." }),
@@ -92,11 +95,17 @@ export async function completedDays(now: number, read: (query: ReturnType<typeof
   const results = [];
   for (const start of [today - day, today - 2 * day]) {
     const sample = readRows(await read(queryForDay(start)));
-    results.push(summarize({ ...sample, events: await classify(sample.events) }, start, await adResults(start)));
+    results.push(summarize({ ...sample, events: await classify(sample.events) }, start,
+      // Without them the day still counts; only the paid visits stay unconfirmed.
+      await adResults(start).catch(() => null)));
   }
   const [latest, previous] = results;
   return [{ ...latest, changeVsPriorDay: compareDays(latest, previous) }, previous] as const;
 }
+
+/** Meta's results as staff entered them for exactly this UTC day, if they did. */
+export const adResultsFor = (db: Firestore) => async (start: number) =>
+  (await readAdEntries(db, { start, end: start + day, from: "", until: "", zone: "UTC" })).entries;
 
 async function main() {
   const project = JSON.parse(readFileSync(".firebaserc", "utf8")).projects.default;
@@ -116,12 +125,7 @@ async function main() {
       retry: false, timeout: 25000 });
     return data;
   }, events => applyStaffClassifications(db, events, now, env),
-  // Meta's results as staff entered them for exactly this UTC day, if they did.
-  async start => {
-    // Loaded here: the module brings the server's own database client with it.
-    const { readAdEntries } = await import("../../server/utils/campaignCosts");
-    return (await readAdEntries(db, { start, end: start + day, from: "", until: "", zone: "UTC" })).entries;
-  });
+  adResultsFor(db));
   console.log(JSON.stringify(results, null, 2));
 }
 
