@@ -292,8 +292,8 @@ function PostedJobs({ onOpen }: { onOpen: (requestId: string) => void }) {
   const loaded = useMemo(() => jobs.data?.pages.flatMap(page => page.jobs) ?? [], [jobs.data]);
   const rows = loaded.filter(row => tests || !row.internalTest);
   // Tests are hidden after paging, so a page of only tests says nothing about the older ones.
-  const none = !loaded.length && !jobs.hasNextPage ? "No jobs yet."
-    : `Only internal tests so far.${jobs.hasNextPage ? " Press Show older jobs." : ""}`;
+  const none = `${loaded.length ? "Only internal tests so far." : jobs.hasNextPage ? "No jobs on this page." : "No jobs yet."}${
+    jobs.hasNextPage ? " Press Show older jobs." : ""}`;
 
   return <>
     <HeadlineThree />

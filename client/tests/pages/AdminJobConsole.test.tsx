@@ -98,6 +98,15 @@ describe("the job list", () => {
     expect(screen.queryByText(/Only internal tests/)).toBeNull();
   });
 
+  it("does not call an empty page internal tests, or no jobs at all, while older jobs remain", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs"
+      ? json({ jobs: [], nextCursor: "older" }) : String(input).endsWith("/staff/checks") ? json({ rows: [], next: null }) : json({ error: "unexpected" }, 500));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
+    expect(await screen.findByText("No jobs on this page. Press Show older jobs.")).toBeTruthy();
+    expect(screen.queryByText(/Only internal tests|No jobs yet/)).toBeNull();
+  });
+
   it("creates a private link per outreach message and clears stale results when the recipients change", async () => {
     renderPage();
     await screen.findByText("No checks found.");
