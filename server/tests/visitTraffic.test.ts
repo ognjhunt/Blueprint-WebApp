@@ -173,35 +173,53 @@ describe("paid visits", () => {
 });
 
 describe("December 23 in either stored shape", () => {
-  // 101 tagged arrivals in 21 minutes: 81 left within a second, ten stayed and did nothing, ten read and pressed.
+  // 101 tagged arrivals in 21 minutes: 81 left within a second, ten stayed and did nothing, ten read, pressed and checked.
   const arrivals = Array.from({ length: 101 }, (_, i) => {
     const visit = { analytics: true, marketing: false, replay: false, page: "home" as const, visitor: "v" + i, session: "s" + i,
-      tags: tags(stackingAd, { placement: "facebook_mobile_feed" }) };
-    const at = DEC_23 + i * 12_000;
-    const beats = i < 81 ? [400, 400] : [15000, 15000, 4000];
-    return { visit, at, beats, pressed: i >= 91 };
+      returning: false, device: "mobile" as const, tags: tags(stackingAd, { placement: "facebook_mobile_feed" }) };
+    return { visit, at: DEC_23 + i * 12_000, beats: i < 81 ? [400, 400] : [15000, 15000, 4000], acts: i >= 91 };
   });
-  // As the old pages sent it: every heartbeat its own document.
-  const single = arrivals.flatMap(({ visit, at, beats, pressed }, i) => [
+  const total = (beats: number[]) => beats.reduce((sum, ms) => sum + ms, 0);
+  const outcome = (name: string, at: number, i: number, visit: object) => ({ ...visit, id: i + name, name, at });
+  // As the old pages sent it: every beat, scroll step and click its own document.
+  const single = ({ visit, at, beats, acts }: typeof arrivals[number], i: number) => [
     { ...visit, id: i + "p", name: "page_view", at },
     ...beats.map((activeMs, n) => ({ ...visit, id: i + "a" + n, name: "active_time", activeMs, at: at + 100 + n })),
-    ...(pressed ? [{ ...visit, id: i + "c", name: "click", target: "link", at: at + 200 }] : []),
-  ]);
-  // As the pages send it now: the view at once, then one flush with the time summed.
-  const batched = arrivals.flatMap(({ visit, at, beats, pressed }, i) => [
+    ...(acts ? [{ ...visit, id: i + "s1", name: "scroll", depth: 25, at: at + 150 }, { ...visit, id: i + "s2", name: "scroll", depth: 75, at: at + 160 },
+      { ...visit, id: i + "c", name: "click", target: "link", at: at + 200 }, outcome("check_clicked", at + 300, i, visit),
+      outcome("check_started", at + 310, i, visit), outcome("check_completed", at + 900, i, visit), outcome("result_visible", at + 1000, i, visit)] : []),
+  ];
+  // As the pages send it now: the view at once, then a flush with the time summed and the deepest scroll. Steps take the
+  // queue with them. The server's own outcomes are still one document each.
+  const batched = ({ visit, at, beats, acts }: typeof arrivals[number], i: number) => [
     { ...visit, at, events: [{ id: i + "p", name: "page_view", at }] },
-    { ...visit, at: at + 200, events: [
-      { id: i + "a", name: "active_time", activeMs: Math.min(beats.reduce((a, b) => a + b), 999 + (i < 81 ? 0 : 60000)), at: at + 102 },
-      ...(pressed ? [{ id: i + "c", name: "click", target: "link", at: at + 200 }] : []),
+    { ...visit, at: at + (acts ? 300 : 102), events: [
+      { id: i + "a", name: "active_time", activeMs: total(beats), at: at + 102 },
+      ...(acts ? [{ id: i + "s", name: "scroll", depth: 75, at: at + 160 }, { id: i + "c", name: "click", target: "link", at: at + 200 },
+        { id: i + "k", name: "check_clicked", at: at + 300 }] : []),
     ] },
-  ]);
+    ...(acts ? [outcome("check_started", at + 310, i, visit), outcome("check_completed", at + 900, i, visit),
+      { ...visit, at: at + 1000, events: [{ id: i + "v", name: "result_visible", at: at + 1000 }] }] : []),
+  ];
+  const read = (rows: object[]) => report(rows.flatMap(row => storedEvents(row as Record<string, unknown>)));
 
-  it("gives the same answer for the same behaviour", () => {
-    const [old, now] = [single, batched].map(rows => report(rows.flatMap(row => storedEvents(row))));
+  it("gives the same report for the same behaviour, alone or side by side", () => {
+    const old = read(arrivals.flatMap(single));
     expect(old.traffic).toEqual({ human: 10, internal: { sessions: 0, reasons: [] },
       automated: { sessions: 91, reasons: [{ reason: "burst", sessions: 91 }], adTagged: 91 } });
-    expect(now.traffic).toEqual(old.traffic);
-    expect(now.totals).toEqual(old.totals);
-    expect(now.clicks).toEqual(old.clicks);
+    expect(old.totals).toMatchObject({ sessions: 10, checks: 10, activeSeconds: 340 });
+    expect(old.analysis.journey?.ads[0].timing).toEqual({ samples: 10, medianMs: 700, p95Ms: 700 });
+    expect(read(arrivals.flatMap(batched))).toEqual(old);
+    // Tabs opened before the release keep sending single events beside the new flushes.
+    expect(read(arrivals.flatMap((arrival, i) => i % 2 ? single(arrival, i) : batched(arrival, i)))).toEqual(old);
+  });
+
+  it("still sees a rush of ten when each visit's second is split over two flushes", () => {
+    const split = (ms: number) => arrivals.slice(0, 10).flatMap(({ visit, at }, i) => [
+      { ...visit, at, events: [{ id: i + "p", name: "page_view", at }, { id: i + "a", name: "active_time", activeMs: 500, at }] },
+      { ...visit, at: at + 60000, events: [{ id: i + "b", name: "active_time", activeMs: ms, at: at + 60000 }] },
+    ]);
+    expect(read(split(499)).traffic).toMatchObject({ human: 0, automated: { sessions: 10 } });
+    expect(read(split(500)).traffic).toMatchObject({ human: 10, automated: { sessions: 0 } });
   });
 });
