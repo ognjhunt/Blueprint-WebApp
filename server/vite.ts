@@ -273,13 +273,13 @@ export function serveStatic(
     res.type("html").set("Cache-Control", "private, no-cache").send(html);
   });
 
-  // A deployment company's sign-up (its invitation, or the robot-team persona) is another page than the one built at
-  // this address, which is the sites'. It gets the empty shell, naming the built page's own scripts, so it never sees
-  // the sites' page first.
+  // A deployment company's sign-up (its invitation, the robot-team persona, or the address that leads to it) is another
+  // page than the one built there, which is the sites'. It gets the empty shell, naming the built page's own scripts, so
+  // it never sees the sites' page first.
   let invitedShell: string | undefined;
-  app.get(["/signup", "/signup/business"], (req, res, next) => {
+  app.get(["/signup", "/signup/business", "/signup/robot-team"], (req, res, next) => {
     const query = req.url.indexOf("?");
-    if (query < 0 || !isRobotTeamSignup(req.url.slice(query))) return next();
+    if (!/robot-team/i.test(req.path) && (query < 0 || !isRobotTeamSignup(req.url.slice(query)))) return next();
     if (invitedShell === undefined) {
       const built = readCachedHtml(path.resolve(distPath, "signup", "business", "index.html")) ?? "";
       const own = (built.match(/<link rel="modulepreload"[^>]*>/g) ?? []).filter((tag) => !shellHtml.includes(tag));

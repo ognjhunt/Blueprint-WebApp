@@ -589,7 +589,8 @@ describe("a deployment company's sign-up address", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 
-    for (const address of ["/signup/business?invitation=abc", "/signup?buyerType=robot-team", "/signup/business/?persona=robot_team"]) {
+    for (const address of ["/signup/business?invitation=abc", "/signup?buyerType=robot-team", "/signup/business/?persona=robot_team",
+      "/signup/robot-team", "/signup/robot-team?utm_source=mail"]) {
       const response = await fetch(`${baseUrl}${address}`);
       expect(response.headers.get("cache-control")).toBe("no-cache");
       const html = await response.text();
