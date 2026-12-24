@@ -277,6 +277,8 @@ export const HERO_TAB_ADDED = "Example added. Press Tab again to move on.";
 // box stays on the home page and says this under the box: naming Tab where its hint can show, the example buttons elsewhere.
 export const HERO_EMPTY_PRESS_TAB = "Describe your job first, or press Tab to use the example.";
 export const HERO_EMPTY_PRESS_PHONE = "Describe your job first, or pick an example below.";
+/** A press with fewer than three letters, in the home box or on /post (`enoughToCheck`). */
+export const JOB_CHECK_NEEDS_WORDS = "Add a few words about the job, in English.";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
   pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",

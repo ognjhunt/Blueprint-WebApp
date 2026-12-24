@@ -126,12 +126,25 @@ const DATES_AND_HOURS = new RegExp(String.raw`(^|[^\d.-])(?:` + [
 /** "@" as a rate sign ("5 workers @ $18/hr"): between a figure or a word and a figure, with a space before it. */
 const RATE_AT = /([\p{L}\p{N}]) @ ?(\$?\d+(?:[.,]\d+)*(?![\p{L}\p{N}_]))/gu;
 
-export function safeAdviceText(raw: string) {
+/** The privacy screen alone: nothing that is plainly a way to reach someone, and no longer than a check takes. */
+export function noContactShapes(raw: string) {
   const text = raw.normalize("NFKC");
-  return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
+  return text.length <= REVIEW_LIMIT
     && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text.replace(RATE_AT, (_found, before: string, figure: string) => `${before} at ${figure}`))
     && !/(?:\d[\s().+-]*){7}/.test(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `)))
     && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
+}
+
+/**
+ * Whether a job's words say enough to check: three letters, so "Packing" is checked as "Packing." is. Not a privacy rule.
+ * The letters are a to z, which are the ones the address rules read.
+ */
+export const enoughToCheck = (raw: string) => (raw.normalize("NFKC").match(/[a-z]/gi)?.length ?? 0) >= 3;
+
+/** For a sentence that is shown or stored (a model's, or a staff member's): more than a word, and clear of the screen. */
+export function safeAdviceText(raw: string) {
+  const text = raw.normalize("NFKC");
+  return text.length >= 8 && /[a-z]/i.test(text) && noContactShapes(text);
 }
 
 // Recognize follow-up answers in the description.

@@ -9,14 +9,18 @@ import { z } from "zod";
 import { measure, readMeasures } from "./jobMeasures";
 import { hasMoney, withoutPay } from "../../client/src/lib/jobMoney";
 import { cleanCity, validCity } from "../../client/src/lib/taskUpdates";
-import { activities, jobVerdicts, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO, REVIEW_LIMIT, goalValues, safeAdviceText, type JobAdvice } from "../../client/src/lib/jobAdvice";
+import { activities, jobVerdicts, answeredFollowUp, detailedJob, reviewBudgetMs, ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO, REVIEW_LIMIT, goalValues, safeAdviceText, noContactShapes, enoughToCheck, type JobAdvice } from "../../client/src/lib/jobAdvice";
 import { PILOT_OFFER_JOB_TYPES, usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "./openaiApiHost";
 
-export const screened = (s: string) => safeAdviceText(s) && !containsContactDetails(s)
+const noContact = (s: string) => noContactShapes(s) && !containsContactDetails(s)
   && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] });
+/** A sentence the review wrote. */
+export const screened = (s: string) => safeAdviceText(s) && noContact(s);
+/** The job as a person sent it: one word is enough to check. */
+const takenTask = (s: string) => enoughToCheck(s) && noContact(s);
 export const adviceRequest = z.object({
-  consent: z.enum([ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO]), task: z.string().trim().max(REVIEW_LIMIT).refine(screened),
+  consent: z.enum([ADVICE_VERSION, ADVICE_VERSION_2026_12_20, ADVICE_VERSION_BEFORE_VIDEO]), task: z.string().trim().max(REVIEW_LIMIT).refine(takenTask),
   emailLink: z.string().regex(/^[a-f0-9]{48}$/).optional().catch(undefined),
   // A video added on the home page (owner, 2026-12-20), by the id its upload returned. Anything else is dropped: the check
   // then runs on the words alone.
@@ -254,7 +258,7 @@ const usageSchema = z.object({ usage: z.object({
  */
 export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>, telemetry?: ReviewTelemetry,
   video?: string): Promise<JobAdvice> {
-  if (!screened(task)) throw new Error("Invalid review");
+  if (!takenTask(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
   const demos = currentDemos();
