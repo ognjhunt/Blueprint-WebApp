@@ -18,6 +18,10 @@
  * - `requestIntroduction` returns each refusal in its case, has no limit per job, and writes the introduction, the
  *   billable event and both emails in one transaction.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -3514,5 +3518,27 @@ describe("the 3D view of a simulation built with SpAItial Proxima-1 (website_com
     state.docs.set(`inboundRequests/${ID}`, { ...record, request: { ...record.request, consent_attestation: { ...record.request.consent_attestation, revoked_at_iso: "2026-11-20T00:00:00.000Z" } } });
     expect((await media(url)).status).toBe(404);
     expect(pipelineReads.length).toBe(before);
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): a ticket minted while it was on opens nothing; the video is unchanged.
+describe("switched off: the simulation's files", () => {
+  it("refuses the package, the 3D file and both splat files to a company, without a Pipeline read; the video still plays", async () => {
+    state.docs.set(`captureUploadSessions/${CAPTURE}`,
+      { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackageV2() });
+    const item = (await page()).body.item;
+    const splatItem = (await (async () => {
+      state.docs.set(`captureUploadSessions/${CAPTURE}`,
+        { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
+      return (await page()).body.item;
+    })());
+    const splat = new URL(splatItem.simulation.viewerUrl, "https://tryblueprint.io").searchParams.get("content")!;
+    const addresses = [item.simulationDownload.url as string, item.simulation.glbUrl as string, splat,
+      splat.replace("/scene.ply?", "/settings.json?")];
+    setSimulationOnForTests(false);
+    const before = pipelineReads.length;
+    for (const address of addresses) expect((await media(address)).status, address).toBe(404);
+    expect(pipelineReads).toHaveLength(before);
+    expect((await media(item.video.url)).status).toBe(200);
   });
 });

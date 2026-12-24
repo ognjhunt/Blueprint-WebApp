@@ -12,6 +12,7 @@
  * approved deployment company and the job stays listed (both re-read on every request). A browser's request to open
  * the address as a page is refused and the player hides its download control; both only discourage saving.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { Router, type Response } from "express";
 import { pipeline, type Readable } from "node:stream";
 
@@ -136,6 +137,8 @@ router.get("/jobs/:jobId/simulation.zip", async (req, res) => {
   res.set("X-Content-Type-Options", "nosniff");
   const jobId = String(req.params.jobId), captureId = String(req.query.capture ?? ""), viewer = String(req.query.viewer ?? "");
   const unavailable = () => res.status(404).json({ error: "The simulation is not available.", code: "company_simulation_unavailable" });
+  // Simulation is switched off (owner, 2026-12-24): nothing of one is served, whatever ticket is still held.
+  if (!simulationOn()) return unavailable();
   if (!verifyCompanySimulationTicket(jobId, captureId, viewer, req.query.expires, req.query.signature)) return unavailable();
   if (!db) return res.status(503).json({ error: "The simulation is not available right now. Try again in a few minutes." });
   try {
@@ -180,6 +183,7 @@ router.get("/jobs/:jobId/scene.glb", async (req, res) => {
   res.set("X-Content-Type-Options", "nosniff");
   const jobId = String(req.params.jobId), captureId = String(req.query.capture ?? ""), viewer = String(req.query.viewer ?? "");
   const unavailable = () => res.status(404).json({ error: "The 3D view is not available.", code: "company_simulation_viewer_unavailable" });
+  if (!simulationOn()) return unavailable();
   if (req.get("sec-fetch-dest") === "document" || req.get("sec-fetch-mode") === "navigate")
     return res.status(403).json({ error: "View the simulation on the job's page.", code: "company_simulation_view_only" });
   if (!verifyCompanySimulationViewerTicket(jobId, captureId, viewer, req.query.expires, req.query.signature)) return unavailable();
