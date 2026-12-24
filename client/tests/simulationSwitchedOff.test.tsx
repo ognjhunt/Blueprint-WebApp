@@ -14,6 +14,7 @@ vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, st
 vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }) }));
 
 const { default: CompanyJob } = await import("@/pages/CompanyJob");
+const { TaskBrowse } = await import("@/components/site/TaskBrowse");
 
 const fetchMock = vi.fn();
 const json = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
@@ -66,5 +67,24 @@ describe("the company's job page", () => {
     expect(screen.getByRole("list", { name: "What an approved company sees" }).children).toHaveLength(2);
     noSimulation();
     vi.doUnmock("wouter");
+  });
+});
+
+describe("the job library", () => {
+  const card = (id: string, extra: Record<string, unknown>) => ({ id, title: "Carton palletizing opportunity", headline: id, taskFamily: "Palletizing",
+    siteType: "", region: "Columbus, OH, United States", objects: "", cycleTarget: "", pilotTiming: "", pilotBudget: "", opportunity: "open",
+    stage: "capture", evaluationAvailable: false, publishedAtIso: new Date().toISOString(), thumbnailUrl: null, hasVideo: true, ...extra });
+  const access = { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false };
+
+  it("has no simulation filter or label, and an old address with that filter hides no job", async () => {
+    window.history.replaceState(null, "", "/for-robot-teams?test=1");
+    fetchMock.mockResolvedValue(json({ access, items: [card("Stack cartons", { simulationDownloadAvailable: true, simulationStage: "simulation_built" }),
+      card("Pick bins", { simulationDownloadAvailable: false, simulationStage: "simulation_on_request" })] }));
+    render(<TaskBrowse />);
+    expect(await screen.findByRole("heading", { name: "Stack cartons" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pick bins" })).toBeInTheDocument();
+    expect(screen.getByText("2 jobs")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    noSimulation();
   });
 });

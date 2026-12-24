@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskBrowseCard } from "@/types/taskBrowse";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
 
 /**
  * A Find jobs card (owner, 2026-12-01: "for the UI - its nearly there - why is the bottom spacing/sizing off? its not best
@@ -21,7 +22,7 @@ const card = (overrides: Partial<TaskBrowseCard> = {}): TaskBrowseCard => ({
   publishedAtIso: new Date().toISOString(), thumbnailUrl: null, ...overrides });
 const access = { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false };
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
+beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); setSimulationOnForTests(null); });
 const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")! as HTMLElement;
 
 const css = readFileSync(path.resolve(__dirname, "../../../src/components/site/marketplace-jobs.css"), "utf8");
@@ -31,6 +32,7 @@ const blocks = (selector: string) => [...css.matchAll(/(^|\n|\})\s*([^{}]+)\{([^
 
 describe("a Find jobs card's labels", () => {
   it("are each one element: its icon beside its word, nothing else in it", async () => {
+    setSimulationOnForTests(true);
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items: [
       card({ id: "v", headline: "Pick up sealed cartons", hasVideo: true, simulationStage: "simulation_on_request", offerFit: "fits",
         siteRef: `s-${"a".repeat(32)}`, siteJobs: 2 }),
@@ -121,7 +123,7 @@ describe("the Find jobs filter bar", () => {
     render(<TaskBrowse />);
     await row("Stack cartons");
     const boxes = screen.getAllByRole("checkbox");
-    expect(boxes.map(box => box.closest("label")?.textContent)).toEqual(["Has a video", "Simulation ready"]);
+    expect(boxes.map(box => box.closest("label")?.textContent)).toEqual(["Has a video"]);
     for (const box of boxes) expect(box.closest("label")!.querySelector("svg.opportunities-tick")).not.toBeNull();
     expect(blocks(".opportunities-ready input").join("")).toMatch(/opacity:\s*0;/);
     expect(blocks(".opportunities-views").length).toBe(0);
