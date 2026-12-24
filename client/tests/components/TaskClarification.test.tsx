@@ -76,6 +76,13 @@ describe("inline owner questions", () => {
     fireEvent.click(screen.getByRole("button",{name:"Retry questions"}));
     await screen.findByText(questions.questions[0]);
   });
+  it.each([["a dropped connection",()=>Promise.reject(new TypeError("Failed to fetch"))],
+    ["a reply that is not JSON",()=>Promise.resolve({ok:true,json:()=>Promise.reject(new SyntaxError("Unexpected token '<'"))})]] as const)("says the questions could not be loaded after %s, never the browser's own words",async(_name,reply)=>{
+    vi.stubGlobal("fetch",vi.fn().mockImplementation(reply));
+    render(<TaskClarification token="owner-fixture" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Questions could not be loaded\. Please retry\.$/);
+    expect(screen.getByRole("button",{name:"Retry questions"})).toBeInTheDocument();
+  });
   it("shows retained answers on return without resubmitting",async()=>{
     const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({...questions,response:{revision,explanation:"Measured force: 30 N.",state:"review_required"}})});
     vi.stubGlobal("fetch",fetch);render(<TaskClarification token="owner-fixture" />);

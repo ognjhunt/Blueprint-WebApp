@@ -12,6 +12,7 @@ import { FIND_JOBS_PATH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHO
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, parcelStarter, isUntouchedExample, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
+import { warmCsrfToken } from "@/lib/csrf";
 import { enoughToCheck } from "@/lib/jobAdvice";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
@@ -141,6 +142,12 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
     void import("@/pages/PostJob").catch(() => undefined);
     void import("@/lib/contactRedaction").catch(() => undefined);
   }
+  // On a phone the box is often tapped before the page's scripts run, and that focus is never heard: seen here instead.
+  useEffect(() => {
+    if (document.activeElement !== box.current && !box.current?.value) return;
+    warmCsrfToken();
+    getReady();
+  }, []);
   const typing = focused || text.length > 0;
   const heard = useRef(onTypingChange);
   heard.current = onTypingChange;

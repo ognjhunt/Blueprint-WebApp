@@ -823,6 +823,37 @@ describe("the index is rebuilt before it runs out", () => {
     expect((await publicJobIndex(Date.now() + PUBLIC_LISTS_CHECK_MS + 1)).open).toEqual([]);
   });
 
+  it("looks for a withdrawal another process took before it builds, not only when a page is next opened", async () => {
+    await screened();
+    await publicJobIndex();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PUBLIC_LISTS_CHECK_MS + 1 });
+    try {
+      putJob(withdrawn());
+      state.docs.set("automationState/publicJobs", { changeId: "taken-before-the-build" });
+      await refreshPublicJobIndex();
+      await settled();
+      // The build already has it: were the marker first read by the next page, that page would wait for another build.
+      state.readLog = [];
+      expect((await publicJobIndex()).open).toEqual([]);
+      expect(state.readLog.filter(name => name === "inboundRequests")).toEqual([]);
+    } finally { state.readLog = undefined; vi.useRealTimers(); }
+  });
+
+  it("reads the marker before the first build of a new process, so a withdrawal during that build is noticed", async () => {
+    await screened();
+    state.docs.set("automationState/publicJobs", { changeId: "before-this-process" });
+    vi.resetModules();
+    const order: string[] = [];
+    const fresh = await import("../utils/publicJobPages");
+    state.readLog = order;
+    const stop = fresh.startPublicJobIndexRefresh();
+    try {
+      await fresh.publicJobIndex();
+      expect(order.indexOf("automationState")).toBeGreaterThanOrEqual(0);
+      expect(order.indexOf("automationState")).toBeLessThan(order.indexOf("inboundRequests"));
+    } finally { stop(); state.readLog = undefined; }
+  });
+
   it("runs by itself in the web process, a little under every ten minutes, until it is stopped", async () => {
     await screened();
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
