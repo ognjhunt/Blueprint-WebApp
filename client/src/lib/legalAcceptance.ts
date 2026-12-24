@@ -991,8 +991,8 @@ export const REGISTERED_NAME_VERSION = "2026-12-23.2";
  *   the address, and it also tells people from automated visits.
  * - "Changes to this policy" and Terms section 11 promise a notice on the website (`LegalUpdateBanner`) before a material
  *   change takes effect, in place of an email.
- * - Both documents stop describing a simulation as something we build (owner, 2026-12-24: "Switch simulation off"; these words
- *   need the owner's approval before release). A video is for deployment companies to look at. The Privacy Policy says in one
+ * - Both documents stop describing a simulation as something we build (owner, 2026-12-24: "Switch simulation off", then, shown
+ *   every changed sentence before and after, "Approve wording & email"). A video is for deployment companies to look at. The Privacy Policy says in one
  *   new row, "Simulations", what happened to footage used for one, how long a built one is kept and that a withdrawal removes
  *   it. Meta, World Labs and Vast.ai stay listed, only for simulations started before January 2, 2027. A site shares less and
  *   keeps every promise it had, and a company may still do with a simulation it saved what it could before.
@@ -1002,8 +1002,8 @@ export const REGISTERED_NAME_VERSION = "2026-12-23.2";
  * (`server/utils/visitOrigin.ts`).
  *
  * Email: the promise in force until January 2 covers these changes, so one last email to account holders is owed before
- * then, covering both (owner: "One last email"; draft notice id `legal-2027-01-02-location-and-notices-v1`). No code
- * sends it, and sending it needs the owner's approval of the words and recipients.
+ * then, covering all three (owner: "One last email", its words and recipients approved 2026-12-24; notice id
+ * `legal-2027-01-02-location-and-notices-v1`). No code sends it: a person runs `npm run email:account-notice`.
  *
  * On January 2, with no deploy: the notice goes away and the pages say the new versions replaced 2026-12-23.2. What new
  * acceptances record does not change (the published versions, from the day they are published), nobody is asked to agree

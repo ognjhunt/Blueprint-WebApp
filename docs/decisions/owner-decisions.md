@@ -32,9 +32,19 @@ reference to operator for now" and "NO to both".
   asked for, paid for or sent for a simulation, no email about one is sent, and
   no page offers or shows one. A simulation already paid for is still stored if
   it arrives, and a withdrawal still removes it.
-- **Legal wording is with the owner.** The Terms, the Privacy Policy and the
-  recording statement still mention simulation. Wording that sites agree to is
-  shown to the owner before it goes live.
+- **Wording, approved the same day.** The owner was shown every changed
+  sentence, before and after, with the last policy email, and answered "Approve
+  wording & email". The Terms and Privacy Policy of January 2, 2027
+  (2027-01-02.1) no longer offer simulations and say what happens to those
+  already built. The line above "Add a video" (`2026-12-24.v12`) loses only its
+  clause on a simulation. It stays switched off (`ADD_VIDEO_STATEMENT_V12`)
+  until the Pipeline lists that version, which refuses a capture recorded under
+  one it does not know; the line in use until then allows more than the site
+  does.
+- **The last policy email** (`legal-2027-01-02-location-and-notices-v1`) now
+  covers three changes: approximate location, notices on the website, and no
+  more simulations. It goes to the account holders with a confirmed address,
+  once, after the new pages are live and before January 2.
 
 ## 2026-12-24: visit numbers count likely people only (owner)
 
@@ -73,9 +83,10 @@ disclosures, and to stop promising an email for every policy change.
   Privacy Policy says website analytics keeps the country, state and city of a
   visit for 30 days, without the IP address. Both documents promise a notice on
   the website before a material change takes effect, in place of an email.
-- **One last email** to account holders, covering both changes, is owed before
-  January 2, 2027, because the promise in force until then covers them. No code
-  sends it; the words and recipients need the owner's approval.
+- **One last email** to account holders, covering these changes and the end of
+  simulations, is owed before January 2, 2027, because the promise in force until
+  then covers them. No code sends it; the owner approved the words and the
+  recipients the same day (see the simulation entry above).
 - **Nobody is asked to agree again.**
 
 ## 2026-12-23: the signup notice covers questions and progress (owner)

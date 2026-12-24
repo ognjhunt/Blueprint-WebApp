@@ -81,8 +81,7 @@ export const RECORDING_RIGHTS_STATEMENT_V8 =
 export const ADD_VIDEO_STATEMENT_V8 = true;
 
 /**
- * v8 without its clause on a simulation (owner, 2026-12-24: "Switch simulation off"; the words need the owner's approval
- * before they are shown). A job under it shares less than under v8: the video and the city and state, and no simulation. So a
+ * v8 without its clause on a simulation (owner, 2026-12-24: "Switch simulation off", then "Approve wording & email"). A job under it shares less than under v8: the video and the city and state, and no simulation. So a
  * site that agreed to v8 is asked nothing new, and v8 stays valid, and sharing, for the records made under it. If simulations
  * are ever switched on again, a job under v12 has not agreed to share one.
  */
@@ -92,7 +91,7 @@ export const RECORDING_RIGHTS_STATEMENT_V12 =
   + "We share your job, including this video and the city and state it is in, with robot deployment companies we've approved.";
 
 /**
- * The switch for v12, off until the owner approves its words and the Pipeline lists 2026-12-24.v12, for the reason v8 waited:
+ * The switch for v12, whose words the owner approved, off until the Pipeline lists 2026-12-24.v12, for the reason v8 waited:
  * the Pipeline refuses a capture recorded under a version it does not list. Off: the pages show and record v8. On: v12. The
  * server accepts both either way.
  */
