@@ -34,7 +34,7 @@ import {
 import type { DeploymentHistory } from "../../client/src/lib/finalTerms";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { companyMadeIntroductions } from "./billableEvents";
-import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
+import { cachedCompanyCounts, cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
 import { emailDomain, sameOrganization, websiteHost } from "./companyCheck";
 import { introductionAttemptOf } from "./jobIntroductionGate";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
@@ -169,7 +169,7 @@ async function cardOf(row: Listed): Promise<CompanyCard> {
   // The kinds and places of every listing offer together (owner, 2026-11-30); never the terms.
   const offer = publishedReach(row.offer)!;
   const shown = offerCompanyShownToSite(row.company)!;
-  const counts = await onBlueprintCounts(row.companyId).catch(error => {
+  const counts = await cachedCompanyCounts(row.companyId, () => onBlueprintCounts(row.companyId)).catch(error => {
     logger.warn({ error }, "A company's introductions could not be counted; its card says nothing about them");
     return null;
   });
