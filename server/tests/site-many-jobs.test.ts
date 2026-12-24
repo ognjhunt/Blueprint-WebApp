@@ -153,6 +153,36 @@ describe("A. More from this site, for companies", () => {
     for (const card of cards) expect(card).toMatchObject({ siteRef: page!.moreFromSite!.siteRef, siteJobs: 3 });
   });
 
+  it("checks the site's other jobs together, not one after another", async () => {
+    for (let at = 0; at < 12; at += 1) seedJob(`many-${at}`, { uid: "uid-many" });
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const original = sharedFakeFirestore.collection.bind(sharedFakeFirestore);
+    let running = 0, most = 0;
+    const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+      const collection = original(name) as any;
+      if (name !== "siteTaskBriefs") return collection;
+      return { ...collection, doc: (id: string) => {
+        const ref = collection.doc(id);
+        return { ...ref, get: async () => {
+          most = Math.max(most, running += 1);
+          await new Promise(resolve => setTimeout(resolve, 5));
+          running -= 1;
+          return ref.get();
+        } };
+      } };
+    }) as never);
+    try {
+      const { loadListedSiteGroup } = await import("../utils/sitePoster");
+      const group = await loadListedSiteGroup("many-0", job("many-0"));
+      expect(group.jobs.map(entry => entry.id)).toEqual(Array.from({ length: 11 }, (_, at) => `many-${at + 1}`));
+      expect(group.capped).toBe(false);
+      expect(most).toBeGreaterThan(1);
+      expect(most).toBeLessThanOrEqual(10);
+      const few = await loadListedSiteGroup("many-0", job("many-0"), 4);
+      expect(few.jobs.length).toBe(4);
+    } finally { spy.mockRestore(); }
+  });
+
   it("never links two posters with the same place, nor by an email nobody proved", async () => {
     seedJob("a-1", { uid: "uid-a" });
     seedJob("b-1", { uid: "uid-b" });
