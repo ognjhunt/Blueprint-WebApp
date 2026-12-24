@@ -15,6 +15,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, open, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { pruneTempCache, touchCachedScene } from "./tempCachePrune";
 import path from "node:path";
 import { Readable, Transform, Writable, type TransformCallback } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -417,7 +418,10 @@ export async function websiteAtlasPreviewViewerFiles(requestId: string, captureI
   // Versioned: a splat cached before it was turned for the viewer is never reused.
   const files = { splat: path.join(directory, `${digestHex}.viewer-v2.ply`),
     settings: path.join(directory, `${digestHex}.viewer-v2.settings.json`) };
-  if ((await stat(files.splat).catch(() => null))?.isFile() && (await stat(files.settings).catch(() => null))?.isFile()) return files;
+  if ((await stat(files.splat).catch(() => null))?.isFile() && (await stat(files.settings).catch(() => null))?.isFile()) {
+    touchCachedScene(files.splat);
+    return files;
+  }
   // One preparation per bundle: the viewer asks for the splat and its start view at once,
   // and two parallel 80 MB bundles exhausted the web instance's memory (2026-10-29).
   const pending = preparing.get(digestHex);
@@ -486,6 +490,7 @@ async function prepareViewerFiles(requestId: string, captureId: string, bundle: 
     }
     await rename(partial.settings, files.settings);
     await rename(partial.splat, files.splat);
+    void pruneTempCache(directory, files.splat);
   } finally {
     await Promise.all([archive, partial.splat, partial.settings].map(file => rm(file, { force: true })));
   }

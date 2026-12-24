@@ -17,6 +17,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { pruneTempCache, touchCachedScene } from "./tempCachePrune";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -233,7 +234,10 @@ export async function websiteScenePreviewViewerFiles(requestId: string, captureI
   const directory = path.join(CACHE_ROOT, requestId, captureId);
   const files = { splat: path.join(directory, `${digestHex}.viewer-v1.ply`),
     settings: path.join(directory, `${digestHex}.viewer-v1.settings.json`) };
-  if ((await stat(files.splat).catch(() => null))?.isFile() && (await stat(files.settings).catch(() => null))?.isFile()) return files;
+  if ((await stat(files.splat).catch(() => null))?.isFile() && (await stat(files.settings).catch(() => null))?.isFile()) {
+    touchCachedScene(files.splat);
+    return files;
+  }
   const key = `${requestId}/${captureId}/${digestHex}`;
   const pending = preparing.get(key);
   if (pending) return pending;
@@ -270,6 +274,7 @@ async function prepareViewerFiles(requestId: string, captureId: string, preview:
     await writeFile(partial.settings, JSON.stringify(viewerSettingsFromStartView(preview.start_view)), { flag: "wx", mode: 0o600 });
     await rename(partial.settings, files.settings);
     await rename(partial.splat, files.splat);
+    void pruneTempCache(CACHE_ROOT, files.splat);
   } finally {
     await Promise.all([partial.splat, partial.settings].map(file => rm(file, { force: true })));
   }
