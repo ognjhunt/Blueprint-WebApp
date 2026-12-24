@@ -213,3 +213,91 @@ it("keeps marketing-only joins server-side and withholds staff tests", async () 
   expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
   expect(res.set).not.toHaveBeenCalled();
 });
+
+describe("whose visit it is, and roughly from where", () => {
+  const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  const HOME = "73.162.0.1", META = "31.13.24.1", AWS = "3.5.140.2";
+  const from = (ip: string, body: unknown = base, headers: Record<string, string> = {}) =>
+    Object.assign(request(body, { "user-agent": PHONE, host: "tryblueprint.io", ...headers }), { ip, headers: {}, socket: {} });
+  const stored = () => mocks.create.mock.calls.map(call => call[0]);
+  afterEach(() => vi.useRealTimers());
+
+  it("leaves our own visits out under a named reason and sends them to nobody", async () => {
+    const { staffBrowserCookie, rememberStaff } = await import("../utils/staffBrowser");
+    const { staffQaCookie } = await import("../utils/staffQa");
+    const marker = "fs_staff_browser=" + staffBrowserCookie(Date.now() + 86400000);
+    rememberStaff(from("24.60.0.9"), { locals: { firebaseUser: { email_verified: true } }, cookie: vi.fn() } as unknown as Response);
+    mocks.create.mockClear();
+    await ingestMeasurement(from(HOME, base, { cookie: marker + "; fs_staff_qa=" + staffQaCookie(Date.now() + 60_000) }));
+    await ingestMeasurement(from(HOME, base, { cookie: marker }));
+    await ingestMeasurement(from("24.60.0.9"));
+    await ingestMeasurement(from(HOME));
+    vi.stubEnv("NODE_ENV", "production");
+    await ingestMeasurement(from(HOME, base, { host: "blueprint-webapp-pr-9.onrender.com" }));
+    for (const host of ["tryblueprint.io", "WWW.tryblueprint.io:443", ""]) await ingestMeasurement(from(HOME, base, { host }));
+    expect(stored().map(row => row.internalReason)).toEqual(
+      ["staff_test", "staff_browser", "staff_network", undefined, "not_live_site", undefined, undefined, undefined]);
+    for (const row of stored()) expect(row.internalTest).toBe(row.internalReason ? true : undefined);
+    expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(4);
+  });
+
+  it("labels bots and driven browsers, keeps them from vendors and still forwards a hosting-network visit", async () => {
+    await ingestMeasurement(from(HOME, base, { "user-agent": "facebookexternalhit/1.1" }));
+    await ingestMeasurement(from(HOME, { ...base, automated: true }));
+    await ingestMeasurement(from(META));
+    expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
+    await ingestMeasurement(from(AWS));
+    await ingestMeasurement(from(HOME));
+    expect(stored().map(row => row.origin)).toEqual(["declared_bot", "automation", "meta_network", "cloud_network", undefined]);
+    expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(2);
+    for (const row of stored()) expect(row).not.toHaveProperty("automated");
+    expect(JSON.stringify(stored())).not.toMatch(/73\.162|31\.13|3\.5\.140|iPhone|facebookexternalhit/);
+    expect(JSON.stringify(mocks.forwardMeasurement.mock.calls)).not.toMatch(/origin|cloud_network/);
+    expect(await ingestMeasurement(from(HOME, { ...base, automated: false }))).toBe("invalid");
+    expect(await ingestMeasurement(from(HOME, { ...base, origin: "automation" }))).toBe("invalid");
+  });
+
+  it("sends no advertising conversion for a bot, a driven browser or Meta's own network", async () => {
+    const visit = { ...ctx, marketing: true };
+    for (const [ip, extra] of [[META, {}], [HOME, { automated: true }]] as const) {
+      const res = response();
+      recordOutcome(from(ip, {}, { "x-fullshift-visit": JSON.stringify({ ...visit, ...extra }) }), res, "job_posted", "job-" + ip);
+      recordOutcome(from(ip, {}, { "x-fullshift-visit": JSON.stringify({ ...visit, ...extra, analytics: false, visitor: undefined,
+        session: undefined, device: undefined, returning: undefined }) }), res, "job_posted", "job-" + ip);
+      expect(res.set).not.toHaveBeenCalled();
+    }
+    await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
+    expect(mocks.forwardMeta).not.toHaveBeenCalled();
+    const res = response();
+    recordOutcome(from(AWS, {}, { "x-fullshift-visit": JSON.stringify(visit) }), res, "job_posted", "cloud");
+    expect(res.set).toHaveBeenCalledWith("X-Fullshift-Conversion", expect.any(String));
+    await vi.waitFor(() => expect(mocks.forwardMeta).toHaveBeenCalledOnce());
+  });
+
+  it("records a rough place on page views and outcomes only once the wording and the switch allow it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2027-01-02T07:00:00Z") });
+    vi.stubEnv("FULLSHIFT_VISIT_LOCATION", "on");
+    await ingestMeasurement(from(HOME));
+    vi.setSystemTime(Date.parse("2027-01-05T12:00:00Z"));
+    vi.stubEnv("FULLSHIFT_VISIT_LOCATION", "");
+    await ingestMeasurement(from(HOME));
+    vi.stubEnv("FULLSHIFT_VISIT_LOCATION", "on");
+    await ingestMeasurement(from(HOME));
+    await ingestMeasurement(from(HOME, { ...base, name: "click", target: "link" }));
+    recordOutcome(from(HOME, {}, { "x-fullshift-visit": JSON.stringify(ctx) }), response(), "job_posted", "placed");
+    await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(5));
+    const place = { country: "US", region: "CA", city: "Monterey" };
+    expect(stored().map(row => row.place)).toEqual([undefined, undefined, place, undefined, place]);
+    await vi.waitFor(() => expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(5));
+    expect(JSON.stringify(mocks.forwardMeasurement.mock.calls)).not.toContain("Monterey");
+  });
+
+  it("labels a job check from a browser where staff signed in", async () => {
+    const { staffBrowserCookie } = await import("../utils/staffBrowser");
+    const { checkAttribution, isQaRequest } = await import("../utils/measurement");
+    const req = from(HOME, {}, { cookie: "fs_staff_browser=" + staffBrowserCookie(Date.now() + 86400000) });
+    expect(checkAttribution(req)).toEqual({ internalTest: true });
+    expect(isQaRequest(req)).toBe(false);
+  });
+});

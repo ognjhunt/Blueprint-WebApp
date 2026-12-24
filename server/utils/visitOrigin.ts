@@ -32,6 +32,12 @@ for (const range of ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", 
   reserved.addSubnet(network, Number(prefix), network.includes(":") ? "ipv6" : "ipv4");
 }
 
+/** Private, loopback and other addresses that are nowhere in particular, or not an address at all. */
+export function isReservedAddress(ip: string) {
+  const family = isIP(ip);
+  return !family || reserved.check(ip, family === 6 ? "ipv6" : "ipv4");
+}
+
 // Opened on first use and kept. A file that cannot be opened answers "unknown" from then on.
 const require = createRequire(import.meta.url);
 const files = new Map<string, Mmdb | null>();
@@ -81,7 +87,7 @@ const countryCode = (value: unknown) =>
 /** Country, region and city for an address. `cfCountry` is Cloudflare's header, used when the file has no answer. */
 export function placeOf(ip: string, cfCountry?: string): VisitPlace | undefined {
   const family = isIP(ip);
-  if (!family || reserved.check(ip, family === 6 ? "ipv6" : "ipv4") || networkOf(ip)) return;
+  if (isReservedAddress(ip) || networkOf(ip)) return;
   const row = lookup(`dbip-city-mmdb/dbip-city-ipv${family}.mmdb`, ip);
   const country = countryCode(row?.country_code) ?? countryCode(cfCountry);
   if (!country) return;

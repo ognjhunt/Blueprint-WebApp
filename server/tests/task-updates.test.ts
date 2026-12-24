@@ -71,6 +71,8 @@ beforeEach(async () => {
   vi.mocked(sendEmail).mockReset();
   const app = express();
   app.set("trust proxy", "loopback");
+  // These requests stand for the live site: from anywhere else a measured visit is one of ours.
+  app.use((req, _res, next) => { req.headers.host = "tryblueprint.io"; next(); });
   app.use(express.json());
   app.use("/api/task-updates", csrfProtection, router);
   app.use(publicJobPagesRouter());
@@ -1003,7 +1005,9 @@ it("returns one registration header for the first correct code across failures, 
     try {
       const res = await fetch(base + "/api/task-updates/verify", { method: "POST",
         headers: { "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test",
-          "x-forwarded-for": "192.0.2." + network, "x-fullshift-visit": context },
+          "x-forwarded-for": "192.0.2." + network, "x-fullshift-visit": context,
+          // A person's browser: the test's own client declares itself a script, and a script's visit converts nothing.
+          "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" },
         body: JSON.stringify({ request, code: proof }) });
       await res.arrayBuffer();
       return { status: res.status, header: res.headers.get("x-fullshift-conversion") };

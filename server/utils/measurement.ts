@@ -3,14 +3,18 @@ import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { z } from "zod";
+import { BRAND } from "../../client/src/data/brand";
 import { CLICK_TARGETS, CLIENT_EVENTS, DEVICES, MEASURE_PAGES, OUTCOMES,
-  type MeasurementEvent, type OutcomeName, type VisitContext } from "../../client/src/lib/measurementContract";
+  type InternalReason, type MeasurementEvent, type OutcomeName, type VisitContext, type VisitOrigin } from "../../client/src/lib/measurementContract";
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 import { forwardMeasurement, forwardMeta } from "./measurementVendors";
 import { logger } from "../logger";
 
 import { applyStaffClassifications } from "./measurementQa";
 import { isStaffQa } from "./staffQa";
+import { isStaffBrowser, isStaffNetwork, isStaffNetworkNow } from "./staffBrowser";
+import { originOf, placeOf, visitLocationOn } from "./visitOrigin";
+import { clientIp } from "./clientIp";
 
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 30;
@@ -38,7 +42,7 @@ const tags = z.strictObject({
 const visit = z.strictObject({
   analytics: z.boolean(), marketing: z.boolean(), replay: z.boolean(), page: z.enum(MEASURE_PAGES),
   visitor: uuid.optional(), session: uuid.optional(), returning: z.boolean().optional(), device: z.enum(DEVICES).optional(),
-  tags: tags.optional(),
+  tags: tags.optional(), automated: z.literal(true).optional(),
 });
 
 function validConsent(ctx: VisitContext) {
@@ -62,7 +66,7 @@ function readVisit(req: Request) {
 type CheckAttribution = { ad: string; notice: typeof CHECK_AD_NOTICE; internalTest?: true }
   | { internalTest: true; ad?: undefined; notice?: undefined };
 export function checkAttribution(req: Request): CheckAttribution | undefined {
-  const staff = isStaffQa(req);
+  const staff = isStaffQa(req) || isStaffBrowser(req);
   const ctx = readVisit(req);
   if (ctx?.analytics && testCampaign(ctx.tags)) return { internalTest: true };
   if (ctx?.analytics && ctx.checkAdNotice === CHECK_AD_NOTICE) {
@@ -131,6 +135,37 @@ export async function deleteExpiredMeasurements(now: number) {
   await batch.commit();
 }
 
+// A preview or another copy of the site is us, not a visitor.
+function notLiveSite(req: Request) {
+  if (process.env.NODE_ENV !== "production") return false;
+  const host = req.get("host")?.toLowerCase().replace(/(:\d+)?$/, "");
+  return !!host && !BRAND.hosts.some(live => live === host);
+}
+
+// Why a visit is ours, strongest first. A visit with no reason is a visitor's.
+function internalReason(req: Request, staffTest: boolean, staffNetwork: boolean): InternalReason | undefined {
+  if (staffTest) return "staff_test";
+  if (isStaffBrowser(req)) return "staff_browser";
+  if (staffNetwork) return "staff_network";
+  if (notLiveSite(req)) return "not_live_site";
+}
+
+// Ours and machines' visits go to no vendor. A hosting network can carry a person, so those still do.
+const forwardable = (internal?: InternalReason, origin?: VisitOrigin) => !internal && (!origin || origin === "cloud_network");
+
+function labels(internal?: InternalReason, origin?: VisitOrigin) {
+  return { ...(internal ? { internalTest: true as const, internalReason: internal } : {}), ...(origin ? { origin } : {}) };
+}
+
+// Looked up from the address for a visitor's page view or outcome. The address itself goes no further.
+function placeFields(req: Request, internal?: InternalReason) {
+  if (internal || !visitLocationOn()) return {};
+  try {
+    const place = placeOf(clientIp(req), req.get("cf-ipcountry"));
+    return place ? { place } : {};
+  } catch { return {}; }
+}
+
 function background(work: Promise<unknown>) {
   void work.catch(() => logger.warn("Could not deliver a website measurement"));
 }
@@ -139,14 +174,18 @@ export async function ingestMeasurement(req: Request) {
   if (!permitsMeasurement(req)) return "ignored";
   const parsed = publicMeasurement.safeParse(req.body);
   if (!parsed.success) return "invalid";
-  const internal = isStaffQa(req) || testCampaign(parsed.data.tags);
-  const event = { ...parsed.data, at: Date.now(), ...(internal ? { internalTest: true as const } : {}) };
+  const { automated, ...data } = parsed.data;
+  const staffTest = isStaffQa(req) || testCampaign(data.tags);
+  const internal = internalReason(req, staffTest, await isStaffNetwork(req));
+  const origin = originOf(req, automated);
+  const event: MeasurementEvent = { ...data, at: Date.now() };
   if (process.env.FULLSHIFT_REPLAY !== "on") {
     event.replay = false;
     delete event.x;
     delete event.y;
   }
-  if (await createEvent("client_" + event.id, event) && !internal && event.name !== "verification_started")
+  const stored = { ...event, ...labels(internal, origin), ...(event.name === "page_view" ? placeFields(req, internal) : {}) };
+  if (await createEvent("client_" + event.id, stored) && forwardable(internal, origin) && event.name !== "verification_started")
     background(forwardMeasurement(event));
   return "accepted";
 }
@@ -159,10 +198,13 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
     if (!OUTCOMES.includes(name)) return;
     const visit = readVisit(req);
     if (!visit) return;
-    const { checkAdNotice: _privateNotice, ...ctx } = visit;
+    const { checkAdNotice: _privateNotice, automated, ...ctx } = visit;
     if (process.env.FULLSHIFT_REPLAY !== "on") ctx.replay = false;
-    const internal = signup?.internalTest === true || isStaffQa(req) || testCampaign(ctx.tags);
-    const meta = !internal && ctx.marketing && META_OUTCOMES.has(name);
+    const internal = internalReason(req, signup?.internalTest === true || isStaffQa(req) || testCampaign(ctx.tags),
+      isStaffNetworkNow(req));
+    const origin = originOf(req, automated);
+    const vendors = forwardable(internal, origin);
+    const meta = vendors && ctx.marketing && META_OUTCOMES.has(name);
     if (!ctx.analytics && !meta) return;
     const id = stableKey ? dailyCapSubjectKey("measurement-" + name, stableKey) : randomUUID();
     // The new one-step endpoint has the same public receipt for duplicate, suppressed
@@ -174,14 +216,15 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
       return;
     }
     const signupOutcome = name === "email_verified" || name === "waitlist_joined";
-    const event = { ...ctx, id, name, ...(internal ? { internalTest: true as const } : {}), at: signupOutcome && signup?.at ? signup.at : Date.now() };
-    // Keep field completion on the first-party record only. Never forward it.
-    const stored: MeasurementEvent = signupOutcome && typeof signup?.cityProvided === "boolean"
-      ? { ...event, cityProvided: signup.cityProvided,
-          ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
-            ? { reviewPermission: REVIEW_PERMISSION } : {}) } : event;
+    const event = { ...ctx, id, name, at: signupOutcome && signup?.at ? signup.at : Date.now() };
+    // Keep field completion, the labels and the place on the first-party record only. Never forward them.
+    const stored: MeasurementEvent = { ...event, ...labels(internal, origin), ...placeFields(req, internal),
+      ...(signupOutcome && typeof signup?.cityProvided === "boolean"
+        ? { cityProvided: signup.cityProvided,
+            ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
+              ? { reviewPermission: REVIEW_PERMISSION } : {}) } : {}) };
     background(createEvent("outcome_" + id, stored).then(created => {
-      if (!created || internal) return;
+      if (!created || !vendors) return;
       background(forwardMeasurement(event));
       if (meta) background(forwardMeta(req, name, id, ctx.page));
     }));

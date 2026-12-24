@@ -128,16 +128,18 @@ it("issues and clears a short-lived signed staff marker only for a verified oper
     method: "POST", body: JSON.stringify({ enabled }), headers: { authorization: "ops", verified: "yes",
       "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid", ...headers },
   });
+  // Any verified staff request also marks the browser as staff's (`staffBrowser.ts`); this is the test marker.
+  const set = (response: Response) => response.headers.getSetCookie().find(value => value.startsWith("fs_staff_qa=")) ?? null;
   for (const headers of [{ authorization: "member" }, { authorization: "admin" }, { verified: "no" },
     { proof: "local" }, { "x-csrf-token": "invalid" }]) {
     const denied = await toggle(true, headers);
     expect(denied.status).toBe(403);
-    expect(denied.headers.has("set-cookie")).toBe(false);
+    expect(set(denied)).toBeNull();
   }
   const before = Date.now();
   const on = await toggle(true);
   expect(on.status).toBe(200);
-  const cookie = on.headers.get("set-cookie")!;
+  const cookie = set(on)!;
   expect(cookie).toMatch(/fs_staff_qa=\d{13}\.[a-f0-9]{40}; Path=\//);
   expect(cookie).toContain("SameSite=Lax");
   expect(cookie).not.toContain("HttpOnly");
@@ -150,6 +152,6 @@ it("issues and clears a short-lived signed staff marker only for a verified oper
   expect(marked(cookie, body.until)).toBe(false);
   const off = await toggle(false);
   expect(await off.json()).toEqual({ ok: true, enabled: false, until: null });
-  expect(off.headers.get("set-cookie")).toMatch(/fs_staff_qa=;.*1970/);
-  expect(marked(off.headers.get("set-cookie")!)).toBe(false);
+  expect(set(off)).toMatch(/fs_staff_qa=;.*1970/);
+  expect(marked(set(off)!)).toBe(false);
 });
