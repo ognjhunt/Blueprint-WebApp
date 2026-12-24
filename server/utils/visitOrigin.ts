@@ -6,15 +6,13 @@ import { createRequire } from "node:module";
 import { BlockList, isIP } from "node:net";
 import type { Request } from "express";
 import { isbot } from "isbot";
-import { legalEffectiveAtMs } from "../../client/src/lib/legalAcceptance";
+import { legalEffectiveAtMs, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import type { VisitOrigin, VisitPlace } from "../../client/src/lib/measurementContract";
 import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { clientIp } from "./clientIp";
 import { openMmdb, type Mmdb } from "./mmdbReader";
 
-/** The Privacy Policy version that says an approximate place is recorded. */
-const VISIT_LOCATION_PRIVACY_VERSION = "2027-01-02.1";
-
+/** Off until it is switched on and the Privacy Policy version that says a place is recorded has taken effect. */
 export function visitLocationOn(now = Date.now()) {
   return process.env.FULLSHIFT_VISIT_LOCATION === "on" && now >= legalEffectiveAtMs(VISIT_LOCATION_PRIVACY_VERSION);
 }
@@ -85,15 +83,14 @@ const cityName = (value: unknown) => typeof value === "string" ? placeName(value
 const countryCode = (value: unknown) =>
   typeof value === "string" && /^[A-Z]{2}$/.test(value) && value !== "XX" ? value : undefined;
 
-/** Country, region and city for an address. `cfCountry` is Cloudflare's header, used when the file has no answer. */
-export function placeOf(ip: string, cfCountry?: string): VisitPlace | undefined {
+/** Country, region and city for an address, from the file on this server only: the Privacy Policy says so. */
+export function placeOf(ip: string): VisitPlace | undefined {
   const family = isIP(ip);
   if (isReservedAddress(ip) || networkOf(ip)) return;
   const row = lookup(`dbip-city-mmdb/dbip-city-ipv${family}.mmdb`, ip);
-  const country = countryCode(row?.country_code) ?? countryCode(cfCountry);
+  const country = countryCode(row?.country_code);
   if (!country) return;
-  const fromFile = country === row?.country_code;
-  const region = !fromFile ? undefined : country === "US" ? usStateCodeOf(row?.state1) ?? undefined : placeName(row?.state1);
-  const city = fromFile ? cityName(row?.city) : undefined;
+  const region = country === "US" ? usStateCodeOf(row?.state1) ?? undefined : placeName(row?.state1);
+  const city = cityName(row?.city);
   return { country, ...(region ? { region } : {}), ...(city ? { city } : {}) };
 }

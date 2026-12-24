@@ -161,7 +161,7 @@ function labels(internal?: InternalReason, origin?: VisitOrigin) {
 function placeFields(req: Request, internal?: InternalReason) {
   if (internal || !visitLocationOn()) return {};
   try {
-    const place = placeOf(clientIp(req), req.get("cf-ipcountry"));
+    const place = placeOf(clientIp(req));
     return place ? { place } : {};
   } catch { return {}; }
 }

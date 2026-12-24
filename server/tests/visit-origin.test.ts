@@ -52,9 +52,9 @@ describe("placeOf", () => {
     expect(placeOf("81.2.69.142")).toEqual({ country: "GB", region: "England", city: "London" });
   });
 
-  it("gives nothing for reserved, Meta and hosting addresses, whatever the header says", () => {
+  it("gives nothing for reserved, Meta and hosting addresses", () => {
     for (const ip of ["10.0.0.1", "127.0.0.1", "192.168.1.4", "100.64.0.1", "::1", "fd00::1", "31.13.24.1", "3.5.140.2", "unknown"])
-      expect(placeOf(ip, "US"), ip).toBeUndefined();
+      expect(placeOf(ip), ip).toBeUndefined();
   });
 
   async function withFile(lookup: (ip: string) => unknown) {
@@ -80,15 +80,14 @@ describe("placeOf", () => {
     expect(Object.keys(cities).map(ip => place(ip)?.city)).toEqual(["Los Angeles", "Houston", "Cambridge", undefined]);
   });
 
-  it("falls back to Cloudflare's country header, and fails open without its files", async () => {
+  it("gives nothing when its files have no answer, and fails open without them", async () => {
     const empty = await withFile(() => undefined);
-    expect(empty("73.0.0.1", "DE")).toEqual({ country: "DE" });
-    for (const header of ["XX", "T1", "Germany", "", undefined]) expect(empty("73.0.0.1", header)).toBeUndefined();
+    expect(empty("73.0.0.1")).toBeUndefined();
     vi.resetModules();
     vi.doMock("../utils/mmdbReader", () => ({ openMmdb: () => { throw new Error("missing"); } }));
     const broken = await import("../utils/visitOrigin");
     expect(broken.networkOf("31.13.24.1")).toBeUndefined();
-    expect(broken.placeOf("73.0.0.1", "DE")).toEqual({ country: "DE" });
+    expect(broken.placeOf("73.0.0.1")).toBeUndefined();
   });
 });
 
