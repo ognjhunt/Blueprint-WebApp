@@ -20,7 +20,8 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
  * children once, when the first is inserted into it with no `src`; changing them afterwards does nothing. So each video is
  * given its sources one time. The hero card has none in the prerendered HTML, so the scripts that wake the page are not slowed
- * by a video download: only the first clip's poster is there (preloaded from the head). Once hydrated and seen, the active clip
+ * by a video download, and no video has its poster there: a wide screen draws the first one behind the video (preloaded from
+ * the head), a phone fetches it once the page is running. Once hydrated and seen, the active clip
  * is given its sources. There is no `autoplay` attribute anywhere; the effect plays the clip unless paused (reduced motion).
  * The card keeps one `<video>` per clip, stacked; only the active one shows and plays. Once the active clip can play
  * through and is half watched, and only while the card is in view, the next clip is given its sources and buffers, so the turn
@@ -104,6 +105,9 @@ function ClipStack({ clips, active, paused, replay, onEnded, onPlay, onPlaying, 
   const visible = useSeen(box, { threshold: HERO_VIDEO_THRESHOLD });
   const [ready, setReady] = useState<ReadonlySet<number>>(() => new Set());
   const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set());
+  // The served page and the first client render give no video a poster (the frame's `--poster` draws it on a wide screen).
+  const [running, setRunning] = useState(false);
+  useEffect(() => { setRunning(true); }, []);
   const next = (active + 1) % clips.length;
   const gets = (i: number) => given.has(i) || (i === active && visible) || (i === next && visible && ready.has(active));
   const through = useRef(new Set<number>());
@@ -124,13 +128,13 @@ function ClipStack({ clips, active, paused, replay, onEnded, onPlay, onPlaying, 
     });
   }, [active, visible, paused]);
   return (
-    <div className="clip-media" ref={box}>
+    <div className="clip-media clip-postered" ref={box} style={{ "--poster": `url(${clipPoster(clips[active].slug)})` } as React.CSSProperties}>
       {clips.map((clip, i) => {
         const shown = i === active;
         const has = gets(i);
         return (
           <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
-            muted playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
+            muted playsInline preload={has ? "auto" : "none"} poster={running && (has || shown) ? clipPoster(clip.slug) : undefined}
             onEnded={() => { if (shown) onEnded(); }} onPlay={() => { if (shown) onPlay(); }} onPlaying={() => { if (shown) onPlaying(); }}
             aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
             onCanPlayThrough={() => { through.current.add(i); }}

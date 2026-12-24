@@ -221,6 +221,15 @@ describe("Minimal sign in", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries in a short time. Wait a minute and try again.");
     fetchMock.mockRestore();
   });
+  it("says a dropped connection in the site's words, not the browser's", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<Login />);
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "team@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The link could not be sent. Try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
+    fetchMock.mockRestore();
+  });
   it("points the quiet line at the one box: its link focuses the email field", async () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());

@@ -58,6 +58,22 @@ it("opens once on request, restores details, and saves without consent or measur
       priority: "safety", followUp: { question: "How tall?", answer: "Four layers" } } });
 });
 
+it("opens the closed sections around a value that is not allowed, so the browser can show its message", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(
+    { kind: "palletizing", task: "Stack plain cartons", city: "Bastrop", state: "TX", editToken }))));
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByRole("button", { name: "Open saved answers" }));
+  await screen.findByText("Stack plain cartons");
+  const field = document.querySelector<HTMLInputElement>('[name="setupMaximum"]')!;
+  const sections: HTMLDetailsElement[] = [];
+  for (let section = field.closest("details"); section; section = section.parentElement?.closest("details") ?? null) sections.push(section);
+  expect(sections.length).toBeGreaterThan(0);
+  for (const section of sections) section.open = false;
+  fireEvent.change(field, { target: { value: "-5" } });
+  fireEvent.invalid(field);
+  expect(sections.map(section => section.open)).toEqual(sections.map(() => true));
+});
+
 it("offers the stop-code page when a link has expired or already been used", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 409 })));
   render(<WaitlistEditor token={token} />);

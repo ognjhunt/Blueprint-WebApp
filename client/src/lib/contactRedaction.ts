@@ -21,7 +21,7 @@
  * first; the text the other side reads shows it so.
  */
 import { BRAND } from "../data/brand";
-import { CALLED_NEARBY, NUMBER_TO_REACH, amountRange } from "./amountRange";
+import { CALLED_NEARBY, NUMBER_TO_REACH, amountRange, sizeList } from "./amountRange";
 
 export const REMOVED = "[removed]";
 
@@ -113,7 +113,7 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false; // an ISO date
   if (!wide && /^\d{1,3}(?:[ ,.]\d{3})+$/.test(text)) return false; // thousands: "1 200 000", "1.200.000"
   if (wide) {
-    if (ordinaryFigures(text, preceding)) return false;
+    if (ordinaryFigures(text, preceding) || sizeList(text, following, preceding)) return false;
     // An ISO date with its hour ("2026-11-12 09" of "2026-11-12 09:00").
     if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}$/.test(text)) return false;
     // Thousands with commas ("1,200,000", "1,200,000.50").

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { sharedOpenNowScan } from "./openNowDemand";
+import { sharedOpenNowScan, refreshSharedOpenNowScan } from "./openNowDemand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
 import { jobTitleForDisplay, type LibraryJobStage, type PublicLiveJob, type TaskBrowseCard, type TaskCardDetail } from "../../client/src/types/taskBrowse";
@@ -310,6 +310,7 @@ export async function listOpenNowRows(options: { shared?: boolean } = {}): Promi
 
 /** The listed jobs as "Open now" and the public pages' count share them (`sharedOpenNowScan`). */
 export const sharedOpenNowEntries = () => sharedOpenNowScan(readOpenNow);
+export const refreshOpenNowEntries = () => refreshSharedOpenNowScan(readOpenNow);
 async function readOpenNow() {
   return { atMs: Date.now(), entries: await listOpenNowEntries() };
 }

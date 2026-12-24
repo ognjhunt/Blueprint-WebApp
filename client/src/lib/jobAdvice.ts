@@ -1,7 +1,7 @@
 import type { OfferJobType } from "./pilotOffers";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Goal } from "./checkModel";
-import { CALLED_NEARBY, withoutAmountRanges } from "./amountRange";
+import { CALLED_NEARBY, withoutAmountRanges, withoutPlainFigures } from "./amountRange";
 
 // Independent of posting and email consent. A new purpose or provider needs a
 // new notice and version. Only the reviewed task goes to the model, and beside
@@ -133,12 +133,25 @@ const withRatesInWords = (text: string) => text.replace(RATE_AT, (found, before:
   return CALLED_NEARBY.test(`${preceding} at`) || NETWORK_NEARBY.test(preceding) ? found : `${before} at ${figure}`;
 });
 
+/** The privacy screen alone: nothing that is plainly a way to reach someone, and no longer than a check takes. */
+export function noContactShapes(raw: string) {
+  const text = raw.normalize("NFKC");
+  return text.length <= REVIEW_LIMIT
+    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(withRatesInWords(text))
+    && !/(?:\d[\s().+-]*){7}/.test(withoutPlainFigures(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `))))
+    && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
+}
+
+/**
+ * Whether a job's words say enough to check: three letters, so "Packing" is checked as "Packing." is. Not a privacy rule.
+ * The letters are a to z, which are the ones the address rules read.
+ */
+export const enoughToCheck = (raw: string) => (raw.normalize("NFKC").match(/[a-z]/gi)?.length ?? 0) >= 3;
+
+/** For a sentence that is shown or stored (a model's, or a staff member's): more than a word, and clear of the screen. */
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
-  return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
-    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(withRatesInWords(text))
-    && !/(?:\d[\s().+-]*){7}/.test(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `)))
-    && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
+  return text.length >= 8 && /[a-z]/i.test(text) && noContactShapes(text);
 }
 
 // Recognize follow-up answers in the description.

@@ -633,3 +633,9 @@ it("attributes the site's throughput to the crew when a robot action ends with t
   expect((await review("Your team handles {volume}. An arm could pack jars.")).approach)
     .toBe("Your team handles 900 orders per day. An arm could pack jars.");
 });
+it.each(["Packing", "Welding", "Sewing", "Laundry"])("takes the one work word %s", word => {
+  expect(adviceRequest.safeParse({ task: word, consent: ADVICE_VERSION }).success).toBe(true);
+});
+it.each(["ab", "12345", "\u6298\u53e0\u6bdb\u5dfe", "a@b.co", "555-222-9111"])("still does not take %s", words => {
+  expect(adviceRequest.safeParse({ task: words, consent: ADVICE_VERSION }).success).toBe(false);
+});

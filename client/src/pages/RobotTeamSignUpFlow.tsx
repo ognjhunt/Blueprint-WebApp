@@ -10,6 +10,15 @@ import { invitationFromSearch, invitationRequest, type AccountInvitation } from 
 import { friendlyAuthError } from "@/lib/siteClaim";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { authReturnPath } from "@/lib/authReturnPath";
+import { messageOf } from "@/lib/messageOf";
+
+/** Said when the invitation could not be checked at all: a dropped connection, or a server that could not answer. */
+const INVITATION_UNCHECKED = "We could not check your invitation. Try again.";
+/** The server's own refusal of the invitation: a plain `Error` with an answer other than "later" (429 or 5xx). */
+const refused = (failure: unknown) => {
+  const status = (failure as { status?: number } | null)?.status ?? 0;
+  return failure instanceof Error && Object.getPrototypeOf(failure) === Error.prototype && status !== 429 && status < 500;
+};
 
 /**
  * Public URLs collect interest; only a current server-approved invitation shows the setup. The invitation reached this
@@ -29,6 +38,10 @@ export default function RobotTeamSignUpFlow() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsNewLink, setNeedsNewLink] = useState(false);
+  // The invitation could not be checked: it may well be good, so the page offers the check again, not a new link.
+  const [unchecked, setUnchecked] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [newLinkStatus, setNewLinkStatus] = useState("");
   const account = useRef<User | null>(null);
   const pending = useRef(false);
@@ -40,9 +53,18 @@ export default function RobotTeamSignUpFlow() {
       if (!active) return;
       setInvitation(data); setName(data.name); setOrganization(data.organization);
       void import("@/lib/firebase").catch(() => undefined);
-    }).catch(failure => { if (active) { setError(failure.message); setNeedsNewLink(true); } }).finally(() => { if (active) setChecking(false); });
+    }).catch(failure => {
+      if (!active) return;
+      if (!refused(failure)) { setError(INVITATION_UNCHECKED); setUnchecked(true); return; }
+      setError(failure.message); setNeedsNewLink(true);
+    }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
-  }, [token]);
+  }, [token, attempt]);
+  // "Try again" goes with the page it was on, so the new page's heading takes the focus it held.
+  useEffect(() => { if (attempt && !checking) heading.current?.focus(); }, [attempt, checking]);
+  function checkAgain() {
+    setError(""); setUnchecked(false); setChecking(true); setAttempt(count => count + 1);
+  }
 
   async function newLink() {
     if (pending.current || !token) return;
@@ -51,7 +73,7 @@ export default function RobotTeamSignUpFlow() {
       const data = await invitationRequest<{ message: string }>("renew", token);
       setError(""); setNewLinkStatus(data.message);
     } catch (failure: any) {
-      setError(failure.message || "The link could not be sent. Try again shortly.");
+      setError(messageOf(failure, "The link could not be sent. Try again shortly."));
     } finally { pending.current = false; setBusy(false); }
   }
 
@@ -122,15 +144,16 @@ export default function RobotTeamSignUpFlow() {
         them; the cost is that on those shorter pages the footer sits just below the screen rather than at its foot. */}
     <AuthLayout held={Boolean(token)}>
       {checking ? <h1 key="checking">Checking your invitation</h1> : <Fragment key="checked">
-      <h1>{invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"}</h1>
+      <h1 ref={heading} tabIndex={-1}>{invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : unchecked ? "Your invitation" : "Access by invitation"}</h1>
       {!invitation ? <>
         {!token && <p className="auth-description">Deployment companies request access first.</p>}
         {!token && <div className="auth-form">
           <a className="auth-primary" href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a>
           <a className="auth-google" href="/post">{SITE_ACTION}</a>
         </div>}
-        {token && <div className="auth-form">{newLinkButton}</div>}
-        <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>
+        {token && <div className="auth-form">{unchecked
+          ? <button className="auth-primary" type="button" onClick={checkAgain}>Try again</button> : newLinkButton}</div>}
+        {!unchecked && <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>}
       </> : invitation.accountExists ? <>
         <p className="auth-description">{invitation.organization ? <><strong>{invitation.organization}</strong> is approved</> : "Your company is approved"} and its account is set up. Sign in to see jobs.</p>
         {!newLinkStatus && <div className="auth-form">

@@ -975,6 +975,17 @@ describe("a signed-out visitor on a job's page (C-3, owner-approved 2026-11-30)"
     expect(path).toBe("/api/robot-team-access/sign-in-link");
     expect(JSON.parse(String(init.body))).toEqual({ email: "team@example.test", next: "/jobs/job-1" });
   });
+
+  it("says a dropped connection under the sign-in box in the site's words, not the browser's", async () => {
+    auth.currentUser = null;
+    render(<CompanyJob />);
+    const ask = await screen.findByRole("form", { name: "Email me a sign-in link" });
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.change(within(ask).getByLabelText("Email"), { target: { value: "team@example.test" } });
+    fireEvent.click(within(ask).getByRole("button", { name: "Email me a sign-in link" }));
+    expect(await within(ask).findByRole("alert")).toHaveTextContent("The link could not be sent. Try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
+  });
 });
 
 describe("opening a job from its email", () => {

@@ -83,6 +83,32 @@ describe("invitation-only account creation", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Email me a new link" })).not.toBeInTheDocument();
   });
+  it.each([
+    ["a dropped connection", new TypeError("Failed to fetch")],
+    ["a busy server", Object.assign(new Error("Account invitations are temporarily unavailable. Please try again."), { status: 503 })],
+    ["the rate limit", Object.assign(new Error("We could not check your invitation. Please try again."), { status: 429 })],
+  ])("keeps a good invitation good after %s: it says so and checks again on a press", async (_what, failure) => {
+    mocks.invitation.mockRejectedValueOnce(failure);
+    window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation"); render(<BusinessSignUpFlow />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("We could not check your invitation. Try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
+    expect(screen.queryByRole("button", { name: "Email me a new link" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const heading = await screen.findByRole("heading", { name: "Create your account" });
+    expect(heading).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.invitation).toHaveBeenLastCalledWith("inspect", "signed-invitation");
+  });
+  it("says a new link could not be sent in the site's words when the connection drops", async () => {
+    mocks.invitation.mockImplementation(async (path: string) => {
+      if (path === "renew") throw new TypeError("Failed to fetch");
+      throw new Error("This invitation link no longer works. Use the link on this page to get a new one.");
+    });
+    window.history.replaceState({}, "", "/signup/business?invitation=invalid"); render(<BusinessSignUpFlow />);
+    fireEvent.click(await screen.findByRole("button", { name: "Email me a new link" }));
+    expect(await screen.findByText("The link could not be sent. Try again shortly.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
+  });
   it("locks identity and team type to the server invitation despite query overrides", async () => {
     window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation&buyerType=site_operator&email=attacker@example.com");
     render(<BusinessSignUpFlow />); await screen.findByRole("heading", { name: "Create your account" });

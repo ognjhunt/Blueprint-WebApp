@@ -99,6 +99,14 @@ describe("the account's one list of jobs", () => {
     expect(screen.queryByRole("button", { name: "Opening…" })).not.toBeInTheDocument();
   });
 
+  it("says a dropped connection in the site's words, not the browser's", async () => {
+    request.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<Overview />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open your job page" })));
+    expect(screen.getByRole("alert")).toHaveTextContent("The job page could not be opened. Please try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
+  });
+
   it("shows a retryable error when the server returns no link", async () => {
     request.mockResolvedValue({});
     const navigate = vi.spyOn(window.location, "assign").mockImplementation(() => {});

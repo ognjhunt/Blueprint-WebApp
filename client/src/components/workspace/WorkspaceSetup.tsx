@@ -8,6 +8,7 @@ import type { WorkspaceAccountSetup } from "@/types/workspace";
 import { TERMS_URL, PRIVACY_URL } from "@/lib/legalAcceptance";
 import { POSTING_OPEN } from "@/lib/client-env";
 import { NO_ACCOUNT_TO_CHECK, SITE_ACTION } from "@/lib/publicCopy";
+import { messageOf } from "@/lib/messageOf";
 
 export function WorkspaceSetup({ manage = false }: { manage?: boolean }) {
   const query = useWorkspaceAccountSetup();
@@ -20,7 +21,8 @@ export function WorkspaceSetup({ manage = false }: { manage?: boolean }) {
   if (query.error)
     return (
       <div className="ws-alert" role="alert">
-        <p>{query.error.message}</p>
+        <p>{query.error instanceof WorkspaceRequestError ? query.error.message
+          : messageOf(query.error, "We could not load your account. Please try again.")}</p>
         <button
           type="button"
           className="ws-link"
@@ -111,9 +113,9 @@ function SetupForm({
             );
           } catch (failure) {
             setError(
-              failure instanceof Error
+              failure instanceof WorkspaceRequestError
                 ? failure.message
-                : "Could not save your account. Please try again.",
+                : messageOf(failure, "Could not save your account. Please try again."),
             );
             if (
               failure instanceof WorkspaceRequestError &&

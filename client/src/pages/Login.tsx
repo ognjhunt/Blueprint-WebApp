@@ -10,6 +10,7 @@ import { siteDataBlocked, SITE_DATA_NEEDED } from "@/lib/sessionValue";
 import { applicationHref, currentClaimKey } from "@/lib/claimListing";
 import { REQUEST_ACCESS } from "@/lib/publicCopy";
 import { friendlyAuthError } from "@/lib/siteClaim";
+import { messageOf } from "@/lib/messageOf";
 import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
   stripSignInLinkFromAddress } from "@/lib/companySignInLink";
@@ -158,7 +159,7 @@ export default function Login() {
       // ask: a job's page is the job a company's link opens, on any device (C-3).
       setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath, fleet) || null);
     } catch (error) {
-      setLinkError(error instanceof Error ? error.message : LINK_ASK_FAILED);
+      setLinkError(messageOf(error, LINK_ASK_FAILED));
     } finally {
       setIsLoading(false);
     }

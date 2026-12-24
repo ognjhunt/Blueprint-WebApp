@@ -1120,7 +1120,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     setCheckAsked("clarification");
   }
 
-  const waiting = !ready && !!jobFromHandoff();
+  // Only for this page's own press, held in memory: after a reload there is none, and the first draw is the built page.
+  const waiting = !ready && !!homeCheck();
   // The heading names what the visitor is doing ("Check the job first", owner, 2026-12-16); the form's name and the tab's
   // title follow it.
   const heading = compact ? "Your results" : !canPost || (!pending && !taskEmpty && !pickedShown) ? "Check your job" : "Post a job";

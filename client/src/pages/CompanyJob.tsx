@@ -63,6 +63,7 @@ import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import "@/components/workspace/workspaceStyles";
 import { simulationPackageLines } from "@/lib/simulationContents";
+import { messageOf } from "@/lib/messageOf";
 import { COMPANY_NOTE_DRAFT_PREFIX } from "@/lib/companyNoteDraft";
 import { calendarDateInWords, momentInWords } from "@/lib/dateWords";
 // three.js comes with the 3D view, only for a job that has one, and only once a company opens it.
@@ -154,7 +155,7 @@ function SignInLinkAsk({ jobId, link, label }: { jobId: string; link: string | n
     if (!link && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setProblem(email.trim() ? "Enter a valid email address." : "Enter your email."); return; }
     setBusy(true); setProblem(null); setAnswer(null);
     try { setAnswer(await askForCompanySignInLink(link ? { link } : { email: email.trim() }, next) || null); }
-    catch (error) { setProblem(error instanceof Error && error.message ? error.message : LINK_ASK_FAILED); }
+    catch (error) { setProblem(messageOf(error, LINK_ASK_FAILED)); }
     finally { setBusy(false); }
   }
   const said = <>{answer && <p role="status">{answer}</p>}{problem && <p role="alert" id={`company-job-link-ask-${link ? "link" : "email"}`}>{problem}</p>}</>;

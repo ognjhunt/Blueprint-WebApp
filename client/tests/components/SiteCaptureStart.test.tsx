@@ -284,6 +284,33 @@ describe("on a phone, the panel on who sees the site's details waits unseen unti
     }
   });
 
+  // Reload or Back after a home-page check: history still holds those words, and no check of this page is waiting. The
+  // waiting screen was drawn over the prerendered page, which was thrown away with whatever had been typed into it.
+  it("adopts the prerendered page after a reload that history still remembers, keeping what was typed", async () => {
+    window.history.replaceState({ bpJob: "Sort returns by condition" }, "", "/post");
+    const container = document.createElement("div");
+    const served = window.history.state;
+    window.history.replaceState(null, "");
+    container.innerHTML = renderToString(<SiteCaptureStart />);
+    window.history.replaceState(served, "");
+    document.body.appendChild(container);
+    const box = container.querySelector<HTMLTextAreaElement>("#start-task")!;
+    box.value = "Load trays into the washer";
+    const mismatch = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => { root = hydrateRoot(container, <SiteCaptureStart />, { onRecoverableError: mismatch }); });
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(container.querySelector("#start-task")).toBe(box);
+      expect(box).toHaveValue("Load trays into the washer");
+      expect(container).not.toHaveTextContent("Checking your job");
+    } finally {
+      act(() => root?.unmount());
+      container.remove();
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("is not marked in a form the page's script draws itself, in both consent modes", async () => {
     for (const short of [true, false]) {
       consentSwitch.short = short;
