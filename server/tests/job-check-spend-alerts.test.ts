@@ -35,7 +35,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/job-check`;
 });
 afterAll(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); });
-beforeEach(() => { seams.alert.mockClear(); seams.advice.mockReset().mockResolvedValue({ ok: true }); });
+beforeEach(() => { vi.stubEnv("SLACK_WEBHOOK_URL", "https://hooks.invalid/x"); seams.alert.mockClear(); seams.advice.mockReset().mockResolvedValue({ ok: true }); });
 const check = () => fetch(base, { method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ task, consent: ADVICE_VERSION }) }).then(response => response.status);
 

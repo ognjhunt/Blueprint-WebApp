@@ -23,12 +23,16 @@ const router = Router();
 // (counts only, never a visitor's words) when that money is gone and when this
 // process runs far more checks than people would. Nobody is refused.
 const CHECKS_AN_HOUR_ALERT = 500;
+// With no Slack webhook there is nobody to tell, and the check's own log line already says why it failed.
+const tellOps = (key: string, message: string) => {
+  if (process.env.SLACK_WEBHOOK_URL) void sendRateLimitedOpsAlert(key, message);
+};
 let checkHour = 0;
 let checksThisHour = 0;
 function countPaidCheck() {
   const hour = Math.floor(Date.now() / 3_600_000);
   if (hour !== checkHour) { checkHour = hour; checksThisHour = 0; }
-  if (++checksThisHour > CHECKS_AN_HOUR_ALERT) void sendRateLimitedOpsAlert("job_check_volume",
+  if (++checksThisHour > CHECKS_AN_HOUR_ALERT) tellOps("job_check_volume",
     `:warning: Fullshift job check: more than ${CHECKS_AN_HOUR_ALERT} paid checks started this hour. None are refused; check the OpenAI spend.`);
 }
 router.post("/", async (req, res) => {
@@ -81,7 +85,7 @@ router.post("/", async (req, res) => {
     if (controller.signal.aborted) return;
     const timeout = failure.reason === "timeout";
     logger.warn({ event: "job_review_failed", timeout, ...failure }, "Job review unavailable");
-    if (failure.reason === "quota" || failure.reason === "credits") void sendRateLimitedOpsAlert("job_check_provider_exhausted",
+    if (failure.reason === "quota" || failure.reason === "credits") tellOps("job_check_provider_exhausted",
       `:rotating_light: Fullshift job check is down for every visitor: OpenAI says ${failure.reason}. Check the project's limit and billing.`);
     return res.sendStatus(timeout ? 504 : 503);
   }
