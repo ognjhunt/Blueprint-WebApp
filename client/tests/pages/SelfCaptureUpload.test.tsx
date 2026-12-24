@@ -857,6 +857,21 @@ describe("retained video processing recovery", () => {
     expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
   });
 
+  // Finding F7-9: a refused file left a phone in the existing-file mode, with no camera until the address was edited.
+  it("gives a phone its camera back after a file is refused outright, also after a retry", async () => {
+    setUserAgent(PHONE_UA);
+    videoUpload.send.mockResolvedValueOnce({ status: "failed", message: "This browser could not read the video." })
+      .mockResolvedValueOnce({ status: "failed", message: "This file does not look like a video.", final: true });
+    vi.stubGlobal("MediaRecorder", class { static isTypeSupported() { return true; } });
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Open the camera" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["text"], "notes.mp4")] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Try the selected video again" }));
+    expect(await screen.findByText("This file does not look like a video.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Open the camera" })).toBeVisible();
+    expect(window.location.search).not.toContain("video=existing");
+  });
+
   // Owner, 2026-12-02: frame extraction reads 1,000,000,000 bytes inline, and the site took up to 2 GiB, so a larger video
   // read "Got it. Your video is saved." and its job was later ended. The file's size is checked in the browser the moment
   // it is chosen: said plainly, nothing sent, the page not moved to an upload, and the same file not offered again.

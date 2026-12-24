@@ -396,6 +396,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const [fileName, setFileName] = useState<string | null>(null);
   const [existingVideoOnly, setExistingVideoOnly] = useState(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("video") === "existing");
+  // Whether the link was opened for a video already made: a refused file must not leave the page that way otherwise.
+  const openedForExistingVideo = useRef(existingVideoOnly);
   const selectedFile = useRef<File | null>(null);
   const operationInFlight = useRef(false);
   const [retryingProcessing, setRetryingProcessing] = useState(false);
@@ -747,6 +749,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           // "Video received." replaces the button the keyboard was on: it takes focus (stress test H-22).
           if (outcome.status !== "failed") { receivedLine.arm(); setVideoJustSent(true); }
           setUpload(outcome);
+          // Refused for good: the camera comes back, as before the file was chosen.
+          if (outcome.status === "failed" && outcome.final && !openedForExistingVideo.current) {
+            setExistingVideoOnly(false);
+            existingUrl.searchParams.delete("video");
+            window.history.replaceState(window.history.state, "", existingUrl);
+          }
         }
       } finally { if (linkGeneration.current === generation) operationInFlight.current = false; }
     },
