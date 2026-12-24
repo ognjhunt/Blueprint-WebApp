@@ -151,10 +151,14 @@ export async function publicMarkUrl(companyId: string, company: Data | undefined
 
 export interface Listed { companyId: string; company: Data; offer: Data; slug: string }
 
+/** Whether the last read of the published offers stopped at its limit, so a company may be missing from the list. */
+let listCutShort = false;
+
 /** Every listed company, in name order. Reads only; also read by the job offers a described job sees (`publicJobOffers.ts`). */
 export async function readListed(): Promise<Listed[]> {
   const store = requireDb();
   const published = await publishedOfferRecords(store, OFFER_READ_LIMIT);
+  listCutShort = published.length >= OFFER_READ_LIMIT;
   const candidates = published.filter(doc => COMPANY_ID.test(doc.id) && listingOffersOf(doc.data()).length > 0);
   const rows = await Promise.all(candidates.map(async doc => ({ companyId: doc.id, offer: doc.data() as Data,
     company: (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id).get()).data() as Data | undefined })));
@@ -196,9 +200,20 @@ const matches = (card: CompanyCard, filters: CompanyFilters) => (!filters.kind |
   // A company whose offers do not say where they work ("not_stated") is not listed under a state it never named.
   && (!filters.state || card.states === "all_us" || (Array.isArray(card.states) && card.states.includes(filters.state)));
 
+const publicCards = () => cachedPublicCompanies(async () => Promise.all((await readListed()).map(cardOf)));
+
+/**
+ * Whether a company page exists, for the page's status code, from the list held for a minute, so a page view costs no
+ * read of its own. `null` where the list cannot say (it was cut short at its limit).
+ */
+export async function companyPageListed(slug: string): Promise<boolean | null> {
+  const cards = await publicCards();
+  return cards.some(card => card.slug === slug) ? true : listCutShort ? null : false;
+}
+
 /** One page of the public list, filtered (`/api/public/companies`). The cards are read at most once a minute. */
 export async function listPublicCompanies(filters: CompanyFilters, page: number): Promise<CompanyListPage> {
-  const cards = await cachedPublicCompanies(async () => Promise.all((await readListed()).map(cardOf)));
+  const cards = await publicCards();
   const kept = cards.filter(card => matches(card, filters));
   const start = Math.max(0, page) * COMPANIES_PAGE_SIZE;
   const companies = kept.slice(start, start + COMPANIES_PAGE_SIZE);

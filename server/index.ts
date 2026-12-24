@@ -31,6 +31,7 @@ import {
   getPublicAssetPath,
 } from "./utils/public-artifacts";
 import { publicJobPagesRouter } from "./routes/public-job-pages";
+import { companyPageRouter } from "./routes/company-page";
 import { buildContentSecurityPolicy } from "./utils/contentSecurityPolicy";
 import { serveMetaPixelFrame } from "./utils/metaPixelFrame";
 import { META_FRAME_PATH } from "../client/src/lib/metaMeasurement";
@@ -279,6 +280,8 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor }));
 
   // The public job pages, /jobs.json and the sitemap with every open job (owner, 2026-12-08), each limited per address.
   app.use(publicJobPagesRouter({ limiter: publicJobPagesLimiter }));
+  // A company page that does not exist answers 404.
+  app.use(companyPageRouter());
 
   app.get("/sitemap.xml", (_req, res) => {
     if (fs.existsSync(sitemapPath)) {
