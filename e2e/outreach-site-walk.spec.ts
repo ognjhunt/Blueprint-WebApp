@@ -1,8 +1,9 @@
 /**
  * Outreach audit, 2026-11-27: a site's journey walked in a browser against the local stack, as a person at a site
  * would, desktop and phone, for what the core journey (`site-answer-journey.spec.ts`) does not reach:
- * - the simulation section once a room-only package is delivered, and after the job's window ends (gap 5; fixed
- *   2026-11-27: the page says it is the room with nothing in it set up as a separate object, and stays "ready" after the window ends);
+ * - the page once a room-only package is delivered, and after the job's window ends. Simulation is switched off (owner,
+ *   2026-12-24): neither is said anywhere on it. What the page says about a delivered package (gap 5, 2026-11-27) is
+ *   covered with the switch on in `client/tests/components/SiteAnswer.test.tsx`;
  * - what the withdrawal tells the site about the copy Fullshift keeps;
  * - a draft started with no video;
  * - a video over the upload limit (only when the server runs with a small `SELF_CAPTURE_MAX_UPLOAD_BYTES`, passed to
@@ -26,7 +27,11 @@ import { pickSitePlace } from "./helpers/sitePlace";
 
 const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
 const db = () => getFirestore(getApps()[0] ?? initializeApp({ projectId: PROJECT }));
-const simulationSection = (page: Page) => page.locator("#site-job-simulation").locator("xpath=..");
+// The recording statement under a share button still names a simulation until the owner approves its new words.
+const noSimulationSection = async (page: Page) => {
+  await expect(page.locator("#site-job-simulation")).toHaveCount(0);
+  await expect(page.locator(".jp-chapter-packet, .jp-chapter-first-look").filter({ hasText: /simulation of your site|3D view/i })).toHaveCount(0);
+};
 
 function roomOnlyPackage(captureId: string) {
   const value = { schema_version: "website_company_simulation.v1", capture_id: captureId,
@@ -41,7 +46,7 @@ function roomOnlyPackage(captureId: string) {
 const pageText = async (page: Page) => (await page.locator("main, body").first().innerText()).replace(/\s+/g, " ");
 
 for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-  test(`${label}: the site's page from video to a room-only simulation, the window's end, and withdrawal`, async ({ page, request }) => {
+  test(`${label}: the site's page from video to a delivered room-only package, the window's end, and withdrawal`, async ({ page, request }) => {
     test.setTimeout(240_000);
     await page.setViewportSize(viewport);
     const missing: string[] = [];
@@ -66,14 +71,9 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["ph
     // The Pipeline delivers a room-only package (object_included: false), as it did for 7 of the 9 built.
     await db().doc(`captureUploadSessions/${captureId}`).set({ company_simulation: roomOnlyPackage(captureId) }, { merge: true });
     await page.reload();
-    const section = simulationSection(page);
-    await expect(section).toContainText("The simulation of your site is ready.");
-    const roomOnly = (await section.innerText()).replace(/\s+/g, " ");
-    console.log(`[${label}] room-only package delivered, simulation section:`, roomOnly);
-    // Fixed 2026-11-27 (D2): the site reads what the company reads, and its rule as its own words.
-    await expect(section).toContainText("It shows your room. Nothing in it is set up as a separate object a robot can move, and it has no rule for what counts as done.");
-    // This job gave no success rule, so no rule line: the client test covers "You said done means".
-    expect(roomOnly).not.toContain("Done means: ");
+    await expect(page.getByRole("heading", { level: 1, name: "Your job", exact: true })).toBeVisible();
+    await expect(page.getByText("Your job is ready for deployment companies, but no approved company can see it yet.")).toBeVisible();
+    await noSimulationSection(page);
     if (label === "phone") {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: path.join(process.env.OUTREACH_SITE_SHOTS ?? tmpdir(), `outreach-site-${label}-room-only.png`), fullPage: true });
@@ -87,10 +87,10 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["ph
     const sweepResult = await swept.json();
     console.log(`[${label}] window sweep:`, JSON.stringify(sweepResult));
     await page.reload();
-    console.log(`[${label}] after the window, simulation section:`, (await simulationSection(page).innerText().catch(() => "(none)")).replace(/\s+/g, " "));
-    // Fixed 2026-11-27 (D4): the delivered package stays ready; companies can still download it.
-    await expect(simulationSection(page)).toContainText("The simulation of your site is ready.");
-    await expect(simulationSection(page)).not.toContainText("The time for this job ran out.");
+    await expect(page.getByRole("heading", { level: 1, name: "Your job", exact: true })).toBeVisible();
+    await expect(page.locator("section.job-more")).toBeAttached();
+    await noSimulationSection(page);
+    expect(await pageText(page)).not.toContain("The time for this job ran out.");
 
     // Withdrawal: what the site reads about each copy.
     await page.locator("section.job-more").getByText("Stop using my video", { exact: true }).click();
