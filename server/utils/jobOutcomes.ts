@@ -447,19 +447,21 @@ export async function recordOutcomeAnswer(token: string, now = new Date(),
     if (payload.by === "site" && projectWebsiteCaptureRights(job.data()).consent_revoked) return { ok: false, reason: "closed" };
     const data = intro.data() as IntroductionLike;
     const existing = Array.isArray(data.outcomes) ? data.outcomes : [];
+    // A no this side has since gone back on, in terms both agreed: not final, and a new no is a new answer.
+    const wentBackOn = (record: Pick<OutcomeRecord, "state" | "atIso">) => record.state === "not_going_ahead"
+      && noSuperseded(data as Record<string, unknown>, payload.by, record.atIso);
     // A final answer is final for the side that gave it (planner, 2026-11-12, S3): after its own "Installed" or "Not going
     // ahead", a later link of the same side records nothing and says what that side said. The other side's answer never
     // refuses this one, and is never said to it (stress test round 2, 2026-11-24).
     const final = existing.find(record => record && record.by === payload.by && FINAL_OUTCOME_STATES.has(record.state as OutcomeState)
-      // A no that this side has since gone back on, in terms both agreed, is not final.
-      && !(record.state === "not_going_ahead" && noSuperseded(data as Record<string, unknown>, payload.by, record.atIso)));
+      && !wentBackOn(record));
     if (final) return { ok: true, state: payload.state, recorded: false, finalAlready: final.state as OutcomeState };
     // The same link used twice records once, however long apart.
     const link = createHash("sha256").update(token).digest("hex");
-    if (existing.some(record => (record as { link?: unknown })?.link === link)) return { ok: true, state: payload.state, recorded: false };
+    if (existing.some(record => (record as { link?: unknown })?.link === link && !wentBackOn(record))) return { ok: true, state: payload.state, recorded: false };
     const mine = latestOutcome(data)[payload.by];
     // A repeated click of the same answer within the hour is one answer; the same answer to a later question appends.
-    if (mine?.state === payload.state && now.getTime() - Date.parse(mine.atIso) < REPEAT_CLICK_MS)
+    if (mine?.state === payload.state && !wentBackOn(mine) && now.getTime() - Date.parse(mine.atIso) < REPEAT_CLICK_MS)
       return { ok: true, state: payload.state, recorded: false };
     const reason = payload.state === "not_going_ahead" && isNotGoingAheadReason(options.reason) ? options.reason : null;
     const ended = agreementShowsEnding(data as Record<string, unknown>)

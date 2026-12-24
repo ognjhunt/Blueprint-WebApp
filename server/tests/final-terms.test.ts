@@ -312,6 +312,17 @@ describe("a no that the same side later went back on", () => {
     expect(result).not.toHaveProperty("finalAlready");
   });
 
+  it("takes a second no after the agreement, from the same emailed link too, and is then final again", async () => {
+    seed();
+    const token = createJobOutcomeToken({ requestId: REQ, companyId: CO, by: "company", state: "not_going_ahead" });
+    const press = (atIso: string) => outcomes.recordOutcomeAnswer(token, new Date(atIso));
+    expect(await press(before)).toMatchObject({ ok: true, recorded: true });
+    await send(); await agree();
+    expect(await press("2026-12-11T10:00:00.000Z")).toMatchObject({ ok: true, recorded: true });
+    expect(await onSite()).toEqual({ ok: false, reason: "closed" });
+    expect(await press("2026-12-12T10:00:00.000Z")).toMatchObject({ ok: true, recorded: false, finalAlready: "not_going_ahead" });
+  });
+
   it("still closes them when the no came after the terms were sent", async () => {
     seed(); await send(); await agree(); saidNo("company", "2026-12-11T10:00:00.000Z");
     expect(await onSite()).toEqual({ ok: false, reason: "closed" });
