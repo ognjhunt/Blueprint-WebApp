@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { COMPANY } from "@/data/company";
 import {
@@ -43,7 +43,6 @@ import {
   TERMS_VERSION,
   legalEffectiveAtMs,
   legalEffectiveDate,
-  legalUpdatePending,
 } from "@/lib/legalAcceptance";
 
 /**
@@ -51,12 +50,23 @@ import {
  *
  * Owner decision (2026-10-15): an update is published with a future effective
  * date, the previous version stays in force until then, and a site banner
- * announces it. No email is sent for this update.
+ * announces it. No code sends an email about it.
  */
 type LegalDocument = "terms" | "privacy";
 
-/** True while this document's published version is announced but not yet in force. */
-const pending = (version: string) => Date.now() < legalEffectiveAtMs(version);
+const noChanges = () => () => {};
+
+/**
+ * True while this document's published version is announced but not yet in force. A public page is built ahead of the date
+ * (`scripts/prerender.tsx`) and may be opened after it, so taking up its markup reads what that markup says
+ * (`data-legal-pending`), and the clock straight after: the notice goes away on its date with no deploy, and React keeps
+ * the page instead of drawing it again.
+ */
+function usePending(version: string): boolean {
+  const now = () => Date.now() < legalEffectiveAtMs(version);
+  const built = () => typeof document === "undefined" ? now() : document.querySelector(`[data-legal-pending~="${version}"]`) !== null;
+  return useSyncExternalStore(noChanges, now, built);
+}
 
 const documents = {
   terms: {
@@ -173,11 +183,12 @@ function PastLegalVersions({ document }: { document: LegalDocument }) {
 /** Under the effective date of the current version. */
 export function CurrentLegalVersionNote({ document }: { document: LegalDocument }) {
   const doc = documents[document];
+  const pending = usePending(doc.current.version);
   const previous = <a href={doc.previous.url}>previous version</a>;
   return <>
     <p className="ms-legal-version">{versionLine(doc.current.version)}.</p>
-    {pending(doc.current.version) ? (
-      <p className="ms-legal-version">
+    {pending ? (
+      <p className="ms-legal-version" data-legal-pending={doc.current.version}>
         This version takes effect on {legalEffectiveDate(doc.current.version)}. Until then, the {previous} (version{" "}
         {doc.previous.version}, effective {legalEffectiveDate(doc.previous.version)}) applies.
       </p>
@@ -193,11 +204,12 @@ export function CurrentLegalVersionNote({ document }: { document: LegalDocument 
 /** Under the effective date of the frozen previous version. */
 export function PreviousLegalVersionNote({ document }: { document: LegalDocument }) {
   const doc = documents[document];
+  const pending = usePending(doc.current.version);
   const date = legalEffectiveDate(doc.current.version);
   return <>
     <p className="ms-legal-version">{versionLine(doc.previous.version)}.</p>
-    {pending(doc.current.version) ? (
-      <p className="ms-legal-version">
+    {pending ? (
+      <p className="ms-legal-version" data-legal-pending={doc.current.version}>
         This version applies until {date}, when the <a href={doc.current.url}>updated {doc.name}</a> (version{" "}
         {doc.current.version}) {doc.verb.future} effect.
       </p>
@@ -214,7 +226,6 @@ const DISMISS_KEY = "blueprint.legalUpdateNotice.dismissed";
 const NOTICE_ID = `${TERMS_VERSION}|${PRIVACY_VERSION}`;
 
 function noticeDismissed(): boolean {
-  if (typeof window === "undefined") return false;
   try {
     return window.localStorage.getItem(DISMISS_KEY) === NOTICE_ID;
   } catch {
@@ -224,9 +235,10 @@ function noticeDismissed(): boolean {
 
 /** The site-wide notice of an announced update, shown until it takes effect. It names only what changes. */
 export function LegalUpdateBanner() {
-  const [dismissed, setDismissed] = useState(noticeDismissed);
-  const terms = pending(TERMS_VERSION), privacy = pending(PRIVACY_VERSION);
-  if (dismissed || !legalUpdatePending()) return null;
+  const dismissed = useSyncExternalStore(noChanges, noticeDismissed, () => false);
+  const [closed, setClosed] = useState(false);
+  const terms = usePending(TERMS_VERSION), privacy = usePending(PRIVACY_VERSION);
+  if (dismissed || closed || (!terms && !privacy)) return null;
   const effective = legalEffectiveAtMs(TERMS_VERSION) >= legalEffectiveAtMs(PRIVACY_VERSION) ? TERMS_VERSION : PRIVACY_VERSION;
   const names = terms && privacy ? "Terms and Privacy Policy" : terms ? "Terms" : "Privacy Policy";
   const dismiss = () => {
@@ -235,10 +247,11 @@ export function LegalUpdateBanner() {
     } catch {
       // Storage can be blocked; the notice still closes for this page view.
     }
-    setDismissed(true);
+    setClosed(true);
   };
   return (
-    <div className="legal-update-banner" role="region" aria-label={`${names} update`}>
+    <div className="legal-update-banner" role="region" aria-label={`${names} update`}
+      data-legal-pending={`${terms ? TERMS_VERSION : ""} ${privacy ? PRIVACY_VERSION : ""}`.trim()}>
       <p>
         Our updated {terms && <a href={TERMS_URL}>Terms of Service</a>}{terms && privacy && " and "}
         {privacy && <a href={PRIVACY_URL}>Privacy Policy</a>} {terms ? "take" : "takes"} effect on{" "}

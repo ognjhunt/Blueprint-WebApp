@@ -5,8 +5,11 @@
  * take effect, at 08:00 UTC on January 2, 2027 (midnight Pacific), and nothing needs a deploy.
  */
 import { readFileSync } from "node:fs";
+import type { ReactElement } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@/contexts/AuthContext", () => {
   const auth = { currentUser: { uid: "u1", email: "ops@example.test" }, userData: { finishedOnboarding: true }, logout: async () => {} };
@@ -37,6 +40,7 @@ function at(now: number) {
 afterEach(() => {
   vi.useRealTimers();
   window.localStorage.clear();
+  document.body.innerHTML = "";
 });
 
 const banner = () => screen.queryByRole("region", { name: "Terms and Privacy Policy update" });
@@ -103,6 +107,71 @@ describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
     const after = notes().container;
     expect(after).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
     expect(after).toHaveTextContent(`when the current ${name} (version 2027-01-02.1) ${took} effect.`);
+  });
+});
+
+/**
+ * The public pages are built once, on a deploy, and React takes up the built markup (`scripts/prerender.tsx`, `main.tsx`). A
+ * page built before January 2 and opened after it, or by someone who closed the notice, must not be drawn again from nothing.
+ */
+describe("a public page built while the notice was up", () => {
+  const Legal = () => <MinimalSiteLayout><CurrentLegalVersionNote document="terms" /><CurrentLegalVersionNote document="privacy" /></MinimalSiteLayout>;
+  async function open(page: ReactElement, builtAt: number, openedAt: number) {
+    at(builtAt);
+    // jsdom defines `document` and `window`; the build has neither.
+    vi.stubGlobal("document", undefined);
+    vi.stubGlobal("window", undefined);
+    let html: string;
+    try { html = renderToString(page); } finally { vi.unstubAllGlobals(); }
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = html;
+    const built = { header: container.querySelector("header"), notice: banner(), text: container.querySelector("main")?.textContent };
+    at(openedAt);
+    const redrawn = vi.fn();
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => { root = hydrateRoot(container, page, { onRecoverableError: redrawn }); });
+    return { container, built, redrawn, close: () => { act(() => root.unmount()); container.remove(); } };
+  }
+
+  it.each(AFTER)("loses it without being redrawn, at %s", async now => {
+    const { container, built, redrawn, close } = await open(<Legal />, PUBLISHED, now);
+    expect(built.notice).not.toBeNull();
+    expect(built.text).toContain("This version takes effect on January 2, 2027.");
+    expect(redrawn).not.toHaveBeenCalled();
+    expect(container.querySelector("header")).toBe(built.header);
+    expect(banner()).toBeNull();
+    expect(container).not.toHaveTextContent("This version takes effect on");
+    expect(container).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
+    close();
+  });
+
+  it("keeps it until then", async () => {
+    const { container, built, redrawn, close } = await open(<Legal />, PUBLISHED, IN_FORCE - 1);
+    expect(redrawn).not.toHaveBeenCalled();
+    expect(banner()).toBe(built.notice);
+    expect(container.querySelector("main")?.textContent).toBe(built.text);
+    close();
+  });
+
+  it("does not show it again to someone who closed it, and is not redrawn for them", async () => {
+    const first = await open(<Legal />, PUBLISHED, PUBLISHED);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss the Terms and Privacy Policy update notice" }));
+    expect(banner()).toBeNull();
+    first.close();
+    const { container, built, redrawn, close } = await open(<Legal />, PUBLISHED, PUBLISHED + 1);
+    expect(built.notice).not.toBeNull();
+    expect(redrawn).not.toHaveBeenCalled();
+    expect(container.querySelector("header")).toBe(built.header);
+    expect(banner()).toBeNull();
+    close();
+  });
+
+  it("built after January 2 has no notice to lose", async () => {
+    const { container, built, redrawn, close } = await open(<Legal />, IN_FORCE, IN_FORCE + 1);
+    expect(built.notice).toBeNull();
+    expect(redrawn).not.toHaveBeenCalled();
+    expect(container.querySelector("main")?.textContent).toBe(built.text);
+    close();
   });
 });
 
