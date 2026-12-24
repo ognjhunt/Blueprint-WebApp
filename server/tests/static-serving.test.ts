@@ -568,6 +568,12 @@ describe("a form posted to a built page's own address", () => {
       expect((await post(address)).status).toBe(404);
     }
     expect((await fetch(`${baseUrl}/pricing`, { method: "PUT" })).status).toBe(404);
+    // Sent raw: a browser reads "/\\evil.test" as another site's address.
+    const raw = await new Promise<http.IncomingMessage>((resolve, reject) => {
+      http.request(baseUrl, { method: "POST", path: "/\\evil.test/../pricing" }, resolve).on("error", reject).end();
+    });
+    raw.resume();
+    expect([raw.statusCode, raw.headers.location]).toEqual([404, undefined]);
   });
 });
 

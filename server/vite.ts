@@ -356,8 +356,9 @@ export function serveStatic(
   app.use((req, res) => {
     const page = prerenderedPage(req.path);
     if (req.method !== "GET" && req.method !== "HEAD") {
-      // A page's form sent by the browser itself (no scripts): back to the page, with nothing of what was sent.
-      if (req.method === "POST" && page) {
+      // A page's form sent by the browser itself (no scripts): back to the page, with nothing of what was sent. Not to a
+      // path with a backslash, which a browser reads as another site's address.
+      if (req.method === "POST" && page && !page.path.includes("\\")) {
         const query = req.originalUrl.indexOf("?");
         res.redirect(303, `${page.path}${query < 0 ? "" : req.originalUrl.slice(query)}`);
         return;
