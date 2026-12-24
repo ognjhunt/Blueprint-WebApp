@@ -982,10 +982,11 @@ async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, 
     stage: row.milestones?.at(-1)?.stage };
 }
 
-// The company a meeting was asked for. Records from before it was noted have only one.
+// The offer a meeting was asked for. One saved before offers were listed does not say whose it is, and there is only
+// one of those, so it is the one meant when no other matches.
 function askedOf(row: RecordData) {
   const sent = invitationsOf(row);
-  return sent.find(invitation => invitation.offer === row.milestones?.[0]?.offer) ?? sent.at(-1);
+  return sent.find(invitation => invitation.offer === row.milestones?.[0]?.offer) ?? sent.find(invitation => !invitation.offer) ?? sent.at(-1);
 }
 // A request is introduced to one company, so once it has asked, only that offer is listed.
 async function currentOffers(tx: FirebaseFirestore.Transaction, id: string, row: Subscription) {

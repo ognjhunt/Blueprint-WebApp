@@ -1943,3 +1943,27 @@ it("sends every welcome that is due in one pass of the worker", async () => {
     expect(send).toHaveBeenCalledTimes(4);
   } finally { await stopRecovery(); vi.useRealTimers(); }
 });
+
+it("names the company that was asked for when an older offer, saved before offers were listed, is the one chosen", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1];
+  publish();
+  publishSecond();
+  const send = async (offer: string) => {
+    const draft = await reviewChange(id, { offer });
+    expect(await reviewChange(id, { offer }, draft!.preview, "staff")).toBeTruthy();
+  };
+  await send(slug);
+  // As a record written before the lists: one offer, with neither its company's address nor its key.
+  const [path, row] = record();
+  const { invitations: [{ sealed, revision }], reportLinks: [reportLink], ...older } = row;
+  state.docs.set(path, { ...older, invitation: { sealed, revision }, reportLink });
+  await send(secondSlug);
+  const access = (await post("open-edit", { token: editLink() })).body;
+  const first = access.offers.find((offer: any) => offer.company === "Example Robotics");
+  fakeProduction();
+  expect((await post("introduction", { requestIntroduction: true, token: access.editToken, version: first.version })).status).toBe(200);
+  await vi.waitFor(() => expect(sendSlackMessage).toHaveBeenCalledOnce());
+  expect(vi.mocked(sendSlackMessage).mock.calls[0][0]).toContain("Example Robotics");
+  expect((await researchDesk()).cases[0].company).toBe("Example Robotics");
+});
