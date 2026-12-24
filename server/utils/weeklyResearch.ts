@@ -79,9 +79,22 @@ export async function scan(previous: Watch, now: number, get: FetchLike, sources
     const candidates = delta.added.filter(line => actionLine.test(line))
       .sort((a, b) => Number(/\d/.test(b)) - Number(/\d/.test(a))).slice(0, 6)
       .map(quote => ({ id: key(url + "\n" + quote), url, company, kinds, quote, seen: iso(now), challenges: challenge(quote) }));
-    result.signals.push(...[...candidates, ...retained].slice(0, 16));
+    result.signals.push(...candidates, ...retained);
   }
   return result;
+}
+
+// Sixteen lines a page keeps the report small. Only unreviewed ones make room: a staff decision is never pushed out.
+// New lines come first in a reading, so the oldest unreviewed ones go.
+export function bounded(signals: Signal[]) {
+  const room = new Map<string, number>();
+  for (const s of signals) room.set(s.url, (room.get(s.url) ?? 16) - (s.decision ? 1 : 0));
+  return signals.filter(s => {
+    if (s.decision) return true;
+    const left = room.get(s.url)!;
+    room.set(s.url, left - 1);
+    return left > 0;
+  });
 }
 
 // Monday 07:00 UTC with catch-up after restart. An expired lease can be taken
@@ -100,7 +113,7 @@ export async function weeklyRun(db: FirebaseFirestore.Firestore, now = Date.now(
     const current = await readWatch(db, tx);
     if (current.lease !== lease) return false;
     // Keep concurrent staff decisions while the public pages were loading.
-    result.signals = result.signals.map(s => current.signals.find(existing => existing.id === s.id) ?? s);
+    result.signals = bounded(result.signals.map(s => current.signals.find(existing => existing.id === s.id) ?? s));
     tx.set(ref(db), result);
     return true;
   });

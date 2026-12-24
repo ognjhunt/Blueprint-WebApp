@@ -137,3 +137,22 @@ it("rejects a bad batch before writing anything, and normalizes public video lin
   }
   expect((await readResearch(db,first)).signals).toHaveLength(0);
 });
+
+it("keeps a reviewed finding however many newer unreviewed lines the same page adds", async () => {
+  const db = fake();
+  let claims = "";
+  const page = (n: number) => {
+    claims += Array.from({ length: 6 }, (_, i) => `<p>Demo of robot packing up to ${n}0${i} items.</p>`).join("");
+    return get("<p>Robots packing items.</p>" + claims);
+  };
+  await weeklyRun(db, first, baseline);
+  await weeklyRun(db, first + week, page(1));
+  const id = (await readWatch(db)).signals.find(s => s.url === source.url)!.id;
+  await decide(db, { id, decision: "demo", kind: "packing_kitting", action: 0, published: "2027-01-10", verified: true }, first + week);
+  for (const n of [2, 3, 4]) await weeklyRun(db, first + n * week, page(n));
+  const signals = (await readWatch(db)).signals.filter(s => s.url === source.url);
+  expect(signals.find(s => s.id === id)?.decision).toBe("demo");
+  // Unreviewed lines are still bounded, newest first.
+  expect(signals).toHaveLength(16);
+  expect(signals[0].quote).toContain("40");
+});
