@@ -11,6 +11,7 @@
  * serving at once. Before a reference exists the page says "The simulation is not finished yet." and offers neither the
  * button nor the two tested answers.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { Readable } from "node:stream";
 import { z } from "zod";
 
@@ -187,8 +188,13 @@ export async function recordWebsiteCompanySimulation(requestId: string, sceneId:
       transaction.set(sessionRef, { [COMPANY_SIMULATION_FIELD]: record, updated_at_iso: atIso }, { merge: true });
       // The capture's first simulation: the companies that already answered or opened the job are owed one email saying
       // so (`simulationReadyNotice.ts`), queued by the acceptance route and the sweep. A newer revision owes nothing.
-      if (!prior) transaction.set(requestRef, { [SIMULATION_READY_NOTICE_FIELD]: owedSimulationReadyNotice({ captureId,
-        simulationRevision: record.simulation_revision, atIso }) }, { merge: true });
+      // Switched off (owner, 2026-12-24): the marker is still written, as it records the capture that was built, but
+      // closed, so no email is owed then or if the simulation is turned on again.
+      if (!prior) {
+        const owed = owedSimulationReadyNotice({ captureId, simulationRevision: record.simulation_revision, atIso });
+        transaction.set(requestRef, { [SIMULATION_READY_NOTICE_FIELD]: simulationOn() ? owed
+          : { ...owed, owed: false, closedAtIso: atIso, closedReason: "simulation_switched_off" } }, { merge: true });
+      }
     }
     return { schema_version: "website_company_simulation_acceptance.v1", accepted: true as const,
       simulation_revision: record.simulation_revision, simulation_digest: record.simulation_digest };

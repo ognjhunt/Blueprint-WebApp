@@ -13,8 +13,8 @@ import { momentInWords } from "./dateWords";
  * granted, paid for, emailed or shown, and what was already paid for is stored, settled and cleaned up as before. The
  * code is kept for later; turning it on is this one constant.
  *
- * Before turning it on: review the pushes left `pending` on jobs (a sent one can spend money), and have the owner
- * approve the words a site agrees to.
+ * Before turning it on: review the pushes left `pending` on jobs (a sent one can spend money), close any ready-notice
+ * marker still `owed` from before it was switched off, and have the owner approve the words a site agrees to.
  */
 const SIMULATION_ENABLED: boolean = false;
 let simulationForTests: boolean | null = null;
