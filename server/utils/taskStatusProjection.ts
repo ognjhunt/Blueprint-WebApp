@@ -806,7 +806,8 @@ function videoStatus(input: TaskStatusInput, base: Pick<TaskStatus, "stage" | "m
       : `The time for this job ran out. ${ANSWER_STAYS_ON_JOB_PAGE}`);
   if (input.footageBeforeAccount && !input.sourceOwned) return say("footage_before_account", FOOTAGE_BEFORE_ACCOUNT_SENTENCE);
   const state = input.preparationStatus?.state;
-  if (state === "failed_terminal" || input.scenePreparationFailed) return say("processing_failure",
+  if (state === "failed_terminal" || input.scenePreparationFailed
+    || input.sceneProgression?.state === "held" || input.sceneProgression?.state === "ended") return say("processing_failure",
     `${CAPACITY_ENDED_HEADLINE}${input.hasStoredCapture ? " Your video is kept." : " Keep your original video."} Nothing more is needed from you.`);
   if (state === "failed_retryable")
     return say("footage_received", "Preparing your job hit a problem on our side. Nothing is needed from you.");
