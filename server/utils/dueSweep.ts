@@ -32,6 +32,11 @@ export const JOB_WINDOW_SWEEP_DUE_FIELD = "window_sweep_due_at_ms";
 /** One of the job's introductions is owed its outcome question (`jobOutcomes.ts`). */
 export const OUTCOME_QUESTIONS_DUE_FIELD = "outcome_questions_due_at_ms";
 
+/** An uploaded video is owed a look: was it sent to processing? (`scanUnpublishedWebsiteVideos`; on its upload session.) */
+export const UNPUBLISHED_VIDEO_DUE_FIELD = "unpublished_check_due_at_ms";
+/** When the upload was last started, so an attempt that stored nothing is looked at less often as it ages. */
+export const UNPUBLISHED_VIDEO_SINCE_FIELD = "unpublished_check_since_ms";
+
 /**
  * What a listing record's writer stamps beside it: the thumbnail and the site company research are both owed a look
  * from the moment a job is shared, whatever else is true of it then.

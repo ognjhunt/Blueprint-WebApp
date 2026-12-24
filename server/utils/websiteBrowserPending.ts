@@ -11,7 +11,7 @@ import type { WrittenManifest, WrittenObject } from "./websiteCaptureDelivery";
 import type { CapturePrivacyProducerSource } from "./capturePrivacyRecord";
 import { websitePreparationUploadWatchFields } from "./websitePreparationWatch";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "./sceneScreenGate";
-import { earlierDue, JOB_WINDOW_SWEEP_DUE_FIELD } from "./dueSweep";
+import { earlierDue, JOB_WINDOW_SWEEP_DUE_FIELD, UNPUBLISHED_VIDEO_DUE_FIELD, UNPUBLISHED_VIDEO_SINCE_FIELD } from "./dueSweep";
 
 export interface BrowserPending {
   schema_version: "website_browser_pending.v1";
@@ -237,6 +237,9 @@ export async function reserveBrowserUpload(input: { request_id: string; scene_id
       throw new BrowserUploadBusyError(unreleasedUntil);
     transaction.set(ref, { browser_upload_reservation: reservation,
       browser_modern_attempt: true,
+      // The first look is when a video stored by this attempt could be an hour unsent.
+      [UNPUBLISHED_VIDEO_DUE_FIELD]: nowMs + 60 * 60 * 1000,
+      [UNPUBLISHED_VIDEO_SINCE_FIELD]: nowMs,
       // Kept apart from the reservation: this writer's release says nothing about an earlier one.
       browser_unreleased_writer_until_ms: unreleasedUntil > nowMs ? unreleasedUntil : null,
       ...(input.canonical_video_name ? { browser_canonical_video_name: input.canonical_video_name } : {}) }, { merge: true });
@@ -552,7 +555,7 @@ export async function publishBrowserPending(selected: BrowserPending): Promise<v
       transaction.set(requestRef, { active_capture_id: value.capture_id, ...screenGateEnded, ...sweepDue }, { merge: true });
       // The preparation watch starts with the upload (beta L3/L6), so an upload
       // the Pipeline never reports on still reaches an operator.
-      transaction.set(ref, { browser_pending_delivery: { ...value, state: "published" },
+      transaction.set(ref, { browser_pending_delivery: { ...value, state: "published" }, [UNPUBLISHED_VIDEO_DUE_FIELD]: null,
         ...websitePreparationUploadWatchFields(value.request_id, value.scene_id, value.capture_id) }, { merge: true });
       return true;
     }

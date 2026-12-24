@@ -81,4 +81,6 @@ it("makes the job due for the window sweep's look in the same commit that publis
   const job = state.docs.get("inboundRequests/order-1") as Record<string, any>;
   expect(job.window_sweep_due_at_ms).toBeLessThanOrEqual(Date.now());
   expect(Date.parse(job.recording_published_at_iso)).toBeLessThanOrEqual(Date.now());
+  // A sent video owes the unsent-video watch nothing.
+  expect(state.docs.get(`captureUploadSessions/${pending.capture_id}`)!.unpublished_check_due_at_ms).toBeNull();
 });
