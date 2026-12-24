@@ -9,6 +9,30 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-24: visit numbers count likely people only (owner)
+
+The site counted 128 visitors on December 23 while the ads had never delivered.
+101 of them arrived within 21 minutes of the ads being created, all with one
+Facebook placement, 81 with under a second of active time, and every address the
+server saw was Cloudflare's. The owner asked for the recommended fixes before
+the ads start on January 4, 2027.
+
+- **The visit report** counts likely human visits only, and names what it left
+  out: ours, or suspected automated (a declared bot, a scripted browser, Meta's
+  own network, a data center visit or a sudden rush from one ad that did nothing).
+- **Our own visits** are left out without anyone switching anything: a browser
+  where staff signed in, a network staff used in the past week, and any copy of
+  the site that is not the live one.
+- **A guess never changes a record.** Network, bot and rush guesses affect the
+  report only. Job checks, signups and jobs behave as before.
+- **A tagged link is not a paid visit.** Paid visits are confirmed only up to
+  the clicks Meta reports for that ad and dates, entered by staff. The schedule
+  is `adFlights` in `client/src/lib/paidSource.ts`; change it when Ads Manager's
+  changes.
+- **Approximate place** (country, state, city) is looked up on our own server and
+  the address is not kept. It is off until `FULLSHIFT_VISIT_LOCATION=on` and the
+  Privacy Policy version that says so has taken effect.
+
 ## 2026-12-23: the signup notice covers questions and progress (owner)
 
 A signup agreed to match emails only, so staff could not follow up on a
