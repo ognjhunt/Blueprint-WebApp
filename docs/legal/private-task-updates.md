@@ -201,6 +201,11 @@ fragment before boot and disables measurement on the private page. Only pressing
 can request a new link to the original mailbox. Neither entering the same email
 again nor replaying an old link grants access to existing answers.
 
+The day's email allowance never decides whether a signup is kept. When it is used
+up, the signup is saved, the welcome goes after 00:00 UTC, and staff are told once
+that day. A day keeps at most 30 signups from one network and 500 in all. Past
+that the page asks the person to try again tomorrow.
+
 Older forms can finish the six-digit challenge under `task-updates-2026-12-16.v1`.
 Previously verified requests retain their original permission, timestamps and stop
 codes. The following notice applies to those legacy requests only.

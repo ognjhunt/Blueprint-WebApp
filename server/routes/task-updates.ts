@@ -50,8 +50,12 @@ async function padded<T>(action: Promise<T>) {
 const waitlist = z.strictObject({ request: waitlistSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional() });
 router.post("/waitlist", handle(async (req, res) => {
   const { request, reviewPermission } = waitlist.parse(req.body);
-  const { joined, token, limited } = await padded(joinWaitlist(request, req.ip || "unknown", isQaRequest(req)));
-  if (limited) return res.status(429).json({ ok: false });
+  const result = await padded(joinWaitlist(request, req.ip || "unknown", isQaRequest(req)));
+  if (result.limited) {
+    res.set("Retry-After", String(result.retryAfterSeconds));
+    return res.status(429).json({ ok: false, code: "daily_limit" });
+  }
+  const { joined, token } = result;
   if (joined && !demoUpdatesEnabled()) {
     recordOutcome(req, res, "waitlist_joined", joined.id, {
       cityProvided: !!request.city, reviewPermission, at: joined.at, internalTest: joined.internalTest,

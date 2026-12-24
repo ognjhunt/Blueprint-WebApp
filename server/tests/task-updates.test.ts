@@ -19,10 +19,12 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   },
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/opsProcessAlerts", () => ({ sendRateLimitedOpsAlert: vi.fn(async () => ({ sent: true, suppressed: false })) }));
 vi.mock("../utils/email", async importOriginal => ({
   ...await importOriginal<typeof import("../utils/email")>(), sendEmail: vi.fn(),
 }));
 const { sendEmail } = await import("../utils/email");
+const { sendRateLimitedOpsAlert } = await import("../utils/opsProcessAlerts");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
 const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate, startTaskUpdateRecovery } = await import("../utils/taskUpdates");
@@ -69,6 +71,7 @@ beforeEach(async () => {
   vi.stubEnv("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080");
   vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099");
   vi.mocked(sendEmail).mockReset();
+  vi.mocked(sendRateLimitedOpsAlert).mockClear();
   const app = express();
   app.set("trust proxy", "loopback");
   // These requests stand for the live site: from anywhere else a measured visit is one of ours.
@@ -1567,4 +1570,50 @@ it("requires staff for imports, then separate evidence and individual email appr
     expect((await post("staff/research-approve",approve,"staff")).status).toBe(409);
     expect(sendEmail).not.toHaveBeenCalled();
   } finally {clock.mockRestore()}
+});
+
+const person = (n: number) => ({ ...waitlist, email: `person${n}@example.test` });
+const rows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+
+it("saves a signup when the day's email allowance is used up, tells staff once, and sends the welcome the next day", async () => {
+  const { joinWaitlist, openEditLink } = await import("../utils/taskUpdates");
+  for (let n = 0; n < 100; n++) await joinWaitlist(person(n), "198.51.100." + (n % 40), false);
+  const before = new Set(rows().map(([key]) => key));
+  const midnight = Date.parse(new Date().toISOString().slice(0, 10)) + 86400000;
+  for (const n of [100, 101]) {
+    expect(await joinWaitlist(person(n), "203.0.113.9", false)).toMatchObject({ limited: false, joined: expect.any(Object) });
+  }
+  const held = rows().filter(([key]) => !before.has(key));
+  expect(held).toHaveLength(2);
+  const [path, row] = held[0], id = path.split("/")[1];
+  expect(row.deliverAt).toBeGreaterThanOrEqual(midnight);
+  expect(state.docs.has("privateTaskUpdateTestMail/" + id)).toBe(false);
+  expect(sendRateLimitedOpsAlert).toHaveBeenCalledTimes(1);
+  expect(String(vi.mocked(sendRateLimitedOpsAlert).mock.calls[0][1])).not.toContain("@");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(row.deliverAt + 60_000);
+  try {
+    await deliverOne(id);
+    const token = String(state.docs.get("privateTaskUpdateTestMail/" + id)!.text).match(/#edit-updates=(\S+)/)![1];
+    expect(await openEditLink(token)).toMatchObject({ task: waitlist.task });
+  } finally { clock.mockRestore(); }
+});
+
+it("does not spend the email allowance while private mail is paused", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "1");
+  for (let n = 0; n < 101; n++) await joinWaitlist(person(n), "198.51.100." + (n % 40), false);
+  expect(rows()).toHaveLength(101);
+});
+
+it("says when to come back once one network has used its signups for the day", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  for (let n = 0; n < 30; n++) await joinWaitlist(person(n), "192.0.2." + network, false);
+  const response = await fetch(base + "/api/task-updates/waitlist", { method: "POST",
+    headers: { "X-Forwarded-For": "192.0.2." + network, "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test" },
+    body: JSON.stringify({ request: person(30) }) });
+  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ ok: false, code: "daily_limit" });
+  expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(rows()).toHaveLength(30);
 });

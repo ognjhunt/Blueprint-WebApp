@@ -233,3 +233,14 @@ it("explains a mail hold and can withdraw just the new signup without a welcome 
     expect(screen.getByText("Your new request was deleted.")).toBeInTheDocument();
   } finally { yes.mockRestore(); }
 });
+
+it("says to come back tomorrow only when a daily limit refused the signup", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, code: "daily_limit" }), { status: 429 }))
+    .mockResolvedValueOnce(new Response("Too many requests, please try again later.", { status: 429 }));
+  form();
+  email();
+  await send();
+  expect(screen.getByRole("alert")).toHaveTextContent("We can’t take more signups today. Please try again tomorrow.");
+  await send();
+  expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts. Wait a minute and try again.");
+});

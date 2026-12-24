@@ -21,6 +21,7 @@ import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
+import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "./taskUpdateRuntime";
 import { purgeJobChecks } from "./jobCheckArchive";
 import { purgeJobCheckVideos } from "./jobCheckVideo";
@@ -160,16 +161,28 @@ async function managementLetter(id: string, nonce: string, email: string, now: n
       stop:stopCode(id, nonce)} : undefined) };
 }
 
-async function mailBudget(email: string, ip: string) {
+function assertMailAvailable() {
   if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || (!taskMailPaused() && !privateEmailAvailable()))) throw new Error("Mail unavailable");
-  // Share caps with the legacy code path. Changing endpoints cannot double the allowance.
-  const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps: [
-    { name: "task_verification_address", subject: mailboxSubject(email), limit: 5 },
-    { name: "task_verification_network", subject: ip, limit: 30 },
-    { name: "task_verification_global", limit: 100 },
-  ] });
+}
+// The names are shared by every path. Changing endpoints cannot double an allowance.
+const addressCap = (email: string) => ({ name: "task_verification_address", subject: mailboxSubject(email), limit: 5 });
+const networkCap = (ip: string) => ({ name: "task_verification_network", subject: ip, limit: 30 });
+const mailCap = { name: "task_verification_global", limit: 100 };
+async function spend(caps: Parameters<typeof consumeDailyCaps>[0]["caps"]) {
+  const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps });
   if (!cap.allowed && cap.reason === "store_unavailable") throw new Error("Unavailable");
   return cap;
+}
+async function mailBudget(email: string, ip: string) {
+  assertMailAvailable();
+  return spend([addressCap(email), networkCap(ip), mailCap]);
+}
+
+// Once a day, to the staff channel. Signups are still saved; only their welcome waits.
+async function tellStaffMailIsFull() {
+  if (!(await spend([{ name: "task_mail_cap_alert", limit: 1 }])).allowed) return;
+  await sendRateLimitedOpsAlert("task_mail_cap", ":warning: Fullshift waitlist: today's email allowance is used up. "
+    + "New signups are still saved, and their welcome email goes out after 00:00 UTC.");
 }
 
 // A public receipt never returns a request ID, email, or membership flag.
@@ -178,8 +191,20 @@ async function mailBudget(email: string, ip: string) {
 export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: boolean) {
   if (!isWaitlistVersion(r.consent)) throw new Error("Wrong signup terms");
   const token = randomToken();
-  const cap = await mailBudget(r.email, ip);
-  if (!cap.allowed) return { token, limited: cap.cap !== "task_verification_address", joined: undefined };
+  assertMailAvailable();
+  // What bounds saving: one network's signups, and all of them. The email allowance never decides whether one is kept.
+  const room = await spend([networkCap(ip), { name: "task_waitlist_global", limit: 500 }]);
+  if (!room.allowed) return { token, limited: true as const, retryAfterSeconds: room.retryAfterSeconds, joined: undefined };
+  let welcomeDelay = 0;
+  if (!taskMailPaused()) {
+    const mail = await spend([addressCap(r.email), mailCap]);
+    if (!mail.allowed) {
+      // A full mailbox allowance answers like a success: the receipt never says whether an address is known.
+      if (mail.cap !== mailCap.name) return { token, limited: false as const, joined: undefined };
+      welcomeDelay = mail.retryAfterSeconds * 1000;
+      await tellStaffMailIsFull();
+    }
+  }
   const joined = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     const now = Date.now();
@@ -193,13 +218,13 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
       lookupKey: lookupKey(r), sent: [], expires_at: new Date(now + YEAR), edit: editLease(token, now),
       ...(test ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
         evidence: [], responsibility: "unknown", reviewedAt: now } } : {}),
-      ...(taskMailPaused() ? {} : await managementLetter(ref.id, nonce, r.email, now, true)),
+      ...(taskMailPaused() ? {} : await managementLetter(ref.id, nonce, r.email, now + welcomeDelay, true)),
     };
     tx.set(ref, saved);
     return { id: ref.id, at: now, internalTest: test };
   });
   if (joined && !taskMailPaused()) await dispatch(joined.id);
-  return { token, limited: false, joined };
+  return { token, limited: false as const, joined };
 }
 
 // Only the original, short-lived signup lease can withdraw that one request.
