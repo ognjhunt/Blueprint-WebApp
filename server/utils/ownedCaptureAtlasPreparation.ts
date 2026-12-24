@@ -1,4 +1,5 @@
 /** Atlas preparation for real owned uploads; no website/site consent is invented. */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { crossRuntimeDigest as digest } from "./crossRuntimeCanonical";
 import { requireOwnedCaptureAtlasSource } from "./ownedCaptureAtlasContext";
@@ -129,6 +130,8 @@ export async function loadOwnedCaptureAtlasConfiguration(captureId: string, inpu
       || authorized.source_video_digest !== command.source_video_digest))
       throw new Error("owned_capture_atlas_source_or_task_changed");
     const prepared = configuration(record, command, authorized || undefined);
+    // Switched off: an allowance already kept still reads; no new one is kept.
+    if (prepared.created && !simulationOn()) throw new Error("owned_capture_atlas_budget_exhausted");
     if (prepared.created) transaction.update(ref, { pipeline_owned_atlas_preparation: {
       ...prepared.control, allowance: prepared.allowance } });
     return prepared.value;
@@ -160,6 +163,8 @@ export async function reserveOwnedCaptureAtlasSpend(captureId: string, input: Co
       return { ...reservations[key].admission, status: "already_reserved" };
     }
     if (observeOnly) throw new Error("owned_capture_atlas_reservation_missing");
+    // Simulation is switched off (owner, 2026-12-24): no new paid call. What was reserved still replays and settles.
+    if (!simulationOn()) throw new Error("owned_capture_atlas_budget_exhausted");
     const usage = atlasAllowanceUsage(reservations);
     // Money is the hard stop; request counts are recorded, never a separate ceiling.
     if (Math.ceil(usage.cost * 1e6) + Math.ceil(command.maximum_cost_usd * 1e6) > Math.floor(authority.maximum_cost_usd * 1e6))

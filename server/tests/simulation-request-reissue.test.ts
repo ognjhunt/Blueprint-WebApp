@@ -12,6 +12,10 @@
  * writing nothing; today's path byte for byte while the grant covers a build; the job's cap and its paid-request count
  * unchanged by a re-issue; and the pages' states.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createServer, type Server } from "node:http";
 import { createHash } from "node:crypto";
