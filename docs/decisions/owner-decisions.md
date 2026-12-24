@@ -9,6 +9,20 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-24: one clearer sentence about a video in the Privacy Policy (owner)
+
+The Privacy Policy said "A video is optional and is for deployment companies to
+look at." A video added to the job check on the home page is never shown to a
+company, so the sentence now starts "A video on a posted job is optional". Shown
+both sentences, the owner answered "Approve the new sentence".
+
+- **Privacy 2027-01-02.2** holds it, in force from January 2, 2027 like the
+  2027-01-02.1 it replaces. That version had been public for a few hours, so its
+  text is kept in `client/src/pages/PrivacyAnnouncedLocation.tsx`.
+- **The Terms do not change** (2027-01-02.1): their sentence is about a posted
+  job already.
+- **Nobody is asked to agree again**, and no email is sent.
+
 ## 2026-12-24: simulation is not a focus; a video is only to look at (owner)
 
 Asked whether companies should still open a simulation built from a site's
@@ -44,8 +58,8 @@ reference to operator for now" and "NO to both".
   for now".
 - **The last policy email** (`legal-2027-01-02-location-and-notices-v1`) now
   covers three changes: approximate location, notices on the website, and no
-  more simulations. It goes to the account holders with a confirmed address,
-  once, after the new pages are live and before January 2.
+  more simulations. It went to the account holders with a confirmed address,
+  once, on 2026-12-24, after the new pages were live.
 
 ## 2026-12-24: visit numbers count likely people only (owner)
 
@@ -85,9 +99,10 @@ disclosures, and to stop promising an email for every policy change.
   visit for 30 days, without the IP address. Both documents promise a notice on
   the website before a material change takes effect, in place of an email.
 - **One last email** to account holders, covering these changes and the end of
-  simulations, is owed before January 2, 2027, because the promise in force until
+  simulations, was owed before January 2, 2027, because the promise in force until
   then covers them. No code sends it; the owner approved the words and the
-  recipients the same day (see the simulation entry above).
+  recipients the same day (see the simulation entry above), and it was sent on
+  2026-12-24.
 - **Nobody is asked to agree again.**
 
 ## 2026-12-23: the signup notice covers questions and progress (owner)

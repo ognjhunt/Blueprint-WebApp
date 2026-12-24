@@ -44,7 +44,7 @@ describe("the frozen Terms and Privacy pages", () => {
   });
 
   it("each pass a literal title and description to SEO", () => {
-    expect(pages).toHaveLength(37);
+    expect(pages).toHaveLength(38);
     for (const page of pages) {
       expect(page.title, page.file).toBeTruthy();
       expect(page.description, page.file).toBeTruthy();

@@ -120,8 +120,7 @@ the cutover and rollback procedure under Redis in `DEPLOYMENT.md`.
    that clause in a later reissue. Changed in Terms and Privacy `2027-01-02.1`
    (owner, 2026-12-24): a material change is announced by the notice on the
    website, not by email. One last email, covering that change, the location
-   disclosure and the end of simulations, is owed to account holders before January 2, 2027; no code sends
-   it. The reissued Privacy Policy states the real
+   disclosure and the end of simulations, was sent to account holders on 2026-12-24. The reissued Privacy Policy states the real
    storage behavior (no automatic deletion) separately from collection-time
    retention authority. The October 16 clarification (`2026-11-15.2`) preserves
    existing footage's original terms, including the previous "180 days after

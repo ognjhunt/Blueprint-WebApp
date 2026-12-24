@@ -14,7 +14,7 @@ turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
   DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION,
-  RATES_BEFORE_POSTING_TERMS_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, WEBSITE_NOTICE_TERMS_VERSION,
+  RATES_BEFORE_POSTING_TERMS_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, WEBSITE_NOTICE_TERMS_VERSION,
   legalEffectiveAtMs }
   from "../../client/src/lib/legalAcceptance";
 import { createHash } from "node:crypto";
@@ -1075,13 +1075,14 @@ describe("Terms and Privacy 2026-12-23.2 ask no approved company to agree again"
   });
 });
 
-describe("Terms and Privacy 2027-01-02.1 ask no approved company to agree again", () => {
+describe("Terms 2027-01-02.1 and Privacy 2027-01-02.1 and 2027-01-02.2 ask no approved company to agree again", () => {
   // Owner, 2026-12-24: a visit's approximate place, and a notice on the website in place of an email. Nothing a company may do
   // with a job changes, so the pair it accepted before still counts, while they are announced and once they are in force.
   afterEach(() => { vi.useRealTimers(); });
   const IN_FORCE = legalEffectiveAtMs(VISIT_LOCATION_PRIVACY_VERSION);
   it.each([IN_FORCE - 9 * 86_400_000, IN_FORCE - 1, IN_FORCE].flatMap(now => [[REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION],
-    [WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION], [NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION]]
+    [WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION], [WEBSITE_NOTICE_TERMS_VERSION, POSTED_VIDEO_PRIVACY_VERSION],
+    [NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION]]
     .map(([terms, privacy]) => [terms, privacy, now] as const)))("Terms %s with Privacy %s keeps seeing jobs at %s", (terms, privacy, now) => {
     vi.useFakeTimers({ toFake: ["Date"], now });
     expect(companyMaySeeJobs({ status: "approved", partnerRole: "deployment", termsAcceptedByUid: "uid-company",
