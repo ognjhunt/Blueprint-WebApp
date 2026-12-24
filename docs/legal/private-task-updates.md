@@ -203,7 +203,9 @@ again nor replaying an old link grants access to existing answers.
 
 The day's email allowance never decides whether a signup is kept. When it is used
 up, the signup is saved, the welcome goes after 00:00 UTC, and staff are told once
-that day. A day keeps at most 30 signups from one network and 500 in all. Past
+that day. A welcome the provider does not accept is tried again for up to 23 hours.
+If it is then given up, signing up again for the same job sends it once more; a
+refused address is not tried again. A day keeps at most 30 signups from one network and 500 in all. Past
 that the page asks the person to try again tomorrow.
 
 Older forms can finish the six-digit challenge under `task-updates-2026-12-16.v1`.

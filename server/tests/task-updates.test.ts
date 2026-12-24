@@ -1617,3 +1617,59 @@ it("says when to come back once one network has used its signups for the day", a
   expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
   expect(rows()).toHaveLength(30);
 });
+
+/** Run the queued retries as the worker would, until the letter is sent or given up. */
+async function retryUntilDropped(id: string, clock: ReturnType<typeof vi.spyOn>) {
+  const path = "privateTaskUpdates/" + id;
+  for (let i = 0; i < 40; i++) {
+    const row = state.docs.get(path) as any;
+    if (!row.delivery) return;
+    clock.mockReturnValue(Math.max(Date.now(), row.deliverAt));
+    await deliverOne(id);
+  }
+  throw new Error("still queued");
+}
+
+it("keeps trying a welcome for hours, and a repeat signup sends it again after it was given up", async () => {
+  fakeProduction();
+  const { joinWaitlist, openEditLink } = await import("../utils/taskUpdates");
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  const start = Date.now();
+  await joinWaitlist(waitlist, "198.51.100.1", false);
+  await vi.waitFor(() => expect(record()[1].delivery).toMatchObject({ attempts: 1 }));
+  await vi.waitFor(() => expect(record()[1].deliverAt).toBeGreaterThan(start));
+  const id = record()[0].split("/")[1];
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  try {
+    await retryUntilDropped(id, clock);
+    expect(Date.now() - start).toBeGreaterThan(6 * 3600000);
+    expect(Date.now() - start).toBeLessThan(23 * 3600000);
+    expect(new Set(send.mock.calls.map(([mail]) => mail.idempotencyKey)).size).toBe(1);
+    expect(record()[1].welcomeFailed).toBe(true);
+    send.mockReset();
+    send.mockResolvedValue(accepted);
+    expect((await joinWaitlist(waitlist, "198.51.100.1", false)).joined).toBeUndefined();
+    await vi.waitFor(() => expect(record()[1].delivery).toBeUndefined());
+    expect(send).toHaveBeenCalledOnce();
+    expect(record()[1].welcomeFailed).toBeFalsy();
+    const token = send.mock.calls[0][0].text.match(/#edit-updates=(\S+)/)![1];
+    // The link lasts a day from when it was sent, not from when the person signed up.
+    clock.mockReturnValue(Date.now() + 23 * 3600000);
+    expect(await openEditLink(token)).not.toBeNull();
+  } finally { clock.mockRestore(); }
+});
+
+it("lets an offer that did arrive be accepted after the welcome failed", async () => {
+  await post("waitlist", { request: waitlist });
+  const [path, row] = record(), id = path.split("/")[1];
+  const { manage, ...unwelcomed } = row;
+  state.docs.set(path, { ...unwelcomed, welcomeFailed: true });
+  publish();
+  const draft = await reviewChange(id, { offer: slug });
+  await reviewChange(id, { offer: slug }, draft!.preview, "staff");
+  expect(record()[1].welcomeFailed).toBeFalsy();
+  state.docs.set(path, { ...record()[1], welcomeFailed: true });
+  const access = (await post("open-edit", { token: editLink() })).body;
+  expect(record()[1].welcomeFailed).toBeFalsy();
+  expect((await post("introduction", { requestIntroduction: true, token: access.editToken, version: access.offer.version })).status).toBe(200);
+});

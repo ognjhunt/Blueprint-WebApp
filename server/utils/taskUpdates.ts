@@ -74,6 +74,8 @@ type RecordData = {
   firstVerifiedAt?: number;
   manage?: { hash: string; until: number };
   welcomeFailed?: boolean;
+  // Given up without the provider refusing the address, so signing up again may send it once more.
+  welcomeRetry?: true;
   qualification?: SavedDecision | null;
   lookupKey?: string;
   edit?: { hash: string; until: number; inbox?: true };
@@ -103,6 +105,14 @@ async function readable(id: string, row: RecordData, read = unseal): Promise<Upd
 }
 
 const YEAR = 365 * 86400000;
+const HOUR = 3600000, DAY = 24 * HOUR;
+// A welcome carries the only copy of the stop code, so it outlasts an outage or a used-up daily quota.
+// It stays inside the provider's 24-hour window for one idempotency key.
+const WELCOME = { life: 23 * HOUR, attempts: 14 }, OTHER = { life: HOUR, attempts: 5 };
+// Proof that mail reaches this mailbox: a later letter accepted, or a private link opened.
+function welcomed<T extends { welcomeFailed?: boolean; welcomeRetry?: true }>({ welcomeFailed, welcomeRetry, ...row }: T): T {
+  return row as T; // Both fields are optional, so what is left is still a T.
+}
 type Subscription = Exclude<RecordData, {status: "pending"}>;
 function signupAt(row: Subscription) {
   return row.status === "verified" ? row.verifiedAt : row.waitlistedAt;
@@ -135,7 +145,7 @@ async function enqueue(id: string, nonce: string, letter: Letter, now: number, d
     : renderBrandedEmailHtml({subject, text, unsubscribeUrl});
   const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutFinePrintMarks(text), html }),
     collection + "/" + id + "/" + key);
-  return { delivery: { key, sealed, ...(letter.research?.choice.channel === "roundup" ? { issue: letter.research.choice.month } : {}), ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
+  return { delivery: { key, sealed, ...(letter.research?.choice.channel === "roundup" ? { issue: letter.research.choice.month } : {}), ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + (letter.purpose === "welcome" ? WELCOME : OTHER).life }, deliverAt: now };
 }
 
 const randomToken = () => randomBytes(20).toString("hex") + "." + randomBytes(32).toString("hex");
@@ -153,7 +163,7 @@ async function managementLetter(id: string, nonce: string, email: string, now: n
       "View or edit your answers:\n" + appOrigin() + "/post#edit-updates=" + token,
       finePrint("If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code."),
       stopLine(id, nonce)].join("\n\n") });
-  return { manage: { hash: digest(token), until: now + 86400000 },
+  return { manage: { hash: digest(token), until: now + DAY },
     ...await enqueue(id, randomBytes(24).toString("hex"), {
       subject: welcome ? welcomeSubject : "Your private Fullshift edit link",
       text, purpose: welcome ? "welcome" : "manage",
@@ -209,7 +219,12 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
     const { ref, row } = await recordFor(tx, r);
     const now = Date.now();
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
-    if (row && row.status !== "pending" && now < signupAt(row) + YEAR) return;
+    if (row && row.status !== "pending" && now < signupAt(row) + YEAR) {
+      // A welcome that was given up is queued again for the mailbox already on file. The receipt stays the same.
+      if (row.status !== "waitlisted" || !row.welcomeRetry || row.delivery || taskMailPaused() || !currentVersion(row)) return;
+      tx.update(ref, await managementLetter(ref.id, row.nonce, r.email, now + welcomeDelay, true));
+      return { id: ref.id, again: true as const };
+    }
     const nonce = randomBytes(24).toString("hex");
     const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
     const test = internalTest || !!(row?.status === "pending" && canVerify(row) && row.internalTest);
@@ -224,7 +239,7 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
     return { id: ref.id, at: now, internalTest: test };
   });
   if (joined && !taskMailPaused()) await dispatch(joined.id);
-  return { token, limited: false as const, joined };
+  return { token, limited: false as const, joined: joined && "again" in joined ? undefined : joined };
 }
 
 // Only the original, short-lived signup lease can withdraw that one request.
@@ -270,7 +285,7 @@ export async function openEditLink(token: string) {
     const {kind, task, state, city, criterion, details, email} = await unseal(id, row);
     if (await isEmailSuppressed(email, "optional_updates", tx)) return null;
     const editToken = randomToken();
-    const {manage, reportLink, ...saved} = row;
+    const {manage, reportLink, ...saved} = welcomed(row);
     const offer = await currentInvitation(tx, id, row).catch(() => undefined);
     tx.set(ref, {...saved, returnedAt: now, edit: { ...editLease(editToken, now), inbox: true }});
     return {kind, task, state, city, criterion, details, editToken, offer, reference:reference(row.nonce)};
@@ -661,7 +676,7 @@ export async function deliverOne(id: string) {
     if (!row?.delivery || row.deliverAt === undefined || row.deliverAt > Date.now()) return;
     const { delivery } = row;
     if (!currentVersion(row) || delivery.until <= Date.now()) {
-      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true} : {}) });
+      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true, welcomeRetry:true} : {}) });
       return;
     }
     const { key, sealed } = delivery;
@@ -681,7 +696,7 @@ export async function deliverOne(id: string) {
       ...(letter.html ? { html: letter.html, ...CUSTOMER_JOB_EMAIL_IDENTITY } : {}) };
     if (demo) {
       tx.set(store.collection(mailbox).doc(id), { ...mail, expires_at: row.expires_at });
-      tx.set(ref, { ...clearLetter(row), ...(active(row) ? delivered(row, letter, match?.key, research?.key) : {}) });
+      tx.set(ref, { ...welcomed(clearLetter(row)), ...(active(row) ? delivered(row, letter, match?.key, research?.key) : {}) });
       return;
     }
     tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1 } });
@@ -707,13 +722,23 @@ export async function deliverOne(id: string) {
   await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (row?.delivery?.lock !== lock) return;
-    const next = Date.now() + 30_000 * 2 ** row.delivery.attempts;
-    if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < 5 && next < row.delivery.until) {
+    const welcome = row.delivery.purpose === "welcome";
+    const next = Date.now() + Math.min(30_000 * 2 ** row.delivery.attempts, 4 * HOUR);
+    if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < (welcome ? WELCOME : OTHER).attempts
+      && next < row.delivery.until) {
       tx.update(ref, { deliverAt: next });
       return;
     }
-    const final = clearLetter(row);
-    if (!result.sent && row.delivery.purpose === "welcome") final.welcomeFailed = true;
+    let final = clearLetter(row);
+    if (result.sent) {
+      final = welcomed(final);
+      // The link lasts a day from when it went out, however long the letter waited.
+      if (row.delivery.purpose && final.manage) final.manage = { ...final.manage, until: Date.now() + DAY };
+    } else if (welcome) {
+      final.welcomeFailed = true;
+      if (result.failure === "permanent") delete final.welcomeRetry;
+      else final.welcomeRetry = true;
+    }
     if (final.status !== "pending") {
       if (result.sent) Object.assign(final, delivered(final, claim.letter, claim.changeKey, claim.reportKey));
       else if (claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
