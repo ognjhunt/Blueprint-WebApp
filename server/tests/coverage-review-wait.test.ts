@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const seams = vi.hoisted(() => ({ review: vi.fn() }));
+const seams = vi.hoisted(() => ({ review: vi.fn(), beforeClaim: undefined as (() => Promise<unknown>) | undefined }));
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => undefined } } },
@@ -23,7 +23,7 @@ vi.mock("../utils/siteTaskBrief", () => ({ getBrief: async () => BRIEF }));
 vi.mock("../utils/captureFootageReview", () => ({ findPriorFootageReview: async () => ({ state: "none" }) }));
 vi.mock("../utils/siteTaskBriefReading", () => ({ mergeFootageIntoBrief: vi.fn() }));
 vi.mock("../utils/captureUploadAuthorization", () => ({ authorizeCaptureUpload: async () => ({ allowed: true }) }));
-vi.mock("../utils/betaAbuseCaps", () => ({ modelReviewHeadroom: async () => ({ available: true }) }));
+vi.mock("../utils/betaAbuseCaps", () => ({ modelReviewHeadroom: async () => { await seams.beforeClaim?.(); return { available: true }; } }));
 vi.mock("../agents/adapters/site-assessment-budget", () => ({ GEMINI_VIDEO_CALL_RESERVATION_USD: 0.12 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
@@ -156,10 +156,13 @@ describe("a video reading that never ends", () => {
 
 // A deploy stops the process. A reading started then would be cut, and paid for again. Last: a process stops only once.
 describe("the video reading once its process is stopping", () => {
-  it("claims no new reading", async () => {
+  it.each(["while a record is being checked", "before the pass"])("claims no new reading when stopped %s", async when => {
     const { shutdownProcess } = await import("../utils/gracefulShutdown");
-    await shutdownProcess({ processName: "worker", stops: [], graceMs: 1_000 });
+    const stop = () => shutdownProcess({ processName: "worker", stops: [], graceMs: 1_000 });
+    if (when === "before the pass") await stop();
+    else seams.beforeClaim = stop;
     await reconcileCoverageReviews();
+    seams.beforeClaim = undefined;
     expect(seams.review).not.toHaveBeenCalled();
     expect(job()).toBeUndefined();
     expect(state.docs.get("inboundRequests/req-1")!.capture_coverage_pending).toBe(true);

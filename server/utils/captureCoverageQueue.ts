@@ -189,6 +189,7 @@ export async function reconcileCoverageReviews(limit = 10, options: { notifyOwne
     const binding = { source: privacy.producer_source, brief_digest: humanDecisionDigest(brief), capture_id: params.captureId };
     const id = humanDecisionDigest({ request_id: request.id, ...binding });
     const jobRef = db.collection("captureCoverageReviews").doc(id);
+    if (processIsStopping()) break;
     const claimToken = randomUUID();
     const claim = await db.runTransaction(async tx => {
       const [row, currentRequest, currentBrief] = await Promise.all([tx.get(jobRef), tx.get(request.ref), tx.get(db!.collection("siteTaskBriefs").doc(request.id))]);
