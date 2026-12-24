@@ -11,6 +11,7 @@ import type { WrittenManifest, WrittenObject } from "./websiteCaptureDelivery";
 import type { CapturePrivacyProducerSource } from "./capturePrivacyRecord";
 import { websitePreparationUploadWatchFields } from "./websitePreparationWatch";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "./sceneScreenGate";
+import { earlierDue, JOB_WINDOW_SWEEP_DUE_FIELD } from "./dueSweep";
 
 export interface BrowserPending {
   schema_version: "website_browser_pending.v1";
@@ -545,7 +546,10 @@ export async function publishBrowserPending(selected: BrowserPending): Promise<v
       // the site sent a new video after the change.
       const screenGateEnded = value.capture_id === `walkthrough-${value.request_id}` && !request?.[SCENE_SCREEN_GATE_ENDED_FIELD]
         ? { [SCENE_SCREEN_GATE_ENDED_FIELD]: sceneScreenGateEndedMarker(value.request_id, new Date().toISOString()) } : {};
-      transaction.set(requestRef, { active_capture_id: value.capture_id, ...screenGateEnded }, { merge: true });
+      // The window sweep looks at once, and often for a while: a video too large to process is found by its look.
+      const sweepDue = request?.request?.buyerType === "site_operator" ? { recording_published_at_iso: new Date().toISOString(),
+        [JOB_WINDOW_SWEEP_DUE_FIELD]: earlierDue(request[JOB_WINDOW_SWEEP_DUE_FIELD], Date.now(), Date.now()) } : {};
+      transaction.set(requestRef, { active_capture_id: value.capture_id, ...screenGateEnded, ...sweepDue }, { merge: true });
       // The preparation watch starts with the upload (beta L3/L6), so an upload
       // the Pipeline never reports on still reaches an operator.
       transaction.set(ref, { browser_pending_delivery: { ...value, state: "published" },

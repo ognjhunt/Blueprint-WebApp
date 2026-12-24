@@ -73,3 +73,12 @@ it("does not mark an old job whose newer capture is active", async () => {
   await expect(writeCompletionMarker(pending)).rejects.toThrow();
   expect(state.docs.get("inboundRequests/order-1")).not.toHaveProperty("scene_screen_gate_ended");
 });
+
+// The window sweep looks at once when the recording lands, rather than finding it at its next timed look.
+it("makes the job due for the window sweep's look in the same commit that publishes the recording", async () => {
+  state.docs.get("inboundRequests/order-1")!.window_sweep_due_at_ms = Date.now() + 3_600_000;
+  await writeCompletionMarker(pending);
+  const job = state.docs.get("inboundRequests/order-1") as Record<string, any>;
+  expect(job.window_sweep_due_at_ms).toBeLessThanOrEqual(Date.now());
+  expect(Date.parse(job.recording_published_at_iso)).toBeLessThanOrEqual(Date.now());
+});

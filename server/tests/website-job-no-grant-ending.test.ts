@@ -139,9 +139,10 @@ describe.each([
     // The job page says the same sentence, the way a window ending shows.
     expect(await page()).toMatchObject({ decision: "ended", headline: message, operatorAction: null, stage: null });
 
-    // Re-running the sweep sends nothing more. A minute on the job is not due a look; a month on it is, and nothing changes.
+    // Re-running the sweep sends nothing more. An ended job is not looked at again, a minute or a month on.
     expect(await sweepAt(WINDOW + 60)).toEqual({ examined: 0, ended: 0, failed: 0 });
-    expect(await sweepAt(WINDOW + 30 * DAY)).toEqual({ examined: 1, ended: 0, failed: 0 });
+    expect(job().window_sweep_due_at_ms).toBeNull();
+    expect(await sweepAt(WINDOW + 30 * DAY)).toEqual({ examined: 0, ended: 0, failed: 0 });
     expect(job().website_job_no_grant_ending).toEqual(ending);
     // A reminder still queued when the job ended is no longer true, so it is cancelled, never sent.
     await deliverOutbox();
