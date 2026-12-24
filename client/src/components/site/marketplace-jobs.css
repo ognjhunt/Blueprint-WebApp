@@ -1056,7 +1056,8 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 .fleetStatus[data-status='Danger'] { justify-self: start; align-self: center; padding: 3px 11px; border-radius: 6px; background: #b32817; color: white; }
 .fleetStatus[data-status='Danger']:before { display: none; }
 .fleetTable .fleetRow small[data-tone="hold"] { color: #b32817; font-weight: 600; }
-.site-fleet .fleet-calm > div { display: grid; gap: 14px; padding-top: 14px; }
+.site-fleet .fleet-cards { display: grid; gap: 16px; min-width: 0; }
+.site-fleet .fleet-cards[hidden] { display: none; }
 .site-fleet .watch-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; }
 .site-fleet .watch-list li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid #e5e4de; }
 .watch-list b { justify-self: start; padding: 2px 9px; border-radius: 6px; background: var(--site-panel-strong); font-size: 13px; font-weight: 600; line-height: 1.5; }

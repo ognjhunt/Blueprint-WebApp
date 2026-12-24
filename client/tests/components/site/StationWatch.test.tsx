@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SiteFleet } from "@/components/site/SiteFleet";
 import { stationTime, worstFirst, type WatchFacts, type WatchView } from "@/lib/stationWatch";
@@ -25,6 +25,7 @@ const rows = () => [...document.querySelectorAll<HTMLElement>(".fleetTable detai
 const row = () => rows()[0];
 const small = () => [...row().querySelectorAll("small")].map((part) => part.textContent);
 const cards = () => [...document.querySelectorAll(".camera-card")].map((one) => one.getAttribute("aria-label"));
+const open = () => [...document.querySelectorAll(".camera-card")].filter((one) => !one.closest("[hidden]")).map((one) => one.getAttribute("aria-label"));
 const calm = { stage: "clear", state: "running", confirmed: null };
 const camera = (more: object = {}) => ({ at: ago(20), observed: ago(20), opened: ago(900), state: "paused", confirmed: 5, stage: "response", ...more });
 
@@ -189,7 +190,50 @@ describe("a station's card", () => {
     expect(screen.getAllByText(/Email off/).map((line) => line.textContent!.trim())).toEqual(["Alerts · Email off for Austin / Pack", "Alerts · Email off for Austin / Pick"]);
     // The one place that is read out by itself names the station of each line.
     expect(within(screen.getByRole("status")).getAllByText(/./).map((line) => line.textContent)).toEqual([
-      "Austin / Pack: Danger reported. Nobody has it yet.", "Austin / Pick: Equipment is on hold for a camera review. Camera review."]);
+      "Austin / Pack: Danger. Somebody is hurt. Nobody has it yet.", "Austin / Pick: Review hold. Camera review."]);
+  });
+
+  it("reads out only what changed, as one whole line, wherever the filter is", async () => {
+    vi.useFakeTimers();
+    try {
+      const calm = ["1", "2", "3"].map((n) => station({ id: n, name: "Boston / " + n, watch: view() }));
+      let stations = [station({ watch: view({ held: 12 }) }), ...calm];
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ now: NOW, stations })));
+      render(<SiteFleet token="t" />);
+      const turn = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      const lines = () => [...screen.getByRole("status").children];
+      await turn(0);
+      const [held] = lines();
+      expect(lines().map((line) => line.textContent)).toEqual(["Austin / Pack: Review hold. Check held units."]);
+      // One more unit is held, and the list is narrowed to another site: nothing to read out.
+      stations = [station({ watch: view({ held: 13 }) }), ...calm];
+      await turn(15_000);
+      fireEvent.change(screen.getByLabelText("Filter by site"), { target: { value: "Boston" } });
+      expect(lines()).toEqual([held]);
+      // Its trouble gets worse, and another station goes quiet. Each is a new line, not a new word in an old one.
+      stations = [station({ watch: view({ incidents: [incident("Something is stuck")] }) }), station({ id: "1", name: "Boston / 1", watch: view({ at: ago(1500), quiet: true }) }), ...calm.slice(1)];
+      await turn(15_000);
+      expect(lines().map((line) => line.textContent)).toEqual(["Boston / 1: Gone quiet. Is anybody there?", "Austin / Pack: Trouble. Something is stuck. Nobody has it yet."]);
+      expect(lines()).not.toContain(held);
+      const before = lines();
+      stations = [station({ watch: view({ incidents: [incident("Something is stuck", { step: "owned" })] }) }), ...stations.slice(1)];
+      await turn(15_000);
+      expect(lines()[0]).toBe(before[0]);
+      expect(lines()[1]).not.toBe(before[1]);
+      expect(lines()[1].textContent).toBe("Austin / Pack: Trouble. Something is stuck. Somebody has it.");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not show a viewer green when only the cameras or the last check are wrong", async () => {
+    const seen = (more: Partial<WatchView>) => { cleanup(); fleet(station({ role: "viewer", watch: view({ detail: undefined, ...more }) })); };
+    seen({ checks: "trouble" });
+    expect(await card("Equipment issue under review")).toHaveAttribute("data-tone", "waiting");
+    expect(small()[0]).toBe("Your operator has the details");
+    expect(screen.getByText("Your operator has the details and the timing.")).toBeVisible();
+    seen({ checks: "unknown" });
+    expect(await card("No trouble reported, but not all is known")).toHaveAttribute("data-tone", "waiting");
+    seen({});
+    expect(await card("Nothing wrong reported")).toHaveAttribute("data-tone", "quiet");
   });
 
   it("turns email on and off for a station that has no camera report", async () => {
@@ -252,6 +296,17 @@ describe("a station's card", () => {
     fleet(station({ watch: view({ at: ago(400), until: null }), live: { state: "fault", current: report } }));
     await card("The robot reports a fault");
     expect(small()[0]).toBe("Check controller");
+    cleanup();
+    // Station itself is on, even when it cannot say what the robot does.
+    fleet(station({ watch: view({ at: ago(400), until: null }), live: { state: "unknown", current: report } }));
+    await card("Status unavailable");
+    expect(small()[0]).toBe("Check connection");
+    cleanup();
+    // The camera's own report still comes, and it is on hold.
+    fleet(station({ received: NOW - 40000, watch: view({ at: ago(40000), until: null }), camera: camera() }));
+    await card("Equipment is on hold for a camera review");
+    expect(small()[0]).toBe("Camera review");
+    expect(screen.getByLabelText("Recovery progress")).toBeVisible();
   });
 
   it("gives a card to who needs somebody and one line to the rest, under one filter", async () => {
@@ -262,8 +317,12 @@ describe("a station's card", () => {
     const line = screen.getByText("28 stations report nothing wrong");
     const folded = line.closest("details")!;
     expect(folded.open).toBe(false);
-    expect(cards().slice(0, 2)).toEqual(["Austin / One", "Boston / Two"]);
-    expect(folded.querySelectorAll(".camera-card")).toHaveLength(28);
+    expect(cards()).toHaveLength(30);
+    expect(open()).toEqual(["Austin / One", "Boston / Two"]);
+    fireEvent.click(line);
+    await waitFor(() => expect(open()).toHaveLength(30));
+    fireEvent.click(line);
+    await waitFor(() => expect(open()).toHaveLength(2));
     // The count and the filter come before any card.
     const count = screen.getByText(/30 stations · 2 need attention/);
     expect(count.compareDocumentPosition(document.querySelector(".camera-card")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -278,6 +337,33 @@ describe("a station's card", () => {
     expect(cards()).toEqual(["Boston / Two", "Boston / Three"]);
     expect(rows()).toHaveLength(2);
     expect(screen.getByText(/2 stations · 1 needs attention/)).toBeVisible();
+  });
+});
+
+describe("a form somebody is typing in", () => {
+  it("stays open with its text when another station, or its own, needs somebody or is fine again", async () => {
+    vi.useFakeTimers();
+    try {
+      const one = (id: string, held = 0) => station({ id, name: "Austin / " + id, watch: view({ held }) });
+      let stations = ["1", "2", "3", "4"].map((id) => one(id));
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ now: NOW, stations })));
+      render(<SiteFleet token="t" />);
+      const turn = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      await turn(0);
+      const field = [...document.querySelectorAll<HTMLElement>(".camera-card")].find((shown) => shown.getAttribute("aria-label") === "Austin / 2")!
+        .querySelector<HTMLInputElement>("input[type=email]")!;
+      field.closest("details")!.open = true;
+      field.focus();
+      fireEvent.change(field, { target: { value: "ana@exam" } });
+      for (const next of [["1"], [], ["2"], ["1", "2", "3"], []]) {
+        stations = stations.map(({ id }) => one(id, next.includes(id) ? 3 : 0));
+        await turn(15_000);
+        expect(field).toBeInTheDocument();
+        expect(field.value).toBe("ana@exam");
+        expect(field.closest("details")!.open).toBe(true);
+        expect(document.activeElement).toBe(field);
+      }
+    } finally { vi.useRealTimers(); }
   });
 });
 
@@ -307,7 +393,7 @@ describe("a station that also sends camera reports", () => {
     expect(row().querySelector(".fleetStatus")).toHaveTextContent("Running");
     expect(row()).toHaveTextContent("80");
     cleanup();
-    // A hold it once showed is not forgotten, but it no longer decides anything.
+    // A hold it once showed is not forgotten, but after a day it no longer decides anything.
     fleet(station({ watch: view(), camera: camera({ at: ago(5 * 86400) }) }));
     expect(await card("Nothing wrong reported")).toHaveTextContent(`The last camera report, from ${stationTime(ago(5 * 86400))}, showed a hold.`);
     expect(cards()).toHaveLength(1);
@@ -320,6 +406,34 @@ describe("a station that also sends camera reports", () => {
     expect(cards()).toHaveLength(2);
     expect(row().querySelector(".fleetStatus")).toHaveTextContent("Review hold");
     expect(row()).not.toHaveTextContent("80");
+  });
+
+  it.each([["4 minutes", 240], ["23 hours", 23 * 3600]])("never shows green for a hold from %s ago that no later camera report cleared", async (_, old) => {
+    fleet(station({ id: "b", name: "Austin / Calm", watch: view() }), station({ watch: view(), camera: camera({ at: ago(old) }) }));
+    const shown = await card("Camera review not finished");
+    expect(shown).toHaveAttribute("data-tone", "waiting");
+    expect(shown).toHaveTextContent(`The last camera report, from ${stationTime(ago(old))}, showed a hold. No later report says that the review is over, so the shift totals are left out.`);
+    // Its own steps are as old as the report, so the camera's card is not shown.
+    expect(cards()).toEqual(["Austin / Pack", "Austin / Calm"]);
+    expect(row().querySelector(".fleetStatus")).toHaveTextContent("Review hold");
+    expect(row()).not.toHaveTextContent("80");
+    expect(small()[0]).toBe("Check camera review");
+    expect(screen.getByText(/2 stations · 1 needs attention/)).toBeVisible();
+  });
+
+  it("keeps an unfinished hold below worse trouble, and on a station that is off", async () => {
+    const old = { camera: camera({ at: ago(3600) }) };
+    fleet(station({ ...old, watch: view({ incidents: [incident("Something is stuck")] }) }));
+    expect(await card("Something is wrong")).toHaveTextContent("No later report says that the review is over");
+    expect(row()).not.toHaveTextContent("80");
+    cleanup();
+    fleet(station({ ...old, watch: view({ at: ago(400) }) }));
+    await card("Status unavailable");
+    expect(small()[0]).toBe("Check connection");
+    cleanup();
+    fleet(station({ ...old, received: NOW - 3000, watch: view({ at: ago(3000), until: null }) }));
+    expect(await card("No shift is on")).toHaveAttribute("data-tone", "waiting");
+    expect(small()[0]).toBe("Check camera review");
   });
 });
 
@@ -364,7 +478,7 @@ describe("the table", () => {
     fleet(station({ received: NOW - 5 * 3600, watch: view() }));
     await card("Nothing wrong reported");
     expect(row().querySelector(".fleetStatus")).toHaveTextContent("Running");
-    expect(small()[0]).toBe("Totals are old");
+    expect(small()).toEqual(["Totals are old", "Austin · 5h ago"]);
     expect(["Delivered", "Failed", "Pending", "Downtime"].map((unit) => row().querySelector(`[data-unit=${unit}]`)!.textContent)).toEqual(["—", "—", "—", "—"]);
     expect(screen.getByText(/1 station · 1 needs attention/)).toBeVisible();
     fireEvent.click(row());

@@ -1,5 +1,6 @@
 // The title of every kind of trouble, written once from KINDS in Station's kinds.py. Only these words are shown or emailed.
 export const stationKinds = {
+  camera_review: "The camera review found something",
   camera_missing: "A camera gives no picture",
   camera_frozen: "A camera is stuck on one picture",
   camera_dark: "A camera sees only dark",

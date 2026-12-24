@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { isStationKind, kindTitle, siteKinds } from "../../client/src/lib/stationKinds";
 import {
+  checksSay,
   stepWords,
   worstFirst,
   type Incident,
@@ -11,6 +12,7 @@ import {
 import { STATION_SILENT_DUE_FIELD } from "./dueSweep";
 import { fleetEmail, FRESH_MS, queueNotices, STATIONS, type Station, type WatchNotice } from "./fleetNotices";
 import {
+  besideCamera,
   fateOf,
   mailOf,
   news,
@@ -62,6 +64,7 @@ export function watchView(p: WatchReport, site: boolean, quiet: boolean): WatchV
     })),
   };
   if (!site) view.detail = { cameras, round };
+  else if (checksSay(p)) view.checks = checksSay(p);
   return view;
 }
 
@@ -151,9 +154,10 @@ const silentDue = (heard: number, until: number | null) =>
   until !== null && heard + SILENT_AFTER_MS < until ? heard + SILENT_AFTER_MS : null;
 
 type Waiting = Awaited<ReturnType<typeof fateOf>>["waiting"];
-// What replaces an email takes it out of the queue, so that it holds up nobody else's. One that is being sent stays.
+// What replaces an email takes it out of the queue, so that it holds up nobody else's, and out of its row go the address and
+// the words, as from every cancelled row. One that is being sent stays.
 const takeBack = (tx: FirebaseFirestore.Transaction, waiting: Waiting) =>
-  waiting.filter(({ status }) => status === "pending").forEach(({ ref }) => tx.update(ref, { status: "cancelled" }));
+  waiting.forEach(({ ref, status, cancelled }) => status === "pending" && tx.update(ref, cancelled!));
 
 // The report, the time by which the next one must come and every delivery intent commit together.
 export async function saveWatch(id: string, secretHash: string, report: WatchReport) {
@@ -181,12 +185,13 @@ async function nextMail(tx: FirebaseFirestore.Transaction, id: string, station: 
   const mail = mailOf(station);
   if (!mail) return noMail;
   const fate = await fateOf(tx, station, mail);
+  const { ours, left } = besideCamera(station, p, now);
   const fresh = news(prev, p);
   const past = settle(mail, fate, !!prev && now - prev.at > FRESH_MS);
-  const next = { ...past, owed: still([...past.owed, ...fresh], p), quiet: null };
-  const send = worth(p, next, now);
-  if (fate.waiting.length && stands(mail, p) && !(fresh.length && send))
-    return { ...mail, tells: still(mail.tells, p), owed: still([...mail.owed, ...fresh], p), quiet: null };
+  const next = { ...past, owed: left([...past.owed, ...fresh]), quiet: null };
+  const send = worth(p, { ...next, owed: next.owed.filter(ours) }, now);
+  if (fate.waiting.length && stands({ ...mail, tells: mail.tells.filter(ours) }, p) && !(fresh.some(ours) && send))
+    return { ...mail, tells: still(mail.tells, p), owed: left([...mail.owed, ...fresh]), quiet: null };
   const wasQuiet = past.reached.at(-1)?.event === "quiet";
   const ends = send?.event === "clear" || send?.event === "back" ? await whoMustHear(tx, station, send.event, past.reached) : null;
   takeBack(tx, fate.waiting);

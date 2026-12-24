@@ -91,13 +91,14 @@ export async function queueNotices(
   return group;
 }
 
-/** What became of one email, for each person who opted in. */
+/** What became of one email, for each person who opted in. `cancelled`: what the row keeps if it is taken back unsent. */
 export async function noticeRows(tx: FirebaseFirestore.Transaction, station: Station, group: string) {
-  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  const { CAPTURE_OUTBOX_COLLECTION, clearedIntroductionDetails } = await import("./captureOutbox");
   return Promise.all(
     Object.values(station.subscribers ?? {}).map(async ({ version }) => {
       const ref = db!.collection(CAPTURE_OUTBOX_COLLECTION).doc(noticeKey(group, version));
-      return { version, ref, status: (await tx.get(ref)).data()?.status as OutboxEntry["status"] | undefined };
+      const row = (await tx.get(ref)).data() as OutboxEntry | undefined;
+      return { version, ref, status: row?.status, cancelled: row && { status: "cancelled", ...clearedIntroductionDetails(row) } };
     }),
   );
 }

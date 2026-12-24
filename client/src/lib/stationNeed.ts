@@ -1,5 +1,5 @@
 import { cameraHeld, type CameraView } from "./fleetCamera";
-import { watchHeld, watchOff, watchStale, type WatchView } from "./stationWatch";
+import { checksSay, watchHeld, watchOff, watchStale, type WatchView } from "./stationWatch";
 
 /** What a station needs of somebody. Its card, its row, its place in the list and the count all say this one thing. */
 export type Need = {
@@ -19,6 +19,8 @@ export type Reported = {
   role?: string;
   watch?: WatchView;
   camera?: CameraView;
+  /** When the last camera report came, if it is old, shows a hold and stands beside a watch report. */
+  oldHold?: number;
   live: {
     state: string;
     current: {
@@ -49,6 +51,11 @@ export function robotState(r: Reported, now: number) {
   return r.watch && !watchStale(r.watch, now) && r.watch.state !== "unknown" ? r.watch.state : live;
 }
 
+/** A hold that no later camera report cleared still counts for a day, whatever the watch report says. After that the
+ * station most likely stopped sending camera reports, and the watch report decides. */
+export const holdUnfinished = ({ oldHold }: Pick<Reported, "oldHold">, now: number) =>
+  oldHold !== undefined && now * 1000 - oldHold < 86400000;
+
 /** Fresh trouble, but totals that stopped coming: they must not pass for the numbers of now. */
 export const totalsOld = (r: Reported, now: number) =>
   !!r.watch && !watchStale(r.watch, now) && !!r.live?.current && liveIsOld(r, now);
@@ -68,23 +75,28 @@ function watchNeed(r: Reported, watch: WatchView, now: number): Need {
   const worst = incidents[0]?.level;
   const state = robotState(r, now);
   const status = states[state];
+  // The page passes a camera report on only while it is new. An old hold comes as `oldHold`.
+  const unfinished = holdUnfinished(r, now) && need(4, "waiting", "Camera review not finished", "Review hold", "Check camera review");
+  const onHold = cameraHeld(r.camera) && need(4, "waiting", "Equipment is on hold for a camera review", "Review hold", "Camera review");
   if (watchStale(watch, now)) {
     const none = "Status unavailable";
     if (worst === "danger") return need(9, "hold", none, none, "Danger in the last report");
     if (quiet) return need(8, "waiting", none, "Gone quiet", "Is anybody there?");
-    // The live report still comes, so Station is on, and only the trouble reports stopped.
-    const on = state !== "unknown";
     if (state === "fault") return need(6, "hold", "The robot reports a fault", status, "Check controller");
     const before = worst === "now" ? "Trouble in the last report" : "";
+    if (onHold && !before) return onHold;
+    // Another report still comes, whatever it says of the robot, so Station is on, and only the trouble reports stopped.
+    const on = !!onHold || !liveIsOld(r, now);
     if (on || !watchOff(watch, now)) return need(before ? 7 : 5, "waiting", none, none, before || "Check connection");
-    const todo = before || (watchHeld(watch) ? "Check held units" : worst ? "Look at it today" : "");
+    const todo = before || (watchHeld(watch) ? "Check held units" : unfinished ? unfinished.todo : worst ? "Look at it today" : "");
     return need(before ? 4 : todo ? 1 : 0, todo ? "waiting" : "off", "No shift is on", "Not in a shift", todo);
   }
   if (worst === "danger") return need(10, "hold", "Danger reported", "Danger", whoHasIt(watch));
   if (worst === "now") return need(7, "hold", "Something is wrong", "Trouble", whoHasIt(watch));
   if (state === "fault") return need(6, "hold", "The robot reports a fault", status, "Check controller");
   if (state === "calibration") return need(5, "waiting", "The robot needs an alignment check", status, "Check alignment");
-  if (cameraHeld(r.camera)) return need(4, "waiting", "Equipment is on hold for a camera review", "Review hold", "Camera review");
+  if (onHold) return onHold;
+  if (unfinished) return unfinished;
   if (watchHeld(watch)) {
     const units = !held ? "Finished units need" : held === 1 ? "1 finished unit needs" : held.toLocaleString() + " finished units need";
     return need(3, "waiting", units + " a check", "Review hold", "Check held units");
@@ -94,8 +106,11 @@ function watchNeed(r: Reported, watch: WatchView, now: number): Need {
   if (bad) return need(2, "waiting", bad === 1 ? "A camera is in trouble" : bad + " cameras are in trouble", status, "Check cameras");
   const failed = detail?.round?.failed;
   if (failed) return need(2, "waiting", failed === 1 ? "1 check failed" : failed.toLocaleString() + " checks failed", status, "Look at the last check");
+  // A viewer gets no cameras and no checks, only the word that something is wrong with them.
+  const checks = detail ? checksSay(detail) : watch.checks;
+  if (checks === "trouble") return need(2, "waiting", "Equipment issue under review", status, "Your operator has the details");
   if (worst) return need(1, "waiting", "Nothing urgent, but look today", status, "Look at it today");
-  if (state === "unknown" || (cameras.length && cameras.every((c) => c.state === "cannot tell")))
+  if (state === "unknown" || checks === "unknown")
     return need(0, "waiting", "No trouble reported, but not all is known", status, "");
   return need(0, "quiet", "Nothing wrong reported", status, "");
 }

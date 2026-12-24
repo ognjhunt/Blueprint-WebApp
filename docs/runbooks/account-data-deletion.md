@@ -70,10 +70,12 @@ claim an automated erasure system or a monitored response SLA.
    with their email address and role. `deploymentReportKeys` (query `companyId`)
    links a station to a job. Station emails are `captureOutbox` rows of kind
    `fleet_camera` and `fleet_watch` with `requestId` `fleet-{station id}`: the
-   address, the subject and the text. Disconnecting a station clears the camera
-   and trouble reports, the live report and the subscribers, but keeps its name,
-   past shifts, the access given and the emails already queued. Account removal
-   alone does not delete these records.
+   address, the subject and the text until the email is sent or cancelled, and
+   only digests after that (`toDigest`, `messageDigest`). Disconnecting a
+   station clears the camera and trouble reports, the live report and the
+   subscribers, but keeps its name, past shifts, the access given and the emails
+   already queued, which are then cancelled and not sent. Account removal alone
+   does not delete these records.
 3. Record the actual scope and disposition for each system: delete, anonymize,
    retain, or not found. For retention record the specific legal/contractual
    basis, fields retained, purpose, access restriction, review/expiry trigger,

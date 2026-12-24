@@ -18,10 +18,10 @@ vi.mock("../utils/email", () => ({ sendEmail: async (mail: Mail) => {
 } }));
 import { createHash } from "node:crypto";
 import router from "../routes/fleet";
-import { deliverOutbox, enqueueOutbox } from "../utils/captureOutbox";
+import { deliverOutbox, enqueueOutbox, outboxRecipientMatches } from "../utils/captureOutbox";
 import { createPosterJobsToken, POSTER_LISTS_COLLECTION } from "../utils/posterJobsToken";
 import { posterEmailKey } from "../utils/sitePoster";
-import { sweepSilentStations } from "../utils/stationSilence";
+import { siteTakesReports, stationSilencePasses, sweepSilentStations } from "../utils/stationSilence";
 import { logger } from "../logger";
 import { fleetReport, shiftReport } from "../../client/src/lib/fleet";
 import { kindTitle, siteKinds, stationKinds } from "../../client/src/lib/stationKinds";
@@ -114,6 +114,13 @@ describe("POST /api/fleet/watch", () => {
     expect((await post("watch", forged, { junk: true })).status).toBe(400);
   });
 
+  // The limit all of /api shares gives station routes a wide budget (`globalRateLimitPolicy.ts`), so this one is the route's.
+  it("takes at most 300 a minute from one address, whoever sends them", async () => {
+    const asked = await Promise.all(Array.from({ length: 301 }, () => post("watch", "", {}).then((answer) => answer.status)));
+    expect(asked.filter((status) => status === 401)).toHaveLength(300);
+    expect(asked.filter((status) => status === 429)).toHaveLength(1);
+  });
+
   it("accepts and ignores a report that is not newer", async () => {
     const { report, doc } = await station();
     const at = Date.now() - 1000;
@@ -171,6 +178,20 @@ describe("who sees what", () => {
     expect(JSON.stringify(watch)).not.toMatch(/fault|space|robot_stopped|disk_low|side|round|passed|again|"id"|kind/);
   });
 
+  it("tells a viewer that something is wrong with the cameras or the last check, and never what", async () => {
+    const { report } = await station([]);
+    const cameras = (...states: string[]) => ({ cameras: states.map((state) => ({ view: "side", state })), round: null });
+    for (const [more, checks] of [[cameras("fine", "trouble"), "trouble"], [cameras("cannot tell", "cannot tell"), "unknown"], [cameras("fine", "cannot tell"), undefined],
+      [{ cameras: [], round: null }, undefined], [{ round: { at: Date.now() - MIN, passed: 3, failed: 1, unknown: 0 } }, "trouble"]] as const) {
+      await report(more);
+      const { watch } = await list(SITE);
+      expect(watch.checks).toBe(checks);
+      expect(watch).not.toHaveProperty("detail");
+      expect((await list(OWNER)).watch).not.toHaveProperty("checks");
+      skipped += MIN;
+    }
+  });
+
   it("lets each person turn alerts on for a station that never sent a camera report, and nobody else", async () => {
     const { id, owner, alerts, doc } = await station([]);
     expect(doc().camera).toBeUndefined();
@@ -185,7 +206,7 @@ describe("who sees what", () => {
   });
 
   it("holds a title for every kind, and names to a site only kinds that exist", () => {
-    expect(Object.keys(stationKinds)).toHaveLength(62);
+    expect(Object.keys(stationKinds)).toHaveLength(63);
     for (const [kind, title] of Object.entries(stationKinds)) {
       expect(kind).toMatch(/^[a-z_]{1,40}$/);
       expect(kindTitle(kind)).toBe(title);
@@ -200,12 +221,12 @@ describe("who sees what", () => {
 
   it("names no other kind to a viewer below danger, on the page or by email", async () => {
     const { report } = await station([SITE]);
-    const kinds = ["moved_by_nobody", "hazard_broken", "smoke_or_fire", "someone_hurt"];
+    const kinds = ["moved_by_nobody", "hazard_broken", "smoke_or_fire", "someone_hurt", "camera_review"];
     await report({ incidents: kinds.map((kind, n) => trouble("k" + n, { kind, level: n % 2 ? "today" : "now" })) });
     await deliverOutbox();
     expect(new Set((await list(SITE)).watch.incidents.map((i: { title: string }) => i.title))).toEqual(new Set(["Equipment issue under review"]));
     expect(subjects()).toEqual(["Equipment issue under review"]);
-    expect(mails()[0].text).not.toMatch(/moved|leaking|smoke|hurt|Nobody has it/i);
+    expect(mails()[0].text).not.toMatch(/moved|leaking|smoke|hurt|camera|Nobody has it/i);
     expect(mails()[0].text).toContain("Your operator has the details and the timing.");
     skipped += MIN;
     await report({ incidents: [trouble("k9", { kind: "moved_by_nobody", level: "danger" })] });
@@ -494,6 +515,11 @@ describe("emails", () => {
     }
     await enqueueOutbox({ idempotencyKey: "zz:your_jobs", requestId: "zz", kind: "your_jobs", to: "customer@example.com", subject: "Your link", body: "x" });
     expect(rows().filter((row) => row.status === "pending")).toHaveLength(2);
+    // And what was replaced gives up its address and words at once, as every cancelled email does.
+    const replaced = rows().filter((row) => row.status === "cancelled");
+    expect(replaced).toHaveLength(59);
+    expect(JSON.stringify(replaced)).not.toMatch(/owner@example\.com|robot can reach them/);
+    for (const row of replaced) expect(outboxRecipientMatches(row, OWNER)).toBe(true);
     await deliverOutbox({ limit: 50 });
     expect(mails().map((mail) => mail.to).sort()).toEqual(["customer@example.com", OWNER]);
   });
@@ -571,6 +597,202 @@ describe("emails", () => {
     await deliverOutbox();
     expect(rows().map((row) => [row.kind, row.status]).sort()).toEqual([["fleet_camera", "sent"], ["fleet_watch", "sent"]]);
     expect(await list(OWNER)).toMatchObject({ camera: { stage: "response" }, watch: { state: "running" } });
+  });
+});
+
+describe("one camera event, told by a camera report and by a watch report", () => {
+  const steps = { visit: ["alignment"], access: ["alignment"], reconcile: [], pending: [], clear: [] };
+  /** A station that sends both. `camera` sends one camera report, `review` is the incident Station's watch raises for the same event. */
+  async function both(people?: string[]) {
+    const all = await station(people);
+    const opened = Date.now() - 1000;
+    const camera = async (step: keyof typeof steps, more: object = {}) => {
+      const at = Date.now() - 500;
+      return (await post("camera", all.token, { at, observed: at, opened: step === "pending" ? null : opened, state: "paused", step, attempt: 0, confirmed: null,
+        causes: steps[step], views: [], ...more })).status;
+    };
+    return { ...all, camera, review: trouble("r", { kind: "camera_review", opened }) };
+  }
+
+  it("sends the camera's own emails and no second set", async () => {
+    const { report, camera, review } = await both();
+    for (const [step, incidents] of [["visit", [review]], ["access", [review]], ["access", [{ ...review, step: "owned", again: 1 }]],
+      ["reconcile", [{ ...review, step: "release" }]], ["clear", []]] as const) {
+      expect(await camera(step)).toBe(204);
+      expect(await report({ incidents })).toBe(204);
+      expect((await list(OWNER)).watch.incidents.map((i: { title: string }) => i.title)).toEqual(incidents.map(() => "The camera review found something"));
+      await later();
+    }
+    await report();
+    await later();
+    expect(subjects()).toEqual(["Urgent · Check your station", "Site access pending", "Affected orders need review", "Station review complete"]);
+    expect(rows().filter((row) => row.kind === "fleet_watch")).toHaveLength(0);
+  });
+
+  it("waits for the next camera report when the watch is the first to tell", async () => {
+    const { report, camera, review, stay } = await both();
+    await camera("clear", { opened: null });
+    skipped += 10_000;
+    const incidents = [{ ...review, opened: Date.now() - 1000 }];
+    await report({ incidents });
+    await deliverOutbox();
+    expect(mails()).toHaveLength(0);
+    skipped += 20_000;
+    await camera("visit", { opened: Date.now() - 20_000 });
+    await stay(2, () => ({ incidents }));
+    expect(rows().map((row) => row.kind)).toEqual(["fleet_camera"]);
+    expect(subjects()).toEqual(["Urgent · Check your station"]);
+  });
+
+  it.each([["says that nothing is held", true], ["stops coming", false]])("still tells of it when the camera report %s", async (_, comes) => {
+    const { report, camera, review, stay } = await both();
+    await camera("clear", { opened: null });
+    skipped += 10_000;
+    const incidents = [{ ...review, opened: Date.now() - 1000 }];
+    await report({ incidents });
+    skipped += 50_000;
+    if (comes) await camera("clear", { opened: null });
+    await stay(comes ? 1 : 4, () => ({ incidents }));
+    expect(subjects()).toEqual(["Urgent · Check your station"]);
+    expect(mails()[0].text).toContain("The camera review found something");
+    expect(rows().map((row) => row.kind)).toEqual(["fleet_watch"]);
+  });
+
+  it("lists it when other trouble is worth an email, and never leaves a danger to the camera", async () => {
+    const { report, camera, review } = await both();
+    await camera("visit");
+    await report({ incidents: [review] });
+    await later();
+    await camera("visit");
+    await report({ incidents: [review, trouble("j", { kind: "jam" })] });
+    await later();
+    expect(mails()).toHaveLength(2);
+    expect(mails()[1].text).toContain("The camera review found something");
+    // Nothing urgent is open only when the camera review is over too.
+    await camera("visit");
+    await report({ incidents: [review] });
+    await later();
+    expect(mails()).toHaveLength(2);
+    await camera("visit");
+    await report({ incidents: [{ ...review, level: "danger" }] });
+    await later();
+    expect(subjects()[2]).toBe("Danger · Check your station now");
+  });
+
+  it("asks for a person's word once the camera review is over and the station still waits for it", async () => {
+    const { report, camera, review } = await both();
+    const waits = [{ ...review, step: "release", held: true }];
+    await camera("visit");
+    await report({ incidents: [review] });
+    await later();
+    await camera("reconcile");
+    await report({ incidents: waits });
+    await later();
+    expect(rows().filter((row) => row.kind === "fleet_watch")).toHaveLength(0);
+    await camera("clear");
+    await report({ incidents: waits });
+    await later();
+    await report({ incidents: waits });
+    await later();
+    expect(subjects()).toEqual(["Urgent · Check your station", "Affected orders need review", "Station review complete", "A person must say that work may count again"]);
+  });
+
+  it("takes back a watch email about it that has not gone when the camera's own email comes", async () => {
+    const { report, camera, review } = await both();
+    await report({ incidents: [review] });
+    skipped += 1000;
+    await camera("visit");
+    await report({ incidents: [review] });
+    await later();
+    expect(rows().map((row) => [row.kind, row.status]).sort()).toEqual([["fleet_camera", "sent"], ["fleet_watch", "cancelled"]]);
+  });
+});
+
+describe("a website that takes no reports for a while", () => {
+  /** `count` stations of one owner who turned alerts on, each with a second of the minute in which it reports. */
+  async function many(count: number) {
+    const { id, token, doc } = await station();
+    const secret = token.split(".")[1];
+    const ids = Array.from({ length: count }, (_, n) => n.toString(16).padStart(64, "0"));
+    for (const one of ids) state.docs.set("siteFleetStations/" + one, structuredClone(doc()));
+    state.docs.delete("siteFleetStations/" + id);
+    const said = (one: string) => post("watch", one + "." + secret, watching()).then((answer) => expect(answer.status).toBe(204));
+    let answers = true;
+    const pass = stationSilencePasses(async () => answers);
+    /** One minute: the silence pass, the outbox, and only then the reports, which is the worst order. */
+    const minute = async (who: string[]) => {
+      const passed = await pass();
+      await deliverOutbox({ limit: 100 });
+      skipped += MIN / 2;
+      if (answers) await Promise.all(who.map(said));
+      skipped += MIN / 2;
+      return passed;
+    };
+    const minutes = async (n: number, who: string[]) => { for (let at = 0; at < n; at += 1) await minute(who); };
+    const quiet = () => ids.filter((one) => state.docs.get("siteFleetStations/" + one)!.watchMail.quiet);
+    return { ids, minute, minutes, quiet, website: (up: boolean) => { answers = up; } };
+  }
+
+  it("emails nobody after 25 minutes in which no station could reach it, though its own work went on", async () => {
+    const { ids, minute, minutes, quiet, website } = await many(12);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    await minutes(8, ids);
+    website(false);
+    for (let n = 0; n < 25; n += 1) expect(await minute(ids)).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: "station_silence_site_unreachable" }), expect.any(String));
+    expect(quiet()).toEqual([]);
+    website(true);
+    await minutes(30, ids);
+    expect(quiet()).toEqual([]);
+    expect(mails()).toHaveLength(0);
+  });
+
+  it("emails nobody after 25 minutes in which nothing ran at all", async () => {
+    const { ids, minutes, quiet } = await many(12);
+    await minutes(8, ids);
+    skipped += 25 * MIN;
+    await minutes(30, ids);
+    expect(quiet()).toEqual([]);
+    expect(mails()).toHaveLength(0);
+  });
+
+  it("still notices the one station that is silent, and one that stopped while the website was out", async () => {
+    const { ids, minutes, quiet, website } = await many(12);
+    const [silent, stopped, ...rest] = ids;
+    await minutes(8, ids);
+    // A pass that finds no answer now and then is not an outage.
+    for (let n = 0; n < 8; n += 1) { website(false); await minutes(1, []); website(true); await minutes(2, ids.slice(1)); }
+    expect(quiet()).toEqual([silent]);
+    expect(subjects()).toEqual(["Your station has gone quiet · Is anybody there?"]);
+    website(false);
+    await minutes(25, []);
+    website(true);
+    await minutes(5, rest);
+    expect(mails()).toHaveLength(1);
+    await minutes(2, rest);
+    expect(quiet()).toEqual([silent, stopped]);
+    expect(mails()).toHaveLength(2);
+  });
+
+  it("asks the website at its public address whether it answers and can read its records", async () => {
+    const real = globalThis.fetch;
+    const answer = vi.fn<typeof fetch>();
+    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://fleet.example/");
+    vi.stubGlobal("fetch", answer);
+    try {
+      for (const status of ["fresh", "stale", "missing"]) {
+        answer.mockResolvedValueOnce(Response.json({ status }, { status: status === "fresh" ? 200 : 503 }));
+        expect(await siteTakesReports()).toBe(true);
+      }
+      expect(answer.mock.calls[0][0]).toBe("https://fleet.example/health/worker");
+      for (const body of [Response.json({ status: "unavailable" }, { status: 503 }), Response.json(null), Response.json({ error: "x" }, { status: 429 }),
+        new Response("<h1>502 Bad gateway</h1>", { status: 502 })]) {
+        answer.mockResolvedValueOnce(body);
+        expect(await siteTakesReports()).toBe(false);
+      }
+      answer.mockRejectedValueOnce(new TypeError("fetch failed"));
+      expect(await siteTakesReports()).toBe(false);
+    } finally { vi.stubGlobal("fetch", real); vi.unstubAllEnvs(); }
   });
 });
 
@@ -760,11 +982,16 @@ describe("a station that goes silent", () => {
       startStationSilenceWorker({ lease })();
       expect(lease.start).not.toHaveBeenCalled();
       vi.stubEnv("IS_PULL_REQUEST", "");
-      const stop = startStationSilenceWorker({ lease });
+      const takesReports = vi.fn(async () => true);
+      const stop = startStationSilenceWorker({ lease, takesReports });
       await vi.advanceTimersByTimeAsync(30_000);
+      expect(takesReports).not.toHaveBeenCalled();
       expect(due()).toBe(1);
       leader = true;
-      await vi.advanceTimersByTimeAsync(60_000);
+      // The first five minutes only show that the website takes reports.
+      const minute = async () => { await vi.advanceTimersByTimeAsync(60_000); skipped += MIN; };
+      for (let n = 0; n < 5; n += 1) { await minute(); expect(due()).toBe(1); }
+      await minute();
       expect(due()).toBeNull();
       stop();
       expect(lease.stop).toHaveBeenCalledOnce();

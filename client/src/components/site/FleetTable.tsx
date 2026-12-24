@@ -46,6 +46,7 @@ export type Row = Omit<Cell, 'added'> & {
   pairing?: boolean
   camera?: CameraView
   watch?: WatchView
+  oldHold?: number
   live: { state: string; current: Report | null } | null
   received: number | null
   history: Report[]
@@ -423,7 +424,7 @@ export function FleetTable({
                     <small>
                       {siteOf(row.name)}
                       {row.received != null
-                        ? ' · ' + duration(Math.max(0, Math.floor(now - row.received))) + ' ago'
+                        ? ' · ' + span(Math.max(0, Math.floor(now - row.received))) + ' ago'
                         : ''}
                     </small>
                   </span>

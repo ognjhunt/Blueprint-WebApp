@@ -72,10 +72,17 @@ export const watchFacts = z
   .strict();
 export type WatchFacts = z.infer<typeof watchFacts>;
 
-/** What the server gives the page. `detail` is only there for the owner and a technician. `onSite` marks for a viewer
- * what the site is told by name. */
+/** What the cameras and the last check say, in one word: nothing at all when they are fine. */
+export function checksSay({ cameras, round }: Pick<WatchReport, "cameras" | "round">) {
+  if (round?.failed || cameras.some((c) => c.state === "trouble")) return "trouble" as const;
+  if (cameras.length && cameras.every((c) => c.state === "cannot tell")) return "unknown" as const;
+}
+
+/** What the server gives the page. `detail` is only there for the owner and a technician. A viewer gets `checks` in its
+ * place, and only when they are not fine. `onSite` marks for a viewer what the site is told by name. */
 export type WatchView = Pick<WatchReport, "at" | "until" | "state" | "held"> & {
   quiet: boolean;
+  checks?: ReturnType<typeof checksSay>;
   incidents: (Pick<Incident, "level" | "opened" | "step" | "held"> & { title: string; again?: number; onSite?: true })[];
   detail?: Pick<WatchReport, "cameras" | "round">;
 };

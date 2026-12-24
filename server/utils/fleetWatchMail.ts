@@ -2,6 +2,7 @@
  * Which email a watch report is worth. There is one newest email at a time. What it was to tell stays owed until an email
  * that tells it has gone, so trouble is told late when there is no room or no way through, and never forgotten.
  */
+import { cameraHeld, cameraStage } from "../../client/src/lib/fleetCamera";
 import { levelRank, type WatchReport } from "../../client/src/lib/stationWatch";
 import { noticeRows, type Owed, type Station, type WatchMail, type WatchNotice } from "./fleetNotices";
 
@@ -9,6 +10,8 @@ const HOUR_MS = 60 * 60_000;
 const EMAILS_AN_HOUR = 4;
 /** After an email that names a danger, how long the same danger, or the word that it is over, waits for the next one. */
 const DANGER_AGAIN_MS = 15 * 60_000;
+/** A camera report older than this says nothing about now, as on the page. */
+const CAMERA_NEW_MS = 3 * 60_000;
 const WAITING = ["pending", "claimed", "dispatching"];
 const GOT = ["sent", "dispatching", "unknown"];
 
@@ -48,6 +51,25 @@ export function news(prev: WatchReport | undefined, p: WatchReport): Owed[] {
     if (!old || levelRank(level) < levelRank(old.level) || again > old.again) return [{ id, word: false }];
     return step === "release" && old.step !== "release" ? [{ id, word: true }] : [];
   });
+}
+
+/** One camera event comes as a camera report, which has emails of its own (`fleetCamera.ts`), and as a `camera_review`
+ * incident. While the newest camera report shows a hold, its emails tell of it and this one does not. An incident that began
+ * after that report waits for the next one, which comes within a minute. A danger never waits. */
+export function besideCamera({ camera }: Station, p: WatchReport, now: number) {
+  const recent = camera && now - camera.at < CAMERA_NEW_MS ? camera : null;
+  const held = !!recent && cameraHeld({ stage: cameraStage(recent.step) });
+  const theirs = new Set(
+    p.incidents
+      .filter((i) => recent && i.kind === "camera_review" && i.level !== "danger" && (held || recent.at < i.opened))
+      .map((i) => i.id),
+  );
+  return {
+    /** What a watch email may go out for. */
+    ours: ({ id }: Owed) => !theirs.has(id),
+    /** What is still owed. That a person must say that work may count again is asked once the camera review is over. */
+    left: (list: Owed[]) => still(list, p).filter(({ id, word }) => word || !held || !theirs.has(id)),
+  };
 }
 
 const of = (list: Owed[], p: WatchReport) => p.incidents.filter((i) => list.some((o) => o.id === i.id));

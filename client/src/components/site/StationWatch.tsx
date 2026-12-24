@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Clock3 } from "lucide-react";
-import { robotState, type Need, type Reported } from "@/lib/stationNeed";
+import { holdUnfinished, robotState, type Need, type Reported } from "@/lib/stationNeed";
 import { stationTime as time, stepWords, watchHeld, watchStale, type WatchView } from "@/lib/stationWatch";
 import { FleetAlerts } from "./FleetAlerts";
 
@@ -40,7 +40,6 @@ export function StationWatch({
   station,
   watch: p,
   need,
-  oldHold,
   enabled,
   now,
   lost,
@@ -50,15 +49,13 @@ export function StationWatch({
   station: Reported & { name: string };
   watch: WatchView;
   need: Need;
-  /** When an old camera report, which nothing here rests on any more, showed a hold. */
-  oldHold?: number;
   enabled: boolean;
   now: number;
   lost: boolean;
   busy: boolean;
   change: (email?: string) => void;
 }) {
-  const { name } = station;
+  const { name, oldHold } = station;
   const { incidents, detail } = p;
   const stale = lost || watchStale(p, now);
   const danger = incidents[0]?.level === "danger";
@@ -106,10 +103,16 @@ export function StationWatch({
             <strong>{p.held.toLocaleString()}</strong> finished {units} waiting for a person
           </p>
         )}
-        {!detail && incidents.some((i) => !i.onSite) && (
+        {!detail && (p.checks === "trouble" || incidents.some((i) => !i.onSite)) && (
           <p className="watch-note">Your operator has the details and the timing.</p>
         )}
-        {oldHold && <p className="watch-note">The last camera report, from {time(oldHold)}, showed a hold.</p>}
+        {oldHold && (
+          <p className="watch-note">
+            The last camera report, from {time(oldHold)}, showed a hold.
+            {holdUnfinished(station, now) &&
+              " No later report says that the review is over, so the shift totals are left out."}
+          </p>
+        )}
       </div>
       {!stale && (
         <div className="camera-facts">
