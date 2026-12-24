@@ -969,8 +969,26 @@ export async function processSceneIntakeQueue(limit = 10, deps: SceneIntakeQueue
               : {}),
           };
           }
+        } else if (record.website_request_id && !simulationOn() && record.forwarding_started === true) {
+          // Switched off, but this one was already sent and its answer was lost: the Pipeline may hold it. It is
+          // only read, by its own id, never sent again. Found, it is polled, closed out and revoked like any other.
+          // Unread, its allowance stays held and it is asked again until its window ends.
+          try {
+            const status = await scenePipelineRequest(record.request, row.id);
+            patch = {
+              state: "accepted",
+              receipt: { intent_id: row.id, intent_digest: status.intent_digest },
+              pipeline_status: status,
+              blocker: null,
+              next_forward_at_ms: now + 60000,
+              forward_failure_count: 0,
+            };
+          } catch (error) {
+            if (windowEnded) throw new Error("consent_expired");
+            throw error;
+          }
         } else {
-          // Simulation is switched off (owner, 2026-12-24): a website job's intake that was not yet accepted is
+          // Simulation is switched off (owner, 2026-12-24): a website job's intake that was never sent is
           // not sent, and ends here. Accepted ones are still polled, settled and closed out.
           if (record.website_request_id && !simulationOn()) throw new Error("simulation_switched_off");
           // An owner-approved, time-only extension moves only this expiry (raw + 7 days at most).
