@@ -2,6 +2,12 @@
 export const MEASURE_PAGES = ["home","post","jobs","companies","questions","beta"] as const;
 export type MeasurePage = typeof MEASURE_PAGES[number];
 export const PAGE_PATHS: Record<MeasurePage,string> = {home:"/",post:"/post",jobs:"/jobs",companies:"/companies",questions:"/questions",beta:"/beta"};
+/** The groups on the Questions screen, each with its own address (`/questions#who-we-are`). */
+export type QuestionsSection = "checking" | "scope" | "job-packet" | "deployment-companies" | "job-and-video" | "who-we-are";
+const QUESTIONS_SECTIONS: QuestionsSection[] = ["checking","scope","job-packet","deployment-companies","job-and-video","who-we-are"];
+/** The site's own named sections. An address at any other fragment may hold a private token, so it is never measured. */
+export const PAGE_SECTIONS: Record<MeasurePage,readonly string[]> = {home:["how-it-works"],post:[],jobs:["partner-application","sample-job"],
+  companies:["cd-not-joined-title"],questions:QUESTIONS_SECTIONS,beta:QUESTIONS_SECTIONS};
 export const CLIENT_EVENTS = ["page_view","active_time","scroll","click","job_typing","check_clicked","check_result","email_started","post_started","video_selected",
   "example_preview","example_edited","signup_shown","waitlist_shown","signup_opened","verification_started","verification_retry","verification_failed",
   "validation_failed","check_local","result_visible","direct_signup","example_signup","result_signup"] as const;

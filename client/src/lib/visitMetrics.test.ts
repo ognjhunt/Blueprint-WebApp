@@ -279,7 +279,34 @@ it("has no link of its own that stops measurement of the page it opens", () => {
   // The scan finds the site's tagged links at all.
   expect(tagged).toContain("/contact/robot-team?persona=robot-team&source=public-route-redirect");
   for (const link of tagged.filter(link => measured.has(link.split("?")[0]) && !link.includes("<"))) {
-    navigate(link.split("#")[0]);
+    navigate(link);
     expect(measurementPage(), link).toBeDefined();
   }
+});
+
+it("keeps measuring at the site's own named sections and at no other fragment", () => {
+  saveChoices({ ...declined, analytics: true });
+  stop = installVisitMetrics();
+  for (const [link, page] of [["/#main-content", "home"], ["/#how-it-works", "home"], ["/post#main-content", "post"],
+    ["/questions#who-we-are", "questions"], ["/beta#checking", "beta"], ["/jobs#partner-application", "jobs"],
+    ["/jobs?claim=ultra#partner-application", "jobs"], ["/jobs#sample-job", "jobs"], ["/companies#cd-not-joined-title", "companies"]]) {
+    navigate(link);
+    expect(measurementPage(), link).toBe(page);
+    expect(JSON.stringify(visit())).not.toContain(link.split("#")[1]);
+  }
+  for (const link of ["/#private", "/#who-we-are", "/post#stop-updates", "/post#main-content=x", "/questions#who-we-are&token=1",
+    "/post#edit-updates=" + "a".repeat(40), "/#main%2Dcontent"]) {
+    navigate(link);
+    expect(measurementPage(), link).toBeUndefined();
+  }
+});
+
+it("counts one view when a visitor moves between sections of a page", async () => {
+  saveChoices({ ...declined, analytics: true });
+  navigate("/questions");
+  stop = installVisitMetrics();
+  navigate("/questions#who-we-are");
+  navigate("/questions#checking");
+  await Promise.resolve();
+  expect(events().filter(event => event.name === "page_view")).toHaveLength(1);
 });

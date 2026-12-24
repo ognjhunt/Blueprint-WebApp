@@ -4,11 +4,12 @@ import { LineIcon } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
 import { COMPANY } from "@/data/company";
 import { POSTING_OPEN } from "@/lib/client-env";
+import type { QuestionsSection } from "@/lib/measurementContract";
 import { EVERYDAY_ANSWERS, FREE_FOR_EVERYONE, HOME_US_ONLY, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, SITE_ACTION, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/seoStructuredData";
 import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 
-type Group = { id: string; title: string; rows: Array<{ key: string; label: string; value: ReactNode }> };
+type Group = { id: QuestionsSection; title: string; rows: Array<{ key: string; label: string; value: ReactNode }> };
 
 /**
  * Questions: the one details screen for the public pages, in short labelled rows: checking a task privately, what a site pays (nothing), the job

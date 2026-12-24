@@ -9,7 +9,7 @@ import { assetTag, eligibleReviewAd, placementTag, revisionTag, testCampaign } f
 import { getCampaignTags, landingExample } from "./campaignTags";
 import { CLAIM_PARAM, claimKeyShape } from "./claimListing";
 import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
-import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
+import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, PAGE_SECTIONS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
 
 declare global {
   interface Window {
@@ -38,11 +38,14 @@ let staffDocument = false;
 
 /** Exact public pages only. An invitation token, private hash or unexpected query fails closed. */
 export function measurementPage(): MeasurePage | undefined {
-  if (typeof window === "undefined" || prerendering() || privateEntry || window.__fullshiftPrivateEdit || location.hash) return;
+  if (typeof window === "undefined" || prerendering() || privateEntry || window.__fullshiftPrivateEdit) return;
   if (installed && internalBrowser()) staffDocument = true;
   else if (staffDocument) return;
   const page = (Object.keys(PAGE_PATHS) as MeasurePage[]).find(k => PAGE_PATHS[k] === location.pathname);
   if (!page) return;
+  // The raw fragment, compared whole: anything holding a token fails closed.
+  const section = location.hash.slice(1);
+  if (section && section !== "main-content" && !PAGE_SECTIONS[page].includes(section)) return;
   const params = new URLSearchParams(location.search);
   for (const [key, value] of params) {
     if (params.getAll(key).length !== 1) return;
