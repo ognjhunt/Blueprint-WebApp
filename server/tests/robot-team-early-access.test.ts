@@ -26,7 +26,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     authAdmin: {
       verifyIdToken: async (token: string) => {
         const claims = tokens.get(token);
-        if (!claims) throw new Error("invalid token");
+        if (!claims) throw Object.assign(new Error("invalid token"), { code: "auth/argument-error" });
         return claims;
       },
     },

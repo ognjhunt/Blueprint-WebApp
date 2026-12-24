@@ -29,6 +29,7 @@ import { EMAIL_ME_A_LINK_ANSWER } from "../../client/src/lib/emailMeALink";
 import { shownVersionsCount } from "../../client/src/lib/legalAcceptance";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { libraryAccessForRequest } from "../utils/robotTeamLibraryAccess";
+import { SIGN_IN_UNAVAILABLE } from "../utils/signInCheck";
 import { notifyOwnerOfApplication } from "../utils/ownerApplicationNotice";
 import { checkNewCompanyApplication } from "../utils/companyCheck";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
@@ -282,7 +283,8 @@ router.post("/accept-terms", verifyFirebaseToken, acceptTermsLimiter, async (req
 router.get("/me", async (req: Request, res: Response) => {
   res.set("Cache-Control", "no-store");
   res.set("Vary", "Authorization");
-  return res.json({ access: await libraryAccessForRequest(req) });
+  try { return res.json({ access: await libraryAccessForRequest(req) }); }
+  catch { return res.status(503).json({ error: SIGN_IN_UNAVAILABLE }); }
 });
 
 export default router;

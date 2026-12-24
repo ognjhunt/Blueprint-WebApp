@@ -21,7 +21,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     // The real `verifyFirebaseToken` asks this; a token is a fake account's decoded claims.
     authAdmin: { verifyIdToken: async (token: string) => {
       const claims = seams.tokens.get(token);
-      if (!claims) throw new Error("invalid token");
+      if (!claims) throw Object.assign(new Error("invalid token"), { code: "auth/argument-error" });
       return claims;
     } } };
 });

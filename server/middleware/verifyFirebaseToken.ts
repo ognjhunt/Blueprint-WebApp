@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
 
 import { authAdmin } from "../../client/src/lib/firebaseAdmin";
+import { logger } from "../logger";
+import { isBadCredential, SIGN_IN_UNAVAILABLE } from "../utils/signInCheck";
 
 export default async function verifyFirebaseToken(
   req: Request,
@@ -38,9 +40,7 @@ export default async function verifyFirebaseToken(
   }
 
   if (!authAdmin) {
-    return res.status(503).json({
-      error: "Sign-in isn't working on our side right now. Please try again shortly.",
-    });
+    return res.status(503).json({ error: SIGN_IN_UNAVAILABLE });
   }
 
   try {
@@ -51,7 +51,10 @@ export default async function verifyFirebaseToken(
     res.locals.firebaseUser = decodedToken;
     return next();
   } catch (error) {
-    return res.status(401).json({ error: "Your sign-in has expired." });
+    if (isBadCredential(error)) return res.status(401).json({ error: "Your sign-in has expired." });
+    // A 503 keeps the page the person has open, and they are not admitted either way. The code only: no detail.
+    logger.warn({ code: (error as { code?: string })?.code }, "Sign-in could not be checked");
+    return res.status(503).json({ error: SIGN_IN_UNAVAILABLE });
   }
 }
 

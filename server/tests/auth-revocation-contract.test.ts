@@ -23,18 +23,18 @@ describe('production revocation and account state checks',()=>{
  it('keeps active credentials admitted and fails safely when account state is unavailable',async()=>{
   sdk.verifyIdToken.mockResolvedValueOnce({uid:'active-account'}).mockRejectedValueOnce(new Error('account lookup unavailable'));
   expect((await fetch(`${base}/private`,{headers:{Authorization:'Bearer active-token'}})).status).toBe(200);
-  expect((await fetch(`${base}/private`,{headers:{Authorization:'Bearer active-token'}})).status).toBe(401);
+  expect((await fetch(`${base}/private`,{headers:{Authorization:'Bearer active-token'}})).status).toBe(503);
  });
 });
 
 describe('public library credentials follow the same current-account policy',()=>{
- it('preserves active staff access and safe anonymous fallback during account lookup failure',async()=>{
+ it('preserves active staff access and admits nobody during an account lookup failure',async()=>{
   const {libraryAccessForRequest}=await import('../utils/robotTeamLibraryAccess');
   const request={headers:{authorization:'Bearer active-staff-token'}} as any;
   sdk.verifyIdToken.mockResolvedValueOnce({uid:'active-staff',email:'synthetic@example.invalid',email_verified:true,admin:true});
   expect(await libraryAccessForRequest(request)).toMatchObject({signedIn:true,staff:true,allowed:true});
   sdk.verifyIdToken.mockRejectedValueOnce(new Error('account lookup unavailable'));
-  expect(await libraryAccessForRequest(request)).toMatchObject({signedIn:false,staff:false,allowed:false});
+  await expect(libraryAccessForRequest(request)).rejects.toThrow();
   expect(await libraryAccessForRequest({headers:{}} as any)).toMatchObject({signedIn:false,staff:false,allowed:false});
  });
  it.each(['auth/id-token-revoked','auth/user-disabled','auth/user-not-found'])('treats %s as anonymous rather than retaining staff library access',async code=>{
