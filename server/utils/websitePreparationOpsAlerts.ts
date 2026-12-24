@@ -666,7 +666,9 @@ export async function scanUnpublishedWebsiteVideos(deps: AlertDeps & {
         const created = await (deps.videoStoredAtMs ?? storedVideoTimeMs)(name);
         if (created === null) {
           // Nothing stored: a slow upload may still land, so hourly for a day, then daily.
-          if (now() - Number(data[UNPUBLISHED_VIDEO_SINCE_FIELD] ?? 0) < DAY_MS) next = now() + HOUR_MS;
+          // An upload begun by the version before the start time was written has only its reservation to go by.
+          const startedMs = Number(data[UNPUBLISHED_VIDEO_SINCE_FIELD] ?? data.browser_upload_reservation?.expires_at_ms ?? 0);
+          if (now() - startedMs < DAY_MS) next = now() + HOUR_MS;
           continue;
         }
         since = created || since || 0;

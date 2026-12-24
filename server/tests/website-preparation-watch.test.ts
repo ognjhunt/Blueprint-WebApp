@@ -601,6 +601,16 @@ describe("a stored video nothing was made from", () => {
     expect(state.reads).toBeLessThanOrEqual(2);
   });
 
+  // An upload begun by the version before the due time carries no start time, only its reservation, until it is stored.
+  it("looks hourly at an upload that was under way when the due time came in", async () => {
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    sessionFor("midway", { browser_upload_reservation: { expires_at_ms: now + 10 * 60_000 } });
+    sessionFor("abandoned", { browser_upload_reservation: { expires_at_ms: now - 48 * HOUR } });
+    expect((await run({}, now)).result.stuck).toBe(0);
+    expect(state.docs.get("captureUploadSessions/walkthrough-midway")!.unpublished_check_due_at_ms).toBe(now + HOUR);
+    expect(state.docs.get("captureUploadSessions/walkthrough-abandoned")!.unpublished_check_due_at_ms).toBe(now + 24 * HOUR);
+  });
+
   it("looks again when a new upload is due, and sees a video that landed after the first look", async () => {
     const now = Date.parse("2026-12-21T12:00:00Z");
     sessionFor("slow", { unpublished_check_due_at_ms: now, unpublished_check_since_ms: now - HOUR });
