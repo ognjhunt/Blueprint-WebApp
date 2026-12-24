@@ -92,6 +92,28 @@ it("still checks the words when a category is picked before the typing pause", a
   expect(sent().map(check => check.task)).toEqual(["We fold clean towels by hand."]);
 });
 
+// The words change the kind of job as they are read, and the answer takes longer than the typing pause.
+it.each([
+  ["typed", async () => { await type("W"); await type("We put cartons on pallets by hand."); }],
+  ["paused, then typed on", async () => { await type("We put cartons"); await settle(); await type("We put cartons on pallets by hand."); }],
+  ["pasted", () => type("We put cartons on pallets by hand.")],
+])("sends one check and shows its answer when it is slow: %s", async (_name, write) => {
+  await open();
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url === "/api/job-check") { await new Promise(resolve => setTimeout(resolve, 900)); return { ok: true, status: 200, headers: new Headers(), json: async () => unclear }; }
+    return { ok: true, status: 200, json: async () => ({ features: [], rows: [], listings: [] }) };
+  });
+  await write();
+  await press("Check my job");
+  await settle(1500);
+  expect(sent()).toEqual([{ task: "We put cartons on pallets by hand.", source: "post" }]);
+  expect(screen.getByRole("textbox", { name: "What work piles up?" })).toBeTruthy();
+  // Typing on afterwards starts no check of its own.
+  await type("We put cartons on pallets by hand all day.");
+  await settle();
+  expect(sent()).toHaveLength(1);
+});
+
 it.each([
   ["a ZIP code, which only the detector reads", "We pack boxes all day. Our dock is in Dallas, TX 75201. Then we stack them.", "Our dock is in Dallas, TX 75201."],
   ["an email, which the quick screen reads", "We pack boxes all day. Write to owner@example.test for times.", "Write to owner@example.test for times."],
