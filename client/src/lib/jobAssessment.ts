@@ -84,8 +84,9 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
   const choice = follow?.options.includes(answer) ? answer : "";
   // The review reads the words the owner entered. Posting and match requests
   // have separate recipients and never reuse the provider input.
-  const reviewDescription = words.trim().replace(/[\r\n\t]+/g, " ");
-  const description = words.split(/\n+/).map(withoutPay).filter(Boolean).join(" ").replace(/[\r\t]+/g, " ");
+  // Every run of space is one space, so the check quotes the same text that is saved. Pay is still cut line by line.
+  const reviewDescription = words.replace(/\s+/g, " ").trim();
+  const description = words.split(/\n+/).map(withoutPay).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   // Resolve the role of each count before interpreting apparent conflicts.
   const baseline = review?.baseline && description.includes(review.baseline.quote) ? review.baseline : undefined;
   const target = review?.target && description.includes(review.target.quote) ? review.target : undefined;

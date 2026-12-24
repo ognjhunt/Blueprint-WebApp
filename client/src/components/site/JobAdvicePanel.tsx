@@ -81,7 +81,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     if (home !== typed.trim()) return;
     // An untouched example is never sent: its words are in the box to add to, and a video waits for that check.
     if (isUntouchedExample(home)) return void takeHomeCheck();
-    void check(home === words.trim() ? description : home.replace(/[\r\n\t]+/g, " "), "home");
+    void check(home === words.trim() ? description : home.replace(/\s+/g, " "), "home");
   }, [ready, enabled, typed]);
   // A send or a quiet check still going when the page goes away is stopped.
   useEffect(() => () => { sending.current?.abort(); quiet.current?.abort(); }, []);
