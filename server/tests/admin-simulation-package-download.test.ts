@@ -13,6 +13,10 @@
  *   answers) gets the company route's answer;
  * - nothing that names or reaches the site reaches a log line or a response of this route.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { sharedCompanyClip } from "./helpers/sharedJob";
 import express from "express";
 import { createHash } from "node:crypto";

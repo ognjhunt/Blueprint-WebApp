@@ -17,6 +17,10 @@
  * - the simulation-ready notice goes once per company per job, only to a company that answered or opened the job and
  *   still may be emailed about it, and is re-checked at dispatch.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";

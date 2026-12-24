@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { FIRST_LOOK_WHEN_READY, HOW_SEO_DESCRIPTION, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, QUESTIONS_SEO_DESCRIPTION, REQUEST_ACCESS, ROBOT_TEAM_SEO_DESCRIPTION, SITE_ACTION, START_SEO_DESCRIPTION } from "../../client/src/lib/publicCopy";
 import { POSTING_OPEN } from "../../client/src/lib/client-env";
 import { captureGroundedPublicCopy } from "../../client/src/lib/captureGroundedLanguage";
@@ -107,9 +108,11 @@ const privateOrNoindex = [
 router.get("/", (_req: Request, res: Response) => {
   res.status(200).json({
     summary: captureGroundedPublicCopy.productSummary,
-    definitions,
+    definitions: simulationOn() ? definitions : definitions.map(entry => ({ ...entry, definition: entry.definition.replace(
+      ", any video the site added without sound, and a simulation when a deployment company asks for one on a job with a video.",
+      " and any video the site added without sound.") })),
     pages,
-    queryThemes,
+    queryThemes: simulationOn() ? queryThemes : queryThemes.filter(theme => !theme.startsWith("simulation")),
     privateOrNoindex,
     safety: captureGroundedPublicCopy.apiSafety,
     machineReadableFiles: {

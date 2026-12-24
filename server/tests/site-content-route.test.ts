@@ -116,3 +116,19 @@ describe("site-content route", () => {
     }
   });
 });
+
+describe("site-content while simulation is off", () => {
+  it("names no simulation", async () => {
+    const express = (await import("express")).default;
+    const { createServer } = await import("node:http");
+    const { default: router } = await import("../routes/site-content");
+    const app = express(); app.use("/api/site-content", router);
+    const server = createServer(app);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+    try {
+      const { port } = server.address() as { port: number };
+      const body = await (await fetch(`http://127.0.0.1:${port}/api/site-content`)).json();
+      expect(JSON.stringify([body.definitions, body.queryThemes])).not.toMatch(/simulation/i);
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+});

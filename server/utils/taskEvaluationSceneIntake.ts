@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { z } from "zod";
 import { crossRuntimeCanonicalJson as sceneCanonicalJson, crossRuntimeDigest as sceneDigest } from "./crossRuntimeCanonical";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
@@ -969,6 +970,9 @@ export async function processSceneIntakeQueue(limit = 10, deps: SceneIntakeQueue
           };
           }
         } else {
+          // Simulation is switched off (owner, 2026-12-24): a website job's intake that was not yet accepted is
+          // not sent, and ends here. Accepted ones are still polled, settled and closed out.
+          if (record.website_request_id && !simulationOn()) throw new Error("simulation_switched_off");
           // An owner-approved, time-only extension moves only this expiry (raw + 7 days at most).
           // It is also the only limit on retries: a forward that keeps failing is tried again,
           // with backoff, until this window ends.
@@ -1107,6 +1111,7 @@ export async function processSceneIntakeQueue(limit = 10, deps: SceneIntakeQueue
             "pipeline_status_receipt_invalid",
             "website_scene_development_test_not_authorized",
             "revocation_requested_before_delivery",
+            "simulation_switched_off",
           ].includes(rawCode) || /^pipeline_intake_http_[0-9]{3}$/.test(rawCode) || rawCode.startsWith("website_scene_sponsorship_")
             ? rawCode
             // Not a Pipeline answer and not a failed request: an error raised on this side that has
@@ -1126,6 +1131,7 @@ export async function processSceneIntakeQueue(limit = 10, deps: SceneIntakeQueue
           "source_rights_binding_required",
           "website_scene_sponsorship_changed",
           "website_scene_sponsorship_binding_invalid",
+          "simulation_switched_off",
         ].includes(code);
         if (forwardBranch && GRANT_UNREADABLE_CODES.has(code) && record.website_request_id)
           noteGrantReadIssue(code, record.website_request_id);

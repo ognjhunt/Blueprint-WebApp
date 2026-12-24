@@ -100,6 +100,8 @@ import { decideOwnerSuccessProposal, loadOwnerSuccessView, ownerSuccessDecisionR
 import { websitePreparationOverdue } from "../utils/websitePreparationWatch";
 import { loadWebsiteSceneProgression } from "../utils/websiteSceneProgression";
 import { storedCompanySimulation } from "../utils/websiteCompanySimulation";
+import { storedCompanyClip } from "../utils/websiteCompanyClip";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { simulationContentsOf } from "../../client/src/lib/simulationContents";
 
 /** What the capture's delivered package holds, or null when none is stored and verified. */
@@ -805,6 +807,10 @@ function screeningOutcome(disposition: string, screenGateEnded = false): {
   }
   // Older jobs, from before that decision: said as the job page says them, with no call offered and no person
   // reviewing the answers (no person stands between a site's video and an introduction).
+  if (disposition === "not_now" && !simulationOn()) {
+    return { headline: "Noted: one of your answers may affect whether a robot suits this site.",
+      detail: "Your job page shows which one. If it changes, update your job description.", bookingUrl: null };
+  }
   if (disposition === "not_now") {
     return {
       headline: "We aren't building a simulation of your site for now, because of one of your answers.",
@@ -2095,15 +2101,17 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const reconstruction = captureSession?.exists
       ? (captureSession.data()?.world_reconstruction as Record<string, any> | undefined)
       : undefined;
+    // Simulation is switched off (owner, 2026-12-24): no 3D view, question, threshold or package of one is offered.
+    const simulation = simulationOn();
     const sceneViewUrl =
-      Boolean(request) && !request?.captureRights.consent_revoked && payload.scope !== "film" && reconstruction?.state === "ready"
+      simulation && Boolean(request) && !request?.captureRights.consent_revoked && payload.scope !== "film" && reconstruction?.state === "ready"
         ? safeSceneViewUrl(reconstruction?.assets?.launchUrl)
           || safeSceneViewUrl(reconstruction?.assets?.panoUrl)
         : null;
     // The site's own scene preview (owner ask 2026-11-07), in every state of its job: owner
     // links only, only while its rights allow derived scenes, and only through a 15-minute
     // view ticket this owner link mints. It changes no status; it is a way to look.
-    const scenePreviewUrl = payload.scope === "owner" && request?.captureRights.derived_scene_generation_allowed
+    const scenePreviewUrl = simulation && payload.scope === "owner" && request?.captureRights.derived_scene_generation_allowed
       && !footageBeforeAccount && storedWebsiteScenePreview(captureSession?.data(), payload.captureId)
       ? scenePreviewViewUrl(payload.requestId, payload.captureId) : null;
     // Presence is only a readback hint. The stored failure itself is never
@@ -2115,7 +2123,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // state too long. It covers uploads the Pipeline never reported on.
     const preparationOverdue = payload.scope !== "film" && !request?.captureRights.consent_revoked
       && websitePreparationOverdue(captureSession?.data()?.website_preparation_watch);
-    const sceneProgressionWork = preparationStatus?.state === "handed_off"
+    const sceneProgressionWork = simulation && preparationStatus?.state === "handed_off"
       ? loadWebsiteSceneProgression(payload.requestId, payload.captureId) : Promise.resolve(null);
     // The site's answer needs only the preparation status read above (its robot fit).
     const answerParams = payload.scope === "owner" && request && !request.captureRights.consent_revoked
@@ -2139,18 +2147,18 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const [sceneProgression, successThresholds, ownerAnswer, companyStatus] = await Promise.all([
       sceneProgressionWork,
       // The job's proposed success thresholds, for the owner to confirm: they exist only once the scene is handed off.
-      payload.scope === "owner" && preparationStatus?.state === "handed_off"
+      simulation && payload.scope === "owner" && preparationStatus?.state === "handed_off"
         ? loadOwnerSuccessView(payload.requestId, payload.captureId) : null,
       bareAnswerWork, companyStatusWork,
     ]);
     // The site's answer to the optional question about the guessed object to move, bound to this exact source.
-    const targetChoiceAnswer = payload.scope === "owner" && preparationStatus
+    const targetChoiceAnswer = simulation && payload.scope === "owner" && preparationStatus
       ? currentTaskTargetChoiceAnswer(captureSession?.data(), preparationStatus) : null;
     // The place answer is kept apart from the object's (2026-11-12): it changes nothing the page says about the job.
-    const placeAnswer = payload.scope === "owner" && preparationStatus
+    const placeAnswer = simulation && payload.scope === "owner" && preparationStatus
       ? currentPlaceAnswer(captureSession?.data(), preparationStatus) : null;
     const asked = preparationStatus?.state !== "authority_ended" ? preparationStatus?.question ?? null : null;
-    const question = payload.scope === "owner" && asked && (asked.kind === "task_destination_choice" ? placeAnswer === null
+    const question = simulation && payload.scope === "owner" && asked && (asked.kind === "task_destination_choice" ? placeAnswer === null
       : !targetChoiceAnswer || targetChoiceAnswer === "none_of_these") ? asked : null;
 
     const destinationPicture = question?.kind === "task_destination_choice" && question.picture
@@ -2183,7 +2191,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         preparationOverdue,
         sceneProgression,
         // The same stored fact as the job page's outlook and a company's download; never on a film-only link.
-        simulationDelivered: payload.scope !== "film"
+        videoReady: storedCompanyClip(captureSession?.data(), payload.captureId) !== null,
+        simulationDelivered: simulation && payload.scope !== "film"
           && storedCompanySimulation(captureSession?.data(), payload.captureId) !== null,
         stage,
         screening: request?.captureRights.consent_revoked ? null : screening,
@@ -2273,7 +2282,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       // Which robots fit the job by spec sheet: an estimate for the owner, never a physical test.
       robotFit: payload.scope === "owner" ? preparationStatus?.robotFit ?? null : null,
       // The robots checked before any spend and why none fits, for the owner only, while the job is held on it.
-      robotFitHold: payload.scope === "owner" && preparationStatus?.state === "awaiting_inputs"
+      robotFitHold: simulation && payload.scope === "owner" && preparationStatus?.state === "awaiting_inputs"
         && preparationStatus.robotFitPrecheck?.status === "no_fit" ? preparationStatus.robotFitPrecheck : null,
       // How the robots are scored, for the owner only: confirm, or say it is wrong. Never a number to edit.
       successThresholds: payload.scope === "owner" && !request?.captureRights.consent_revoked ? successThresholds : null,
@@ -2314,7 +2323,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       outlook,
       // What the delivered simulation holds, for the owner only: the page says when it is the room without the job's
       // object or has no success rule, as a company is told (`simulationContentsOf`). Null before one is delivered.
-      simulationContents: payload.scope === "owner" && request && !request.captureRights.consent_revoked
+      simulationContents: simulation && payload.scope === "owner" && request && !request.captureRights.consent_revoked
         ? deliveredSimulationContents(captureSession?.data(), payload.captureId) : null,
       // The outlook missed the deadline: the page keeps its last good one rather than show a phase it does not know.
       ...(outlookRead.late && payload.scope === "owner" && request ? { outlookLate: true } : {}),

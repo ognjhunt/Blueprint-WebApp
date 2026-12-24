@@ -18,6 +18,10 @@
  * - `requestIntroduction` returns each refusal in its case, has no limit per job, and writes the introduction, the
  *   billable event and both emails in one transaction.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -3514,5 +3518,82 @@ describe("the 3D view of a simulation built with SpAItial Proxima-1 (website_com
     state.docs.set(`inboundRequests/${ID}`, { ...record, request: { ...record.request, consent_attestation: { ...record.request.consent_attestation, revoked_at_iso: "2026-11-20T00:00:00.000Z" } } });
     expect((await media(url)).status).toBe(404);
     expect(pipelineReads.length).toBe(before);
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): a ticket minted while it was on opens nothing; the video is unchanged.
+describe("switched off: the simulation's files", () => {
+  it("refuses the package, the 3D file and both splat files to a company, without a Pipeline read; the video still plays", async () => {
+    state.docs.set(`captureUploadSessions/${CAPTURE}`,
+      { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackageV2() });
+    const item = (await page()).body.item;
+    const splatItem = (await (async () => {
+      state.docs.set(`captureUploadSessions/${CAPTURE}`,
+        { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
+      return (await page()).body.item;
+    })());
+    const splat = new URL(splatItem.simulation.viewerUrl, "https://tryblueprint.io").searchParams.get("content")!;
+    const addresses = [item.simulationDownload.url as string, item.simulation.glbUrl as string, splat,
+      splat.replace("/scene.ply?", "/settings.json?")];
+    setSimulationOnForTests(false);
+    const before = pipelineReads.length;
+    for (const address of addresses) expect((await media(address)).status, address).toBe(404);
+    expect(pipelineReads).toHaveLength(before);
+    expect((await media(item.video.url)).status).toBe(200);
+  });
+});
+
+describe("switched off: a picture that is a render of the simulation", () => {
+  it("is not shown or served, gives way to the video's frame, is kept, and goes with a withdrawal", async () => {
+    const thumbnail = await import("../utils/jobThumbnail");
+    const { createHash } = await import("node:crypto");
+    const { createRequire } = await import("node:module");
+    const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+    const picture = (value: number) => PNG.sync.write({ width: 8, height: 5, data: Buffer.alloc(8 * 5 * 4, value) });
+    const frameDeps = { now: () => new Date(), downloadClip: async () => true, extractFrame: async () => picture(9) };
+    const render = picture(200);
+    const sent = { schema_version: "website_job_thumbnail.v1" as const, capture_id: CAPTURE, source: "simulation_render" as const,
+      camera: "scene_preview_start_view" as const, scene_preview_digest: scenePreview().preview_digest, width: 8, height: 5,
+      png_base64: render.toString("base64"), digest: `sha256:${createHash("sha256").update(render).digest("hex")}` };
+    const record = () => thumbnail.recordJobThumbnailRender(ID, `site-${ID}`, CAPTURE, sent);
+    const listing = () => (state.docs.get(`inboundRequests/${ID}`) as Record<string, any>).public_task_listing;
+    expect(await thumbnail.makeJobThumbnail(ID, frameDeps)).toBe("made");
+    await record();
+    const shown = (await page()).body.item.thumbnailUrl as string;
+    expect((await media(shown)).status).toBe(200);
+    setSimulationOnForTests(false);
+    expect((await page()).body.item.thumbnailUrl).toBeNull();
+    expect((await media(shown)).status).toBe(404);
+    // The sweep finds it, puts the frame back and keeps the render aside.
+    expect(await thumbnail.sweepJobThumbnails(frameDeps)).toBe(1);
+    expect(listing().thumbnailSource).toBe("company_clip_frame");
+    expect(state.docs.get(`taskThumbnails/${ID}.simulation_render`)).toMatchObject({ sourceDigest: sent.digest });
+    expect((await media((await page()).body.item.thumbnailUrl)).status).toBe(200);
+    // A render delivered now is accepted and kept, and never put over the frame.
+    expect(await record()).toMatchObject({ accepted: true });
+    expect(listing().thumbnailSource).toBe("company_clip_frame");
+    expect(state.docs.get(`taskThumbnails/${ID}`)).toMatchObject({ source: "company_clip_frame" });
+    await thumbnail.deleteJobThumbnail(ID);
+    expect([...state.docs.keys()].filter(key => key.startsWith("taskThumbnails/"))).toEqual([]);
+  });
+});
+
+describe("switched off: what a company reads", () => {
+  it("offers, mentions and shows no simulation on the job's page, its list or its summary, with or without a stored one", async () => {
+    state.docs.set(`captureUploadSessions/${CAPTURE}`,
+      { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackageV2() });
+    setSimulationOnForTests(false);
+    for (const extra of [{}, { simulation_on_request: true }]) {
+      state.docs.set(`inboundRequests/${ID}`, { ...state.docs.get(`inboundRequests/${ID}`), ...extra });
+      const item = (await page()).body.item;
+      expect(item).toMatchObject({ simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, simulationStatus: null });
+      expect(item.simulationRequest).toBeUndefined();
+      expect(item.video.state).toBe("ready");
+      const listed = (await list()).body.items.find((row: { id: string }) => row.id === ID);
+      expect(listed).toMatchObject({ simulationDownloadAvailable: false, simulationStage: null, stage: "ready" });
+      const { companyJobSummaryBlocks } = await import("../utils/companyJobSummary");
+      const blocks = companyJobSummaryBlocks(item, "https://tryblueprint.io/jobs/req-e2");
+      expect(JSON.stringify(blocks)).not.toMatch(/simulation/i);
+    }
   });
 });

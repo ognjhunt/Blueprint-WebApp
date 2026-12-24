@@ -8,6 +8,23 @@
  */
 import { momentInWords } from "./dateWords";
 
+/**
+ * Whether the simulation is on (owner, 2026-12-24: "Switch simulation off"). Off: nothing new is asked for, pushed,
+ * granted, paid for, emailed or shown, and what was already paid for is stored, settled and cleaned up as before. The
+ * code is kept for later; turning it on is this one constant.
+ *
+ * Before turning it on: review the pushes left `pending` on jobs (a sent one can spend money), close any ready-notice
+ * marker still `owed` from before it was switched off, and have the owner approve the words a site agrees to.
+ */
+const SIMULATION_ENABLED: boolean = false;
+let simulationForTests: boolean | null = null;
+/** Read where it is used, never kept in a module-level value, so a test can turn it on. */
+export const simulationOn = (): boolean => simulationForTests ?? SIMULATION_ENABLED;
+/** Tests of the feature turn it on; `null` goes back to the constant. */
+export function setSimulationOnForTests(on: boolean | null): void {
+  simulationForTests = on;
+}
+
 /** On the job record, written once at creation: this job's simulation is built only when a company asks for it. A leaf
  * constant, so the task context projection (`server/utils/websiteTaskContext.ts`) reads it without importing more. */
 export const SIMULATION_ON_REQUEST_FIELD = "simulation_on_request";
@@ -59,6 +76,8 @@ export const SIMULATION_FROM_EARLIER_VIDEO = "The simulation was started from th
 export const SIMULATION_CANNOT_BE_ASKED = "A simulation can no longer be built for this job.";
 export const SIMULATION_NOT_ON_REQUEST = "This job's simulation is built without being asked for.";
 export const SIMULATION_ASK_NOT_SHARED = "This job is no longer shared, so a simulation can't be asked for.";
+/** A press from a page opened before the simulation was switched off. */
+export const SIMULATION_SWITCHED_OFF = "Simulations can't be asked for now.";
 export const SIMULATION_ASK_FAILED = "Your request could not be saved just now. Try again.";
 /** The company's page, and its one email, once a simulation that was asked for cannot be built (owner, 2026-12-02). */
 export const SIMULATION_NOT_BUILT_COMPANY = "The simulation of the site could not be built for this job.";

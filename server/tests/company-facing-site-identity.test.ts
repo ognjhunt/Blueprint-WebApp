@@ -16,6 +16,10 @@
  * - after the site asks to meet one company, exactly one email carries the site's details: the introduction email to
  *   that company. Its pages still carry none; the other company gets nothing.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";

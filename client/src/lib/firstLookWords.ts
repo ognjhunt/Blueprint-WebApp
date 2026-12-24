@@ -21,6 +21,7 @@
  * row itself. `firstLookInWords` keeps the Pipeline's rows and order and adds "And N more." when the
  * Pipeline cut the list.
  */
+import { simulationOn } from "./simulationRequest";
 import { weightLowerBoundKg, weightUpperBoundKg, type JobFacts } from "./jobFacts";
 import type { AnswerRobot } from "./siteAnswer";
 
@@ -83,7 +84,8 @@ export function missingCauseWords(check: unknown, cause: unknown): string | null
     case "footprint_not_searched": return "its base is larger than a standard station, and we have not looked for room for it";
     case "no_clear_station": return "we found no clear floor space for it to stand";
     case "arm_pose_search_inconclusive": return "our search found no arm position that reaches, although its published reach is enough";
-    case "carry_check_undecided": return "the carry check in the simulation did not settle whether it reaches";
+    case "carry_check_undecided": return simulationOn() ? "the carry check in the simulation did not settle whether it reaches"
+      : "the carry check did not settle whether it reaches";
     case "not_modelled": return check === "reach" ? "we do not yet model its reach from where it stands" : "we do not model this yet";
     case "not_checked": return check === "access" ? "we do not yet check whether it can get there from the entrance" : "we have not checked this yet";
     case "tool_figure_missing": return "the size of its standard gripper is not known";

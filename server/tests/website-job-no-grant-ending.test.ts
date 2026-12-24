@@ -11,6 +11,10 @@
  * nothing; the ops page comes once, well before the ending; and a scan that read a full page reports
  * "unknown".
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
@@ -491,5 +495,25 @@ describe("no backfill: a job that had already waited a window when the sweep fir
     expect(snapshot()).toEqual(before);
     expect(send).not.toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): with the companies' copy stored, a job with no grant waits on nothing.
+describe("switched off", () => {
+  beforeEach(() => { setSimulationOnForTests(false); recording.received = true; });
+  it("starts no clock, pages no one and never ends a job whose sound-free video is stored", async () => {
+    const { sharedCompanyClip } = await import("./helpers/sharedJob");
+    seedJob();
+    docs.set("captureUploadSessions/walkthrough-job-one", { company_clip: sharedCompanyClip("walkthrough-job-one") });
+    for (const seconds of [0, WINDOW, 3 * WINDOW])
+      expect(await sweepWebsiteJobNoGrant("job-one", at(seconds))).toBe("awaiting_simulation_request");
+    expect(job().website_job_no_grant_clock ?? null).toBeNull();
+    expect(recordedWebsiteJobNoGrantEnding(job(), "job-one")).toBeNull();
+  });
+  it("still ends a job whose video never came, as before", async () => {
+    recording.received = false;
+    seedJob();
+    expect(await sweepWebsiteJobNoGrant("job-one", at(0))).toBe("clock_started");
+    expect(await sweepWebsiteJobNoGrant("job-one", at(2 * WINDOW + 14 * DAY))).toBe("ended_no_notice");
   });
 });

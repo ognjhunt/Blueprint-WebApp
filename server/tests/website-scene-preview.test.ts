@@ -7,6 +7,10 @@
  * reads it only through its own 15-minute ticket, checked against the stored digest; and
  * a withdrawal drops cached copies at once and the deletion pass deletes the reference.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -435,5 +439,15 @@ describe("a compressed scene preview (every Gaussian under the cap)", () => {
     const served = await realFetch(`${base}${scene}`);
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer())).toEqual(orientPlyForViewer(Buffer.from(compressedSplat)));
+  });
+});
+
+describe("switched off: the scene preview", () => {
+  it("is served to no site ticket", async () => {
+    seed();
+    state.docs.get(SESSION)!.scene_preview = sealed();
+    const scene = new URL(websiteScenePreviewViewerUrl("req1", "walkthrough-req1")!, "https://tryblueprint.io").searchParams.get("content")!;
+    setSimulationOnForTests(false);
+    expect((await realFetch(`${base}${scene}`)).status).toBe(404);
   });
 });

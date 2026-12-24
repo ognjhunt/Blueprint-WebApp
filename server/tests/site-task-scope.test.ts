@@ -8,6 +8,10 @@
  * "accept every job then determine what is needed from there"). The one thing asked of the site is its job's own
  * sentence, when the brief gives none.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { sharedJobFields } from "./helpers/listedTaskCard";
 import { describe, expect, it } from "vitest";
 import {

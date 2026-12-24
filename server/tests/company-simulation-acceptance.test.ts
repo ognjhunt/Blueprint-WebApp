@@ -5,6 +5,10 @@
  * while the site's grant stands and its recorded statement shares the job. Each refusal the contract lists is answered
  * with its code; the rights refusals are the ones the Pipeline treats as "delete the archived copy".
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -262,5 +266,40 @@ describe("the Pipeline's company clip callback: a record that fails its schema i
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({ code: "website_company_clip_invalid" });
     }
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): a delivery already paid for is kept; nothing about it is emailed.
+describe("switched off", () => {
+  it("stores the delivered package, owes no email, and turning it on again queues none", async () => {
+    seed();
+    setSimulationOnForTests(false);
+    const first = sealed();
+    expect((await publish(first)).status).toBe(200);
+    expect(state.docs.get(SESSION)).toMatchObject({ company_simulation: first });
+    expect((state.docs.get(REQUEST) as Record<string, any>).company_simulation_ready_notice).toMatchObject({ owed: false,
+      captureId: CAPTURE, closedReason: "simulation_switched_off" });
+    setSimulationOnForTests(true);
+    const { sweepSimulationReadyNotices } = await import("../utils/simulationReadyNotice");
+    expect(await sweepSimulationReadyNotices()).toEqual({ examined: 0, queued: 0 });
+    expect([...state.docs.keys()].filter(key => key.startsWith("captureOutbox/"))).toEqual([]);
+  });
+
+  it("sends neither email: nothing is queued, and a row already queued is no longer current", async () => {
+    const N = await import("../utils/simulationReadyNotice");
+    setSimulationOnForTests(false);
+    seed({ company_simulation_ready_notice: N.owedSimulationReadyNotice({ captureId: CAPTURE, simulationRevision: "r", atIso: "2026-12-01T00:00:00Z" }),
+      simulation_request: { schema_version: "simulation_request.v1" } });
+    const before = structuredClone([...state.docs.entries()]);
+    expect(await N.sweepSimulationReadyNotices()).toEqual({ examined: 0, queued: 0 });
+    expect(await N.queueSimulationReadyNotices("req1")).toMatchObject({ queued: 0, closed: false });
+    expect(await N.queueSimulationReadyNoticesSoon("req1")).toBeNull();
+    expect(await N.sweepSimulationNotBuiltNotices()).toEqual({ examined: 0, queued: 0 });
+    expect(await N.queueSimulationNotBuiltNotices("req1")).toMatchObject({ queued: 0, closed: false });
+    expect([...state.docs.entries()]).toEqual(before);
+    const read = { get: () => { throw new Error("a switched-off check reads nothing"); } } as any;
+    for (const kind of [N.SIMULATION_READY_NOTICE_KIND, N.SIMULATION_NOT_BUILT_NOTICE_KIND])
+      expect(await N.simulationReadyNoticeIsCurrent({ kind, requestId: "req1", to: "a@b.co" }, read)).toBe(false);
+    expect(await N.simulationReadyNoticeIsCurrent({ kind: "site_action_needed", requestId: "req1", to: "a@b.co" }, read)).toBe(true);
   });
 });

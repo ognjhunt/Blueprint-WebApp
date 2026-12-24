@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { sharedOpenNowScan, refreshSharedOpenNowScan } from "./openNowDemand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
@@ -36,7 +37,8 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
   const access = decided && "listed" in decided ? decided : teamJobAccess(record, decided as TeamJobAccessContext | undefined);
   if (!access.listed) return null;
   const raw = record as unknown as Record<string, any>;
-  const ready = access.evaluationAvailable;
+  // While simulation is switched off (owner, 2026-12-24) a listed job with its video is finished, with no package.
+  const ready = access.evaluationAvailable || !simulationOn() && access.reason === "simulation_not_ready";
   const captured = Boolean(raw.capture_privacy_screen?.screened_at_iso || raw.capture_coverage
     || record.pipeline?.artifacts?.worldlabs_world_manifest_uri);
   // No price, not even 0: no price is stated anywhere (owner, 2026-11-12). The card's old `costUsd` went on 2026-11-19.
@@ -64,12 +66,14 @@ const NO_SIMULATION_ENDINGS: ReadonlySet<string> = new Set(["preparation_failed"
  */
 export async function libraryJobStage(id: string, record: Record<string, any>): Promise<LibraryJobStage | null> {
   try {
-    if (record?.pipeline?.artifacts?.worldlabs_world_manifest_uri) return "simulation_built";
+    if (simulationOn() && record?.pipeline?.artifacts?.worldlabs_world_manifest_uri) return "simulation_built";
     const [{ siteWalkthroughIdentity, savedWalkthrough }, { loadJobOutlookDecision }] = await Promise.all([
       import("./siteWalkthrough"), import("./jobOutlook")]);
     const walkthrough = await savedWalkthrough(siteWalkthroughIdentity(id, record));
     if (!walkthrough) return null;
     if (!walkthrough.received) return "no_video";
+    // Switched off (owner, 2026-12-24): a job with a video has no stage to label.
+    if (!simulationOn()) return null;
     const decision = await loadJobOutlookDecision(id);
     if (!decision.certain) return null;
     const { phase } = decision.outlook;
@@ -167,7 +171,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
         categoryTitle: jobTitleForDisplay(card.title) }),
       headlineFacts: rateInWords(readJobFacts(record)), ...keyFactsOf(fit) };
   }
-  const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
+  const simulationDownloadAvailable = simulationOn() && Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings, jobBrief] = await Promise.all([
     companyPlaceOf(record),
     simulationDownloadAvailable ? "simulation_built" as const : libraryJobStage(card.id, record),
@@ -291,7 +295,7 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
       readerKind: jobReadingOf(raw)?.kind ?? null, categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
     const ref = publicLiveJobRef(doc.id);
     return { ...(ref ? { ref } : {}), kind, kindKey, country: await countryOf(raw).catch(() => null),
-      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: Boolean(storedCompanySimulation(session, captureId)) };
+      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: simulationOn() && Boolean(storedCompanySimulation(session, captureId)) };
   }));
   return jobs.filter((job): job is PublicLiveJob => job !== null)
     .sort((a, b) => b.postedOn.localeCompare(a.postedOn) || a.kind.localeCompare(b.kind));

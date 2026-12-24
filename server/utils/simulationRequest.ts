@@ -3,6 +3,9 @@
  * company asks for it on that job, and only once the job has a video (a described job has none: owner, 2026-11-29); everything else about a job is unchanged,
  * and the sound-free clip reaches companies as promptly as before (the Pipeline makes it with no grant and no paid step).
  *
+ * **Switched off (owner, 2026-12-24; `simulationOn`).** The press is refused, no job records a request of its own,
+ * nothing is pushed or pushed again, and a push still waiting is left as it is. What follows says how it works when on.
+ *
  * - **Which jobs.** A job created from this change on carries `SIMULATION_ON_REQUEST_FIELD` (`simulation_on_request:
  *   true`), written once in the create that makes it (`inbound-request.ts`), for a site's job and an internal test job
  *   alike. It is never set on, or removed from, an existing job: the field is projected into the sealed task context
@@ -61,7 +64,7 @@ import { signedWebsitePipelineRequest } from "./websitePipelineSignedRequest";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { reissueWebsiteSceneSponsorshipForSimulationRequest, simulationRequestReissueRefusal, websiteJobWorkWindow } from "./websiteSceneSponsorship";
 import { SIMULATION_ON_REQUEST_FIELD, SIMULATION_ALREADY_ASKED, SIMULATION_ASKED, SIMULATION_ASK_NOT_SHARED, SIMULATION_CANNOT_BE_ASKED,
-  SIMULATION_NOT_BUILT_COMPANY, SIMULATION_NOT_ON_REQUEST, SIMULATION_ON_REQUEST_COMPANY, SIMULATION_FROM_EARLIER_VIDEO,
+  SIMULATION_NOT_BUILT_COMPANY, SIMULATION_NOT_ON_REQUEST, SIMULATION_SWITCHED_OFF, simulationOn, SIMULATION_ON_REQUEST_COMPANY, SIMULATION_FROM_EARLIER_VIDEO,
   simulationAskedLine, simulationAskedOn, type CompanySimulationRequest }
   from "../../client/src/lib/simulationRequest";
 import { SIMULATION_STATUS } from "../../client/src/lib/companyJobPage";
@@ -193,7 +196,7 @@ export function simulationFromEarlierVideoOnly(record: Record<string, any> | nul
 export function simulationRequestForNewCapture(record: Record<string, any> | undefined, requestId: string, captureId: string,
   nowMs: number, previousCaptureId?: string): Record<string, any> {
   const push = storedSimulationRequestPush(record);
-  if (!record || !storedSimulationRequest(record) || !push || push.state === "stopped"
+  if (!simulationOn() || !record || !storedSimulationRequest(record) || !push || push.state === "stopped"
     || simulationScans(record).length || storedSimulationCaptures(record).length) return {};
   const sentFor = push.capture_id ?? previousCaptureId;
   if (sentFor === captureId) return {};
@@ -351,6 +354,7 @@ export type AskForSimulationResult =
  */
 export async function askForSimulation(input: { taskId: string; companyId: string; internalTestCompany: boolean; nowMs?: number }):
   Promise<AskForSimulationResult> {
+  if (!simulationOn()) return { ok: false, status: 409, error: SIMULATION_SWITCHED_OFF };
   if (!db) throw new Error("simulation_request_store_unavailable");
   const store = db;
   const { taskId, companyId } = input;
@@ -407,6 +411,7 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
  * its grant leaves for a build records nothing. Returns whether a request is now on record.
  */
 export async function recordInternalTestSimulationRequest(requestId: string, nowMs = Date.now()): Promise<boolean> {
+  if (!simulationOn()) return false;
   if (!db) throw new Error("simulation_request_store_unavailable");
   const store = db;
   const { isInternalTestJob } = await import("./internalTestJob");
@@ -454,7 +459,8 @@ export function simulationRequestAnswer(status: number | null, detail: string | 
  */
 export async function deliverSimulationRequestPush(requestId: string, options: { fetch?: Fetch; nowMs?: number } = {}):
   Promise<"delivered" | "retry" | "stopped" | "skipped"> {
-  if (!db || isPullRequestPreview()) return "skipped";
+  // Switched off: nothing is claimed or marked. `stopped` would tell the companies it could not be built.
+  if (!simulationOn() || !db || isPullRequestPreview()) return "skipped";
   const store = db;
   const now = options.nowMs ?? Date.now();
   const jobRef = store.collection("inboundRequests").doc(requestId);
@@ -517,7 +523,7 @@ export async function deliverSimulationRequestPush(requestId: string, options: {
 /** One pass over the jobs whose push is due (a single-field range query on the job; no composite index). */
 export async function processSimulationRequestPushQueue(limit = 10, options: { fetch?: Fetch; nowMs?: number } = {}):
   Promise<{ processed: number }> {
-  if (!db || isPullRequestPreview()) return { processed: 0 };
+  if (!simulationOn() || !db || isPullRequestPreview()) return { processed: 0 };
   const now = options.nowMs ?? Date.now();
   const due = await db.collection("inboundRequests").where(SIMULATION_REQUEST_PUSH_DUE_FIELD, "<=", now).limit(limit).get();
   let processed = 0;

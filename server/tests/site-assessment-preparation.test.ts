@@ -20,8 +20,11 @@ vi.mock("../utils/captureFootageReview", () => ({buildCaptureFootageReviewer:vi.
 vi.mock("../utils/taskLifecycleNotifications", () => ({enqueueTaskLifecycleNotification:vi.fn(),reconstructionIsViewable:vi.fn()}));
 vi.mock("../utils/pipelineSyncSecurity", () => ({createPipelineSyncRateLimiter:()=> (_r:unknown,_s:unknown,next:()=>void)=>next(),
   verifyPipelineSyncRequest:()=>({ok:true})}));
-import { loadWebsiteSceneSponsorship, websiteSceneSponsorship, currentWebsitePreparationStatusContext, reserveWebsitePreparationSpend, amendWebsitePreparationRequestLimit,
+import { loadWebsiteSceneSponsorship, websiteSceneSponsorship, currentWebsitePreparationStatusContext, reserveWebsitePreparationSpend, amendWebsitePreparationRequestLimit, loadWebsiteAtlasConfiguration, observeWebsitePreparationSpend,
   sponsorshipValidUntil } from "../utils/websiteSceneSponsorship";
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { websiteJobSpend } from "../utils/websiteJobCeiling";
 import { recordSceneExecutionWindowExtension } from "../utils/sceneExecutionWindowExtension";
 import { advisoryContextDigest, advisoryJobId } from "../utils/siteAssessmentContext";
 import { browserPendingDecisionKey } from "../utils/websiteBrowserPending";
@@ -61,7 +64,7 @@ function seed(p = packet(), confirmed = true, claimed = true, requestExtras: Rec
       manifest:pending.manifest,duration_seconds:30}}});
   return {job,record};
 }
-beforeEach(() => {state.docs.clear();seams.marker=true;seams.onBinding=()=>{};seams.binding=undefined;
+beforeEach(() => {setSimulationOnForTests(true);state.docs.clear();seams.marker=true;seams.onBinding=()=>{};seams.binding=undefined;
   vi.stubEnv("BLUEPRINT_WEBSITE_SCENE_SPONSORSHIP_JSON",JSON.stringify({owner:{user_id:"blueprint",organization_id:"blueprint"},
     upstream_max_spend_usd:1,native_max_spend_usd:1,max_total_spend_usd:2,max_paid_attempts:2,ttl_seconds:3600,provider_terms_reference:`sha256:${"c".repeat(64)}`}));});
 afterEach(() => vi.unstubAllEnvs());
@@ -1346,4 +1349,75 @@ it("the Pipeline's no-create read of a SpAItial reservation returns its row and 
   await settleWebsitePreparationSpend("one",outcome("a",{credits_charged:5300}) as any);
   expect(await observeWebsitePreparationSpend("one",spend("a"))).toMatchObject({status:"reserved",dispatch_authorized:false,
     admission:{provider:"spaitial"},settlement:{actual_cost_usd:53,status:"settled",outcome:"completed"}});
+});
+
+// Simulation switched off (owner, 2026-12-24): nothing new is paid for; what was reserved replays and settles.
+const offSpend=(digestChar:string,provider:string,task:string)=>({task_context_digest:task,
+  allocation_binding_digest:`sha256:${digestChar.repeat(64)}`,resource_class:({meta:"evaluator_api",google:"evaluator_api",openai:"openai_api_candidate",vast:"gpu_render"}[provider] ?? "provider_reconstruction_api") as "gpu_render",
+  provider:provider as "vast",maximum_cost_usd:.5,request_count:1,
+  ...(provider==="world_labs_atlas"?{source_video_digest:`sha256:${"a".repeat(64)}`}:{})});
+it("switched off: every provider is refused as at the cap, on an on-request and an older job, and writes no row",async()=>{
+  for(const extras of [{},{simulation_on_request:true}]) {
+    state.docs.clear();seed(packet(),false,false);
+    Object.assign(state.docs.get("inboundRequests/one") as any,extras);
+    const grant=await loadWebsiteSceneSponsorship("one",true,"walkthrough-one",prepOptions());
+    setSimulationOnForTests(false);
+    for(const provider of ["meta","google","openai","world_labs","world_labs_atlas","vast","spaitial"])
+      await expect(reserveWebsitePreparationSpend("one",offSpend("d",provider,grant.task_context_digest)),provider)
+        .rejects.toThrow("website_scene_preparation_budget_exhausted");
+    expect((state.docs.get("inboundRequests/one") as any).website_preparation_reservations).toBeUndefined();
+    setSimulationOnForTests(true);
+  }
+});
+it("switched off: a reservation already made replays, a second is refused, and ended rights still say so",async()=>{
+  seed(packet(),false,false);const grant=await loadWebsiteSceneSponsorship("one",true,"walkthrough-one",prepOptions());
+  vi.stubEnv("TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON",JSON.stringify({vast:{digest:grant.consent.provider_terms_reference,
+    label:"Synthetic",url:"https://example.com/terms"}}));
+  const first=offSpend("d","vast",grant.task_context_digest);
+  expect(await reserveWebsitePreparationSpend("one",first)).toMatchObject({status:"admitted"});
+  setSimulationOnForTests(false);
+  expect(await reserveWebsitePreparationSpend("one",first)).toMatchObject({status:"already_reserved"});
+  expect(await observeWebsitePreparationSpend("one",first)).toMatchObject({status:"reserved"});
+  await expect(reserveWebsitePreparationSpend("one",offSpend("e","vast",grant.task_context_digest)))
+    .rejects.toThrow("website_scene_preparation_budget_exhausted");
+  // Stale provider terms still give the final code, never one the Pipeline would ask about again.
+  vi.stubEnv("TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON","{}");
+  await expect(reserveWebsitePreparationSpend("one",offSpend("e","vast",grant.task_context_digest)))
+    .rejects.toThrow("website_scene_preparation_budget_exhausted");
+  (state.docs.get("inboundRequests/one") as any).future_processing_allowed=false;
+  await expect(reserveWebsitePreparationSpend("one",offSpend("e","vast",grant.task_context_digest))).rejects.toThrow("source_revoked");
+});
+it("switched off: no Atlas allowance and no scene intake is written, and an unsent intake is never sent",async()=>{
+  seed(packet(),false,false);const grant=await loadWebsiteSceneSponsorship("one",true,"walkthrough-one",prepOptions());
+  vi.stubEnv("TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON",JSON.stringify(Object.fromEntries(["vast","openai"].map(p=>[p,
+    {digest:grant.consent.provider_terms_reference,label:"Synthetic",url:"https://example.com/terms"}]))));
+  setSimulationOnForTests(false);
+  await expect(loadWebsiteAtlasConfiguration("one","walkthrough-one",{task_context_digest:grant.task_context_digest,
+    source_video_digest:`sha256:${"a".repeat(64)}`})).rejects.toThrow("website_scene_preparation_budget_exhausted");
+  expect((state.docs.get("inboundRequests/one") as any).website_atlas_grants).toBeUndefined();
+  const app=express();app.use(express.json());app.use((await import("../routes/internal-capture-worlds")).default);
+  const server=createServer(app);await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const base=`http://127.0.0.1:${(server.address() as any).port}/creator-captures/walkthrough-one`;
+  try {
+    const request=syntheticPreparedIntake(grant);
+    const response=await fetch(`${base}/prepared-scene`,{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({request_id:"one",scene_id:"site-one",request})});
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({code:"website_scene_preparation_budget_exhausted"});
+  } finally {await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
+  expect([...state.docs.keys()].filter(key=>key.startsWith("taskEvaluationSceneIntakes/"))).toEqual([]);
+});
+it("switched off: an intake that was not yet accepted is never sent and holds nothing",async()=>{
+  seed(packet(),false,false);const grant=await loadWebsiteSceneSponsorship("one",true,"walkthrough-one",prepOptions());
+  const request=syntheticPreparedIntake(grant);
+  setSimulationOnForTests(false);
+  state.docs.set("taskEvaluationSceneIntakes/scene-unsent",{website_request_id:"one",request,request_digest:sceneDigest(request),
+    state:"forward_pending",forward_attempt_count:0,next_forward_at_ms:0});
+  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+  try { await processSceneIntakeQueue(); } finally { vi.unstubAllGlobals(); }
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(state.docs.get("taskEvaluationSceneIntakes/scene-unsent")).toMatchObject({state:"blocked",blocker:"simulation_switched_off"});
+  const record=state.docs.get("inboundRequests/one") as any;
+  expect((await websiteJobSpend({record,reader:{sceneIntakes:async()=>[state.docs.get("taskEvaluationSceneIntakes/scene-unsent") as any],
+    screeningRuns:async()=>[],laneReservations:async()=>[],videoReadings:async()=>[]}})).native_construction_micros).toBe(0);
 });

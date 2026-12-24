@@ -2,6 +2,10 @@
 /** "We picked this object; is it the one the robot should move?": one optional question inside the same
  * job, answered against the exact question, guess and candidate list the Pipeline reported, and read back
  * by the Pipeline (confirm: nothing reruns; another object: the same job reruns; none of these: update). */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createServer, type Server } from "node:http";

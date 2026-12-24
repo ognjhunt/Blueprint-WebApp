@@ -12,6 +12,10 @@
  * the email is cancelled on withdrawal and when a result arrives first; and no
  * money record is written.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { screeningFixture, screeningSha } from "./fixtures/beta-policy-screening";
@@ -428,5 +432,22 @@ describe("how often a job is looked at", () => {
     expect((await sweepWebsiteJobWindows({ now: () => NOW, limit: 3, drainForMs: 45_000 })).examined).toBe(4);
     expect([...docs.entries()].filter(([key, value]) => key.startsWith("inboundRequests/open-")
       && (value as Record<string, any>).window_sweep_due_at_ms <= NOW)).toEqual([]);
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): no ending is recorded for a job whose only missing thing is a simulation.
+describe("switched off", () => {
+  it("records no ending for a job past its window, asked or not", async () => {
+    setSimulationOnForTests(false);
+    for (const extra of [{}, { simulation_on_request: true, simulation_request: { schema_version: "simulation_request.v1" } }]) {
+      docs.clear();
+      seedJob(AFTER, extra);
+      const before = structuredClone(job());
+      await sweep(); await sweep();
+      const { window_sweep_due_at_ms: _due, ...after } = job();
+      const { window_sweep_due_at_ms: _was, ...was } = before;
+      expect(after).toEqual(was);
+      expect(outbox()).toEqual([]);
+    }
   });
 });
