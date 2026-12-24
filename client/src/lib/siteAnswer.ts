@@ -12,6 +12,7 @@
  * owner's job page shows it (`client/src/components/site/SiteAnswer.tsx`).
  */
 
+import { simulationOn } from "./simulationRequest";
 import type { SiteCompanyActivity } from "./companyResponses";
 import { momentInWords } from "./dateWords";
 
@@ -121,7 +122,7 @@ export type AnswerConfidenceLevel = "good" | "fair" | "low";
 
 /** The scene's contrary finding beside a verdict that rests on the site's own measurement (`SiteAnswer.sceneNote`). */
 export const sceneOutrankedNote = (name: string) =>
-  `The simulation of your site found that the ${name} does not fit. This check uses your own measurement instead, which we trust more.`;
+  `${simulationOn() ? "The simulation of your site found" : "Your video suggested"} that the ${name} does not fit. This check uses your own measurement instead, which we trust more.`;
 
 /** The standing note under every answer: what the check covers, and what it is not. The email and the job card say it in full. */
 export const SITE_ANSWER_NOTE =

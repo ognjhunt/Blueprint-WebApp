@@ -453,7 +453,8 @@ export const recaptureReasonOf = (preview: WebsiteAtlasPreview | null): Recaptur
   preview?.state === "needs_input" && isRecaptureReason(preview.reason) ? preview.reason : null;
 
 function recaptureOutcome(sentences: { reason: string; nextStep: string }, evidenceDigest: string, label: string): TaskOutcome {
-  return { category: "insufficient_evidence", basis: "missing_evidence", title: RECAPTURE_TITLE,
+  return { category: "insufficient_evidence", basis: "missing_evidence",
+    title: simulationOn() ? RECAPTURE_TITLE : "We need a new video",
     reason: sentences.reason,
     scope: "",
     nextStep: sentences.nextStep,

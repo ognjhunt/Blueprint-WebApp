@@ -23,3 +23,17 @@ describe("a company's job card while it is off", () => {
     expect(projectTaskBrowseCard("job-1", record, access)).toMatchObject({ stage: "ready", evaluationAvailable: true });
   });
 });
+
+describe("words a page reads while it is off", () => {
+  it("name no simulation in a new-video ask, a first-look note or a reach cause", async () => {
+    const { projectPreparationOutcome, RECAPTURE_SENTENCES } = await import("../utils/taskPreparationOutcome");
+    const ask = projectPreparationOutcome({ reason: "website_capture_frames_unusable", evidence_digest: `sha256:${"1".repeat(64)}`,
+      category: "insufficient_evidence", basis: "missing_evidence" } as never);
+    expect(ask).toMatchObject({ title: "We need a new video", actionOwner: "site",
+      reason: RECAPTURE_SENTENCES.website_capture_frames_unusable.reason });
+    const { sceneOutrankedNote } = await import("../../client/src/lib/siteAnswer");
+    expect(sceneOutrankedNote("UR10e")).not.toMatch(/simulat/i);
+    const { missingCauseWords } = await import("../../client/src/lib/firstLookWords");
+    expect(missingCauseWords("reach", "carry_check_undecided")).toBe("the carry check did not settle whether it reaches");
+  });
+});
