@@ -51,6 +51,9 @@ export type Station = {
 };
 
 export const FRESH_MS = 900000;
+/** When the station last said anything at all: a watch, camera or live report. */
+export const lastHeard = ({ watch, camera, received }: Station) =>
+  Math.max(watch?.at ?? 0, camera?.at ?? 0, (received ?? 0) * 1000);
 const noticeKey = (group: string | null | undefined, version: string) => "fleet:" + group + ":" + version;
 
 /** The end of every Fleet email. */
@@ -112,10 +115,12 @@ function cameraNoticeCurrent(entry: OutboxEntry, { camera, alertGroup, alertEven
   );
 }
 
-// A report that makes the newest email untrue takes it back (`fleetWatch.ts`), so here only its age is left to check.
-function watchNoticeCurrent(entry: OutboxEntry, { watch, watchMail: mail }: Station, version: string) {
+// A watch report that makes the newest email untrue takes it back (`fleetWatch.ts`), so here only its age is left to check, and
+// whether a silent station has said anything else since.
+function watchNoticeCurrent(entry: OutboxEntry, station: Station, version: string) {
+  const { watch, watchMail: mail } = station;
   if (!watch || !mail || entry.idempotencyKey !== noticeKey(mail.group, version)) return false;
-  if (mail.event === "quiet") return mail.quiet !== null && !!watch.until && watch.until > Date.now();
+  if (mail.event === "quiet") return mail.quiet !== null && lastHeard(station) < mail.quiet && !!watch.until && watch.until > Date.now();
   return Date.now() - watch.at <= FRESH_MS;
 }
 

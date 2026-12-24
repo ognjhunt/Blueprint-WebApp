@@ -7,8 +7,8 @@ import { fleetReport, shiftReport, type FleetReport } from "../../client/src/lib
 import { cameraReport } from "../../client/src/lib/fleetCamera";
 import { watchReport } from "../../client/src/lib/stationWatch";
 import { fleetCameraView, saveCamera } from "../utils/fleetCamera";
-import { lastHeard, saveWatch, watchView } from "../utils/fleetWatch";
-import { alertsEnded, STATIONS, type Station } from "../utils/fleetNotices";
+import { saveWatch, watchView } from "../utils/fleetWatch";
+import { alertsEnded, lastHeard, STATIONS, type Station } from "../utils/fleetNotices";
 import { STATION_SILENT_DUE_FIELD } from "../utils/dueSweep";
 import { POSTER_LISTS_COLLECTION, verifyPosterJobsToken } from "../utils/posterJobsToken";
 

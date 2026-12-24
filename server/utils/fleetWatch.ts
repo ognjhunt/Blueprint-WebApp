@@ -10,7 +10,15 @@ import {
   type WatchView,
 } from "../../client/src/lib/stationWatch";
 import { STATION_SILENT_DUE_FIELD } from "./dueSweep";
-import { fleetEmail, FRESH_MS, queueNotices, STATIONS, type Station, type WatchNotice } from "./fleetNotices";
+import {
+  fleetEmail,
+  FRESH_MS,
+  lastHeard,
+  queueNotices,
+  STATIONS,
+  type Station,
+  type WatchNotice,
+} from "./fleetNotices";
 import {
   besideCamera,
   fateOf,
@@ -146,10 +154,6 @@ function message(event: Exclude<WatchNotice, "quiet">, p: WatchReport, wasQuiet:
   ]);
 }
 
-/** When the station last said anything at all: a watch, camera or live report. */
-export const lastHeard = ({ watch, camera, received }: Station) =>
-  Math.max(watch?.at ?? 0, camera?.at ?? 0, (received ?? 0) * 1000);
-
 const silentDue = (heard: number, until: number | null) =>
   until !== null && heard + SILENT_AFTER_MS < until ? heard + SILENT_AFTER_MS : null;
 
@@ -210,7 +214,8 @@ async function nextMail(tx: FirebaseFirestore.Transaction, id: string, station: 
 }
 
 /** Marks one silent station once and tells the people who opted in. Read again here: it may have reported, ended its
- * shift or been disconnected since the sweep read it. */
+ * shift or been disconnected since the sweep read it. A quiet station is looked at again until its shift ends: a camera or
+ * live report brings it back without a word to this file, and the silence after that is a new one. */
 export async function markQuiet(id: string, now: number) {
   if (!db) return false;
   const ref = db.collection(STATIONS).doc(id);
@@ -226,6 +231,11 @@ export async function markQuiet(id: string, now: number) {
       tx.update(ref, { [STATION_SILENT_DUE_FIELD]: later ? silentDue(heard, watch!.until) : null });
       return false;
     }
+    const said = station.watchMail?.quiet;
+    if (said && heard < said) {
+      tx.update(ref, { [STATION_SILENT_DUE_FIELD]: silentDue(now, watch.until) });
+      return false;
+    }
     const mail = mailOf(station);
     let next = noMail;
     if (mail) {
@@ -234,7 +244,7 @@ export async function markQuiet(id: string, now: number) {
       const group = await queueNotices(tx, id, station, "fleet_watch", (site) => quietMessage(watch, heard, site));
       next = queued(settle(mail, fate, now - watch.at > FRESH_MS), watch, { group, event: "quiet", limited: false }, now);
     }
-    tx.update(ref, { watchMail: { ...next, quiet: now }, [STATION_SILENT_DUE_FIELD]: null });
+    tx.update(ref, { watchMail: { ...next, quiet: now }, [STATION_SILENT_DUE_FIELD]: silentDue(now, watch.until) });
     return true;
   });
 }

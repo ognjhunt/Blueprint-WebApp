@@ -915,6 +915,37 @@ describe("a station that goes silent", () => {
     expect(doc().station_silent_due_at_ms).toBeNull();
   });
 
+  it("tells of a second silence, also when only its other reports had come back in between", async () => {
+    const { report, token } = await station();
+    const live = async () => expect((await post("live", token, { state: "running", current: null })).status).toBe(204);
+    await report();
+    for (let n = 0; n < 90; n += 1) { await later(); await sweepSilentStations(); }
+    expect(subjects()).toEqual([QUIET]);
+    // The watch stays broken. Everything else is back for half an hour, and then there is nothing at all.
+    for (let n = 0; n < 30; n += 1) { await live(); await later(); await sweepSilentStations(); }
+    expect((await list(OWNER)).watch.quiet).toBe(false);
+    expect(subjects()).toEqual([QUIET]);
+    const last = Date.now();
+    await live();
+    for (let n = 0; n < 60; n += 1) { await later(); await sweepSilentStations(); }
+    expect(subjects()).toEqual([QUIET, QUIET]);
+    expect(mails()[1].text).toContain("No report since " + new Date(Math.floor(last / 1000) * 1000).toUTCString());
+    expect((await list(OWNER)).watch.quiet).toBe(true);
+  });
+
+  it("sends no email about a silence that ended before it went out, whichever report ended it", async () => {
+    const { report, token } = await station();
+    provider.down = true;
+    await report();
+    skipped += 21 * MIN;
+    expect(await sweepSilentStations()).toBe(1);
+    await later();
+    await post("live", token, { state: "running", current: null });
+    provider.down = false;
+    for (let n = 0; n < 20; n += 1) await later();
+    expect(mails()).toHaveLength(0);
+  });
+
   it("carries an unsent danger into the email about the silence, and goes when mail works again", async () => {
     const { report } = await station([OWNER, SITE]);
     provider.down = true;
@@ -978,6 +1009,7 @@ describe("a station that goes silent", () => {
       const lease = { instanceId: "i", isLeader: () => leader, tick: async () => leader, start: vi.fn(), stop: vi.fn(async () => undefined) };
       state.docs.set("siteFleetStations/" + "f".repeat(64), { secretHash: "x", station_silent_due_at_ms: 1, watch: { at: 1, until: realNow() + 9e6, incidents: [] } });
       const due = () => state.docs.get("siteFleetStations/" + "f".repeat(64))!.station_silent_due_at_ms;
+      const quiet = () => state.docs.get("siteFleetStations/" + "f".repeat(64))!.watchMail?.quiet;
       vi.stubEnv("IS_PULL_REQUEST", "true");
       startStationSilenceWorker({ lease })();
       expect(lease.start).not.toHaveBeenCalled();
@@ -992,7 +1024,7 @@ describe("a station that goes silent", () => {
       const minute = async () => { await vi.advanceTimersByTimeAsync(60_000); skipped += MIN; };
       for (let n = 0; n < 5; n += 1) { await minute(); expect(due()).toBe(1); }
       await minute();
-      expect(due()).toBeNull();
+      expect(quiet()).toBeGreaterThan(1);
       stop();
       expect(lease.stop).toHaveBeenCalledOnce();
     } finally { vi.useRealTimers(); vi.unstubAllEnvs(); }
