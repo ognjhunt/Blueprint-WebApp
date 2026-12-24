@@ -266,8 +266,9 @@ export function publicLiveJobRef(id: string): string | null {
 /** The job a public reference names, while it is still listed; null otherwise. Read for an approved company only. */
 export async function resolvePublicLiveJobRef(ref: string): Promise<string | null> {
   if (!db || !PUBLIC_LIVE_JOB_REF.test(ref)) return null;
+  // Ids only: the reference is a hash of the id. The job's page reads the record it needs and checks access on it.
   const snapshot = await db.collection("inboundRequests")
-    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).select().get();
   const match = snapshot.docs.find(doc => publicLiveJobRef(doc.id) === ref);
   return match ? match.id : null;
 }
