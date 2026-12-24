@@ -263,7 +263,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   }
   return { status, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
-    recheck: () => void check(task, "clarification") };
+    send: (source: CheckSource) => void check(task, source) };
 }
 
 // Only show explicit figures from this job while the assessment is pending.

@@ -1,0 +1,93 @@
+/**
+ * On /post, one press sends one check of the words in the box: an answer to the check's question with no digit in it, and
+ * a press made before the typing pause.
+ */
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: null, loading: false }) }));
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: Record<string, string>) => h }));
+vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (h: Record<string, string>) => h }));
+vi.mock("@/lib/siteCaptureDurability", () => ({
+  readDurableSiteCaptureRecovery: async () => null,
+  writeDurableSiteCaptureRecovery: async () => {},
+  retireDurableSiteCaptureRecovery: async () => {},
+  durableSiteCaptureRecoveryKeys: async () => [],
+}));
+
+const fetchMock = vi.fn();
+const sent = () => fetchMock.mock.calls.filter(call => String(call[0]) === "/api/job-check")
+  .map(call => ({ task: JSON.parse(call[1].body).task as string, source: call[1].headers["X-Job-Check-Source"] as string }));
+const box = () => document.querySelector<HTMLTextAreaElement>("#start-task")!;
+const settle = (ms = 700) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
+const type = async (words: string) => { await act(async () => { fireEvent.change(box(), { target: { value: words } }); }); };
+const press = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole("button", { name })); }); };
+const unclear = { verdict: "unclear", question: "What work piles up?", uncertain: true, related: false,
+  facts: { steps: [], constraints: [], exceptions: [], quantities: [], bottlenecks: [], future: [], secondary: [], retained: null } };
+
+beforeEach(async () => {
+  await import("@/lib/contactRedaction");
+  window.localStorage.clear(); window.sessionStorage.clear();
+  vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: { request: async (_key: string, action: () => unknown) => action() } });
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockReset().mockImplementation(async (url: string) => url === "/api/job-check"
+    ? { ok: true, status: 200, headers: new Headers(), json: async () => unclear }
+    : { ok: true, status: 200, json: async () => ({ features: [], rows: [], listings: [] }) });
+  window.history.replaceState(null, "", "/post");
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+async function open() {
+  render(<SiteCaptureStart />);
+  await settle();
+}
+
+it("sends one new check for an answer with no digit in it", async () => {
+  await open();
+  await type("I need help in the back room.");
+  await settle();
+  await press("Check my job");
+  await settle();
+  expect(sent()).toHaveLength(1);
+  await act(async () => { fireEvent.change(screen.getByRole("textbox", { name: "What work piles up?" }), { target: { value: "Folding towels in the back." } }); });
+  await press("Update answer");
+  await settle();
+  expect(sent()).toHaveLength(2);
+  expect(sent()[1]).toEqual({ task: expect.stringContaining("What work piles up? Folding towels in the back."), source: "clarification" });
+  expect(box().value.match(/Folding towels/g)).toHaveLength(1);
+});
+
+const FULL = "We fold clean towels by hand.";
+it("sends exactly one check of all the words for a press before the typing pause", async () => {
+  await open();
+  await type("W");
+  await type(FULL);
+  await press("Check my job");
+  await settle();
+  expect(sent()).toEqual([{ task: FULL, source: "post" }]);
+  expect(document.body.textContent).not.toContain("Basic estimate only");
+});
+
+it("never sends the words as they were before the person typed on", async () => {
+  await open();
+  await type("We fold clean towels");
+  await settle();
+  await type(FULL);
+  await press("Check my job");
+  await settle();
+  expect(sent()).toEqual([{ task: FULL, source: "post" }]);
+});
+
+it("still checks the words when a category is picked before the typing pause", async () => {
+  await open();
+  await type("We fold");
+  await settle();
+  await type("We fold clean towels by hand.");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Change the kind of job/ })); });
+  await act(async () => { fireEvent.change(screen.getByRole("combobox", { name: "We read this as" }), { target: { value: "other" } }); });
+  await settle();
+  await press("Check my job");
+  await settle();
+  expect(sent().map(check => check.task)).toEqual(["We fold clean towels by hand."]);
+});
