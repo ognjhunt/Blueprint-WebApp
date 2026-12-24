@@ -176,7 +176,9 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
   const update = (field: "spend" | "qualified", value: string) => setInputs(prev => ({ ...prev, [row.ad]: { ...input, [field]: value } }));
   const spend = /^\d+(?:\.\d{1,2})?$/.test(input.spend) ? Number(input.spend) : NaN;
   const qualified = /^\d+$/.test(input.qualified) ? Number(input.qualified) : NaN;
-  const validQualified = Number.isSafeInteger(qualified) && qualified <= row.verified;
+  // A signup is a waitlist join now; older sessions verified an email. One that did both counts twice, so this is a ceiling.
+  const signups = row.waitlistJoined + row.verified;
+  const validQualified = Number.isSafeInteger(qualified) && qualified <= signups;
   const cost = (base: number) => Number.isFinite(spend) && base > 0
     ? (spend / base).toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—";
   return <><p className="staff-small">Use spend for {from} – {through} UTC. Only enter a qualified count if independently attributed to this ad. Entries stay on this screen and clear when the window changes.</p>
@@ -185,11 +187,11 @@ function AdCosts({ ads, from, through }: { ads: VisitReportData["metaAds"]; from
         {ads.map(ad => <option key={ad.ad}>{ad.ad}</option>)}</select></label>
       <label>Ad spend (USD)<input type="number" min="0" step="0.01" inputMode="decimal" value={input.spend}
         onChange={e => update("spend", e.target.value)} /></label>
-      <label>Manually qualified sessions<input type="number" min="0" max={row.verified} step="1" inputMode="numeric" value={input.qualified}
+      <label>Manually qualified sessions<input type="number" min="0" max={signups} step="1" inputMode="numeric" value={input.qualified}
         onChange={e => update("qualified", e.target.value)} /></label>
     </div>
     {input.spend && !Number.isFinite(spend) && <p role="alert">Enter a nonnegative dollar amount with up to two decimal places.</p>}
-    {input.qualified && !validQualified && <p role="alert">Enter a whole number from 0 to {row.verified} verified sessions.</p>}
+    {input.qualified && !validQualified && <p role="alert">Enter a whole number from 0 to {signups} sessions that signed up.</p>}
     <dl className="visit-metrics"><div><dt>Waitlist signups</dt><dd>{row.waitlistJoined}</dd></div>
       <div><dt>Cost per waitlist signup</dt><dd>{cost(row.waitlistJoined)}</dd></div>
       <div><dt>Verified sessions</dt><dd>{row.verified}</dd></div>

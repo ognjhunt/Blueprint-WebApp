@@ -261,3 +261,16 @@ describe("who visited", () => {
     expect(screen.queryByText(/Tagged visits left out/)).toBeNull();
   });
 });
+
+it("lets staff cost a qualified session for an ad whose visitors joined the waitlist", () => {
+  const data = buildMeasurementReport({ events: [], days: 1, now: Date.UTC(2026, 0, 1), truncated: false });
+  data.metaAds = [{ ...data.totals, ad: "111", sessions: 3, waitlistJoined: 1 }];
+  render(<VisitReportBody data={data} />);
+  fireEvent.click(screen.getByText("Meta ad costs"));
+  fireEvent.change(screen.getByLabelText("Ad spend (USD)"), { target: { value: "50" } });
+  fireEvent.change(screen.getByLabelText("Manually qualified sessions"), { target: { value: "1" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Cost per qualified session").parentElement).toHaveTextContent("$50.00");
+  fireEvent.change(screen.getByLabelText("Manually qualified sessions"), { target: { value: "2" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("from 0 to 1 sessions that signed up");
+});
