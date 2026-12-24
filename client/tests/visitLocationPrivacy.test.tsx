@@ -181,7 +181,13 @@ describe("what website analytics records", () => {
     const policy = "While website analytics is on, we use your IP address to work out roughly where a visit comes from: the country, the state and the city, never your exact location. We look this up on our own servers. We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it. We also use the address to tell people from automated visits.";
     expect(read("client/src/pages/Privacy.tsx")).toContain(policy);
     expect(read("client/src/pages/PrivacyPrevious.tsx")).not.toContain("roughly where");
-    expect(read("client/src/components/site/MeasurementNotice.tsx")).toContain("From January 2, 2027, we also use your IP address to work out roughly where a visit comes from: the country, the state and the city, never your exact location.");
+    const notice = read("client/src/components/site/MeasurementNotice.tsx");
+    expect(notice).toContain("From January 2, 2027, we also use it to work out roughly where a visit comes from: the country, the state and the city, never your exact location. We look this up on our own servers. We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it.");
+    // Automated visits are told apart from the day this ships, so the notice does not date that.
+    expect(notice).toContain("We use your IP address to tell people from automated visits. From January 2, 2027,");
+    // A city someone types never reaches analytics; the visit's own city does from January 2.
+    expect(notice).toContain("The code, the city you type and your job role stay out of analytics.");
+    expect(notice).not.toContain("city name");
     expect(read("client/src/components/CookieConsent.tsx")).toContain("From January 2, 2027, also roughly where you are: country, state and city.");
   });
 });
