@@ -13,12 +13,16 @@ export const NUMBER_TO_REACH = /\b(?:call|phone|ring|text|dial|tel|telephone|fax
  * ahead", "can" or "m" ("450-2500 can help", "450-2500 M-F").
  */
 const COUNTED = "(?:boxes|cartons|cases|totes|items|pieces|units|pallets|parts|bins|cycles|picks|orders|bottles|cans|bags|trays"
-  + "|crates|packages|parcels|lines|sandwiches|meals|towels|garments|sheets|mm|cm|kg|g|lbs?|oz|pounds|tons|tonnes|gallons|lit(?:re|er)s)(?![\\p{L}\\p{N}-])";
-const PERIOD = "(?:day|night|shift|hour|hr|minute|min|week|month|year)\\b";
-const NOT_AHEAD = "(?!\\s+(?:ahead|before|early|earlier|in\\s+advance|or|later|notice|prior)\\b)";
+  + "|crates|packages|parcels|lines|sandwiches|meals|towels|garments|sheets|kits|packs|rolls|plates|jars|tubs|racks|containers"
+  + "|drums|sacks|products|skus|loads|dishes|pouches|envelopes|panels|tiles|mm|cm|kg|g|lbs?|oz|pounds|tons|tonnes|gallons|lit(?:re|er)s)(?![\\p{L}\\p{N}-])";
+const PERIOD = "(?:day|night|shift|hour|hr|minute|min|week|month|year)\\b(?!['’])";
+/** "a day ahead", "a day or two before" and "a night shift" say when to call, not how many. */
+const NOT_AHEAD = "(?!\\s+(?:ahead|before|early|earlier|in\\s+advance|or|later|notice|prior|shift|job|crew|team|off)\\b)";
+/** Words in "s" that no job counts, before "a day" ("three times a day", "Dana works a day"). */
+const NOT_COUNTED = "(?:times|days|hours|minutes|mins|hrs|is|was|has|does|runs|works|needs|takes|starts|answers|leaves|gets|gives|wants|as|us|this|its|always|sometimes|plus|unless|across|perhaps)\\b";
 const AMOUNT_AFTER = [
-  `\\s+${COUNTED}(?!\\s+(?:desk|dept|department|office|counter|manager|line|team)\\b)`, // "orders a day", "parts" but no "parts desk"
-  `\\s+[\\p{L}'-]+\\s+${COUNTED}\\s+(?:an?|per)\\s+${PERIOD}${NOT_AHEAD}`, // "small orders a day"
+  `\\s+${COUNTED}(?!\\s+(?:desk|dept|department|office|counter|manager|line|team|up|the|our)\\b)`, // "orders a day"; no "parts desk", "picks up"
+  `(?:\\s+[\\p{L}'-]+)?\\s+(?!${NOT_COUNTED})[\\p{L}'-]+s\\s+an?\\s+${PERIOD}${NOT_AHEAD}`, // "small orders a day", "burgers a day"
   `\\s+an?\\s+${PERIOD}${NOT_AHEAD}`, // "a day"
   `(?:\\s+(?!(?:once|twice|times?)\\b)[\\p{L}'-]+){0,2}\\s+per\\s+${PERIOD}`, // "blue widgets per shift"
   `\\s*\\/\\s*${PERIOD}`, // "/day"
@@ -41,7 +45,7 @@ export function amountRange(text: string, following: string, preceding: string):
   if (JOINED_BEFORE.test(preceding) || CALLED_NEARBY.test(preceding) || NUMBER_TO_REACH.test(preceding)) return false;
   const after = following.split(/[\r\n]/, 1)[0];
   // "450-2500 Boxes arrive at noon": a capital starts another sentence.
-  if (/^\s*\p{Lu}[\p{L}'-]*\p{Ll}/u.test(after)) return false;
+  if (/^\s*\p{Lu}\p{Ll}/u.test(after)) return false;
   return AMOUNT_AFTER.some(shape => shape.test(after.toLowerCase()));
 }
 

@@ -35,6 +35,9 @@ describe("an amount range is not a phone number", () => {
     "We sort 750-1250 blue widgets per shift.",
     "Parts weigh 200-1000 g each.",
     "We pack 125-1000 cans an hour.",
+    "We grill 500-1000 burgers a day.",
+    "We press 400-1000 clean uniforms a day in two shifts.",
+    "We stock 500-1200 SKUs.",
   ])("%s", words => {
     expect(removeContactDetails(words)).toBe(words.normalize("NFKC"));
     expect(containsContactDetails(words)).toBe(false);
@@ -78,8 +81,10 @@ describe("an amount range is not a phone number", () => {
     "Dana, 450-2500 days.", "Dana: 450-2500 days, 450-2600 nights.", "Dana 450-2500 hours 9 to 5.", "Dana 450-2500 each day.",
     "Front desk 450-2500 every day.", "Ask for Dana at 450-2500 every weekday.", "Dana 450-2500 twice a day.",
     "Dana 450-2500 once per shift.", "Dana 450-2500 three times a week.", "Dana 450-2500 before noon every day.",
-    "Tell Dana at 450-2500 a day ahead.", "Tell Dana at 450-2500 a day or two before.", "Tell Dana at 450-2500 at least a day ahead.",
-    "Dana 450-2500 within an hour.", "Dana 450-2500 case manager.", "Dana 450-2500 parts desk.", "Dana 450-2500 orders department.",
+    "Dana 450-2500 works a night shift.",
+    "Dana 450-2500 needs a day's notice.", "Dana 450-2500 needs a day to answer.", "Dana 450-2500 is a day person.", "Dana 450-2500 runs a day crew.",
+    "Dana 450-2500 mornings a day before.", "Dana 450-2500 a few times a day.", "Tell Dana at 450-2500 a day ahead.", "Tell Dana at 450-2500 a day or two before.", "Tell Dana at 450-2500 at least a day ahead.",
+    "Dana 450-2500 within an hour.", "Dana 450-2500 case manager.", "Dana 450-2500 parts desk.", "Dana 450-2500 picks up after nine.", "Dana 450-2500 orders the boxes.", "Dana 450-2500 orders department.",
     "Dana 450-2500 unit 5.", "Dana 450-2500 order desk.", "Dana 450-2500 Boxes arrive at noon.", "Dana 450-2500\nBoxes arrive at noon.",
     "Dana 450-2500, boxes arrive at noon.", "Dana 450-2500 or 450-2600.", "Dana (450-2500) orders.",
     "Area code 415, 450-2500 orders.", "Dana 415 450-2500 orders.", "Dana (415) 450-2500 orders.", "Dana 1-415-450-2500 orders.",
