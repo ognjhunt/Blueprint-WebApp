@@ -23,7 +23,8 @@ import type { PilotOfferTerms } from "@/lib/pilotOffers";
  * by a video download: only the first clip's poster is there (preloaded from the head). Once hydrated and seen, the active clip
  * is given its sources. There is no `autoplay` attribute anywhere; the effect plays the clip unless paused (reduced motion).
  * The card keeps one `<video>` per clip, stacked; only the active one shows and plays. Once the active clip can play
- * through, and only while the card is in view, the next clip is given its sources and buffers, so the turn to it is instant.
+ * through and is half watched, and only while the card is in view, the next clip is given its sources and buffers, so the turn
+ * to it is instant and a visitor who leaves at once downloads one clip, not two.
  * The Find jobs clip (`ClipVideo`) stays lazy: no sources until it is within 300 px of the screen, and no poster until within
  * 1000 px. On a phone it is nearly three screens below the fold, and a poster in the page would download at once, sharing
  * the link with the scripts the page needs to show its open jobs.
@@ -95,7 +96,7 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
 /**
  * The hero card's clips: one `<video>` each, stacked in one frame so the card never changes height. None has
  * sources on the server or in the first client render (so it hydrates); the active one gets them once the card is seen; the next gets them once
- * the active clip can play through and the card is in view. Hidden ones are paused (and wound back), `aria-hidden` and not focusable.
+ * the active clip can play through, is half watched and the card is in view. Hidden ones are paused (and wound back), `aria-hidden` and not focusable.
  */
 function ClipStack({ clips, active, paused, replay, onEnded, onPlay, onPlaying, box }: { clips: readonly ExampleClip[]; active: number; paused: boolean;
   replay: boolean; onEnded: () => void; onPlay: () => void; onPlaying: () => void; box: React.RefObject<HTMLDivElement> }) {
@@ -105,6 +106,7 @@ function ClipStack({ clips, active, paused, replay, onEnded, onPlay, onPlaying, 
   const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set());
   const next = (active + 1) % clips.length;
   const gets = (i: number) => given.has(i) || (i === active && visible) || (i === next && visible && ready.has(active));
+  const through = useRef(new Set<number>());
   const markReady = useCallback((i: number) => setReady(prev => (prev.has(i) ? prev : new Set(prev).add(i))), []);
   useEffect(() => {
     const add = clips.map((_, i) => i).filter(i => !given.has(i) && gets(i));
@@ -131,7 +133,11 @@ function ClipStack({ clips, active, paused, replay, onEnded, onPlay, onPlaying, 
             muted playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
             onEnded={() => { if (shown) onEnded(); }} onPlay={() => { if (shown) onPlay(); }} onPlaying={() => { if (shown) onPlaying(); }}
             aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
-            onCanPlayThrough={() => markReady(i)}>
+            onCanPlayThrough={() => { through.current.add(i); }}
+            onTimeUpdate={event => {
+              const { currentTime, duration } = event.currentTarget;
+              if (through.current.has(i) && currentTime >= duration / 2) markReady(i);
+            }}>
             {has && <ClipSources slug={clip.slug} />}
           </video>
         );
