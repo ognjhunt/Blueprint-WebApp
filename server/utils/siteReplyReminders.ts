@@ -11,6 +11,7 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { replyByIso } from "../../client/src/lib/companyResponses";
+import { clearSpentDates } from "./dueSweep";
 import { SITE_RESPONSES_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { logger } from "../logger";
 import type { OutboxEntry } from "./captureOutbox";
@@ -56,24 +57,21 @@ export function recordReplyWindow(tx: FirebaseFirestore.Transaction, input: { jo
 export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<number> {
   if (!db) return 0;
   const store = db;
-  const due: Array<{ id: string; jobId: string; companyId: string; questionId: string; replyByIso: string }> = [];
-  let after: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    let query = store.collection(SITE_REPLY_WINDOWS).where("state", "==", "open").orderBy("__name__").limit(PAGE_SIZE);
-    if (after) query = query.startAfter(after);
-    const { docs } = await query.get();
-    for (const doc of docs) {
-      const row = doc.data();
-      if (typeof row.replyByIso === "string" && Date.parse(row.replyByIso) <= nowMs) due.push({ id: doc.id, jobId: String(row.jobId),
-        companyId: String(row.companyId), questionId: String(row.questionId), replyByIso: row.replyByIso });
-    }
-    if (docs.length < PAGE_SIZE) break;
-    after = docs[docs.length - 1].id;
-  }
   // Read at call time: the outbox imports this module for its dispatch check.
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   let queued = 0, decided = 0;
-  for (const window of due.sort((a, b) => a.replyByIso.localeCompare(b.replyByIso))) {
+  // Only the windows whose date has come, the earliest first. A further page is read only while the ones before it
+  // gave nothing to decide (questions the site's page does not show yet).
+  let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+  for (let page = 0; page < MAX_PAGES && decided < PER_PASS; page += 1) {
+  let query = store.collection(SITE_REPLY_WINDOWS).where("replyByIso", "<=", new Date(nowMs).toISOString())
+    .orderBy("replyByIso").limit(PAGE_SIZE);
+  if (after) query = query.startAfter(after);
+  const { docs } = await query.get();
+  for (const doc of docs) {
+    const row = doc.data();
+    if (row.state !== "open") { await clearSpentDates(doc.ref, current => current.state === "open" ? [] : ["replyByIso"]); continue; }
+    const window = { id: doc.id, jobId: String(row.jobId), companyId: String(row.companyId), questionId: String(row.questionId) };
     if (decided >= PER_PASS) break;
     try {
       const sent = await store.runTransaction(async (tx): Promise<boolean | "not_shown"> => {
@@ -94,7 +92,7 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const open = Boolean(record) && access.listed && question?.id === window.questionId && !clarificationOnReply(reply, window.questionId)
           && asking;
         if (!open || already) {
-          tx.set(windowRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString() }, { merge: true });
+          tx.set(windowRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString(), replyByIso: null }, { merge: true });
           return false;
         }
         // The site sees a company's question only once names and contact details are out of it (`companyWordsForSite`):
@@ -115,7 +113,7 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         } else {
           logger.warn({ requestId: window.jobId }, "The site has no usable email; its reply reminder is not queued");
         }
-        tx.set(windowRef, { state: "reminded", remindedAtIso: atIso }, { merge: true });
+        tx.set(windowRef, { state: "reminded", remindedAtIso: atIso, replyByIso: null }, { merge: true });
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to);
       });
       if (sent !== "not_shown") decided += 1;
@@ -123,6 +121,9 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
     } catch (error) {
       logger.warn({ error, requestId: window.jobId }, "Could not remind the site about a company's question");
     }
+  }
+  if (docs.length < PAGE_SIZE) break;
+  after = docs[docs.length - 1];
   }
   return queued;
 }

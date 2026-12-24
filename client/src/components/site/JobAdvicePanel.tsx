@@ -3,8 +3,10 @@ import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { POSTING_OPEN } from "@/lib/client-env";
+import { JOB_CHECK_NEEDS_WORDS } from "@/lib/publicCopy";
 import { withCsrfHeader } from "@/lib/csrf";
-import { reviewBudgetMs, ADVICE_VERSION, safeAdviceText, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
+import { fetchRetryingCsrf } from "@/lib/csrfFetch";
+import { reviewBudgetMs, ADVICE_VERSION, enoughToCheck, noContactShapes, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
 import { dropHomeVideo, heldHomeVideo, homeCheck, homeVideoLost, takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
@@ -13,7 +15,7 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
-type Status = "idle" | "busy" | "slow" | "failed" | "timeout" | "local" | "done";
+type Status = "idle" | "busy" | "slow" | "failed" | "timeout" | "local" | "short" | "done";
 /**
  * What the server says it did with the video a check was sent (`X-Job-Check-Video`): made the answer with it ("used"),
  * could not get at it just now ("unavailable": it still has it), or does not hold a reading of it at all ("none").
@@ -34,6 +36,8 @@ function typing() {
 export function useJobReview(ready: boolean, enabled: boolean, words: string, revision: string,
   task: string, description: string, onReviewed: (result: JobAdvice) => void, typed: string = words) {
   const [status, setStatus] = useState<Status>("idle");
+  /** The sentences the last press would not send, shown back to the person. They never leave the page. */
+  const [refused, setRefused] = useState<string[]>([]);
   const active = useRef<AbortController | null>(null);
   // A video chosen in the home box (owner, 2026-12-20). It goes up beside the first check and never holds it back or
   // spoils it; once read, its id rides with every later check from this page until the person takes it back.
@@ -79,7 +83,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     if (home !== typed.trim()) return;
     // An untouched example is never sent: its words are in the box to add to, and a video waits for that check.
     if (isUntouchedExample(home)) return void takeHomeCheck();
-    void check(home === words.trim() ? description : home.replace(/[\r\n\t]+/g, " "), "home");
+    void check(home === words.trim() ? description : home.replace(/\s+/g, " "), "home");
   }, [ready, enabled, typed]);
   // A send or a quiet check still going when the page goes away is stopped.
   useEffect(() => () => { sending.current?.abort(); quiet.current?.abort(); }, []);
@@ -132,10 +136,10 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     let failed = false;
     const timeout = window.setTimeout(() => controller.abort(), reviewBudgetMs(input) + 3000);
     try {
-      const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }, { refresh: true }));
+      const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }));
       if (controller.signal.aborted) return;
       failed = true;
-      const response = await fetch("/api/job-check", {
+      const response = await fetchRetryingCsrf("/api/job-check", {
         method: "POST", headers: { ...headers, ...measurementHeaders("check") }, cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: id }),
       });
@@ -199,7 +203,19 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     if (!enabled || active.current) return;
     if (source !== "home") measure("check_clicked");
     if (exampleOnly) return;
-    if (!safeAdviceText(input)) { measure("check_local"); return setStatus("local"); }
+    if (!noContactShapes(input)) {
+      measure("check_local");
+      setRefused([]);
+      setStatus("local");
+      // The quick screen does not say which words: find them, with the detectors too.
+      void import("@/lib/contactRedaction").then(detectors => setRefused(refusedSentences(input, detectors))).catch(() => undefined);
+      return;
+    }
+    if (!enoughToCheck(input)) {
+      measure("check_local");
+      setStatus("short");
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -211,23 +227,24 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     }, reviewBudgetMs(input) + 3000);
     signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
     try {
-      const { containsContactDetails, identifyingDetailsRemoved } = await import("@/lib/contactRedaction");
+      const detectors = await import("@/lib/contactRedaction");
       if (signal.aborted) return;
-      if (containsContactDetails(input) || identifyingDetailsRemoved(input, { names: [], contacts: [], addresses: [] })) {
+      if (holdsDetail(input, detectors)) {
         measure("check_local");
+        setRefused(refusedSentences(input, detectors));
         setStatus("local");
         return;
       }
       const headers = await withAppCheckHeader(await withCsrfHeader({
         "Content-Type": "application/json", "X-Job-Check-Source": source,
-      }, { refresh: true }));
+      }));
       // A video that has been read goes with this check, by its id. None, and the request is as it always was.
       const sentVideo = videoId.current;
       if (signal.aborted) return;
       // The first check that goes out uses the home press up and takes its video with it.
       takeHomeCheck();
       const file = takeHomeVideo();
-      const request = fetch("/api/job-check", {
+      const request = fetchRetryingCsrf("/api/job-check", {
         method: "POST", headers: { ...headers, ...measurementHeaders("check") }, cache: "no-store", referrerPolicy: "no-referrer", signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: sentVideo }),
       });
@@ -261,9 +278,18 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
+  return { status, refused, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
-    recheck: () => void check(task, "clarification") };
+    send: (source: CheckSource) => void check(task, source) };
+}
+
+type Detectors = Pick<typeof import("@/lib/contactRedaction"), "containsContactDetails" | "identifyingDetailsRemoved">;
+const holdsDetail = (words: string, { containsContactDetails, identifyingDetailsRemoved }: Detectors) =>
+  containsContactDetails(words) || identifyingDetailsRemoved(words, { names: [], contacts: [], addresses: [] });
+/** The sentences that hold what stopped a check, three at most. None when no one sentence holds it. */
+function refusedSentences(input: string, detectors: Detectors) {
+  return input.replace(/([.!?])\s+/g, "$1\n").split("\n")
+    .filter(sentence => sentence.trim() && (!noContactShapes(sentence) || holdsDetail(sentence, detectors))).slice(0, 3);
 }
 
 // Only show explicit figures from this job while the assessment is pending.
@@ -279,7 +305,7 @@ function JobSnapshot({ check }: { check?: Check }) {
 }
 
 type PanelProps = {
-  check?: Check;
+  check?: Check; refused?: string[];
   clarify?: (answer: string) => string | void; status: Status; run: () => void; advice?: JobAdvice;
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 };
@@ -313,7 +339,7 @@ export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & 
   </p>;
 }
 
-function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: PanelProps) {
+function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refused }: PanelProps) {
   const result = useRef<HTMLDivElement>(null);
   useMeasuredView(result, "result_visible", !!advice && status === "done");
   const [answer, setAnswer] = useState("");
@@ -327,7 +353,9 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
     <p>We’re checking what a robot could handle. We may ask for one more detail.</p>
     <JobSnapshot check={check} />
   </div>;
-  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;
+  if (status === "short") return <p className="bare-helper" role="status">{JOB_CHECK_NEEDS_WORDS}</p>;
+  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.
+    {refused?.map((sentence, index) => <span key={index}> “{sentence}”</span>)}</p>;
   const needsDetail = advice?.uncertain || advice?.verdict === "unclear";
   const clarification = advice?.question && clarify && <div className="dj-clarify">
       <label>{needsDetail && advice.question}

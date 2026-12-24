@@ -1,6 +1,7 @@
 import type { OfferJobType } from "./pilotOffers";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Goal } from "./checkModel";
+import { CALLED_NEARBY, withoutAmountRanges, withoutPlainFigures } from "./amountRange";
 
 // Independent of posting and email consent. A new purpose or provider needs a
 // new notice and version. Only the reviewed task goes to the model, and beside
@@ -122,12 +123,35 @@ const DATES_AND_HOURS = new RegExp(String.raw`(^|[^\d.-])(?:` + [
   String.raw`(?:[01]\d|2[0-4])[0-5][05]\s*[-–]\s*(?:[01]\d|2[0-4])[0-5][05]`,
 ].join("|") + String.raw`)(?![-.]?\d)`, "g");
 
+/** "@" as a rate sign ("5 workers @ $18/hr"): between a figure or a word and a figure, with a space before it. */
+const RATE_AT = /([\p{L}\p{N}]) @ ?(\$?\d+(?:[.,]\d+)*(?![\p{L}\p{N}_]))/gu;
+/** A network whose handle may be all figures ("insta @ 12345"). */
+const NETWORK_NEARBY = /\b(?:insta|instagram|facebook|twitter|tiktok|linkedin|youtube|snapchat|telegram|whatsapp|wechat|discord)\b[^.!?]{0,16}$/i;
+/** The text with a rate's "@" as "at". After a word that calls, or a network, it is a way to reach someone and stays. */
+const withRatesInWords = (text: string) => text.replace(RATE_AT, (found, before: string, figure: string, offset: number) => {
+  const preceding = text.slice(Math.max(0, offset - 48), offset + 1);
+  return CALLED_NEARBY.test(`${preceding} at`) || NETWORK_NEARBY.test(preceding) ? found : `${before} at ${figure}`;
+});
+
+/** The privacy screen alone: nothing that is plainly a way to reach someone, and no longer than a check takes. */
+export function noContactShapes(raw: string) {
+  const text = raw.normalize("NFKC");
+  return text.length <= REVIEW_LIMIT
+    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(withRatesInWords(text))
+    && !/(?:\d[\s().+-]*){7}/.test(withoutPlainFigures(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `))))
+    && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
+}
+
+/**
+ * Whether a job's words say enough to check: three letters, so "Packing" is checked as "Packing." is. Not a privacy rule.
+ * The letters are a to z, which are the ones the address rules read.
+ */
+export const enoughToCheck = (raw: string) => (raw.normalize("NFKC").match(/[a-z]/gi)?.length ?? 0) >= 3;
+
+/** For a sentence that is shown or stored (a model's, or a staff member's): more than a word, and clear of the screen. */
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
-  return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
-    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text)
-    && !/(?:\d[\s().+-]*){7}/.test(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `))
-    && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
+  return text.length >= 8 && /[a-z]/i.test(text) && noContactShapes(text);
 }
 
 // Recognize follow-up answers in the description.

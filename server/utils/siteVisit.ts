@@ -21,6 +21,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import admin from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { clearSpentDates } from "./dueSweep";
 import {
   SITE_VISIT_SECTION, VISIT_RECORD_AHEAD_MS, VISIT_RECORD_PAST_MS, emptySiteVisit, isVisitZone, sanitizeVisitAgreed, sanitizeVisitProposal,
   sanitizeVisitRules, sanitizeVisitTimes, visitAddDays, visitBringInWords, visitInstant, visitInstantInWords, visitLine, visitLocalParts,
@@ -61,7 +62,9 @@ const FOLLOW_UP_LATE_MS = 3 * 86_400_000;
 const HISTORY_MAX = 50;
 const DAY_MS = 86_400_000;
 const WAIT_PAGE = 200;
-const WAIT_PAGES = 10;
+/** The dates a wait no longer owes: each once it has been sent (its flag), and both once the wait is finished. */
+const spentDates = (wait: FirebaseFirestore.DocumentData): string[] => wait.state !== "open" ? ["remindAtIso", "followUpAtIso"]
+  : [...(wait.remindedAtIso !== undefined ? ["remindAtIso"] : []), ...(wait.followedAtIso !== undefined ? ["followUpAtIso"] : [])];
 const WAITS_PER_PASS = 20;
 
 function requireDb() {
@@ -144,7 +147,9 @@ export function siteVisitViewOf(stored: StoredSiteVisit | null, reader: VisitSid
   const confirmed = stored.state === "confirmed" && stored.start !== undefined;
   const mine = stored.answers?.[reader]?.a;
   const over = confirmed && input.nowMs >= Date.parse(stored.start!) + stored.details.lengthMinutes * 60_000;
-  return { state: stored.state, zone: stored.zone, ...guess, rev: stored.rev, details: stored.details,
+  const offered = stored.state === "proposed" ? stored.options : stored.state === "suggested" ? stored.suggested : undefined;
+  const past = offered?.filter(time => Date.parse(time) <= input.nowMs) ?? [];
+  return { ...(past.length ? { past } : {}), state: stored.state, zone: stored.zone, ...guess, rev: stored.rev, details: stored.details,
     ...(stored.state === "proposed" && stored.options ? { options: stored.options } : {}),
     ...(stored.state === "suggested" && stored.suggested ? { suggested: stored.suggested } : {}),
     ...(confirmed ? { start: stored.start, how: stored.how, ...(stored.recordedBy ? { recordedBy: stored.recordedBy } : {}),
@@ -283,11 +288,11 @@ export function siteVisitEmail(input: { to: VisitSide; event: VisitEvent; otherN
       + `${recorded ? `\n\nWrong? Change it:\n${input.jobUrl}` : ""}${link}` };
 }
 
-/** The reminder the day before: the time, the arrival line and the site's rules, with the job's link. */
-export function siteVisitReminderEmail(input: { when: string; rules: SiteVisitRules | null; details: SiteVisitDetails; jobUrl: string }): { subject: string; body: string } {
+/** The reminder the day before (`today` when it is only queued on the day itself): the time, the arrival line and the site's rules, with the job's link. */
+export function siteVisitReminderEmail(input: { when: string; rules: SiteVisitRules | null; details: SiteVisitDetails; jobUrl: string; today?: boolean }): { subject: string; body: string } {
   const rules = visitRuleLines(input.rules);
   const details = visitDetailLines(input.details);
-  return { subject: `Site visit tomorrow: ${input.when}`,
+  return { subject: `Site visit ${input.today ? "today" : "tomorrow"}: ${input.when}`,
     body: `${visitLine(input.when)}\n\nThis is your one reminder.${rules.length ? `\n\nThe site's rules for visitors:\n${rules.map(line => `- ${line}`).join("\n")}` : ""}`
       + `${details.length ? `\n\n${details.join("\n")}` : ""}\n\nOpen the job:\n${input.jobUrl}` };
 }
@@ -308,10 +313,11 @@ export function visitInviteLines(details: SiteVisitDetails, rules: SiteVisitRule
 /* -------------------------------------------------------------------------------------- the transaction */
 
 export type VisitRefusal = "invalid" | "not_met" | "withdrawn" | "past" | "wrong_state" | "not_offered" | "stale";
-export type VisitResult = { ok: true; rev: number; already?: true } | { ok: false; reason: VisitRefusal };
+/** `stands`: a "No" recorded beside the other side's "Yes", which leaves the visit as happened. */
+export type VisitResult = { ok: true; rev: number; already?: true; stands?: true } | { ok: false; reason: VisitRefusal };
 
 type Mail = { to: VisitSide; event: VisitEvent; ics?: "REQUEST" | "CANCEL"; recordedByOther?: boolean };
-type Decision = { ok: false; reason: VisitRefusal } | { ok: true; next: StoredSiteVisit; mail: Mail[]; introPatch?: Data; wait: "set" | "close" | "keep"; already?: true };
+type Decision = { ok: false; reason: VisitRefusal } | { ok: true; next: StoredSiteVisit; mail: Mail[]; introPatch?: Data; wait: "set" | "close" | "keep"; already?: true; stands?: true };
 interface Ctx { visit: StoredSiteVisit | null; intro: Data; record: Data; nowMs: number; atIso: string; companyId: string; requestId: string }
 
 const historyWith = (visit: StoredSiteVisit | null, item: HistoryItem): HistoryItem[] => [...(visit?.history ?? []), item].slice(-HISTORY_MAX);
@@ -350,7 +356,8 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
     const decision = await decide({ visit: before, intro, record, nowMs: date.getTime(), atIso: date.toISOString(),
       companyId: input.companyId, requestId: input.requestId });
     if (!decision.ok) return decision;
-    if (decision.already) return { ok: true, rev: decision.next.rev, already: true };
+    const stands = decision.stands ? { stands: true as const } : {};
+    if (decision.already) return { ok: true, rev: decision.next.rev, already: true, ...stands };
     const next = decision.next;
     const company = (companySnap.data() ?? {}) as Data;
     const siteTo = await siteEmailAddress(record), companyTo = String(company.email ?? "").trim().toLowerCase();
@@ -363,8 +370,8 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
       const schedule = visitSchedule(next.start, next.zone, date.getTime());
       tx.set(waitRef, { schemaVersion: 1, jobId: input.requestId, companyId: input.companyId, rev: next.rev, state: "open",
         remindAtIso: schedule.remindAtIso, followUpAtIso: schedule.followUpAtIso, zone: next.zone });
-    } else if (decision.wait === "close" && waitSnap.exists) tx.set(waitRef, { state: "closed", closedAtIso: date.toISOString() }, { merge: true });
-    if (!decision.mail.length) return { ok: true, rev: next.rev };
+    } else if (decision.wait === "close" && waitSnap.exists) tx.set(waitRef, { state: "closed", closedAtIso: date.toISOString(), remindAtIso: null, followUpAtIso: null }, { merge: true });
+    if (!decision.mail.length) return { ok: true, rev: next.rev, ...stands };
     const letter = storedAliases(record)[input.companyId] ?? null;
     const siteUrl = withApplicantFirst(toSection(captureUploadUrlFor(input.requestId, "owner", { via: "email" }), SITE_RESPONSES_SECTION), letter)
       .replace(/#.*$/, `#${SITE_VISIT_SECTION}`);
@@ -553,7 +560,7 @@ export async function cancelPendingWithdrawnVisits(now: () => Date = () => new D
  * A side's answer to "Did the visit happen?", from its page or its emailed link (`rev` names the visit the link asked about;
  * a changed visit makes it stale). "Yes" records the visit with its date: the "Site visit" mark with the visit's date for the
  * site, and the site visit answer (existing state) for the side, dated by the visit. "No" ends that visit: the page then
- * offers to propose or record a new time. Never before the visit's start.
+ * offers to propose or record a new time; after the other side's "Yes" it is only recorded. Never before the visit's start.
  */
 export function answerVisitHappened(input: { requestId: string; companyId: string; side: VisitSide; answer: VisitAnswer; rev?: number; now?: () => Date }):
   Promise<VisitResult> {
@@ -563,10 +570,14 @@ export function answerVisitHappened(input: { requestId: string; companyId: strin
     if (input.rev !== undefined && input.rev !== visit.rev) return { ok: false, reason: "stale" };
     if (ctx.nowMs < Date.parse(visit.start)) return { ok: false, reason: "past" };
     const mine = visit.answers?.[input.side];
-    if (mine?.a === input.answer) return { ok: true, wait: "keep", next: visit, mail: [], already: true };
+    // A visit still confirmed after this side's own "No" stands on the other side's "Yes": the same press again says so.
+    if (mine?.a === input.answer) return { ok: true, wait: "keep", next: visit, mail: [], already: true, ...(mine.a === "no" ? { stands: true as const } : {}) };
     const answers = { ...(visit.answers ?? {}), [input.side]: { a: input.answer, atIso: ctx.atIso } };
     const history = historyWith(visit, { atIso: ctx.atIso, by: input.side, event: input.answer === "yes" ? "happened" : "did_not_happen" });
     if (input.answer === "no") {
+      // The other side's "Yes" settles that it happened; one side's later "No" is kept, and does not overturn it.
+      if (visit.answers?.[input.side === "site" ? "company" : "site"]?.a === "yes")
+        return { ok: true, wait: "keep", mail: [], next: { ...visit, answers, history }, stands: true };
       const { options: _o, suggested: _s, ...rest } = visit;
       return { ok: true, wait: "close", mail: [], next: { ...rest, rev: visit.rev + 1, state: "cancelled", didNotHappen: true, cancelledBy: input.side,
         cancelledAtIso: ctx.atIso, answers, history } };
@@ -625,21 +636,17 @@ const followUpLinks = (requestId: string, companyId: string, by: VisitSide, rev:
 export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
   if (!db || previewOnly()) return 0;
   const store = db;
-  const due: Array<{ id: string; at: string }> = [];
-  let after: string | null = null;
-  for (let page = 0; page < WAIT_PAGES; page += 1) {
-    let query = store.collection(SITE_VISIT_WAITS).where("state", "==", "open").orderBy("__name__").limit(WAIT_PAGE);
-    if (after) query = query.startAfter(after);
-    const { docs } = await query.get();
+  // Only the waits whose reminder or question has come, the earliest first: one with neither due costs nothing.
+  const due = new Map<string, string>();
+  const dueIso = new Date(nowMs).toISOString();
+  for (const field of ["remindAtIso", "followUpAtIso"] as const) {
+    const done = field === "remindAtIso" ? "remindedAtIso" : "followedAtIso";
+    const { docs } = await store.collection(SITE_VISIT_WAITS).where(field, "<=", dueIso).orderBy(field).limit(WAIT_PAGE).get();
     for (const doc of docs) {
       const wait = doc.data();
-      // A reminder or question already sent is not due again, so a full pass never stalls on waits with nothing left to send.
-      const times = [wait.remindedAtIso === undefined ? wait.remindAtIso : undefined, wait.followedAtIso === undefined ? wait.followUpAtIso : undefined]
-        .filter((value): value is string => typeof value === "string" && Date.parse(value) <= nowMs);
-      if (times.length) due.push({ id: doc.id, at: times.sort()[0] });
+      if (wait.state !== "open" || wait[done] !== undefined) await clearSpentDates(doc.ref, spentDates);
+      else if (!due.has(doc.id) || String(wait[field]) < due.get(doc.id)!) due.set(doc.id, String(wait[field]));
     }
-    if (docs.length < WAIT_PAGE) break;
-    after = docs[docs.length - 1].id;
   }
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   const { captureUploadUrlFor } = await import("./captureUploadToken");
@@ -647,7 +654,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
   const { storedAliases } = await import("./jobCompanies");
   const { ROBOT_TEAM_ACCESS_COLLECTION } = await import("./robotTeamEarlyAccess");
   let queued = 0;
-  for (const { id } of due.sort((a, b) => a.at.localeCompare(b.at)).slice(0, WAITS_PER_PASS)) {
+  for (const [id] of [...due].sort((a, b) => a[1].localeCompare(b[1])).slice(0, WAITS_PER_PASS)) {
     try {
       queued += await store.runTransaction(async (tx): Promise<number> => {
         const waitRef = store.collection(SITE_VISIT_WAITS).doc(id);
@@ -661,7 +668,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
         const jobWithdrawn = !!record && await withdrawn(record);
         if (!record || !intro || typeof intro.cancelledAtIso === "string" || !visit || visit.state !== "confirmed" || visit.rev !== wait.rev || !visit.start
           || jobWithdrawn) {
-          tx.set(waitRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString() }, { merge: true });
+          tx.set(waitRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString(), remindAtIso: null, followUpAtIso: null }, { merge: true });
           // Also a job withdrawn before its withdrawal cancelled visits.
           if (jobWithdrawn && stillPlanned(visit, nowMs)) tx.set(jobRef, { [VISITS_TO_CANCEL_FIELD]: true }, { merge: true });
           return 0;
@@ -669,6 +676,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
         const remind = typeof wait.remindAtIso === "string" && wait.remindedAtIso === undefined && Date.parse(wait.remindAtIso) <= nowMs;
         const follow = typeof wait.followUpAtIso === "string" && wait.followedAtIso === undefined && Date.parse(wait.followUpAtIso) <= nowMs;
         const tooLate = nowMs >= Date.parse(visit.start);
+        const today = visitLocalParts(new Date(nowMs).toISOString(), visit.zone).date === visitLocalParts(visit.start, visit.zone).date;
         const askFollow = follow && nowMs - Date.parse(wait.followUpAtIso) <= FOLLOW_UP_LATE_MS;
         const company = (companySnap.data() ?? {}) as Data;
         const siteTo = await siteEmailAddress(record), companyTo = String(company.email ?? "").trim().toLowerCase();
@@ -685,7 +693,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
           const answeredAlready = visit.answers?.[who] !== undefined;
           const to = who === "site" ? siteTo : companyTo, jobUrl = who === "site" ? siteUrl : companyUrl;
           if (remind && !tooLate) rows.push({ key: `${SITE_VISIT_REMINDER_KIND}:${wait.jobId}:${wait.companyId}:${visit.rev}:${who}`, kind: SITE_VISIT_REMINDER_KIND, to,
-            message: siteVisitReminderEmail({ when, rules, details: visit.details, jobUrl }) });
+            message: siteVisitReminderEmail({ when, rules, details: visit.details, jobUrl, today }) });
           if (askFollow && !answeredAlready) {
             const links = followUpLinks(String(wait.jobId), String(wait.companyId), who, visit.rev, nowMs);
             rows.push({ key: `${SITE_VISIT_FOLLOWUP_KIND}:${wait.jobId}:${wait.companyId}:${visit.rev}:${who}`, kind: SITE_VISIT_FOLLOWUP_KIND, to,
@@ -698,7 +706,8 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
           buildOutboxEntry({ idempotencyKey: row.key, requestId: String(wait.jobId), kind: row.kind, to: row.to, subject: row.message.subject, body: row.message.body }));
         const nowIso = new Date(nowMs).toISOString();
         const finished = follow || (typeof wait.followUpAtIso === "string" && nowMs - Date.parse(wait.followUpAtIso) > FOLLOW_UP_LATE_MS);
-        tx.set(waitRef, { ...(remind ? { remindedAtIso: nowIso } : {}), ...(follow ? { followedAtIso: nowIso } : {}), ...(finished ? { state: "done" } : {}) }, { merge: true });
+        tx.set(waitRef, { ...(remind ? { remindedAtIso: nowIso, remindAtIso: null } : {}), ...(follow ? { followedAtIso: nowIso, followUpAtIso: null } : {}),
+          ...(finished ? { state: "done", remindAtIso: null, followUpAtIso: null } : {}) }, { merge: true });
         return rows.filter(row => !existing.has(row.key)).length;
       });
     } catch (error) {
@@ -711,11 +720,11 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
 /**
  * At dispatch (every other kind passes): a visit email is still true only while the introduction stands, the job is not
  * withdrawn and the visit is at the revision the row's key names, so a time that changed or was cancelled since is never sent
- * as the old one. A reminder or question also needs the visit confirmed. A calendar cancellation is for a UID that is
+ * as the old one. A reminder or question also needs the visit confirmed, and a reminder a visit not begun. A calendar cancellation is for a UID that is
  * finished, so it stays true whatever comes after it. Reads only.
  */
 export async function siteVisitEmailIsCurrent(entry: { kind: string; requestId: string; idempotencyKey: string;
-  attachments?: ReadonlyArray<{ contentType?: string }> | null }, tx: Tx): Promise<boolean> {
+  attachments?: ReadonlyArray<{ contentType?: string }> | null }, tx: Tx, now: () => number = Date.now): Promise<boolean> {
   if (!SITE_VISIT_KINDS.has(entry.kind)) return true;
   const parts = entry.idempotencyKey.split(":");
   const [kind, requestId, companyId, rev] = parts;
@@ -726,6 +735,7 @@ export async function siteVisitEmailIsCurrent(entry: { kind: string; requestId: 
   if (entry.attachments?.some(file => file.contentType === VISIT_CALENDAR_CONTENT_TYPE_CANCEL)) return !!visit && Number(rev) <= visit.rev;
   if (!job || !intro || typeof intro.cancelledAtIso === "string" || await withdrawn(job)) return false;
   if (!visit || visit.rev !== Number(rev)) return false;
+  if (entry.kind === SITE_VISIT_REMINDER_KIND && !(visit.start && now() < Date.parse(visit.start))) return false;
   return entry.kind === SITE_VISIT_REMINDER_KIND || entry.kind === SITE_VISIT_FOLLOWUP_KIND ? visit.state === "confirmed" : true;
 }
 

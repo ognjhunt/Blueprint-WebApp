@@ -39,7 +39,10 @@ export async function checkPixelTransport({ origin, pixel, sdkDir, fixture, capi
   }
   const browser = await chromium.launch({ headless: !sdkDir, executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
-    const context = await browser.newContext({ offline: true, serviceWorkers: "block" });
+    // A person's browser: a driven or headless one is counted as automated and sends no advertising event.
+    const context = await browser.newContext({ offline: true, serviceWorkers: "block",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36" });
+    await context.addInitScript(() => Object.defineProperty(navigator, "webdriver", { get: () => false }));
     context.setDefaultTimeout(8000);
     const events = [], serverEvents = [], unexpected = [];
     let frames = 0, loads = 0, analytics = 0;

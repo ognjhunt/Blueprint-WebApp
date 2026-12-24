@@ -23,19 +23,26 @@ export function SiteFleet({ token }: { token: string }) {
       body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
   }
 
+  const linkedIn = (stations: Station[]) => !!pair && stations.some(s => (pair.id ? s.id === pair.id : !s.role && s.name === pair.name) && s.connected);
+
   useEffect(() => {
     let active = true;
     let timer: number;
+    let linked = false, loaded = false;
+    // Every 3 seconds only while a connect code is waiting to be used.
+    const again = () => { if (active) timer = window.setTimeout(read, pair && !linked && Date.now() < pair.until ? 3000 : 15000); };
     async function read() {
+      // A hidden page asks nothing; it catches up on the next turn after it is shown.
+      if (loaded && document.hidden) return again();
       try {
         const response = await request({ action: "list" });
         if (!active) return;
         if (response.status === 403) { active = false; setExpired(true); return; }
         if (!response.ok) throw Error();
         const next = await response.json();
-        if (active) { setData(next); setLost(false); }
+        if (active) { loaded = true; linked = linkedIn(next.stations); setData(next); setLost(false); }
       } catch { if (active) setLost(true); }
-      finally { if (active) timer = window.setTimeout(read, pair ? 3000 : 15000); }
+      finally { again(); }
     }
     void read();
     return () => { active = false; clearTimeout(timer); };
@@ -89,7 +96,7 @@ export function SiteFleet({ token }: { token: string }) {
   const rows = (data?.stations ?? []).map(s => ({...s, active:s.connected, history:s.reports,
     live:s.live && s.camera && (s.camera.stage!=="clear" || (data?.now??0)*1000-s.camera.at>=180000 || (s.received??0)*1000 < (s.camera.opened??0))
       ? {...s.live,current:null} : s.live}));
-  const linked = pair && rows.some(r=>(pair.id ? r.id===pair.id : !r.role && r.name===pair.name) && r.active);
+  const linked = linkedIn(data?.stations ?? []);
   if (expired) return <a className="bare-link" href="/sign-in?fleet=1">Sign in again to see your fleet</a>;
   return <section className="site-fleet">
     {error&&<p role="alert">{error}</p>}

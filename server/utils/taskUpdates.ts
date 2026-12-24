@@ -21,6 +21,8 @@ import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG, POSTER_EMAIL_CODE_TTL_
 import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
+import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
+import { sendSlackMessage } from "./slack";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "./taskUpdateRuntime";
 import { purgeJobChecks } from "./jobCheckArchive";
 import { purgeJobCheckVideos } from "./jobCheckVideo";
@@ -58,6 +60,14 @@ const stopLine = (id: string, nonce: string) =>
   finePrint(`Manage updates or stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`);
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+type Invitation = { sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>; revision: string; key?: string; offer?: string };
+type ReportLink = { hash: string; until: number };
+// Each delivered offer and each private link stands on its own, so a later letter never takes an earlier one away.
+const LIVE = 5;
+const invitationsOf = (row: { invitations?: Invitation[]; invitation?: Invitation }) =>
+  row.invitations ?? (row.invitation ? [row.invitation] : []);
+const linksOf = (row: { reportLinks?: ReportLink[]; reportLink?: ReportLink }) =>
+  row.reportLinks ?? (row.reportLink ? [row.reportLink] : []);
 type ReviewLink = {
   hash: string; until: number; sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
 };
@@ -66,13 +76,22 @@ type RecordData = {
   returnedAt?: number;
   updates?: { key: string; at: number; channel: DispatchChoice["channel"] }[];
   researchFailed?: string[];
-  invitation?: { sealed: RecordData["sealed"]; revision: string };
-  milestones?: { stage: Milestone; at: number; by?: string }[];
-  reportLink?: { hash: string; until: number };
+  // Offers and reports whose send ended without an answer. They may have arrived.
+  unconfirmed?: string[];
+  invitations?: Invitation[];
+  // Staff still have to be told that this request asked to meet.
+  noticeAt?: number; noticeTries?: number;
+  milestones?: { stage: Milestone; at: number; by?: string; offer?: string }[];
+  reportLinks?: ReportLink[];
+  // Records written before the lists above keep one of each.
+  invitation?: Invitation;
+  reportLink?: ReportLink;
   internalTest?: true;
   firstVerifiedAt?: number;
   manage?: { hash: string; until: number };
   welcomeFailed?: boolean;
+  // Given up without the provider refusing the address, so signing up again may send it once more.
+  welcomeRetry?: true;
   qualification?: SavedDecision | null;
   lookupKey?: string;
   edit?: { hash: string; until: number; inbox?: true };
@@ -102,6 +121,14 @@ async function readable(id: string, row: RecordData, read = unseal): Promise<Upd
 }
 
 const YEAR = 365 * 86400000;
+const HOUR = 3600000, DAY = 24 * HOUR;
+// A welcome carries the only copy of the stop code, so it outlasts an outage or a used-up daily quota.
+// It stays inside the provider's 24-hour window for one idempotency key.
+const WELCOME = { life: 23 * HOUR, attempts: 14 }, OTHER = { life: HOUR, attempts: 5 };
+// Proof that mail reaches this mailbox: a later letter accepted, or a private link opened.
+function welcomed<T extends { welcomeFailed?: boolean; welcomeRetry?: true }>({ welcomeFailed, welcomeRetry, ...row }: T): T {
+  return row as T; // Both fields are optional, so what is left is still a T.
+}
 type Subscription = Exclude<RecordData, {status: "pending"}>;
 function signupAt(row: Subscription) {
   return row.status === "verified" ? row.verifiedAt : row.waitlistedAt;
@@ -116,11 +143,13 @@ function active(row?: RecordData): row is Subscription {
 type Delivery = {
   key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
   issue?: string; lock?: string; purpose?: "welcome" | "manage";
+  // Which offer or report was tried, whether a try is in flight, and whether one ever went unanswered.
+  about?: string; inFlight?: boolean; unsure?: boolean;
 };
 type Letter = {
   research?: { choice: DispatchChoice; preview: string };
-  reportLink?: RecordData["reportLink"];
-  invitation?: RecordData["invitation"];
+  reportLink?: ReportLink;
+  invitation?: Invitation;
   purpose?: Delivery["purpose"]; subject: string; text: string; html?: string; match?: { change: Change; preview: string; link?: ReviewLink } };
 
 // Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
@@ -134,7 +163,7 @@ async function enqueue(id: string, nonce: string, letter: Letter, now: number, d
     : renderBrandedEmailHtml({subject, text, unsubscribeUrl});
   const sealed = await encryptBoundFieldValue(JSON.stringify({ ...letter, text: withoutFinePrintMarks(text), html }),
     collection + "/" + id + "/" + key);
-  return { delivery: { key, sealed, ...(letter.research?.choice.channel === "roundup" ? { issue: letter.research.choice.month } : {}), ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + 3600000 }, deliverAt: now };
+  return { delivery: { key, sealed, ...(letter.research?.choice.channel === "roundup" ? { issue: letter.research.choice.month } : {}), ...(letter.purpose ? { purpose: letter.purpose } : {}), attempts: 0, until: now + (letter.purpose === "welcome" ? WELCOME : OTHER).life }, deliverAt: now };
 }
 
 const randomToken = () => randomBytes(20).toString("hex") + "." + randomBytes(32).toString("hex");
@@ -152,7 +181,7 @@ async function managementLetter(id: string, nonce: string, email: string, now: n
       "View or edit your answers:\n" + appOrigin() + "/post#edit-updates=" + token,
       finePrint("If you didn’t sign up, you can unsubscribe below. You can also request a fresh edit link with your stop code."),
       stopLine(id, nonce)].join("\n\n") });
-  return { manage: { hash: digest(token), until: now + 86400000 },
+  return { manage: { hash: digest(token), until: now + DAY },
     ...await enqueue(id, randomBytes(24).toString("hex"), {
       subject: welcome ? welcomeSubject : "Your private Fullshift edit link",
       text, purpose: welcome ? "welcome" : "manage",
@@ -160,16 +189,39 @@ async function managementLetter(id: string, nonce: string, email: string, now: n
       stop:stopCode(id, nonce)} : undefined) };
 }
 
-async function mailBudget(email: string, ip: string) {
+function assertMailAvailable() {
   if (!demoUpdatesEnabled() && (!productionUpdatesEnabled() || (!taskMailPaused() && !privateEmailAvailable()))) throw new Error("Mail unavailable");
-  // Share caps with the legacy code path. Changing endpoints cannot double the allowance.
-  const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps: [
-    { name: "task_verification_address", subject: mailboxSubject(email), limit: 5 },
-    { name: "task_verification_network", subject: ip, limit: 30 },
-    { name: "task_verification_global", limit: 100 },
-  ] });
+}
+// The names are shared by every path. Changing endpoints cannot double an allowance.
+const addressCap = (email: string) => ({ name: "task_verification_address", subject: mailboxSubject(email), limit: 5 });
+const networkCap = (ip: string) => ({ name: "task_verification_network", subject: ip, limit: 30 });
+const mailCap = { name: "task_verification_global", limit: 100 };
+const signupCap = { name: "task_waitlist_global", limit: 500 };
+async function spend(caps: Parameters<typeof consumeDailyCaps>[0]["caps"], day?: number) {
+  const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps },
+    day ? { now: () => new Date(day) } : {});
   if (!cap.allowed && cap.reason === "store_unavailable") throw new Error("Unavailable");
   return cap;
+}
+async function mailBudget(email: string, ip: string) {
+  assertMailAvailable();
+  return spend([addressCap(email), networkCap(ip), mailCap]);
+}
+
+// The first later day with room for one more welcome, and a place held in it: a welcome carried over counts against the
+// day it goes out. A fifth of each day stays free for people who need an email that day. Nothing within a week: undefined.
+async function laterPlace() {
+  const today = Math.floor(Date.now() / DAY) * DAY;
+  for (let day = today + DAY; day <= today + 7 * DAY; day += DAY) {
+    if ((await spend([{ ...mailCap, limit: 80 }], day)).allowed) return day;
+  }
+}
+
+// Once a day, to the staff channel. Signups are still saved; only their welcome waits.
+async function tellStaffMailIsFull() {
+  if (!(await spend([{ name: "task_mail_cap_alert", limit: 1 }])).allowed) return;
+  await sendRateLimitedOpsAlert("task_mail_cap", ":warning: Fullshift waitlist: today's email allowance is used up. "
+    + "New signups are still saved, and their welcome email goes out on the next day with room.");
 }
 
 // A public receipt never returns a request ID, email, or membership flag.
@@ -178,13 +230,32 @@ async function mailBudget(email: string, ip: string) {
 export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: boolean) {
   if (!isWaitlistVersion(r.consent)) throw new Error("Wrong signup terms");
   const token = randomToken();
-  const cap = await mailBudget(r.email, ip);
-  if (!cap.allowed) return { token, limited: cap.cap !== "task_verification_address", joined: undefined };
+  assertMailAvailable();
+  // What bounds saving: one network's signups, one mailbox's, and all of them. The day's email allowance never does.
+  const paused = taskMailPaused();
+  const saving = paused ? [networkCap(ip), signupCap] : [networkCap(ip), signupCap, addressCap(r.email)];
+  let room = await spend(paused ? saving : [...saving, mailCap]);
+  const mailFull = !room.allowed && room.cap === mailCap.name;
+  if (mailFull) room = await spend(saving);
+  if (!room.allowed) {
+    // A full mailbox allowance answers like a success: the receipt never says whether an address is known.
+    return room.cap === addressCap(r.email).name ? { token, limited: false as const, joined: undefined }
+      : { token, limited: true as const, network: room.cap === networkCap(ip).name, retryAfterSeconds: room.retryAfterSeconds, joined: undefined };
+  }
+  const later = mailFull ? await laterPlace() : undefined;
+  // No room within a week leaves the welcome given up: any later letter clears that, and so does signing up again.
+  const welcome = async (id: string, nonce: string, now: number) => mailFull && !later
+    ? { welcomeFailed: true, welcomeRetry: true as const } : managementLetter(id, nonce, r.email, later ?? now, true);
   const joined = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     const now = Date.now();
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
-    if (row && row.status !== "pending" && now < signupAt(row) + YEAR) return;
+    if (row && row.status !== "pending" && now < signupAt(row) + YEAR) {
+      // A welcome that was given up is queued again for the mailbox already on file. The receipt stays the same.
+      if (row.status !== "waitlisted" || !row.welcomeRetry || row.delivery || paused || !currentVersion(row)) return;
+      tx.update(ref, await welcome(ref.id, row.nonce, now));
+      return { id: ref.id, again: true as const };
+    }
     const nonce = randomBytes(24).toString("hex");
     const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
     const test = internalTest || !!(row?.status === "pending" && canVerify(row) && row.internalTest);
@@ -193,13 +264,15 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
       lookupKey: lookupKey(r), sent: [], expires_at: new Date(now + YEAR), edit: editLease(token, now),
       ...(test ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
         evidence: [], responsibility: "unknown", reviewedAt: now } } : {}),
-      ...(taskMailPaused() ? {} : await managementLetter(ref.id, nonce, r.email, now, true)),
+      ...(paused ? {} : await welcome(ref.id, nonce, now)),
     };
     tx.set(ref, saved);
     return { id: ref.id, at: now, internalTest: test };
   });
-  if (joined && !taskMailPaused()) await dispatch(joined.id);
-  return { token, limited: false, joined };
+  // The signup is safe by now, so neither the alert nor its failure can cost it.
+  if (mailFull) void tellStaffMailIsFull().catch(reportFailure);
+  else if (joined && !paused) await dispatch(joined.id);
+  return { token, limited: false as const, joined: joined && "again" in joined ? undefined : joined };
 }
 
 // Only the original, short-lived signup lease can withdraw that one request.
@@ -240,15 +313,20 @@ export async function openEditLink(token: string) {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     const now = Date.now();
     if (!active(row)) return null;
-    const proof = [row.manage, row.reportLink].find(link => link && link.until > now && same(link.hash, digest(token)));
+    const links = linksOf(row);
+    const proof = [row.manage, ...links].find(link => link && link.until > now && same(link.hash, digest(token)));
     if (!proof) return null;
     const {kind, task, state, city, criterion, details, email} = await unseal(id, row);
     if (await isEmailSuppressed(email, "optional_updates", tx)) return null;
     const editToken = randomToken();
-    const {manage, reportLink, ...saved} = row;
-    const offer = await currentInvitation(tx, id, row).catch(() => undefined);
-    tx.set(ref, {...saved, returnedAt: now, edit: { ...editLease(editToken, now), inbox: true }});
-    return {kind, task, state, city, criterion, details, editToken, offer, reference:reference(row.nonce)};
+    const {manage, reportLink, reportLinks, ...saved} = welcomed(row);
+    const offers = await currentOffers(tx, id, row);
+    // Only the link that was used is spent.
+    const unused = links.filter(link => link !== proof && link.until > now);
+    tx.set(ref, {...saved, ...(manage && manage !== proof ? { manage } : {}), ...(unused.length ? { reportLinks: unused } : {}),
+      returnedAt: now, edit: { ...editLease(editToken, now), inbox: true }});
+    // `offer` is what a page loaded before this list reads.
+    return {kind, task, state, city, criterion, details, editToken, offer: offers.at(-1), offers, reference:reference(row.nonce)};
   });
 }
 
@@ -361,6 +439,8 @@ export async function editMatch(token: string, changes: Pick<UpdateRequest, "det
     const nextCity = changes.city === undefined ? city : changes.city ?? undefined;
     // The new answers passed today's rules on arrival. The words saved earlier are not judged again.
     const next = storedRequest.parse({ ...original, ...changes, city: nextCity });
+    // Saving the same answers changes nothing: the staff review and any offer still stand.
+    if (digest(next) === digest(await unseal(ref.id, row))) return "unchanged" as const;
     if (next.criterion?.barrier === "coverage" && !next.state) return false;
     if (await isEmailSuppressed(next.email, "optional_updates", tx)) return false;
     const sealed = await encryptBoundFieldValue(JSON.stringify(next), collection + "/" + ref.id);
@@ -551,6 +631,8 @@ export async function readMatch(token: string) {
   });
 }
 
+const unanswered = (row: { unconfirmed?: string[] }, key: string) => [...(row.unconfirmed ?? []), key].slice(-20);
+
 function markSent(row: Subscription, key: string, link?: ReviewLink) {
   const reviews = (row.reviews ?? []).filter(item => item.until > Date.now());
   if (link) reviews.push(link);
@@ -560,14 +642,22 @@ function markSent(row: Subscription, key: string, link?: ReviewLink) {
 async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: RecordData, request: UpdateRequest, change: Change) {
   if (!active(row) || (row.milestones?.length && "offer" in change && !change.plain)) return null;
   const update = await readChange(tx, request, signupAt(row), change);
-  if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
+  if (!update || row.failed?.includes(update.key)) return null;
+  // Once, never twice. An unanswered offer the person's own edit ended may be reviewed and sent again.
+  const ended = !row.milestones?.length
+    && invitationsOf(row).some(sent => sent.key === update.key && sent.revision !== (row.matchRevision ?? ""));
+  if (row.sent.includes(update.key) && !ended) return null;
   const subject = subjectFor(request);
   const text = update.text;
-  return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
+  return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key,
+    ...(row.unconfirmed?.includes(update.key) ? { mayHaveArrived: true as const } : {}), preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
 }
 
+// The live site with no way to send private mail: a test inbox is on, or email is not set up.
+export const privateMailOff = () => !demoUpdatesEnabled() && productionUpdatesEnabled() && !privateEmailAvailable();
+
 export async function reviewChange(id: string, change: Change, approval?: string, reviewer?: string) {
-  if (approval && taskMailPaused()) return null;
+  if (approval && (taskMailPaused() || privateMailOff())) return null;
   const store = database(), ref = store.collection(collection).doc(id);
   const result = await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
@@ -583,13 +673,13 @@ export async function reviewChange(id: string, change: Change, approval?: string
       let body = update.text;
       let design: {note: Note; access:string; stop:string} | undefined;
       let link: ReviewLink | undefined;
-      let invitation: RecordData["invitation"];
-      let reportLink: RecordData["reportLink"];
+      let invitation: Invitation | undefined;
+      let reportLink: ReportLink | undefined;
       if (row.status === "waitlisted" && "offer" in change && !change.plain) {
         const access = reportAccess(id, now);
         reportLink = access.link;
         invitation = { sealed: await encryptBoundFieldValue(JSON.stringify({ change, preview, company: update.company }), collection + "/" + id + "/invitation"),
-          revision: row.matchRevision ?? "" };
+          revision: row.matchRevision ?? "", key: update.key, offer: change.offer };
         if (!update.company || !update.summary) return null;
         design = { note:{type:"offer",company:update.company,summary:update.summary,url:appOrigin()+"/companies/"+change.offer},
           access:access.url,stop:stopCode(id,row.nonce) };
@@ -603,10 +693,11 @@ export async function reviewChange(id: string, change: Change, approval?: string
       }
       const text = appendCommercialEmailFooter({ email: request.email, scope: "optional_updates",
         text: body + "\n\n" + stopLine(id, row.nonce) });
-      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, invitation, reportLink, match: { change, preview, link } }, now, design),
+      // Its own key for each approval: the body carries new private links, and the provider refuses a reused key with a new body.
+      tx.update(ref, { ...await enqueue(id, randomBytes(24).toString("hex"), { subject, text, invitation, reportLink, match: { change, preview, link } }, now, design),
         lastReview: { by: digest(reviewer), at: now, preview } });
     }
-    return { subject, text: update.text, preview };
+    return { subject, text: update.text, preview, ...(update.mayHaveArrived ? { mayHaveArrived: true as const } : {}) };
   });
   if (approval && result) await dispatch(id);
   return result;
@@ -636,7 +727,8 @@ export async function deliverOne(id: string) {
     if (!row?.delivery || row.deliverAt === undefined || row.deliverAt > Date.now()) return;
     const { delivery } = row;
     if (!currentVersion(row) || delivery.until <= Date.now()) {
-      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true} : {}) });
+      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true, welcomeRetry:true} : {}),
+        ...(delivery.about && (delivery.unsure || delivery.inFlight) ? { unconfirmed: unanswered(row, delivery.about) } : {}) });
       return;
     }
     const { key, sealed } = delivery;
@@ -656,10 +748,13 @@ export async function deliverOne(id: string) {
       ...(letter.html ? { html: letter.html, ...CUSTOMER_JOB_EMAIL_IDENTITY } : {}) };
     if (demo) {
       tx.set(store.collection(mailbox).doc(id), { ...mail, expires_at: row.expires_at });
-      tx.set(ref, { ...clearLetter(row), ...(active(row) ? delivered(row, letter, match?.key, research?.key) : {}) });
+      tx.set(ref, { ...welcomed(clearLetter(row)), ...(active(row) ? delivered(row, letter, match?.key, research?.key) : {}) });
       return;
     }
-    tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1 } });
+    const about = match?.key ?? research?.key;
+    tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1,
+      // A try still marked in flight was cut off by a restart, so nobody knows whether it arrived.
+      inFlight: true, ...(delivery.inFlight ? { unsure: true } : {}), ...(about ? { about } : {}) } });
     return { mail, key, changeKey: match?.key, reviewed: letter.match, letter, reportKey: research?.key };
   });
   if (!claim) return;
@@ -682,44 +777,70 @@ export async function deliverOne(id: string) {
   await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (row?.delivery?.lock !== lock) return;
-    const next = Date.now() + 30_000 * 2 ** row.delivery.attempts;
-    if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < 5 && next < row.delivery.until) {
-      tx.update(ref, { deliverAt: next });
+    // The letter is no longer wanted: drop it as the claim step does. A pause or an expired hour is left to that step.
+    if (result.withheld && !taskMailPaused() && productionUpdatesEnabled() && row.delivery.until > Date.now()) {
+      tx.set(ref, clearLetter(row));
       return;
     }
-    const final = clearLetter(row);
-    if (!result.sent && row.delivery.purpose === "welcome") final.welcomeFailed = true;
+    const welcome = row.delivery.purpose === "welcome";
+    const unsure = !result.sent && (row.delivery.unsure || (result.failure !== "transient" && result.failure !== "permanent"));
+    const next = Date.now() + Math.min(30_000 * 2 ** row.delivery.attempts, 4 * HOUR);
+    if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < (welcome ? WELCOME : OTHER).attempts
+      && next < row.delivery.until) {
+      tx.update(ref, { deliverAt: next, delivery: { ...row.delivery, inFlight: false, unsure: !!unsure } });
+      return;
+    }
+    let final = clearLetter(row);
+    if (result.sent) {
+      final = welcomed(final);
+      // The link lasts a day from when it went out, however long the letter waited.
+      if (row.delivery.purpose && final.manage) final.manage = { ...final.manage, until: Date.now() + DAY };
+    } else if (welcome) {
+      final.welcomeFailed = true;
+      if (result.failure === "permanent") delete final.welcomeRetry;
+      else final.welcomeRetry = true;
+    }
     if (final.status !== "pending") {
       if (result.sent) Object.assign(final, delivered(final, claim.letter, claim.changeKey, claim.reportKey));
-      else if (claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
-      else if (claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
+      // Only a refusal closes it. Anything else can be approved again, and says so if the first may have arrived.
+      else if (result.failure === "permanent" && claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
+      else if (result.failure === "permanent" && claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
+      else if (unsure && (claim.changeKey ?? claim.reportKey)) final.unconfirmed = unanswered(final, (claim.changeKey ?? claim.reportKey)!);
     }
     tx.set(ref, final);
   });
   if (!result.sent) reportFailure();
 }
 
-// Recover one already-authorized message and clean up expired private data.
+// Recover a few already-authorized messages and clean up expired private data.
 // Never search for or create matches.
 export function startTaskUpdateRecovery() {
   if (!productionUpdatesEnabled()) return () => undefined;
-  let running: Promise<void> | undefined;
+  let running: Promise<void> | undefined, stopped = false;
   logger.info({ event: "weekly_research_config", enabled: process.env.FULLSHIFT_WEEKLY_RESEARCH === "1",
     taskMailPaused: taskMailPaused(), privateMailReady: privateEmailAvailable(), researchMail: researchMode() }, "Weekly research configuration");
   async function recover() {
     if (taskMailPaused()) return;
     const store = database(), records = store.collection(collection);
-    const due = (await records.where("deliverAt", "<=", Date.now()).limit(1).get()).docs[0];
-    if (!due) return;
-    try { await deliverOne(due.id); }
-    catch (error) {
-      // Set it aside for a while, so the next one due is not kept waiting behind it.
-      await store.runTransaction(async tx => {
-        const row = (await tx.get(due.ref)).data() as RecordData | undefined;
-        if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
-      });
-      throw error;
+    // Several a pass, one after another: a day's held-over welcomes must not keep an approved offer past its hour.
+    const { docs } = await records.where("deliverAt", "<=", Date.now()).limit(20).get();
+    for (const due of docs) {
+      if (stopped) return;
+      try { await deliverOne(due.id); }
+      catch {
+        reportFailure();
+        // Set it aside for a while, so the ones after it are not kept waiting behind it. If that fails too, go on anyway.
+        await store.runTransaction(async tx => {
+          const row = (await tx.get(due.ref)).data() as RecordData | undefined;
+          if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
+        }).catch(reportFailure);
+      }
     }
+  }
+  // A staff notice is not customer mail, so a mail pause does not hold it.
+  async function notify() {
+    const due = (await database().collection(collection).where("noticeAt", "<=", Date.now()).limit(1).get()).docs[0];
+    if (due) await tellStaffOfRequest(due.id);
   }
   async function cleanUp() {
     const store = database(), records = store.collection(collection);
@@ -743,11 +864,11 @@ export function startTaskUpdateRecovery() {
       }).catch(() => logger.error({event:"research_failed"}, "Weekly research needs attention"))
         .finally(() => { scanning = undefined; });
     }
-    if (!running) running = Promise.all([recover().catch(reportFailure), cleanUp().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
+    if (!running) running = Promise.all([recover().catch(reportFailure), notify().catch(reportFailure), cleanUp().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
       .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();
-  return () => { clearInterval(timer); return Promise.all([running, scanning]).then(() => undefined); };
+  return () => { stopped = true; clearInterval(timer); return Promise.all([running, scanning]).then(() => undefined); };
 }
 
 // Research has no power to send a letter. It builds a read-only list on demand.
@@ -766,8 +887,9 @@ function reportAccess(id: string, now: number) {
 function delivered(row: Subscription, letter: Letter, matchKey?: string, reportKey?: string) {
   return {
     ...(matchKey ? markSent(row, matchKey, letter.match?.link) : {}),
-    ...(letter.reportLink ? { reportLink: letter.reportLink } : {}),
-    ...(letter.invitation && !row.milestones?.length ? { invitation: letter.invitation } : {}),
+    ...(letter.reportLink ? { reportLinks: [...linksOf(row).filter(link => link.until > Date.now()), letter.reportLink].slice(-LIVE) } : {}),
+    ...(letter.invitation && !row.milestones?.length ? { invitations:
+      [...invitationsOf(row).filter(sent => sent.offer !== letter.invitation!.offer), letter.invitation].slice(-LIVE) } : {}),
     ...(reportKey && letter.research ? { updates: [...(row.updates ?? []), {
       key: reportKey, channel: letter.research.choice.channel, at: Date.now(),
     }] } : {}),
@@ -818,10 +940,11 @@ async function researchPreview(tx: FirebaseFirestore.Transaction, id: string, ro
     })) return;
   }
   const html = renderNote(message.note);
-  return { key, subject: message.subject, text: message.text, note:message.note, html, preview: digest([id, reviewVersion(row), choice, message, html]) };
+  return { key, ...(row.unconfirmed?.includes(key) ? { mayHaveArrived: true as const } : {}), subject: message.subject, text: message.text, note:message.note, html, preview: digest([id, reviewVersion(row), choice, message, html]) };
 }
 
 export async function reviewReport(id: string, choice: DispatchChoice, approval?: { preview: string; reviewer: string }) {
+  if (approval && privateMailOff()) return;
   const store = database(), ref = store.collection(collection).doc(id);
   const result = await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
@@ -837,7 +960,7 @@ export async function reviewReport(id: string, choice: DispatchChoice, approval?
         "\n\nThis private link works once for 24 hours. Don’t forward it. You can stop progress updates separately with your stop code." : draft.text;
       const text = appendCommercialEmailFooter({ email: r.email, scope: "optional_updates", text: body + "\n\n" + stopLine(id, row.nonce) });
       const letter = { subject: draft.subject, text, reportLink: access?.link, research: { choice, preview: draft.preview } };
-      tx.update(ref, { ...await enqueue(id, row.nonce, letter, now, {note:draft.note,access:access?.url,stop:stopCode(id,row.nonce)}),
+      tx.update(ref, { ...await enqueue(id, randomBytes(24).toString("hex"), letter, now, {note:draft.note,access:access?.url,stop:stopCode(id,row.nonce)}),
         lastReview: { by: digest(approval.reviewer), at: now, preview: draft.preview } });
     }
     return draft;
@@ -848,10 +971,10 @@ export async function reviewReport(id: string, choice: DispatchChoice, approval?
 
 // The original receipt from the signup tab is never sufficient. Only a
 // one-time inbox exchange unlocks an introduction request. No sharing here.
-async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, row: Subscription) {
-  if (!row.invitation || row.invitation.revision !== (row.matchRevision ?? "")) return;
+async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, row: Subscription, invitation: Invitation) {
+  if (invitation.revision !== (row.matchRevision ?? "")) return;
   const r = await unseal(id, row);
-  const { change, preview } = JSON.parse(await decryptBoundFieldValue(row.invitation.sealed,
+  const { change, preview } = JSON.parse(await decryptBoundFieldValue(invitation.sealed,
     collection + "/" + id + "/invitation")) as { change: Extract<Change, {offer:string}>; preview: string };
   const updated = await readChange(tx, r, signupAt(row), change);
   if (!updated || !("company" in updated) || !row.sent.includes(updated.key) ||
@@ -860,18 +983,63 @@ async function currentInvitation(tx: FirebaseFirestore.Transaction, id: string, 
     stage: row.milestones?.at(-1)?.stage };
 }
 
+// The offer a meeting was asked for. One saved before offers were listed does not say whose it is, and there is only
+// one of those, so it is the one meant when no other matches.
+function askedOf(row: RecordData) {
+  const sent = invitationsOf(row);
+  return sent.find(invitation => invitation.offer === row.milestones?.[0]?.offer) ?? sent.find(invitation => !invitation.offer) ?? sent.at(-1);
+}
+// A request is introduced to one company, so once it has asked, only that offer is listed.
+async function currentOffers(tx: FirebaseFirestore.Transaction, id: string, row: Subscription) {
+  const sent = row.milestones?.length ? [askedOf(row)] : invitationsOf(row);
+  const offers = await Promise.all(sent.map(invitation => invitation
+    && currentInvitation(tx, id, row, invitation).catch(() => undefined)));
+  return offers.flatMap(offer => offer ? [offer] : []);
+}
+
 export async function requestIntro(token: string, version: string) {
   const store = database();
   const [found] = (await store.collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
   if (!found) return false;
-  return store.runTransaction(async tx => {
+  const asked = await store.runTransaction(async tx => {
     const row = (await tx.get(found.ref)).data() as RecordData | undefined;
     if (!active(row) || !row.edit?.inbox || row.edit.hash !== digest(token) || row.edit.until <= Date.now()
       || row.milestones?.length || !reportEligible(row)) return false;
-    if ((await currentInvitation(tx, found.id, row))?.version !== version
-      || await isEmailSuppressed((await unseal(found.id, row)).email, "optional_updates", tx)) return false;
-    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now() }] });
+    const chosen = (await currentOffers(tx, found.id, row)).find(offer => offer.version === version);
+    if (!chosen || await isEmailSuppressed((await unseal(found.id, row)).email, "optional_updates", tx)) return false;
+    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now(), offer: chosen.slug }],
+      ...(productionUpdatesEnabled() ? { noticeAt: Date.now() } : {}) });
     return true;
+  });
+  if (asked) void tellStaffOfRequest(found.id).catch(reportFailure);
+  return asked;
+}
+
+// To the staff channel only. The reference, the company and the staff page: nothing the customer wrote or is.
+const NOTICE_TRIES = 8;
+async function tellStaffOfRequest(id: string) {
+  const store = database(), ref = store.collection(collection).doc(id);
+  const claim = await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!row?.noticeAt || row.noticeAt > Date.now()) return;
+    const tries = (row.noticeTries ?? 0) + 1;
+    const asked = askedOf(row);
+    const company = asked && JSON.parse(await decryptBoundFieldValue(asked.sealed, collection + "/" + id + "/invitation")).company;
+    // The claim doubles as the wait before the next try.
+    tx.update(ref, { noticeAt: Date.now() + 5 * 60_000 * 2 ** (tries - 1), noticeTries: tries });
+    return { tries, text: `:handshake: Fullshift: waitlist request ${reference(row.nonce)} asked to meet ${company ?? "a company"}.\n`
+      + `Open it under Waitlist and requests, Meetings: ${appOrigin()}/admin/jobs` };
+  });
+  if (!claim) return;
+  const webhook = process.env.SLACK_INBOUND_WEBHOOK_URL?.trim() || process.env.SLACK_WEBHOOK_URL?.trim();
+  const { sent } = await sendSlackMessage(claim.text, webhook);
+  if (!sent && claim.tries < NOTICE_TRIES) return;
+  if (!sent) logger.error({ event: "meeting_request_notice_failed", id }, "A request to meet did not reach the staff channel");
+  await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!row) return;
+    const { noticeAt, noticeTries, ...told } = row;
+    tx.set(ref, told);
   });
 }
 
@@ -926,9 +1094,10 @@ export async function researchDesk(): Promise<ResearchDeskData> {
       if (row.returnedAt) desk.metrics.returns++;
       desk.metrics.matches += row.sent.length;
       for (const update of row.updates ?? []) desk.metrics[update.channel]++;
-      if (row.milestones?.length && row.invitation) {
+      const asked = row.milestones?.length ? askedOf(row) : undefined;
+      if (row.milestones?.length && asked) {
         for (const item of row.milestones) desk.metrics[item.stage]++;
-        const source = JSON.parse(await decryptBoundFieldValue(row.invitation.sealed, collection + "/" + doc.id + "/invitation"));
+        const source = JSON.parse(await decryptBoundFieldValue(asked.sealed, collection + "/" + doc.id + "/invitation"));
         desk.cases.push({ id: doc.id, reference: reference(row.nonce), company: source.company ?? source.change.offer, task: r.task,
           stage: row.milestones.at(-1)!.stage, version: digest([row.nonce, row.milestones]) });
       }

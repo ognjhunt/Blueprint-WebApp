@@ -45,6 +45,7 @@ import {
   type OutcomeRecord,
 } from "./jobOutcomeGate";
 import { agreementShowsEnding } from "./finalTermsRecord";
+import { noSuperseded } from "./introductionRecord";
 import { askForReview, reviewAwaiting, reviewDueAtMs } from "./deploymentReviews";
 import { isInternalTestInbox, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -361,12 +362,15 @@ export async function queueSiteOutcomeRound(requestId: string, nowMs: number): P
   });
 }
 
-export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}): () => void {
+export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}): () => unknown {
   // A pull request preview shares the production store and must never email a site or a company.
   if (process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true") return () => undefined;
   const lease = options.lease ?? createAutomationLeaderLease({ leaseName: "job-outcome-questions-leader" });
   lease.start();
   let stopped = false, running = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // The pass under way: a stop settles when it does (`gracefulShutdown.ts` waits), and only then hands back the lease.
+  let current: Promise<void> = Promise.resolve();
+  const tick = () => { current = run(); };
   const run = async () => {
     if (stopped) return;
     if (!running && lease.isLeader()) {
@@ -375,10 +379,14 @@ export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; le
       catch (error) { logger.error({ err: error }, "Outcome question sweep failed; it will retry"); }
       finally { running = false; }
     }
-    if (!stopped) { timer = setTimeout(run, options.intervalMs ?? 15 * 60_000); timer.unref?.(); }
+    if (!stopped) { timer = setTimeout(tick, options.intervalMs ?? 15 * 60_000); timer.unref?.(); }
   };
-  timer = setTimeout(run, 30_000); timer.unref?.();
-  return () => { stopped = true; if (timer) clearTimeout(timer); void lease.stop(); };
+  timer = setTimeout(tick, 30_000); timer.unref?.();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    return running ? current.then(() => lease.stop()) : lease.stop();
+  };
 }
 
 /* ------------------------------------------------------------------ answer */
@@ -446,17 +454,21 @@ export async function recordOutcomeAnswer(token: string, now = new Date(),
     if (payload.by === "site" && projectWebsiteCaptureRights(job.data()).consent_revoked) return { ok: false, reason: "closed" };
     const data = intro.data() as IntroductionLike;
     const existing = Array.isArray(data.outcomes) ? data.outcomes : [];
+    // A no this side has since gone back on, in terms both agreed: not final, and a new no is a new answer.
+    const wentBackOn = (record: Pick<OutcomeRecord, "state" | "atIso">) => record.state === "not_going_ahead"
+      && noSuperseded(data as Record<string, unknown>, payload.by, record.atIso);
     // A final answer is final for the side that gave it (planner, 2026-11-12, S3): after its own "Installed" or "Not going
     // ahead", a later link of the same side records nothing and says what that side said. The other side's answer never
     // refuses this one, and is never said to it (stress test round 2, 2026-11-24).
-    const final = existing.find(record => record && record.by === payload.by && FINAL_OUTCOME_STATES.has(record.state as OutcomeState));
+    const final = existing.find(record => record && record.by === payload.by && FINAL_OUTCOME_STATES.has(record.state as OutcomeState)
+      && !wentBackOn(record));
     if (final) return { ok: true, state: payload.state, recorded: false, finalAlready: final.state as OutcomeState };
     // The same link used twice records once, however long apart.
     const link = createHash("sha256").update(token).digest("hex");
-    if (existing.some(record => (record as { link?: unknown })?.link === link)) return { ok: true, state: payload.state, recorded: false };
+    if (existing.some(record => (record as { link?: unknown })?.link === link && !wentBackOn(record))) return { ok: true, state: payload.state, recorded: false };
     const mine = latestOutcome(data)[payload.by];
     // A repeated click of the same answer within the hour is one answer; the same answer to a later question appends.
-    if (mine?.state === payload.state && now.getTime() - Date.parse(mine.atIso) < REPEAT_CLICK_MS)
+    if (mine?.state === payload.state && !wentBackOn(mine) && now.getTime() - Date.parse(mine.atIso) < REPEAT_CLICK_MS)
       return { ok: true, state: payload.state, recorded: false };
     const reason = payload.state === "not_going_ahead" && isNotGoingAheadReason(options.reason) ? options.reason : null;
     const ended = agreementShowsEnding(data as Record<string, unknown>)

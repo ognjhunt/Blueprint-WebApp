@@ -30,6 +30,7 @@ import { READING_LINE } from "@/lib/jobOutlook";
 import { processingFailure } from "../../../server/utils/taskPreparationOutcome";
 import { allZeroEvaluation, cannotAssessAnswer, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
 
 const route = vi.hoisted(() => ({ token: "tok-e2e", navigate: vi.fn() }));
 // The add-video statement's switch (`ADD_VIDEO_STATEMENT_V8`): the shipped position unless a test turns it on.
@@ -90,6 +91,9 @@ function setUserAgent(ua: string) {
   Object.defineProperty(window.navigator, "userAgent", { value: ua, configurable: true });
 }
 
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24). The tests that pin what a site
+// sees by default turn it off again.
+beforeEach(() => setSimulationOnForTests(true));
 beforeEach(() => {
   route.token = TOKEN;
   route.navigate.mockReset();
@@ -857,6 +861,37 @@ describe("retained video processing recovery", () => {
     expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
   });
 
+  // Finding F7-5: the link was fine when the page opened, and a newer video took the job while this one was being sent.
+  it.each(["owner", "film"])("ends the page's upload when a newer video replaced this link's while it was sent (%s link)", async (scope) => {
+    const message = "A newer video already replaced this one.";
+    videoUpload.send.mockResolvedValueOnce({ status: "failed", message, final: true, replaced: true });
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input) === `/api/site-task-brief/${TOKEN}`
+      ? Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false, scope }) }) : mockFetch()(input)));
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Upload a video file" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["video"], "job.mov")] } });
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Upload a video file|Open the camera|Try the selected video again/ })).toBeNull();
+    // Only the job's owner can send another from here.
+    if (scope === "owner") expect(await screen.findByRole("button", { name: "Send a new video" })).toBeVisible();
+    else expect(screen.queryByRole("button", { name: "Send a new video" })).toBeNull();
+  });
+
+  // Finding F7-9: a refused file left a phone in the existing-file mode, with no camera until the address was edited.
+  it("gives a phone its camera back after a file is refused outright, also after a retry", async () => {
+    setUserAgent(PHONE_UA);
+    videoUpload.send.mockResolvedValueOnce({ status: "failed", message: "This browser could not read the video." })
+      .mockResolvedValueOnce({ status: "failed", message: "This file does not look like a video.", final: true });
+    vi.stubGlobal("MediaRecorder", class { static isTypeSupported() { return true; } });
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Open the camera" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["text"], "notes.mp4")] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Try the selected video again" }));
+    expect(await screen.findByText("This file does not look like a video.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Open the camera" })).toBeVisible();
+    expect(window.location.search).not.toContain("video=existing");
+  });
+
   // Owner, 2026-12-02: frame extraction reads 1,000,000,000 bytes inline, and the site took up to 2 GiB, so a larger video
   // read "Got it. Your video is saved." and its job was later ended. The file's size is checked in the browser the moment
   // it is chosen: said plainly, nothing sent, the page not moved to an upload, and the same file not offered again.
@@ -1570,22 +1605,24 @@ describe("the site's answer leads its job page", () => {
     expect(screen.getAllByText(`“${sentence}”`)).toHaveLength(1);
   });
 
-  it("says the simulation is being built while the job's preparation status says so, with the first look and nothing to share", async () => {
+  it("says the job is being prepared while its preparation status says so, with the first look and nothing to share", async () => {
+    setSimulationOnForTests(false);
     setUserAgent(DESKTOP_UA);
     vi.stubGlobal("fetch", answerFetch({ answer: readyAnswer, decision: "assessing", headline: "We are preparing your job. Keep your original recording.",
       outlook: { phase: "building", reason: null, sentence: null } }));
     render(<SelfCaptureUpload />);
     const job = await screen.findByRole("region", { name: "Your job" });
-    expect(await within(job).findByText("We're building the simulation of your site.")).toBeVisible();
+    expect(await within(job).findByText("We are preparing your job.")).toBeVisible();
     expect(within(job).getByText("Your job is not shared with any company yet.")).toBeVisible();
     expect(within(job).queryByRole("button", { name: "Share my job" })).toBeNull();
-    // The first look shows while the simulation is built; it does not wait for a trial.
+    // The first look shows while the job is being prepared; it does not wait for a trial.
     expect(within(job).getByText("On paper, the robot most likely to fit: Universal Robots UR10e.")).toBeVisible();
     fireEvent.click(within(job).getByRole("button", { name: "See details ›" }));
     expect(await screen.findByRole("button", { name: "First look: why this robot" })).toBeVisible();
   });
 
   it.each([true, false])("keeps the last good outlook when a later read says it was late (earlier outlook: %s)", async earlier => {
+    setSimulationOnForTests(false);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     setUserAgent(DESKTOP_UA);
     const ended = { phase: "no_test", reason: "window_expired", sentence: null };
@@ -1598,7 +1635,7 @@ describe("the site's answer leads its job page", () => {
       return { ok: true, status: 200, json: async () => ({ ...body, outlook: null, outlookLate: true }) };
     }));
     const page = render(<SelfCaptureUpload />);
-    const building = () => screen.queryByText("We're building the simulation of your site.");
+    const building = () => screen.queryByText("We are preparing your job.");
     try {
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(screen.getByRole("region", { name: "Your job" })).toBeVisible();
@@ -1612,6 +1649,7 @@ describe("the site's answer leads its job page", () => {
   });
 
   it("keeps a late outlook's predecessor only within the hold, then the plain working screen, until a good outlook", async () => {
+    setSimulationOnForTests(false);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     setUserAgent(DESKTOP_UA);
     const ended = { phase: "no_test", reason: "window_expired", sentence: null };
@@ -1624,7 +1662,7 @@ describe("the site's answer leads its job page", () => {
       return { ok: true, status: 200, json: async () => ({ ...body, outlook: null, outlookLate: true }) };
     }));
     const page = render(<SelfCaptureUpload />);
-    const building = () => screen.queryByText("We're building the simulation of your site.");
+    const building = () => screen.queryByText("We are preparing your job.");
     try {
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(screen.getByRole("region", { name: "Your job" })).toBeVisible();

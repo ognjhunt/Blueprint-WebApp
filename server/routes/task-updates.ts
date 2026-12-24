@@ -10,13 +10,14 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { logger } from "../logger";
 import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
+import { clientIpRateLimitKey } from "../utils/clientIp";
 import { changeSchema } from "../utils/taskUpdateChanges";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
 import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
+import { candidatesFor, monthlyRoboticsReaders, privateMailOff, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
 import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
@@ -50,8 +51,12 @@ async function padded<T>(action: Promise<T>) {
 const waitlist = z.strictObject({ request: waitlistSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional() });
 router.post("/waitlist", handle(async (req, res) => {
   const { request, reviewPermission } = waitlist.parse(req.body);
-  const { joined, token, limited } = await padded(joinWaitlist(request, req.ip || "unknown", isQaRequest(req)));
-  if (limited) return res.status(429).json({ ok: false });
+  const result = await padded(joinWaitlist(request, clientIpRateLimitKey(req), isQaRequest(req)));
+  if (result.limited) {
+    res.set("Retry-After", String(result.retryAfterSeconds));
+    return res.status(429).json({ ok: false, code: result.network ? "network_limit" : "daily_limit" });
+  }
+  const { joined, token } = result;
   if (joined && !demoUpdatesEnabled()) {
     recordOutcome(req, res, "waitlist_joined", joined.id, {
       cityProvided: !!request.city, reviewPermission, at: joined.at, internalTest: joined.internalTest,
@@ -63,7 +68,7 @@ router.post("/waitlist", handle(async (req, res) => {
 // Old tabs can still finish a code they requested. The waitlist never enters this flow.
 router.post("/request", handle(async (req, res) => {
   const input = requestSchema.parse(req.body);
-  await padded(requestUpdate(input, req.ip || "unknown", isQaRequest(req)).then(id => {
+  await padded(requestUpdate(input, clientIpRateLimitKey(req), isQaRequest(req)).then(id => {
     if (id && !demoUpdatesEnabled()) recordOutcome(req, res, "email_requested", id);
   }));
   // Same receipt for suppressed, duplicate, capped and new addresses.
@@ -81,7 +86,7 @@ router.post("/verify", handle(async (req, res) => {
 router.post("/details", handle(async (req, res) => {
   const { token, ...changes } = editSchema.parse(req.body);
   const ok = await editMatch(token, changes);
-  res.status(ok ? 200 : 409).json({ ok });
+  res.status(ok ? 200 : 409).json(ok ? { ok: true, changed: ok !== "unchanged" } : { ok: false });
 }));
 router.post("/match", handle(async (req, res) => {
   const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
@@ -97,7 +102,7 @@ router.post("/withdraw-new", handle(async (req, res) => {
 router.post("/manage-link", handle(async (req, res) => {
   if (taskMailPaused()) return res.status(503).json({ ok: false, mailPaused: true });
   const { token } = stopToken.parse(req.body);
-  const queued = await padded(requestEditLink(token, req.ip || "unknown"));
+  const queued = await padded(requestEditLink(token, clientIpRateLimitKey(req)));
   res.status(queued ? 202 : 409).json({ ok: queued });
 }));
 router.post("/open-edit", handle(async (req, res) => {
@@ -200,6 +205,7 @@ router.post("/staff/research-preview", handle(async (req, res) => {
 }));
 router.post("/staff/research-approve", handle(async (req, res) => {
   const input = report.extend({ preview: revision, reviewed: z.literal(true) }).parse(req.body);
+  if (privateMailOff()) return res.status(503).json({ ok: false, error: "mail_off" });
   const result = await reviewReport(input.id, input.choice, { preview: input.preview, reviewer: res.locals.firebaseUser?.uid ?? "" });
   res.sendStatus(result ? 202 : 409);
 }));
@@ -239,6 +245,7 @@ const approve = (test: boolean) => handle(async (req, res) => {
   const { id, change, preview } = candidate.extend({
     preview: z.string().regex(/^[a-f0-9]{64}$/), comparableWork: z.literal(true),
   }).parse(req.body);
+  if (privateMailOff()) return res.status(503).json({ ok: false, error: "mail_off" });
   const queued = await reviewChange(id, change, preview, res.locals.firebaseUser?.uid);
   res.sendStatus(queued ? (test ? 204 : 202) : 409);
 });

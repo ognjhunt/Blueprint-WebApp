@@ -1,5 +1,6 @@
 import { websiteCaptureOwnerUid } from "./websiteCaptureOwner";
 /** Current-source preparation status; never a native assessment or preview verdict. */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { z } from "zod";
 import { KNOWN_PREPARATION_OUTCOME_CATEGORIES, KNOWN_PREPARATION_OUTCOME_REASONS, PREPARATION_RECAPTURE_REASONS,
   AWAITING_SIMULATION_REQUEST_REASON, isAwaitingSimulationRequestOutcome, PREPARATION_NOT_POSSIBLE_REASON, PREPARATION_NOT_POSSIBLE_CAUSES, PREPARATION_OUTCOME_KEYS, PREPARATION_RETRIES_SPENT_REASON, TASK_NOT_NAMED_REASON, pipelineAsksForSentence, isSimulationBuildOutcomeReason } from "./taskPreparationOutcome";
@@ -358,6 +359,10 @@ export function nextWebsitePreparationWatch(previous: WebsitePreparationWatch | 
   // A job waiting for a company to ask for its simulation (owner, 2026-11-28) is not stuck: no watch, so no 24-hour alert
   // and no "taking longer" line. A request moves it to another state, which starts a watch as before.
   if (status.state === "awaiting_inputs" && "outcome" in status && isAwaitingSimulationRequestOutcome(status.outcome)) return null;
+  // Simulation is switched off (owner, 2026-12-24): inputs still pending are a simulation's (the job's sentence is the
+  // site's step, asked of it on its page), and a preparation stopped by the refusal of paid work is not a fault.
+  if (!simulationOn() && (status.state === "awaiting_inputs"
+    || status.state === "failed_terminal" && "terminal_reason" in status && status.terminal_reason === "budget_exhausted")) return null;
   const base = {schema_version: "website_preparation_watch.v1" as const, request_id: selector.request_id,
     capture_id: selector.capture_id, since_iso: new Date(nowMs).toISOString(), alerted_at_iso: null, delivery: null};
   if (status.state === "failed_terminal") {

@@ -149,6 +149,7 @@ export const ADMIN_PHASE_WORDS: Readonly<Record<JobPhase, string>> = {
   reading: "Reading the video",
   building: "Building the simulation",
   simulation_ready: "Simulation ready",
+  video_ready: "Video ready for companies",
   waiting_on_site: "Waiting on the site to say what the job is",
   no_test: "Ended",
   ended_by_site: "Stopped by the site",

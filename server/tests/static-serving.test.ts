@@ -539,7 +539,8 @@ it("selects the matching home HTML before the client loads, without exposing the
   const base = "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=";
   for (const [id, text] of [["120252725164200564", "packing"], ["120252725030760564", "stacking"], ["6789123456&fs_example=pick", "picking"]]) {
     const response = await fetch(site + base + id);
-    expect(response.headers.get("cache-control")).toContain("no-store");
+    // Kept by no shared cache, checked again on each load, and not `no-store`, which stops Back bringing the page back.
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
     expect(await response.text()).toBe(text);
   }
   for (const path of ["/", base + "6789123456", base + "6789123456&fs_example=../../private", "/?fs_example=pick"]) {
@@ -548,4 +549,73 @@ it("selects the matching home HTML before the client loads, without exposing the
   expect((await fetch(site + "/home-pick.html")).status).toBe(404);
   const older = await createBuiltServer();
   expect(await (await fetch(older + base + "120252725164200564")).text()).toBe("home page");
+});
+
+// A browser with scripts off, or one that never ran the page's early guard, sends a page's form itself. It used to get a
+// bare "Not Found". Nothing of what was sent goes into the address it is sent back to.
+describe("a form posted to a built page's own address", () => {
+  it("answers 303 back to the page, and 404 for every other write", async () => {
+    const baseUrl = await createStaticServer(["/", "/pricing"]);
+    const post = (address: string) => fetch(`${baseUrl}${address}`, {
+      method: "POST", redirect: "manual", body: new URLSearchParams({ email: "dana@example.test" }),
+    });
+
+    const back = await post("/pricing?utm_source=mail");
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe("/pricing?utm_source=mail");
+    expect((await post("/pricing/")).headers.get("location")).toBe("/pricing");
+    for (const address of ["/api/anything", "/no-such-page", "/assets/index-abc123.js", "//evil.test/pricing"]) {
+      expect((await post(address)).status).toBe(404);
+    }
+    expect((await fetch(`${baseUrl}/pricing`, { method: "PUT" })).status).toBe(404);
+    // Sent raw: a browser reads "/\\evil.test" as another site's address.
+    const raw = await new Promise<http.IncomingMessage>((resolve, reject) => {
+      http.request(baseUrl, { method: "POST", path: "/\\evil.test/../pricing" }, resolve).on("error", reject).end();
+    });
+    raw.resume();
+    expect([raw.statusCode, raw.headers.location]).toEqual([404, undefined]);
+  });
+});
+
+describe("a deployment company's sign-up address", () => {
+  it("gets the empty shell with the page's scripts, not the page built for sites", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "blueprint-invited-"));
+    tmpRoots.push(root);
+    const distPath = path.join(root, "public");
+    await fs.mkdir(path.join(distPath, "signup", "business"), { recursive: true });
+    await fs.writeFile(path.join(distPath, "index.html"), "home shell", "utf8");
+    await fs.writeFile(path.join(distPath, "app-shell.html"), SHELL, "utf8");
+    const own = '<link rel="modulepreload" crossorigin href="/assets/BusinessSignUpFlow-abc123.js">';
+    await fs.writeFile(path.join(distPath, "signup", "business", "index.html"),
+      `<head><link rel="modulepreload" crossorigin href="/assets/vendor-react-abc123.js">${own}</head>sites' page`, "utf8");
+    const app = express();
+    serveStatic(app, distPath, { routePatterns: null, routePreloads: null });
+    const server = http.createServer(app);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+
+    for (const address of ["/signup/business?invitation=abc", "/signup?buyerType=robot-team", "/signup/business/?persona=robot_team",
+      "/signup/robot-team", "/signup/robot-team?utm_source=mail"]) {
+      const response = await fetch(`${baseUrl}${address}`);
+      expect(response.headers.get("cache-control")).toBe("no-cache");
+      const html = await response.text();
+      expect(html, address).toContain('<div id="root"></div>');
+      expect(html.split(own), address).toHaveLength(2);
+      expect(html.split("vendor-react-abc123.js"), address).toHaveLength(2);
+    }
+    expect(await (await fetch(`${baseUrl}/signup/business/`)).text()).toContain("sites' page");
+    expect(await (await fetch(`${baseUrl}/signup/business?buyerType=site_operator`)).text()).toContain("sites' page");
+  });
+});
+
+it("serves the rules for fetching pages ahead as Chrome reads them, naming no page with anything private or withdrawable", async () => {
+  const site = await createBuiltServer();
+  const rules = await fs.readFile("client/public/speculation-rules.json", "utf8");
+  await fs.writeFile(path.join(tmpRoots.at(-1)!, "public", "speculation-rules.json"), rules, "utf8");
+  const response = await fetch(`${site}/speculation-rules.json`);
+  expect(response.headers.get("content-type")).toBe("application/speculationrules+json");
+  const parsed = JSON.parse(await response.text());
+  expect(Object.keys(parsed)).toEqual(["prefetch"]);
+  expect(parsed.prefetch[0].where.href_matches).toEqual(["/post", "/questions", "/companies", "/privacy", "/terms"]);
 });

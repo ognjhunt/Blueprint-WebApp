@@ -2,7 +2,7 @@ import { assetTag, placementTag, revisionTag } from "../../client/src/lib/paidSo
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import type { AdJourney, DeliveryGroup } from "../../client/src/types/measurementReport";
 
-/** Feed once per non-test session. Server timestamps can arrive out of order
+/** Feed once per likely human session. Server timestamps can arrive out of order
  * across endpoints, so only report observed steps, never infer abandonment. */
 export function adJourneySummary() {
   const byAd = new Map<string, AdJourney>();

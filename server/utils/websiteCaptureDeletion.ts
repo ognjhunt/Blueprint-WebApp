@@ -37,7 +37,7 @@ import { dbAdmin as db, storageAdmin } from "../../client/src/lib/firebaseAdmin"
 import { logger } from "../logger";
 import { canonicalArtifactDigest } from "./taskCandidateContract";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
-import { deriveWebsiteWithdrawalState, websiteWithdrawalCommand } from "./websiteCaptureWithdrawal";
+import { deriveWebsiteWithdrawalState, stampWithdrawalDueIfMissing, websiteWithdrawalCommand } from "./websiteCaptureWithdrawal";
 import { deleteWebsiteScenePreviews } from "./websiteScenePreview";
 import { deleteWebsiteCompanyClips } from "./websiteCompanyClip";
 import { deleteJobThumbnail } from "./jobThumbnail";
@@ -339,7 +339,7 @@ async function runPass(work: Claim, deps: DeletionDeps) {
 let pendingCursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
 let adoptionCursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
 
-/** Withdrawals recorded before this worker existed carry no deletion queue flag. */
+/** Withdrawals recorded before this worker existed carry no deletion queue flag, and older ones no time to be sent. */
 async function adoptLegacyWithdrawals(limit: number) {
   let query = db!.collection("inboundRequests").where("captureWithdrawalPending", "==", true).limit(limit);
   if (adoptionCursor) query = query.startAfter(adoptionCursor);
@@ -347,6 +347,7 @@ async function adoptLegacyWithdrawals(limit: number) {
   adoptionCursor = rows.docs.length === limit ? rows.docs.at(-1) : undefined;
   for (const row of rows.docs) {
     const data = row.data();
+    await stampWithdrawalDueIfMissing(row).catch(() => undefined);
     if (data?.capture_withdrawal?.webappDeletion || data?.captureDeletionPending !== undefined) continue;
     await db!.runTransaction(async tx => {
       const current = (await tx.get(row.ref)).data();
@@ -394,6 +395,9 @@ export function startWebsiteCaptureDeletionWorker(options: { intervalMs?: number
   const lease = options.lease ?? createAutomationLeaderLease({ leaseName: "website-capture-deletion-leader" });
   lease.start();
   let stopped = false, running = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // The pass under way: a stop settles when it does (`gracefulShutdown.ts` waits), and only then hands back the lease.
+  let current: Promise<void> = Promise.resolve();
+  const tick = () => { current = run(); };
   const run = async () => {
     if (stopped) return;
     if (!running && lease.isLeader()) {
@@ -402,8 +406,12 @@ export function startWebsiteCaptureDeletionWorker(options: { intervalMs?: number
       catch { logger.error("Website capture deletion pass failed; it will retry"); }
       finally { running = false; }
     }
-    if (!stopped) { timer = setTimeout(run, options.intervalMs ?? 60_000); timer.unref?.(); }
+    if (!stopped) { timer = setTimeout(tick, options.intervalMs ?? 60_000); timer.unref?.(); }
   };
-  timer = setTimeout(run, 10_000); timer.unref?.();
-  return () => { stopped = true; if (timer) clearTimeout(timer); void lease.stop(); };
+  timer = setTimeout(tick, 10_000); timer.unref?.();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    return running ? current.then(() => lease.stop()) : lease.stop();
+  };
 }

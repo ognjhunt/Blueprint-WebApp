@@ -15,6 +15,22 @@ vi.mock("@/contexts/AuthContext", () => ({
   }),
 }));
 afterEach(() => vi.unstubAllGlobals());
+describe("the name sites see", () => {
+  it.each([["robot_team", "Company", true], ["site_operator", "Business name", false]] as const)(
+    "%s: the %s field is read-only for a deployment company only", async (role, label, locked) => {
+      window.history.replaceState({}, "", "/settings");
+      vi.stubGlobal("fetch", vi.fn(async (path: RequestInfo | URL) => new Response(JSON.stringify(String(path).includes("pilot-offer") ? {}
+        : { role, profile: { name: "Robot Owner", organization: "Old Robotics", email: "team@example.test" }, tasks: [] }),
+        { status: 200, headers: { "Content-Type": "application/json" } })));
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={client}><Settings /></QueryClientProvider>);
+      const field = await screen.findByLabelText(label);
+      expect(field.hasAttribute("readonly")).toBe(locked);
+      const line = "This is the name sites see. To change it, write to hello@tryblueprint.io.";
+      if (locked) expect(screen.getByText(line)).toBeVisible(); else expect(screen.queryByText(line)).toBeNull();
+      cleanup(); client.clear();
+    });
+});
 describe("unconfigured account settings", () => {
   it("offers a robot team no robots-and-policies tab: running its own software is not offered (2026-11-12)", async () => {
     window.history.replaceState({}, "", "/settings?tab=robots");

@@ -7,7 +7,7 @@ import "./researchDesk.css";
 
 type Call = (action: string, params: object) => Promise<Response>;
 type Draft = ResearchDeskData["drafts"][number];
-type Preview = { draft: Draft; subject: string; html?: string; text: string; preview: string };
+type Preview = { draft: Draft; subject: string; html?: string; text: string; preview: string; mayHaveArrived?: boolean };
 type Tab = "Evidence" | "Drafts" | "Meetings";
 const tabs = [["Evidence", Search], ["Drafts", Mail], ["Meetings", Handshake]] as const;
 
@@ -87,6 +87,10 @@ export function ResearchDesk({call}: {call: Call}) {
     say("");
     try {
       const result = await call(action, args);
+      if (result.status === 503 && (await result.json().catch(() => null))?.error === "mail_off") {
+        say("Private email is off, so nothing was sent. The test inbox is on or email isn’t set up.");
+        return;
+      }
       if (!result.ok) throw new Error();
       if (draft) { preview({ ...await result.json(), draft }); return; }
       const refresh = action === "research" ? result : await call("research", {});
@@ -133,6 +137,7 @@ export function ResearchDesk({call}: {call: Call}) {
                 <iframe title="Customer email preview" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={letter.html} />
                 <details><summary>Plain text and source links</summary><div style={{whiteSpace:"pre-line"}}>{letter.text}</div></details>
               </> : <><h3>{letter.subject}</h3><div style={{whiteSpace:"pre-line"}}>{letter.text}</div></>}
+              {letter.mayHaveArrived && <p><strong>An earlier try to send this may have reached them.</strong></p>}
               <small>Private links and unsubscribe instructions are added at delivery.</small>
               {board.delivery !== "off" && <form onSubmit={e => {
                 e.preventDefault();

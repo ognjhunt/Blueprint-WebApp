@@ -87,17 +87,20 @@ export function startsOn() {
   return inUnitedStates() && !awaitingEmail();
 }
 
-export function currentChoices(): Choices & { decided: boolean; explicitMarketing?: true; checkAdNotice?: typeof CHECK_AD_NOTICE } {
+export function currentChoices(): Choices & { decided: boolean; pending?: true; explicitMarketing?: true; checkAdNotice?: typeof CHECK_AD_NOTICE } {
   const options = measurementOptions();
   if (preferenceWriteFailed || (!options.analytics && !options.marketing) || privacySignal()) return { ...declined, decided: true };
   try {
     const saved = localStorage.getItem(CHOICES_KEY);
     // Only a browser that has never answered starts on. An answer that has run out is asked for again, so a no is never
     // turned into a yes. Interaction replay always waits for a choice.
-    if (saved === null && inUnitedStates()) return awaitingEmail() ? { ...declined, decided: true } : {
-      analytics: options.analytics, marketing: options.marketing, replay: false, decided: true,
-      ...(options.analytics ? { checkAdNotice: CHECK_AD_NOTICE } : {}),
-    };
+    if (saved === null && inUnitedStates()) {
+      // Off either way. "pending" says the database has not answered yet, so this is not a no and nothing is forgotten.
+      if (awaitingEmail()) return { ...declined, decided: true,
+        ...(readingDatabase && !(untoldAccount ||= storedAccount(untold)) ? { pending: true as const } : {}) };
+      return { analytics: options.analytics, marketing: options.marketing, replay: false, decided: true,
+        ...(options.analytics ? { checkAdNotice: CHECK_AD_NOTICE } : {}) };
+    }
     const raw = JSON.parse(saved || "null");
     if (raw && Number.isFinite(raw.until) && raw.until > Date.now() && raw.until <= Date.now() + SIX_MONTHS &&
         [raw.analytics, raw.marketing, raw.replay].every(value => typeof value === "boolean")) {

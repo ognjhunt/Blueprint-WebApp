@@ -39,6 +39,7 @@ import { showsExampleNumbers, customerNumbers, exampleNumbersFor, jobStakes, num
 import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel, JobVideoLine, useJobReview } from "./JobAdvicePanel";
+import type { CheckSource } from "@/lib/jobAdvice";
 import { jobOfferSummary, publishedRate } from "@/lib/jobOfferSummary";
 import { rememberCheck } from "@/lib/checkedDraft";
 import type { JobAdvice } from "@/lib/jobAdvice";
@@ -870,7 +871,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const [settlingDescription, setSettlingDescription] = useState(false);
   const detailsKind = useKindList(next => { setKind(next, true); retainDraft(); });
   function setKind(next: OfferJobType | null, byHand = false, fromReview = false) {
-    if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
+    // Settling the category early must not drop the words still waiting for the typing pause.
+    if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; setReviewWords(taskWordsNow.current.trim()); }
     setSettlingDescription(false);
     if (next !== kindNow.current) {
       resetComparison();
@@ -905,14 +907,32 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // Settle the category before a quick paste or autofill can start email verification.
   // Otherwise the delayed kind change can replace the form while a code is pending.
   function finishTyping(box: HTMLTextAreaElement) {
-    if (kindTimer.current === null) return;
-    kindTimer.current = null;
+    if (kindTimer.current !== null) commitWords(box);
+  }
+  /** The page reads the box's words now, ahead of the typing pause. */
+  function commitWords(box: HTMLTextAreaElement) {
+    if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
     setSettlingDescription(false);
     setReviewWords(box.value.trim());
     if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
     const read = jobKindFromWords(box.value);
     if (read !== kindNow.current) { setKind(read); retainDraftNow.current(); }
   }
+  /** The box's words changed: everything the form shows from them follows. */
+  function readWords(box: HTMLTextAreaElement) {
+    const length = box.value.trim().length;
+    setFromLink(false);
+    setTaskLength(length, box.value);
+    const total = composedLength(length, endsSentence(box.value), detailsNow.current, kindNow.current);
+    readKindLater(box);
+    if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
+    else if (taskError) setTaskError(null);
+  }
+  // Typed before the page's script ran: no change event told the form, which went on as if the box were empty.
+  useLayoutEffect(() => {
+    const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
+    if (box?.value.trim() && box.value !== taskWordsNow.current) readWords(box);
+  }, []);
   const fields = jobDetailFields(kind);
   const hints = jobDetailHints(kind, example);
   // The estimate's numbers (owner, 2026-12-16): the example's until the person changes a box, kept in this browser only
@@ -1048,7 +1068,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = checkOnly && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, run, recheck, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
+  const { status, refused, checking, exampleOnly, send, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
     forgetWaitingVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview, reviewWords);
   const [editingJob, setEditingJob] = useState(false);
   /** An untouched example checked here: its own picture and answer, with nothing sent, as from the home page. */
@@ -1084,14 +1104,20 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const matchContext = [work && work[0].toUpperCase() + work.slice(1), jobPlace].filter(Boolean).join(" · ");
   const clarifyFirst = review?.verdict === "unclear" && !!review.question;
 
-  // Apply a clarification to the original draft, then check the new revision once.
-  // The same length and privacy checks apply to answers and descriptions.
-  const clarifyNow = useRef(false);
+  // A check is asked for here and sent after the next render, with the words the page has then: once for each press.
+  const [checkAsked, setCheckAsked] = useState<CheckSource | null>(null);
   useLayoutEffect(() => {
-    if (!clarifyNow.current) return;
-    clarifyNow.current = false;
-    if (canCheck) recheck();
-  }, [revision]);
+    if (!checkAsked) return;
+    setCheckAsked(null);
+    if (canCheck) send(checkAsked);
+  }, [checkAsked]);
+  function pressCheck() {
+    const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
+    if (box) finishTyping(box);
+    setCheckAsked(status === "failed" || status === "timeout" ? "retry" : "post");
+  }
+  // Apply a clarification to the original draft, then check it once.
+  // The same length and privacy checks apply to answers and descriptions.
   function clarify(answerText: string) {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
     if (!box || !review?.question) return;
@@ -1100,15 +1126,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     if (length > JOB_DESCRIPTION_MAX_LENGTH) return jobDescriptionTooLong(length);
     box.value = words;
     setTaskLength(words.length, words);
+    commitWords(box);
     choosePriority(priority);
     setAnswer(choice);
     setFromLink(false);
     setEditingJob(false);
     retainDraft();
-    clarifyNow.current = true;
+    setCheckAsked("clarification");
   }
 
-  const waiting = !ready && !!jobFromHandoff();
+  // Only for this page's own press, held in memory: after a reload there is none, and the first draw is the built page.
+  const waiting = !ready && !!homeCheck();
   // The heading names what the visitor is doing ("Check the job first", owner, 2026-12-16); the form's name and the tab's
   // title follow it.
   const heading = compact ? "Your results" : !canPost || (!pending && !taskEmpty && !pickedShown) ? "Check your job" : "Post a job";
@@ -1852,7 +1880,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); run(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} refused={refused} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); pressCheck(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
@@ -1979,12 +2007,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                   measuredTyping.current = true;
                   measure("job_typing");
                 }
-                setFromLink(false);
-                setTaskLength(length, event.currentTarget.value);
-                const total = composedLength(length, endsSentence(event.currentTarget.value), detailsNow.current, kindNow.current);
-                readKindLater(event.currentTarget);
-                if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
-                else if (taskError) setTaskError(null);
+                readWords(event.currentTarget);
               }}
               placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>

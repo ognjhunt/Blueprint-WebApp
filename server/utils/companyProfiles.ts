@@ -34,7 +34,7 @@ import {
 import type { DeploymentHistory } from "../../client/src/lib/finalTerms";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { companyMadeIntroductions } from "./billableEvents";
-import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
+import { cachedCompanyCounts, cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
 import { emailDomain, sameOrganization, websiteHost } from "./companyCheck";
 import { introductionAttemptOf } from "./jobIntroductionGate";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
@@ -151,10 +151,14 @@ export async function publicMarkUrl(companyId: string, company: Data | undefined
 
 export interface Listed { companyId: string; company: Data; offer: Data; slug: string }
 
+/** Whether the last read of the published offers stopped at its limit, so a company may be missing from the list. */
+let listCutShort = false;
+
 /** Every listed company, in name order. Reads only; also read by the job offers a described job sees (`publicJobOffers.ts`). */
 export async function readListed(): Promise<Listed[]> {
   const store = requireDb();
   const published = await publishedOfferRecords(store, OFFER_READ_LIMIT);
+  listCutShort = published.length >= OFFER_READ_LIMIT;
   const candidates = published.filter(doc => COMPANY_ID.test(doc.id) && listingOffersOf(doc.data()).length > 0);
   const rows = await Promise.all(candidates.map(async doc => ({ companyId: doc.id, offer: doc.data() as Data,
     company: (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id).get()).data() as Data | undefined })));
@@ -169,7 +173,7 @@ async function cardOf(row: Listed): Promise<CompanyCard> {
   // The kinds and places of every listing offer together (owner, 2026-11-30); never the terms.
   const offer = publishedReach(row.offer)!;
   const shown = offerCompanyShownToSite(row.company)!;
-  const counts = await onBlueprintCounts(row.companyId).catch(error => {
+  const counts = await cachedCompanyCounts(row.companyId, () => onBlueprintCounts(row.companyId)).catch(error => {
     logger.warn({ error }, "A company's introductions could not be counted; its card says nothing about them");
     return null;
   });
@@ -196,9 +200,20 @@ const matches = (card: CompanyCard, filters: CompanyFilters) => (!filters.kind |
   // A company whose offers do not say where they work ("not_stated") is not listed under a state it never named.
   && (!filters.state || card.states === "all_us" || (Array.isArray(card.states) && card.states.includes(filters.state)));
 
+const publicCards = () => cachedPublicCompanies(async () => Promise.all((await readListed()).map(cardOf)));
+
+/**
+ * Whether a company page exists, for the page's status code, from the list held for a minute, so a page view costs no
+ * read of its own. `null` where the list cannot say (it was cut short at its limit).
+ */
+export async function companyPageListed(slug: string): Promise<boolean | null> {
+  const cards = await publicCards();
+  return cards.some(card => card.slug === slug) ? true : listCutShort ? null : false;
+}
+
 /** One page of the public list, filtered (`/api/public/companies`). The cards are read at most once a minute. */
 export async function listPublicCompanies(filters: CompanyFilters, page: number): Promise<CompanyListPage> {
-  const cards = await cachedPublicCompanies(async () => Promise.all((await readListed()).map(cardOf)));
+  const cards = await publicCards();
   const kept = cards.filter(card => matches(card, filters));
   const start = Math.max(0, page) * COMPANIES_PAGE_SIZE;
   const companies = kept.slice(start, start + COMPANIES_PAGE_SIZE);

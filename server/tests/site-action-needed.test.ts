@@ -4,6 +4,10 @@
  * the site. Once per distinct ask; never for status or progress, never after a withdrawal, never for an ending (the
  * $40 spending cap's `spending_cap_reached` included).
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
@@ -182,5 +186,49 @@ describe("a job that cannot continue without the site", () => {
     await sweepWebsiteJobWindows();
     await sweepWebsiteJobWindows();
     expect(rows().map(([, row]) => row.kind)).toEqual(["site_action_needed"]);
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): only what the job still needs without it is asked, in words without it.
+describe("switched off", () => {
+  const off = () => setSimulationOnForTests(false);
+  it.each([["a new-video ask for the simulation", newVideo("website_task_object_not_observed")]])("sends nothing for %s", async (_l, outcome) => {
+    state.docs.set(JOB, job());
+    status(outcome);
+    off();
+    expect(await notifySiteActionNeeded(ID)).toEqual({ enqueued: false });
+    expect(rows()).toEqual([]);
+  });
+  it("still asks for a smaller video, without naming a simulation, and never a second time", async () => {
+    state.docs.set(JOB, job(largeVideo()));
+    expect(await notifySiteActionNeeded(ID)).toEqual({ enqueued: true });
+    const [[onKey]] = rows();
+    state.docs.delete(onKey);
+    off();
+    expect(await notifySiteActionNeeded(ID)).toEqual({ enqueued: true });
+    const [[offKey, row]] = rows();
+    // The same key as before the switch, so a site already asked is not asked again.
+    expect(offKey).toBe(onKey);
+    expect(row.subject).toBe("We need a smaller video to share with deployment companies");
+    expect(`${row.subject} ${row.body}`).not.toMatch(/simulation/i);
+    await deliverOutbox();
+    expect(seams.send).toHaveBeenCalledTimes(1);
+  });
+  it("still asks for the job's sentence, without naming a simulation", async () => {
+    state.docs.set(JOB, job({ capture_task_statement_draft: { state: "none_seen" } }));
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "", confirmedAtIso: null });
+    off();
+    expect(await notifySiteActionNeeded(ID)).toEqual({ enqueued: true });
+    const [[, row]] = rows();
+    expect(row.subject).toBe(TASK_NOT_NAMED_SENTENCES.title);
+    expect(`${row.subject} ${row.body}`).not.toMatch(/simulation/i);
+  });
+  it("drops an email about a simulation that was queued before", async () => {
+    state.docs.set(JOB, job(largeVideo()));
+    await notifySiteActionNeeded(ID);
+    off();
+    await deliverOutbox();
+    expect(seams.send).not.toHaveBeenCalled();
+    expect(rows()[0][1]).toMatchObject({ status: "cancelled" });
   });
 });

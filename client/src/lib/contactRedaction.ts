@@ -21,6 +21,7 @@
  * first; the text the other side reads shows it so.
  */
 import { BRAND } from "../data/brand";
+import { CALLED_NEARBY, NUMBER_TO_REACH, amountRange, sizeList } from "./amountRange";
 
 export const REMOVED = "[removed]";
 
@@ -76,8 +77,6 @@ const CALLED_BEFORE = /\b(?:call|phone|ring|text|dial|tel|fax|reach|contact|what
  * - A slash inside a number: an area code and a number ("415/555-0199", "0171/1234567"), or five pairs ("01/23/45/67/89").
  *   Fractions, dates, ratios and lists of sizes are none of these.
  */
-const CALLED_NEARBY = /\b(?:call|phone|ring|text|dial|tel|telephone|fax|reach|contact|whatsapp|mobile)\b\.?(?:(?:\s+[\p{L}'’]+){0,4}\s+(?:on|at))?(?:\s+(?:me|us|him|her|them|number|no\.?|is))*\s*[:#]?\s*$/iu;
-const NUMBER_TO_REACH = /\b(?:call|phone|ring|text|dial|tel|telephone|fax|reach|contact|whatsapp|mobile|cell|number)\b[^.!?\n]{0,16}$/i;
 const REFERENCE_LABEL = /(?<!\b(?:to|for)\s+)\b(?:parts?|skus?|upcs?|eans?|gtins?|asins?|nsns?|lots?|batch(?:es)?|models?|orders?|po|serials?|items?|barcodes?|labels?|refs?|references?|tickets?|invoices?)\b(?:\s+(?:numbers?|nos?\.?|codes?|ids?|labels?|numbered|is|are|looks?|like))*\s*[:#]?\s*$/i;
 const CLOCK = "(?:[01]\\d|2[0-4])[0-5][05]";
 const CLOCK_HOURS = new RegExp(`^${CLOCK}\\s*[-–—]\\s*${CLOCK}(?:\\s+${CLOCK}\\s*[-–—]\\s*${CLOCK})*(?:\\s+\\d{1,2})?$`);
@@ -105,7 +104,8 @@ function ordinaryFigures(text: string, preceding: string): boolean {
   return REFERENCE_LABEL.test(preceding) && /^\d/.test(text) && !DIALLED_SHAPE.test(text) && !DIALLED_SHAPE.test(text.replace(/\s+\d{1,2}$/, ""));
 }
 
-function isPhone(candidate: string, following: string, wide = false, preceding = ""): boolean {
+function isPhone(candidate: string, following: string, wide = false, before = ""): boolean {
+  const preceding = before.slice(-48);
   const digits = candidate.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return false;
   const text = candidate.trim();
@@ -114,7 +114,7 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false; // an ISO date
   if (!wide && /^\d{1,3}(?:[ ,.]\d{3})+$/.test(text)) return false; // thousands: "1 200 000", "1.200.000"
   if (wide) {
-    if (ordinaryFigures(text, preceding)) return false;
+    if (ordinaryFigures(text, preceding) || sizeList(text, following, before)) return false;
     // An ISO date with its hour ("2026-11-12 09" of "2026-11-12 09:00").
     if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}$/.test(text)) return false;
     // Thousands with commas ("1,200,000", "1,200,000.50").
@@ -134,7 +134,8 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
     return wide && /^\d+$/.test(text) && CALLED_NEARBY.test(preceding) && !QUANTITY_AFTER.test(following);
   const range = /^(\d{1,4})\s*-\s*(\d{1,4})$/.exec(text); // a range, such as "1000-2000 boxes a week"
   if (range && range[1].length === range[2].length && Number(range[1]) < Number(range[2]) && RANGE_UNIT.test(following)) return false;
-  return true;
+  // Under the current rules, amounts of unequal length or of other things are a range too ("500-1000 orders a day").
+  return !(wide && amountRange(text, following, preceding));
 }
 
 /** Every decimal digit, of any script, as its ASCII digit ("٤١٥" and "४१५" read as "415"). */
@@ -265,7 +266,7 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     .replace(wide ? WIDE_PHONE_CANDIDATE : PHONE_CANDIDATE, (match: string, offset: number, normalized: string) => {
       // Keep the separators the match swallowed at its edges.
       const lead = /^\s*/.exec(match)?.[0] ?? "";
-      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(Math.max(0, offset - 48), offset))
+      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(0, offset))
         ? `${lead}${REMOVED}` : match;
     });
 }

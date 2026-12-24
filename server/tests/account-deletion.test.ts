@@ -16,7 +16,7 @@ describe("account deletion request boundary", () => {
   beforeEach(async () => {
     state.docs.clear(); vi.clearAllMocks();
     auth.verifyIdToken.mockImplementation(async (token: string) => {
-      if (token === "revoked") throw new Error("revoked");
+      if (token === "revoked") throw Object.assign(new Error("revoked"), { code: "auth/id-token-revoked" });
       return { uid: token === "other" ? "other-user" : "owner-user", email: "owner@example.com", ops: token === "staff",
         auth_time: token === "stale" ? 1 : token === "missing-time" ? undefined : token === "future" ? Math.floor(Date.now() / 1000) + 120 : Math.floor(Date.now() / 1000) };
     });

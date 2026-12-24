@@ -12,6 +12,10 @@
  * the email is cancelled on withdrawal and when a result arrives first; and no
  * money record is written.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { screeningFixture, screeningSha } from "./fixtures/beta-policy-screening";
@@ -384,5 +388,77 @@ describe("the sweep worker", () => {
       startWebsiteJobWindowSweepWorker({ lease: lease as never })();
       expect(lease.start).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); }
+  });
+});
+
+// Efficiency at scale (2026-12-24): a look every five minutes for eight days was about 3,200 looks a job, so 11 new jobs a
+// day filled the sweep. Looks are frequent while the job is new, then far apart, and stop once nothing more can happen.
+describe("how often a job is looked at", () => {
+  const MINUTE = 60_000, HOUR = 60 * MINUTE;
+  const nextAfter = async (record: Record<string, unknown>) =>
+    (await (await import("../utils/websiteJobWindowSweep")).nextWebsiteJobWindowSweepAtMs("job-one", record, NOW))!;
+  const openSince = (ageMs: number) => ({ createdAt: new Date(NOW - ageMs).toISOString(),
+    website_scene_sponsorship: { request_id: "job-one", authority_digest: GRANT, expires_at_epoch: NOW / 1000 + 90 * DAY } });
+
+  it("is every five minutes for two hours after the last activity, hourly to day eight, then daily", async () => {
+    expect(await nextAfter(openSince(HOUR)) - NOW).toBe(5 * MINUTE);
+    expect(await nextAfter(openSince(3 * HOUR)) - NOW).toBe(HOUR);
+    expect(await nextAfter(openSince(7 * DAY * 1000)) - NOW).toBe(HOUR);
+    expect(await nextAfter(openSince(9 * DAY * 1000)) - NOW).toBe(DAY * 1000);
+    // A recording that has just landed is activity: its video may be too large, which is found within minutes.
+    expect(await nextAfter({ ...openSince(9 * DAY * 1000), recording_published_at_iso: new Date(NOW).toISOString() }) - NOW).toBe(5 * MINUTE);
+  });
+
+  it("stops for a job with no grant that has ended or that its owner closed", async () => {
+    const { sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
+    const ended = { createdAt: new Date(NOW - 30 * DAY * 1000).toISOString(), website_job_no_grant_ending: sealWebsiteJobNoGrantEnding({
+      request_id: "job-one", waiting_on: "site", waiting_since_epoch: AFTER, ended_at_epoch: NOW / 1000,
+      recorded_at_iso: new Date(NOW).toISOString(), notice: "none_emails_retired" }) };
+    expect(await nextAfter(ended)).toBeNull();
+    const closure = { schema_version: "website_run_closure.v1", request_id: "job-one", capture_id: "walkthrough-job-one",
+      decision: "conservative_abstention", actor: "signed_owner_link", source_identity_digest: screeningSha("3"),
+      closed_at_iso: new Date(NOW).toISOString(), new_execution_authorized: false, explicit_resume_required: true, physical_validation: false };
+    expect(await nextAfter({ createdAt: new Date(NOW - 30 * DAY * 1000).toISOString(),
+      website_run_closures: { "walkthrough-job-one": { ...closure, closure_digest: crossRuntimeDigest(closure) } } })).toBeNull();
+    // A closure that cannot be read is not taken as one, and the job stays in the queue.
+    expect(await nextAfter({ createdAt: new Date(NOW - 30 * DAY * 1000).toISOString(), website_run_closures: "damaged" })).toBeGreaterThan(NOW);
+  });
+
+  it("works through everything due in one pass when the worker asks it to, and stops when the worker stops", async () => {
+    for (const name of ["website_job_window_due_backfill_sites", "website_job_window_due_backfill_grants"])
+      docs.set(`automationCursors/${name}`, { complete_at_iso: new Date(NOW).toISOString() });
+    for (let i = 0; i < 7; i += 1) seedJob(NOW / 1000 + 7 * DAY, { window_sweep_due_at_ms: NOW - i }, `open-${i}`);
+    expect((await sweepWebsiteJobWindows({ now: () => NOW, limit: 3, drainForMs: 45_000, stopping: () => true })).examined).toBe(3);
+    expect((await sweepWebsiteJobWindows({ now: () => NOW, limit: 3, drainForMs: 45_000 })).examined).toBe(4);
+    expect([...docs.entries()].filter(([key, value]) => key.startsWith("inboundRequests/open-")
+      && (value as Record<string, any>).window_sweep_due_at_ms <= NOW)).toEqual([]);
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): no ending is recorded for a job whose only missing thing is a simulation.
+describe("switched off", () => {
+  it("records no ending for a job past its window, asked or not", async () => {
+    setSimulationOnForTests(false);
+    const { sharedCompanyClip } = await import("./helpers/sharedJob");
+    const { siteWalkthroughIdentity } = await import("../utils/siteWalkthrough");
+    for (const extra of [{}, { simulation_on_request: true, simulation_request: { schema_version: "simulation_request.v1" } }]) {
+      docs.clear();
+      seedJob(AFTER, extra);
+      const { captureId } = siteWalkthroughIdentity("job-one", job());
+      docs.set(`captureUploadSessions/${captureId}`, { company_clip: sharedCompanyClip(captureId) });
+      const before = structuredClone(job());
+      await sweep(); await sweep();
+      const { window_sweep_due_at_ms: _due, ...after } = job();
+      const { window_sweep_due_at_ms: _was, ...was } = before;
+      expect(after).toEqual(was);
+      expect(outbox()).toEqual([]);
+    }
+  });
+  // Without the companies' copy the video itself is missing: the job ends as it always has, not left "being prepared".
+  it("still ends a job past its window whose sound-free video was never made", async () => {
+    setSimulationOnForTests(false);
+    seedJob();
+    await sweep();
+    expect(job()).toHaveProperty("website_job_window_ending");
   });
 });

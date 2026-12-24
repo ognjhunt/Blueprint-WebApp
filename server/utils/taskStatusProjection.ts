@@ -25,6 +25,7 @@
  * 2026-10-26), so no headline asks the site to wait on a robot team.
  */
 
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import type { ReadinessStage } from "../../client/src/lib/siteTaskReadiness";
 import { taskBriefUnclear, UNCLEAR_BRIEF_ASK } from "./siteTaskScope";
 import type { TaskOutcome } from "../../client/src/types/taskOutcome";
@@ -312,6 +313,8 @@ interface TaskStatusInput {
    * stored fact the job page's outlook and a company's "Download the simulation" read. A room package counts.
    */
   simulationDelivered?: boolean;
+  /** The job's sound-free video is stored for its current capture (`storedCompanyClip`). */
+  videoReady?: boolean;
   /** Runs against the scene, when the caller looked. Absent means it did not. */
   screening?: SceneScreening | null;
   /**
@@ -417,6 +420,8 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   if (input.ownerClosureOutcome) return { ...base, stage: null, missingViews: [], nextUpdateIso: null,
     decision: input.ownerClosureOutcome.category, headline: input.ownerClosureOutcome.title,
     operatorAction: null, outcome: input.ownerClosureOutcome };
+
+  if (!simulationOn()) return videoStatus(input, base);
 
   // The window sweep ended this job and, from the cutover on, told the site so once. A withdrawal
   // and an owner closure above say so first. Every waiting, in-progress or needs-review state below
@@ -560,10 +565,7 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   if (input.disposition === "needs_conversation" && !observedPreparation && !input.hasStoredCapture) {
     return {
       ...base,
-      decision: "call_needed",
-      headline: "A few questions about your site are still open. Answer what you know in your job description; you can leave the rest.",
-      // No call is offered: no person stands between a site's video and an introduction.
-      operatorAction: "Answer the open questions in your job description.",
+      ...OPEN_QUESTIONS,
     };
   }
 
@@ -779,6 +781,54 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   };
 }
 
+/** A job with no video whose screening left questions open. No call is offered: no person stands between a site's video
+ * and an introduction. */
+const OPEN_QUESTIONS = { decision: "call_needed",
+  headline: "A few questions about your site are still open. Answer what you know in your job description; you can leave the rest.",
+  operatorAction: "Answer the open questions in your job description." } as const;
+
+/**
+ * The status while simulation is switched off (owner, 2026-12-24), after the site's own endings: the site's own step if
+ * it has one, then finished once the video is ready. No line speaks of a simulation.
+ */
+function videoStatus(input: TaskStatusInput, base: Pick<TaskStatus, "stage" | "missingViews" | "nextUpdateIso">): TaskStatus {
+  const say = (decision: TaskDecision, headline: string, operatorAction: string | null = null): TaskStatus =>
+    ({ ...base, stage: null, missingViews: [], decision, headline, operatorAction });
+  const ready = input.videoReady === true;
+  const asked = pageAskedOutcome(input);
+  if (asked && asked.actionOwner === "site" && (asked.title === TASK_NOT_NAMED_SENTENCES.title || !ready)) return {
+    ...say(asked.category, asked.title, input.hasStoredCapture ? asked.nextStep : withoutStoredVideo(asked.nextStep)),
+    outcome: input.hasStoredCapture ? asked : { ...asked, nextStep: withoutStoredVideo(asked.nextStep) } };
+  const unclear = say("describe_job", UNCLEAR_BRIEF_ASK.headline, `${UNCLEAR_BRIEF_ASK.detail} ${UNCLEAR_BRIEF_ASK.nextStep}`);
+  if (input.briefUnclear && (ready || !input.hasStoredCapture)) return unclear;
+  if (ready) return input.listed === false ? say("assessing", "Your video is ready. Nothing is needed from you.")
+    : say("awaiting_teams", "Your job is posted for approved deployment companies. Nothing is needed from you.");
+  if (input.jobWindowEndingRecorded) return say("ended", input.jobNoGrantWaitingOn === "site"
+    ? jobNoGrantEndingMessage("site", input.jobNoGrantReason)
+    : input.jobNoGrantWaitingOn ? `${CAPACITY_ENDED_HEADLINE} Keep your original video.`
+      : `The time for this job ran out. ${ANSWER_STAYS_ON_JOB_PAGE}`);
+  if (input.footageBeforeAccount && !input.sourceOwned) return say("footage_before_account", FOOTAGE_BEFORE_ACCOUNT_SENTENCE);
+  const state = input.preparationStatus?.state;
+  if (state === "failed_terminal" || input.scenePreparationFailed
+    || input.sceneProgression?.state === "held" || input.sceneProgression?.state === "ended") return say("processing_failure",
+    `${CAPACITY_ENDED_HEADLINE}${input.hasStoredCapture ? " Your video is kept." : " Keep your original video."} Nothing more is needed from you.`);
+  if (state === "failed_retryable")
+    return say("footage_received", "Preparing your job hit a problem on our side. Nothing is needed from you.");
+  if (state === "authority_ended") return say("footage_received", input.jobWindowEnded
+    ? `The time for this job ran out. ${ANSWER_STAYS_ON_JOB_PAGE}` : `${AUTHORITY_ENDED_SENTENCE} ${PREPARATION_ENDED_NEXT}`);
+  if (input.hasStoredCapture || state) return input.preparationOverdue
+    ? say("footage_received", "Your video is saved. Preparing it is taking longer than usual. You don't need to send it again.")
+    : say("assessing", "We are preparing your job. Nothing is needed from you.");
+  if (!input.briefDrafted) return say("received", "We have your job and are reading what you sent.");
+  if (input.disposition === "needs_conversation")
+    return say(OPEN_QUESTIONS.decision, OPEN_QUESTIONS.headline, OPEN_QUESTIONS.operatorAction);
+  if (input.claimed === false && !input.sourceOwned && input.disposition === "qualified")
+    return say("save_account", "Save this job to your account so we can prepare it.", "Save this job to your account and verify your email.");
+  if (!input.briefConfirmed)
+    return say("confirm_brief", "Check your job description and confirm it. You can do this before or after you film.", CONFIRM_BRIEF_ACTION);
+  return say("record", "Your job is saved.", "You can add a video from your job page any time.");
+}
+
 /**
  * Pull the raw inputs off a stored request, so callers do not each re-derive
  * where the coverage block or the confirmation timestamp live.
@@ -818,6 +868,8 @@ export function taskStatusInputFrom(record: {
   sceneProgression?: TaskSceneProgression | null;
   /** `storedCompanySimulation(session, captureId) !== null`, when the caller read the capture's session. */
   simulationDelivered?: boolean;
+  /** `storedCompanyClip(session, captureId) !== null`, read the same way. */
+  videoReady?: boolean;
   stage: ReadinessStage | null;
   screening?: SceneScreening | null;
   site_task_triage?: { disposition?: string | null } | null;
@@ -861,6 +913,7 @@ export function taskStatusInputFrom(record: {
     ...(record.preparationOverdue === true ? { preparationOverdue: true } : {}),
     sceneProgression: record.sceneProgression ?? null,
     ...(record.simulationDelivered === true ? { simulationDelivered: true } : {}),
+    ...(record.videoReady === true ? { videoReady: true } : {}),
     briefDrafted: record.briefDrafted,
     briefConfirmed: Boolean(record.site_task_brief_confirmed_at),
     stage: record.stage,

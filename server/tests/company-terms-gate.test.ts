@@ -7,10 +7,15 @@
  * OFFLINE: the real routes and modules against the fake Firestore; sign-in, email delivery and the Pipeline's signed
  * reads are fakes. (The viewer gate itself, unmocked, is pinned in `robot-team-early-access.test.ts`.)
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
   DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION,
-  RATES_BEFORE_POSTING_TERMS_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION }
+  RATES_BEFORE_POSTING_TERMS_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, WEBSITE_NOTICE_TERMS_VERSION,
+  legalEffectiveAtMs }
   from "../../client/src/lib/legalAcceptance";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -31,6 +36,9 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
     dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
 });
+// A sign-in link also starts its own send as it is queued (`outbox-delivery-order.test.ts`). Here the test drives delivery.
+vi.mock("../utils/captureOutbox", async importOriginal => ({ ...await importOriginal<typeof import("../utils/captureOutbox")>(),
+  deliverOutboxRow: vi.fn(async () => undefined) }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 // Fixture strings stand for encrypted fields ("encrypted:…"); a real encrypted object (an introduction's details) is
 // decrypted by the real function with the test's master key.
@@ -71,7 +79,8 @@ vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (req: express.Req
 } }));
 vi.mock("../utils/email", () => ({ sendEmail: seams.sendEmail }));
 // The per-address limits would otherwise carry across tests from one test address.
-vi.mock("express-rate-limit", () => ({ default: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
+vi.mock("express-rate-limit", async importOriginal => ({ ...await importOriginal<typeof import("express-rate-limit")>(),
+  default: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
   savedWalkthrough: vi.fn(async () => ({ received: true, uploadState: "processing_ready" })) }));
 vi.mock("../utils/websiteScenePreview", async importOriginal => ({ ...await importOriginal<typeof import("../utils/websiteScenePreview")>(),
@@ -1036,7 +1045,7 @@ describe("T5 the withdrawal notice goes to every company the job was sent to, wh
     const planned = await sharedFakeFirestore.runTransaction(async (tx: any) => planWithdrawalCompanyNotices(tx, ID, jobDoc()));
     const to = planned.map(p => String(p.data.to)).sort();
     expect(to).toEqual([NORTH, SOUTH, EAST, WEST, QUIET, MUTED].map(record => record.email).sort());
-    expect(String(planned[0].data.body)).toMatch(/^A site has withdrawn a job you were sent on [A-Z][a-z]+ \d{1,2}, \d{4}: [A-Za-z ]+\. It is no longer listed in Find jobs\. If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now\.$/);
+    expect(String(planned[0].data.body)).toMatch(/^A site has withdrawn a job you were sent on [A-Z][a-z]+ \d{1,2}, \d{4}: [A-Za-z ]+\. It is no longer listed in Find jobs\. If you saved any copy of it, such as its job summary or its video, delete your copy now\.$/);
     const notice = (record: { email: string }) => ({ kind: WITHDRAWAL_COMPANY_KIND, requestId: ID,
       idempotencyKey: withdrawalCompanyKey(ID, sha(record.email)) });
     expect(await withdrawalNoticeIsCurrent(notice(NORTH))).toBe(true);
@@ -1061,6 +1070,20 @@ describe("Terms and Privacy 2026-12-23.2 ask no approved company to agree again"
   // do with a job changes, so the pair it accepted before still counts.
   it.each([[RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION], [REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION],
     [NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION]])("Terms %s with Privacy %s keeps seeing jobs", (terms, privacy) => {
+    expect(companyMaySeeJobs({ status: "approved", partnerRole: "deployment", termsAcceptedByUid: "uid-company",
+      termsAcceptance: { ...currentTermsAcceptance(), terms_version: terms, privacy_version: privacy } } as never)).toBe(true);
+  });
+});
+
+describe("Terms and Privacy 2027-01-02.1 ask no approved company to agree again", () => {
+  // Owner, 2026-12-24: a visit's approximate place, and a notice on the website in place of an email. Nothing a company may do
+  // with a job changes, so the pair it accepted before still counts, while they are announced and once they are in force.
+  afterEach(() => { vi.useRealTimers(); });
+  const IN_FORCE = legalEffectiveAtMs(VISIT_LOCATION_PRIVACY_VERSION);
+  it.each([IN_FORCE - 9 * 86_400_000, IN_FORCE - 1, IN_FORCE].flatMap(now => [[REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION],
+    [WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION], [NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION]]
+    .map(([terms, privacy]) => [terms, privacy, now] as const)))("Terms %s with Privacy %s keeps seeing jobs at %s", (terms, privacy, now) => {
+    vi.useFakeTimers({ toFake: ["Date"], now });
     expect(companyMaySeeJobs({ status: "approved", partnerRole: "deployment", termsAcceptedByUid: "uid-company",
       termsAcceptance: { ...currentTermsAcceptance(), terms_version: terms, privacy_version: privacy } } as never)).toBe(true);
   });

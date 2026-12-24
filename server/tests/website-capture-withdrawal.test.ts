@@ -99,3 +99,89 @@ it("retries an expired delivery lease with the same command and skips a current 
   expect(transport.calls).toHaveLength(1);
   expect(transport.calls[0].body).toEqual(websiteWithdrawalCommand("req1", withdrawal));
 });
+
+const seed = (id: string, patch: Record<string, unknown> = {}, outbox?: Record<string, unknown>) =>
+  sharedFakeFirestoreState.docs.set(`inboundRequests/${id}`, { consent_revoked: true, captureWithdrawalPending: true,
+    captureDeletionPending: true, capture_withdrawal: { ...withdrawal, requestId: id, sceneId: `site-${id}`,
+      captureId: `walkthrough-${id}`, ...patch }, ...(outbox ? { captureWithdrawalOutbox: outbox } : {}) });
+const backfillDone = () => sharedFakeFirestoreState.docs.set("automationCursors/withdrawal_forward_due_backfill",
+  { complete_at_iso: "2026-12-01T00:00:00Z" });
+const stored = (id: string) => sharedFakeFirestoreState.docs.get(`inboundRequests/${id}`) as any;
+const answerFor = (id: string, patch: Record<string, unknown> = {}) => {
+  const proof = { ...receipt(websiteWithdrawalCommand(id, stored(id).capture_withdrawal), true), ...patch } as any;
+  proof.digest = digest(proof, "digest");
+  return { status: "forwarded", value: proof };
+};
+const absent = { cloud_object_absence_verified: true, cloud_object_current_absence_status: "verified",
+  cloud_object_cleanup_receipt_digest: `sha256:${"7".repeat(64)}`, cloud_object_absence_observed_at_iso: "2026-10-06T00:00:00+00:00" };
+
+it("sends a new withdrawal at once however many acknowledged ones are waiting, and reads none of those", async () => {
+  sharedFakeFirestoreState.docs.clear(); backfillDone();
+  for (let index = 0; index < 600; index += 1)
+    seed(`a${String(index).padStart(3, "0")}`, { pipelineAcknowledged: true }, { nextAttemptAtMs: Date.now() + 3_600_000 });
+  seed("zz-new", {}, { nextAttemptAtMs: 0 });
+  sharedFakeFirestoreState.reads = 0;
+  await forwardWebsiteCaptureWithdrawals();
+  expect(transport.calls.map(call => call.body.request_id)).toEqual(["zz-new"]);
+  // The finished backfill's marker, the one due record, and its claim and result.
+  expect(sharedFakeFirestoreState.reads).toBeLessThanOrEqual(4);
+});
+it("asks hourly on the first day and daily after it, and stops once local and cloud cleanup are verified", async () => {
+  backfillDone();
+  const hour = 3_600_000, day = 24 * hour;
+  for (const [ageMs, waitMs] of [[hour, hour], [3 * day, day]]) {
+    seed("req1", { requestedAtIso: new Date(Date.now() - ageMs).toISOString() }, { nextAttemptAtMs: 0 });
+    transport.result = answerFor("req1");
+    await forwardWebsiteCaptureWithdrawals();
+    expect(stored("req1").captureWithdrawalPending).toBe(true);
+    expect(Math.round((stored("req1").captureWithdrawalOutbox.nextAttemptAtMs - Date.now()) / 60_000)).toBe(waitMs / 60_000);
+  }
+  // A legal hold keeps the record in the queue even with both cleanups verified.
+  seed("req1", { webappDeletion: { phase: "deleted" } }, { nextAttemptAtMs: 0 });
+  transport.result = answerFor("req1", { ...absent, legal_hold: true, state: "cleanup_retained_legal_hold" });
+  await forwardWebsiteCaptureWithdrawals();
+  expect(stored("req1").captureWithdrawalPending).toBe(true);
+  seed("req1", { webappDeletion: { phase: "deleted" } }, { nextAttemptAtMs: 0 });
+  transport.result = answerFor("req1", absent);
+  await forwardWebsiteCaptureWithdrawals();
+  expect(stored("req1")).toMatchObject({ captureWithdrawalPending: false, captureWithdrawalOutbox: { nextAttemptAtMs: null },
+    capture_withdrawal: { pipelineAcknowledged: true, cloudObjectAbsenceVerified: true } });
+  transport.calls = []; sharedFakeFirestoreState.reads = 0;
+  await forwardWebsiteCaptureWithdrawals();
+  expect(transport.calls).toHaveLength(0);
+  expect(sharedFakeFirestoreState.reads).toBeLessThanOrEqual(2);
+});
+// Until then the Pipeline's answer is how the deletion worker hears of a legal hold, and an upload may still land.
+it.each([[undefined], ["pending"], ["awaiting_late_upload_sweep"]])(
+  "keeps asking about a finished record while this site's own files are not deleted (%s)", async phase => {
+    if (phase) seed("req1", { webappDeletion: { phase } });
+    transport.result = answerFor("req1", absent);
+    await forwardWebsiteCaptureWithdrawals();
+    expect(stored("req1").captureWithdrawalPending).toBe(true);
+    // A hold placed since the last answer reaches the record, so the deletion stops.
+    stored("req1").captureWithdrawalOutbox.nextAttemptAtMs = 0;
+    transport.result = answerFor("req1", { ...absent, legal_hold: true, state: "cleanup_retained_legal_hold" });
+    await forwardWebsiteCaptureWithdrawals();
+    expect(stored("req1").capture_withdrawal.legalHold).toBe(true);
+  });
+it("stamps and sends records written before the due time existed, and ones the old version writes during a deploy", async () => {
+  sharedFakeFirestoreState.docs.clear();
+  seed("old-untried");
+  transport.result = { status: "failed", blocker: "down" };
+  await forwardWebsiteCaptureWithdrawals();
+  seed("old-web-during-deploy");
+  await forwardWebsiteCaptureWithdrawals();
+  expect(transport.calls.map(call => call.body.request_id)).toEqual(["old-untried", "old-web-during-deploy"]);
+  expect(stored("old-web-during-deploy").captureWithdrawalOutbox.nextAttemptAtMs).toBeGreaterThan(Date.now());
+});
+it("does not let records that can never be sent hold the head of the queue", async () => {
+  sharedFakeFirestoreState.docs.clear(); backfillDone();
+  for (let index = 0; index < 25; index += 1)
+    seed(`bad${String(index).padStart(2, "0")}`, { requestedAtIso: "not a date" }, { nextAttemptAtMs: 0 });
+  seed("zz-good", {}, { nextAttemptAtMs: 1 });
+  await forwardWebsiteCaptureWithdrawals();
+  await forwardWebsiteCaptureWithdrawals();
+  expect(transport.calls.map(call => call.body.request_id)).toEqual(["zz-good"]);
+  expect(stored("bad00").captureWithdrawalPending).toBe(true);
+  expect(stored("bad00").captureWithdrawalOutbox.nextAttemptAtMs).toBeGreaterThan(Date.now());
+});

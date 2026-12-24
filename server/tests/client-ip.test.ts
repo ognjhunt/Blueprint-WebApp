@@ -1,10 +1,14 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import express, { type Request } from "express";
 import rateLimit from "express-rate-limit";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   clientIp,
+  clientIpHash,
   clientIpRateLimitKey,
   describeClientIpResolution,
   pinClientIp,
@@ -12,6 +16,7 @@ import {
   trustProxySetting,
   type ClientIpConfig,
 } from "../utils/clientIp";
+import { isCloudflareAddress } from "../utils/cloudflareNetworks";
 
 /** A request run through Express's real req.ip getter with a synthetic socket. */
 function request(
@@ -86,7 +91,7 @@ describe("clientIp", () => {
   it("reads CF-Connecting-IP only when opted in, behind a trusted proxy, and only if it is an address", () => {
     const headers = { "x-forwarded-for": "172.70.1.1", "cf-connecting-ip": "198.51.100.7" };
     expect(clientIp(request(1, "10.1.2.3", headers), cfg(1, true))).toBe("198.51.100.7");
-    expect(clientIp(request(1, "10.1.2.3", headers), cfg(1, false))).toBe("172.70.1.1");
+    expect(clientIp(request(1, "10.1.2.3", headers), cfg(1, false))).toBe("198.51.100.7");
     expect(clientIp(request(0, "198.51.100.9", headers), cfg(0, true))).toBe("198.51.100.9");
     const forged = { "x-forwarded-for": "172.70.1.1", "cf-connecting-ip": "not-an-ip, 1.2.3.4" };
     expect(clientIp(request(1, "10.1.2.3", forged), cfg(1, true))).toBe("172.70.1.1");
@@ -101,6 +106,72 @@ describe("clientIp", () => {
   });
 });
 
+describe("isCloudflareAddress", () => {
+  it("knows Cloudflare's published ranges, v4, v6 and mapped", () => {
+    for (const ip of ["172.70.1.1", "104.16.0.1", "162.159.255.255", "131.0.72.1", "::ffff:141.101.64.5",
+      "2606:4700:10::1", "2a06:98c0:3600::103"]) expect(isCloudflareAddress(ip), ip).toBe(true);
+    for (const ip of ["198.51.100.7", "172.63.255.255", "104.32.0.1", "10.0.0.1", "2001:4860::1", "unknown", ""])
+      expect(isCloudflareAddress(ip), ip).toBe(false);
+  });
+});
+
+describe("clientIp behind Cloudflare and Render's proxy", () => {
+  // Render appends the peer it saw, a Cloudflare address, after whatever the visitor sent.
+  const chain = (cf: string, peer = "172.70.34.10", forwarded = cf) =>
+    request(1, "10.1.2.3", { "x-forwarded-for": `${forwarded}, ${peer}`, "cf-connecting-ip": cf });
+
+  it("reads the visitor from CF-Connecting-IP when the trusted peer is Cloudflare", () => {
+    expect(clientIp(chain("198.51.100.7"), cfg(1))).toBe("198.51.100.7");
+    expect(clientIp(chain("2001:4860:1234::9", "2606:4700::1"), cfg(1))).toBe("2001:4860:1234::9");
+    expect(clientIp(chain("198.51.100.7", "172.70.34.10", "203.0.113.99, 198.51.100.7"), cfg(1))).toBe("198.51.100.7");
+  });
+
+  it("ignores a header that did not come through Cloudflare, or is not one address", () => {
+    const forged = { "x-forwarded-for": "203.0.113.99, 198.51.100.7", "cf-connecting-ip": "203.0.113.99" };
+    expect(clientIp(request(1, "10.1.2.3", forged), cfg(1))).toBe("198.51.100.7");
+    expect(clientIp(chain("203.0.113.1, 203.0.113.2"), cfg(1))).toBe("172.70.34.10");
+    expect(clientIp(chain("nonsense"), cfg(1))).toBe("172.70.34.10");
+  });
+
+  it("trusts nothing with no trusted hop, even from a Cloudflare socket", () => {
+    expect(clientIp(request(0, "172.70.34.10", { "cf-connecting-ip": "203.0.113.99" }), cfg(0))).toBe("172.70.34.10");
+  });
+
+  it("gives the same answer again once pinned, also for a visitor who is on a Cloudflare address", () => {
+    for (const visitor of ["198.51.100.7", "104.28.1.9"]) {
+      const req = chain(visitor);
+      pinClientIp(cfg(1))(req, {}, () => {});
+      expect([req.ip, clientIp(req, cfg(1)), clientIp(req, cfg(0))]).toEqual([visitor, visitor, visitor]);
+    }
+  });
+});
+
+describe("every reader of the address behind Cloudflare and Render (real Express server)", () => {
+  it("gives limiters, pinned req.ip and later clientIp calls the visitor", async () => {
+    const config = cfg(1);
+    const app = express();
+    app.set("trust proxy", trustProxySetting(config));
+    app.use(pinClientIp(config));
+    app.use(rateLimit({ windowMs: 60_000, limit: 1, standardHeaders: false, legacyHeaders: false }));
+    // What measurementVendors, the daily caps and the request log call, with the production default.
+    app.get("/", (req, res) => res.json({ ip: req.ip, again: clientIp(req, cfg(1)), key: clientIpRateLimitKey(req) }));
+    const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      const get = (visitor: string) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+        { headers: { "x-forwarded-for": `${visitor}, 172.70.34.10`, "cf-connecting-ip": visitor } });
+      const first = await get("198.51.100.7");
+      expect(await first.json()).toEqual({ ip: "198.51.100.7", again: "198.51.100.7", key: "198.51.100.7" });
+      // Two strangers behind one Cloudflare edge no longer share a quota.
+      expect((await get("198.51.100.8")).status).toBe(200);
+      expect((await get("198.51.100.7")).status).toBe(429);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
 describe("clientIpRateLimitKey", () => {
   afterEach(() => {
     delete process.env.BLUEPRINT_TRUST_PROXY_HOPS;
@@ -112,6 +183,24 @@ describe("clientIpRateLimitKey", () => {
     const b = clientIpRateLimitKey(request(0, "2001:4860:1234:56ff::2"));
     expect(a).toBe(b);
     expect(a).toContain("/56");
+  });
+
+  it("is what every route counts by, so no limit is reset by moving to the next IPv6 address", () => {
+    const routes = join(import.meta.dirname, "../routes");
+    const bare = readdirSync(routes, { recursive: true, encoding: "utf8" }).filter(name => name.endsWith(".ts"))
+      .filter(name => /\breq\.ip\b|\bclientIp\(req\)/.test(readFileSync(join(routes, name), "utf8").replace(/^\s*(?:\/\/|\*).*$/gm, "")));
+    expect(bare).toEqual([]);
+  });
+});
+
+describe("clientIpHash", () => {
+  it("keeps an address in a record only under the server's own key", () => {
+    const hash = clientIpHash(request(0, "198.51.100.7"));
+    expect(hash).toMatch(/^[a-f0-9]{16}$/);
+    expect(clientIpHash(request(0, "::ffff:198.51.100.7"))).toBe(hash);
+    expect(clientIpHash(request(0, "198.51.100.8"))).not.toBe(hash);
+    // Four billion addresses are quickly tried against a plain hash.
+    expect(hash).not.toBe(createHash("sha256").update("198.51.100.7").digest("hex").slice(0, 16));
   });
 });
 
@@ -158,22 +247,24 @@ describe("pinClientIp + a default-keyed limiter (real Express server)", () => {
 });
 
 describe("describeClientIpResolution", () => {
-  it("summarises the chain without logging it", () => {
+  it("says whether the visitor was found, without any address", () => {
     const req = request(1, "10.1.2.3", {
       "x-forwarded-for": "198.51.100.7, 172.70.1.1",
       "cf-connecting-ip": "198.51.100.7",
       "cf-ray": "abc-IAD",
     });
-    expect(describeClientIpResolution(req, cfg(1))).toEqual({
+    const sample = describeClientIpResolution(req, cfg(1));
+    expect(JSON.stringify(sample)).not.toMatch(/198\.51|172\.70/);
+    expect(sample).toEqual({
       event: "client_ip_resolution_sample",
       trustProxyHops: 1,
       trustCfConnectingIp: false,
-      resolvedIp: "172.70.1.1",
+      resolvedIsCloudflare: false,
       forwardedForEntries: 2,
-      resolvedIsLeftmostForwardedFor: false,
+      resolvedIsLeftmostForwardedFor: true,
       cfRayPresent: true,
       cfConnectingIpPresent: true,
-      cfConnectingIpMatchesResolved: false,
+      cfConnectingIpMatchesResolved: true,
     });
   });
 });

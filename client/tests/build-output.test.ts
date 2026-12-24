@@ -162,6 +162,13 @@ describe("build output", () => {
     }
   });
 
+  // Every page runs this one script before a press works. It was 214 kB while the visit counter pulled in the offer-terms
+  // code (159 kB without, 2026-12-24). A bigger one needs a reason: take what it needs from a small file of its own.
+  it("keeps the first script small", () => {
+    const entry = fs.readFileSync(distPath("index.html"), "utf8").match(/src="\/(assets\/index-[^"]+\.js)"/)?.[1];
+    expect(fs.statSync(distPath(entry!)).size).toBeLessThan(180_000);
+  });
+
   // The server sends these to a client that takes brotli (`serveStatic`), and Cloudflare passes them on as they are.
   it("writes a brotli copy beside every built script and stylesheet that brotli shrinks, which decompresses to the file", () => {
     const assets = distPath("assets");
@@ -637,7 +644,12 @@ describe("build output", () => {
     expect(home).toMatch(/<link[^>]*rel="preload"[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*>/);
     expect(home).toMatch(/<link[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*fetchpriority="high"/);
     expect(home.match(/<video\b/g)).toHaveLength(6);
-    expect(home).toContain('poster="/example-clip-posters/pack-orders.webp"');
+    // No video carries its poster in the page: a phone would download it beside the scripts though the card is below the
+    // fold. A wide screen draws it behind the video from the inlined rules.
+    expect(home).not.toMatch(/<video\b[^>]*poster=/);
+    expect(home).toContain("--poster:url(/example-clip-posters/pack-orders.webp)");
+    expect(home).toMatch(/<link[^>]*media="\(min-width: 801px\)"[^>]*href="\/example-clip-posters\/pack-orders\.webp"|<link[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*media="\(min-width: 801px\)"/);
+    expect(home).toMatch(/<style data-critical-css>[\s\S]*\.clip-postered[\s\S]*<\/style>/);
     expect(home).not.toMatch(/<video\b[^>]*autoplay/i);
     expect(home).not.toMatch(/<video\b[^>]*preload="auto"/);
     expect(home).not.toContain("<source");

@@ -190,7 +190,7 @@ it("runs the check with what the video shows, keeps the video with the check, an
       // The answer says the video was used, so the page never claims it for an answer made without it.
       expect(withVideo.headers.get("x-job-check-video")).toBe("used");
       const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
-      expect(sent.input).toBe("Return JSON. Task: " + JSON.stringify({ task, video: seen }));
+      expect(sent.input.at(-1).content).toBe("Return JSON. Task: " + JSON.stringify({ task, video: seen }));
       expect(claimJobCheckVideo).toHaveBeenCalledWith(VIDEO);
 
       // A video that was not read, or an id that is not one, leaves the check exactly as it is without a video.
@@ -198,7 +198,7 @@ it("runs the check with what the video shows, keeps the video with the check, an
       expect(unread.status).toBe(200);
       expect(unread.headers.get("x-job-check-video")).toBeNull();
       expect((await check("not-an-id")).status).toBe(200);
-      for (const call of provider.mock.calls.slice(1)) expect(JSON.parse(String(call[1]?.body)).input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
+      for (const call of provider.mock.calls.slice(1)) expect(JSON.parse(String(call[1]?.body)).input.at(-1).content).toBe("Return JSON. Task: " + JSON.stringify({ task }));
       expect(claimJobCheckVideo).toHaveBeenCalledTimes(1);
 
       // The video's record could not be read just now. The check still answers from the words, and says the video was
@@ -207,7 +207,7 @@ it("runs the check with what the video shows, keeps the video with the check, an
       const later = await check(VIDEO);
       expect(later.status).toBe(200);
       expect(later.headers.get("x-job-check-video")).toBe("unavailable");
-      expect(JSON.parse(String(provider.mock.calls.at(-1)![1]?.body)).input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
+      expect(JSON.parse(String(provider.mock.calls.at(-1)![1]?.body)).input.at(-1).content).toBe("Return JSON. Task: " + JSON.stringify({ task }));
 
       // A page loaded before the notice named a video still sends the earlier version. Its words cover a check without a
       // video, so that check is taken and recorded under the version pressed; with a video it is not.

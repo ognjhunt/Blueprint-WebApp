@@ -60,6 +60,8 @@ it("withdraws through the shared effect and reports uploads stopped with deletio
   expect(stored()).toMatchObject({ consent_revoked: true, future_processing_allowed: false, workspace_task: { paused: true },
     deployment_shift_due_at_ms: 0,
     briefReviewPending: false, capture_coverage_pending: false, captureWithdrawalPending: true, captureDeletionPending: true,
+    // Due from the start of time: the forwarder reads by due time, so without one it would not be read at all.
+    captureWithdrawalOutbox: { nextAttemptAtMs: 0 },
     request: { consent_attestation: { granted: false } },
     capture_withdrawal: { requestedBy: "signed_owner_link", requestId: "fixture", sceneId: "site-fixture",
       captureId: "walkthrough-fixture", deletionConfirmed: false, webappDeletion: { phase: "pending" } } });
@@ -94,6 +96,17 @@ it("refuses film, supplement, expired and forged links", async () => {
     expect((await read(link)).status).toBe(status);
   }
   expect(stored().consent_revoked).toBeUndefined();
+});
+
+// The page "Send a new video" leaves the owner on offers "Stop using my video"; its link carries the video it updates.
+it("withdraws from the owner's new-video link, and reads the withdrawal back on it", async () => {
+  const link = createCaptureUploadToken({ requestId: "fixture", captureId: `supplement-${"a".repeat(40)}`, sceneId: "site-fixture",
+    scope: "owner", ttlSeconds: 100, supplement: { parent_capture_id: "walkthrough-fixture", parent_bundle_digest: "sha256:parent",
+      parent_manifest_uri: "gs://fixture/manifest.json", coverage_digest: "sha256:coverage" } });
+  expect((await read(link)).status).toBe(200);
+  expect((await post(link)).status).toBe(202);
+  expect(stored()).toMatchObject({ consent_revoked: true, capture_withdrawal: { captureId: "walkthrough-fixture" } });
+  expect(await (await read(link)).json()).toMatchObject({ withdrawn: true });
 });
 
 it("returns 404 for a link to a job that no longer exists", async () => {

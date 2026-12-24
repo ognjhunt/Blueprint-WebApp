@@ -21,7 +21,14 @@ export interface SimulationReadyNoticeMarker {
   /** When no row could be owed, and why: the job's closed reason (`teamJobAccess`) at that moment. */
   closedAtIso: string | null;
   closedReason: string | null;
+  /** Set on a marker written while simulation is switched off, when an earlier video's simulation was already open to
+   * companies: the withdrawal notice still asks them to delete it (`withdrawalCompanyNotice.ts`). */
+  earlierOpenToCompanies?: true;
 }
+
+/** Whether this marker, or the one it replaced, is of a simulation companies could open. */
+export const simulationWasOpenToCompanies = (marker: Partial<SimulationReadyNoticeMarker> | null | undefined): boolean =>
+  Boolean(marker) && (marker!.closedReason !== "simulation_switched_off" || marker!.earlierOpenToCompanies === true);
 
 /** The marker `recordWebsiteCompanySimulation` writes when it first stores a simulation for the job's capture. */
 export function owedSimulationReadyNotice(params: { captureId: string; simulationRevision: string; atIso: string }): SimulationReadyNoticeMarker {

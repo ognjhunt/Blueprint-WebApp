@@ -183,7 +183,7 @@ it("launch-only loop ticks enabled coverage review without broad automation and 
     expect(authority.coverageTick).not.toHaveBeenCalled();
     vi.stubEnv("BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED", "true");
     await vi.advanceTimersByTimeAsync(55_000);
-    expect(authority.coverageTick).toHaveBeenCalledExactlyOnceWith(2, { notifyOwner: false });
+    expect(authority.coverageTick).toHaveBeenCalledExactlyOnceWith(10, { notifyOwner: false });
     stop();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(authority.coverageTick).toHaveBeenCalledTimes(1);

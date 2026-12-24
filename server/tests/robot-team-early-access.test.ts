@@ -26,7 +26,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     authAdmin: {
       verifyIdToken: async (token: string) => {
         const claims = tokens.get(token);
-        if (!claims) throw new Error("invalid token");
+        if (!claims) throw Object.assign(new Error("invalid token"), { code: "auth/argument-error" });
         return claims;
       },
     },
@@ -34,6 +34,9 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
   };
 });
+// A sign-in link also starts its own send as it is queued (`outbox-delivery-order.test.ts`). Here the test drives delivery.
+vi.mock("../utils/captureOutbox", async importOriginal => ({ ...await importOriginal<typeof import("../utils/captureOutbox")>(),
+  deliverOutboxRow: vi.fn(async () => undefined) }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../utils/slack", () => ({ notifySlackRobotTeamAccessApplication: slack }));
 vi.mock("../utils/email", () => ({ sendEmail }));
@@ -44,7 +47,8 @@ const companyCheck = vi.hoisted(() => vi.fn(async (record: { email: string }) =>
 }));
 vi.mock("../utils/companyCheck", () => ({ checkNewCompanyApplication: companyCheck }));
 // The per-address limit would otherwise carry across tests from one address.
-vi.mock("express-rate-limit", () => ({
+vi.mock("express-rate-limit", async importOriginal => ({
+  ...await importOriginal<typeof import("express-rate-limit")>(),
   default: () => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 

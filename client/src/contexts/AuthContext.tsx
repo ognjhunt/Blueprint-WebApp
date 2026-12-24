@@ -12,6 +12,7 @@ import { BROWSE_JOBS_PATH, isApprovedDeploymentCompany } from "@/lib/robotTeamAc
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { schedulePostLoadIdleTask } from "@/lib/idleTask";
 import { clearCompanyNoteDrafts } from "@/lib/companyNoteDraft";
+import { readSession, removeSession, saveSession, SITE_DATA_NEEDED } from "@/lib/sessionValue";
 
 interface AuthContextType {
   currentUser: FirebaseUser | null;
@@ -835,11 +836,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function beginGoogleRedirect(firebase: FirebaseClientModule) {
-    sessionStorage.setItem("googleRedirectPending", "1");
+    if (!saveSession("googleRedirectPending", "1")) throw new Error(SITE_DATA_NEEDED);
     try {
       await firebase.startGoogleSignInRedirect();
     } catch (error) {
-      sessionStorage.removeItem("googleRedirectPending");
+      removeSession("googleRedirectPending");
       throw error;
     }
   }
@@ -881,7 +882,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function completeGoogleRedirect() {
-    if (operatorQaAuth.enabled || sessionStorage.getItem("googleRedirectPending") !== "1") return;
+    if (operatorQaAuth.enabled || readSession("googleRedirectPending") !== "1") return;
     try {
       const firebase = await loadFirebaseClientModule();
       const user = await firebase.getGoogleRedirectUser() || firebase.auth.currentUser;
@@ -895,7 +896,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (mapped as Error & { code?: string }).code = error.code;
       throw mapped;
     } finally {
-      sessionStorage.removeItem("googleRedirectPending");
+      removeSession("googleRedirectPending");
     }
   }
 

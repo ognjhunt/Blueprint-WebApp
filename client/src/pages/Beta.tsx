@@ -4,11 +4,13 @@ import { LineIcon } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
 import { COMPANY } from "@/data/company";
 import { POSTING_OPEN } from "@/lib/client-env";
+import type { QuestionsSection } from "@/lib/measurementContract";
 import { EVERYDAY_ANSWERS, FREE_FOR_EVERYONE, HOME_US_ONLY, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, SITE_ACTION, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/seoStructuredData";
 import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
+import { simulationOn } from "@/lib/simulationRequest";
 
-type Group = { id: string; title: string; rows: Array<{ key: string; label: string; value: ReactNode }> };
+type Group = { id: QuestionsSection; title: string; rows: Array<{ key: string; label: string; value: ReactNode }> };
 
 /**
  * Questions: the one details screen for the public pages, in short labelled rows: checking a task privately, what a site pays (nothing), the job
@@ -16,11 +18,13 @@ type Group = { id: string; title: string; rows: Array<{ key: string; label: stri
  * index of the groups on the left, each group's rows on the right; the footer's About lands on "Who we are".
  */
 export default function Beta() {
+  // Simulation is switched off (owner, 2026-12-24): the packet's rows name none.
+  const simulation = simulationOn();
   const postedJobGroups: Group[] = [
     { id: "job-packet", title: "Your job packet", rows: [
-      { key: "packet", label: "What's in it", value: "Your description and answers, a first look and any video you add. With a video, a company can ask for a simulation." },
-      { key: "first-look", label: "First look", value: "An estimate of which robots could fit, based on published specs and prior use." },
-      { key: "limits", label: "Simulation", value: "A simulation helps companies review your job. It does not certify performance or safety." },
+      { key: "packet", label: "What's in it", value: `Your description and answers, a first look and any video you add.${simulation ? " With a video, a company can ask for a simulation." : ""}` },
+      { key: "first-look", label: "First look", value: `An estimate of which robots could fit, based on published specs and prior use.${simulation ? "" : " It does not certify performance or safety."}` },
+      ...(simulation ? [{ key: "limits", label: "Simulation", value: "A simulation helps companies review your job. It does not certify performance or safety." }] : []),
     ] },
     { id: "deployment-companies", title: "Deployment companies", rows: [
       { key: "responses", label: "Responses", value: `A company can choose ${EVERYDAY_ANSWERS}. We can't promise any will say yes.` },
@@ -106,7 +110,7 @@ export default function Beta() {
             <h2 id={`${group.id}-title`}>{group.title}</h2>
             <dl className="b-facts">{group.rows.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
           </section>)}
-          <BareButton href={`${POST_PATH}?source=beta`}>{SITE_ACTION}</BareButton>
+          <BareButton href={POST_PATH}>{SITE_ACTION}</BareButton>
         </div>
       </div>
     </>

@@ -59,6 +59,8 @@ import { brandedEmail, CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { isValidEmailAddress } from "./validation";
 import { commercialUnsubscribeUrl, emailAddressIsBlocked } from "./email-suppression";
 import { getOpsAutomationLeaderLease } from "./automationLeaderLease";
+import { trackBackgroundWork } from "./gracefulShutdown";
+import { readWorkerHeartbeat } from "./workerHeartbeat";
 import { accountNoticeDigest, accountNoticeDispatchBlocker, type AccountNoticeContext } from "./accountNotice";
 import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext } from "./robotTeamAccessNotificationAuthority";
 import { loadIsInternalTestJob } from "./internalTestJob";
@@ -485,6 +487,13 @@ export async function deliverOutbox(params?: {
   catch (error) { logger.warn({ error }, "Could not decide the held introduction emails; the next pass will"); }
   const nowMs = Date.now();
   const rows = await dueRows("pending", limit, nowMs);
+  // A sign-in link expires 15 minutes after it is asked for and sorts behind every job alert by id, so one still waiting
+  // (its own send failed) goes first. Two equality filters: no composite index.
+  try {
+    const links = await db.collection(CAPTURE_OUTBOX_COLLECTION).where("status", "==", "pending")
+      .where("kind", "==", "robot_team_sign_in_link").limit(limit).get();
+    rows.unshift(...links.docs.filter(doc => attemptIsDue(doc.data(), nowMs)));
+  } catch (error) { logger.warn({ error }, "Could not read the waiting sign-in links first"); }
   // Re-sends come after first sends, and a failure to read them stops neither.
   try { rows.push(...await dueRows("unknown", limit, nowMs)); }
   catch (error) { logger.warn({ error }, "Could not read the outbox rows that await a re-send"); }
@@ -508,6 +517,18 @@ export async function deliverOutbox(params?: {
   }));
 
   return summary;
+}
+
+/**
+ * Send the one row just queued for someone who is waiting for it, without waiting for the pump or for the rows that sort
+ * ahead of it. The same claim, checks and provider key as a pass, so a pass running at the same moment sends nothing twice.
+ */
+export async function deliverOutboxRow(key: string): Promise<void> {
+  if (isPullRequestPreview() || !db) return;
+  const row = await db.collection(CAPTURE_OUTBOX_COLLECTION).doc(key).get();
+  if (!row.exists) return;
+  await deliverRow(row as FirebaseFirestore.QueryDocumentSnapshot, deliveryRuntime(),
+    { examined: 0, sent: 0, failed: 0, exhausted: 0 });
 }
 
 /**
@@ -830,11 +851,21 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
 /** Brief reviews per pump pass. Each claim may call a model, so it stays small. */
 export const PUMP_BRIEF_REVIEW_BATCH = 2;
 
+/** How long one pump pass keeps taking further pages of a backlog: under the minute until the next tick. */
+const PUMP_BACKLOG_MS = 45_000;
+
 async function deliverPendingNotifications(shouldStop?: () => boolean): Promise<OutboxDeliverySummary> {
-  const summary = await deliverOutbox({ limit: PUMP_DELIVERY_BATCH, concurrency: outboxSendConcurrency(), shouldStop }).catch(error => {
-    logger.warn({ error }, "Outbox pump pass failed");
-    return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
-  });
+  const summary: OutboxDeliverySummary = { examined: 0, sent: 0, failed: 0, exhausted: 0 };
+  const startedMs = Date.now();
+  let page: OutboxDeliverySummary;
+  // A further page only after a full one that sent something: with the provider or the store failing, one page a tick.
+  do {
+    page = await deliverOutbox({ limit: PUMP_DELIVERY_BATCH, concurrency: outboxSendConcurrency(), shouldStop }).catch(error => {
+      logger.warn({ error }, "Outbox pump pass failed");
+      return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
+    });
+    for (const key of ["examined", "sent", "failed", "exhausted"] as const) summary[key] += page[key];
+  } while (page.examined >= PUMP_DELIVERY_BATCH && page.sent > 0 && !shouldStop?.() && Date.now() - startedMs < PUMP_BACKLOG_MS);
   if (shouldStop?.()) return summary;
   // The optional text alerts' own outbox (`textOutbox.ts`), after the emails they mirror; nothing while the feature is off.
   const { textAlertsEnabled } = await import("./textAlerts");
@@ -870,6 +901,16 @@ export async function runOutboxPumpPass(): Promise<OutboxDeliverySummary> {
 }
 
 /**
+ * The video reading queue belongs to the worker: a large video is re-encoded wherever it is read, and this process has
+ * the visitors to answer. It reads here only while the worker's heartbeat is not fresh or does not say it reads them.
+ */
+async function readVideosUnlessWorkerDoes(): Promise<void> {
+  const worker = await readWorkerHeartbeat();
+  if (worker.status === "fresh" && worker.siteVideoReading) return;
+  await (await import("./captureCoverageQueue")).tickCoverageReviews();
+}
+
+/**
  * Deliver the outbox on a timer from the web process.
  *
  * The scheduler lane above only runs where the ops scheduler runs, and the
@@ -877,8 +918,9 @@ export async function runOutboxPumpPass(): Promise<OutboxDeliverySummary> {
  * launch-forward worker. Without this, a message waited for someone to reopen
  * a capture page, and a robot team's result email waited forever. The shared
  * automation leader lease keeps two processes from delivering at once. For the
- * same reason the pump also drains pending brief reviews and ticks the
- * coverage queue (which applies BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED itself).
+ * same reason the pump also drains pending brief reviews, and ticks the
+ * coverage queue (which applies BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED itself)
+ * when the worker cannot (`readVideosUnlessWorkerDoes`).
  *
  * The function it returns stops the pump: no new pass or row starts, and its
  * promise settles once the rows being sent and the review being read are done
@@ -908,7 +950,8 @@ export function startOutboxPump(intervalMs = 60_000): () => Promise<void> {
       track(deliverPendingNotifications(() => stopping), () => { delivering = false; });
     }
     if (!reviewing) {
-      track(import("./captureCoverageQueue").then(module => module.tickCoverageReviews()), () => undefined);
+      // Waited for at shutdown as background work, not by this pump's stop: a long reading must not hold the lease.
+      void trackBackgroundWork(readVideosUnlessWorkerDoes()).catch(() => undefined);
       reviewing = true;
       track(recoverPendingBriefs(), () => { reviewing = false; });
     }

@@ -10,6 +10,7 @@
  * Any physical pilot is agreed directly between the site and the deployment
  * company. Fullshift takes no cut of it and charges nothing for it.
  */
+import { simulationOn } from "./simulationRequest";
 
 /*
  * No price lives here. The old $99 entry price and the Stripe top-up minimum
@@ -36,13 +37,16 @@ export const pilotReplacementPolicy =
 export const siteAssessment = {
   amount: betaFeeUsd,
   unit: "during the beta",
-  summary: "One job packet for one recurring job at one site: a first look at which robots could fit and a simulation of the site.",
-  covers: [
+  // Read where used: simulation is switched off (owner, 2026-12-24), and a test can turn it on.
+  get summary() {
+    return `One job packet for one recurring job at one site: a first look at which robots could fit${simulationOn() ? " and a simulation of the site" : ""}.`;
+  },
+  get covers() { return [
     "Your description of the job, drafted from your video if you leave it empty.",
     "A first look on paper: the robot most likely to fit, from published specifications and where it has been used.",
-    "A simulation of your site, built from your video, whatever the kind of job.",
+    ...(simulationOn() ? ["A simulation of your site, built from your video, whatever the kind of job."] : []),
     "With your permission, a summary of your job shared with deployment companies we approve; any work is agreed between you and the company.",
-  ],
+  ]; },
   allIn:
     "Free for everyone. Nothing is charged today.",
   bounded: "A bounded estimate for your job, with its evidence limits; it never certifies physical performance or safety. You choose and approve any pilot terms.",

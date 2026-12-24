@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
+import { sharedOpenNowScan, refreshSharedOpenNowScan } from "./openNowDemand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
 import { jobTitleForDisplay, type LibraryJobStage, type PublicLiveJob, type TaskBrowseCard, type TaskCardDetail } from "../../client/src/types/taskBrowse";
@@ -35,7 +37,8 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
   const access = decided && "listed" in decided ? decided : teamJobAccess(record, decided as TeamJobAccessContext | undefined);
   if (!access.listed) return null;
   const raw = record as unknown as Record<string, any>;
-  const ready = access.evaluationAvailable;
+  // While simulation is switched off (owner, 2026-12-24) a listed job with its video is finished, with no package.
+  const ready = access.evaluationAvailable || !simulationOn() && access.reason === "simulation_not_ready";
   const captured = Boolean(raw.capture_privacy_screen?.screened_at_iso || raw.capture_coverage
     || record.pipeline?.artifacts?.worldlabs_world_manifest_uri);
   // No price, not even 0: no price is stated anywhere (owner, 2026-11-12). The card's old `costUsd` went on 2026-11-19.
@@ -63,12 +66,14 @@ const NO_SIMULATION_ENDINGS: ReadonlySet<string> = new Set(["preparation_failed"
  */
 export async function libraryJobStage(id: string, record: Record<string, any>): Promise<LibraryJobStage | null> {
   try {
-    if (record?.pipeline?.artifacts?.worldlabs_world_manifest_uri) return "simulation_built";
+    if (simulationOn() && record?.pipeline?.artifacts?.worldlabs_world_manifest_uri) return "simulation_built";
     const [{ siteWalkthroughIdentity, savedWalkthrough }, { loadJobOutlookDecision }] = await Promise.all([
       import("./siteWalkthrough"), import("./jobOutlook")]);
     const walkthrough = await savedWalkthrough(siteWalkthroughIdentity(id, record));
     if (!walkthrough) return null;
     if (!walkthrough.received) return "no_video";
+    // Switched off (owner, 2026-12-24): a job with a video has no stage to label.
+    if (!simulationOn()) return null;
     const decision = await loadJobOutlookDecision(id);
     if (!decision.certain) return null;
     const { phase } = decision.outlook;
@@ -76,6 +81,8 @@ export async function libraryJobStage(id: string, record: Record<string, any>): 
     // A job whose simulation waits for a company to ask (owner, 2026-11-28), and one for which none can be asked now.
     if (phase === "building" && decision.outlook.reason === "simulation_on_request") return "simulation_on_request";
     if (phase === "building" && decision.outlook.reason === "simulation_not_built") return "no_simulation";
+    // Started from a video the site has since replaced, and none from the new one: no label is true of it.
+    if (phase === "building" && decision.outlook.reason === "simulation_from_earlier_video") return null;
     if (phase === "building") return "simulation_building";
     if (phase === "reading" || phase === "waiting_on_site") return "video_received";
     // A recorded ending after which nothing more is built; a hold (which may resume) keeps no label.
@@ -164,7 +171,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
         categoryTitle: jobTitleForDisplay(card.title) }),
       headlineFacts: rateInWords(readJobFacts(record)), ...keyFactsOf(fit) };
   }
-  const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
+  const simulationDownloadAvailable = simulationOn() && Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings, jobBrief] = await Promise.all([
     companyPlaceOf(record),
     simulationDownloadAvailable ? "simulation_built" as const : libraryJobStage(card.id, record),
@@ -264,8 +271,9 @@ export function publicLiveJobRef(id: string): string | null {
 /** The job a public reference names, while it is still listed; null otherwise. Read for an approved company only. */
 export async function resolvePublicLiveJobRef(ref: string): Promise<string | null> {
   if (!db || !PUBLIC_LIVE_JOB_REF.test(ref)) return null;
+  // Ids only: the reference is a hash of the id. The job's page reads the record it needs and checks access on it.
   const snapshot = await db.collection("inboundRequests")
-    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).select().get();
   const match = snapshot.docs.find(doc => publicLiveJobRef(doc.id) === ref);
   return match ? match.id : null;
 }
@@ -287,7 +295,7 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
       readerKind: jobReadingOf(raw)?.kind ?? null, categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
     const ref = publicLiveJobRef(doc.id);
     return { ...(ref ? { ref } : {}), kind, kindKey, country: await countryOf(raw).catch(() => null),
-      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: Boolean(storedCompanySimulation(session, captureId)) };
+      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: simulationOn() && Boolean(storedCompanySimulation(session, captureId)) };
   }));
   return jobs.filter((job): job is PublicLiveJob => job !== null)
     .sort((a, b) => b.postedOn.localeCompare(a.postedOn) || a.kind.localeCompare(b.kind));
@@ -298,8 +306,17 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
  * so never an internal test job, a withdrawn job or a card), each reduced to its kind and its US state code. Used only to
  * be counted: the rows never leave the server.
  */
-export async function listOpenNowRows(): Promise<OpenNowRow[]> {
-  return (await listOpenNowEntries()).map(entry => entry.row);
+export async function listOpenNowRows(options: { shared?: boolean } = {}): Promise<OpenNowRow[]> {
+  const { atMs, entries } = options.shared ? await sharedOpenNowEntries() : await readOpenNow();
+  // When the jobs were read, for the counts' own ten minutes (`cachedOpenNowDemand`); not one of the rows.
+  return Object.defineProperty(entries.map(entry => entry.row), "readAtMs", { value: atMs });
+}
+
+/** The listed jobs as "Open now" and the public pages' count share them (`sharedOpenNowScan`). */
+export const sharedOpenNowEntries = () => sharedOpenNowScan(readOpenNow);
+export const refreshOpenNowEntries = () => refreshSharedOpenNowScan(readOpenNow);
+async function readOpenNow() {
+  return { atMs: Date.now(), entries: await listOpenNowEntries() };
 }
 
 /**

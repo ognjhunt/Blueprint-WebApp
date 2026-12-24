@@ -37,6 +37,13 @@ npm run deploy:rollback -- --target <last-known-good-sha> --verify-command "npm 
 
 The rollback helper creates non-destructive revert commits, merged pull requests included, and refuses to run on a dirty worktree. It deploys nothing: open a pull request with the commits, and once it is live check that `https://tryblueprint.io/version.json` names the rollback commit and `https://tryblueprint.io/health/ready` answers 200. Incident owner, customer-comms, takedown, and closeout requirements are in [docs/beta-ops-incident-runbook-2026-07-08.md](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
 
+Prefer a fix forward over a rollback to a release from before 2026-12-24. On that older code, anyone who accepted the Terms and Privacy dated 2027-01-02.1 has to accept again, a page opened before the rollback has to be reloaded before it can post or sign up, and links in job-update emails sent in the last day stop working. After going forward again, delete the document `automationCursors/unpublished_video_due_backfill` once, so that a video uploaded on the older code and never sent on is still noticed.
+
+Simulation is switched off in code (`SIMULATION_ENABLED` in `client/src/lib/simulationRequest.ts`, 2026-12-24). Before a rollback past that switch, or before turning it on again:
+
+- Nothing it stopped starts again by itself, and those jobs would then tell their site that the simulation failed. List the `taskEvaluationSceneIntakes` whose `blocker` is `simulation_switched_off` and the jobs whose preparation ended as `budget_exhausted` while it was off, and decide for each.
+- The older code does not know the pictures kept at `taskThumbnails/{job}.simulation_render`, so a withdrawal it handles leaves them stored. After a rollback, delete the ones whose job is withdrawn.
+
 - Client build: Vite (`dist/public`)
 - Server build: esbuild bundle from `server/index.ts` (`dist/index.js`)
 - Runtime start command:
@@ -64,6 +71,12 @@ The repo includes [render.yaml](render.yaml) for the deployment.
   The deploy job reads both services from Render and fails unless each start
   command matches, `autoDeploy` is "no" and the branch is `main`
   (`.github/workflows/deploy.yml`).
+- Longer shutdown wait: optional, and in this order on the web service and the
+  worker. First set `maxShutdownDelaySeconds` to 300 through Render's API
+  (update service; that one field, not a sync of the whole file) and check that
+  the service reports it. Only then set `BLUEPRINT_SHUTDOWN_GRACE_MS=295000`.
+  The variable alone does harm: Render still stops the process after 30 seconds
+  while it plans for 295. With neither, the 25-second stop works as it is.
 - ffmpeg: Render's native Node runtime has no system ffmpeg, so the server uses
   the exact-pinned `ffmpeg-static` package, whose install script downloads the
   binary during `npm ci` (the build fails if that download fails). It strips
@@ -118,6 +131,10 @@ Gemini binding (`GEMINI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`,
 proxy placeholder into Render. The existing readiness check refuses an enabled
 but unkeyed reader; worker startup reports only the key-presence boolean.
 
+The worker does the video readings. Its heartbeat says so
+(`site_video_reading`), and the web process reads videos itself only while that
+heartbeat is stale or does not say it, which is why both still need the key.
+
 With that lane enabled, the existing launch-forward worker drains retained
 site-assessment and coverage intents even while the broader ops scheduler is
 off. Coverage recovery reuses the retained footage reading to draft the brief,
@@ -133,47 +150,39 @@ video analysis works live. Service health alone does not prove a video was read.
 ## Client IP behind proxies
 
 Every per-IP rate limit (the global, auth and public job pages limiters in
-`server/index.ts`, the route-level limiters, and the inbound
-request's IP hash) and the `ip` field of every request log line use the
-address resolved by `server/utils/clientIp.ts`. `pinClientIp` makes `req.ip`
-that same address for the rest of the request, so a limiter on the default
-key and one using `clientIpRateLimitKey` agree.
+`server/index.ts`, the route-level limiters, the daily caps and the inbound
+request's own limit) uses the address resolved by `server/utils/clientIp.ts`.
+`pinClientIp` makes `req.ip` that same address for the rest of the request, so a
+limiter on the default key and one using `clientIpRateLimitKey` agree. A request
+log line holds no address and no user agent, and a job record keeps the address
+only as a keyed hash (`clientIpHash`).
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `BLUEPRINT_TRUST_PROXY_HOPS` | `1` in production, `0` elsewhere | Proxies trusted from the right of `X-Forwarded-For`. An integer 0–5; anything else logs `trust_proxy_hops_invalid` and keeps the default. |
-| `BLUEPRINT_TRUST_CF_CONNECTING_IP` | off | `1` reads the visitor from `CF-Connecting-IP` (when at least one hop is trusted and the value is a single address). |
+| `BLUEPRINT_TRUST_CF_CONNECTING_IP` | off | `1` reads the visitor from `CF-Connecting-IP` whatever the peer (when at least one hop is trusted and the value is a single address). Only needed if the peer is not a Cloudflare address. |
 
-Why the default is one hop: the evidence in this repo shows Render's proxy as
-the only proxy we operate. `tryblueprint.io` DNS is served by Namecheap
-(`docs/runbooks/resend-email.md`, setup evidence 2026-09-23), not by a
-Cloudflare zone; `render.yaml` and this file configure no CDN or proxy; and
-nothing in the server read a Cloudflare header before this change. Cloudflare
-appears only for the Paperclip tunnel (the CSP's `cdnjs` script host, which nothing
-loaded, was removed on 2026-12-02). That is
-repo evidence, not a production observation, and Render's own edge is not
-visible from here, so confirm it once after deploy:
+Render sits behind Cloudflare, so the peer Render's proxy appends to
+`X-Forwarded-For` is a Cloudflare address. The visitor is then read from
+`CF-Connecting-IP`: only when at least one hop is trusted and that peer is in
+Cloudflare's published ranges (`server/utils/cloudflareNetworks.ts`), so a
+header sent by anyone else is ignored. The one hop stays the default. Confirm it
+once after deploy:
 
-1. From a machine whose public address you know (check it at any "what is my
-   IP" page), load any page on `https://tryblueprint.io` once.
+1. Load any page on `https://tryblueprint.io` once.
 2. In the Render web service logs, find the first `client_ip_resolution_sample`
    line after the deploy (one per process, from the first non-`/health`
-   request carrying `X-Forwarded-For`), or your own request's `ip` field.
+   request carrying `X-Forwarded-For`). It holds no address.
 3. Read it:
-   - `resolvedIp` equals your address: the setting is right. Nothing to do.
-   - `resolvedIp` is a proxy address, `forwardedForEntries` is 2 or more, and
-     `resolvedIsLeftmostForwardedFor` is false: there is one more proxy than
-     trusted. Set `BLUEPRINT_TRUST_PROXY_HOPS` to the hop count that reaches
-     your address (usually 2) and redeploy.
-   - `cfRayPresent` is true and `cfConnectingIpPresent` is true with
-     `cfConnectingIpMatchesResolved` false: Cloudflare is in the path. Either
-     raise the hop count as above, or set `BLUEPRINT_TRUST_CF_CONNECTING_IP=1`
-     — but only if every request reaches the app through Cloudflare, because a
-     visitor can set that header to anything when Cloudflare is not in front.
-4. Repeat steps 1–3 after any change to confirm `resolvedIp` is now yours.
-
-Never set `trust proxy` to `true`: `X-Forwarded-For` is client-supplied, and
-trusting all of it lets a visitor choose the address their quota is keyed on.
+   - `cfConnectingIpMatchesResolved` is true: the limits count the visitor
+     Cloudflare names. Nothing to do.
+   - It is false: the peer the trusted hops give is not in Cloudflare's ranges.
+     With `forwardedForEntries` at 3 or more there may be one more proxy than
+     trusted: set `BLUEPRINT_TRUST_PROXY_HOPS` to the count that reaches the
+     Cloudflare peer (usually 2) and redeploy. Otherwise compare
+     `cloudflareNetworks.ts` with Cloudflare's published ranges.
+   - It is null: that request did not come through Cloudflare.
+4. Repeat steps 1–3 after any change.
 
 ## Environment Variables
 
@@ -214,8 +223,8 @@ server-side Places API (New) on its billing-enabled project. **Never copy a
 private Gemini key into a `VITE_` variable.** The browser path uses only the
 explicitly configured browser Maps key and never receives a server secret.
 
-Both Google paths use session tokens and structured country details, a 150 ms
-debounce, bounded provider waits, and keyless Photon/manual fallback if Google
+Both Google paths use session tokens and structured country details, a 300 ms
+debounce from three characters, bounded provider waits, and keyless Photon/manual fallback if Google
 is unavailable. The server path validates and rate-limits address queries,
 omits address/session parameters from app logs, and returns `Cache-Control:
 no-store` with only sanitized failure codes for diagnosing configuration.
@@ -245,8 +254,7 @@ site's full-page intake links; camera policy stays scoped to capture upload.
 
 App bundle uploads through the capture link take optional limits:
 `SELF_CAPTURE_MAX_BUNDLE_FILES` (20000), `SELF_CAPTURE_MAX_BUNDLE_BYTES`
-(2 GiB), `SELF_CAPTURE_MAX_BUNDLE_SIDECAR_BYTES` (256 MiB) and
-`SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT` (`8mb`). The browser recorder keeps
+(2 GiB) and `SELF_CAPTURE_MAX_BUNDLE_SIDECAR_BYTES` (256 MiB). The browser recorder keeps
 `SELF_CAPTURE_MAX_UPLOAD_BYTES` (1,000,000,000 bytes by default since
 2026-12-02, what frame extraction reads inline; the browser checks a chosen
 file against the same default before sending it) and

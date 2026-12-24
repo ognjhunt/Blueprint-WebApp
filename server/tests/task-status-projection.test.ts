@@ -9,6 +9,9 @@
  * the one line that must never appear: a decision the Pipeline gap means we
  * cannot stand behind.
  */
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { describe, expect, it, vi } from "vitest";
 import { AUTHORITY_ENDED_SENTENCE, FOOTAGE_BEFORE_ACCOUNT_SENTENCE, JOB_WINDOW_ENDED_SENTENCE, JOB_WINDOW_ENDING_MESSAGE,
   PREPARATION_ENDED_NEXT, processingFailure, projectPreparationOutcome } from "../utils/taskPreparationOutcome";
@@ -710,5 +713,52 @@ describe("a job whose simulation package is delivered", () => {
   it("is carried from the record", () => {
     expect(taskStatusInputFrom({ briefDrafted: true, stage: null, simulationDelivered: true }).simulationDelivered).toBe(true);
     expect(taskStatusInputFrom({ briefDrafted: true, stage: null }).simulationDelivered).toBeUndefined();
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): a job with its video is finished; nothing says a simulation is coming,
+// failed or late.
+describe("switched off", () => {
+  const off = (patch: Record<string, unknown>) => {
+    setSimulationOnForTests(false);
+    return projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, hasStoredCapture: true,
+      account_owner_uid: "owner", ...patch } as never));
+  };
+  const POSTED = "Your job is posted for approved deployment companies. Nothing is needed from you.";
+  const prep = (state: string, extra: Record<string, unknown> = {}) => ({ state, correlationId: null, ...extra });
+  it("says a job with its video is posted, whatever a simulation was doing", () => {
+    for (const patch of [{}, { preparationStatus: prep("failed_terminal", { terminalReason: "budget_exhausted" }) },
+      { preparationStatus: prep("preparing"), preparationOverdue: true }, { preparationStatus: prep("awaiting_inputs") },
+      { sceneProgression: { state: "ready" }, simulationDelivered: true }, { sceneProgression: { state: "held" } },
+      { scenePreviewReady: true }, { scenePreparationFailed: true }, { site_task_triage: { disposition: "not_now" } },
+      { jobWorkWindow: { untilEpoch: 1, ended: true, endingRecorded: true } }, { targetChoiceAnswer: "none_of_these" }]) {
+      const status = off({ videoReady: true, ...patch });
+      expect(status.headline, JSON.stringify(patch)).toBe(POSTED);
+      expect(status.operatorAction).toBeNull();
+      expect(status.outcome ?? null).toBeNull();
+    }
+  });
+  it("says it is being prepared before the video is ready, and keeps the site's own endings", () => {
+    expect(off({}).headline).toBe("We are preparing your job. Nothing is needed from you.");
+    expect(off({ preparationStatus: prep("preparing") }).headline).toBe("We are preparing your job. Nothing is needed from you.");
+    expect(off({ videoReady: true, consentRevoked: true }).headline).toContain("withdrawn");
+  });
+  // An older job whose screening left questions open: they are about the site, not about a simulation.
+  it("still asks an older job with no video for the answers it needs", () => {
+    const status = off({ hasStoredCapture: false, site_task_triage: { disposition: "needs_conversation" } });
+    expect(status.decision).toBe("call_needed");
+    expect(status.operatorAction).toBe("Answer the open questions in your job description.");
+  });
+  it("never speaks of a simulation when the video's preparation stops", () => {
+    for (const patch of [{ preparationStatus: prep("failed_terminal", { terminalReason: "permanent_invalid" }) },
+      { preparationStatus: prep("failed_retryable") }, { preparationStatus: prep("authority_ended") },
+      { jobWorkWindow: { untilEpoch: 1, ended: true, endingRecorded: true } },
+      { jobWorkWindow: { untilEpoch: 1, ended: true, endingRecorded: true, noGrantWaitingOn: "blueprint" } },
+      { jobWorkWindow: { untilEpoch: 1, ended: true, endingRecorded: true, noGrantWaitingOn: "site" }, hasStoredCapture: false },
+      { hasStoredCapture: false, account_owner_uid: null, site_task_triage: { disposition: "qualified" } },
+      { hasStoredCapture: false, site_task_brief_confirmed_at: "2026-12-01" }]) {
+      const status = off(patch);
+      expect(`${status.headline} ${status.operatorAction ?? ""}`, JSON.stringify(patch)).not.toMatch(/simulat/i);
+    }
   });
 });

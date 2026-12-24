@@ -6,9 +6,11 @@ import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { authReturnPath } from "@/lib/authReturnPath";
+import { siteDataBlocked, SITE_DATA_NEEDED } from "@/lib/sessionValue";
 import { applicationHref, currentClaimKey } from "@/lib/claimListing";
 import { REQUEST_ACCESS } from "@/lib/publicCopy";
 import { friendlyAuthError } from "@/lib/siteClaim";
+import { messageOf } from "@/lib/messageOf";
 import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
   stripSignInLinkFromAddress } from "@/lib/companySignInLink";
@@ -94,6 +96,10 @@ export default function Login() {
     if (!authLoading && currentUser && isCompanyJob && returnPath && !pendingLink) window.location.replace(returnPath);
   }, [authLoading, currentUser, isCompanyJob, returnPath, pendingLink]);
 
+  // Said once, up front: otherwise the person only reaches the next failure. Read after the first draw (prerendered page).
+  const [storageBlocked, setStorageBlocked] = useState(false);
+  useEffect(() => { setStorageBlocked(siteDataBlocked()); }, []);
+
   useEffect(() => {
     if (returnPath) {
       try {
@@ -153,7 +159,7 @@ export default function Login() {
       // ask: a job's page is the job a company's link opens, on any device (C-3).
       setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath, fleet) || null);
     } catch (error) {
-      setLinkError(error instanceof Error ? error.message : LINK_ASK_FAILED);
+      setLinkError(messageOf(error, LINK_ASK_FAILED));
     } finally {
       setIsLoading(false);
     }
@@ -273,6 +279,7 @@ export default function Login() {
       <h1>{fleetEntry ? "Sign in to Fleet" : "Sign in"}</h1>
       {/* Bench's line (2026-12-11), true of the one box below: a company's address gets its sign-in link, a site's its jobs. */}
       <p className="auth-description">{fleetEntry ? "Use your email to see station reports and manage equipment alerts." : "Use your company email or the address you posted with."}</p>
+      {storageBlocked && <p className="auth-error" role="alert">{SITE_DATA_NEEDED}</p>}
       {pendingLink && <div className="auth-form">
         <p className="auth-account-link">You opened a sign-in link from your email. It works once.</p>
         <button type="button" className="auth-primary" onClick={() => void spendSignInLink()} disabled={isLoading}>{isLoading
@@ -322,7 +329,7 @@ export default function Login() {
         ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a></p>
         : <>
           {/* Both sides start here (site audit, 2026-12-17): a site checks a job, a company requests access. */}
-          <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Check a job</a> or{" "}
+          <p className="auth-account-link">New to Fullshift? <a href="/post">Check a job</a> or{" "}
             <a href={applicationHref(claimKey)}>request company access</a>.</p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
           {!fleetEntry && <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();

@@ -10,6 +10,10 @@
  * job-page projection and ops scan; only the marker reader, email provider, field decryption and
  * saved-recording read are stubbed. The reader half runs against a fake bucket.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { screeningFixture } from "./fixtures/beta-policy-screening";

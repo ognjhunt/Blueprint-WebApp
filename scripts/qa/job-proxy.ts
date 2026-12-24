@@ -38,7 +38,13 @@ import { axes, businessQuestions, businessScore, readBusiness, type BusinessRevi
 import { askPlan, planGate, type PlanReply } from "./claude-plan";
 
 export const digest = (data: unknown) => createHash("sha256").update(JSON.stringify(data)).digest("hex");
-type Body = { model: string; instructions: string; input: string; text: { format: { schema: object } } };
+type Body = { model: string; input: { role: "developer" | "user"; content: string | { text: string }[] }[]; text: { format: { schema: object } } };
+/** The developer's words (the instructions) and the user's (the job), as the production request carries them. */
+export function sent(body: Body) {
+  const said = (role: "developer" | "user") => body.input.filter(item => item.role === role)
+    .map(item => typeof item.content === "string" ? item.content : item.content.map(part => part.text).join("")).join("\n");
+  return { system: said("developer"), input: said("user") };
+}
 type Request = { id: string; scenario: string; fingerprint: string; body: Body };
 type Reply = { id: string; fingerprint: string; outcome: PlanReply["outcome"] | "missing"; text?: string; meta?: PlanReply["meta"] };
 type Attempt = { id: string; scenario: string; fingerprint: string; provider: "claude-plan-proxy" | "archive"; outcome: Reply["outcome"];
@@ -300,7 +306,7 @@ async function main() {
     for (const r of requests) add(file("requests.jsonl"), r);
     const first = requests[0].body;
     writeFileSync(file("run.json"), JSON.stringify({ source, ids, label: option("label") ?? null, cases: cases.length,
-      dataset: digest(cases.map(digest)), candidate: digest([first.instructions, first.text.format.schema]),
+      dataset: digest(cases.map(digest)), candidate: digest([sent(first).system, first.text.format.schema]),
       productionModel: first.model, created: new Date().toISOString() }, null, 2));
     console.log("Captured", requests.length, "requests. No provider was called.");
     return;
@@ -357,7 +363,7 @@ async function main() {
         calls++;
         // Proxy limitation: the CLI rejects the "$schema" dialect key. Nothing else changes.
         const { $schema: _dialect, ...schema } = r.body.text.format.schema as Record<string, unknown>;
-        const reply = await askPlan({ model, effort, system: r.body.instructions, input: r.body.input, schema });
+        const reply = await askPlan({ model, effort, ...sent(r.body), schema });
         if (stopOn(reply)) { halted = reply.outcome; return false; }
         add(out, { id: r.id, fingerprint: r.fingerprint, outcome: reply.outcome, meta: reply.meta,
           ...(reply.outcome === "ok" ? { text: JSON.stringify(reply.structured) } : {}) } satisfies Reply);

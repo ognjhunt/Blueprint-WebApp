@@ -384,3 +384,39 @@ describe("the one email to the rest of the older jobs", () => {
     expect(copy.body.endsWith("Open your job:\nhttps://app.example/capture-upload/token")).toBe(true);
   });
 });
+
+// Efficiency at scale (2026-12-24): both sweeps loaded every site job ever posted, whole records, at once, one hourly. The
+// older jobs are a fixed set, so they are read by their posting date, a page at a time.
+describe("what the sweeps of older jobs read", () => {
+  const NOW = Date.parse("2026-12-24T12:00:00.000Z");
+  const postedLater = (count: number) => {
+    for (let index = 0; index < count; index += 1) state.docs.set(`inboundRequests/new-${index}`,
+      { ...olderJob(), requestId: `new-${index}`, createdAt: "2027-02-01T00:00:00.000Z" });
+  };
+  const backfillDone = () => state.docs.set("automationCursors/older_jobs_undated_backfill", { complete_at_iso: AT });
+
+  it("does not read jobs posted after the cut-off", async () => {
+    backfillDone();
+    patchJob({ createdAt: "2026-11-05T10:00:00.000Z" });
+    postedLater(500);
+    seams.received = true;
+    state.reads = 0;
+    expect(await sweepOlderJobCards(NOW, { force: true })).toEqual({ examined: 1, listed: 1 });
+    expect(state.reads).toBeLessThan(40);
+    state.reads = 0;
+    expect((await sweepOlderJobAgreementEmails(NOW, { force: true })).examined).toBe(1);
+    expect(state.reads).toBeLessThan(60);
+  });
+
+  it("still finds an older job with no posting date, or a written one, by one paged scan", async () => {
+    state.docs.set("inboundRequests/dated-as-text", { ...olderJob({ recording: "2026-11-11.v3", card: null }),
+      requestId: "dated-as-text", createdAt: 1_780_000_000_000 });
+    expect(jobDoc()).not.toHaveProperty("createdAt");
+    seams.received = true;
+    expect(await sweepOlderJobCards(NOW, { force: true })).toEqual({ examined: 1, listed: 1 });
+    expect((await sweepOlderJobAgreementEmails(NOW, { force: true })).queued).toBe(2);
+    // Once a whole scan a day after the first has stamped them, the scan is not run again.
+    await sweepOlderJobCards(NOW + 2 * 86_400_000, { force: true });
+    expect(state.docs.get("automationCursors/older_jobs_undated_backfill")).toHaveProperty("complete_at_iso");
+  });
+});

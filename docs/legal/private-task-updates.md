@@ -201,6 +201,15 @@ fragment before boot and disables measurement on the private page. Only pressing
 can request a new link to the original mailbox. Neither entering the same email
 again nor replaying an old link grants access to existing answers.
 
+The day's email allowance never decides whether a signup is kept. When it is used
+up, the signup is saved, its welcome takes a place in the next day with room, and
+staff are told once that day. A day gives at most 80 of its 100 places to welcomes
+held over, and one mailbox gets at most five a day. With no room within a week the
+welcome is given up, as below. A welcome the provider does not accept is tried again for up to 23 hours.
+If it is then given up, signing up again for the same job sends it once more; a
+refused address is not tried again. A day keeps at most 30 signups from one network and 500 in all. Past
+that the page says which limit it was and asks the person to try again tomorrow.
+
 Older forms can finish the six-digit challenge under `task-updates-2026-12-16.v1`.
 Previously verified requests retain their original permission, timestamps and stop
 codes. The following notice applies to those legacy requests only.
@@ -300,7 +309,7 @@ The staff console prepares a monthly draft from up to three different providers 
 
 ### Returning from a match
 
-Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. The standard waitlist offer has a private one-use link valid for 24 hours. The customer can request an introduction after opening the saved answers and checking a current offer. The original signup tab cannot authorize an introduction. Staff record confirmed milestones. This does not share contact details or a job. The following seven-day review flow is for previously verified requests only.
+Waitlist offer messages use public terms and the public company link. They omit the saved task, site state and requested minimum output. The standard waitlist offer has a private one-use link valid for 24 hours. The customer can request an introduction after opening the saved answers and checking a current offer. A second company’s offer leaves the earlier offer and its link as they were. Opening a link spends only that link and shows every current offer; a request asks to meet one company. The original signup tab cannot authorize an introduction. Staff record confirmed milestones. This does not share contact details or a job. The following seven-day review flow is for previously verified requests only.
 
 For a verified request the default offer email includes a private review link valid for up to seven days.
 Anyone with the link can read the reviewed task and company terms. Do not forward it.
@@ -354,8 +363,10 @@ A provider-accepted email cannot be recalled.
 Local availability requires a state. Earlier requests missing it remain deletable
 and cannot trigger a coverage alert. Different tasks in the same category can
 receive separate codes. A duplicate waitlist submission leaves existing answers and preferences unchanged. A legacy code submission only changes the saved request after successful verification.
-Changing the answers starts a new review period and keeps the sent history.
-An unchanged repeat preserves the original verification and expiration dates.
+Changing the answers starts a new review period and keeps the sent history. An
+offer the person has not answered can then be reviewed and sent to them again.
+Saving or repeating the same answers changes nothing: the review, any offer and
+the original verification and expiration dates are preserved.
 
 A legacy challenge expires within 24 hours. Waitlist and verified requests expire after 365 days.
 The web process removes expired records every minute in bounded batches.

@@ -24,7 +24,7 @@ test("terms make the beta free, with no early trial and no Fullshift fee", async
   await page.goto("/terms");
   await expect(page.locator("article").getByText("Free for sites and for deployment companies.", { exact: true })).toBeVisible();
   await expect(page.locator("article")).not.toContainText(/early trial|openly available robot software/i);
-  await expect(page.getByText(/Fullshift does not test any robot in the simulation\. Once the simulation can be downloaded, a deployment company may test its own robot in it, using its own tools\./)).toBeVisible();
+  await expect(page.getByText(/Fullshift no longer builds simulations of sites, and no longer offers or shows them to sites or deployment companies\. A simulation a deployment company downloaded earlier is still part of the job, under the same limits: it may test its own robot in it, using its own tools\./)).toBeVisible();
   await expect(page.getByText(/recommends one robot team whose evaluation on your job passed/)).toHaveCount(0);
   await expect(page.getByText(/Fullshift charges no fee for and takes no percentage of any pilot or deployment/)).toBeVisible();
   await expect(page.locator("article")).not.toContainText(/paid private evaluations|unused balance|refund/i);

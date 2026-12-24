@@ -55,8 +55,16 @@ The optional `fs_asset` label requires a link pinned to just one file. Examples 
 
 1. On **Numbers → Visit analytics → Staff test mode**, a verified operations user can start or renew a 30-minute test. The signed first-party marker applies to all tabs on this site in this browser. It grants no staff access. The panel only offers test links after confirmation.
 2. Follow the four links in that browser. Choose Website analytics for the ad lookup. Check that **Jobs → Job checks** marks each submission as internal and shows the exact ad ID even when no email is entered. Declining measurement should leave the check internal without any ad link. Staff mode suppresses vendor events. It never enables consent, bypasses billing or simulates an inbox.
-3. Count observed staff sessions in the exclusion line of **Numbers**. Check the same time window across Jobs, Numbers, facility reviews and the daily report. Internal attempts should still appear in operating costs. A test marker stays attached to a new pending request through verification. Use fictional input and a dedicated authorized inbox if any email is needed. A real request can send mail.
-4. Close test tabs before ending the test, then reload any remaining test page. A test page that has seen the marker stops measuring after expiry until reloaded. Reopen the panel and confirm the marker is absent. A distinct Meta receipt test must use a fresh browser outside staff mode and the reserved QA links, with explicit advertising consent and a designated test window.
+3. Count observed staff sessions under **Visits left out** in **Numbers**. Check the same time window across Jobs, Numbers, facility reviews and the daily report. Internal attempts should still appear in operating costs. A test marker stays attached to a new pending request through verification. Use fictional input and a dedicated authorized inbox if any email is needed. A real request can send mail.
+4. Close test tabs before ending the test, then reload any remaining test page. A test page that has seen the marker stops measuring after expiry until reloaded. Reopen the panel and confirm the marker is absent. A distinct Meta receipt test must avoid the reserved QA links and use a browser where staff never signed in, on a network no staff used in the past week, with explicit advertising consent and a designated test window. The server sends Meta nothing for a staff network.
+
+### Visits left out without test mode
+
+Any verified staff request leaves a signed marker in that browser for 180 days and remembers a keyed hash of its network for 7 days. Visits from that browser or network, and from any copy of the site other than the live one, are internal in the report under their own reason. A network match can also leave out a stranger who shares a mobile carrier's address. Bots, scripted browsers and Meta's own network are reported as suspected automated and never sent to PostHog or Meta.
+
+`FULLSHIFT_VISIT_LOCATION=on` records an approximate country, region and city with a consented visit, once the Privacy Policy version that says so has taken effect. The lookup uses DB-IP files on the server ([IP Geolocation by DB-IP](https://db-ip.com), CC BY 4.0) and the address is not kept.
+
+After deploying, create the TTL policy for `measurementStaffNetworks.expiresAt` (`scripts/apply_firestore_ttl_policies.sh`, or deploy `firestore.indexes.json`).
 
 For historical corrections, mark a check as internal or classify a request as a test in private review. Reporting excludes the matched session when a retained, server-generated outcome identifies it. Signed staff events stay classified. An expired outcome, missing consent or a missing original signing key can prevent retrospective matching. Never match a person using approximate timestamps, IP, email or task text.
 
@@ -93,6 +101,16 @@ For an authorized live check, record the time, the outgoing event name and Pixel
 5. After Meta setup and privacy approval, use **Test Events** and a separate browser marketing opt-in. Check `PageView` from the browser, `JobCheckCompleted` for completed checks, `CompleteRegistration` for verified signups, and `Lead` only for a real post when posting is open. For the browser-only release expect Browser as the event source. Inspect Diagnostics. If a future release enables the Conversions API, confirm matching names and IDs deduplicate and remove any temporary server test code. Test Events does not sandbox all browser traffic. The sandboxed Pixel cannot read the site forms or first-party cookies. Its matching may be limited. The server sends a canonical page, event metadata, IP and browser information. Do not relax isolation to improve match rates.
 6. Confirm the release and test outcomes before publishing any ads. If collection must stop, switch `FULLSHIFT_ANALYTICS` off on the server, remove client flags and rebuild. Disable vendor switches independently if necessary. Existing data remains subject to retention.
 
+### How events are sent and stored
+
+A page view and every step a form reports are sent at once. Active time, scroll and plain clicks wait and go with the
+next of those, or 15 seconds after the page opens and then once a minute, and when the page is hidden, closed or
+changed. One request is stored as one `websiteMeasurements` document: the visit's fields once and up to 20 `events`,
+filed under the newest event's time. Server outcomes, and requests from tabs opened before this format, are one
+document for one event. `server/utils/measurementRows.ts` reads both, and anything else that reads the collection
+should use it. PostHog, when on, gets no active time or scroll. `firestore.indexes.json` switches indexing off for
+`events`. Nothing needs that to be deployed: it only saves index storage.
+
 ## Reading the results
 
 **Numbers → Visit analytics** opens on seven UTC calendar days including today.
@@ -100,6 +118,18 @@ The one-day and 30-day options also include the incomplete current day. A sessio
 follows one tab and expires after 30 idle minutes. A visitor represents a browser.
 Opening another tab or crossing midnight can affect the counts. A session can
 count on multiple active days and only once for the full interval.
+
+### Who is counted
+
+Every session is one of three kinds, and every one left out is listed with its reason.
+
+* **Internal** is ours: a staff test, or a visit covered by **Visits left out without test mode** above.
+* **Suspected automated** is a declared bot, a scripted browser, Meta's own network, or a visit that did nothing on the page and came from a data center or in a rush. A rush is 10 or more tagged arrivals from one source and placement within 30 minutes, at least half of them with under a second of active time and no action.
+* **Likely human** is everything else. All other visit figures, pages, ads and recordings count these only. Check costs, linked requests and tasks come from saved records and do not change.
+
+An ad tag proves nothing by itself. **Paid visits** confirms visits only up to the outbound clicks, or else the landing views, entered from Meta for that ad and exactly the dates on screen. Until then a visit inside the schedule waits for Meta's numbers. The schedule is `adFlights` in `client/src/lib/paidSource.ts`. Change it when it changes in Ads Manager.
+
+A steady campaign can look like a rush if many people leave at once. Compare **Tagged visits left out** with Meta's clicks before trusting a rate.
 
 ### What a signup measures
 
@@ -161,9 +191,16 @@ overlap. A paid versus organic comparison cannot establish a design effect.
 
 The read-only report in `scripts/ops/website-report.ts` compares the last two
 completed UTC days. QA reconciliation reads the timestamps and document IDs of checks marked internal and requests explicitly reviewed as tests. It matches server-keyed outcome IDs and discards the temporary lookup. Run the CLI with the same signing secret used by the deployed outcome writer when reconciling historical tests. It returns counts,
-observed signup paths and a suggested investigation. It omits comparisons when
+the same three kinds of visit, paid visits, places, observed signup paths and a
+suggested investigation. Ad results are read only where staff entered them for
+exactly that UTC day. It omits comparisons when
 either day is missing or truncated. Missing observations leave traffic unknown.
-The website and daily reports each cap a measurement query at 10,000 events.
+The website and daily reports each read at most 20,000 stored documents, and the website stops at 60,000 events, so
+that no sender can fill the web service's memory. Above either limit the report keeps the newest, says it is a partial
+sample and shows a dash for the headline rates. Over seven days that is room for about 950 one-minute visits a day, or
+about 300 a day of a mix with longer ones. For a busier week choose a shorter window. Above about 1,000 visits a day
+the next step is a daily roll-up: pack each finished UTC day into compact visit rows and have the report read those
+plus today's documents. It is not built.
 The script creates no schedule and its local tests cannot verify a scheduled run.
 
 For offline QA, use a local client build with website analytics enabled, advertising

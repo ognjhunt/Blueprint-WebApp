@@ -2,6 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
+
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24).
+setSimulationOnForTests(true);
 
 /**
  * A simulation built with SpAItial Proxima-1 (`website_company_simulation.v2`, owner, 2026-12-16) on the company's job page:

@@ -7,11 +7,8 @@ describing it: a description, as detailed as the site likes, the place and an
 email; a video is optional. Fullshift turns
 the job into a job packet that any robot deployment company can evaluate
 without visiting, sends it to deployment companies Fullshift has approved, and
-tells the site who will take the job and on what evidence. The simulation of
-the site is a means, not the product: it is built when a deployment company
-asks for one and the job has a video (owner, 2026-11-28). Fullshift runs no
-robot software in the simulation (the owner dropped the early trial on
-2026-11-14).
+tells the site who will take the job and on what evidence. A video is there
+only for the deployment company to look at (owner, 2026-12-24).
 Sharing is the service: a site agrees once, when it posts a job, that Fullshift
 shares the job with the deployment companies it has approved, and there is no
 share button, no share setting and no pause. The website works this way. The
@@ -24,17 +21,18 @@ The shared block below is generated from
 `BlueprintCapturePipeline/doctrine/platform-context.md` and locked by
 `contracts/shared-doctrine.lock.json` (`npm run doctrine:verify`). To change it,
 edit that fragment and run `python3 scripts/sync_shared_doctrine.py --write`
-in the Pipeline checkout; a hand edit here fails the check.
+in the Pipeline checkout; a hand edit here fails the check. It still describes
+simulations of a site. They are not a focus now (owner, 2026-12-24): skip those
+parts and start no work from them.
 
 Website notes:
 
 - Say **job** to customers; keep **task** for the technical robot action and
   its contract.
-- Say **deployment company**, **job packet**, **first look**, **simulation of
-  your site** and **responses**.
+- Say **deployment company**, **job packet**, **first look** and
+  **responses**.
 - Public figures come with their source (for example
-  `client/src/data/simulationAccuracy.ts`, `client/src/data/jobKindToday.ts`);
-  a figure without a source is dropped.
+  `client/src/data/jobKindToday.ts`); a figure without a source is dropped.
 - Illustrations show example robots of any form; they never imply a completed
   evaluation or physical capability.
 

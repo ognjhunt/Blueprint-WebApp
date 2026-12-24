@@ -1,4 +1,5 @@
 import { createReadStream } from "node:fs";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { stat } from "node:fs/promises";
 import { Router } from "express";
 
@@ -44,6 +45,8 @@ router.get("/:requestId/:captureId/:file(scene.ply|settings.json)", async (req, 
   // markers, or any other admin marker, is refused.
   const companyViewer = scene && req.query.viewer !== undefined ? String(req.query.viewer) : null;
   const adminMarked = scene && req.query.admin !== undefined;
+  // Simulation is switched off (owner, 2026-12-24): only the job console's own ticket still opens a stored 3D preview.
+  if (!simulationOn() && !adminMarked) return res.status(404).json(unavailable);
   if (!WEBSITE_ATLAS_REQUEST_ID.test(requestId) || !WEBSITE_ATLAS_CAPTURE_ID.test(captureId)
     || (companyViewer !== null && adminMarked)
     || (adminMarked && req.query.admin !== SCENE_PREVIEW_ADMIN_VIEWER)

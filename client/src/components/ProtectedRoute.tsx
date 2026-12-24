@@ -4,6 +4,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Loader2 } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { hasAnyRole, type AccessRole } from "@/lib/adminAccess";
+import { authReturnPath } from "@/lib/authReturnPath";
+import { removeSession, saveSession } from "@/lib/sessionValue";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -43,9 +45,10 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
           window.location.pathname +
           window.location.search +
           window.location.hash;
-        sessionStorage.setItem("redirectAfterAuth", currentPath);
+        // Where it cannot be kept, the address carries the return path, for the paths sign-in accepts.
+        const next = saveSession("redirectAfterAuth", currentPath) ? null : authReturnPath(currentPath);
         // In this page's place: Back from sign-in never returns to a page that sends it there again.
-        setLocation("/sign-in", { replace: true });
+        setLocation(next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in", { replace: true });
       } else if (isAccountPrivacy) {
         return;
       } else if (!userData) {
@@ -56,7 +59,7 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
         requireRoles.length > 0 &&
         !hasAnyRole(requireRoles, userData, tokenClaims)
       ) {
-        sessionStorage.removeItem("redirectAfterAuth");
+        removeSession("redirectAfterAuth");
         setLocation("/");
       }
     }

@@ -8,6 +8,10 @@
  * outlook's answer), so a busy Pipeline kept the page on "Checking the current job status". The status read now
  * makes one and hands it on; the outlook, the first-look words and the site advisory wait only on one deadline.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { createServer, type Server } from "node:http";
@@ -198,4 +202,24 @@ describe("one status read", () => {
     expect(body.answer).toBeTruthy();
     expect(body).toMatchObject({ siteAdvisory: null, firstLookTable: null, outlook: null, outlookLate: true });
   }, 20_000);
+});
+
+// Simulation switched off (owner, 2026-12-24): the status a page reads offers nothing of a simulation.
+describe("switched off", () => {
+  it("gives no 3D view, question, thresholds or package, and reads the job with its video as finished", async () => {
+    setSimulationOnForTests(false);
+    const { sharedCompanyClip } = await import("./helpers/sharedJob");
+    sharedFakeFirestoreState.docs.set(`captureUploadSessions/${captureId}`,
+      { scene_preview: preview(), website_preparation: { selector }, company_clip: sharedCompanyClip(captureId) });
+    preparation.read.mockResolvedValue({ state: "handed_off", correlationId: "bp-prep-1234567890abcdef",
+      question: { kind: "task_target_choice", question_digest: `sha256:${"6".repeat(64)}`, semantic_label: "box",
+        guessed_candidate_id: "a", candidates: [{ candidate_id: "a", label: "box", reference_time_ms: 1 }] } });
+    const { code, body } = await status();
+    expect(code).toBe(200);
+    expect(body).toMatchObject({ sceneViewUrl: null, targetChoice: null, destinationChoice: null, destinationAnswered: false,
+      successThresholds: null, robotFitHold: null, simulationContents: null });
+    expect(body.outlook).toEqual({ phase: "video_ready", reason: null, sentence: null });
+    expect(body.status.headline).toBe("Your job is posted for approved deployment companies. Nothing is needed from you.");
+    expect(JSON.stringify([body.status, body.outlook])).not.toMatch(/simulat/i);
+  });
 });

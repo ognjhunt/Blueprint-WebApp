@@ -13,6 +13,10 @@
  *   answers) gets the company route's answer;
  * - nothing that names or reaches the site reaches a log line or a response of this route.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { sharedCompanyClip } from "./helpers/sharedJob";
 import express from "express";
 import { createHash } from "node:crypto";
@@ -30,7 +34,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     // The real `verifyFirebaseToken` asks this; a token is a fake account's decoded claims.
     authAdmin: { verifyIdToken: async (token: string) => {
       const claims = seams.tokens.get(token);
-      if (!claims) throw new Error("invalid token");
+      if (!claims) throw Object.assign(new Error("invalid token"), { code: "auth/argument-error" });
       return claims;
     } } };
 });

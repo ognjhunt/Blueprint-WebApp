@@ -102,6 +102,21 @@ export function storedVersionsOf(intro: Data | null | undefined): StoredFinalTer
   return out.sort((a, b) => a.n - b.n);
 }
 
+/**
+ * A "Not going ahead" is superseded once the same side committed to agreed terms strictly after it: the company by sending
+ * the version, the site by agreeing it. The stored answer stays (it is still counted as given); it just ends nothing.
+ */
+export function noSuperseded(intro: Data | null | undefined, side: OutcomeSide, saidNoAtIso: string): boolean {
+  return storedVersionsOf(intro).some(version => version.status === "agreed"
+    && Date.parse(String(side === "company" ? version.sentAtIso : version.agreedAtIso)) > Date.parse(saidNoAtIso));
+}
+
+/** Whether this side's "Not going ahead" still stands, so its marks are closed. */
+export function saidNoSinceAgreeing(intro: Data | null | undefined, side: OutcomeSide): boolean {
+  return outcomesOf(intro as never).some(record => record.by === side && record.state === "not_going_ahead"
+    && !noSuperseded(intro, side, record.atIso));
+}
+
 /** Both sides' marks of a running deployment, oldest first, from the introduction's outcome answers, each with its ending. */
 export function deploymentMarksOf(intro: Data | null | undefined): DeploymentMark[] {
   return outcomesOf(intro as never).filter(record => isDeploymentMarkState(record.state))

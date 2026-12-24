@@ -760,12 +760,23 @@ describe("Site-led homepage", () => {
     disconnect() {}
   });
 
-  it("starts buffering the next clip only once the active one can play through, and gives each video its sources once", () => {
+  /** The clip has been watched to `at` of its eight seconds. */
+  const watchedTo = (video: Element, at: number) => {
+    Object.defineProperty(video, "duration", { configurable: true, value: 8 });
+    (video as HTMLVideoElement).currentTime = at;
+    fireEvent.timeUpdate(video);
+  };
+
+  it("buffers the next clip only once the active one can play through and is half watched, and gives each video its sources once", () => {
     inView();
     const { container } = render(<Home />);
     const all = videos(container);
     expect(sourcesOf(all[1])).toEqual([]);
+    // Downloaded or not, a visitor who leaves in the first seconds costs no second clip.
     fireEvent.canPlayThrough(all[0]);
+    watchedTo(all[0], 3);
+    expect(sourcesOf(all[1])).toEqual([]);
+    watchedTo(all[0], 4);
     expect(sourcesOf(all[1])).toEqual(sourcesOfClip("fold-towels"));
     expect(all[1]).toHaveAttribute("preload", "auto");
     expect(all[1]).toHaveAttribute("poster", "/example-clip-posters/fold-towels.webp");
@@ -781,6 +792,7 @@ describe("Site-led homepage", () => {
     // The clip after it waits for this one to play through.
     expect(sourcesOf(all[2])).toEqual([]);
     fireEvent.canPlayThrough(all[1]);
+    watchedTo(all[1], 5);
     expect(sourcesOf(all[2])).toEqual(sourcesOfClip("palletize"));
   });
 

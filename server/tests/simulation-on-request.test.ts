@@ -17,6 +17,10 @@
  * - a waiting job is not a failure: no watch, no window ending, no no-grant ending, no staff alert, a true page line;
  *   every job that does not wait is acted on as before.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createServer, type Server } from "node:http";
 import { createHash } from "node:crypto";
@@ -86,6 +90,10 @@ function seedCompany(tag: string, extra: Record<string, unknown> = {}) {
   state.docs.set(`robotTeamAccess/${sha(email)}`, record);
   return { email, companyId: sha(email), record };
 }
+/** What the job keeps once a company has asked. */
+const asked = (atMs: number) => ({ [S.SIMULATION_REQUEST_FIELD]: { schema_version: "simulation_request.v1",
+  first_requested_at_iso: new Date(atMs).toISOString(), source: "company", first_row_id: "a".repeat(64), count: 1,
+  request_digest: `sha256:${"1".repeat(64)}` } });
 /** A listed site job created after the change, with a grant that has `remainingDays` to run. */
 function seedJob(changes: Record<string, unknown> = {}, remainingDays: number | null = 6, id = ID) {
   const expires = NOW / 1000 + (remainingDays ?? 0) * DAY;
@@ -520,6 +528,41 @@ describe("a job waiting for a request is not a failure", () => {
     expect(await sweepWebsiteJobNoGrant("job-other", NOW)).toBe("clock_started");
     expect(jobDoc("job-other").website_job_no_grant_clock).toBeDefined();
   });
+
+  it("is not ended while a new video sent after its window waits for its first status", async () => {
+    const { sweepWebsiteJobWindow } = await import("../utils/websiteJobWindowSweep");
+    const publishedAgo = (hours: number) => ({ recording_published_at_iso: new Date(NOW - hours * 3600_000).toISOString() });
+    // The site sent a new video a minute ago: the Pipeline has said nothing about it yet.
+    seedJob(publishedAgo(1 / 60), -3);
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("awaiting_simulation_request");
+    session({ state: "preparing", outcome: null });
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("awaiting_simulation_request");
+    expect(jobDoc().website_job_window_ending).toBeUndefined();
+    // A Pipeline that stays silent for a day ends the job as before, and so does one that a company asked for.
+    seedJob(publishedAgo(25), -3);
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("ended_no_notice");
+    seedJob({ ...publishedAgo(1), ...asked(NOW - 60_000) }, -3, "job-asked");
+    expect(await sweepWebsiteJobWindow("job-asked", NOW)).toBe("ended_no_notice");
+  });
+
+  it("gives the first request on a job with no grant a window of its own, however long the job had waited", async () => {
+    const { sweepWebsiteJobNoGrant } = await import("../utils/websiteJobWindowSweep");
+    const { newWebsiteJobNoGrantClock, WEBSITE_JOB_NO_GRANT_CLOCK_FIELD } = await import("../utils/websiteJobWindowEnding");
+    const { websiteJobWindowSeconds } = await import("../utils/websiteSceneSponsorship");
+    const clockFrom = (daysAgo: number, id: string) => ({ [WEBSITE_JOB_NO_GRANT_CLOCK_FIELD]: newWebsiteJobNoGrantClock({ request_id: id,
+      waiting_on: "blueprint", since_epoch: NOW / 1000 - daysAgo * DAY, window_seconds: websiteJobWindowSeconds(), capture_id: `walkthrough-${id}` }) });
+    // One whose clock ran out while nobody had asked, and one the sweep sees for the first time after the press.
+    for (const [id, clock] of [["job-clock", clockFrom(9, "job-clock")], ["job-first-seen", {}]] as const) {
+      seedJob({ createdAt: new Date(NOW - 10 * DAY * 1000).toISOString(), ...clock, ...asked(NOW - 60_000) }, null, id);
+      state.docs.set(`siteTaskBriefs/${id}`, { requestId: id, summary: "Stack the cartons onto the pallet." });
+      session({ state: "awaiting_inputs", outcome: WAITING_OUTCOME }, id);
+      expect(await sweepWebsiteJobNoGrant(id, NOW)).toBe("clock_started");
+      expect(S.askedSimulationNotBuilt(jobDoc(id), id, null, NOW / 1000)).toBe(false);
+      // Its own clock runs once: it is not started again, and it still ends the job.
+      expect(await sweepWebsiteJobNoGrant(id, NOW + 3600_000)).toBe("waiting");
+      expect(await sweepWebsiteJobNoGrant(id, NOW + (websiteJobWindowSeconds() + 60) * 1000)).toBe("ended_no_notice");
+    }
+  });
 });
 
 /* ----------------------------------------------------------------- the outlook */
@@ -623,5 +666,41 @@ describe("the could-not-be-built email", () => {
     seedJob({}, 6, "job-unasked");
     expect(await N.sweepSimulationNotBuiltNotices()).toEqual({ examined: 1, queued: 1 });
     expect(await N.sweepSimulationNotBuiltNotices()).toMatchObject({ queued: 0 });
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): the press is refused and writes nothing, and no job asks for its own.
+describe("switched off", () => {
+  it("refuses the press with one plain sentence and writes nothing, even from a page still showing the button", async () => {
+    const north = seedCompany("north");
+    seedJob({}, 1);
+    setSimulationOnForTests(false);
+    const before = structuredClone([...state.docs.entries()]);
+    const answer = await press(north.email);
+    expect(answer.status).toBe(409);
+    expect(answer.body).toEqual({ error: W.SIMULATION_SWITCHED_OFF });
+    expect([...state.docs.entries()]).toEqual(before);
+  });
+  it("records no request for an internal test job", async () => {
+    seedJob({ internal_test: { schema_version: "internal_test_job.v1" } });
+    setSimulationOnForTests(false);
+    const before = structuredClone([...state.docs.entries()]);
+    expect(await S.recordInternalTestSimulationRequest(ID)).toBe(false);
+    expect([...state.docs.entries()]).toEqual(before);
+  });
+});
+
+describe("switched off: the preparation watch", () => {
+  it("raises no alert for a preparation stopped by the refusal or waiting on inputs for a simulation", async () => {
+    setSimulationOnForTests(false);
+    const { nextWebsitePreparationWatch } = await import("../utils/websitePreparationStatus");
+    const prep = (status: Record<string, unknown>) => ({ selector: { request_id: ID, capture_id: `walkthrough-${ID}` },
+      status: { attempt_count: 1, terminal_reason: null, ...status }, notification: null }) as never;
+    expect(nextWebsitePreparationWatch(null, prep({ state: "failed_terminal", terminal_reason: "budget_exhausted" }), NOW)).toBeNull();
+    expect(nextWebsitePreparationWatch(null, prep({ state: "awaiting_inputs", outcome: null }), NOW)).toBeNull();
+    // Anything that is not the simulation's is still watched.
+    expect(nextWebsitePreparationWatch(null, prep({ state: "preparing" }), NOW)).toMatchObject({ kind: "unchanged_state" });
+    expect(nextWebsitePreparationWatch(null, prep({ state: "failed_terminal", terminal_reason: "permanent_invalid" }), NOW))
+      .toMatchObject({ kind: "ended" });
   });
 });

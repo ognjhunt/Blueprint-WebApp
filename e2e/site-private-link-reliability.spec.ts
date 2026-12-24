@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { earlyTaskHoldOutcome, projectPreparationOutcome } from "../server/utils/taskPreparationOutcome";
+import { earlyTaskHoldOutcome } from "../server/utils/taskPreparationOutcome";
 import { projectTaskStatus, taskStatusInputFrom } from "../server/utils/taskStatusProjection";
 import { pickSitePlace } from "./helpers/sitePlace";
 
@@ -116,7 +116,10 @@ test("returning owner keeps the received recording and gets same-job update guid
   expect(writes).toEqual([]);
 });
 
-test("the owner confirms how success is judged, in plain words, with no number to edit", async ({ page }, info) => {
+// The goals exist only for a simulation, which is switched off (owner, 2026-12-24): the page does not ask about them, even
+// where an older job's status still carries them. Confirming and correcting them stay covered with the component in
+// `client/tests/components/SuccessThresholds.test.tsx` (this spec runs the built page).
+test("how success is judged in the simulation is not asked while simulation is off", async ({ page }, info) => {
   const token = "success-thresholds-fixture";
   const proposalDigest = `sha256:${"1".repeat(64)}`;
   const decisions: unknown[] = [];
@@ -146,20 +149,10 @@ test("the owner confirms how success is judged, in plain words, with no number t
     return route.fulfill({ status: 503, json: { error: "Unstubbed local API" } });
   });
   await page.goto(`/capture-upload/${token}?video=existing`);
-  const section = page.getByRole("region", { name: "How success is judged" });
-  await expect(section.getByRole("heading", { name: "How success is judged" })).toBeVisible();
-  await expect(section.getByText("The green spot: a circle 30 cm across. The whole object has to end up inside it.")).toBeVisible();
-  await expect(section.getByText("You can confirm these goals, or tell us what is wrong.")).toBeVisible();
-  await expect(section.getByText("deterministic_simulator_state")).toBeHidden();
-  await expect(section.locator("input:not([type=radio])")).toHaveCount(0);
-  await section.getByRole("button", { name: "Something is wrong" }).click();
-  await expect(section.getByRole("button", { name: "Send this reason" })).toBeDisabled();
-  await expect(section.getByLabel("The goal area is in the wrong place")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("success-thresholds-proposed.png"), fullPage: true });
-  await section.getByRole("button", { name: "Use these goals" }).click();
-  await expect(section.getByText("You confirmed these goals.")).toBeVisible();
-  expect(decisions).toEqual([{ proposalDigest, decision: "confirm" }]);
-  await page.screenshot({ path: info.outputPath("success-thresholds-confirmed.png"), fullPage: true });
+  await expect(page.getByText("Fullshift is preparing your scene.", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "How success is judged" })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(/simulat/i);
+  expect(decisions).toEqual([]);
 });
 
 test("the owner is not asked about moving a chair, even when an older server still sends the question", async ({ page }, info) => {
@@ -304,30 +297,23 @@ function heldJobRoutes(page: import("@playwright/test").Page, token: string, sum
   });
 }
 
-test("a job no robot we checked fits is on hold, said as an estimate from the precheck alone", async ({ page }, info) => {
+test("a robot fit hold, which is about the simulation, is not shown while simulation is off", async ({ page }, info) => {
   const token = "robot-fit-hold-fixture";
   const digest = `sha256:${"f".repeat(64)}`;
   const counts = { fit: 0, noFit: 8, unknown: 0, unavailable: 128 };
-  // The server's own projection of a v6 hold (Pipeline #3336), as the status route sends it to the owner.
-  const outcome = projectPreparationOutcome({ category: "robot_incompatibility", reason: "robot_fit_none",
-    basis: "conservative_pre_spend_fit_check", robot_id: null, evidence_digest: digest },
-  { holdReason: "website_robot_fit_none:reach", precheckDigest: digest, counts });
+  // An older job's status may still carry the hold; the server sends no card about it now (owner, 2026-12-24).
   const writes: string[] = [];
   await heldJobRoutes(page, token, "Pick up the tray and put it on the counter", {
     ok: true, scope: "owner", captureReceived: true,
-    status: { decision: outcome.category, headline: outcome.title, operatorAction: null, missingViews: [], outcome },
+    status: { decision: "assessing", headline: "We are preparing your job. Nothing is needed from you.", operatorAction: null, missingViews: [] },
     robotFitHold: { status: "no_fit", holdReason: "website_robot_fit_none:reach", taskKind: "rigid_pick_place", counts,
       embodiments: [{ embodiment: "droid_franka_panda_robotiq_2f85_v1", verdict: "no_fit", reasons: ["reach"] }],
       embodimentsTruncated: false, precheckDigest: digest },
   }, writes);
   await page.goto(`/capture-upload/${token}?video=existing`);
-  await expect(page.getByText("The simulation is on hold: none of the robots we checked fits this job", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/None of the 136 robots we checked fits this job\. The main reason: the spot where the object is picked up or put down is farther than their arms can reach\./).first()).toBeVisible();
-  const checked = page.getByRole("region", { name: "Robots we checked" });
-  await expect(checked.getByRole("heading", { name: "Robots we checked" })).toBeVisible();
-  await expect(checked.getByText("None of the robots we checked fits this job. This is an estimate from your video; it does not mean no robot could do the job.")).toBeVisible();
-  const text = await checked.textContent();
-  expect(text).not.toMatch(/[a-z]_[a-z]|website_robot_fit|sha256|physical test passed|certif|Franka|setups|software|paid work/i);
+  await expect(page.getByText("We are preparing your job. Nothing is needed from you.", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Robots we checked" })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(/simulat|none of the robots/i);
   expect(writes).toEqual([]);
   await page.screenshot({ path: info.outputPath("robot-fit-hold.png"), fullPage: true });
 });

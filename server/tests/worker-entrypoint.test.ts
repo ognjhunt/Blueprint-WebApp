@@ -103,10 +103,10 @@ describe("web process", () => {
     expect(indexSource).toContain("startOutboxPump()");
   });
 
-  it("stops cleanly on SIGTERM: the pump, private update recovery and monitor, the server's connections, then the leases (audit R2)", () => {
+  it("stops cleanly on SIGTERM: the pump, private update recovery, monitor and job index, the server's connections, then the leases (audit R2)", () => {
     expect(indexSource).toContain("const stopTaskUpdates = startTaskUpdateRecovery();");
     expect(indexSource).toContain(
-      'exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopTaskUpdates, stopBetaOpsMonitor] }));');
+      'exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopTaskUpdates, stopBetaOpsMonitor, stopPublicJobIndex] }));');
     // `npm run start` is Render's command; `exec` hands npm's forwarded SIGTERM to node instead of leaving it with `sh`.
     const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
     expect(pkg.scripts.start).toBe("NODE_ENV=production exec node dist/index.js");

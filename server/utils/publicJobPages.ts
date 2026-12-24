@@ -10,14 +10,16 @@
  * job's card or an internal test job), it is in the United States, and its words read "shown" (not pending, not held at a
  * limit, not failed): until then it has no page and no raw fallback.
  *
- * One index of every such job is built per ten minutes and shared by every reader (`sharedRead`), so the unauthenticated
- * routes never scan per request. The page's address is an HMAC of the job id (`publicJobSlug`), never the id; the map back
+ * One index of every such job is kept at most ten minutes and shared by every reader (`sharedRead`), so the unauthenticated
+ * routes never scan per request. The web process builds the next one a little before that (`startPublicJobIndexRefresh`),
+ * so no visitor waits for it; a withdrawal still empties the kept one and any build under way. The page's address is an HMAC of the job id (`publicJobSlug`), never the id; the map back
  * to the job stays inside this module (`jobIdForPublicSlug`, for an approved company opening its own page of the job).
  */
 import { createHmac } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import type { InboundRequest } from "../types/inbound-request";
+import { forgetWhenPublicListsChange } from "./publicListsChanged";
 import { sharedRead } from "./sharedRead";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { PUBLIC_PAGE_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
@@ -28,8 +30,9 @@ import { JOB_FACT_SHORT_LABELS, KINDS_OF_JOB_TYPE, jobFactLabel, type JobFactKey
 import { publicJobKind } from "../../client/src/lib/companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
-import { loadCompanyJobAccess } from "./teamJobAccess";
-import { listOpenNowEntries, projectTaskBrowseCard } from "./taskBrowse";
+import { loadCompanyJobAccess, teamJobAccess } from "./teamJobAccess";
+import { projectTaskBrowseCard, sharedOpenNowEntries, refreshOpenNowEntries } from "./taskBrowse";
+import { resetOpenNowDemandCache } from "./openNowDemand";
 import { companyBriefTitle, companyStateOf, countryOf, knownSiteIdentity, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { describedJobModelScreening, describedJobSentenceHold } from "./describedJob";
 import { companyJobTitle } from "./companyJobTitle";
@@ -38,10 +41,14 @@ import { loadScreenings, screenInBackground, siteWordsDeterministic, siteWordsSt
 
 /** A public page's address segment: an opaque reference, not the job's id. */
 export const PUBLIC_JOB_SLUG = /^j-[a-f0-9]{32}$/;
-/** The index is read at most this often (owner, 2026-12-08: the routes are unauthenticated and reads cost money). */
+/** The longest an index is served (owner, 2026-12-08: the routes are unauthenticated and reads cost money). */
 export const PUBLIC_JOB_INDEX_FRESH_MS = 10 * 60_000;
+/** How often the web process builds the next one: with half a minute to spare, far more than a build takes. */
+export const PUBLIC_JOB_INDEX_REFRESH_MS = PUBLIC_JOB_INDEX_FRESH_MS - 30_000;
 /** The longest summary a page shows; longer words are cut at a word. */
 export const PUBLIC_SUMMARY_MAX = 900;
+/** Records read at a time while the index is built, so they are never all held at once. */
+const BUILD_PAGE_SIZE = 200;
 /** Jobs read at once while the index is built. */
 const BUILD_CONCURRENCY = 12;
 
@@ -132,6 +139,10 @@ async function classify(id: string, record: Record<string, any>):
   // Posted (or agreed on its page) under the statement that says the job is listed publicly: nothing else gets a page.
   if (request?.buyerType !== "site_operator" || request.capture_region !== "us"
     || !publicPageStatementVersion(request.description_authority?.statement_version)) return { kind: "none" };
+  // A job already withdrawn, closed or held says so on its own record: nothing else is read for it. Everything that would
+  // be read beside it can only close it for another of the same reasons.
+  const settled = teamJobAccess(record);
+  if (!settled.listed && GONE_REASONS.has(settled.reason)) return { kind: "gone" };
   const { access, brief } = await loadCompanyJobAccess(id, record);
   if (!access.listed) return GONE_REASONS.has(access.reason) || request.description_authority?.revoked_at_iso
     || request.description_authority?.withdrawn_at_iso ? { kind: "gone" } : { kind: "none" };
@@ -140,12 +151,12 @@ async function classify(id: string, record: Record<string, any>):
   if (!listed || listed.card || !listed.described || !/^\d{4}-\d{2}-\d{2}/.test(String(listed.publishedAtIso ?? ""))) return { kind: "none" };
   // The deterministic name check is not enough for a public page: the model pass over the words must have run.
   if (!describedJobModelScreening()) return { kind: "none" };
-  if (await countryOf(record).catch(() => null) !== "United States") return { kind: "none" };
-  const known = await knownSiteIdentity(record).catch(() => null);
-  if (!known) return { kind: "none" };
   const source = siteSentenceSource(brief);
   if (describedJobSentenceHold(source)) return { kind: "none" };
-  const screenings = await loadScreenings(id);
+  // Reads that need nothing from each other, started together; each keeps its own handling of a failure.
+  const [country, known, screenings] = await Promise.all([countryOf(record).catch(() => null),
+    knownSiteIdentity(record).catch(() => null), loadScreenings(id)]);
+  if (country !== "United States" || !known) return { kind: "none" };
   const read = siteWordsStateForCompany(source, known, screenings);
   // Not shown (pending, held at a limit, failed): no page yet, never a raw fallback. The pass starts now, as it does when a company reads.
   if (read.state !== "shown") { screenInBackground(id, screenings.missing); return { kind: "none" }; }
@@ -175,14 +186,14 @@ async function classify(id: string, record: Record<string, any>):
 async function buildIndex(): Promise<IndexInternals> {
   if (!db) throw new Error("Public jobs unavailable");
   // One query (a single-field `in`, served by the automatic index) for every job posted under a public-page statement (v10 or v11), open or closed (a closed one answers 410).
-  const snapshot = await db.collection("inboundRequests")
-    .where("request.description_authority.statement_version", "in", [...PUBLIC_PAGE_AUTHORITY_VERSIONS]).get();
-  const docs = snapshot.docs;
+  const query = db.collection("inboundRequests")
+    .where("request.description_authority.statement_version", "in", [...PUBLIC_PAGE_AUTHORITY_VERSIONS])
+    .orderBy("__name__").limit(BUILD_PAGE_SIZE);
   const open: PublicJob[] = [];
   const gone = new Set<string>();
   const jobIdBySlug = new Map<string, string>();
-  for (let at = 0; at < docs.length; at += BUILD_CONCURRENCY) {
-    await Promise.all(docs.slice(at, at + BUILD_CONCURRENCY).map(async doc => {
+  const classifyAll = async (docs: FirebaseFirestore.QueryDocumentSnapshot[]) => {
+    for (let at = 0; at < docs.length; at += BUILD_CONCURRENCY) await Promise.all(docs.slice(at, at + BUILD_CONCURRENCY).map(async doc => {
       try {
         const result = await classify(doc.id, doc.data() as Record<string, any>);
         const slug = publicJobSlug(doc.id);
@@ -193,6 +204,12 @@ async function buildIndex(): Promise<IndexInternals> {
         logger.warn({ err: error, requestId: doc.id }, "Could not read a job for its public page");
       }
     }));
+  };
+  for (let after: string | null = null; ;) {
+    const page: FirebaseFirestore.QuerySnapshot = await (after ? query.startAfter(after) : query).get();
+    await classifyAll(page.docs);
+    if (page.docs.length < BUILD_PAGE_SIZE) break;
+    after = page.docs[page.docs.length - 1].id;
   }
   open.sort((a, b) => b.postedAtIso.localeCompare(a.postedAtIso) || a.slug.localeCompare(b.slug));
   return { open, bySlug: new Map(open.map(job => [job.slug, job])), gone, jobIdBySlug, builtAtIso: new Date().toISOString() };
@@ -202,16 +219,36 @@ const shared = sharedRead(buildIndex, PUBLIC_JOB_INDEX_FRESH_MS);
 
 /** The index of public jobs, shared by every reader for ten minutes. */
 export async function publicJobIndex(nowMs?: number): Promise<PublicJobIndex> {
+  await forgetIfChanged(nowMs);
   const { jobIdBySlug: _private, ...index } = await shared.get(nowMs);
   void _private;
   return index;
 }
 
-/** The jobs listed to companies right now, as "Open now" counts them (`openNowDemand.ts`), each with its id; kept ten minutes. */
-const listedToCompanies = sharedRead(listOpenNowEntries, PUBLIC_JOB_INDEX_FRESH_MS);
+/** Builds the next index beside the kept one (`sharedRead.refresh`), which is served until it lands. */
+export async function refreshPublicJobIndex(): Promise<void> {
+  await forgetIfChanged();
+  // With the count of jobs shown only to approved companies, which /jobs and /jobs.json read beside the index.
+  await Promise.all([shared.refresh(), refreshOpenNowEntries()]);
+}
+
+/**
+ * For the web process: an index built as it starts and again before each runs out. Returns how to stop it. Does nothing
+ * where Firebase is not configured.
+ */
+export function startPublicJobIndexRefresh(): () => void {
+  if (!db) return () => undefined;
+  const failed = (error: unknown) => { logger.warn({ err: error }, "Could not build the public job index ahead of a visitor"); };
+  moreForApprovedCompanies().catch(failed);
+  const timer = setInterval(() => { refreshPublicJobIndex().catch(failed); }, PUBLIC_JOB_INDEX_REFRESH_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
 
 /** The next reader reads again (a withdrawal calls it, so its page answers 410 at once). */
-export function forgetPublicJobIndex(): void { shared.forget(); listedToCompanies.forget(); }
+export function forgetPublicJobIndex(): void { shared.forget(); resetOpenNowDemandCache(); }
+/** A withdrawal another process took empties these too (`publicListsChanged.ts`). */
+const forgetIfChanged = forgetWhenPublicListsChange(forgetPublicJobIndex);
 
 /**
  * How many jobs are listed to approved companies right now and have no public page (owner, 2026-12-10: "+ N more shown only
@@ -220,14 +257,16 @@ export function forgetPublicJobIndex(): void { shared.forget(); listedToCompanie
  * is never negative. A total only: no state, no kind, no id leaves this function.
  */
 export async function moreForApprovedCompanies(): Promise<number> {
-  const [index, listed] = await Promise.all([shared.get(), listedToCompanies.get()]);
+  await forgetIfChanged();
+  const [index, listed] = await Promise.all([shared.get(), sharedOpenNowEntries()]);
   const withPage = new Set(index.open.map(job => index.jobIdBySlug.get(job.slug)));
-  return new Set(listed.map(entry => entry.id).filter(id => !withPage.has(id))).size;
+  return new Set(listed.entries.map(entry => entry.id).filter(id => !withPage.has(id))).size;
 }
 
 /** The job a page address names, for an approved company opening the job's own page, from the same index; null otherwise. */
 export async function jobIdForPublicSlug(slug: string): Promise<string | null> {
   if (!PUBLIC_JOB_SLUG.test(slug)) return null;
+  await forgetIfChanged();
   return (await shared.get()).jobIdBySlug.get(slug) ?? null;
 }
 
@@ -235,6 +274,7 @@ export async function jobIdForPublicSlug(slug: string): Promise<string | null> {
 export async function publicJobPathFor(jobId: string): Promise<string | null> {
   const slug = publicJobSlug(jobId);
   if (!slug) return null;
+  await forgetIfChanged();
   const index = await shared.get();
   return index.bySlug.has(slug) ? `/jobs/${slug}` : null;
 }

@@ -54,7 +54,7 @@ import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_
   pilotOfferSentLine, pilotRequestAskedLine } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
-import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
+import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY, simulationOn } from "@/lib/simulationRequest";
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
 import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
 import { busyButton } from "@/lib/keepFocus";
@@ -63,6 +63,7 @@ import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import "@/components/workspace/workspaceStyles";
 import { simulationPackageLines } from "@/lib/simulationContents";
+import { messageOf } from "@/lib/messageOf";
 import { COMPANY_NOTE_DRAFT_PREFIX } from "@/lib/companyNoteDraft";
 import { calendarDateInWords, momentInWords } from "@/lib/dateWords";
 // three.js comes with the 3D view, only for a job that has one, and only once a company opens it.
@@ -87,11 +88,12 @@ export const GATE_SIGN_IN_LINE = "Approved deployment company? We email you a si
 export const GATE_PASSWORD_LINE = "Have a password?";
 export const GATE_APPLY_HEADING = `New deployment company? ${REQUEST_ACCESS}`;
 export const GATE_WHAT_YOU_SEE = "Approved companies see:";
+const GATE_SIMULATION_LINE = "A simulation of the site to open in your own tools, when one has been built";
 export const GATE_UNLOCKS = [
   // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
   "The site's description of the job, and its video without sound when it has one",
   "Its answers about weight, size, rate and hours",
-  "A simulation of the site to open in your own tools, when one has been built",
+  GATE_SIMULATION_LINE,
 ] as const;
 /** A signed-out company that opened a new-job email's link: one press spends the link and opens the job. */
 export const LINK_SIGN_IN_HEADING = "Sign in to see this job";
@@ -130,7 +132,7 @@ function PublicJobFacts({ jobId }: { jobId: string }) {
       if (!active || !job || typeof job.kind !== "string" || typeof job.postedOn !== "string") return;
       const day = calendarDateInWords(job.postedOn, { year: "numeric", month: "long", day: "numeric" });
       setFacts([job.kind, typeof job.country === "string" ? job.country : null, day && `Posted ${day}`,
-        job.simulationReady === true ? "Simulation ready" : null].filter(Boolean).join(" · "));
+        simulationOn() && job.simulationReady === true ? "Simulation ready" : null].filter(Boolean).join(" · "));
     }).catch(() => undefined);
     return () => { active = false; };
   }, [jobId]);
@@ -154,7 +156,7 @@ function SignInLinkAsk({ jobId, link, label }: { jobId: string; link: string | n
     if (!link && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setProblem(email.trim() ? "Enter a valid email address." : "Enter your email."); return; }
     setBusy(true); setProblem(null); setAnswer(null);
     try { setAnswer(await askForCompanySignInLink(link ? { link } : { email: email.trim() }, next) || null); }
-    catch (error) { setProblem(error instanceof Error && error.message ? error.message : LINK_ASK_FAILED); }
+    catch (error) { setProblem(messageOf(error, LINK_ASK_FAILED)); }
     finally { setBusy(false); }
   }
   const said = <>{answer && <p role="status">{answer}</p>}{problem && <p role="alert" id={`company-job-link-ask-${link ? "link" : "email"}`}>{problem}</p>}</>;
@@ -232,7 +234,7 @@ export default function CompanyJob() {
   const signInHref = companyJobSignInHref(jobId);
   // A job is one of Find jobs' pages: signed in, the header marks Find jobs, as the signed-in pages' own header does.
   return <MinimalSiteLayout signInHref={signInHref} browseCurrent>
-    <SEO title={COMPANY_JOB_SEO_TITLE} description={COMPANY_JOB_SEO_DESCRIPTION} />
+    <SEO noIndex title={COMPANY_JOB_SEO_TITLE} description={COMPANY_JOB_SEO_DESCRIPTION} />
     <div className="bare-page"><CompanyJobBody jobId={jobId} signInHref={signInHref} /></div>
   </MinimalSiteLayout>;
 }
@@ -391,7 +393,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <section className="company-job-gate-apply" aria-labelledby="company-job-gate-apply">
       <h2 id="company-job-gate-apply">{GATE_APPLY_HEADING}</h2>
       <p>{GATE_WHAT_YOU_SEE}</p>
-      <ul aria-label="What an approved company sees">{GATE_UNLOCKS.map(line => <li key={line}>{line}</li>)}</ul>
+      <ul aria-label="What an approved company sees">{GATE_UNLOCKS.filter(line => simulationOn() || line !== GATE_SIMULATION_LINE).map(line => <li key={line}>{line}</li>)}</ul>
       <div className="company-job-gate-form"><PartnerApplication returnToJob={`/jobs/${jobId}`} heading="Your company" /></div>
     </section></div>;
   if (state === "missing" && access && (access.status === "applied" || (access.status === "approved" && !access.emailVerified)))
@@ -414,7 +416,9 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   if (state === "error" || !page) return <div className="bare-screen company-job"><div role="alert"><h1>{LOAD_FAILED_HEADING}</h1>
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
-  const simulationReady = page.simulationDownload?.state === "ready";
+  // Simulation is switched off (owner, 2026-12-24): no view, download, button or line of one, whatever the page is sent.
+  const simulation = simulationOn();
+  const simulationReady = simulation && page.simulationDownload?.state === "ready";
   // "At a glance" leaves out a row of the site's own words that the labelled answers under the description repeat, and the
   // header line leaves out the answers "At a glance" already shows.
   const glanceRows = withoutRepeatedAnswers(page.fitSummary, row => row.source === "site_sentence" && row.value ? row.value : "",
@@ -423,7 +427,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const title = page.headline || jobTitleForDisplay(page.title);
   // One date, said one way: the "Validated" line's "Posted today"; only without that line, the day it was posted.
   const postedOn = sanitizeValidatedFacts(page.validated) ? null : postedOnInWords(page.publishedAtIso);
-  const canAskForSimulation = Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
+  const canAskForSimulation = simulation && Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
   const deploymentAgreed = Boolean(user && page.finalTerms && agreedFinalTerms(page.finalTerms.versions));
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
@@ -462,22 +466,22 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {user && <a className="cw-btn cw-btn-alt" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}</a>}
       {/* Seen in the browser first, with no download (owner, 2026-11-25). */}
       {/* A package built with SpAItial Proxima-1 names its own 3D view: opened on this page, drawn here (`SimulationViewer`). */}
-      {page.simulation.state === "ready" && "glbUrl" in page.simulation
+      {!simulation ? null : page.simulation.state === "ready" && "glbUrl" in page.simulation
         ? <button type="button" className="company-job-download cw-link" aria-expanded={viewerOpen}
           onClick={() => setViewerOpen(open => !open)}><Eye size={16} aria-hidden="true" />View the simulation</button>
         : page.simulation.state === "ready" && <a className="company-job-download cw-link" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
       {/* Named by the package's version and sized, so an old and a new package are never confused (owner, 2026-11-25). */}
-      {page.simulationDownload?.state === "ready" && <a className="company-job-download cw-link" href={page.simulationDownload.url}
+      {simulation && page.simulationDownload?.state === "ready" && <a className="company-job-download cw-link" href={page.simulationDownload.url}
         download={page.simulationDownload.fileName ?? ""}><LineIcon name="download" />{simulationDownloadLabel(page.simulationDownload.sizeBytes)}</a>}
       {user && <JobSummaryDownload user={user} jobId={page.id} onRefused={refreshTickets} />}
       {/* A simulation that is built when a company asks (owner, 2026-11-28): one more button in the row. */}
       {canAskForSimulation && <AskForSimulation user={user!} jobId={page.id} onChanged={refreshTickets} />}
     </div>
-    {viewerOpen && glbUrl && <Suspense fallback={<p className="ms-field-hint" role="status">Loading the 3D view.</p>}>
+    {simulation && viewerOpen && glbUrl && <Suspense fallback={<p className="ms-field-hint" role="status">Loading the 3D view.</p>}>
       <SimulationViewer url={glbUrl} /></Suspense>}
     {/* What the download holds, or where the simulation stands, in a line under its buttons. */}
     {/* A described job has no video yet (owner, 2026-11-29): no simulation can be asked for, so none is spoken of. */}
-    {!page.described && (simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
+    {simulation && !page.described && (simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
       {simulationReady
         ? <p className="ms-field-hint">{page.simulationDownload?.state === "ready" && page.simulationDownload.version2 ? SIMULATION_DOWNLOAD_HINT_V2 : SIMULATION_DOWNLOAD_HINT}</p>
         // Where a company can ask, the button above says it: the line is kept for a screen reader, not shown twice.
@@ -937,19 +941,31 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const offerRead = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // The terms of the offer behind this job (the site's request, or the offer that fits), which the page already shows above.
+  const jobTerms = page.pilotRequest?.terms ?? page.pilotOfferFit?.terms;
   useEffect(() => {
     if (!applying || offerRead.current) return;
     offerRead.current = true;
-    (async () => {
-      const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(user) });
-      const terms = response.ok ? (await response.json().catch(() => null))?.offer : null;
-      if (!mounted.current || terms?.published !== true) return;
+    const take = (terms: { earliestStart?: string; afterPilot?: string } | undefined) => {
       // Each on its own: an offer need not state when it can start.
-      const chargeModel = (CHARGE_MODELS as readonly string[]).includes(terms.terms?.afterPilot) ? terms.terms.afterPilot : undefined;
-      const startWindow = (COMPANY_START_WINDOWS as readonly string[]).includes(terms.terms?.earliestStart) ? terms.terms.earliestStart : undefined;
+      const chargeModel = (CHARGE_MODELS as readonly string[]).includes(terms?.afterPilot ?? "") ? terms!.afterPilot as ChargeModel : undefined;
+      const startWindow = (COMPANY_START_WINDOWS as readonly string[]).includes(terms?.earliestStart ?? "") ? terms!.earliestStart as CompanyStartWindow : undefined;
       if (chargeModel || startWindow) setOfferTerms({ chargeModel, startWindow });
+    };
+    if (jobTerms) { take(jobTerms); return; }
+    (async () => {
+      const read = async (query: string) => {
+        const response = await fetch(`/api/site-worlds/pilot-offer${query}`, { headers: await withFirebaseAuthHeaders(user) });
+        return response.ok ? response.json().catch(() => null) : null;
+      };
+      const first = await read("");
+      // With no offer fitting this job, only a single published offer says which terms to start from.
+      const published = (first?.offers as Array<{ index: number; published: boolean }> | undefined)?.filter(line => line.published);
+      if (published && published.length !== 1) return;
+      const offer = published && published[0].index !== 1 ? (await read(`?offer=${published[0].index}`))?.offer : first?.offer;
+      if (mounted.current && offer?.published === true) take(offer.terms);
     })().catch(() => undefined);
-  }, [applying, user]);
+  }, [applying, user, jobTerms]);
   useEffect(() => {
     if (filledFromOffer.current || !offerTerms || !applying) return;
     filledFromOffer.current = true;

@@ -586,6 +586,8 @@ export function projectSiteCompanyActivity(input: {
   /** The site statement version a press on final terms shows and records (default: the one that pairs with the open version's). */
   finalTermsStatementVersion?: string; aliases: Record<string, string>;
   sends: ReadonlyArray<Data>; responses: ReadonlyArray<{ id: string; data: Data }>;
+  /** The sent line already counted from the rows (`siteSendsOf`), in place of the rows. */
+  sent?: SiteCompanyActivity["sent"];
   startedAtIso?: string | null;
   views?: number | null;
   /** Company records by id (`robotTeamAccess`), only to take each company's identity out of its words. */
@@ -695,12 +697,36 @@ export function projectSiteCompanyActivity(input: {
   entries.sort((a, b) => a.atIso.localeCompare(b.atIso) || (a.kind === b.kind ? 0 : a.kind === "sent" ? -1 : 1));
   const firstAnswerAtIso = firstRecordedAnswer(input.responses);
   return { entries, interested: entries.some(entry => entry.kind === "answered" && INTRODUCIBLE_RESPONSE_STATES.includes(entry.state)),
-    sent: sentTo.size && firstAtIso ? { count: sentTo.size, firstAtIso } : null,
+    sent: input.sent ?? (sentTo.size && firstAtIso ? { count: sentTo.size, firstAtIso } : null),
     ...(input.startedAtIso ? { startedAtIso: input.startedAtIso } : {}),
     ...(input.views || input.views === null ? { views: input.views } : {}),
     ...(firstAnswerAtIso ? { firstAnswerAtIso } : {}),
     ...(input.introductionStatementVersion ? { introductionStatementVersion: input.introductionStatementVersion } : {}),
     introductions: { used } };
+}
+
+/** At or under this many send rows, reading them costs no more than asking about them. */
+const SENDS_READ_OUTRIGHT = 4;
+
+/**
+ * The job's send rows as the site's page needs them. It shows only how many companies got the job and since when, beside
+ * the few sends made by hand, and it reads this every few seconds: where every row is the automatic send's (one per
+ * company, `system-<companyId>`) and none is voided, the rows are counted and only the first is read. Any other job's
+ * rows (a send by hand, a voided row) are read as they are, so the numbers are the same either way.
+ */
+async function siteSendsOf(jobRef: FirebaseFirestore.DocumentReference):
+  Promise<{ sends: Data[]; sent?: SiteCompanyActivity["sent"] }> {
+  const rows = jobRef.collection(COMPANY_SENDS_COLLECTION);
+  const countOf = async (query: FirebaseFirestore.Query) => (await query.count().get()).data().count;
+  const total = await countOf(rows);
+  if (!total) return { sends: [] };
+  if (total > SENDS_READ_OUTRIGHT) {
+    const [automatic, voided, first] = await Promise.all([countOf(rows.where("sentBy", "==", "system")),
+      rows.where("voidedAtIso", ">", "").limit(1).get(), rows.orderBy("sentAtIso").limit(1).get()]);
+    const firstAtIso = instant(first.docs[0]?.data().sentAtIso);
+    if (automatic === total && voided.empty && firstAtIso) return { sends: [], sent: { count: total, firstAtIso } };
+  }
+  return { sends: (await readAll(rows)).map(row => row.data) };
 }
 
 /**
@@ -719,8 +745,8 @@ export async function loadSiteCompanyActivity(requestId: string,
   // An internal test job: the one company that may see it, answer it and be accepted on it is Fullshift's internal test
   // company (`internalTestCompany.ts`); no other is approved for it, and its access is read for that company.
   const internalTest = isInternalTestJob(record);
-  const [sends, responses, introductions, internalTestCompany, views, { access }] = await Promise.all([
-    readAll(jobRef.collection(COMPANY_SENDS_COLLECTION)),
+  const [{ sends, sent }, responses, introductions, internalTestCompany, views, { access }] = await Promise.all([
+    siteSendsOf(jobRef),
     readAll(jobRef.collection(COMPANY_RESPONSES_COLLECTION)), readAll(jobRef.collection(INTRODUCTIONS_COLLECTION)),
     internalTest ? loadInternalTestCompany(store) : null,
     // How many companies opened the job: counted, not read one by one (efficiency audit 2026-12-02, E2).
@@ -756,7 +782,7 @@ export async function loadSiteCompanyActivity(requestId: string,
   const approvedDeploymentCompanies = new Set(internalTest ? (internalTestCompany ? [internalTestCompany.id] : [])
     : [...companies].filter(([, company]) => companyMaySeeJobs(company)).map(([id]) => id));
   const siteVisitContext = { rules: visitRulesOf(record), ...await jobZoneReading(record), nowMs: Date.now() };
-  const project = (results: Screenings) => projectSiteCompanyActivity({ job: record, siteVisitContext, aliases: storedAliases(record), sends: sends.map(row => row.data),
+  const project = (results: Screenings) => projectSiteCompanyActivity({ job: record, siteVisitContext, aliases: storedAliases(record), sends, sent,
     responses, introductions: opened, listed: access.listed, companies, approvedDeploymentCompanies,
     startedAtIso: jobStartTime(record.createdAt), views, screenings: results, siteIdentity,
     introductionStatementVersion });

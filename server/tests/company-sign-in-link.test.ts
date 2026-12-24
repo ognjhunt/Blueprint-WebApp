@@ -7,6 +7,9 @@ import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 const auth = vi.hoisted(() => ({ getUserByEmail: vi.fn(), createUser: vi.fn(), createCustomToken: vi.fn(), updateUser: vi.fn(), revokeRefreshTokens: vi.fn() }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({ dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
   authAdmin: auth, storageAdmin: null, default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" } } } }));
+// A sign-in link also starts its own send as it is queued (`outbox-delivery-order.test.ts`). Here the test drives delivery.
+vi.mock("../utils/captureOutbox", async importOriginal => ({ ...await importOriginal<typeof import("../utils/captureOutbox")>(),
+  deliverOutboxRow: vi.fn(async () => undefined) }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const { requestCompanySignInLink, requestCompanySignInLinkAgain, redeemCompanySignInLink } = await import("../utils/companySignInLink");
@@ -181,6 +184,22 @@ describe("a new sign-in link for a used or expired one, and a link that opens it
     await requestCompanySignInLinkAgain(jobLink(), now + 60_000);
     await requestCompanySignInLinkAgain(jobLink(), now + 120_000);
     expect(outbox()).toHaveLength(1);
+  });
+
+  it("sends another link in the same five minutes once the last one was used, and only one until that is used too", async () => {
+    const now = Date.parse("2026-11-30T10:00:00.000Z");
+    const bodies = () => outbox().map(row => linkFrom(row.body));
+    await requestCompanySignInLink(email, now);
+    await redeemCompanySignInLink(bodies()[0]);
+    await requestCompanySignInLink(email, now + 60_000);
+    await requestCompanySignInLink(email, now + 90_000);
+    expect(outbox()).toHaveLength(2);
+    // Also when the sign-in failed after the link was spent.
+    auth.createCustomToken.mockRejectedValueOnce(new Error("auth down"));
+    await expect(redeemCompanySignInLink(bodies()[1])).rejects.toThrow("auth down");
+    await requestCompanySignInLink(email, now + 120_000, { job: "req-e2" });
+    expect(outbox()).toHaveLength(3);
+    expect(await redeemCompanySignInLink(bodies()[2])).toMatchObject({ returnTo: "/jobs/req-e2" });
   });
 });
 

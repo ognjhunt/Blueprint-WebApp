@@ -56,7 +56,7 @@ import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete,
 import { REVIEW_INVALID, REVIEW_REFUSED, siteReviewBodySchema, type ReviewRefusal } from "../utils/deploymentReviews";
 
 import { logger } from "../logger";
-import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { captureUploadUrlFor, filmLinkFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
 import { jobOutsideApprovedRegion } from "../utils/descriptionAuthority";
 import {
   BriefSummaryRequiredError,
@@ -100,6 +100,8 @@ import { decideOwnerSuccessProposal, loadOwnerSuccessView, ownerSuccessDecisionR
 import { websitePreparationOverdue } from "../utils/websitePreparationWatch";
 import { loadWebsiteSceneProgression } from "../utils/websiteSceneProgression";
 import { storedCompanySimulation } from "../utils/websiteCompanySimulation";
+import { storedCompanyClip } from "../utils/websiteCompanyClip";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { simulationContentsOf } from "../../client/src/lib/simulationContents";
 
 /** What the capture's delivered package holds, or null when none is stored and verified. */
@@ -109,7 +111,8 @@ const deliveredSimulationContents = (session: Record<string, any> | undefined, c
 };
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { isInternalTestJob, loadIsInternalTestJob } from "../utils/internalTestJob";
-import { deliverOutbox, enqueueOutbox } from "../utils/captureOutbox";
+import { deliverOutboxRow, enqueueOutbox } from "../utils/captureOutbox";
+import { trackBackgroundWork } from "../utils/gracefulShutdown";
 import { decryptFieldValue } from "../utils/field-encryption";
 import { taskBriefUnclear, UNCLEAR_BRIEF_ASK } from "../utils/siteTaskScope";
 import type { SiteTaskTriageSummary } from "../types/inbound-request";
@@ -260,6 +263,9 @@ router.post("/:token/success-thresholds", csrfProtection, async (req, res) => {
     const request = await readRequestForStatus(verified.requestId, verified.captureId, verified.sceneId);
     if (!request || request.captureRights.consent_revoked)
       return res.status(409).json({ code: "success_thresholds_unavailable", error: "This job can no longer be prepared from its recording." });
+    // Switched off (owner, 2026-12-24): the goals only judge a simulation, and confirming them lets the Pipeline score one.
+    if (!simulationOn())
+      return res.status(409).json({ code: "success_thresholds_unavailable", error: "This question is closed. Refresh your job to see where it stands." });
     const captureId = request.active_capture_id ?? verified.captureId;
     const decision = await decideOwnerSuccessProposal(verified.requestId, captureId, parsed.data);
     if (decision.decision === "held")
@@ -804,6 +810,10 @@ function screeningOutcome(disposition: string, screenGateEnded = false): {
   }
   // Older jobs, from before that decision: said as the job page says them, with no call offered and no person
   // reviewing the answers (no person stands between a site's video and an introduction).
+  if (disposition === "not_now" && !simulationOn()) {
+    return { headline: "Noted: one of your answers may affect whether a robot suits this site.",
+      detail: "Your job page shows which one. If it changes, update your job description.", bookingUrl: null };
+  }
   if (disposition === "not_now") {
     return {
       headline: "We aren't building a simulation of your site for now, because of one of your answers.",
@@ -1156,7 +1166,7 @@ router.get("/:token/film-link", async (req: Request, res: Response) => {
       code: "capture_token_film_only",
     });
   }
-  return res.status(200).json({ ok: true, filmUrl: captureUploadUrlFor(payload.requestId, "film") });
+  return res.status(200).json({ ok: true, filmUrl: filmLinkFor(payload) });
 });
 
 /** An owner link can hand the film link to a few people, not spam a number. */
@@ -1243,7 +1253,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
       code: admission.reason === "cap_store_unavailable" ? "handoff_failed" : "handoff_daily_limit",
       error: admission.reason === "cap_store_unavailable" ? "That could not be sent. Copy the link and share it directly."
         : "We can't send this link there again today. Copy the link and send it directly.",
-      filmUrl: captureUploadUrlFor(payload.requestId, "film"),
+      filmUrl: filmLinkFor(payload),
     });
   }
 
@@ -1258,7 +1268,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
 
   let result;
   try {
-    result = await sendFilmLinkHandoff({ requestId, channel, to, taskSummary: brief?.summary ?? null });
+    result = await sendFilmLinkHandoff({ requestId, channel, to, taskSummary: brief?.summary ?? null, filmUrl: filmLinkFor(payload) });
   } catch (error) {
     await giveBack?.();
     logger.error({ error, requestId, channel }, "Could not send the film-link handoff");
@@ -1266,7 +1276,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
       ok: false,
       code: "handoff_failed",
       error: "That could not be sent. Copy the link and share it directly.",
-      filmUrl: captureUploadUrlFor(requestId, "film"),
+      filmUrl: filmLinkFor(payload),
     });
   }
 
@@ -1342,8 +1352,9 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
   const giveBack = await takeSiteLinkEmail(request.contactEmail);
   if (!giveBack) return;
   const hour = new Date().toISOString().slice(0, 13);
+  const rowKey = `${requestId}:fresh_link:${hour}`;
   const { enqueued } = await enqueueOutbox({
-    idempotencyKey: `${requestId}:fresh_link:${hour}`,
+    idempotencyKey: rowKey,
     requestId,
     kind: "fresh_link",
     to: request.contactEmail,
@@ -1357,7 +1368,7 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
   if (!enqueued) await giveBack();
-  void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  else void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
 }
 
 /**
@@ -1386,8 +1397,9 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
     if (!giveBack) return reply();
     const now = new Date();
     const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
+    const rowKey = `${payload.requestId}:your_jobs:${slot}`;
     const { enqueued } = await enqueueOutbox({
-      idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
+      idempotencyKey: rowKey,
       requestId: payload.requestId,
       kind: "your_jobs",
       to: request.contactEmail,
@@ -1397,7 +1409,7 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
     });
     if (!enqueued) await giveBack();
-    void deliverOutbox({ limit: 5 }).catch(() => undefined);
+    else void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");
   }
@@ -2092,15 +2104,17 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const reconstruction = captureSession?.exists
       ? (captureSession.data()?.world_reconstruction as Record<string, any> | undefined)
       : undefined;
+    // Simulation is switched off (owner, 2026-12-24): no 3D view, question, threshold or package of one is offered.
+    const simulation = simulationOn();
     const sceneViewUrl =
-      Boolean(request) && !request?.captureRights.consent_revoked && payload.scope !== "film" && reconstruction?.state === "ready"
+      simulation && Boolean(request) && !request?.captureRights.consent_revoked && payload.scope !== "film" && reconstruction?.state === "ready"
         ? safeSceneViewUrl(reconstruction?.assets?.launchUrl)
           || safeSceneViewUrl(reconstruction?.assets?.panoUrl)
         : null;
     // The site's own scene preview (owner ask 2026-11-07), in every state of its job: owner
     // links only, only while its rights allow derived scenes, and only through a 15-minute
     // view ticket this owner link mints. It changes no status; it is a way to look.
-    const scenePreviewUrl = payload.scope === "owner" && request?.captureRights.derived_scene_generation_allowed
+    const scenePreviewUrl = simulation && payload.scope === "owner" && request?.captureRights.derived_scene_generation_allowed
       && !footageBeforeAccount && storedWebsiteScenePreview(captureSession?.data(), payload.captureId)
       ? scenePreviewViewUrl(payload.requestId, payload.captureId) : null;
     // Presence is only a readback hint. The stored failure itself is never
@@ -2112,7 +2126,9 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // state too long. It covers uploads the Pipeline never reported on.
     const preparationOverdue = payload.scope !== "film" && !request?.captureRights.consent_revoked
       && websitePreparationOverdue(captureSession?.data()?.website_preparation_watch);
-    const sceneProgressionWork = preparationStatus?.state === "handed_off"
+    // With simulation off and no video ready yet, the stored ending of the work is still the job's state.
+    const companyClipStored = storedCompanyClip(captureSession?.data(), payload.captureId) !== null;
+    const sceneProgressionWork = (simulation || !companyClipStored) && preparationStatus?.state === "handed_off"
       ? loadWebsiteSceneProgression(payload.requestId, payload.captureId) : Promise.resolve(null);
     // The site's answer needs only the preparation status read above (its robot fit).
     const answerParams = payload.scope === "owner" && request && !request.captureRights.consent_revoked
@@ -2136,18 +2152,18 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const [sceneProgression, successThresholds, ownerAnswer, companyStatus] = await Promise.all([
       sceneProgressionWork,
       // The job's proposed success thresholds, for the owner to confirm: they exist only once the scene is handed off.
-      payload.scope === "owner" && preparationStatus?.state === "handed_off"
+      simulation && payload.scope === "owner" && preparationStatus?.state === "handed_off"
         ? loadOwnerSuccessView(payload.requestId, payload.captureId) : null,
       bareAnswerWork, companyStatusWork,
     ]);
     // The site's answer to the optional question about the guessed object to move, bound to this exact source.
-    const targetChoiceAnswer = payload.scope === "owner" && preparationStatus
+    const targetChoiceAnswer = simulation && payload.scope === "owner" && preparationStatus
       ? currentTaskTargetChoiceAnswer(captureSession?.data(), preparationStatus) : null;
     // The place answer is kept apart from the object's (2026-11-12): it changes nothing the page says about the job.
-    const placeAnswer = payload.scope === "owner" && preparationStatus
+    const placeAnswer = simulation && payload.scope === "owner" && preparationStatus
       ? currentPlaceAnswer(captureSession?.data(), preparationStatus) : null;
     const asked = preparationStatus?.state !== "authority_ended" ? preparationStatus?.question ?? null : null;
-    const question = payload.scope === "owner" && asked && (asked.kind === "task_destination_choice" ? placeAnswer === null
+    const question = simulation && payload.scope === "owner" && asked && (asked.kind === "task_destination_choice" ? placeAnswer === null
       : !targetChoiceAnswer || targetChoiceAnswer === "none_of_these") ? asked : null;
 
     const destinationPicture = question?.kind === "task_destination_choice" && question.picture
@@ -2180,7 +2196,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         preparationOverdue,
         sceneProgression,
         // The same stored fact as the job page's outlook and a company's download; never on a film-only link.
-        simulationDelivered: payload.scope !== "film"
+        videoReady: companyClipStored,
+        simulationDelivered: simulation && payload.scope !== "film"
           && storedCompanySimulation(captureSession?.data(), payload.captureId) !== null,
         stage,
         screening: request?.captureRights.consent_revoked ? null : screening,
@@ -2199,10 +2216,12 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // receipt (and must never ask for a replacement recording in that state).
     // A specific hold still wins; an overdue watch keeps its own, newer message.
     if (!request?.captureRights.consent_revoked && reconstruction?.state !== "failed" && !preparationStatus
-      && status.decision === "footage_received"
+      // Switched off, a saved video with no copy for companies yet reads "assessing" (`videoStatus`): the hold still wins.
+      && (status.decision === "footage_received" || (!simulation && status.decision === "assessing" && !companyClipStored))
       && (upload.processingHold || (uploadState !== "processing_ready" && !preparationOverdue))) {
       status.headline = upload.processingHold?.detail
         ?? "Your video is saved. Processing has not been confirmed. Keep your original video; you do not need to record or upload it again.";
+      status.decision = "footage_received";
       status.operatorAction = null;
     }
     // A held recording still awaits the brief: the hold is the headline, and
@@ -2270,7 +2289,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       // Which robots fit the job by spec sheet: an estimate for the owner, never a physical test.
       robotFit: payload.scope === "owner" ? preparationStatus?.robotFit ?? null : null,
       // The robots checked before any spend and why none fits, for the owner only, while the job is held on it.
-      robotFitHold: payload.scope === "owner" && preparationStatus?.state === "awaiting_inputs"
+      robotFitHold: simulation && payload.scope === "owner" && preparationStatus?.state === "awaiting_inputs"
         && preparationStatus.robotFitPrecheck?.status === "no_fit" ? preparationStatus.robotFitPrecheck : null,
       // How the robots are scored, for the owner only: confirm, or say it is wrong. Never a number to edit.
       successThresholds: payload.scope === "owner" && !request?.captureRights.consent_revoked ? successThresholds : null,
@@ -2311,7 +2330,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       outlook,
       // What the delivered simulation holds, for the owner only: the page says when it is the room without the job's
       // object or has no success rule, as a company is told (`simulationContentsOf`). Null before one is delivered.
-      simulationContents: payload.scope === "owner" && request && !request.captureRights.consent_revoked
+      simulationContents: simulation && payload.scope === "owner" && request && !request.captureRights.consent_revoked
         ? deliveredSimulationContents(captureSession?.data(), payload.captureId) : null,
       // The outlook missed the deadline: the page keeps its last good one rather than show a phase it does not know.
       ...(outlookRead.late && payload.scope === "owner" && request ? { outlookLate: true } : {}),

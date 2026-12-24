@@ -37,7 +37,7 @@
  * remove it (`WeRead`). It never replaces an answer the site gave itself.
  */
 import {
-  DESCRIPTION_QUOTE_MAX, DESCRIPTION_READ_KEYS, KG_PER_LB, isJobFactCode, sameFactKeys, sanitizeJobFacts, type DescriptionReadKey, type JobFactKey,
+  DESCRIPTION_QUOTE_MAX, DESCRIPTION_READ_KEYS, KG_PER_LB, isJobFactCode, sameFactKeys, sanitizeJobFacts, timingYearOf, type DescriptionReadKey, type JobFactKey,
   type JobFacts,
 } from "./jobFacts";
 import { saidPerWorker } from "./numbersFromWords";
@@ -588,7 +588,8 @@ const folded = (text: string) => oneLine(text).toLowerCase();
  * - a new reading fills a question only when the site has not answered it itself, in either of its ways (`sameFactKeys`),
  *   and not with the same words the site removed before.
  */
-export function mergeDescriptionReads(facts: unknown, reads: readonly DescriptionRead[], description: string, nowIso: string): JobFacts | null {
+export function mergeDescriptionReads(facts: unknown, reads: readonly DescriptionRead[], description: string, nowIso: string,
+  postedAtMs?: number): JobFacts | null {
   const clean = sanitizeJobFacts(facts);
   const values: Partial<Record<JobFactKey, string>> = {};
   if (clean) for (const [key, value] of Object.entries(clean)) if (key !== "custom" && key !== "fromDescription"
@@ -611,7 +612,13 @@ export function mergeDescriptionReads(facts: unknown, reads: readonly Descriptio
     values[read.key] = read.code; from[read.key] = read.quote; changed = true;
   }
   if (!changed) return null;
-  return { ...(values as Omit<JobFacts, "updatedAtIso">), ...(clean?.custom ? { custom: clean.custom } : {}),
+  // "This year" still standing from before keeps its year. Newly read, it is the year the job was posted in when that has
+  // passed: a brief can run days after the words were written.
+  const nowYear = new Date(nowIso).getUTCFullYear();
+  const timingYear = values.timing !== "this_year" ? undefined
+    : (clean?.timing === "this_year" ? timingYearOf(clean, postedAtMs) : null)
+      ?? Math.min(nowYear, postedAtMs === undefined ? nowYear : new Date(postedAtMs).getUTCFullYear());
+  return { ...(values as Omit<JobFacts, "updatedAtIso">), ...(timingYear ? { timingYear } : {}), ...(clean?.custom ? { custom: clean.custom } : {}),
     ...(Object.keys(from).length ? { fromDescription: from } : {}), ...(Object.keys(removed).length ? { removedFromDescription: removed } : {}),
     updatedAtIso: nowIso };
 }

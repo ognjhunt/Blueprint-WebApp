@@ -8,9 +8,10 @@ import { registerRoutes } from "./routes";
 import { measurementRequestGuard } from "./routes/measurement";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
-import { setupVite, serveStatic } from "./vite";
+import { setupVite, serveStatic, SPECULATION_RULES_PATH } from "./vite";
 import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
+import { shouldNoIndexPath } from "./utils/noIndexPaths";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
 import { logger, logSecurityEvent } from "./logger";
@@ -30,6 +31,7 @@ import {
   getPublicAssetPath,
 } from "./utils/public-artifacts";
 import { publicJobPagesRouter } from "./routes/public-job-pages";
+import { companyPageRouter } from "./routes/company-page";
 import { buildContentSecurityPolicy } from "./utils/contentSecurityPolicy";
 import { serveMetaPixelFrame } from "./utils/metaPixelFrame";
 import { META_FRAME_PATH } from "../client/src/lib/metaMeasurement";
@@ -40,6 +42,7 @@ import { captureOwnerRawBody } from "./utils/captureOwnerRawBody";
 import { websitePreparationRawBody } from "./routes/internal-website-preparation";
 import { createServerErrorRateMonitor, installProcessErrorHandlers } from "./utils/opsProcessAlerts";
 import { startBetaOpsMonitor } from "./utils/betaOpsMonitor";
+import { startPublicJobIndexRefresh } from "./utils/publicJobPages";
 import { exitOnShutdownSignal, shutdownProcess } from "./utils/gracefulShutdown";
 import { resolveAllowedOrigins } from "./utils/corsOrigins";
 import { intakeDailyLimitSetting } from "./utils/betaAbuseCaps";
@@ -85,19 +88,19 @@ const app = express();
 const isProduction = process.env.NODE_ENV === "production";
 
 /**
- * Render terminates TLS at its own proxy, so every request arrives from
- * loopback with the real client address in `X-Forwarded-For`. Without proxy
- * trust, `req.ip` is `127.0.0.1` for everybody — which does not merely make the
- * logs useless, it collapses every per-IP rate limit into a single shared
+ * Render terminates TLS at its own proxy, behind Cloudflare, so every request
+ * arrives from loopback with the addresses it came through in
+ * `X-Forwarded-For`. Without proxy trust, `req.ip` is `127.0.0.1` for
+ * everybody, which collapses every per-IP rate limit into a single shared
  * bucket. Trusting the whole chain (`true`) is the opposite failure:
  * `X-Forwarded-For` is client-supplied, so anyone could present whatever
  * address gets them a fresh quota.
  *
  * The hop count lives in server/utils/clientIp.ts (BLUEPRINT_TRUST_PROXY_HOPS,
- * default 1 in production, optional CF-Connecting-IP opt-in) so it can be
- * corrected from evidence without a code change; DEPLOYMENT.md says how to
- * confirm it against a real request. pinClientIp then makes `req.ip` the
- * resolved address for every limiter, log line and route that reads it.
+ * default 1 in production; the visitor is then read from CF-Connecting-IP) so
+ * it can be corrected from evidence without a code change; DEPLOYMENT.md says
+ * how to confirm it against a real request. pinClientIp then makes `req.ip` the
+ * resolved address for every limiter and route that reads it.
  */
 const clientIpConfig = resolveClientIpConfig();
 if (clientIpConfig.invalidHopsValue) {
@@ -128,37 +131,6 @@ const disableOpsAutomationScheduler =
   process.env.BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER === "1" ||
   process.env.VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH === "1";
 
-const noIndexPathPatterns = [
-  /^\/admin(?:\/|$)/,
-  /^\/dashboard(?:\/|$)/,
-  /^\/onboarding(?:\/|$)/,
-  /^\/settings(?:\/|$)/,
-  /^\/requests(?:\/|$)/,
-  /^\/portal(?:\/|$)/,
-  /^\/sign-in(?:\/|$)/,
-  /^\/login(?:\/|$)/,
-  /^\/forgot-password(?:\/|$)/,
-  /^\/signup(?:\/|$)/,
-  /^\/off-waitlist-signup(?:\/|$)/,
-  /^\/capture-app\/?$/,
-  /^\/world-models\/[^/]+\/(?:start|workspace)(?:\/|$)/,
-  // Private links and signed-in surfaces: a site's claim and capture links,
-  // shared result pages, the workspace, and ops/internal tooling.
-  /^\/claim(?:\/|$)/,
-  /^\/capture-upload(?:\/|$)/,
-  /^\/your-jobs(?:\/|$)/,
-  /^\/partners\/application(?:\/|$)/,
-  /^\/readiness-brief(?:\/|$)/,
-  /^\/app(?:\/|$)/,
-  /^\/ops(?:\/|$)/,
-  /^\/internal(?:\/|$)/,
-  /^\/beta\/capturer-guide(?:\/|$)/,
-];
-
-function shouldNoIndexPath(pathname: string) {
-  return noIndexPathPatterns.some((pattern) => pattern.test(pathname));
-}
-
 function captureRawBody(req: Request & { rawBody?: string }, _res: Response, buf: Buffer) {
   if (buf.length > 0) {
     req.rawBody = buf.toString("utf8");
@@ -184,26 +156,6 @@ const publicJobPagesLimiter = createRateLimiter({
 // Node's server-wide requestTimeout is off (see createServer below); this keeps 300 s everywhere but the video upload.
 app.use(createRequestBodyDeadline());
 app.use("/__/auth", firebaseAuthProxy);
-const defaultBodyLimit = env.API_BODY_LIMIT || "1mb";
-// An app capture bundle plan lists every file of one Raw V3.2 recording — a
-// few thousand depth and confidence maps — so that one route parses with room
-// for it. Everything else keeps the default below.
-app.use(
-  /^\/api\/self-capture\/uploads\/[^/]+\/bundle$/,
-  express.json({ limit: process.env.SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT || "8mb", verify: captureRawBody }),
-);
-// Bound even chunked measurement bodies and avoid retaining a second, raw copy.
-app.post("/api/measurement", ...measurementRequestGuard);
-app.use(captureOwnerRawBody);
-app.use(websitePreparationRawBody);
-const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });
-app.use((req, res, next) => {
-  const admitted = req as Request & { captureOwnerBodyAdmitted?: boolean; websitePreparationBodyAdmitted?: boolean };
-  if (admitted.captureOwnerBodyAdmitted || admitted.websitePreparationBodyAdmitted) return next();
-  return defaultJsonBody(req, res, next);
-});
-app.use(express.urlencoded({ extended: false, limit: defaultBodyLimit }));
-
 const cspDirectives = buildContentSecurityPolicy({
   isProduction,
   recaptchaEnterprise: Boolean(process.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()),
@@ -217,6 +169,10 @@ app.use((req, res, next) => {
   res.setHeader("Permissions-Policy", permissionsPolicyForPath(req.path));
   if (isProduction) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  // Public pages say which links to fetch ahead; private ones name none.
+  if (!shouldNoIndexPath(req.path) && !/^\/api\/|\.[^/]*$/.test(req.path)) {
+    res.setHeader("Speculation-Rules", `"${SPECULATION_RULES_PATH}"`);
   }
   if (shouldNoIndexPath(req.path)) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -260,6 +216,13 @@ app.use((req, res, next) => {
   next();
 });
 
+// No API answer is stored by a browser or the CDN unless its route says so: an edge that caches by file extension would
+// otherwise keep an error for a while. A route's own Cache-Control replaces this one.
+app.use(["/api", "/v1"], (_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
+
 // Apply the baseline limiter to API-style routes without throttling public page loads.
 const apiLimiters = apiRateLimiters();
 app.use("/api", apiLimiters);
@@ -268,13 +231,26 @@ app.use("/v1", apiLimiters);
 // Stricter limiters for sensitive routes
 app.use("/api/auth", authLimiter);
 
+// Bodies are read only now: after the security headers, CORS and the limits, so a refused address costs no parsing.
+const defaultBodyLimit = env.API_BODY_LIMIT || "1mb";
+// Bound even chunked measurement bodies and avoid retaining a second, raw copy.
+app.post("/api/measurement", ...measurementRequestGuard);
+app.use(captureOwnerRawBody);
+app.use(websitePreparationRawBody);
+const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });
+app.use((req, res, next) => {
+  const admitted = req as Request & { captureOwnerBodyAdmitted?: boolean; websitePreparationBodyAdmitted?: boolean };
+  if (admitted.captureOwnerBodyAdmitted || admitted.websitePreparationBodyAdmitted) return next();
+  return defaultJsonBody(req, res, next);
+});
+app.use(express.urlencoded({ extended: false, limit: defaultBodyLimit }));
 
 // Sliding-window 5xx rate alert (Slack, rate-limited). Health probes are
 // excluded: a 503 from /health/ready is readiness, reported separately.
 const serverErrorRateMonitor = createServerErrorRateMonitor();
 
 // Request tracking middleware
-app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
+app.use(trackRequests({ monitor: serverErrorRateMonitor }));
 
 (async () => {
   registerRoutes(app);
@@ -309,6 +285,8 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
 
   // The public job pages, /jobs.json and the sitemap with every open job (owner, 2026-12-08), each limited per address.
   app.use(publicJobPagesRouter({ limiter: publicJobPagesLimiter }));
+  // A company page that does not exist answers 404.
+  app.use(companyPageRouter());
 
   app.get("/sitemap.xml", (_req, res) => {
     if (fs.existsSync(sitemapPath)) {
@@ -371,14 +349,19 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
   const stopBetaOpsMonitor = !disableOpsAutomationScheduler
     ? startBetaOpsMonitor()
     : () => undefined;
+  // So a visitor to a shared job page never waits for the index to be built.
+  const stopPublicJobIndex = !disableOpsAutomationScheduler
+    ? startPublicJobIndexRefresh()
+    : () => undefined;
   server.on("close", () => {
     void stopOutboxPump();
     void stopTaskUpdates();
     stopBetaOpsMonitor();
+    stopPublicJobIndex();
   });
   // A deploy replaces this instance with SIGTERM: new connections and passes stop at once, what is running finishes
   // within the grace, the ops lease is handed back for the new instance, then the process exits (`gracefulShutdown.ts`).
-  exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopTaskUpdates, stopBetaOpsMonitor] }));
+  exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopTaskUpdates, stopBetaOpsMonitor, stopPublicJobIndex] }));
   server.listen(PORT, "0.0.0.0", () => {
     logger.info({ port: PORT }, "Server listening");
   });

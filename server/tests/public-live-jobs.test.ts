@@ -18,7 +18,8 @@ vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.
 vi.mock("../utils/pipelineCompanyRecheck", () => ({ recheckCaptureInBackground: vi.fn(), askPipelineToRecheckCapture: vi.fn() }));
 const listed = vi.hoisted(() => ({ jobs: [{ ref: "l-one", kind: "Pick and place", kindKey: "pick", country: null, postedOn: "2026-11-24",
   simulationReady: false }] as Array<Record<string, unknown>>, reads: 0 }));
-vi.mock("../utils/taskBrowse", () => ({ listPublicLiveJobs: vi.fn(async () => { listed.reads += 1; return listed.jobs; }) }));
+vi.mock("../utils/taskBrowse", () => ({ listPublicLiveJobs: vi.fn(async () => { listed.reads += 1; return listed.jobs; }),
+  listOpenNowEntries: vi.fn(async () => []) }));
 
 const router = (await import("../routes/public-live-jobs")).default;
 const { resetPublicLiveJobsCache } = await import("../routes/public-live-jobs");
@@ -85,5 +86,83 @@ describe("the list's one-minute cache", () => {
     resetPublicLiveJobsCache();
     await expect(cachedPublicLiveJobs(async () => { throw new Error("unavailable"); })).rejects.toThrow("unavailable");
     expect(await cachedPublicLiveJobs(async () => ["again"])).toEqual(["again"]);
+  });
+});
+
+// A withdrawal handled by another process empties only that process's memory; a marker in the store tells the others.
+describe("a withdrawal handled by another process", () => {
+  const otherProcessWithdrew = (changeId: string) => state.docs.set("automationState/publicJobs", { changeId });
+
+  it("is written down with the withdrawal itself", async () => {
+    state.docs.set("inboundRequests/req-wd", { requestId: "req-wd", request: { buyerType: "site_operator",
+      consent_attestation: { granted: true, statement_version: "2026-11-12.v4", recorded_at_iso: "2026-11-12T10:00:00.000Z" } } });
+    await recordWebsiteCaptureWithdrawal({ requestId: "req-wd", requestedBy: "signed_owner_link", authorize: () => undefined });
+    expect(state.docs.get("automationState/publicJobs")).toMatchObject({ changeId: expect.any(String) });
+  });
+
+  it("empties the live list, the open-now counts and the public job index within five seconds, for one read in that time", async () => {
+    const { cachedPublicLiveJobs } = await import("../utils/publicLiveJobsCache");
+    const { cachedOpenNowDemand } = await import("../utils/openNowDemand");
+    const { publicJobIndex, forgetPublicJobIndex } = await import("../utils/publicJobPages");
+    forgetPublicJobIndex();
+    const start = Date.now();
+    let loads = 0;
+    const read = async (atMs: number) => {
+      await cachedPublicLiveJobs(async () => ++loads, atMs);
+      await cachedOpenNowDemand(async () => ++loads, atMs);
+      return (await publicJobIndex(atMs)).builtAtIso;
+    };
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    try {
+      const built = await read(start);
+      state.reads = 0;
+      for (let request = 0; request < 20; request += 1) expect(await read(start + 1_000)).toBe(built);
+      expect(loads).toBe(2);
+      expect(state.reads).toBe(0);
+      otherProcessWithdrew("elsewhere-1");
+      vi.setSystemTime(start + 5_000);
+      expect(await read(start + 5_000)).not.toBe(built);
+      expect(loads).toBe(4);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("counts a marker that cannot be read as changed, once in five seconds", async () => {
+    const { cachedPublicLiveJobs } = await import("../utils/publicLiveJobsCache");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const start = Date.now() + 60_000;
+    let loads = 0;
+    const load = async () => ++loads;
+    await cachedPublicLiveJobs(load, start);
+    const real = sharedFakeFirestore.collection;
+    const broken = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation((name: string) => {
+      if (name === "automationState") throw new Error("unavailable");
+      return real(name);
+    });
+    try {
+      expect(await cachedPublicLiveJobs(load, start + 5_000)).toBe(2);
+      expect(await cachedPublicLiveJobs(load, start + 6_000)).toBe(2);
+      expect(await cachedPublicLiveJobs(load, start + 10_000)).toBe(3);
+    } finally { broken.mockRestore(); }
+  });
+
+  it("never counts a withdrawn job from a scan another list made, even at this list's first look", async () => {
+    vi.resetModules();
+    const scanned = { entries: [{ id: "since-withdrawn" }] };
+    vi.doMock("../utils/taskBrowse", async () => {
+      const { sharedOpenNowScan } = await import("../utils/openNowDemand");
+      return { projectTaskBrowseCard: vi.fn(), sharedOpenNowEntries: () => sharedOpenNowScan(async () => ({ atMs: Date.now(), ...scanned })) };
+    });
+    const { cachedOpenNowDemand } = await import("../utils/openNowDemand");
+    const { sharedOpenNowEntries } = await import("../utils/taskBrowse");
+    const { moreForApprovedCompanies } = await import("../utils/publicJobPages");
+    const start = Date.now() + 120_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    try {
+      await cachedOpenNowDemand(sharedOpenNowEntries);
+      scanned.entries = [];
+      otherProcessWithdrew("elsewhere-2");
+      vi.setSystemTime(start + 5_000);
+      expect(await moreForApprovedCompanies()).toBe(0);
+    } finally { vi.useRealTimers(); vi.doUnmock("../utils/taskBrowse"); }
   });
 });

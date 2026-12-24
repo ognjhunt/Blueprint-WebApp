@@ -77,7 +77,7 @@ adminMeasurementRouter.get("/", async (req, res) => {
         dbAdmin ? readBills(dbAdmin, range).catch(() => null) : null,
       ]);
       const facilities = dbAdmin ? await readFacilities(dbAdmin, window, range, now).catch(() => null) : null;
-      return res.json({ ...buildMeasurementReport({ ...window, range, days: 1, now }), costs, usage, bills, facilities });
+      return res.json({ ...buildMeasurementReport({ ...window, range, days: 1, now, results: costs?.entries }), costs, usage, bills, facilities });
     } catch { return res.status(503).json({ error: "Website measurement is unavailable. Try again." }); }
   }
   const days = req.query.days ?? "7";

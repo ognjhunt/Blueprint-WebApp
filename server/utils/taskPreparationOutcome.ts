@@ -2,6 +2,7 @@
  * Never classify an exception string, an estimated height or an agent's opinion
  * as robot incompatibility. Status reads do not retry work or grant spending.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { z } from "zod";
 import type { TaskOutcome } from "../../client/src/types/taskOutcome";
 import { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview, type WebsiteAtlasPreview } from "./websiteAtlasPreview";
@@ -444,12 +445,16 @@ export const isRecaptureReason = (value: unknown): value is RecaptureReason =>
 
 /** The title of every new-video ask; the needs-attention email for these stops uses it as its subject. */
 export const RECAPTURE_TITLE = "We need a new video to build the simulation of your site";
+/** The one new-video ask that stays while the simulation is switched off (owner, 2026-12-24): the video is too large to
+ * make the copy deployment companies see. */
+export const LARGE_VIDEO_TITLE = "We need a smaller video to share with deployment companies";
 /** The new-video ask a verified Atlas preview names for its capture, or null. */
 export const recaptureReasonOf = (preview: WebsiteAtlasPreview | null): RecaptureReason | null =>
   preview?.state === "needs_input" && isRecaptureReason(preview.reason) ? preview.reason : null;
 
 function recaptureOutcome(sentences: { reason: string; nextStep: string }, evidenceDigest: string, label: string): TaskOutcome {
-  return { category: "insufficient_evidence", basis: "missing_evidence", title: RECAPTURE_TITLE,
+  return { category: "insufficient_evidence", basis: "missing_evidence",
+    title: simulationOn() ? RECAPTURE_TITLE : "We need a new video",
     reason: sentences.reason,
     scope: "",
     nextStep: sentences.nextStep,
@@ -503,6 +508,12 @@ export const TASK_NOT_NAMED_SENTENCES = {
   reason: "We need to know what the robot should do before we can build the simulation of your job.",
   nextStep: "Write it in the box on your job page, for example “Pick up each box and put it on the shelf.” Once you send it, we'll start building the simulation of your site.",
 } as const;
+/** The naming ask's words as they are said: without the simulation while it is switched off. The title is the same. */
+export const taskNotNamedSentences = () => simulationOn() ? TASK_NOT_NAMED_SENTENCES : {
+  title: TASK_NOT_NAMED_SENTENCES.title,
+  reason: "We need to know what the robot should do.",
+  nextStep: "Write it in the box on your job page, for example “Pick up each box and put it on the shelf.”",
+};
 /** The site has given its sentence and the Pipeline has not re-read the job yet. Ours, not the site's. */
 export const TASK_NAMED_SENTENCES = {
   title: "We have your job's description",
@@ -512,14 +523,15 @@ export const TASK_NAMED_SENTENCES = {
 } as const;
 export function taskNamedOutcome(): TaskOutcome {
   return { category: "insufficient_evidence", basis: "missing_evidence", title: TASK_NAMED_SENTENCES.title,
-    reason: TASK_NAMED_SENTENCES.reason, scope: "",
+    reason: simulationOn() ? TASK_NAMED_SENTENCES.reason : "We have your job's description.", scope: "",
     nextStep: TASK_NAMED_SENTENCES.nextStep, actionOwner: "blueprint", evidence: [] };
 }
 export function taskNotNamedOutcome(evidenceDigest: string): TaskOutcome {
-  return { category: "insufficient_evidence", basis: "missing_evidence", title: TASK_NOT_NAMED_SENTENCES.title,
-    reason: TASK_NOT_NAMED_SENTENCES.reason,
+  const sentences = taskNotNamedSentences();
+  return { category: "insufficient_evidence", basis: "missing_evidence", title: sentences.title,
+    reason: sentences.reason,
     scope: "",
-    nextStep: TASK_NOT_NAMED_SENTENCES.nextStep, actionOwner: "site", evidence: [{ label: "Job description", digest: evidenceDigest }] };
+    nextStep: sentences.nextStep, actionOwner: "site", evidence: [{ label: "Job description", digest: evidenceDigest }] };
 }
 
 /** An outcome whose reason this release does not know: one true, general sentence, and no claim about why. */
@@ -545,8 +557,10 @@ export const LARGE_VIDEO_RECAPTURE_SENTENCES = {
   reason: "Your video is too large for us to process.",
   nextStep: "Please film a shorter clip, or record at 1080p. Then send us the new video.",
 } as const;
-export const largeVideoRecaptureOutcome = (askDigest: string): TaskOutcome =>
-  recaptureOutcome(LARGE_VIDEO_RECAPTURE_SENTENCES, askDigest, "Video size check");
+export const largeVideoRecaptureOutcome = (askDigest: string): TaskOutcome => {
+  const outcome = recaptureOutcome(LARGE_VIDEO_RECAPTURE_SENTENCES, askDigest, "Video size check");
+  return simulationOn() ? outcome : { ...outcome, title: LARGE_VIDEO_TITLE };
+};
 /** The job page's new-video ask for its active capture's too-large video, or null when none is recorded for it. */
 export function largeVideoAskOutcome(record: Record<string, any> | undefined, requestId: string, captureId: string): TaskOutcome | null {
   const ask = websiteLargeVideoAsk(record, requestId, captureId);

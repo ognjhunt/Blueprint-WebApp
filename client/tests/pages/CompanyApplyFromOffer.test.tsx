@@ -96,6 +96,32 @@ describe("a company's Apply form and its published offer", () => {
     }
   });
 
+  it("starts from the offer that fits this job, as the banner shows it, without reading offer 1", async () => {
+    const fitting = { ...offer(true).terms, earliestStart: "within_month", afterPilot: "per_hour" };
+    serve(item({ pilotOfferFit: { terms: fitting as never } }), offer(true));
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.click(within(form).getByLabelText("Apply", { exact: true }));
+    await waitFor(() => expect(selected(within(form).getByLabelText("How you charge"))).toBe("Per hour of work"));
+    expect(selected(within(form).getAllByLabelText("Earliest start")[0])).toBe("Within a month");
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/api/site-worlds/pilot-offer"))).toHaveLength(0);
+  });
+
+  it("with no offer fitting the job, fills in only when exactly one offer is published, whichever it is", async () => {
+    const second = { ...offer(true), terms: { ...offer(true).terms, afterPilot: "per_hour" } };
+    for (const [published, charged] of [[[false, true], "Per hour of work"], [[true, true], "Not specified"]] as const) {
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => url.startsWith("/api/site-worlds/pilot-offer")
+        ? { offer: url.endsWith("?offer=2") ? second : offer(published[0]), offers: published.map((on, at) => ({ index: at + 1, published: on, kinds: [] })) }
+        : { item: item() } })));
+      const { unmount } = render(<CompanyJob />);
+      const form = await screen.findByRole("form", { name: "Your response" });
+      fireEvent.click(within(form).getByLabelText("Apply", { exact: true }));
+      await new Promise(resolve => setTimeout(resolve, 30));
+      expect(selected(within(form).getByLabelText("How you charge"))).toBe(charged);
+      unmount();
+    }
+  });
+
   it("never replaces what an earlier answer gave", async () => {
     serve(item({ myAnswer: { state: "interested", inputs: "We stack cartons.", details: { chargeModel: "per_hour" },
       updatedAtIso: "2026-11-27T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }), offer(true));

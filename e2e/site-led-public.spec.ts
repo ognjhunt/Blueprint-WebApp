@@ -23,7 +23,9 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
   }
 });
 
-test("on a small phone both entry points are visible before scrolling", async ({ page }) => {
+// Also while the site-wide notice of updated Terms and Privacy sits above the page, until January 2, 2027.
+for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone both entry points are visible before scrolling, on ${now.slice(0, 10)}`, async ({ page }) => {
+  await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   // The hero's box with its button is a site's way in; the header has no second one here while posting is off (owner,
@@ -32,6 +34,7 @@ test("on a small phone both entry points are visible before scrolling", async ({
   // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
   // 2026-12-09; it is in the footer).
   const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();
+  await expect(page.locator(".legal-update-banner")).toHaveCount(now < "2027" ? 1 : 0);
   await expect(start).toBeInViewport({ ratio: 1 });
   await expect(companies).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -168,7 +171,7 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await expect(page.locator("main")).toContainText("Free for everyone.");
   await expect(page.getByText("Not yet. Check it, then ask for an email when a company could help.")).toBeVisible();
   await expect(page.locator("main .bare-button")).toHaveCount(1);
-  await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post?source=beta");
+  await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
   await expect(page.locator("main")).not.toContainText("$2,500");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/questions");
 });

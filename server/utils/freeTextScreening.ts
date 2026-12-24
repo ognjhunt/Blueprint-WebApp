@@ -627,28 +627,26 @@ function failedPassesOf(row: Record<string, any>): number {
 }
 
 /**
- * The job's stored results and limits. Results are read apart from the rows held at a limit, so however many texts a
- * writer at its limit sends, every result is read (results are at most the job's passes). On any failure to read them,
- * none (the words then stay unread).
+ * The job's stored results and limits, in one query (an empty query still bills a read, and this is read for every listed
+ * job). It holds the job's results (at most its passes) beside its rows held at a limit and those under way or failed.
+ * A writer at its limit can send more texts than that: a full answer is then read again with the results apart, so
+ * however many it sends, every result is read. On any failure to read them, none (the words then stay unread).
  */
 export async function loadScreenings(jobId: string): Promise<Screenings> {
   if (!db) return NOTHING_SCREENED();
   try {
     const collection = db.collection("inboundRequests").doc(jobId).collection(FREE_TEXT_SCREENING_COLLECTION);
-    const [done, held, tried] = await Promise.all([collection.where("status", "==", "done").limit(SCREENING_PASSES_PER_JOB + 50).get(),
+    const doneRead = SCREENING_PASSES_PER_JOB + 50, rowsRead = doneRead + 2 * LIMIT_ROWS_READ;
+    let docs = (await collection.where("status", "in", ["done", "limit", "failed", "running"]).limit(rowsRead).get()).docs;
+    if (docs.length >= rowsRead) docs = (await Promise.all([collection.where("status", "==", "done").limit(doneRead).get(),
       collection.where("status", "==", "limit").limit(LIMIT_ROWS_READ).get(),
-      collection.where("status", "in", ["failed", "running"]).limit(LIMIT_ROWS_READ).get()]);
+      collection.where("status", "in", ["failed", "running"]).limit(LIMIT_ROWS_READ).get()])).flatMap(found => found.docs);
     const results = new Map<string, string>(), limits = new Map<string, ScreeningLimit>(), failures = new Map<string, number>();
-    for (const doc of done.docs) {
+    for (const doc of docs) {
       const row = doc.data() ?? {};
       if (row.status === "done" && typeof row.text === "string") results.set(doc.id, String(row.text));
-    }
-    for (const doc of held.docs) {
-      const row = doc.data() ?? {};
       if (row.status === "limit" && LIMITS.includes(row.limit)) limits.set(doc.id, row.limit);
-    }
-    for (const doc of tried.docs) {
-      const failed = failedPassesOf(doc.data() ?? {});
+      const failed = failedPassesOf(row);
       if (failed > 0) failures.set(doc.id, failed);
     }
     return screeningsFrom(results, limits, failures);

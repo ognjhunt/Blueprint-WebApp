@@ -1,12 +1,10 @@
 # World Model Strategy Context
 
 The current frame is the shared block of `PLATFORM_CONTEXT.md` (owner
-direction 2026-11-12): the job packet is the unit of the product. The
-simulation of the site is how a job becomes testable without a visit; it is a
-means, not the product. Fullshift runs no robot software in the simulation
-(owner, 2026-11-14). Where the block
-below says otherwise, the frame is right. Earlier owner directions (2026-10-21,
-2026-10-28) are history in git.
+direction 2026-11-12): the job packet is the unit of the product. The work the
+block below describes is not a focus now (owner, 2026-12-24): start nothing
+from it. A site's video is there only for the deployment company to look at.
+Earlier owner directions (2026-10-21, 2026-10-28) are history in git.
 
 The shared block is generated from `BlueprintCapturePipeline/doctrine/`. Do not
 hand-edit it or its lock here.

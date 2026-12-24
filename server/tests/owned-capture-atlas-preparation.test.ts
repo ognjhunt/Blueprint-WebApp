@@ -1,4 +1,8 @@
 // @vitest-environment node
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { readFileSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
@@ -224,4 +228,20 @@ it("does not replenish the source allowance when another compatible task plan is
   expect(result.remaining_cost_usd).toBe(0.5); expect(result).not.toHaveProperty("remaining_requests");
   await expect(reserveOwnedCaptureAtlasSpend(state.record.session_id, binding, spend("d", 0.6))).rejects.toThrow("budget_exhausted");
   expect(state.writes).toHaveLength(2);
+});
+
+// Simulation switched off (owner, 2026-12-24): no new allowance or paid call; what was reserved replays and settles.
+it("switched off: no new allowance and no new reservation; a reserved one still replays", async () => {
+  setSimulationOnForTests(false);
+  await expect(authorize()).rejects.toThrow("owned_capture_atlas_budget_exhausted");
+  expect(state.writes).toEqual([]);
+  setSimulationOnForTests(true);
+  await authorize();
+  await reserveOwnedCaptureAtlasSpend(state.record.session_id, binding, spend());
+  setSimulationOnForTests(false);
+  const writes = state.writes.length;
+  await expect(reserveOwnedCaptureAtlasSpend(state.record.session_id, binding, spend())).resolves.toMatchObject({ status: "already_reserved" });
+  await expect(reserveOwnedCaptureAtlasSpend(state.record.session_id, binding, spend("d")))
+    .rejects.toThrow("owned_capture_atlas_budget_exhausted");
+  expect(state.writes).toHaveLength(writes);
 });

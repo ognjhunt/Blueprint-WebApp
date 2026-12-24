@@ -3,7 +3,8 @@
  * The deletion notice the Terms promise (review M4): one email to each approved deployment company a withdrawn job was
  * sent to or that opened it, in fixed words, carrying nothing of the site. OFFLINE: the real withdrawal against the fake Firestore.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -62,7 +63,7 @@ describe("the withdrawal's deletion notice to companies", () => {
     expect(north).toMatchObject({ status: "pending", subject: WITHDRAWAL_COMPANY_SUBJECT,
       // The job is named as Find jobs names it ("Handle pallets"), never by its stored "… opportunity" title.
       body: "A site has withdrawn a job you were sent on November 12, 2026: Handle pallets. It is no longer listed in Find jobs. "
-        + "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now." });
+        + "If you saved any copy of it, such as its job summary or its video, delete your copy now." });
     // A described job has no video or simulation, but a company may have saved its job summary (the PDF on its page):
     // the Terms promise to ask "any company that saved a copy to delete it" (stress test 2026-11-29, lane J).
     expect(north.body).toContain("any copy of it, such as its job summary");
@@ -116,7 +117,7 @@ describe("the withdrawal's deletion notice to companies", () => {
       .map(companyId => `captureOutbox/${ID}:job_withdrawn_company:${companyId}`));
     expect(notices.find(row => row.to === "late@co.example")).toMatchObject({ subject: WITHDRAWAL_COMPANY_OPENED_SUBJECT,
       body: "A site has withdrawn a job you opened on November 14, 2026: Handle pallets. It is no longer listed in Find jobs. "
-        + "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now." });
+        + "If you saved any copy of it, such as its job summary or its video, delete your copy now." });
     expect(notices.find(row => row.to === "north@co.example")?.subject).toBe(WITHDRAWAL_COMPANY_SUBJECT);
     const entry = (companyId: string) => ({ kind: "job_withdrawn_company", requestId: ID, idempotencyKey: `${ID}:job_withdrawn_company:${companyId}` });
     expect(await withdrawalNoticeIsCurrent(entry("late"))).toBe(true);
@@ -150,6 +151,27 @@ describe("the withdrawal's deletion notice to companies", () => {
     await recordWebsiteCaptureWithdrawal({ requestId: ID, requestedBy: "signed_owner_link", authorize: () => undefined });
     const notices = rows().filter(row => row.kind === "job_withdrawn_company");
     expect(notices.map(row => row.to)).toEqual(expect.arrayContaining(["north@co.example", "late@co.example"]));
-    for (const row of notices) expect(row.body).toMatch(/ If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now\.$/);
+    for (const row of notices) expect(row.body).toMatch(/ If you saved any copy of it, such as its job summary or its video, delete your copy now\.$/);
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): "or its simulation" only where a company could have downloaded one.
+describe("a job whose simulation could be downloaded", () => {
+  afterEach(() => setSimulationOnForTests(null));
+  it.each([["a ready marker", { company_simulation_ready_notice: { owed: false, closedReason: null } }, undefined, true],
+    ["a stored package from before the marker", {}, { company_simulation: {} }, true],
+    ["one delivered while switched off", { company_simulation_ready_notice: { owed: false, closedReason: "simulation_switched_off" } },
+      { company_simulation: {} }, false],
+    ["one delivered while switched off after an earlier one companies could open", { company_simulation_ready_notice: { owed: false,
+      closedReason: "simulation_switched_off", earlierOpenToCompanies: true } }, { company_simulation: {} }, true],
+    ["one delivered while switched off, once simulation is on again", { company_simulation_ready_notice: { owed: false,
+      closedReason: "simulation_switched_off" } }, { company_simulation: {} }, true, true]] as [string, object, object | undefined, boolean, boolean?][],
+  )("says so for %s only if a company could open it", async (_label, extra, session, named, on = false) => {
+    setSimulationOnForTests(on);
+    Object.assign(state.docs.get(`inboundRequests/${ID}`)!, extra);
+    if (session) state.docs.set(`captureUploadSessions/walkthrough-${ID}`, session);
+    await recordWebsiteCaptureWithdrawal({ requestId: ID, requestedBy: "signed_owner_link", authorize: () => undefined });
+    const body = String(rows().find(row => row.to === "north@co.example")!.body);
+    expect(body.includes("its job summary, its video or its simulation")).toBe(named);
   });
 });

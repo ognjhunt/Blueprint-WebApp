@@ -35,6 +35,7 @@
  * once per job (`sweepOlderJobCards`), keeping the old card record beside it (`older_job_card.card_before`).
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { backfillDuePage } from "./dueSweep";
 import { logger } from "../logger";
 import { DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION } from "../../client/src/lib/siteSubmissionAuthority";
 import { isJobCardAnswerStatementVersion } from "../../client/src/lib/jobCardAnswerConsent";
@@ -103,6 +104,42 @@ export function olderJobCardListingWrite(record: Data, atIso: string, taskStatem
 
 const isPullRequestPreview = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";
 
+/**
+ * Older jobs are a fixed set: every one was posted before this date (a few weeks after this bound went in, so none is
+ * missed). A page opened before 2026-11-29 that still posts under v5 gets its card at posting, so later jobs need no
+ * sweep.
+ */
+export const OLDER_JOBS_BEFORE = new Date("2027-01-15T00:00:00.000Z");
+/** On a site job whose posting date the date query cannot see (none, or not a timestamp). */
+const UNDATED_FIELD = "older_job_undated";
+const PAGE = 100;
+
+/**
+ * The site jobs that may be older jobs, a page at a time, so a sweep never holds more than a page of records: those
+ * posted before `OLDER_JOBS_BEFORE`, then those with no date it can compare. The second are marked by a paged scan of
+ * every site job (`backfillDuePage`), which ends for good once a whole scan a day after the first has run.
+ */
+export async function* olderJobPages(nowMs: number): AsyncGenerator<FirebaseFirestore.QueryDocumentSnapshot[]> {
+  if (!db) return;
+  const jobs = db.collection("inboundRequests");
+  await backfillDuePage({ name: "older_jobs_undated_backfill", query: jobs.where("request.buyerType", "==", "site_operator"),
+    field: UNDATED_FIELD, pageSize: PAGE, pages: Number.MAX_SAFE_INTEGER, nowMs, visit: async doc => {
+      const at = doc.data()?.createdAt;
+      if (typeof at?.toDate !== "function" && !(at instanceof Date)) await doc.ref.update({ [UNDATED_FIELD]: true });
+    } });
+  for (const query of [jobs.where("createdAt", "<", OLDER_JOBS_BEFORE).orderBy("createdAt"),
+    jobs.where(UNDATED_FIELD, "==", true).orderBy("__name__")]) {
+    let after: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+    for (;;) {
+      const { docs } = await (after ? query.startAfter(after) : query).limit(PAGE).get();
+      const siteJobs = docs.filter(doc => doc.data()?.request?.buyerType === "site_operator");
+      if (siteJobs.length) yield siteJobs;
+      if (docs.length < PAGE) break;
+      after = docs[docs.length - 1];
+    }
+  }
+}
+
 /** The sweeps of older jobs run at most once a day (`opsSweeps/older_jobs`). */
 export const OLDER_JOBS_SWEEP_DOC = "opsSweeps/older_jobs";
 export const OLDER_JOBS_SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -135,9 +172,8 @@ export async function sweepOlderJobCards(nowMs = Date.now(), options: { force?: 
   if (!options.force && !await claimOlderJobsSweep("cards_swept_at_iso", nowMs)) return summary;
   const store = db;
   const { teamJobAccess } = await import("./teamJobAccess");
-  const { docs } = await store.collection("inboundRequests").where("request.buyerType", "==", "site_operator").get();
   const listed: string[] = [];
-  for (const doc of docs) {
+  for await (const docs of olderJobPages(nowMs)) for (const doc of docs) {
     const data = doc.data();
     if (!olderJobCardBasis(data) || isJobSharedListing(data)) continue;
     summary.examined += 1;

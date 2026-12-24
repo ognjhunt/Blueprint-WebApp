@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  FINAL_TERMS_COMPANY_LISTING_VERSIONS, FINAL_TERMS_COMPANY_STATEMENT, FINAL_TERMS_COMPANY_STATEMENT_VERSION,
+  FINAL_TERMS_INVALID, FINAL_TERMS_COMPANY_LISTING_VERSIONS, FINAL_TERMS_COMPANY_STATEMENT, FINAL_TERMS_COMPANY_STATEMENT_VERSION,
   FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE, FINAL_TERMS_SITE_LISTING_VERSIONS, FINAL_TERMS_SITE_STATEMENT_VERSION,
   FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, acceptedContractUrl, finalTermsFacts, finalTermsFigureLabel, finalTermsListable,
   FINAL_TERMS_COMPANY_STATEMENT_2, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
@@ -157,5 +157,21 @@ describe("what a card says of the terms", () => {
       latestMark: { by: "site", state: "robot_working", atIso: "2026-12-20T00:00:00.000Z" } }, { weeks: "x" }] }))
       .toEqual({ count: 2, items: [{ kind: "palletizing", weeks: 6, robots: 2, agreedMonth: "2026-12",
         latestMark: { by: "site", state: "robot_working", atIso: "2026-12-20T00:00:00.000Z" }, status: "doing_the_job", recorded: [] }] });
+  });
+});
+
+describe("a contract link that grows when it is encoded", () => {
+  // 193 characters as typed; over 300 once its spaces and accented letters are percent-encoded, which is what is stored.
+  const long = `https://files.example.com/${"Devis détaillé ".repeat(11)}.pdf`;
+
+  it("is refused while typed, so nothing is taken that could not be read back", () => {
+    expect(long.length).toBeLessThanOrEqual(300);
+    expect(new URL(long).toString().length).toBeGreaterThan(300);
+    expect(acceptedContractUrl(long)).toBeNull();
+  });
+
+  it("is named in the refusal", () => {
+    // The box takes 300 typed characters, so the sentence says why a shorter link can still be too long.
+    expect(FINAL_TERMS_INVALID).toContain("a link must start with https and be at most 300 characters, counting a space as 3 and an accented letter as 6");
   });
 });

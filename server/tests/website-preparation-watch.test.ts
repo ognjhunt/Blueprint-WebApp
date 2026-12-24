@@ -3,6 +3,10 @@
  * Beta journey L3/L6: every website capture's preparation reaches an operator
  * when it goes quiet or ends. Shared Firestore fake; Slack and email are spies.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
@@ -490,6 +494,13 @@ describe("scene progression after hand-off", () => {
     expect(await scanEndedWebsiteSceneIntakes({ store: sharedFakeFirestore as never, alert, email })).toEqual({ ended: 2, alerted: 0 });
     expect(alert).toHaveBeenCalledTimes(1);
   });
+  it("PROG-003b an intake ended because simulation is switched off is no fault, and pages nobody", async () => {
+    state.docs.set("taskEvaluationSceneIntakes/scene-off", { website_request_id: "r1", state: "blocked", blocker: "simulation_switched_off" });
+    state.docs.set("taskEvaluationSceneIntakes/scene-a", { website_request_id: "r1", state: "blocked", blocker: "consent_expired" });
+    const alert = vi.fn(async () => ({ sent: true })), email = vi.fn(async () => ({}) as never);
+    expect(await scanEndedWebsiteSceneIntakes({ store: sharedFakeFirestore as never, alert, email })).toEqual({ ended: 1, alerted: 1 });
+    expect(JSON.stringify(alert.mock.calls)).not.toContain("scene-off");
+  });
   it("PROG-004 a failed scene alert remains pending across cursor wraps and retries after its bound", async () => {
     state.docs.set("taskEvaluationSceneIntakes/scene-a", { website_request_id: "r1", state: "blocked" });
     const alert = vi.fn(async () => ({ sent: false }));
@@ -579,6 +590,44 @@ describe("a stored video nothing was made from", () => {
     expect(first.result.alerted).toBe(4);
     for (const id of ["journaled", "intent", "unrecorded", "held"]) expect(first.message).toContain(`request ${id})`);
     for (const id of ["recent", "published", "nothing", "withdrawn"]) expect(first.message).not.toContain(id);
-    expect((await run(stored, now + 10 * 60 * 1000)).result.alerted).toBe(0);
+    // Ten minutes on, only the one that has now waited an hour is news.
+    const second = await run(stored, now + 10 * 60 * 1000);
+    expect(second.result.alerted).toBe(1);
+    expect(second.message).toContain("request recent)");
+    for (const id of ["journaled", "intent", "unrecorded", "held"]) expect(second.message).not.toContain(`request ${id})`);
+    expect((await run(stored, now + 20 * 60 * 1000)).result.alerted).toBe(0);
+  });
+
+  it("reads a sent video no more, and finds a stuck one at once however many were sent (records from before the due time)", async () => {
+    const now = Date.parse("2026-12-21T12:00:00Z"), old = now - 2 * HOUR;
+    for (let index = 0; index < 150; index += 1) sessionFor(`sent${index}`, {
+      browser_pending_delivery: { ...journal(`sent${index}`, old), state: "published" } });
+    sessionFor("stuck", { browser_stored_upload: journal("stuck", old) });
+    expect((await run({ stuck: old }, now)).result.alerted).toBe(1);
+    // A second whole scan a day after the first ends the backfill.
+    await run({ stuck: old }, now + 25 * HOUR);
+    await run({ stuck: old }, now + 26 * HOUR);
+    state.reads = 0;
+    expect((await run({ stuck: old }, now + 27 * HOUR)).result).toEqual({ stuck: 0, alerted: 0 });
+    expect(state.reads).toBeLessThanOrEqual(2);
+  });
+
+  // An upload begun by the version before the due time carries no start time, only its reservation, until it is stored.
+  it("looks hourly at an upload that was under way when the due time came in", async () => {
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    sessionFor("midway", { browser_upload_reservation: { expires_at_ms: now + 10 * 60_000 } });
+    sessionFor("abandoned", { browser_upload_reservation: { expires_at_ms: now - 48 * HOUR } });
+    expect((await run({}, now)).result.stuck).toBe(0);
+    expect(state.docs.get("captureUploadSessions/walkthrough-midway")!.unpublished_check_due_at_ms).toBe(now + HOUR);
+    expect(state.docs.get("captureUploadSessions/walkthrough-abandoned")!.unpublished_check_due_at_ms).toBe(now + 24 * HOUR);
+  });
+
+  it("looks again when a new upload is due, and sees a video that landed after the first look", async () => {
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    sessionFor("slow", { unpublished_check_due_at_ms: now, unpublished_check_since_ms: now - HOUR });
+    expect((await run({}, now)).result.stuck).toBe(0);
+    expect(state.docs.get("captureUploadSessions/walkthrough-slow")!.unpublished_check_due_at_ms).toBe(now + HOUR);
+    expect((await run({ slow: now + 10 * 60_000 }, now + HOUR)).result.stuck).toBe(0);
+    expect((await run({ slow: now + 10 * 60_000 }, now + 70 * 60_000)).result.alerted).toBe(1);
   });
 });

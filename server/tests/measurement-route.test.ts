@@ -43,10 +43,18 @@ describe("measurement HTTP boundaries", () => {
       headers: { "content-type": "application/json", ...(token ? { cookie: "csrf_token=valid", "x-csrf-token": "valid" } : {}) } });
     expect((await post("{}" , false)).status).toBe(403);
     expect((await post('{"bad":')).status).toBe(400);
-    expect((await post(JSON.stringify({ value: "a".repeat(2048) }))).status).toBe(413);
+    // Room for a flush of twenty events, and no more.
+    expect((await post(JSON.stringify({ value: "a".repeat(16384) }))).status).toBe(413);
     expect((await post("{}", true, url + "?extra=1")).status).toBe(400);
     expect(ingest).not.toHaveBeenCalled();
     expect((await post("{}")).status).toBe(204);
+  });
+
+  it("takes a full flush of twenty events", async () => {
+    const event = { id: "542bf366-cf63-4dc9-9116-4767b96cbd96", name: "click", ageMs: 60000, target: "email_updates", page: "companies" };
+    const response = await fetch(base + "/api/measurement", { method: "POST", body: JSON.stringify({ events: Array(20).fill(event) }),
+      headers: { "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid" } });
+    expect(response.status).toBe(204);
   });
 
   it("refuses a burst before processing more measurements", async () => {
@@ -104,6 +112,25 @@ it("checks verified operator access and protects stored spend from stale edits o
   expect(await result.json()).toMatchObject({ costs: { entries: [{ ...entry, revision: 1 }] } });
 });
 
+it("confirms paid visits from the ad results saved for exactly the dates on screen", async () => {
+  const midnight = Math.floor(Date.now() / 86400000) * 86400000;
+  const window = (days: number) => ({ from: new Date(midnight - days * 86400000).toISOString().slice(0, 16),
+    until: new Date(midnight).toISOString().slice(0, 16), zone: "UTC" });
+  const path = base + "/api/admin/measurement";
+  const ad = "120252725164200564";
+  const saved = await fetch(path + "/costs", { method: "POST", body: JSON.stringify({ range: window(2), entry: { ad, cents: 100, revision: 0, outbound: 1 } }),
+    headers: { authorization: "ops", verified: "yes", "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid" } });
+  expect(saved.status).toBe(200);
+  const events = ["one", "two"].map(session => ({ id: session, name: "page_view", page: "home", at: midnight - 1000, analytics: true, marketing: false,
+    replay: false, visitor: session, session, tags: { source: "fb", medium: "paid_social", ad } }));
+  const paid = async (days: number) => {
+    rangeRead.mockResolvedValueOnce({ truncated: false, events } as never);
+    return (await (await fetch(path + "?" + new URLSearchParams(window(days)), { headers: { authorization: "ops" } })).json()).paid.rows;
+  };
+  expect(await paid(2)).toMatchObject([{ ad, tagged: 2, confirmed: 1 }]);
+  expect(await paid(3)).toMatchObject([{ ad, tagged: 2, confirmed: 0 }]);
+});
+
 it("saves a month's bills for a verified operator only, and returns them with the check costs", async () => {
   const path = base + "/api/admin/measurement";
   const month = new Date().toISOString().slice(0, 7);
@@ -128,16 +155,18 @@ it("issues and clears a short-lived signed staff marker only for a verified oper
     method: "POST", body: JSON.stringify({ enabled }), headers: { authorization: "ops", verified: "yes",
       "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid", ...headers },
   });
+  // Any verified staff request also marks the browser as staff's (`staffBrowser.ts`); this is the test marker.
+  const set = (response: Response) => response.headers.getSetCookie().find(value => value.startsWith("fs_staff_qa=")) ?? null;
   for (const headers of [{ authorization: "member" }, { authorization: "admin" }, { verified: "no" },
     { proof: "local" }, { "x-csrf-token": "invalid" }]) {
     const denied = await toggle(true, headers);
     expect(denied.status).toBe(403);
-    expect(denied.headers.has("set-cookie")).toBe(false);
+    expect(set(denied)).toBeNull();
   }
   const before = Date.now();
   const on = await toggle(true);
   expect(on.status).toBe(200);
-  const cookie = on.headers.get("set-cookie")!;
+  const cookie = set(on)!;
   expect(cookie).toMatch(/fs_staff_qa=\d{13}\.[a-f0-9]{40}; Path=\//);
   expect(cookie).toContain("SameSite=Lax");
   expect(cookie).not.toContain("HttpOnly");
@@ -150,6 +179,6 @@ it("issues and clears a short-lived signed staff marker only for a verified oper
   expect(marked(cookie, body.until)).toBe(false);
   const off = await toggle(false);
   expect(await off.json()).toEqual({ ok: true, enabled: false, until: null });
-  expect(off.headers.get("set-cookie")).toMatch(/fs_staff_qa=;.*1970/);
-  expect(marked(off.headers.get("set-cookie")!)).toBe(false);
+  expect(set(off)).toMatch(/fs_staff_qa=;.*1970/);
+  expect(marked(set(off)!)).toBe(false);
 });

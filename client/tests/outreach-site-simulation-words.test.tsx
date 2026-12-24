@@ -16,6 +16,10 @@ import { OUTLOOK_SENTENCES, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlo
 import { SIMULATION_NOT_FINISHED, SIMULATION_STATUS, SIMULATION_WITHOUT_OBJECT } from "@/lib/companyJobPage";
 import { readyAnswer } from "./fixtures/siteAnswer";
 import { SIMULATION_NO_RULE, simulationContentsOf, readSimulationContents, type SimulationContents } from "@/lib/simulationContents";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
+
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24).
+setSimulationOnForTests(true);
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => headers }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

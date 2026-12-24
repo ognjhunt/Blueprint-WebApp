@@ -11,6 +11,10 @@ import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
+
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24).
+setSimulationOnForTests(true);
 
 const TOKEN = "tok-later-sections";
 vi.mock("wouter", () => ({ useRoute: () => [true, { token: "tok-later-sections" }], useLocation: () => ["/capture-upload/test", vi.fn()] }));

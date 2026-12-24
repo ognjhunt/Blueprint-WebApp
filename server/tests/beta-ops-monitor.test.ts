@@ -344,3 +344,24 @@ describe("launch readiness", () => {
     expect(up.blockers.join()).not.toContain("taskEvaluationLaunchStore");
   });
 });
+
+// A shutdown hands back the leases once every loop's stop has settled, so the monitor's stop must wait for its pass.
+describe("stopping the monitor during a pass", () => {
+  it("answers with the pass under way", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      let settled = false;
+      const lease = { instanceId: "i", isLeader: () => true, tick: vi.fn(), start: vi.fn(), stop: vi.fn(async () => {}) };
+      const stop = startBetaOpsMonitor({ intervalMs: 30_000, lease: lease as never,
+        pass: () => new Promise<void>(resolve => { finish = resolve; }) });
+      await vi.advanceTimersByTimeAsync(30_000);
+      const stopping = Promise.resolve(stop()).then(() => { settled = true; });
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+      expect(settled).toBe(false);
+      finish();
+      await stopping;
+      expect(settled).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+});

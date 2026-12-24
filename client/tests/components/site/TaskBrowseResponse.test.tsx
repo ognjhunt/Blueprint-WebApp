@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskBrowseCard } from "@/types/taskBrowse";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
 
 /**
  * A deployment company's library (package E, E3): each job's row links to the job's own page, where the company watches
@@ -18,7 +19,7 @@ const card = (overrides: Partial<TaskBrowseCard> = {}): TaskBrowseCard => ({
   publishedAtIso: "2026-11-11T10:00:00.000Z", thumbnailUrl: null, ...overrides });
 const access = { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false };
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
+beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); setSimulationOnForTests(null); });
 
 describe("a job in the library", () => {
   // Every listed job is open (`categoryDraft`), so the list has no open/past toggle (launch copy c-028).
@@ -53,7 +54,7 @@ describe("a job in the library", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("shows each card's sentence from the site, with search and Simulation ready as the only filters", async () => {
+  it("shows each card's sentence from the site, with search and the video filter, and no simulation filter", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [
       card({ region: "United States", sentence: "Stack 12 kg cartons onto the pallet." }),
       card({ id: "job-2", title: "Inspect cases", region: "Canada", sentence: "Check each case label." }),
@@ -62,7 +63,7 @@ describe("a job in the library", () => {
     expect(await screen.findByText("Stack 12 kg cartons onto the pallet.")).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Job type" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Region" })).toBeNull();
-    expect(screen.getByRole("checkbox", { name: "Simulation ready" })).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox").map(box => box.closest("label")?.textContent)).toEqual(["Has a video"]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), { target: { value: "label" } });
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Inspect cases" })).toBeVisible();
@@ -86,6 +87,7 @@ describe("a job in the library", () => {
   });
 
   it("labels where a job's simulation stands only when that is known", async () => {
+    setSimulationOnForTests(true);
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [
       card({ id: "job-1", title: "Inspect cases", simulationStage: "video_received" }),
       card({ id: "job-2", title: "Move crates", simulationStage: "simulation_built" }),
@@ -101,6 +103,7 @@ describe("a job in the library", () => {
   });
 
   it("filters on a downloadable simulation rather than the legacy evaluation flag", async () => {
+    setSimulationOnForTests(true);
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [
       card({ simulationDownloadAvailable: true }),
       card({ id: "job-2", title: "Scene without a package", evaluationAvailable: true, simulationStage: "simulation_built" }),

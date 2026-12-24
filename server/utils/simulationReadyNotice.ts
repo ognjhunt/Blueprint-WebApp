@@ -21,6 +21,9 @@
  *   (`internalTestRowMayBeDelivered`). A real company is never sent one about a test job, nor the test company about a
  *   real job.
  *
+ * Switched off (owner, 2026-12-24; `simulationOn`): neither email is queued, and a row already queued is not current,
+ * so the outbox cancels it at dispatch.
+ *
  * Nothing about the site: the job's title as its page leads with it (`companyJobTitle.ts`) and the job's link.
  *
  * "The simulation of the site could not be built" (owner, 2026-12-02): a company that asked for a job's simulation reads
@@ -40,8 +43,10 @@ import { isInternalTestJob } from "./internalTestJob";
 import { companyWantsJobEmails, suppressedForJobAlerts } from "./newJobAlerts";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { askedSimulationNotBuilt, SIMULATION_REQUESTS_COLLECTION, storedSimulationRequest } from "./simulationRequest";
+import { askedSimulationNotBuilt, resendSimulationRequestForCurrentVideo, SIMULATION_REQUESTS_COLLECTION,
+  storedSimulationRequest } from "./simulationRequest";
 import { automationBatch } from "./automationBatch";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 
 import { SIMULATION_READY_NOTICE_FIELD, type SimulationReadyNoticeMarker } from "./simulationReadyNoticeMarker";
 export { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD, type SimulationReadyNoticeMarker } from "./simulationReadyNoticeMarker";
@@ -81,6 +86,7 @@ export type SimulationReadyQueueResult = { queued: number; closed: boolean; reas
  * row's id is fixed by job and company.
  */
 export async function queueSimulationReadyNotices(jobId: string, now: () => Date = () => new Date()): Promise<SimulationReadyQueueResult> {
+  if (!simulationOn()) return { queued: 0, closed: false, reason: "simulation_switched_off" };
   if (!db) return { queued: 0, closed: false, reason: "store_unavailable" };
   const store = db;
   const jobRef = store.collection("inboundRequests").doc(jobId);
@@ -143,7 +149,7 @@ const isPullRequestPreview = () => process.env.IS_PULL_REQUEST?.trim().toLowerCa
 /** Best effort, for the acceptance route the moment a simulation is stored: never throws; the sweep catches a lost call. */
 export async function queueSimulationReadyNoticesSoon(jobId: string): Promise<SimulationReadyQueueResult | null> {
   // A pull request preview shares the production store and must never send anything.
-  if (isPullRequestPreview()) return null;
+  if (!simulationOn() || isPullRequestPreview()) return null;
   try { return await queueSimulationReadyNotices(jobId); }
   catch (error) {
     logger.warn({ error, requestId: jobId }, "The simulation-ready notices were not queued; the sweep will try again");
@@ -154,7 +160,7 @@ export async function queueSimulationReadyNoticesSoon(jobId: string): Promise<Si
 /** One sweep pass over jobs whose notice is still owed (a single-field equality query, no extra index). */
 export async function sweepSimulationReadyNotices(limit = 50): Promise<{ examined: number; queued: number }> {
   const summary = { examined: 0, queued: 0 };
-  if (!db || isPullRequestPreview()) return summary;
+  if (!simulationOn() || !db || isPullRequestPreview()) return summary;
   const owed = await db.collection("inboundRequests").where(`${SIMULATION_READY_NOTICE_FIELD}.owed`, "==", true).limit(limit).get();
   for (const doc of owed.docs) {
     summary.examined += 1;
@@ -178,6 +184,7 @@ export function parseSimulationReadyNoticeKey(jobId: string, key: string | undef
  */
 export async function simulationReadyNoticeIsCurrent(entry: { kind: string; requestId: string; to: string; idempotencyKey?: string },
   tx: Tx): Promise<boolean> {
+  if (!simulationOn() && (entry.kind === SIMULATION_READY_NOTICE_KIND || entry.kind === SIMULATION_NOT_BUILT_NOTICE_KIND)) return false;
   if (entry.kind === SIMULATION_NOT_BUILT_NOTICE_KIND) return simulationNotBuiltNoticeIsCurrent(entry, tx);
   if (entry.kind !== SIMULATION_READY_NOTICE_KIND) return true;
   const companyId = parseSimulationReadyNoticeKey(entry.requestId, entry.idempotencyKey);
@@ -205,6 +212,7 @@ const NOT_BUILT_CURSOR = "simulation_not_built_notice_sweep";
  * marker, and each row's id fixed by job and company. A job whose simulation can still be built owes nothing yet.
  */
 export async function queueSimulationNotBuiltNotices(jobId: string, now: () => Date = () => new Date()): Promise<SimulationReadyQueueResult> {
+  if (!simulationOn()) return { queued: 0, closed: false, reason: "simulation_switched_off" };
   if (!db) return { queued: 0, closed: false, reason: "store_unavailable" };
   const store = db;
   const jobRef = store.collection("inboundRequests").doc(jobId);
@@ -254,17 +262,22 @@ export async function queueSimulationNotBuiltNotices(jobId: string, now: () => D
 
 /**
  * One sweep pass over a few jobs with a simulation request on record (a single-field equality query, a rotating cursor),
- * passing by each already told. Best effort per job: a failure is tried again on a later pass.
+ * passing by each already told, and sending again a request whose job changed video (`simulationRequest.ts`). Best effort
+ * per job: a failure is tried again on a later pass.
  */
 export async function sweepSimulationNotBuiltNotices(limit = 25): Promise<{ examined: number; queued: number }> {
   const summary = { examined: 0, queued: 0 };
-  if (!db || isPullRequestPreview()) return summary;
+  if (!simulationOn() || !db || isPullRequestPreview()) return summary;
   const query = db.collection("inboundRequests").where("simulation_request.schema_version", "==", "simulation_request.v1");
   const rows = await automationBatch(db, query, NOT_BUILT_CURSOR, limit);
   for (const doc of rows.docs) {
     if (doc.data()?.[SIMULATION_NOT_BUILT_NOTICE_FIELD]) continue;
     summary.examined += 1;
-    try { summary.queued += (await queueSimulationNotBuiltNotices(doc.id)).queued; }
+    try {
+      // A request left behind by a new video is sent again before anything is said about it.
+      if (await resendSimulationRequestForCurrentVideo(doc.id, doc.data() ?? {})) continue;
+      summary.queued += (await queueSimulationNotBuiltNotices(doc.id)).queued;
+    }
     catch (error) { logger.warn({ error, requestId: doc.id }, "The simulation-not-built notices were not queued; the sweep will try again"); }
   }
   return summary;

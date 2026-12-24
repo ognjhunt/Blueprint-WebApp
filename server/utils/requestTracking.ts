@@ -5,12 +5,10 @@ import type { NextFunction, Request, Response } from "express";
 import { attachRequestMeta, generateTraceId, logger } from "../logger";
 import { incrementErrorCount, incrementRequestCount } from "../routes/health";
 import { loggedRequestPath } from "./blueprintWorkLogPrivacy";
-import { clientIp, type ClientIpConfig } from "./clientIp";
 import type { createServerErrorRateMonitor } from "./opsProcessAlerts";
 
 export function trackRequests(options: {
   monitor: Pick<ReturnType<typeof createServerErrorRateMonitor>, "record">;
-  clientIpConfig: ClientIpConfig;
 }) {
   return (req: Request, res: Response, next: NextFunction) => {
     const startTime = process.hrtime.bigint();
@@ -33,7 +31,7 @@ export function trackRequests(options: {
       if (!lowered.startsWith("/health")) {
         options.monitor.record(res.statusCode, path);
       }
-      // A visit measurement leaves no access line: one would hold the visitor's address and browser.
+      // A visit measurement leaves no line at all. Every other line leaves out the sender's address and browser.
       if (/^\/api\/measurement\/?$/.test(lowered)) return;
       // Skip logging for non-API routes and health checks
       if (!lowered.startsWith("/api") && !lowered.startsWith("/health")) {
@@ -63,8 +61,6 @@ export function trackRequests(options: {
           statusCode: res.statusCode,
           durationMs: Number.isFinite(durationMs) ? Math.round(durationMs) : undefined,
           contentLength: req.headers["content-length"],
-          userAgent: req.headers["user-agent"],
-          ip: clientIp(req, options.clientIpConfig),
         }),
         `${req.method} ${path} ${res.statusCode} - ${durationMs.toFixed(2)}ms`,
       );
