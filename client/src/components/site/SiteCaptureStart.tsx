@@ -1053,7 +1053,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = checkOnly && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, checking, exampleOnly, send, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
+  const { status, refused, checking, exampleOnly, send, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
     forgetWaitingVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview, reviewWords);
   const [editingJob, setEditingJob] = useState(false);
   /** An untouched example checked here: its own picture and answer, with nothing sent, as from the home page. */
@@ -1864,7 +1864,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); pressCheck(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} refused={refused} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); pressCheck(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 

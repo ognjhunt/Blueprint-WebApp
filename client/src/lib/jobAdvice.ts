@@ -123,10 +123,13 @@ const DATES_AND_HOURS = new RegExp(String.raw`(^|[^\d.-])(?:` + [
   String.raw`(?:[01]\d|2[0-4])[0-5][05]\s*[-–]\s*(?:[01]\d|2[0-4])[0-5][05]`,
 ].join("|") + String.raw`)(?![-.]?\d)`, "g");
 
+/** "@" as a rate sign ("5 workers @ $18/hr"): between a figure or a word and a figure, with a space before it. */
+const RATE_AT = /([\p{L}\p{N}]) @ ?(\$?\d+(?:[.,]\d+)*(?![\p{L}\p{N}_]))/gu;
+
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
   return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
-    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text)
+    && !/[\x00-\x1f@]|\b(?:mailto|https?)\b/i.test(text.replace(RATE_AT, (_found, before: string, figure: string) => `${before} at ${figure}`))
     && !/(?:\d[\s().+-]*){7}/.test(withoutAmountRanges(text.replace(DATES_AND_HOURS, (_found, before: string) => `${before} . `)))
     && !NAMED_STREET.test(text) && !PLAIN_STREET.test(text) && !/\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }

@@ -34,6 +34,8 @@ function typing() {
 export function useJobReview(ready: boolean, enabled: boolean, words: string, revision: string,
   task: string, description: string, onReviewed: (result: JobAdvice) => void, typed: string = words) {
   const [status, setStatus] = useState<Status>("idle");
+  /** The sentences the last press would not send, shown back to the person. They never leave the page. */
+  const [refused, setRefused] = useState<string[]>([]);
   const active = useRef<AbortController | null>(null);
   // A video chosen in the home box (owner, 2026-12-20). It goes up beside the first check and never holds it back or
   // spoils it; once read, its id rides with every later check from this page until the person takes it back.
@@ -199,7 +201,14 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     if (!enabled || active.current) return;
     if (source !== "home") measure("check_clicked");
     if (exampleOnly) return;
-    if (!safeAdviceText(input)) { measure("check_local"); return setStatus("local"); }
+    if (!safeAdviceText(input)) {
+      measure("check_local");
+      setRefused([]);
+      setStatus("local");
+      // The quick screen does not say which words: find them, with the detectors too.
+      void import("@/lib/contactRedaction").then(detectors => setRefused(refusedSentences(input, detectors))).catch(() => undefined);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -211,10 +220,11 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     }, reviewBudgetMs(input) + 3000);
     signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
     try {
-      const { containsContactDetails, identifyingDetailsRemoved } = await import("@/lib/contactRedaction");
+      const detectors = await import("@/lib/contactRedaction");
       if (signal.aborted) return;
-      if (containsContactDetails(input) || identifyingDetailsRemoved(input, { names: [], contacts: [], addresses: [] })) {
+      if (holdsDetail(input, detectors)) {
         measure("check_local");
+        setRefused(refusedSentences(input, detectors));
         setStatus("local");
         return;
       }
@@ -261,9 +271,19 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
+  return { status, refused, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
     send: (source: CheckSource) => void check(task, source) };
+}
+
+type Detectors = Pick<typeof import("@/lib/contactRedaction"), "containsContactDetails" | "identifyingDetailsRemoved">;
+const holdsDetail = (words: string, { containsContactDetails, identifyingDetailsRemoved }: Detectors) =>
+  containsContactDetails(words) || identifyingDetailsRemoved(words, { names: [], contacts: [], addresses: [] });
+/** The sentences that hold what stopped a check, three at most. None when no one sentence holds it. */
+function refusedSentences(input: string, detectors: Detectors) {
+  // A sentence shorter than the screen's own minimum is padded, so its length is never what refuses it.
+  return input.replace(/([.!?])\s+/g, "$1\n").split("\n")
+    .filter(sentence => sentence.trim() && (!safeAdviceText(`Job: ${sentence} work`) || holdsDetail(sentence, detectors))).slice(0, 3);
 }
 
 // Only show explicit figures from this job while the assessment is pending.
@@ -279,7 +299,7 @@ function JobSnapshot({ check }: { check?: Check }) {
 }
 
 type PanelProps = {
-  check?: Check;
+  check?: Check; refused?: string[];
   clarify?: (answer: string) => string | void; status: Status; run: () => void; advice?: JobAdvice;
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 };
@@ -313,7 +333,7 @@ export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & 
   </p>;
 }
 
-function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: PanelProps) {
+function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refused }: PanelProps) {
   const result = useRef<HTMLDivElement>(null);
   useMeasuredView(result, "result_visible", !!advice && status === "done");
   const [answer, setAnswer] = useState("");
@@ -327,7 +347,8 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check }: Pane
     <p>We’re checking what a robot could handle. We may ask for one more detail.</p>
     <JobSnapshot check={check} />
   </div>;
-  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.</p>;
+  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Check the description for contact details or addresses and try again.
+    {refused?.map((sentence, index) => <span key={index}> “{sentence}”</span>)}</p>;
   const needsDetail = advice?.uncertain || advice?.verdict === "unclear";
   const clarification = advice?.question && clarify && <div className="dj-clarify">
       <label>{needsDetail && advice.question}

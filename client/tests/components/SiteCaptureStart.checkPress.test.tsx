@@ -91,3 +91,17 @@ it("still checks the words when a category is picked before the typing pause", a
   await settle();
   expect(sent().map(check => check.task)).toEqual(["We fold clean towels by hand."]);
 });
+
+it.each([
+  ["a ZIP code, which only the detector reads", "We pack boxes all day. Our dock is in Dallas, TX 75201. Then we stack them.", "Our dock is in Dallas, TX 75201."],
+  ["an email, which the quick screen reads", "We pack boxes all day. Write to owner@example.test for times.", "Write to owner@example.test for times."],
+])("quotes the sentence it would not send: %s", async (_name, words, refused) => {
+  await open();
+  await type(words);
+  await settle();
+  await press("Check my job");
+  await settle();
+  expect(sent()).toEqual([]);
+  expect(screen.getByText(/Basic estimate only/).textContent).toContain(`“${refused}”`);
+  expect(screen.getByText(/Basic estimate only/).textContent).not.toContain("We pack boxes all day.");
+});
