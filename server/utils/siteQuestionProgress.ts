@@ -2,7 +2,8 @@
  * Internal coverage of current, stored answers across the quick questions and the job page.
  * A missing key says nothing about display, skips or abandonment. No browser analytics.
  */
-import { JOB_FACT_KEYS, sanitizeJobFacts, type JobFactKey } from "../../client/src/lib/jobFacts";
+import { readJobFacts } from "./jobFacts";
+import { JOB_FACT_KEYS, type JobFactKey } from "../../client/src/lib/jobFacts";
 import { openToOf } from "../../client/src/lib/openTo";
 import { jobNumberBands, jobNumbersOf } from "./jobNumbers";
 import { successRuleDraftOfRecord } from "./jobBrief";
@@ -29,7 +30,7 @@ export interface SiteQuestionProgress {
 export function readSiteQuestionProgress(job: Record<string, any> | null | undefined,
   brief?: Record<string, any> | null): SiteQuestionProgress | null {
   if (!job || !questionJobEligible(job)) return null;
-  const facts = sanitizeJobFacts(job.job_facts);
+  const facts = readJobFacts(job);
   const times = questionSaveTimes(job, facts);
   const bands: Partial<Record<JobFactKey, string>> = jobNumberBands(jobNumbersOf(job));
   const confirmed: Question[] = [], unsure: Question[] = [], inferred: Question[] = [], estimate: Question[] = [], draft: Question[] = [];

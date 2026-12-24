@@ -178,10 +178,12 @@ export function withArrivalTags(href: string, origin: string, source: ArrivalSou
 /**
  * So a tag survives a move to another page with the tab storage off: a press on a link to one of Fullshift's own pages
  * carries this page's `ref` and `utm_*` in the address it opens (the query string only). Installed once (`main.tsx`).
+ * The tags are added as the pointer, the keyboard or a finger reaches the link, so the page the browser fetches ahead
+ * (`client/public/speculation-rules.json`) is the one the press opens.
  */
 export function carryArrivalTagsOnLinks(): void {
   if (typeof document === "undefined" || typeof window === "undefined") return;
-  document.addEventListener("click", event => {
+  const tag = (event: Event) => {
     const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
     if (!anchor || anchor.hasAttribute("download")) return;
     const source = currentArrivalSource(false);
@@ -190,7 +192,11 @@ export function carryArrivalTagsOnLinks(): void {
     if (next !== href) {
       const url = new URL(next);
       if (href === "/post") checkDestination(url);
-      anchor.setAttribute("href", url.toString());
+      // The short address: a press is measured by the page its link names (`visitMetrics.ts`, `clickTarget`).
+      anchor.setAttribute("href", url.pathname + url.search + url.hash);
     }
-  }, true);
+  };
+  for (const type of ["pointerover", "focusin", "touchstart", "click"]) {
+    document.addEventListener(type, tag, { capture: true, passive: true });
+  }
 }

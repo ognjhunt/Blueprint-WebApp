@@ -8,10 +8,12 @@ import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHE
 import { VideoAttachment } from "./VideoAttachment";
 import { videoSeconds } from "@/lib/videoSeconds";
 import { afterIdle } from "@/lib/afterIdle";
-import { FIND_JOBS_PATH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { FIND_JOBS_PATH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, JOB_CHECK_NEEDS_WORDS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, parcelStarter, isUntouchedExample, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
+import { warmCsrfToken } from "@/lib/csrf";
+import { enoughToCheck } from "@/lib/jobAdvice";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
 import { useTypedBeforeReady } from "@/lib/useTypedBeforeReady";
@@ -131,6 +133,21 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   const box = useRef<HTMLTextAreaElement>(null);
   useTypedBeforeReady(box, setText);
   const [focused, setFocused] = useState(false);
+  // What the press will need (/post's code and the contact screen), fetched when the box is first focused, so the press
+  // does not wait for it. The security token is read on that focus already (`csrfWarmUp`). A failure is left to the press.
+  const gotReady = useRef(false);
+  function getReady() {
+    if (gotReady.current) return;
+    gotReady.current = true;
+    void import("@/pages/PostJob").catch(() => undefined);
+    void import("@/lib/contactRedaction").catch(() => undefined);
+  }
+  // On a phone the box is often tapped before the page's scripts run, and that focus is never heard: seen here instead.
+  useEffect(() => {
+    if (document.activeElement !== box.current && !box.current?.value) return;
+    warmCsrfToken();
+    getReady();
+  }, []);
   const typing = focused || text.length > 0;
   const heard = useRef(onTypingChange);
   heard.current = onTypingChange;
@@ -146,8 +163,9 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   // Heard once by a screen reader after Tab fills the box; any other change to the words clears it.
   const [added, setAdded] = useState(false);
   const filling = useRef<ExampleFill>(null);
-  // Set by a press with an empty box; cleared once the box holds words, so it shows only after a press.
-  const [emptyPress, setEmptyPress] = useState(false);
+  // Set by a press with an empty box, or with too few letters to check; cleared once the box holds enough, so it shows only
+  // after a press.
+  const [emptyPress, setEmptyPress] = useState<false | "empty" | "short">(false);
   const emptyId = `${boxId}-empty`;
   // A video to send with the check, once chosen and found to be one the box takes; or what to do about one it cannot.
   const [video, setVideo] = useState<File | null>(null);
@@ -222,9 +240,9 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
     event.preventDefault();
     if (overLimit) { measure("validation_failed"); return box.current?.focus(); }
     const words = text.trim();
-    if (!words) {
+    if (!enoughToCheck(words)) {
       measure("validation_failed");
-      setEmptyPress(true);
+      setEmptyPress(words ? "short" : "empty");
       box.current?.focus();
       return;
     }
@@ -249,9 +267,9 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
               typed.current = true;
               measure("job_typing");
             }
-            setText(event.target.value); if (filling.current !== "tab") setAdded(false); if (event.target.value.trim()) setEmptyPress(false); }}
-          onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
-          aria-describedby={described} aria-invalid={overLimit || emptyPress || undefined} />
+            setText(event.target.value); if (filling.current !== "tab") setAdded(false); if (emptyPress === "short" ? enoughToCheck(event.target.value) : event.target.value.trim()) setEmptyPress(false); }}
+          onFocus={() => { setFocused(true); getReady(); }} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
+          aria-describedby={described} aria-invalid={overLimit || !!emptyPress || undefined} />
         {/* Inside the box, at its bottom left, as the Tab hint is at its bottom right (owner, 2026-12-21). The box keeps
             that line clear as padding, so words never run under it. */}
         {videoOffered && <>
@@ -267,7 +285,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
         </span>}
         <p className="sr-only" role="status">{added ? HERO_TAB_ADDED : ""}</p>
       </div>
-      {emptyPress && <p className="hero-box-empty" id={emptyId} role="alert">{hintMedia ? HERO_EMPTY_PRESS_TAB : HERO_EMPTY_PRESS_PHONE}</p>}
+      {emptyPress && <p className="hero-box-empty" id={emptyId} role="alert">{emptyPress === "short" ? JOB_CHECK_NEEDS_WORDS : hintMedia ? HERO_EMPTY_PRESS_TAB : HERO_EMPTY_PRESS_PHONE}</p>}
       {overLimit && <p className="bare-field-error" role="alert" id={boxId + "-error"}>{jobDescriptionTooLong(text.trim().length)}</p>}
       <HeroExamples starters={starters ?? (paid ? campaignExamples : JOB_EXAMPLES)} textareaId={boxId} filling={filling} />
       <div className="hero-box-row">

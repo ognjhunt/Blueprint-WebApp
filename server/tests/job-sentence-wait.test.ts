@@ -5,6 +5,10 @@
  * page's naming form (`taskStatementNeeded`), and the "needs attention" email it suppresses. The two states that broke:
  * a v7 status with the reason and no Atlas preview, and a re-filmed job.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";

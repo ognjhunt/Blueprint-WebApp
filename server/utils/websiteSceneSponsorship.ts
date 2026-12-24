@@ -1,4 +1,5 @@
 import { websitePreparationCaptureId, websitePreparationRenewal, websitePreparationRevision } from "./websitePreparationRevision";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { sceneScreenGateEnded } from "./sceneScreenGate";
 import { websiteDevelopmentTestEnvironment } from "./websiteDevelopmentTest";
 /** Fullshift funds preparation; capture consent never authorizes a site-owner charge. */
@@ -576,6 +577,7 @@ function reissueScope(grant: Record<string, any>) {
 export function simulationRequestReissueRefusal(record: Record<string, any> | null | undefined, requestId: string,
   nowEpoch: number, minRemainingSeconds: number): SimulationRequestReissueRefusal | null {
   const refuse = (reason: string): SimulationRequestReissueRefusal => ({ ok: false, reason });
+  if (!simulationOn()) return refuse("simulation_off");
   if (!record || record[SIMULATION_ON_REQUEST_FIELD] !== true) return refuse("not_on_request");
   if (SIMULATION_REQUEST_RECORD_FIELDS.some(field => record[field] !== undefined)) return refuse("request_on_record");
   if (record[WEBSITE_SCENE_SPONSORSHIP_REISSUE_FIELD] !== undefined || record.website_scene_sponsorship_history !== undefined)
@@ -1096,6 +1098,14 @@ export async function reserveWebsitePreparationSpend(requestId: string, input: z
     await assertWebsiteCaptureBindingInTransaction(transaction, requestId, captureBinding);
     const record = request.data()!;
     assertWebsiteRunOpen(record, requestId, captureId);
+    // Simulation is switched off (owner, 2026-12-24), and everything this ledger pays for is a simulation: no new
+    // reservation, whichever provider asks. The Pipeline reads the cap's code as final. A reservation already made
+    // still replays below, settles and is observed. Ended rights are said first, and it comes before every check
+    // whose refusal the Pipeline would ask about again.
+    if (!simulationOn() && !record.website_preparation_reservations?.[command.allocation_binding_digest.slice(7)]) {
+      if (!projectWebsiteCaptureRights(record).derived_scene_generation_allowed) throw new Error("source_revoked");
+      return SPEND_CAP_REACHED;
+    }
     if (!record.website_scene_sponsorship && !automaticAtlas && !spaitial) throw noGrantRefusal(record, requestId);
     // Reservations never create a grant; only atlas-configuration does.
     const atlas = atlasRequested ? (await resolveWebsiteAtlasGrant({
@@ -1231,6 +1241,12 @@ export async function loadWebsiteAtlasConfiguration(requestId: string, captureId
     await assertWebsiteCaptureBindingInTransaction(transaction, requestId, binding);
     const record = request.data();
     if (!record || !brief.exists) throw new Error("task_brief_missing");
+    // Simulation is switched off (owner, 2026-12-24): no new Atlas allowance. An existing one still reads, for the
+    // settlement and observation of what was already reserved.
+    if (!simulationOn() && input.create !== false && !record.website_atlas_grants?.[captureId]) {
+      if (!projectWebsiteCaptureRights(record).derived_scene_generation_allowed) throw new Error("source_revoked");
+      throw new Error(WEBSITE_JOB_SPEND_CAP_REACHED);
+    }
     // The brief is there: no sponsorship and no grant policy configured is Fullshift's own setup, never the site's to
     // give (round 2, 2026-11-24), so it is said with its own code rather than as a missing description.
     if (!record.website_scene_sponsorship && !websiteAtlasGrantPolicy()) throw new Error("website_scene_grant_policy_unconfigured");

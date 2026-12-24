@@ -2,6 +2,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
+
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24).
+setSimulationOnForTests(true);
 
 /**
  * The company's video and simulation download carry a 15-minute ticket in their address

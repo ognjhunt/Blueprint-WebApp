@@ -137,7 +137,8 @@ describe("the job list and the company's offer", () => {
   it("offers no filter to a company with no published offer", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [card()] }) });
     render(<TaskBrowse />);
-    expect(await screen.findByRole("checkbox", { name: "Simulation ready" })).toBeVisible();
+    expect(await screen.findByRole("checkbox", { name: "Has a video" })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Simulation ready" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Fits your offer" })).toBeNull();
   });
 });

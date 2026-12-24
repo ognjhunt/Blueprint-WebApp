@@ -29,6 +29,7 @@ const ft = await import("../utils/finalTerms");
 const rec = await import("../utils/finalTermsRecord");
 const lib = await import("../../client/src/lib/finalTerms");
 const outcomes = await import("../utils/jobOutcomes");
+const { createJobOutcomeToken } = await import("../utils/jobOutcomeToken");
 const { latestOutcome } = outcomes;
 
 const state = sharedFakeFirestoreState;
@@ -289,6 +290,45 @@ describe("marks once running", () => {
   });
 });
 
+describe("a no that the same side later went back on", () => {
+  const before = "2026-12-09T10:00:00.000Z";
+  const saidNo = (by: "site" | "company", atIso: string) => {
+    const list = [...(intro().outcomes ?? []), { by, state: "not_going_ahead", atIso }];
+    state.docs.set(INTRO_KEY, { ...intro(), outcomes: list, [outcomes.LATEST_OUTCOME_FIELD]: outcomes.latestBySide(list) });
+  };
+  const onSite = () => ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", state: "robot_on_site" }, () => NOW);
+
+  it("does not close the company's marks once it sends terms the site agrees", async () => {
+    seed(); saidNo("company", before); await send(); await agree();
+    expect(await onSite()).toEqual({ ok: true, atIso: NOW.toISOString() });
+    expect(intro().outcomes.filter((item: any) => item.state === "not_going_ahead")).toHaveLength(1);
+  });
+
+  it("is not final for its emailed answer links either", async () => {
+    seed(); saidNo("company", before); await send(); await agree();
+    const token = createJobOutcomeToken({ requestId: REQ, companyId: CO, by: "company", state: "robot_on_site" });
+    const result = await outcomes.recordOutcomeAnswer(token, new Date());
+    expect(result).toMatchObject({ ok: true, recorded: true });
+    expect(result).not.toHaveProperty("finalAlready");
+  });
+
+  it("takes a second no after the agreement, from the same emailed link too, and is then final again", async () => {
+    seed();
+    const token = createJobOutcomeToken({ requestId: REQ, companyId: CO, by: "company", state: "not_going_ahead" });
+    const press = (atIso: string) => outcomes.recordOutcomeAnswer(token, new Date(atIso));
+    expect(await press(before)).toMatchObject({ ok: true, recorded: true });
+    await send(); await agree();
+    expect(await press("2026-12-11T10:00:00.000Z")).toMatchObject({ ok: true, recorded: true });
+    expect(await onSite()).toEqual({ ok: false, reason: "closed" });
+    expect(await press("2026-12-12T10:00:00.000Z")).toMatchObject({ ok: true, recorded: false, finalAlready: "not_going_ahead" });
+  });
+
+  it("still closes them when the no came after the terms were sent", async () => {
+    seed(); await send(); await agree(); saidNo("company", "2026-12-11T10:00:00.000Z");
+    expect(await onSite()).toEqual({ ok: false, reason: "closed" });
+  });
+});
+
 describe("how a stopped deployment ended (.2 terms)", () => {
   const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
   async function agreeUnder(companyVersion: string, siteVersion: string) {
@@ -409,6 +449,14 @@ describe("deployment history and the site's count", () => {
     expect((await ft.deploymentHistoryOf(CO)).count).toBe(1);
     state.docs.set(INTRO_KEY, { ...intro(), cancelledAtIso: NOW.toISOString() });
     expect((await ft.deploymentHistoryOf(CO)).count).toBe(0);
+  });
+
+  // The count on a site's cards is kept a few minutes (`agreedCounts`): the site that has just agreed sees it at once.
+  it("shows a deployment on the site's card as soon as it is agreed, though the count was read a moment before", async () => {
+    seed(); await send();
+    expect(await ft.deploymentsAgreedFor(CO)).toBeNull();
+    await agree();
+    expect(await ft.deploymentsAgreedFor(CO)).toMatchObject({ count: 1 });
   });
 
   it("counts the same proven poster's deployments without naming the company", async () => {

@@ -30,7 +30,7 @@ export function TaskClarification({ token, refreshKey, mode }: { token: string; 
       if (controller.signal.aborted) return;
       setRequest(data);
       if (!draft.current && data.response?.revision === data.revision) setExplanation(data.response.explanation);
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message); }).finally(() => window.clearTimeout(timeout));
+    }).catch(error => { if (!controller.signal.aborted) setError(messageOf(error, "Questions could not be loaded. Please retry.")); }).finally(() => window.clearTimeout(timeout));
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [url, refreshKey, loadAttempt]);
   const saved = request?.response?.revision === request?.revision && Boolean(request?.response);

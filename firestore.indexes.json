@@ -469,6 +469,17 @@
       "indexes": []
     },
     {
+      "collectionGroup": "websiteMeasurements",
+      "fieldPath": "events",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "measurementStaffNetworks",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "companySends",
       "fieldPath": "companyId",
       "indexes": [

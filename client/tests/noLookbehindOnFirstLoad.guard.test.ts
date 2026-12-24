@@ -68,15 +68,17 @@ function staticValueImports(file: string): string[] {
   });
 }
 
-/** Each file with lookbehind that `entry` loads statically, with the chain of imports that reaches it. */
-function lookbehindChains(entry: string): string[] {
+const lookbehindChains = (entry: string) => importChains(entry, (file) => LOOKBEHIND.test(fs.readFileSync(file, "utf8")));
+
+/** Each wanted file (by default, one with lookbehind) that `entry` loads statically, with the chain of imports that reaches it. */
+function importChains(entry: string, wanted: (file: string) => boolean): string[] {
   const start = path.join(ROOT, entry);
   const cameFrom = new Map<string, string | null>([[start, null]]);
   const queue = [start];
   const chains: string[] = [];
   while (queue.length) {
     const file = queue.shift()!;
-    if (LOOKBEHIND.test(fs.readFileSync(file, "utf8"))) {
+    if (wanted(file)) {
       const chain: string[] = [];
       for (let at: string | null = file; at; at = cameFrom.get(at) ?? null) chain.unshift(path.relative(ROOT, at));
       chains.push(chain.join(" -> "));
@@ -104,4 +106,11 @@ describe("no lookbehind in the first code of / and /post (Safari before 16.4 thr
     expect(lookbehindChains("client/src/lib/contactRedaction.ts")[0]).toBe("client/src/lib/contactRedaction.ts");
     expect(lookbehindChains("client/src/lib/companyProfiles.ts")).toContain("client/src/lib/companyProfiles.ts -> client/src/lib/contactRedaction.ts");
   });
+});
+
+// Every page runs the shared shell's script before anything on it can be pressed. The visit counter took two short lists
+// from the offer-terms code, which put all of that code in the script (about 15 kB compressed, on every page).
+it("the shared shell loads no offer-terms code", () => {
+  const chains = importChains(ENTRIES["shared shell (main.tsx)"], (file) => /pilotOffers|finalTerms|jobFacts|standsBehind/.test(file));
+  expect(chains, `Take the constant from a small file of its own (as offerKinds.ts is). Import chains:\n${chains.join("\n")}`).toEqual([]);
 });

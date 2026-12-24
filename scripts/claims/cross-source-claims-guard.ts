@@ -380,9 +380,9 @@ const rules: ClaimRule[] = [
   {
     type: "stale_root_doctrine",
     ownerProofRequired:
-      "Current doctrine (owner direction 2026-11-12, the shared block of PLATFORM_CONTEXT.md): a site films a job once; Fullshift turns it into a job packet that approved deployment companies can evaluate without a visit; the site's answer is their responses. The simulation is a means, not the product; Fullshift's own test of openly available robot software is an early trial inside the packet, never the site's answer. No price is stated.",
+      "Current doctrine (owner direction 2026-11-12, the shared block of PLATFORM_CONTEXT.md): a site films a job once; Fullshift turns it into a job packet that approved deployment companies can evaluate without a visit; the site's answer is their responses. A video is there only for the deployment company to look at (owner, 2026-12-24). No price is stated.",
     safeReplacement:
-      "Describe the job packet, the first look, the simulation of the site and the responses of deployment companies; call our own test an early trial of openly available robot software; state no price and promise no response.",
+      "Describe the job packet, the first look and the responses of deployment companies; state no price and promise no response.",
     matches: (line, context) =>
       isRootDoctrineFile(context.relativeFile) && hasStaleRootDoctrineClaim(line),
     allowed: (line) => !hasStaleFramePhrase(line) && (hasGuardrailContext(line) || hasWorldModelSupportContext(line)),

@@ -202,3 +202,33 @@ describe("the relay is bounded", () => {
     }
   });
 });
+
+// Finding F7-3: on a "Send a new video" page the filming link named the first video, so the colleague was told it was
+// already received and could not film.
+describe("a filming link made on a new-video page films the new video", () => {
+  const supplement = { parent_capture_id: "walkthrough-req-1", parent_bundle_digest: "sha256:parent",
+    parent_manifest_uri: "gs://fixture/manifest.json", coverage_digest: "sha256:coverage" };
+  const captureId = `supplement-${"a".repeat(40)}`;
+  const updateToken = () => createCaptureUploadToken({ requestId: "req-1", captureId, sceneId: "site-req-1", scope: "owner",
+    supplement, via: "email" });
+  const filming = async (url: string) => {
+    const { verifyCaptureUploadToken } = await import("../utils/captureUploadToken");
+    const payload = verifyCaptureUploadToken(/\/capture-upload\/([A-Za-z0-9_.-]+)/.exec(url)![1])!;
+    expect(payload).toMatchObject({ requestId: "req-1", captureId, supplement, scope: "film" });
+    expect(payload).not.toHaveProperty("via");
+    expect(payload.exp - Math.floor(Date.now() / 1000)).toBeGreaterThan(60 * 60 * 24 * 6);
+  };
+
+  it("in the link the page shows", async () => {
+    const response = await fetch(`${baseUrl}/api/site-task-brief/${updateToken()}/film-link`);
+    await filming(((await response.json()) as { filmUrl: string }).filmUrl);
+  });
+
+  it("in the email, the text and the fallback link", async () => {
+    expect((await send(updateToken(), { channel: "email", to: "maria@floor.example" })).status).toBe(200);
+    await filming((sendEmailMock.mock.calls[0][0] as { text: string }).text);
+    const unsent = await send(updateToken(), { channel: "sms", to: "+15551234567" });
+    await filming(((await unsent.json()) as { filmUrl: string }).filmUrl);
+    await filming((sendSmsMock.mock.calls[0][0] as { body: string }).body);
+  });
+});

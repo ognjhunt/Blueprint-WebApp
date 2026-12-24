@@ -6,7 +6,8 @@
  * lengthens the second wait, up to 300). The web process had no handler, so Node quit at once: a request still running
  * was cut, a model call's hold stayed unsettled, and the ops lease stayed held for its full minute, so the new
  * instance's outbox pump and monitor waited for it. Now a signal stops new connections and new background passes at
- * once, lets what is running finish for up to 25 seconds, hands back the leases this process holds, and exits.
+ * once, hands back the leases this process holds as soon as its loops are done, lets what is running finish for up to
+ * 25 seconds, and exits.
  *
  * The web service starts through `npm run start`; its script `exec`s node so that npm's forwarded SIGTERM reaches it
  * (with a plain `sh -c`, dash leaves node running and the signal never arrives).
@@ -29,6 +30,10 @@ export function shutdownGraceMs(): number {
   if (Number.isFinite(value) && value >= 1_000) return Math.min(value, 295_000);
   return process.env.NODE_ENV === "production" ? PRODUCTION_SHUTDOWN_GRACE_MS : 3_000;
 }
+
+let stoppingNow = false;
+/** True once this process has begun to stop: a loop starts no new long or paid piece of work. */
+export const processIsStopping = () => stoppingNow;
 
 const backgroundWork = new Set<Promise<void>>();
 
@@ -83,8 +88,8 @@ export type ShutdownSummary = {
 
 /**
  * Stops one process: every timer and loop at once (`stops`; a stop may return a promise that settles when the work it
- * had started is done), the server's connections, then waits for both and for the requests' own background work until
- * the grace runs out, and hands back every lease this process holds.
+ * had started is done) and the server's connections. Hands back every lease this process holds once the loops are done
+ * (the web process within 25 seconds), and waits for the requests and their own background work until the grace runs out.
  */
 export async function shutdownProcess(options: {
   processName: "web" | "worker";
@@ -95,18 +100,27 @@ export async function shutdownProcess(options: {
   const startedMs = Date.now();
   const deadlineMs = startedMs + (options.graceMs ?? shutdownGraceMs());
   // Nothing new starts: every loop is stopped before anything is waited for.
+  stoppingNow = true;
   const stopping = options.stops.map(stop => {
     try { return Promise.resolve(stop()); } catch (error) { return Promise.reject(error); }
   });
+  // The leases go back as soon as the loops are done, not after the requests: a long upload may hold the server open for
+  // minutes, and the new instance sends email and runs the monitor only once it holds them.
+  const loopsDone = untilDeadline(Promise.allSettled(stopping), deadlineMs);
+  // The web process's go back after 25 seconds even so: with a longer grace, one slow review would hold every email back.
+  // Each email and review is claimed on its own record, so nothing is done twice. A worker loop returns its own lease.
+  const leasesDue = options.server
+    ? untilDeadline(loopsDone, Math.min(deadlineMs, startedMs + PRODUCTION_SHUTDOWN_GRACE_MS)) : loopsDone;
+  const released = leasesDue.then(() => releaseAutomationLeases());
   const [requests, loops] = await Promise.all([
     options.server ? closeHttpServer(options.server, deadlineMs) : Promise.resolve("none" as const),
-    untilDeadline(Promise.allSettled(stopping), deadlineMs),
+    loopsDone,
   ]);
   let background: "finished" | "cut" = "finished";
   while (backgroundWork.size > 0 && background === "finished") {
     background = await untilDeadline(Promise.allSettled([...backgroundWork]), deadlineMs);
   }
-  await releaseAutomationLeases();
+  await released;
   const summary: ShutdownSummary = { requests, loops, background };
   logger.info({ event: "shutdown_complete", processName: options.processName, ...summary, elapsedMs: Date.now() - startedMs },
     `Fullshift ${options.processName} stopped`);

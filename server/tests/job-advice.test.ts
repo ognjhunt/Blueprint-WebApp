@@ -8,6 +8,11 @@ const task = "One person packs pre-sorted T-shirts into mailers. We need 350 per
 const signal = new AbortController().signal;
 const limitation = "Clearing jams could take the operator away from feeding shirts.";
 const question = "Which step takes the most time?";
+/** What the request says as developer (the instructions) and as the user (the job), in the order the model reads them. */
+const said = (request: { input: { role: string; content: string | { text: string }[] }[] }, role: "developer" | "user") =>
+  request.input.filter(item => item.role === role).map(item => typeof item.content === "string" ? item.content : item.content.map(part => part.text).join("")).join("");
+const instructionsOf = (request: Parameters<typeof said>[0]) => said(request, "developer");
+const inputOf = (request: Parameters<typeof said>[0]) => said(request, "user");
 const facts = { steps: [], constraints: [], exceptions: [], quantities: [], bottlenecks: [], future: [], secondary: [], retained: null };
 const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, approach: null, match: null, ...value }) }] },
@@ -47,23 +52,44 @@ it("hands what a video shows to the review as observations, apart from the task"
   const seen = "A person places glass jars into cartons from a moving belt.";
   const withVideo = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
   await getJobAdvice(task, signal, withVideo, undefined, undefined, seen);
-  expect(withVideo.mock.calls[0][1].input).toBe("Return JSON. Task: " + JSON.stringify({ task, video: seen }));
+  expect(inputOf(withVideo.mock.calls[0][1])).toBe("Return JSON. Task: " + JSON.stringify({ task, video: seen }));
   // The instructions say what the extra field is and that it is never the source of a quote or a figure. They never hold it.
-  expect(withVideo.mock.calls[0][1].instructions).toContain("written by another model");
-  expect(withVideo.mock.calls[0][1].instructions).toContain("must come from task");
-  expect(withVideo.mock.calls[0][1].instructions).not.toContain(seen);
+  expect(instructionsOf(withVideo.mock.calls[0][1])).toContain("written by another model");
+  expect(instructionsOf(withVideo.mock.calls[0][1])).toContain("must come from task");
+  expect(instructionsOf(withVideo.mock.calls[0][1])).not.toContain(seen);
   // Without a video the request is what it was before videos existed: the same instructions, with nothing added.
   const plain = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
   await getJobAdvice(task, signal, plain);
-  expect(plain.mock.calls[0][1].input).toBe("Return JSON. Task: " + JSON.stringify({ task }));
-  expect(plain.mock.calls[0][1].instructions).not.toContain("written by another model");
-  expect(withVideo.mock.calls[0][1].instructions.startsWith(plain.mock.calls[0][1].instructions)).toBe(true);
+  expect(inputOf(plain.mock.calls[0][1])).toBe("Return JSON. Task: " + JSON.stringify({ task }));
+  expect(instructionsOf(plain.mock.calls[0][1])).not.toContain("written by another model");
+  expect(instructionsOf(withVideo.mock.calls[0][1]).startsWith(instructionsOf(plain.mock.calls[0][1]))).toBe(true);
+});
+it("asks for the fixed instructions to be cached, and writes nothing the visitor typed to the cache", async () => {
+  const call = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
+  await getJobAdvice(task, signal, call);
+  const request = call.mock.calls[0][1];
+  // Top-level instructions are never read from the cache by this model; a developer message at the start of input is.
+  expect(request).not.toHaveProperty("instructions");
+  expect(request.prompt_cache_options).toEqual({ mode: "explicit", ttl: "30m" });
+  expect(request.input.map((item: { role: string }) => item.role)).toEqual(["developer", "user"]);
+  expect(request.input[0].content).toEqual([{ type: "input_text", text: instructionsOf(request), prompt_cache_breakpoint: { mode: "explicit" } }]);
+  expect(JSON.stringify(request.input[0])).not.toContain("T-shirts into mailers");
+  expect(JSON.stringify(request.input[1])).not.toContain("prompt_cache_breakpoint");
+  // What varies between checks follows the cached block, still as the developer, so the block stays the same.
+  const followUp = vi.fn().mockResolvedValueOnce(answer({ limitation, question: null }));
+  await getJobAdvice(task + " Where do orders pile up? Sealing and labeling.", signal, followUp, undefined, undefined, "A person packs shirts.");
+  const varied = followUp.mock.calls[0][1];
+  expect(varied.input.map((item: { role: string }) => item.role)).toEqual(["developer", "developer", "user"]);
+  expect(varied.input[0]).toEqual(request.input[0]);
+  expect(varied.input[1].content[0].text).toContain("Already answered by the manager: ");
+  expect(varied.input[1].content[0].text).toContain("written by another model");
 });
 it("uses a single low-effort review and no stored response", async () => {
   const call = vi.fn().mockResolvedValueOnce(answer({ limitation, question }));
   expect(await getJobAdvice(task, signal, call)).toMatchObject({ kind: "packing_kitting", goal: "output", limitation, question });
   expect(call.mock.calls.map(c => c[0])).toEqual(["responses"]);
-  expect(call.mock.calls[0][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
+  expect(call.mock.calls[0][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false });
+  expect(inputOf(call.mock.calls[0][1])).toBe("Return JSON. Task: " + JSON.stringify({ task }));
   const schema = call.mock.calls[0][1].text.format.schema.properties;
   const order = Object.keys(schema);
   for (const field of ["facts", "basis", "baseline", "target", "capacity", "metrics", "verdict", "scope", "benefit", "progress", "siteCity"]) {
@@ -74,10 +100,10 @@ it("uses a single low-effort review and no stored response", async () => {
   expect(schema).toMatchObject({ approach: {}, match: {}, visual: { properties: { split: {} } } });
   // The answer is two sentences. The model has no field for a second pair, though an older recorded reply with one still reads.
   expect(schema).not.toHaveProperty("limitation");
-  expect(call.mock.calls[0][1].instructions).toContain("packing_kitting");
-  expect(call.mock.calls[0][1].instructions).not.toContain(task);
-  expect(call.mock.calls[0][1].instructions).toContain("Never propose a test");
-  expect(call.mock.calls[0][1].instructions).toContain("Default question to null");
+  expect(instructionsOf(call.mock.calls[0][1])).toContain("packing_kitting");
+  expect(instructionsOf(call.mock.calls[0][1])).not.toContain(task);
+  expect(instructionsOf(call.mock.calls[0][1])).toContain("Never propose a test");
+  expect(instructionsOf(call.mock.calls[0][1])).toContain("Default question to null");
 });
 it("stops before sending a cancelled review and discards an answer after cancellation", async () => {
   const controller = new AbortController();
@@ -105,8 +131,8 @@ it.each([
   const call = vi.fn().mockResolvedValueOnce(answer({ limitation, question, facts: { ...facts, constraints: [choice] } }));
   const result = await getJobAdvice(reviewed, signal, call);
   expect(result).toMatchObject({ limitation, question: null, facts: { constraints: [choice] } });
-  expect(call.mock.calls[0][1].instructions).toContain(choice);
-  expect(call.mock.calls[0][1].input).toContain(reviewed);
+  expect(instructionsOf(call.mock.calls[0][1])).toContain(choice);
+  expect(inputOf(call.mock.calls[0][1])).toContain(reviewed);
 });
 
 it("passes financial context in one call and never uses a wage as output or an operational quote", async () => {
@@ -117,7 +143,7 @@ it("passes financial context in one call and never uses a wage as output or an o
   }));
   const result = await getJobAdvice(words, signal, call);
   expect(call).toHaveBeenCalledTimes(1);
-  expect(call.mock.calls[0][1].input).toContain(words);
+  expect(inputOf(call.mock.calls[0][1])).toContain(words);
   expect(result.target).toBeUndefined();
   expect(result.facts).toMatchObject({ constraints: ["Keep all staff"], quantities: [] });
 });
@@ -133,7 +159,7 @@ it("classifies the work in a single pass and quotes late constraints", async () 
   const result = await getJobAdvice(words, signal, call);
   expect(result).toMatchObject({ kind: "transport", target, question: null,
     facts: { constraints: ["Do not open them."], steps: ["Move closed cartons only."] } });
-  expect(call.mock.calls[0][1].input).toContain(end);
+  expect(inputOf(call.mock.calls[0][1])).toContain(end);
 });
 
 it("isolates invented targets and unsafe follow-ups without losing a sound requirement", async () => {
@@ -219,7 +245,7 @@ it("sends the full inspection job to the model and keeps the wage out of matchin
   }));
   const review = await getJobAdvice(local.reviewTask, signal, call);
   expect(review).toMatchObject({ illustration: "shoe_sizes", metrics: [{ current: 3, target: 1, bound: "<" }] });
-  expect(call.mock.calls[0][1].input).toContain(local.reviewTask);
+  expect(inputOf(call.mock.calls[0][1])).toContain(local.reviewTask);
   for (const amount of ["$21.50", "$32", "$40,000"]) expect(local.reviewTask).toContain(amount);
   const assessed = assessJob(words, kind, choice, {}, local.check, undefined, review);
   const request = requestSchema.parse({ ...updateFor(assessed, kind, "self"), state: assessed.state,
@@ -391,7 +417,7 @@ it("only links an active demo anchored in current work without changing the comm
       }));
       const review = await getJobAdvice(words, signal, call);
       expect(call).toHaveBeenCalledTimes(1);
-      expect(call.mock.calls[0][1].instructions).not.toContain("www.dyna.co/videos");
+      expect(instructionsOf(call.mock.calls[0][1])).not.toContain("www.dyna.co/videos");
       return review;
     };
     const result = await run(current);
@@ -606,4 +632,10 @@ it("attributes the site's throughput to the crew when a robot action ends with t
     .toBe("Your team handles 900 orders per day. An arm could pack jars, with staff adding fill.");
   expect((await review("Your team handles {volume}. An arm could pack jars.")).approach)
     .toBe("Your team handles 900 orders per day. An arm could pack jars.");
+});
+it.each(["Packing", "Welding", "Sewing", "Laundry"])("takes the one work word %s", word => {
+  expect(adviceRequest.safeParse({ task: word, consent: ADVICE_VERSION }).success).toBe(true);
+});
+it.each(["ab", "12345", "\u6298\u53e0\u6bdb\u5dfe", "a@b.co", "555-222-9111"])("still does not take %s", words => {
+  expect(adviceRequest.safeParse({ task: words, consent: ADVICE_VERSION }).success).toBe(false);
 });

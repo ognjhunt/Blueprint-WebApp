@@ -243,7 +243,8 @@ function fakeStore(docs: Record<string, Row>) {
   const read = (row: Row, field: string) => field.split(".").reduce<any>((v, k) => (v == null ? undefined : v[k]), row);
   const refOf = (full: string): any => {
     const parts = full.split("/");
-    return { id: parts.at(-1), path: full, parent: { id: parts.at(-2), parent: parts.length > 2 ? refOf(parts.slice(0, -2).join("/")) : null } };
+    return { id: parts.at(-1), path: full, parent: { id: parts.at(-2), parent: parts.length > 2 ? refOf(parts.slice(0, -2).join("/")) : null },
+      collection: (name: string) => query(p => p.startsWith(`${full}/${name}/`) && p.split("/").length === parts.length + 2, []) };
   };
   const snap = (full: string) => ({ id: full.split("/").at(-1), ref: refOf(full), exists: full in docs, data: () => docs[full] });
   const query = (match: (full: string) => boolean, filters: Array<(row: Row) => boolean>): any => ({

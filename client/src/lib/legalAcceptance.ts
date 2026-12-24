@@ -983,8 +983,51 @@ export const US_MEASUREMENT_PRIVACY_VERSION = "2026-12-23.1";
  * `client/src/components/site/LegalVersionNotes.tsx` and the lists its test expects.
  */
 export const REGISTERED_NAME_VERSION = "2026-12-23.2";
-export const TERMS_VERSION = REGISTERED_NAME_VERSION;
-export const PRIVACY_VERSION = REGISTERED_NAME_VERSION;
+/*
+ * 2026-12-24 (owner: "collect approximate country, state and city with appropriate privacy disclosures", and, to send
+ * fewer emails, stop promising one for every change). Terms and Privacy Policy 2027-01-02.1:
+ * - "Cookies and similar technologies" gains one paragraph: while website analytics is on, the IP address gives the
+ *   country, state and city of a visit, looked up on our own servers and kept with the visit record for 30 days without
+ *   the address, and it also tells people from automated visits.
+ * - "Changes to this policy" and Terms section 11 promise a notice on the website (`LegalUpdateBanner`) before a material
+ *   change takes effect, in place of an email.
+ * - Both documents stop describing a simulation as something we build (owner, 2026-12-24: "Switch simulation off", then, shown
+ *   every changed sentence before and after, "Approve wording & email"). A video is for deployment companies to look at. The Privacy Policy says in one
+ *   new row, "Simulations", what happened to footage used for one, how long a built one is kept and that a withdrawal removes
+ *   it. Meta, World Labs and Vast.ai stay listed, only for simulations started before January 2, 2027. A site shares less and
+ *   keeps every promise it had, and a company may still do with a simulation it saved what it could before.
+ *   Added in place, before this version was released anywhere, so nobody accepted it without these words.
+ * Nothing else changes. Published ahead, as on 2026-10-15: published on 2026-12-24, in force from January 2, 2027
+ * (`legalEffectiveAtMs`, 08:00 UTC). Until then 2026-12-23.2 applies, the notice says so, and no place is collected
+ * (`server/utils/visitOrigin.ts`).
+ *
+ * Email: the promise in force until January 2 covers these changes, so one last email to account holders is owed before
+ * then, covering all three (owner: "One last email", its words and recipients approved 2026-12-24; notice id
+ * `legal-2027-01-02-location-and-notices-v1`). No code sends it: a person runs `npm run email:account-notice`.
+ *
+ * On January 2, with no deploy: the notice goes away and the pages say the new versions replaced 2026-12-23.2. What new
+ * acceptances record does not change (the published versions, from the day they are published), nobody is asked to agree
+ * again, and every version that counted still counts.
+ *
+ * Both chains move one place: the 2026-12-23.2 pages are frozen at `*Previous.tsx`, and every older page one slot down,
+ * byte for byte, with `TermsPrimeval.tsx` (2026-11-12.1) and `PrivacyArchaic.tsx` (2026-11-12.2) the new last slots
+ * before `*Earlier.tsx`. `provider-privacy.ts` follows the Privacy pages: the provider rows lose the simulation and permit
+ * the same kinds of data (`AI_ROWS_2027_01_02`). The task context leaves
+ * this version out, as it does 2026-12-23.1 (`websiteTaskContext.ts`). The Pipeline blurs a job whose version is dated
+ * after tomorrow UTC, so until December 31 a job started under this version is blurred there: stricter, not looser.
+ */
+/**
+ * The id of the 2027-01-02 Privacy Policy (approximate location of a visit), and the one place
+ * it is written in code and tests. It is also when the place of a visit starts to be collected. To move the date, change it
+ * here; then the date in `MeasurementNotice.tsx` and `CookieConsent.tsx`, the date the Privacy Policy says simulations were
+ * built before (and `AI_ROWS_2027_01_02`), and the dates the tests and `e2e/privacy-pages.spec.ts` expect the pages to print
+ * ("January 2, 2027").
+ */
+export const VISIT_LOCATION_PRIVACY_VERSION = "2027-01-02.1";
+/** The id of the 2027-01-02 Terms: the same id and date as that Privacy Policy. */
+export const WEBSITE_NOTICE_TERMS_VERSION = VISIT_LOCATION_PRIVACY_VERSION;
+export const TERMS_VERSION = WEBSITE_NOTICE_TERMS_VERSION;
+export const PRIVACY_VERSION = VISIT_LOCATION_PRIVACY_VERSION;
 /**
  * Published ahead on 2026-11-11 for November 25 and replaced before it took effect. Acceptances recorded under it keep
  * it; its text is frozen at `client/src/pages/TermsAnnounced.tsx` and `PrivacyAnnounced.tsx` (not routed). It no
@@ -1001,93 +1044,98 @@ export const ANNOUNCED_SUPERSEDED_VERSION = "2026-11-25.1";
  * notice Terms section 12 promises can be given before it takes effect. The
  * date is a placeholder for the owner to confirm; no notice is sent by code.
  */
-/** The Terms in force before 2026-12-23.2 are 2026-12-16.1. */
-export const PREVIOUS_TERMS_VERSION = RATES_BEFORE_POSTING_TERMS_VERSION;
-/** The Privacy Policy in force before 2026-12-23.2 is 2026-12-23.1. */
-export const PREVIOUS_PRIVACY_VERSION = US_MEASUREMENT_PRIVACY_VERSION;
-/** The Terms that were "previous" until 2026-12-23.2 (version 2026-12-15.1): kept byte for byte at
+/** The Terms in force before 2027-01-02.1 are 2026-12-23.2. */
+export const PREVIOUS_TERMS_VERSION = REGISTERED_NAME_VERSION;
+/** The Privacy Policy in force before 2027-01-02.1 is 2026-12-23.2. */
+export const PREVIOUS_PRIVACY_VERSION = REGISTERED_NAME_VERSION;
+/** The Terms that were "previous" until 2027-01-02.1 (version 2026-12-16.1): kept byte for byte at
  * `client/src/pages/TermsOlder.tsx`, not routed. */
-export const OLDER_TERMS_VERSION = FULLSHIFT_NAME_VERSION;
-/** The Privacy Policy that was "previous" until 2026-12-23.2 (version 2026-12-15.1): kept byte for byte at
+export const OLDER_TERMS_VERSION = RATES_BEFORE_POSTING_TERMS_VERSION;
+/** The Privacy Policy that was "previous" until 2027-01-02.1 (version 2026-12-23.1): kept byte for byte at
  * `client/src/pages/PrivacyOlder.tsx`, not routed. */
-export const OLDER_PRIVACY_VERSION = FULLSHIFT_NAME_VERSION;
-/** The Terms that were "older" until 2026-12-23.2 (version 2026-12-09.1): kept byte for byte at
+export const OLDER_PRIVACY_VERSION = US_MEASUREMENT_PRIVACY_VERSION;
+/** The Terms that were "older" until 2027-01-02.1 (version 2026-12-15.1): kept byte for byte at
  * `client/src/pages/TermsFormer.tsx`, not routed. */
-export const FORMER_TERMS_VERSION = DEPLOYMENT_RECORD_VERSION;
-/** The Privacy Policy that was "older" until 2026-12-23.2 (version 2026-12-09.1): kept byte for byte at
+export const FORMER_TERMS_VERSION = FULLSHIFT_NAME_VERSION;
+/** The Privacy Policy that was "older" until 2027-01-02.1 (version 2026-12-15.1): kept byte for byte at
  * `client/src/pages/PrivacyFormer.tsx`, not routed. */
-export const FORMER_PRIVACY_VERSION = DEPLOYMENT_RECORD_VERSION;
-/** The Terms that were "former" until 2026-12-23.2 (version 2026-12-08.1): kept byte for byte at
+export const FORMER_PRIVACY_VERSION = FULLSHIFT_NAME_VERSION;
+/** The Terms that were "former" until 2027-01-02.1 (version 2026-12-09.1): kept byte for byte at
  * `client/src/pages/TermsPrior.tsx`, not routed. */
-export const PRIOR_TERMS_VERSION = FREE_FOR_ALL_TERMS_VERSION;
-/** The Privacy Policy that was "former" until 2026-12-23.2 (version 2026-12-01.1): kept byte for byte at
+export const PRIOR_TERMS_VERSION = DEPLOYMENT_RECORD_VERSION;
+/** The Privacy Policy that was "former" until 2027-01-02.1 (version 2026-12-09.1): kept byte for byte at
  * `client/src/pages/PrivacyPrior.tsx`, not routed. */
-export const PRIOR_PRIVACY_VERSION = MEET_WORDS_VERSION;
-/** The Terms that were "prior" until 2026-12-23.2 (version 2026-12-01.2): kept byte for byte at
+export const PRIOR_PRIVACY_VERSION = DEPLOYMENT_RECORD_VERSION;
+/** The Terms that were "prior" until 2027-01-02.1 (version 2026-12-08.1): kept byte for byte at
  * `client/src/pages/TermsPast.tsx`, not routed. */
-export const PAST_TERMS_VERSION = NO_CHARGE_TERMS_VERSION;
-/** The Privacy Policy that was "prior" until 2026-12-23.2 (version 2026-11-29.1): kept byte for byte at
+export const PAST_TERMS_VERSION = FREE_FOR_ALL_TERMS_VERSION;
+/** The Privacy Policy that was "prior" until 2027-01-02.1 (version 2026-12-01.1): kept byte for byte at
  * `client/src/pages/PrivacyPast.tsx`, not routed. */
-export const PAST_PRIVACY_VERSION = DESCRIBE_FIRST_VERSION;
-/** The Terms that were "past" until 2026-12-23.2 (version 2026-12-01.1): kept byte for byte at
+export const PAST_PRIVACY_VERSION = MEET_WORDS_VERSION;
+/** The Terms that were "past" until 2027-01-02.1 (version 2026-12-01.2): kept byte for byte at
  * `client/src/pages/TermsBygone.tsx`, not routed. */
-export const BYGONE_TERMS_VERSION = MEET_WORDS_VERSION;
-/** The Privacy Policy that was "past" until 2026-12-23.2 (version 2026-11-25.2): kept byte for byte at
+export const BYGONE_TERMS_VERSION = NO_CHARGE_TERMS_VERSION;
+/** The Privacy Policy that was "past" until 2027-01-02.1 (version 2026-11-29.1): kept byte for byte at
  * `client/src/pages/PrivacyBygone.tsx`, not routed. */
-export const BYGONE_PRIVACY_VERSION = NO_TESTED_ANSWER_VERSION;
-/** The Terms that were "bygone" until 2026-12-23.2 (version 2026-11-29.1): kept byte for byte at
+export const BYGONE_PRIVACY_VERSION = DESCRIBE_FIRST_VERSION;
+/** The Terms that were "bygone" until 2027-01-02.1 (version 2026-12-01.1): kept byte for byte at
  * `client/src/pages/TermsLapsed.tsx`, not routed. */
-export const LAPSED_TERMS_VERSION = DESCRIBE_FIRST_VERSION;
-/** The Privacy Policy that was "bygone" until 2026-12-23.2 (version 2026-11-23.2): kept byte for byte at
+export const LAPSED_TERMS_VERSION = MEET_WORDS_VERSION;
+/** The Privacy Policy that was "bygone" until 2027-01-02.1 (version 2026-11-25.2): kept byte for byte at
  * `client/src/pages/PrivacyLapsed.tsx`, not routed. */
-export const LAPSED_PRIVACY_VERSION = COMPANY_APPLICATION_VERSION;
-/** The Terms that were "lapsed" until 2026-12-23.2 (version 2026-11-25.2): kept byte for byte at
+export const LAPSED_PRIVACY_VERSION = NO_TESTED_ANSWER_VERSION;
+/** The Terms that were "lapsed" until 2027-01-02.1 (version 2026-11-29.1): kept byte for byte at
  * `client/src/pages/TermsExpired.tsx`, not routed. */
-export const EXPIRED_TERMS_VERSION = NO_TESTED_ANSWER_VERSION;
-/** The Privacy Policy that was "lapsed" until 2026-12-23.2 (version 2026-11-23.1): kept byte for byte at
+export const EXPIRED_TERMS_VERSION = DESCRIBE_FIRST_VERSION;
+/** The Privacy Policy that was "lapsed" until 2027-01-02.1 (version 2026-11-23.2): kept byte for byte at
  * `client/src/pages/PrivacyExpired.tsx`, not routed. */
-export const EXPIRED_PRIVACY_VERSION = CITY_STATE_PRIVACY_VERSION;
-/** The Terms that were "expired" until 2026-12-23.2 (version 2026-11-23.4): kept byte for byte at
+export const EXPIRED_PRIVACY_VERSION = COMPANY_APPLICATION_VERSION;
+/** The Terms that were "expired" until 2027-01-02.1 (version 2026-11-25.2): kept byte for byte at
  * `client/src/pages/TermsRetired.tsx`, not routed. */
-export const RETIRED_TERMS_VERSION = LIBRARY_MODEL_TERMS_VERSION;
-/** The Privacy Policy that was "expired" until 2026-12-23.2 (version 2026-11-21.1): kept byte for byte at
+export const RETIRED_TERMS_VERSION = NO_TESTED_ANSWER_VERSION;
+/** The Privacy Policy that was "expired" until 2027-01-02.1 (version 2026-11-23.1): kept byte for byte at
  * `client/src/pages/PrivacyRetired.tsx`, not routed. */
-export const RETIRED_PRIVACY_VERSION = LAUNCH_COPY_VERSION;
-/** The Terms that were "retired" until 2026-12-23.2 (version 2026-11-23.3): kept byte for byte at
+export const RETIRED_PRIVACY_VERSION = CITY_STATE_PRIVACY_VERSION;
+/** The Terms that were "retired" until 2027-01-02.1 (version 2026-11-23.4): kept byte for byte at
  * `client/src/pages/TermsOutdated.tsx`, not routed. */
-export const OUTDATED_TERMS_VERSION = COMPANY_ESTIMATE_TERMS_VERSION;
-/** The Privacy Policy that was "retired" until 2026-12-23.2 (version 2026-11-19.1): kept byte for byte at
+export const OUTDATED_TERMS_VERSION = LIBRARY_MODEL_TERMS_VERSION;
+/** The Privacy Policy that was "retired" until 2027-01-02.1 (version 2026-11-21.1): kept byte for byte at
  * `client/src/pages/PrivacyOutdated.tsx`, not routed. */
-export const OUTDATED_PRIVACY_VERSION = NO_EARLY_TRIAL_VERSION;
-/** The Terms that were "outdated" until 2026-12-23.2 (version 2026-11-23.2): kept byte for byte at
+export const OUTDATED_PRIVACY_VERSION = LAUNCH_COPY_VERSION;
+/** The Terms that were "outdated" until 2027-01-02.1 (version 2026-11-23.3): kept byte for byte at
  * `client/src/pages/TermsObsolete.tsx`, not routed. */
-export const OBSOLETE_TERMS_VERSION = COMPANY_APPLICATION_VERSION;
-/** The Privacy Policy that was "outdated" until 2026-12-23.2 (version 2026-11-17.1): kept byte for byte at
+export const OBSOLETE_TERMS_VERSION = COMPANY_ESTIMATE_TERMS_VERSION;
+/** The Privacy Policy that was "outdated" until 2027-01-02.1 (version 2026-11-19.1): kept byte for byte at
  * `client/src/pages/PrivacyObsolete.tsx`, not routed. */
-export const OBSOLETE_PRIVACY_VERSION = NO_FACE_BLUR_VERSION;
-/** The Terms that were "obsolete" until 2026-12-23.2 (version 2026-11-21.1): kept byte for byte at
+export const OBSOLETE_PRIVACY_VERSION = NO_EARLY_TRIAL_VERSION;
+/** The Terms that were "obsolete" until 2027-01-02.1 (version 2026-11-23.2): kept byte for byte at
  * `client/src/pages/TermsDefunct.tsx`, not routed. */
-export const DEFUNCT_TERMS_VERSION = LAUNCH_COPY_VERSION;
-/** The Privacy Policy that was "obsolete" until 2026-12-23.2 (version 2026-11-13.1): kept byte for byte at
+export const DEFUNCT_TERMS_VERSION = COMPANY_APPLICATION_VERSION;
+/** The Privacy Policy that was "obsolete" until 2027-01-02.1 (version 2026-11-17.1): kept byte for byte at
  * `client/src/pages/PrivacyDefunct.tsx`, not routed. */
-export const DEFUNCT_PRIVACY_VERSION = "2026-11-13.1";
-/** The Terms that were "defunct" until 2026-12-23.2 (version 2026-11-19.1): kept byte for byte at
+export const DEFUNCT_PRIVACY_VERSION = NO_FACE_BLUR_VERSION;
+/** The Terms that were "defunct" until 2027-01-02.1 (version 2026-11-21.1): kept byte for byte at
  * `client/src/pages/TermsOutmoded.tsx`, not routed. */
-export const OUTMODED_TERMS_VERSION = NO_EARLY_TRIAL_VERSION;
-/** The Privacy Policy that was "defunct" until 2026-12-23.2 (version 2026-11-12.2): kept byte for byte at
- * `client/src/pages/PrivacyOutmoded.tsx`, not routed. The `PrivacyOutmoded.tsx` slot sits between
- * `PrivacyDefunct.tsx` and `PrivacyEarlier.tsx`, named after the Terms slot. */
-export const OUTMODED_PRIVACY_VERSION = "2026-11-12.2";
-/** The Terms that were "outmoded" until 2026-12-23.2 (version 2026-11-17.1): kept byte for byte at
+export const OUTMODED_TERMS_VERSION = LAUNCH_COPY_VERSION;
+/** The Privacy Policy that was "defunct" until 2027-01-02.1 (version 2026-11-13.1): kept byte for byte at
+ * `client/src/pages/PrivacyOutmoded.tsx`, not routed. */
+export const OUTMODED_PRIVACY_VERSION = "2026-11-13.1";
+/** The Terms that were "outmoded" until 2027-01-02.1 (version 2026-11-19.1): kept byte for byte at
  * `client/src/pages/TermsArchaic.tsx`, not routed. */
-export const ARCHAIC_TERMS_VERSION = NO_FACE_BLUR_VERSION;
-/** The Terms that were "archaic" until 2026-12-23.2 (version 2026-11-12.2): kept byte for byte at
+export const ARCHAIC_TERMS_VERSION = NO_EARLY_TRIAL_VERSION;
+/** The Terms that were "archaic" until 2027-01-02.1 (version 2026-11-17.1): kept byte for byte at
  * `client/src/pages/TermsAntiquated.tsx`, not routed. */
-export const ANTIQUATED_TERMS_VERSION = "2026-11-12.2";
-/** The Terms that were "antiquated" until 2026-12-23.2 (version 2026-11-12.1): kept byte for byte at
- * `client/src/pages/TermsAncient.tsx`, not routed. The `TermsAncient.tsx` slot sits between
- * `TermsAntiquated.tsx` and `TermsEarlier.tsx`, a slot added the way `TermsAntiquated.tsx` was. */
-export const ANCIENT_TERMS_VERSION = "2026-11-12.1";
+export const ANTIQUATED_TERMS_VERSION = NO_FACE_BLUR_VERSION;
+/** The Terms that were "antiquated" until 2027-01-02.1 (version 2026-11-12.2): kept byte for byte at
+ * `client/src/pages/TermsAncient.tsx`, not routed. */
+export const ANCIENT_TERMS_VERSION = "2026-11-12.2";
+/** The Terms that were "ancient" until 2027-01-02.1 (version 2026-11-12.1): kept byte for byte at
+ * `client/src/pages/TermsPrimeval.tsx`, not routed. */
+export const PRIMEVAL_TERMS_VERSION = "2026-11-12.1";
+/** The Privacy Policy that was "outmoded" until 2027-01-02.1 (version 2026-11-12.2): kept byte for byte at
+ * `client/src/pages/PrivacyArchaic.tsx`, not routed. The `PrivacyArchaic.tsx` slot sits between
+ * `PrivacyOutmoded.tsx` and `PrivacyEarlier.tsx`, named after the Terms slot. */
+export const ARCHAIC_PRIVACY_VERSION = "2026-11-12.2";
 /** The Privacy Policy that was "previous" until 2026-11-13.1: kept byte for byte at `client/src/pages/PrivacyEarlier.tsx`, not routed. */
 export const EARLIER_PRIVACY_VERSION = "2026-11-02.1";
 /** The Terms that were "previous" until 2026-11-12.2: kept byte for byte at `client/src/pages/TermsEarlier.tsx`, not routed. */
@@ -1099,52 +1147,54 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "d88823ecf8192b26d5e7bca1aebc9cc87a2e3eb80a5fa0228ee9c1d3929e15ac" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "fda1c9d10b6c60a52705acdecdf9d6fd63119c52e2b78fc0424dd835c0374170" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "8296520a9ce584c7bf8574ef0a819bcdce29a220c2c72e06a13dffac4cb33153" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
-  "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "fc42d157a5be8142e15f545a424ebc02c027aaeba310abfd0e0e1476d74c40c9" },
-  "client/src/pages/TermsOlder.tsx": { version: OLDER_TERMS_VERSION, sha256: "add04a6b2f97dc64b91ce39fa5350be06a04252a15fc40e0584d7a998697bda1" },
-  "client/src/pages/TermsFormer.tsx": { version: FORMER_TERMS_VERSION, sha256: "2866ccf696178f81ccfc3f6acfd50f2ebc7c96217c2fa7e70196623940adee89" },
-  "client/src/pages/TermsPrior.tsx": { version: PRIOR_TERMS_VERSION, sha256: "7028bb3943c775f540c4612767f05433e2f8999416d40f8f117ba160838e33a1" },
-  "client/src/pages/TermsPast.tsx": { version: PAST_TERMS_VERSION, sha256: "776b8f9b0f79a72c28efc639c98719b4b6dc08b21357eddb301aed3ae7bdbad6" },
-  "client/src/pages/TermsBygone.tsx": { version: BYGONE_TERMS_VERSION, sha256: "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65" },
-  "client/src/pages/TermsLapsed.tsx": { version: LAPSED_TERMS_VERSION, sha256: "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969" },
-  "client/src/pages/TermsExpired.tsx": { version: EXPIRED_TERMS_VERSION, sha256: "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b" },
-  "client/src/pages/TermsRetired.tsx": { version: RETIRED_TERMS_VERSION, sha256: "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb" },
-  "client/src/pages/TermsOutdated.tsx": { version: OUTDATED_TERMS_VERSION, sha256: "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1" },
-  "client/src/pages/TermsObsolete.tsx": { version: OBSOLETE_TERMS_VERSION, sha256: "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b" },
-  "client/src/pages/TermsDefunct.tsx": { version: DEFUNCT_TERMS_VERSION, sha256: "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd" },
-  "client/src/pages/TermsOutmoded.tsx": { version: OUTMODED_TERMS_VERSION, sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" },
-  "client/src/pages/TermsArchaic.tsx": { version: ARCHAIC_TERMS_VERSION, sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" },
-  "client/src/pages/TermsAntiquated.tsx": { version: ANTIQUATED_TERMS_VERSION, sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" },
-  "client/src/pages/TermsAncient.tsx": { version: ANCIENT_TERMS_VERSION, sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" },
+  "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "4897106c350fc4c4a963a4b7d2f5ae3c0a1d42da2720083844609324a04f60a8" },
+  "client/src/pages/TermsOlder.tsx": { version: OLDER_TERMS_VERSION, sha256: "fc42d157a5be8142e15f545a424ebc02c027aaeba310abfd0e0e1476d74c40c9" },
+  "client/src/pages/TermsFormer.tsx": { version: FORMER_TERMS_VERSION, sha256: "add04a6b2f97dc64b91ce39fa5350be06a04252a15fc40e0584d7a998697bda1" },
+  "client/src/pages/TermsPrior.tsx": { version: PRIOR_TERMS_VERSION, sha256: "2866ccf696178f81ccfc3f6acfd50f2ebc7c96217c2fa7e70196623940adee89" },
+  "client/src/pages/TermsPast.tsx": { version: PAST_TERMS_VERSION, sha256: "7028bb3943c775f540c4612767f05433e2f8999416d40f8f117ba160838e33a1" },
+  "client/src/pages/TermsBygone.tsx": { version: BYGONE_TERMS_VERSION, sha256: "776b8f9b0f79a72c28efc639c98719b4b6dc08b21357eddb301aed3ae7bdbad6" },
+  "client/src/pages/TermsLapsed.tsx": { version: LAPSED_TERMS_VERSION, sha256: "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65" },
+  "client/src/pages/TermsExpired.tsx": { version: EXPIRED_TERMS_VERSION, sha256: "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969" },
+  "client/src/pages/TermsRetired.tsx": { version: RETIRED_TERMS_VERSION, sha256: "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b" },
+  "client/src/pages/TermsOutdated.tsx": { version: OUTDATED_TERMS_VERSION, sha256: "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb" },
+  "client/src/pages/TermsObsolete.tsx": { version: OBSOLETE_TERMS_VERSION, sha256: "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1" },
+  "client/src/pages/TermsDefunct.tsx": { version: DEFUNCT_TERMS_VERSION, sha256: "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b" },
+  "client/src/pages/TermsOutmoded.tsx": { version: OUTMODED_TERMS_VERSION, sha256: "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd" },
+  "client/src/pages/TermsArchaic.tsx": { version: ARCHAIC_TERMS_VERSION, sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" },
+  "client/src/pages/TermsAntiquated.tsx": { version: ANTIQUATED_TERMS_VERSION, sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" },
+  "client/src/pages/TermsAncient.tsx": { version: ANCIENT_TERMS_VERSION, sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" },
+  "client/src/pages/TermsPrimeval.tsx": { version: PRIMEVAL_TERMS_VERSION, sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" },
   "client/src/pages/TermsEarlier.tsx": { version: EARLIER_TERMS_VERSION, sha256: "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb" },
-  "client/src/pages/PrivacyPrevious.tsx": { version: PREVIOUS_PRIVACY_VERSION, sha256: "e2f8b4b705c5d99d2825da3567fbf8da24cb1141f9aedae7f95719bf67b20213" },
-  "client/src/pages/PrivacyOlder.tsx": { version: OLDER_PRIVACY_VERSION, sha256: "91c17cb93ffc24246025f7a8371db0682b29c3f91fcd2d9c07a8df825bdd50ef" },
-  "client/src/pages/PrivacyFormer.tsx": { version: FORMER_PRIVACY_VERSION, sha256: "76e7530988918b0e74239ee6d3be41d2704ed8f1173c73c9ec28d3bf311db3c1" },
-  "client/src/pages/PrivacyPrior.tsx": { version: PRIOR_PRIVACY_VERSION, sha256: "972eb16c4d43b3c9df38bf693e71688e7c7c59bb09febf141492ac6ff4f598c0" },
-  "client/src/pages/PrivacyPast.tsx": { version: PAST_PRIVACY_VERSION, sha256: "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2" },
-  "client/src/pages/PrivacyBygone.tsx": { version: BYGONE_PRIVACY_VERSION, sha256: "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1" },
-  "client/src/pages/PrivacyLapsed.tsx": { version: LAPSED_PRIVACY_VERSION, sha256: "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9" },
-  "client/src/pages/PrivacyExpired.tsx": { version: EXPIRED_PRIVACY_VERSION, sha256: "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4" },
-  "client/src/pages/PrivacyRetired.tsx": { version: RETIRED_PRIVACY_VERSION, sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" },
-  "client/src/pages/PrivacyOutdated.tsx": { version: OUTDATED_PRIVACY_VERSION, sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" },
-  "client/src/pages/PrivacyObsolete.tsx": { version: OBSOLETE_PRIVACY_VERSION, sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" },
-  "client/src/pages/PrivacyDefunct.tsx": { version: DEFUNCT_PRIVACY_VERSION, sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" },
-  "client/src/pages/PrivacyOutmoded.tsx": { version: OUTMODED_PRIVACY_VERSION, sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" },
+  "client/src/pages/PrivacyPrevious.tsx": { version: PREVIOUS_PRIVACY_VERSION, sha256: "401002005ac36838292b00c225fb8264161aaaf54c62572fb411fe0bca4ed4de" },
+  "client/src/pages/PrivacyOlder.tsx": { version: OLDER_PRIVACY_VERSION, sha256: "e2f8b4b705c5d99d2825da3567fbf8da24cb1141f9aedae7f95719bf67b20213" },
+  "client/src/pages/PrivacyFormer.tsx": { version: FORMER_PRIVACY_VERSION, sha256: "91c17cb93ffc24246025f7a8371db0682b29c3f91fcd2d9c07a8df825bdd50ef" },
+  "client/src/pages/PrivacyPrior.tsx": { version: PRIOR_PRIVACY_VERSION, sha256: "76e7530988918b0e74239ee6d3be41d2704ed8f1173c73c9ec28d3bf311db3c1" },
+  "client/src/pages/PrivacyPast.tsx": { version: PAST_PRIVACY_VERSION, sha256: "972eb16c4d43b3c9df38bf693e71688e7c7c59bb09febf141492ac6ff4f598c0" },
+  "client/src/pages/PrivacyBygone.tsx": { version: BYGONE_PRIVACY_VERSION, sha256: "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2" },
+  "client/src/pages/PrivacyLapsed.tsx": { version: LAPSED_PRIVACY_VERSION, sha256: "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1" },
+  "client/src/pages/PrivacyExpired.tsx": { version: EXPIRED_PRIVACY_VERSION, sha256: "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9" },
+  "client/src/pages/PrivacyRetired.tsx": { version: RETIRED_PRIVACY_VERSION, sha256: "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4" },
+  "client/src/pages/PrivacyOutdated.tsx": { version: OUTDATED_PRIVACY_VERSION, sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" },
+  "client/src/pages/PrivacyObsolete.tsx": { version: OBSOLETE_PRIVACY_VERSION, sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" },
+  "client/src/pages/PrivacyDefunct.tsx": { version: DEFUNCT_PRIVACY_VERSION, sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" },
+  "client/src/pages/PrivacyOutmoded.tsx": { version: OUTMODED_PRIVACY_VERSION, sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" },
+  "client/src/pages/PrivacyArchaic.tsx": { version: ARCHAIC_PRIVACY_VERSION, sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" },
   "client/src/pages/PrivacyEarlier.tsx": { version: EARLIER_PRIVACY_VERSION, sha256: "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c" },
 } as const;
 /** The versions the digests above were recorded against; a version bump without a new digest fails the same test. */
 export const LEGAL_PAGE_DIGEST_VERSIONS = {
-  terms: REGISTERED_NAME_VERSION, privacy: REGISTERED_NAME_VERSION, previousTerms: "2026-12-16.1", previousPrivacy: "2026-12-23.1",
-  olderTerms: "2026-12-15.1", olderPrivacy: "2026-12-15.1", formerTerms: "2026-12-09.1", formerPrivacy: "2026-12-09.1",
-  priorTerms: "2026-12-08.1", priorPrivacy: "2026-12-01.1", pastTerms: "2026-12-01.2", pastPrivacy: "2026-11-29.1",
-  bygoneTerms: "2026-12-01.1", bygonePrivacy: "2026-11-25.2", lapsedTerms: "2026-11-29.1", lapsedPrivacy: "2026-11-23.2",
-  expiredTerms: "2026-11-25.2", expiredPrivacy: "2026-11-23.1", retiredTerms: "2026-11-23.4", retiredPrivacy: "2026-11-21.1",
-  outdatedTerms: "2026-11-23.3", outdatedPrivacy: "2026-11-19.1", obsoleteTerms: "2026-11-23.2", obsoletePrivacy: "2026-11-17.1",
-  defunctTerms: "2026-11-21.1", defunctPrivacy: "2026-11-13.1", outmodedTerms: "2026-11-19.1", outmodedPrivacy: "2026-11-12.2",
-  archaicTerms: "2026-11-17.1", antiquatedTerms: "2026-11-12.2", ancientTerms: "2026-11-12.1", announced: "2026-11-25.1",
+  terms: WEBSITE_NOTICE_TERMS_VERSION, privacy: VISIT_LOCATION_PRIVACY_VERSION, previousTerms: "2026-12-23.2", previousPrivacy: "2026-12-23.2",
+  olderTerms: "2026-12-16.1", olderPrivacy: "2026-12-23.1", formerTerms: "2026-12-15.1", formerPrivacy: "2026-12-15.1",
+  priorTerms: "2026-12-09.1", priorPrivacy: "2026-12-09.1", pastTerms: "2026-12-08.1", pastPrivacy: "2026-12-01.1",
+  bygoneTerms: "2026-12-01.2", bygonePrivacy: "2026-11-29.1", lapsedTerms: "2026-12-01.1", lapsedPrivacy: "2026-11-25.2",
+  expiredTerms: "2026-11-29.1", expiredPrivacy: "2026-11-23.2", retiredTerms: "2026-11-25.2", retiredPrivacy: "2026-11-23.1",
+  outdatedTerms: "2026-11-23.4", outdatedPrivacy: "2026-11-21.1", obsoleteTerms: "2026-11-23.3", obsoletePrivacy: "2026-11-19.1",
+  defunctTerms: "2026-11-23.2", defunctPrivacy: "2026-11-17.1", outmodedTerms: "2026-11-21.1", outmodedPrivacy: "2026-11-13.1",
+  archaicTerms: "2026-11-19.1", antiquatedTerms: "2026-11-17.1", ancientTerms: "2026-11-12.2", primevalTerms: "2026-11-12.1", archaicPrivacy: "2026-11-12.2", announced: "2026-11-25.1",
   earlierTerms: "2026-11-02.1", earlierPrivacy: "2026-11-02.1",
 } as const;
 
@@ -1266,6 +1316,13 @@ const EARLIER_PRIVACY_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly 
   [REGISTERED_NAME_VERSION]: [US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION,
     DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION,
     NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
+  // 2027-01-02.1 says that an approximate place is worked out from a website visit's IP address (owner, 2026-12-24), which
+  // rests on the visitor's own analytics choice, never on an acceptance, and that we no longer build simulations from footage
+  // (owner, 2026-12-24), so footage is used for less and reaches fewer providers than a site agreed to. Every version that
+  // counted beside the current Terms before it still counts, and nobody is asked again.
+  [VISIT_LOCATION_PRIVACY_VERSION]: [REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION,
+    DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION,
+    CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
 };
 
 /**
@@ -1393,6 +1450,14 @@ const EARLIER_TERMS_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly st
     FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION,
     LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
     NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
+  // Terms 2027-01-02.1 replace the promise of an email before a material change with a notice on the website (owner,
+  // 2026-12-24) and stop offering a simulation (owner, 2026-12-24). A job shares less; what a company may do with a job, and
+  // with a simulation it saved earlier, does not change, and nothing new is asked of anyone, so every Terms version that
+  // counted before it still counts: nobody is asked again, and no company loses access.
+  [WEBSITE_NOTICE_TERMS_VERSION]: [REGISTERED_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION,
+    DEPLOYMENT_RECORD_VERSION, FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
+    NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION,
+    LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
 };
 export const TERMS_VERSIONS_CURRENT: ReadonlySet<string> =
   versionsStillCounting(TERMS_VERSION, PREVIOUS_TERMS_VERSION, EARLIER_TERMS_VERSIONS_STILL_COUNTING);
@@ -1404,14 +1469,7 @@ export function acceptedVersionsAreCurrent(terms: unknown, privacy: unknown, now
     || (nowMs < legalEffectiveAtMs(TERMS_VERSION) && terms === PREVIOUS_TERMS_VERSION);
   const privacyCurrent = (typeof privacy === "string" && PRIVACY_VERSIONS_CURRENT_WITH_TERMS.has(privacy))
     || (nowMs < legalEffectiveAtMs(PRIVACY_VERSION) && privacy === PREVIOUS_PRIVACY_VERSION);
-  if (termsCurrent && privacyCurrent) return true;
-  // The same corrected text, published earlier on 2026-11-02 under the announced
-  // November 15 date. The earlier November 15 pairs said people were removed
-  // from footage, so they no longer count.
-  // They counted as 2026-11-02.1, which is now the previous version.
-  // Only while a Terms update is announced: it was a Terms-and-Privacy pair.
-  if (nowMs >= legalEffectiveAtMs(TERMS_VERSION)) return false;
-  return terms === "2026-11-15.4" && privacy === "2026-11-15.5";
+  return termsCurrent && privacyCurrent;
 }
 
 /** The Terms and Privacy versions a form showed when the person accepted. */
@@ -1435,6 +1493,8 @@ export function shownVersionsCount(terms: unknown, privacy: unknown, nowMs = Dat
  */
 export const PAIRS_A_PAGE_SHOWED: readonly ShownLegalVersions[] = [
   { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION },
+  // Forms from 2026-12-23.2 until Privacy 2027-01-02.1.
+  { terms_version: REGISTERED_NAME_VERSION, privacy_version: REGISTERED_NAME_VERSION },
   // Forms from Privacy 2026-12-23.1 until 2026-12-23.2.
   { terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: US_MEASUREMENT_PRIVACY_VERSION },
   // Forms from Terms 2026-12-16.1 until Privacy 2026-12-23.1.

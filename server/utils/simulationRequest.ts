@@ -3,6 +3,9 @@
  * company asks for it on that job, and only once the job has a video (a described job has none: owner, 2026-11-29); everything else about a job is unchanged,
  * and the sound-free clip reaches companies as promptly as before (the Pipeline makes it with no grant and no paid step).
  *
+ * **Switched off (owner, 2026-12-24; `simulationOn`).** The press is refused, no job records a request of its own,
+ * nothing is pushed or pushed again, and a push still waiting is left as it is. What follows says how it works when on.
+ *
  * - **Which jobs.** A job created from this change on carries `SIMULATION_ON_REQUEST_FIELD` (`simulation_on_request:
  *   true`), written once in the create that makes it (`inbound-request.ts`), for a site's job and an internal test job
  *   alike. It is never set on, or removed from, an existing job: the field is projected into the sealed task context
@@ -41,6 +44,10 @@
  *   shows nothing that would refuse the re-issue; the press's transaction is the authority, and a refused press gets one
  *   plain sentence. A queued push re-checks the grant before every try and stops rather than send a request that would
  *   end the job.
+ * - **A new video.** The Pipeline keeps a request per capture, so when the site's job selects another video the same
+ *   request is pushed again, for that video (`simulationRequestForNewCapture`, called where `active_capture_id` changes and
+ *   by the sweep for jobs left behind). Never once a simulation scan is paid for or held on the job, or a simulation is
+ *   stored: a second one does not fit the job's cap, and would read as a failure of a simulation that was paid for.
  * - **Withdrawal.** A withdrawn job is not listed, so the press is refused; a queued push stops on a withdrawal before it
  *   sends anything, and the Pipeline refuses one for a withdrawn capture.
  */
@@ -51,12 +58,14 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { crossRuntimeDigest } from "./crossRuntimeCanonical";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
+import { SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { signedWebsitePipelineRequest } from "./websitePipelineSignedRequest";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { reissueWebsiteSceneSponsorshipForSimulationRequest, simulationRequestReissueRefusal, websiteJobWorkWindow } from "./websiteSceneSponsorship";
 import { SIMULATION_ON_REQUEST_FIELD, SIMULATION_ALREADY_ASKED, SIMULATION_ASKED, SIMULATION_ASK_NOT_SHARED, SIMULATION_CANNOT_BE_ASKED,
-  SIMULATION_NOT_BUILT_COMPANY, SIMULATION_NOT_ON_REQUEST, SIMULATION_ON_REQUEST_COMPANY, simulationAskedLine, type CompanySimulationRequest }
+  SIMULATION_NOT_BUILT_COMPANY, SIMULATION_NOT_ON_REQUEST, SIMULATION_SWITCHED_OFF, simulationOn, SIMULATION_ON_REQUEST_COMPANY, SIMULATION_FROM_EARLIER_VIDEO,
+  simulationAskedLine, simulationAskedOn, type CompanySimulationRequest }
   from "../../client/src/lib/simulationRequest";
 import { SIMULATION_STATUS } from "../../client/src/lib/companyJobPage";
 import type { LibraryJobStage } from "../../client/src/types/taskBrowse";
@@ -122,6 +131,8 @@ export interface SimulationRequestPush {
   last_result: string | null;
   delivered_at_iso?: string;
   stopped_reason?: string;
+  /** The capture the last try addressed; absent on a push tried before this was kept. */
+  capture_id?: string;
 }
 
 /** Whether this job's simulation is built only on request: the field written at its creation, nothing else. */
@@ -142,6 +153,73 @@ export function storedSimulationRequestPush(record: Record<string, any> | null |
   const value = record?.[SIMULATION_REQUEST_PUSH_FIELD];
   return value && value.schema_version === "simulation_request_push.v1"
     && ["pending", "delivered", "stopped"].includes(value.state) ? value : null;
+}
+
+/**
+ * Each simulation scan on the job's reservations: its capture (null when the row does not say which), and whether it ended
+ * with nothing built and nothing charged. One the provider refused never started and is left out. A record that cannot be
+ * read counts as a scan still held.
+ */
+function simulationScans(record: Record<string, any>): Array<{ captureId: string | null; ended: boolean }> {
+  const rows = record.website_preparation_reservations;
+  if (rows === undefined) return [];
+  if (!rows || typeof rows !== "object") return [{ captureId: null, ended: false }];
+  return Object.values(rows as Record<string, any>).filter(row => row?.admission?.provider === "spaitial"
+    && !(row.settlement?.status === "settled" && row.settlement.outcome === "refused"))
+    .map(row => ({ captureId: typeof row.observation_binding?.capture_id === "string" ? row.observation_binding.capture_id : null,
+      ended: row.settlement?.status === "settled" && ["failed", "cancelled"].includes(row.settlement.outcome) }));
+}
+/** The capture whose simulation was stored, whichever way it was built (its ready marker); none: empty. */
+function storedSimulationCaptures(record: Record<string, any>): Array<string | null> {
+  const marker = record[SIMULATION_READY_NOTICE_FIELD];
+  return marker ? [typeof marker.captureId === "string" ? marker.captureId : null] : [];
+}
+/** The captures a simulation was built from, or may still be: a scan paid for or held, and one already stored. */
+const simulationCaptures = (record: Record<string, any>) =>
+  [...simulationScans(record).filter(scan => !scan.ended).map(scan => scan.captureId), ...storedSimulationCaptures(record)];
+export const simulationBuiltOrHeld = (record: Record<string, any>) => simulationCaptures(record).length > 0;
+/** The job's simulation was asked for, and every one started is of a video other than its current one. */
+export function simulationFromEarlierVideoOnly(record: Record<string, any> | null | undefined, requestId: string): boolean {
+  if (!record || !storedSimulationRequest(record)) return false;
+  const captures = [...simulationScans(record).map(scan => scan.captureId), ...storedSimulationCaptures(record)];
+  const current = siteWalkthroughIdentity(requestId, record).captureId;
+  return captures.length > 0 && captures.every(captureId => captureId !== null && captureId !== current);
+}
+
+/**
+ * The job writes that send the request on record again, for `captureId`; empty when nothing is to be sent: no request, a
+ * stopped push, any scan the provider did not refuse, a simulation already stored, or a push already for this video.
+ * `previousCaptureId` is the video the job had until now, known only to the write that changes it. Without it, a push that
+ * does not say its video is left alone unless it was delivered, the job has moved off its first video, and the grant still
+ * has room: it may be building.
+ */
+export function simulationRequestForNewCapture(record: Record<string, any> | undefined, requestId: string, captureId: string,
+  nowMs: number, previousCaptureId?: string): Record<string, any> {
+  const push = storedSimulationRequestPush(record);
+  if (!simulationOn() || !record || !storedSimulationRequest(record) || !push || push.state === "stopped"
+    || simulationScans(record).length || storedSimulationCaptures(record).length) return {};
+  const sentFor = push.capture_id ?? previousCaptureId;
+  if (sentFor === captureId) return {};
+  if (sentFor === undefined && (push.state !== "delivered" || captureId === `walkthrough-${requestId}`
+    || !grantCoversSimulationBuild(record, requestId, nowMs / 1000))) return {};
+  const again: SimulationRequestPush = { schema_version: "simulation_request_push.v1", state: "pending", attempts: 0,
+    lease_id: null, lease_until_ms: 0, last_result: "new_video" };
+  return { [SIMULATION_REQUEST_PUSH_FIELD]: again, [SIMULATION_REQUEST_PUSH_DUE_FIELD]: nowMs };
+}
+
+/** The sweep's repair of a job whose video changed without its request following. `seen` spares the read for the rest. */
+export async function resendSimulationRequestForCurrentVideo(requestId: string, seen: Record<string, any>,
+  nowMs = Date.now()): Promise<boolean> {
+  const current = (record: Record<string, any> | undefined) => simulationRequestForNewCapture(record, requestId,
+    siteWalkthroughIdentity(requestId, record).captureId, nowMs);
+  if (!db || !Object.keys(current(seen)).length) return false;
+  const jobRef = db.collection("inboundRequests").doc(requestId);
+  return db.runTransaction(async tx => {
+    const update = current((await tx.get(jobRef)).data());
+    if (!Object.keys(update).length) return false;
+    tx.update(jobRef, update);
+    return true;
+  });
 }
 
 /** The digest of a request row, the `request_digest` the Pipeline keeps: sha256 over the row's canonical JSON. */
@@ -186,11 +264,14 @@ export function simulationRequestState(record: Record<string, any> | null | unde
 /**
  * Whether a simulation that was asked for can no longer be built (owner, 2026-12-02: the company is told): a request is on
  * record, and its push stopped, or the job's stage says nothing will be built (`no_simulation`: an ending after which
- * nothing more is built, the job's cap among them). Never for a job whose simulation was not asked for.
+ * nothing more is built, the job's cap among them). Never for a job whose simulation was not asked for, nor while one was
+ * built, or may still be, from a video the site has since replaced: the ending is then the new video's, not that one's.
  */
 export function askedSimulationNotBuilt(record: Record<string, any> | null | undefined, requestId: string,
   stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000): boolean {
   if (!record || !simulationOnRequest(record) || !storedSimulationRequest(record) || stage === "simulation_built") return false;
+  const current = siteWalkthroughIdentity(requestId, record).captureId;
+  if (simulationCaptures(record).some(captureId => captureId !== null && captureId !== current)) return false;
   return stage === "no_simulation" || simulationRequestState(record, requestId, nowEpoch) === "cannot_ask";
 }
 
@@ -211,14 +292,19 @@ export async function simulationBuildUntilEpoch(record: Record<string, any> | nu
  * The company page's line about the simulation while neither its viewer nor its download is ready, and the request part
  * that offers the button. A job whose simulation is not on request keeps `SIMULATION_STATUS[stage]` exactly; so does a
  * job on request once its simulation is built or has ended (`simulation_built`, `no_simulation`), but for one that was
- * asked for and cannot be built, which says so (`SIMULATION_NOT_BUILT_COMPANY`). `buildUntilEpoch`: the bound
- * (`simulationBuildUntilEpoch`), said with the request while it waits.
+ * asked for and cannot be built, which says so (`SIMULATION_NOT_BUILT_COMPANY`), and one started only from a video the site
+ * has since replaced (`SIMULATION_FROM_EARLIER_VIDEO`). `buildUntilEpoch`: the bound (`simulationBuildUntilEpoch`), said
+ * with the request while it waits.
  */
 export function companySimulationStatus(record: Record<string, any> | null | undefined, requestId: string,
   stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000, buildUntilEpoch: number | null = null):
   { simulationStatus: string; simulationRequest?: CompanySimulationRequest } {
   if (askedSimulationNotBuilt(record, requestId, stage, nowEpoch)) return { simulationStatus: SIMULATION_NOT_BUILT_COMPANY };
   const state = simulationRequestState(record, requestId, nowEpoch);
+  if (state !== "not_on_request" && stage !== "simulation_built" && simulationFromEarlierVideoOnly(record, requestId)) {
+    const askedAtIso = storedSimulationRequest(record)!.first_requested_at_iso, day = simulationAskedOn(askedAtIso);
+    return { simulationStatus: `${day ? `Asked ${day}. ` : ""}${SIMULATION_FROM_EARLIER_VIDEO}`, simulationRequest: { state: "asked", askedAtIso } };
+  }
   const settled = stage === "simulation_built" || stage === "no_simulation";
   if (state === "not_on_request" || settled) return { simulationStatus: SIMULATION_STATUS[stage ?? "unknown"] };
   // "Being built" only once the request reached the Pipeline (its push delivered; finding D-06): until then, when it was asked.
@@ -268,6 +354,7 @@ export type AskForSimulationResult =
  */
 export async function askForSimulation(input: { taskId: string; companyId: string; internalTestCompany: boolean; nowMs?: number }):
   Promise<AskForSimulationResult> {
+  if (!simulationOn()) return { ok: false, status: 409, error: SIMULATION_SWITCHED_OFF };
   if (!db) throw new Error("simulation_request_store_unavailable");
   const store = db;
   const { taskId, companyId } = input;
@@ -309,7 +396,8 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
     if (plan.row) tx.create(rowRef, plan.row);
     if (plan.job) tx.update(jobRef, plan.job);
     return { ok: true, already: !plan.first, first: plan.first, askedAtIso: plan.summary.first_requested_at_iso,
-      message: plan.first ? SIMULATION_ASKED : SIMULATION_ALREADY_ASKED };
+      message: plan.first ? SIMULATION_ASKED
+        : simulationFromEarlierVideoOnly(record, taskId) ? SIMULATION_FROM_EARLIER_VIDEO : SIMULATION_ALREADY_ASKED };
   });
   if (result.ok && result.first) pushSoon(taskId);
   if (result.ok) return { ok: true, already: result.already, askedAtIso: result.askedAtIso, message: result.message };
@@ -323,6 +411,7 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
  * its grant leaves for a build records nothing. Returns whether a request is now on record.
  */
 export async function recordInternalTestSimulationRequest(requestId: string, nowMs = Date.now()): Promise<boolean> {
+  if (!simulationOn()) return false;
   if (!db) throw new Error("simulation_request_store_unavailable");
   const store = db;
   const { isInternalTestJob } = await import("./internalTestJob");
@@ -370,7 +459,8 @@ export function simulationRequestAnswer(status: number | null, detail: string | 
  */
 export async function deliverSimulationRequestPush(requestId: string, options: { fetch?: Fetch; nowMs?: number } = {}):
   Promise<"delivered" | "retry" | "stopped" | "skipped"> {
-  if (!db || isPullRequestPreview()) return "skipped";
+  // Switched off: nothing is claimed or marked. `stopped` would tell the companies it could not be built.
+  if (!simulationOn() || !db || isPullRequestPreview()) return "skipped";
   const store = db;
   const now = options.nowMs ?? Date.now();
   const jobRef = store.collection("inboundRequests").doc(requestId);
@@ -387,12 +477,16 @@ export async function deliverSimulationRequestPush(requestId: string, options: {
   if (!claimed) return "skipped";
   const { record, push } = claimed;
   const summary = storedSimulationRequest(record);
+  const captureId = siteWalkthroughIdentity(requestId, record).captureId;
   let outcome: "delivered" | "retry" | "stop", code: string;
   if (!summary) ({ outcome, code } = { outcome: "stop", code: "invalid" });
   else if (withdrawn(record)) ({ outcome, code } = { outcome: "stop", code: "withdrawn" });
+  // A scan of an earlier video is paid for or held: nothing is sent for this one. Ended, not stopped: stopping would tell
+  // the companies it could not be built.
+  else if (simulationScans(record).some(scan => scan.captureId !== captureId))
+    ({ outcome, code } = { outcome: "delivered", code: "scanned_earlier_video" });
   else if (!grantCoversSimulationBuild(record, requestId, now / 1000)) ({ outcome, code } = { outcome: "stop", code: "grant_window_passed" });
   else {
-    const captureId = siteWalkthroughIdentity(requestId, record).captureId;
     const body = JSON.stringify(simulationRequestPushBody(requestId, summary));
     const signed = ID.test(captureId) ? signedWebsitePipelineRequest(
       `/api/live-pipeline/website-simulation-requests/${encodeURIComponent(captureId)}`, body) : null;
@@ -410,7 +504,7 @@ export async function deliverSimulationRequestPush(requestId: string, options: {
       ({ outcome, code } = simulationRequestAnswer(status, detail));
     }
   }
-  const next: SimulationRequestPush = { ...push, lease_id: null, lease_until_ms: 0, last_result: code,
+  const next: SimulationRequestPush = { ...push, lease_id: null, lease_until_ms: 0, last_result: code, capture_id: captureId,
     state: outcome === "delivered" ? "delivered" : outcome === "stop" ? "stopped" : "pending",
     ...(outcome === "delivered" ? { delivered_at_iso: new Date(now).toISOString() } : {}),
     ...(outcome === "stop" ? { stopped_reason: code } : {}) };
@@ -429,7 +523,7 @@ export async function deliverSimulationRequestPush(requestId: string, options: {
 /** One pass over the jobs whose push is due (a single-field range query on the job; no composite index). */
 export async function processSimulationRequestPushQueue(limit = 10, options: { fetch?: Fetch; nowMs?: number } = {}):
   Promise<{ processed: number }> {
-  if (!db || isPullRequestPreview()) return { processed: 0 };
+  if (!simulationOn() || !db || isPullRequestPreview()) return { processed: 0 };
   const now = options.nowMs ?? Date.now();
   const due = await db.collection("inboundRequests").where(SIMULATION_REQUEST_PUSH_DUE_FIELD, "<=", now).limit(limit).get();
   let processed = 0;

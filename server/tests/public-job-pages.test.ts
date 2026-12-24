@@ -34,12 +34,14 @@ const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("..
 const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker } = await import("../utils/jobSummaryLine");
 const { resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobBrief");
 const { forgetSharedReads } = await import("../utils/sharedRead");
+const { PUBLIC_LISTS_CHECK_MS } = await import("../utils/publicListsChanged");
 const publicJobs = await import("../../client/src/lib/publicJobs");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { setShellProvider } = await import("../utils/publicShell");
 const { jobsListDataScript } = await import("../utils/publicJobPageHtml");
-const { publicJobIndex, publicJobSlug, jobIdForPublicSlug, publicJobPathFor, PUBLIC_JOB_SLUG, queryPublicJobs, moreForApprovedCompanies } = await import("../utils/publicJobPages");
+const { refreshPublicJobIndex, startPublicJobIndexRefresh, forgetPublicJobIndex, PUBLIC_JOB_INDEX_FRESH_MS, PUBLIC_JOB_INDEX_REFRESH_MS, publicJobIndex, publicJobSlug, jobIdForPublicSlug, publicJobPathFor, PUBLIC_JOB_SLUG, queryPublicJobs, moreForApprovedCompanies } = await import("../utils/publicJobPages");
 const { listOpenNowRows } = await import("../utils/taskBrowse");
+const { resetOpenNowDemandCache } = await import("../utils/openNowDemand");
 const { buildJobSharedListing } = await import("../utils/jobSharedListing");
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -644,6 +646,61 @@ describe("one cached index", () => {
   });
 });
 
+describe("what a rebuild of the index reads", () => {
+  beforeEach(async () => { await screened(); });
+  const readsOfBuild = async () => {
+    forgetSharedReads();
+    state.readLog = [];
+    try {
+      const index = await publicJobIndex();
+      // What is read beside each job to decide it: its brief and its video's session.
+      return { index, reads: state.readLog.filter(name => name === "siteTaskBriefs" || name === "captureUploadSessions").length };
+    } finally { state.readLog = undefined; }
+  };
+
+  it("settles a job that is withdrawn, closed or held from its own record, with no further read", async () => {
+    await readsOfBuild();
+    await settled();
+    const open = await readsOfBuild();
+    await settled();
+    const closings = [{ capture_withdrawal: { withdrawn_at_iso: AT } }, { website_run_closures: { run1: { closedAtIso: AT } } },
+      { operator_listing_hold: { held: true, atIso: AT } }];
+    closings.forEach((closing, at) => putJob(postedJob({ ...closing, requestId: `closed-${at}` }), `closed-${at}`));
+    const { index, reads } = await readsOfBuild();
+    expect(reads).toBe(open.reads);
+    expect(index.gone.size).toBe(closings.length);
+    expect(index.open).toHaveLength(1);
+  });
+
+  it("reads every job however many there are, a page at a time", async () => {
+    for (let at = 0; at < 450; at += 1) putJob(postedJob({ capture_withdrawal: { withdrawn_at_iso: AT } }), `closed-${String(at).padStart(3, "0")}`);
+    const { index } = await readsOfBuild();
+    expect(index.gone.size).toBe(450);
+    expect(index.open).toHaveLength(1);
+  });
+
+  it("scans the listed jobs once for the count on /jobs and the \"Open now\" counts", async () => {
+    forgetSharedReads();
+    await moreForApprovedCompanies();
+    state.readLog = [];
+    try {
+      expect(await listOpenNowRows({ shared: true })).toHaveLength(1);
+      expect(state.readLog).toHaveLength(0);
+    } finally { state.readLog = undefined; }
+  });
+
+  // A withdrawal empties the "Open now" counts first and the page index a moment later, once its module is loaded: a count
+  // asked for in between must not be made again from the scan that still holds the withdrawn job.
+  it("reads the listed jobs again as soon as a withdrawal empties the \"Open now\" counts", async () => {
+    await moreForApprovedCompanies();
+    expect(await listOpenNowRows({ shared: true })).toHaveLength(1);
+    putJob(postedJob({ capture_withdrawal: { withdrawn_at_iso: AT } }));
+    resetOpenNowDemandCache();
+    expect(await listOpenNowRows({ shared: true })).toHaveLength(0);
+    expect(await moreForApprovedCompanies()).toBe(0);
+  });
+});
+
 describe("limits", () => {
   it("limits each route per address", async () => {
     await new Promise<void>(resolve => server.close(() => resolve()));
@@ -695,5 +752,119 @@ describe("v10 and v11 give a job its public page alike (owner, 2026-12-15)", () 
     expect(filters[0]).toEqual(["in", [V10, V11]]);
     expect((await get(`/jobs/${slug()}`)).status).toBe(200);
     expect((await get(`/jobs/${publicJobSlug(OLDER)!}`)).status).toBe(200);
+  });
+});
+
+// The first visitor in ten minutes waited for the whole index to be built (about 1.5 s of blank tab). The web process now
+// builds the next one beside the kept one, before that runs out. A withdrawal still wins over a build already under way.
+describe("the index is rebuilt before it runs out", () => {
+  /** Starts a refresh and holds it after it has read the job's record, until `release` is called. */
+  async function heldRefresh() {
+    const { decryptFieldValue } = await import("../utils/field-encryption");
+    let reached!: () => void, release!: () => void;
+    const held = new Promise<void>(resolve => { reached = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(decryptFieldValue).mockImplementationOnce(async value => {
+      reached();
+      await gate;
+      return String(value ?? "").replace(/^encrypted:/, "");
+    });
+    const done = refreshPublicJobIndex();
+    await held;
+    return { release, done };
+  }
+  const withdrawn = () => postedJob({ capture_withdrawal: { withdrawn_at_iso: AT } });
+
+  it("serves the kept index while the next one is built, then the new one", async () => {
+    await screened();
+    expect((await publicJobIndex()).open).toHaveLength(1);
+    const { release, done } = await heldRefresh();
+    const before = (await publicJobIndex()).builtAtIso;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    release();
+    await done;
+    expect((await publicJobIndex()).builtAtIso > before).toBe(true);
+  });
+
+  it("builds the count of jobs shown only to approved companies ahead too, so /jobs waits for neither", async () => {
+    await screened();
+    await moreForApprovedCompanies();
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: start + PUBLIC_JOB_INDEX_REFRESH_MS });
+    try {
+      await refreshPublicJobIndex();
+      await settled();
+      vi.setSystemTime(start + PUBLIC_JOB_INDEX_FRESH_MS + 60_000);
+      state.readLog = [];
+      await moreForApprovedCompanies();
+      expect(state.readLog.filter(name => name === "inboundRequests")).toEqual([]);
+    } finally { state.readLog = undefined; vi.useRealTimers(); }
+  });
+
+  it("throws the build away when the job is withdrawn while it is under way", async () => {
+    await screened();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(200);
+    const { release, done } = await heldRefresh();
+    putJob(withdrawn());
+    forgetPublicJobIndex();
+    release();
+    await done;
+    expect((await get(`/jobs/${slug()}`)).status).toBe(410);
+  });
+
+  it("is read again when another process withdraws the job while it is under way", async () => {
+    await screened();
+    await publicJobIndex();
+    const { release, done } = await heldRefresh();
+    putJob(withdrawn());
+    state.docs.set("automationState/publicJobs", { changeId: "another-process" });
+    release();
+    await done;
+    expect((await publicJobIndex(Date.now() + PUBLIC_LISTS_CHECK_MS + 1)).open).toEqual([]);
+  });
+
+  it("looks for a withdrawal another process took before it builds, not only when a page is next opened", async () => {
+    await screened();
+    await publicJobIndex();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PUBLIC_LISTS_CHECK_MS + 1 });
+    try {
+      putJob(withdrawn());
+      state.docs.set("automationState/publicJobs", { changeId: "taken-before-the-build" });
+      await refreshPublicJobIndex();
+      await settled();
+      // The build already has it: were the marker first read by the next page, that page would wait for another build.
+      state.readLog = [];
+      expect((await publicJobIndex()).open).toEqual([]);
+      expect(state.readLog.filter(name => name === "inboundRequests")).toEqual([]);
+    } finally { state.readLog = undefined; vi.useRealTimers(); }
+  });
+
+  it("reads the marker before the first build of a new process, so a withdrawal during that build is noticed", async () => {
+    await screened();
+    state.docs.set("automationState/publicJobs", { changeId: "before-this-process" });
+    vi.resetModules();
+    const order: string[] = [];
+    const fresh = await import("../utils/publicJobPages");
+    state.readLog = order;
+    const stop = fresh.startPublicJobIndexRefresh();
+    try {
+      await fresh.publicJobIndex();
+      expect(order.indexOf("automationState")).toBeGreaterThanOrEqual(0);
+      expect(order.indexOf("automationState")).toBeLessThan(order.indexOf("inboundRequests"));
+    } finally { stop(); state.readLog = undefined; }
+  });
+
+  it("runs by itself in the web process, a little under every ten minutes, until it is stopped", async () => {
+    await screened();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const stop = startPublicJobIndexRefresh();
+      const first = (await publicJobIndex()).builtAtIso;
+      expect(PUBLIC_JOB_INDEX_REFRESH_MS).toBeLessThan(PUBLIC_JOB_INDEX_FRESH_MS);
+      await vi.advanceTimersByTimeAsync(PUBLIC_JOB_INDEX_REFRESH_MS);
+      await vi.waitFor(async () => expect((await publicJobIndex()).builtAtIso > first).toBe(true));
+      stop();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 });

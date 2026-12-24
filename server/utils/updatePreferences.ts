@@ -26,12 +26,20 @@ export function effectiveUpdatePreferences(saved: UpdatePreferences | null): Upd
 /** Bind only a verified account's preferences to its existing contact. A signup cannot claim another email. */
 export async function bindVerifiedPreferenceAccount(uid: string, email: string) {
   if (!db) return;
-  const ref = db.collection('robotTeamAccess').doc(accessRecordId(email));
-  await db.runTransaction(async tx => {
-    const [contact, user] = await Promise.all([tx.get(ref), tx.get(db!.collection('users').doc(uid))]);
+  const ref = db.collection('robotTeamAccess').doc(accessRecordId(email)), userRef = db.collection('users').doc(uid);
+  // What there is to write, from the two records as `read` gives them; null when there is nothing.
+  const owed = async (read: (at: FirebaseFirestore.DocumentReference) => Promise<FirebaseFirestore.DocumentSnapshot>) => {
+    const [contact, user] = await Promise.all([read(ref), read(userRef)]);
     const preferences = savedUpdatePreferences(user.data()?.updatePreferences);
-    if (!contact.exists || !preferences) return;
-    if (contact.data()?.preferencesAccountUid === uid && contact.data()?.newJobAlertsOptIn === preferences.newJobAlerts) return;
-    tx.update(ref, { preferencesAccountUid: uid, newJobAlertsOptIn: preferences.newJobAlerts });
+    if (!contact.exists || !preferences) return null;
+    if (contact.data()?.preferencesAccountUid === uid && contact.data()?.newJobAlertsOptIn === preferences.newJobAlerts) return null;
+    return { preferencesAccountUid: uid, newJobAlertsOptIn: preferences.newJobAlerts };
+  };
+  // Every signed-in company request comes here and nearly none has anything to write: plain reads first, then a
+  // transaction, which checks again, only to write.
+  if (!await owed(at => at.get())) return;
+  await db.runTransaction(async tx => {
+    const patch = await owed(at => tx.get(at));
+    if (patch) tx.update(ref, patch);
   });
 }

@@ -174,9 +174,10 @@ it("reports the one-step waitlist and historical verification separately across 
 });
 
 it("flags bounded link results and deduplicates distinct browser sessions in a large sample", () => {
-  const r = report(Array.from({ length: 151 }, (_, i) => event("page_view", {
+  // Each one scrolls: this many silent arrivals from one source would read as automated.
+  const r = report(Array.from({ length: 151 }, (_, i) => ["page_view" as const, "scroll" as const].map(name => event(name, {
     tags: { ad: String(1234567 + i), source: "fb", medium: "paid" }, session: String(i),
-  })));
+  }))).flat());
   expect(r.analysis.journey?.ads).toHaveLength(50);
   expect(r.analysis.journey?.links).toHaveLength(150);
   expect(r.analysis.journey?.limited).toBe(true);

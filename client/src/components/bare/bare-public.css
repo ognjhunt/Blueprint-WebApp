@@ -189,6 +189,17 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .bare-example-pause { margin-left: 5px; border: 1px solid var(--site-control); }
 .bare-example-head .bench-ic { width: 19px; }
 .bare-example .clip-media { border-radius: 5px; background: var(--site-panel); }
+/* The hero clip's poster before the page's script runs (`ExampleClips.tsx`): beside the headline, at once. Where the card is
+   below the fold (one column) only if the script has not drawn it after some seconds, so it never competes with the scripts
+   and is still there when they fail. */
+.bare-example .clip-postered { background-position: center; background-size: cover; }
+@media (min-width: 801px) {
+  .bare-example .clip-postered { background-image: var(--poster); }
+}
+@media (max-width: 800px) {
+  .bare-example .clip-postered { animation: clip-poster-late 1ms 8s forwards; }
+  @keyframes clip-poster-late { to { background-image: var(--poster); } }
+}
 .bare-example-content { display: flex; flex: 1 0 auto; flex-direction: column; }
 .bare-example-panels { display: grid; flex: 1 0 auto; }
 .bare-example-panel, .bare-example-panel[hidden] { display: flex; grid-area: 1 / 1; flex-direction: column; justify-content: space-between; min-width: 0; }

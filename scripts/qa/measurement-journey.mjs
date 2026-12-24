@@ -24,7 +24,9 @@ async function exercise(width, mode) {
     }
     if (pathname === "/api/csrf") return route.fulfill({ json: { csrfToken: "fake" } });
     if (pathname === "/api/measurement") {
-      events.push({ event: request.postDataJSON(), referer: request.headers().referer });
+      // One request holds a flush of events, each with the visit's fields.
+      const { events: batch, id: _flush, ...visit } = request.postDataJSON();
+      for (const event of batch) events.push({ event: { ...visit, ...event }, referer: request.headers().referer });
       return route.fulfill({ status: 204 });
     }
     if (pathname === "/api/job-check") {

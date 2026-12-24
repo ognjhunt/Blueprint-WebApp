@@ -26,6 +26,7 @@ import { answersShownIn } from "@/lib/jobValidated";
 import { ValidatedLine } from "./ValidatedLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
 import { AGREE_TO_MEET, ASKED_TO_MEET_YOU, OFFER_REQUEST_ANCHOR, OWN_RATE_NOTE, ownRateLine } from "@/lib/ownRateLine";
+import { simulationOn } from "@/lib/simulationRequest";
 
 /**
  * The mark on a card for what the company did on the job (owner-approved, C-13, 2026-11-30) or its deployment offer (owner,
@@ -67,7 +68,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const [state, setState] = useState<"loading" | "ready" | "error" | "terms">("loading");
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState(() => browseParam("q").slice(0, 100));
-  const [readyToTest, setReadyToTest] = useState(() => browseParam("test") === "1");
+  const [readyToTest, setReadyToTest] = useState(() => simulationOn() && browseParam("test") === "1");
   const [fitsOffer, setFitsOffer] = useState(() => browseParam("fits") === "1");
   // Jobs that have a video (owner, 2026-11-29): a described job has none until its site adds one.
   const [hasVideo, setHasVideo] = useState(() => browseParam("video") === "1");
@@ -212,10 +213,10 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
             <input type="checkbox" checked={hasVideo} onChange={event => setHasVideo(event.currentTarget.checked)} />
             {tick}<Video size={15} aria-hidden="true" />{HAS_VIDEO_FILTER}
           </label>
-          <label className="opportunities-ready">
+          {simulationOn() && <label className="opportunities-ready">
             <input type="checkbox" checked={readyToTest} onChange={event => setReadyToTest(event.currentTarget.checked)} />
             {tick}Simulation ready
-          </label>
+          </label>}
           {offerPublished && <label className="opportunities-ready">
             <input type="checkbox" checked={fitsOffer} onChange={event => setFitsOffer(event.currentTarget.checked)} />
             {tick}{OFFER_FIT_FILTER_LABEL}
@@ -237,10 +238,11 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         <h2>No jobs match these filters.</h2>
       </div> : <ul className="opportunities-list">{filtered.map(item => {
         const title = item.headline || jobTitleForDisplay(item.title);
-        const ready = item.simulationDownloadAvailable === true;
+        // Simulation is switched off (owner, 2026-12-24): no label of one, whatever the card carries.
+        const ready = simulationOn() && item.simulationDownloadAvailable === true;
         // No label when the stage is unknown, or built but not yet downloadable.
         // A described job's card says "No video yet" by its video label, so no stage label repeats it.
-        const simulationStatus = ready ? "Simulation ready" : item.simulationStage && item.simulationStage !== "simulation_built"
+        const simulationStatus = ready ? "Simulation ready" : simulationOn() && item.simulationStage && item.simulationStage !== "simulation_built"
           && item.simulationStage !== "no_video" ? libraryStageLabels[item.simulationStage] : null;
         const videoTag = item.card ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{JOB_CARD_TAG}</span>
           : item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>

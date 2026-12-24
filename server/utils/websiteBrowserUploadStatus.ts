@@ -108,10 +108,7 @@ export async function verifiedPendingMarker(pending: BrowserPending): Promise<bo
     rawPrefix: pending.video.object_name.slice(0, pending.video.object_name.lastIndexOf("/")),
     video: pending.video, manifest: pending.manifest, completedAtIso: pending.completed_at_iso });
   const bucket = storageAdmin.bucket(storageBucketName());
-  for (const [name, expected, receipt] of [
-    [`${delivery.record.raw_prefix}/capture_upload_complete.json`, delivery.markerBytes, false],
-    [delivery.objectName, delivery.recordBytes, true],
-  ] as const) {
+  const proven = async (name: string, expected: Buffer, receipt: boolean) => {
     try {
       const [metadata] = await bucket.file(name).getMetadata();
       const selected = capturedWriteIdentity(name, metadata);
@@ -120,11 +117,20 @@ export async function verifiedPendingMarker(pending: BrowserPending): Promise<bo
       if (bytes.length !== selected.size_bytes
         || (receipt ? !matchesBrowserDeliveryRecord(bytes, delivery.record) : !bytes.equals(expected))) return false;
       const [after] = await bucket.file(name).getMetadata();
-      if (capturedWriteIdentity(name, after).generation !== selected.generation) return false;
+      return capturedWriteIdentity(name, after).generation === selected.generation;
     } catch (error) {
       if ((error as { code?: unknown })?.code === 404) return false;
       throw error;
     }
+  };
+  const checks = await Promise.allSettled([
+    proven(`${delivery.record.raw_prefix}/capture_upload_complete.json`, delivery.markerBytes, false),
+    proven(delivery.objectName, delivery.recordBytes, true),
+  ]);
+  // Read in order, so the answer or the failure is the one that checking one after the other would have given.
+  for (const check of checks) {
+    if (check.status === "rejected") throw check.reason;
+    if (!check.value) return false;
   }
   return true;
 }
@@ -148,8 +154,11 @@ export async function describeBrowserUpload(payload: CaptureIdentity, allowed: b
       if (!belongsToLink(source, payload) || !(await verifiedStoredVideo(source.video))) {
         return { captureReceived: false, uploadState: "status_unavailable", processingRetryAvailable: false };
       }
+      // The markers are checked while the manifest is. The manifest's answer or failure is still taken first.
+      const marker = !stored && pending?.state === "published" ? verifiedPendingMarker(pending) : null;
+      marker?.catch(() => {});
       const manifest = stored?.manifest_json ?? (pending ? await verifiedPendingManifest(pending) : null);
-      if (!stored && pending?.state === "published" && (manifest === null || !(await verifiedPendingMarker(pending)))) {
+      if (marker && (manifest === null || !(await marker))) {
         return { captureReceived: true, uploadState: "retained", processingRetryAvailable: false,
           processingHold: { code: "capture_handoff_unverified",
             detail: "Your video is saved. We could not verify its current processing status. Keep the original file while we check it." } };

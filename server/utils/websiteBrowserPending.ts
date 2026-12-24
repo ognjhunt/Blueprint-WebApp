@@ -11,6 +11,7 @@ import type { WrittenManifest, WrittenObject } from "./websiteCaptureDelivery";
 import type { CapturePrivacyProducerSource } from "./capturePrivacyRecord";
 import { websitePreparationUploadWatchFields } from "./websitePreparationWatch";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "./sceneScreenGate";
+import { earlierDue, JOB_WINDOW_SWEEP_DUE_FIELD, UNPUBLISHED_VIDEO_DUE_FIELD, UNPUBLISHED_VIDEO_SINCE_FIELD } from "./dueSweep";
 
 export interface BrowserPending {
   schema_version: "website_browser_pending.v1";
@@ -236,6 +237,9 @@ export async function reserveBrowserUpload(input: { request_id: string; scene_id
       throw new BrowserUploadBusyError(unreleasedUntil);
     transaction.set(ref, { browser_upload_reservation: reservation,
       browser_modern_attempt: true,
+      // The first look is when a video stored by this attempt could be an hour unsent.
+      [UNPUBLISHED_VIDEO_DUE_FIELD]: nowMs + 60 * 60 * 1000,
+      [UNPUBLISHED_VIDEO_SINCE_FIELD]: nowMs,
       // Kept apart from the reservation: this writer's release says nothing about an earlier one.
       browser_unreleased_writer_until_ms: unreleasedUntil > nowMs ? unreleasedUntil : null,
       ...(input.canonical_video_name ? { browser_canonical_video_name: input.canonical_video_name } : {}) }, { merge: true });
@@ -513,6 +517,8 @@ export async function stampSceneScreenGateBeforeDelivery(selected: BrowserPendin
 
 export async function publishBrowserPending(selected: BrowserPending): Promise<void> {
   if (!db) throw new Error("browser_pending_unavailable");
+  const [{ simulationRequestForNewCapture }, { siteWalkthroughIdentity }] = await Promise.all([
+    import("./simulationRequest"), import("./siteWalkthrough")]);
   const ref = db.collection(SITE_CAPTURE_SESSIONS_COLLECTION).doc(selected.capture_id);
   await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
@@ -545,10 +551,19 @@ export async function publishBrowserPending(selected: BrowserPending): Promise<v
       // the site sent a new video after the change.
       const screenGateEnded = value.capture_id === `walkthrough-${value.request_id}` && !request?.[SCENE_SCREEN_GATE_ENDED_FIELD]
         ? { [SCENE_SCREEN_GATE_ENDED_FIELD]: sceneScreenGateEndedMarker(value.request_id, new Date().toISOString()) } : {};
-      transaction.set(requestRef, { active_capture_id: value.capture_id, ...screenGateEnded }, { merge: true });
+      // The window sweep looks at once, and often for a while: a video too large to process is found by its look.
+      const sweepDue = request?.request?.buyerType === "site_operator" ? { recording_published_at_iso: new Date().toISOString(),
+        [JOB_WINDOW_SWEEP_DUE_FIELD]: earlierDue(request[JOB_WINDOW_SWEEP_DUE_FIELD], Date.now(), Date.now()) } : {};
+      // A simulation a company asked for follows the new video (`simulationRequest.ts`).
+      const previous = siteWalkthroughIdentity(value.request_id, request).captureId;
+      const again = previous === value.capture_id ? {}
+        : simulationRequestForNewCapture(request, value.request_id, value.capture_id, Date.now(), previous);
+      transaction.set(requestRef, { active_capture_id: value.capture_id, ...screenGateEnded, ...sweepDue }, { merge: true });
+      // Not merged: the push's earlier answer must not survive inside it.
+      if (Object.keys(again).length) transaction.update(requestRef, again);
       // The preparation watch starts with the upload (beta L3/L6), so an upload
       // the Pipeline never reports on still reaches an operator.
-      transaction.set(ref, { browser_pending_delivery: { ...value, state: "published" },
+      transaction.set(ref, { browser_pending_delivery: { ...value, state: "published" }, [UNPUBLISHED_VIDEO_DUE_FIELD]: null,
         ...websitePreparationUploadWatchFields(value.request_id, value.scene_id, value.capture_id) }, { merge: true });
       return true;
     }

@@ -14,8 +14,15 @@ export { WorkspaceRequestError, workspaceNeedsSetup, workspaceRequest };
 
 /** `useWorkspace`'s query key, for one account. */
 const workspaceQueryKey = (uid: string | undefined) => ["workspace", uid];
-/** How long `useWorkspace`'s answer stays fresh. */
-const WORKSPACE_STALE_MS = 15000;
+/** How long `useWorkspace`'s answer stays fresh: coming back to the tab after this reads it again. */
+const WORKSPACE_STALE_MS = 60_000;
+/**
+ * How often it is read again while the tab is in view. Each read decrypts every job and signs new picture addresses, and
+ * nothing on it moves by the second; not longer, since a picture's address lasts fifteen minutes.
+ */
+const WORKSPACE_REFRESH_MS = 10 * 60_000;
+/** After a server failure it is asked for again this soon, so the page recovers without a press. */
+const WORKSPACE_RECOVER_MS = 30_000;
 /** `useWorkspace`'s retry: once after a server failure, never after a refusal. */
 const retryWorkspace = (count: number, error: Error) =>
   !(error instanceof WorkspaceRequestError && error.status < 500) && count < 1;
@@ -50,7 +57,8 @@ export function useWorkspace() {
       query.state.error instanceof WorkspaceRequestError &&
       query.state.error.status < 500
         ? false
-        : 30000,
+        : query.state.error ? WORKSPACE_RECOVER_MS : WORKSPACE_REFRESH_MS,
+    refetchOnWindowFocus: true,
     retry: retryWorkspace,
   });
   return {

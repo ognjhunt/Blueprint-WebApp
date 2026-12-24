@@ -7,6 +7,7 @@ import { COMPANY } from "../../client/src/data/company";
 import { BRAND } from "../../client/src/data/brand";
 import { createRateLimitRedisStore } from "../utils/rate-limit-redis";
 import { sendEmail } from "../utils/email";
+import { trackBackgroundWork } from "../utils/gracefulShutdown";
 import { passwordResetEmail } from "../utils/passwordResetEmail";
 import { logger } from "../logger";
 
@@ -20,15 +21,16 @@ router.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true
 router.use(rateLimit({ windowMs: 60 * 60 * 1000, limit: 3, standardHeaders: false, legacyHeaders: false,
   keyGenerator: req => createHash("sha256").update(String(req.body?.email || "").trim().toLowerCase()).digest("hex"),
   store: createRateLimitRedisStore("rl:password-reset-email:"), handler: throttled }));
-router.post("/", async (req, res) => {
-  const input = emailSchema.safeParse(req.body);
-  if (!input.success) return res.status(400).json({ error: "Enter a valid email address." });
+const inFlight = new Set<Promise<void>>();
+export async function settlePasswordResetsForTests(): Promise<void> { await Promise.all([...inFlight]); }
+
+async function sendResetLink(email: string): Promise<void> {
   try {
     if (!authAdmin) throw new Error("password_reset_unavailable");
-    const link = await authAdmin.generatePasswordResetLink(input.data.email, {
+    const link = await authAdmin.generatePasswordResetLink(email, {
       url: `${BRAND.origin}/sign-in`, handleCodeInApp: false,
     });
-    const result = await sendEmail({ to: input.data.email, ...passwordResetEmail(link),
+    const result = await sendEmail({ to: email, ...passwordResetEmail(link),
       fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support });
     if (!result.sent) throw new Error("password_reset_delivery_unconfirmed");
   } catch (error) {
@@ -37,6 +39,14 @@ router.post("/", async (req, res) => {
     if ((error as {code?: string})?.code !== "auth/user-not-found")
       logger.warn({ event: "password_reset_delivery_unconfirmed" }, "Password reset delivery could not be confirmed");
   }
-  return res.status(202).json(confirmation);
+}
+
+router.post("/", (req, res) => {
+  const input = emailSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: "Enter a valid email address." });
+  // Answered first, so the time of the answer says nothing about whether the account exists. A deploy waits for the work.
+  res.status(202).json(confirmation);
+  const work = trackBackgroundWork(sendResetLink(input.data.email)).finally(() => inFlight.delete(work));
+  inFlight.add(work);
 });
 export default router;

@@ -43,6 +43,87 @@ network looked the same as a quiet one.
   a job's shift report may hold. The site never stops or restarts a robot, and
   Fleet is not an alarm: every email says to use local emergency procedures.
 
+## 2026-12-24: simulation is not a focus; a video is only to look at (owner)
+
+Asked whether companies should still open a simulation built from a site's
+earlier video, and whether a new video should be scanned again when the earlier
+scan failed at no cost, the owner said: "we are NOT focusing at all on
+simulation for now - lets remove that from all docs", "video is JUST for
+reference to operator for now" and "NO to both".
+
+- **Docs:** the guides no longer describe a simulation as part of the service.
+  Dated records keep what was true on their day. The shared blocks of
+  `PLATFORM_CONTEXT.md`, `VISION.md` and `WORLD_MODEL_STRATEGY_CONTEXT.md` are
+  edited in the Pipeline repository; until then the note above each block says
+  to skip those parts.
+- **The two answers** match how the site works: a simulation from an earlier
+  video stays closed once a new video is in, and a new video is not scanned by
+  itself.
+- **The site, switched off the same day.** The owner then said "Switch
+  simulation off". The button and the simulation wording come off the site, and
+  the code is kept for later: one constant, `SIMULATION_ENABLED` in
+  `client/src/lib/simulationRequest.ts`, is off. While it is off nothing new is
+  asked for, paid for or sent for a simulation, no email about one is sent, and
+  no page offers or shows one. A simulation already paid for is still stored if
+  it arrives, and a withdrawal still removes it.
+- **Wording, approved the same day.** The owner was shown every changed
+  sentence, before and after, with the last policy email, and answered "Approve
+  wording & email". The Terms and Privacy Policy of January 2, 2027
+  (2027-01-02.1) no longer offer simulations and say what happens to those
+  already built. The line above "Add a video" (`2026-12-24.v12`) loses only its
+  clause on a simulation. It stays switched off (`ADD_VIDEO_STATEMENT_V12`)
+  until the Pipeline lists that version, which refuses a capture recorded under
+  one it does not know; the line in use until then allows more than the site
+  does. Asked about that change in the Pipeline, the owner said "Leave Pipeline
+  for now".
+- **The last policy email** (`legal-2027-01-02-location-and-notices-v1`) now
+  covers three changes: approximate location, notices on the website, and no
+  more simulations. It goes to the account holders with a confirmed address,
+  once, after the new pages are live and before January 2.
+
+## 2026-12-24: visit numbers count likely people only (owner)
+
+The site counted 128 visitors on December 23 while the ads had never delivered.
+101 of them arrived within 21 minutes of the ads being created, all with one
+Facebook placement, 81 with under a second of active time, and every address the
+server saw was Cloudflare's. The owner asked for the recommended fixes before
+the ads start on January 4, 2027.
+
+- **The visit report** counts likely human visits only, and names what it left
+  out: ours, or suspected automated (a declared bot, a scripted browser, Meta's
+  own network, or a data center visit or a sudden rush from one ad placement that
+  did nothing).
+- **Our own visits** are left out without anyone switching anything: a browser
+  where staff signed in, a network staff used in the past week, and any copy of
+  the site that is not the live one.
+- **A guess never changes a record.** Network, bot and rush guesses affect the
+  report only. Job checks, signups and jobs behave as before.
+- **A tagged link is not a paid visit.** Paid visits are confirmed only up to
+  the clicks Meta reports for that ad and dates, entered by staff. The schedule
+  is `adFlights` in `client/src/lib/paidSource.ts`; change it when Ads Manager's
+  changes.
+- **Approximate place** (country, state, city) is looked up on our own server and
+  the address is not kept. It is off until `FULLSHIFT_VISIT_LOCATION=on` and the
+  Privacy Policy version that says so has taken effect.
+- **Request logs name nobody.** The server now sees each visitor's own address, for
+  its limits and this report. A request's log line no longer holds an address or a
+  browser name, and a job keeps the address it was posted from only as a keyed hash.
+
+## 2026-12-24: approximate location, and a website notice in place of policy emails (owner)
+
+The owner asked to collect approximate country, state and city with privacy
+disclosures, and to stop promising an email for every policy change.
+
+- **Terms and Privacy 2027-01-02.1** are published ahead of January 2, 2027. The
+  Privacy Policy says website analytics keeps the country, state and city of a
+  visit for 30 days, without the IP address. Both documents promise a notice on
+  the website before a material change takes effect, in place of an email.
+- **One last email** to account holders, covering these changes and the end of
+  simulations, is owed before January 2, 2027, because the promise in force until
+  then covers them. No code sends it; the owner approved the words and the
+  recipients the same day (see the simulation entry above).
+- **Nobody is asked to agree again.**
+
 ## 2026-12-23: the signup notice covers questions and progress (owner)
 
 A signup agreed to match emails only, so staff could not follow up on a

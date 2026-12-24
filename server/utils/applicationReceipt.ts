@@ -19,11 +19,12 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { mailboxSubject } from "./betaAbuseCaps";
-import { enqueueOutbox } from "./captureOutbox";
+import { deliverOutboxRow, enqueueOutbox } from "./captureOutbox";
 import { applicationStatusUrl } from "./companyApplicationLinks";
 import { requestCompanySignInLink } from "./companySignInLink";
 import { adjustDailyCap, consumeDailyCaps } from "./durableDailyCaps";
 import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
+import { trackBackgroundWork } from "./gracefulShutdown";
 import { accessRecordId, normalizeAccessEmail, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 
 /** These emails to one mailbox in a UTC day, however they were asked for. */
@@ -81,10 +82,12 @@ async function emailApplicationLink(input: { email: string; reason: "applied" | 
     return;
   }
   const message = applicationStatusEmail(record, applicationStatusUrl(recordId), input.reason);
-  const { enqueued } = await enqueueOutbox({ idempotencyKey: `${APPLICATION_STATUS_EMAIL_KIND}:${recordId}:${nowMs}`,
+  const rowKey = `${APPLICATION_STATUS_EMAIL_KIND}:${recordId}:${nowMs}`;
+  const { enqueued } = await enqueueOutbox({ idempotencyKey: rowKey,
     requestId: `robot-team-access:${recordId}`, kind: APPLICATION_STATUS_EMAIL_KIND, to: address, subject: message.subject,
     body: message.body, replyTo: "hello@tryblueprint.io" });
   if (!enqueued) await giveBack();
+  else void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
 }
 
 /** Take one of today's emails for this mailbox and in all; null when either is used up or the count cannot be read. */

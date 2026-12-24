@@ -19,6 +19,7 @@ import { CookieConsent } from "@/components/CookieConsent";
 import { AuthProvider } from "@/contexts/AuthContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { appRoutes, type AppRoute } from "./routes";
+import { PageLive } from "./earlyPresses";
 
 function withShell<P extends object>(
   Component: ComponentType<P>,
@@ -69,7 +70,7 @@ const pageFailed = (
 function AppRoutes() {
   const [location] = useLocation();
   return (
-    <ErrorBoundary resetKey={location} fallback={pageFailed} onError={error => { if (isLoadFailure(error)) reloadOnceForCode(); }}>
+    <ErrorBoundary resetKey={location} fallback={<>{pageFailed}<PageLive /></>} onError={error => { if (isLoadFailure(error)) reloadOnceForCode(); }}>
       <Suspense fallback={<LoadingScreen />}>
         <Switch>
           {shellRoutes.map((route) =>
@@ -80,6 +81,7 @@ function AppRoutes() {
             ),
           )}
         </Switch>
+        <PageLive />
       </Suspense>
     </ErrorBoundary>
   );

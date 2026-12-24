@@ -15,6 +15,7 @@
  * whatever the trigger. Read again at dispatch by the same rule: an ask that no longer stands is cancelled, never
  * sent. The sweep of every site job and each new preparation status bring it; nothing else does.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { captureUploadUrlFor } from "./captureUploadToken";
@@ -28,7 +29,8 @@ import { websiteRunClosure } from "./websiteRunClosure";
 import { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview } from "./websiteAtlasPreview";
 import { noGrantClockEndsAtEpoch, recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding,
   websiteJobNoGrantClock } from "./websiteJobWindowEnding";
-import { largeVideoAskOutcome, projectAtlasPreparationOutcome, TASK_NOT_NAMED_SENTENCES } from "./taskPreparationOutcome";
+import { largeVideoAskOutcome, projectAtlasPreparationOutcome, RECAPTURE_TITLE, TASK_NOT_NAMED_SENTENCES,
+  taskNotNamedSentences } from "./taskPreparationOutcome";
 import { pageAskedOutcome, safeSceneViewUrl } from "./taskStatusProjection";
 import { momentInWords, SERVER_ZONE } from "../../client/src/lib/dateWords";
 
@@ -54,10 +56,11 @@ export const firstVideoReminderNextStep = (endsAtEpoch: number, zone = SERVER_ZO
 /**
  * One ask, keyed by the capture and the ask's own words: the same ask is the same key, another ask another. The key
  * reads the title and the next step only, as it always has, so an ask already emailed is not emailed again. When a next
- * step is reworded for everyone, `keyedAs` holds the words its key was first made from.
+ * step or a title is reworded for everyone, `keyedAs` and `keyedTitle` hold the words its key was first made from.
  */
-function askOf(captureId: string, title: string, nextStep: string, reason?: string, keyedAs = nextStep): SiteAsk {
-  return { key: `${captureId}.${createHash("sha256").update(`${title}\n${keyedAs}`).digest("hex").slice(0, 16)}`, title,
+function askOf(captureId: string, title: string, nextStep: string, reason?: string, keyedAs = nextStep,
+  keyedTitle = title): SiteAsk {
+  return { key: `${captureId}.${createHash("sha256").update(`${keyedTitle}\n${keyedAs}`).digest("hex").slice(0, 16)}`, title,
     ...(reason ? { reason } : {}), nextStep };
 }
 
@@ -67,6 +70,10 @@ function askOf(captureId: string, title: string, nextStep: string, reason?: stri
  * (`pageAskedOutcome`) from the Pipeline's preparation status, verified current for this source and task context
  * (`loadCurrentWebsitePreparationStatus`, so a failure retained for an earlier context asks nothing), and from the job's
  * own record, when that outcome's step is the site's. Null after a withdrawal, the site closing the job, or an ending.
+ *
+ * While the simulation is switched off (owner, 2026-12-24; `simulationOn`) only what the job needs without it is asked:
+ * its sentence, a video small enough to make the companies' copy, and its first video. The Pipeline's preparation asks
+ * and a simulation's endings are not read.
  */
 export async function currentSiteAsk(requestId: string, record: Record<string, any> | null | undefined, tx?: Tx,
   nowMs = Date.now()): Promise<SiteAsk | null> {
@@ -79,15 +86,21 @@ export async function currentSiteAsk(requestId: string, record: Record<string, a
   // its page states the ending, and nothing the site sends would start it again.
   const preview = rights.derived_scene_generation_allowed ? selectWebsiteAtlasPreview(record, captureId) : null;
   if (recordedWebsiteJobWindowEnding(record) || recordedWebsiteJobNoGrantEnding(record, requestId)
-    || atlasPreviewReachedSpendingCap(preview)) return null;
-  const { readWebsiteSceneProgression } = await import("./websiteSceneProgression");
-  const sceneProgression = await readWebsiteSceneProgression(requestId, captureId);
+    || (simulationOn() && atlasPreviewReachedSpendingCap(preview))) return null;
+  const sceneProgression = simulationOn()
+    ? await (await import("./websiteSceneProgression")).readWebsiteSceneProgression(requestId, captureId) : null;
   if (sceneProgression?.sceneOutcome?.terminal) return null;
   const { getBrief, isPlaceholderSummary } = await import("./siteTaskBrief");
   const brief = await getBrief(requestId);
   const { taskStatementNeeded } = await import("./jobSentenceWait");
   if (await taskStatementNeeded(requestId, record, brief)) {
-    return askOf(captureId, TASK_NOT_NAMED_SENTENCES.title, TASK_NOT_NAMED_SENTENCES.nextStep, TASK_NOT_NAMED_SENTENCES.reason);
+    const sentences = taskNotNamedSentences();
+    return askOf(captureId, sentences.title, sentences.nextStep, sentences.reason, TASK_NOT_NAMED_SENTENCES.nextStep);
+  }
+  if (!simulationOn()) {
+    const large = largeVideoAskOutcome(record, requestId, captureId);
+    return large ? askOf(captureId, large.title, large.nextStep, large.reason, large.nextStep, RECAPTURE_TITLE)
+      : firstVideoReminder(requestId, record, captureId, nowMs);
   }
   const sessionRef = db.collection("captureUploadSessions").doc(captureId);
   const session = (tx ? await tx.get(sessionRef) : await sessionRef.get()).data();
@@ -150,8 +163,11 @@ export async function notifySiteActionNeeded(requestId: string, known?: Record<s
 }
 
 /** At dispatch: the ask this row names is still the job's current ask. */
-export async function siteActionNoticeIsCurrent(entry: { requestId: string; idempotencyKey?: string }, tx?: Tx): Promise<boolean> {
+export async function siteActionNoticeIsCurrent(entry: { requestId: string; idempotencyKey?: string; subject?: string;
+  body?: string }, tx?: Tx): Promise<boolean> {
   if (!db || !entry.idempotencyKey) return false;
+  // Switched off: a row queued before, whose words speak of the simulation, is not sent. The job page still asks.
+  if (!simulationOn() && /simulation/i.test(`${entry.subject ?? ""}\n${entry.body ?? ""}`)) return false;
   const ref = db.collection("inboundRequests").doc(entry.requestId);
   const record = (tx ? await tx.get(ref) : await ref.get()).data();
   const ask = await currentSiteAsk(entry.requestId, record, tx);

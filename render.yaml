@@ -20,10 +20,20 @@ services:
     # Readiness is verified after every deploy by .github/workflows/deploy.yml
     # and alerted by the in-process monitor and the uptime workflow.
     healthCheckPath: /health
+    # A video picked from a phone goes up in one request that a deploy cuts.
+    # With this wait and BLUEPRINT_SHUTDOWN_GRACE_MS=295000 a request under way
+    # has about six minutes instead of about 85 seconds; without them the
+    # process stops after 25 seconds. The leases are handed back as soon as the
+    # loops are done (gracefulShutdown.ts). Neither reaches a service made by
+    # hand from this file: DEPLOYMENT.md says how to set both, wait first.
+    maxShutdownDelaySeconds: 300
     # Founder decision (2026-10-14): the beta runs one web instance without
     # Redis; rate limits and the automation lease stay per-process. This
     # records the waiver so /health/ready names it as accepted. Remove it
     # (and set REDIS_URL) before scaling past one instance.
+    # The public job caches are per process too; a withdrawal reaches another
+    # instance's within five seconds (server/utils/publicListsChanged.ts), so
+    # only the rate limits wait on Redis.
     envVars:
       - key: BLUEPRINT_READINESS_REDIS_WAIVED
         value: "1"
@@ -44,6 +54,11 @@ services:
     autoDeploy: false
     buildCommand: npm ci && npm run build
     startCommand: NODE_ENV=production node dist/worker.js
+    # So a video reading under way can finish on a deploy instead of being cut
+    # and paid for again; also needs BLUEPRINT_SHUTDOWN_GRACE_MS=295000. Both
+    # are set by hand, this wait first (DEPLOYMENT.md). Each loop hands back
+    # its lease when its own pass ends.
+    maxShutdownDelaySeconds: 300
     envVars:
       # This service shares the web build command but starts dist/worker.js and
       # never serves the client bundle, so it carries only the Firebase Admin

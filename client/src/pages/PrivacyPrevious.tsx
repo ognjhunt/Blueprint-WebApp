@@ -6,10 +6,10 @@ import { COMPANY } from "@/data/company";
 import { PREVIOUS_PRIVACY_URL, PREVIOUS_PRIVACY_VERSION, legalEffectiveDate } from "@/lib/legalAcceptance";
 
 /**
- * FROZEN: the Privacy Policy of version 2026-12-23.1, in force from 2026-12-23 until the next version replaced it (owner,
- * 2026-12-23: the company is legally renamed Fullshift Robotics, Inc.). Its sections are copied word for word from
- * `Privacy.tsx` as it stood at 2026-12-23.1, and it names the company as it was called then (`COMPANY.legalName`). Do not
- * edit the sections: they are the policy as it stood. Change Privacy.tsx instead.
+ * FROZEN: the Privacy Policy of version 2026-12-23.2, in force from 2026-12-23 until the next version replaced it (owner,
+ * 2026-12-24: it says where approximate location comes from, from January 2, 2027). Its sections are copied word for word
+ * from `Privacy.tsx` as it stood at 2026-12-23.2. Do not edit the sections: they are the policy as it stood. Change
+ * Privacy.tsx instead.
  */
 const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
 const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.";
@@ -214,13 +214,13 @@ const betaResidencyTransferRows = [
 
 export default function PrivacyPrevious() {
   return <>
-    <SEO title="Privacy Policy, previous version | Fullshift" description={`The previous version of how ${COMPANY.legalName} collects, uses and protects information.`} canonical={PREVIOUS_PRIVACY_URL} noIndex />
+    <SEO title="Privacy Policy, previous version | Fullshift" description={`The previous version of how ${COMPANY.registeredName} collects, uses and protects information.`} canonical={PREVIOUS_PRIVACY_URL} noIndex />
     <article className="ms-legal ms-container">
       <h1>Privacy Policy</h1>
       <p>Previous version, effective {legalEffectiveDate(PREVIOUS_PRIVACY_VERSION)}</p>
       <PreviousLegalVersionNote document="privacy" />
       <p>
-        This policy explains how {COMPANY.legalName}, doing business as Fullshift (&ldquo;Fullshift&rdquo;, &ldquo;we&rdquo;), {COMPANY.mailingAddress},
+        This policy explains how {COMPANY.registeredName}, doing business as Fullshift (&ldquo;Fullshift&rdquo;, &ldquo;we&rdquo;), {COMPANY.mailingAddress},
         handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts.
         Fullshift is responsible for that information.
       </p>
@@ -362,7 +362,7 @@ export default function PrivacyPrevious() {
         <h2>Contact</h2>
         <p>
           Privacy questions and requests: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a>.
-          By post: {COMPANY.legalName}, {COMPANY.mailingAddress}.
+          By post: {COMPANY.registeredName}, {COMPANY.mailingAddress}.
         </p>
       </section>
     </article>

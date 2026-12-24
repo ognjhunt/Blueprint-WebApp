@@ -314,7 +314,7 @@ describe("a company under .2", () => {
       [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], url: "https://south.example/work" }] }, 400, PROFILE_REFUSAL_SENTENCES.past_work_link],
       [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], url: "http://north.example/work" }] }, 400, PROFILE_REFUSAL_SENTENCES.past_work_link],
       [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], url: "https://user:pw@north.example/work" }] }, 400, PROFILE_REFUSAL_SENTENCES.past_work_link],
-      [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], year: new Date().getUTCFullYear() + 1 }] }, 400, PAST_WORK_YEAR_REFUSED],
+      [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], year: new Date().getUTCFullYear() + 2 }] }, 400, PAST_WORK_YEAR_REFUSED],
       // Up to 20 (owner, 2026-12-16: past deployments done outside Fullshift).
       [{ ...PROFILE_OFFER, pastWork: Array.from({ length: 21 }, () => WORK[1]) }, 400, PAST_WORK_TOO_MANY],
     ];
@@ -1080,6 +1080,36 @@ describe("the public list's cache around a save", () => {
     expect(await listedNames()).toEqual([]);
   });
 
+  it("builds the list once for visitors who arrive together, and counts a company's introductions once in ten minutes", async () => {
+    await putOffer(NORTH, PROFILE_OFFER);
+    state.readLog = [];
+    const read = (collection: string) => state.readLog!.filter(entry => entry.startsWith(collection)).length;
+    try {
+      const { listPublicCompanies } = await import("../utils/companyProfiles");
+      const [first, second] = await Promise.all([listPublicCompanies({}, 0), listPublicCompanies({}, 0)]);
+      expect(second).toEqual(first);
+      const once = { offers: read("pilotOffers"), events: read("billableEvents") };
+      expect(once.events).toBeGreaterThan(0);
+      resetPublicCompaniesCache();
+      state.readLog.length = 0;
+      await list();
+      expect({ offers: read("pilotOffers"), events: read("billableEvents") }).toEqual(once);
+      // The list is rebuilt after its minute, without counting again until the ten are up.
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+      try {
+        state.readLog.length = 0;
+        await list();
+        expect(read("pilotOffers")).toBeGreaterThan(0);
+        expect(read("billableEvents")).toBe(0);
+        clock.mockReturnValue(now + 11 * 60_000);
+        state.readLog.length = 0;
+        await list();
+        expect(read("billableEvents")).toBe(once.events);
+      } finally { clock.mockRestore(); }
+    } finally { state.readLog = undefined; }
+  });
+
   it("does not keep a load that began before the cache was emptied", async () => {
     const { cachedPublicCompanies, cachedPublicJobOffers } = await import("../utils/companyProfileCache");
     for (const cached of [cachedPublicCompanies, cachedPublicJobOffers]) {
@@ -1091,5 +1121,14 @@ describe("the public list's cache around a save", () => {
       expect(await slow).toBe("before");
       expect(await cached(async () => "after")).toBe("after");
     }
+  });
+});
+
+describe("the latest year a past job may carry", () => {
+  it("is the calendar year furthest ahead anywhere, never beyond it", async () => {
+    const { pastWorkYearOk } = await import("../../client/src/lib/companyProfiles");
+    expect(pastWorkYearOk(2027, new Date("2026-12-31T09:59:00.000Z"))).toBe(false);
+    expect(pastWorkYearOk(2027, new Date("2026-12-31T10:00:00.000Z"))).toBe(true);
+    expect(pastWorkYearOk(2028, new Date("2026-12-31T23:59:00.000Z"))).toBe(false);
   });
 });

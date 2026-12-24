@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { dbAdmin, storageAdmin } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { automationBatch } from "./automationBatch";
+import { backfillDuePage, stampDueIfMissing, UNPUBLISHED_VIDEO_DUE_FIELD, UNPUBLISHED_VIDEO_SINCE_FIELD } from "./dueSweep";
 import { sendEmail } from "./email";
 import { appBaseUrl, opsNoticeRecipient } from "./intakeOpsNotice";
 import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
@@ -26,6 +27,8 @@ const EVALUATION_ALERT_COLLECTION = "opsWebsiteEvaluationHoldAlerts";
 const POLICY_RUNS = "taskEvaluationPolicyRuns";
 const UNPUBLISHED_ALERT_COLLECTION = "opsUnpublishedVideoAlerts";
 const UNPUBLISHED_ALERT_MS = 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 /**
  * Scene-stage holds that are ours to look at: held on our side, a failed scene
  * check, or stopped at the account's monthly spend limit. Only stored hold
@@ -304,7 +307,9 @@ export async function scanEndedWebsiteSceneIntakes(deps: AlertDeps = {}): Promis
       `website_scene_intake_alerts_${state}`, limit) as unknown as { docs: Doc[] };
     for (const row of rows.docs) {
       const data = row.data();
-      if (typeof data?.website_request_id === "string" && projectWebsiteSceneProgression(data)?.state === "ended")
+      // One ended by the simulation switch (owner, 2026-12-24) ended as decided: it is no fault.
+      if (typeof data?.website_request_id === "string" && data.blocker !== "simulation_switched_off"
+        && projectWebsiteSceneProgression(data)?.state === "ended")
         ended.push({ id: row.id, requestId: data.website_request_id });
     }
   }
@@ -628,16 +633,32 @@ export async function scanUnpublishedWebsiteVideos(deps: AlertDeps & {
   const store = deps.store === undefined ? (dbAdmin as unknown as Store | null) : deps.store;
   if (!store) return { stuck: 0, alerted: 0 };
   const now = deps.now || Date.now, limit = Math.max(1, Math.min(deps.limit ?? 100, 100));
-  const rows = await automationBatch(store as unknown as FirebaseFirestore.Firestore,
-    store.collection(SESSIONS).where("browser_modern_attempt", "==", true) as unknown as FirebaseFirestore.Query,
-    "website_unpublished_videos", limit) as unknown as { docs: Doc[] };
+  const sessions = store.collection(SESSIONS);
+  // Sessions from before the due time was written are given one, a page a pass; one already sent is owed nothing.
+  await backfillDuePage({ name: "unpublished_video_due_backfill", field: UNPUBLISHED_VIDEO_DUE_FIELD, pageSize: 200, nowMs: now(),
+    query: sessions.where("browser_modern_attempt", "==", true) as unknown as FirebaseFirestore.Query,
+    visit: async doc => {
+      const data = doc.data() ?? {};
+      if (data.site_capture_bundle_claim || data.browser_pending_delivery?.state === "published") return;
+      await stampDueIfMissing(doc.ref, UNPUBLISHED_VIDEO_DUE_FIELD, now());
+    } });
+  // Only the sessions due a look, the earliest first: a sent video is never read again.
+  const rows = await (sessions.where(UNPUBLISHED_VIDEO_DUE_FIELD, "<=", now()) as unknown as FirebaseFirestore.Query)
+    .orderBy(UNPUBLISHED_VIDEO_DUE_FIELD).limit(limit).get() as unknown as { docs: Doc[] };
+  /** The next look, unless a new upload attempt stamped the session since this pass read it. */
+  const lookAgain = (id: string, observed: unknown, at: number | null) => store.runTransaction(async tx => {
+    const ref = sessions.doc(id);
+    if ((await tx.get(ref)).data()?.[UNPUBLISHED_VIDEO_DUE_FIELD] === observed) tx.set(ref, { [UNPUBLISHED_VIDEO_DUE_FIELD]: at }, { merge: true });
+  });
   let stuck = 0;
   const claims: ClaimedAlert[] = [];
   for (const row of rows.docs) {
+    const observed = row.data()?.[UNPUBLISHED_VIDEO_DUE_FIELD];
+    let next: number | null = now() + DAY_MS;
     try {
       const data = row.data() ?? {};
       const pending = data.browser_pending_delivery;
-      if (data.site_capture_bundle_claim || pending?.state === "published") continue;
+      if (data.site_capture_bundle_claim || pending?.state === "published") { next = null; continue; }
       const journal = data.browser_stored_upload ?? pending;
       const name = String(data.browser_canonical_video_name ?? data.browser_upload_intent?.object_name ?? "");
       const requestId = journal?.request_id ?? /^scenes\/site-([^/]+)\//.exec(name)?.[1];
@@ -645,10 +666,17 @@ export async function scanUnpublishedWebsiteVideos(deps: AlertDeps & {
       let since = Date.parse(String((journal ?? data.browser_upload_intent)?.completed_at_iso ?? ""));
       if (!journal) {
         const created = await (deps.videoStoredAtMs ?? storedVideoTimeMs)(name);
-        if (created === null) continue;
+        if (created === null) {
+          // Nothing stored: a slow upload may still land, so hourly for a day, then daily.
+          // An upload begun by the version before the start time was written has only its reservation to go by.
+          const startedMs = Number(data[UNPUBLISHED_VIDEO_SINCE_FIELD] ?? data.browser_upload_reservation?.expires_at_ms ?? 0);
+          if (now() - startedMs < DAY_MS) next = now() + HOUR_MS;
+          continue;
+        }
         since = created || since || 0;
       }
-      if (!Number.isFinite(since) || now() - since < UNPUBLISHED_ALERT_MS) continue;
+      if (!Number.isFinite(since)) continue;
+      if (now() - since < UNPUBLISHED_ALERT_MS) { next = since + UNPUBLISHED_ALERT_MS; continue; }
       stuck++;
       const ref = store.collection(UNPUBLISHED_ALERT_COLLECTION).doc(row.id), leaseId = randomUUID();
       const sourceRef = store.collection(SESSIONS).doc(row.id);
@@ -657,17 +685,23 @@ export async function scanUnpublishedWebsiteVideos(deps: AlertDeps & {
       const claimed = await store.runTransaction(async tx => {
         const source = (await tx.get(sourceRef)).data(), marker = (await tx.get(ref)).data() ?? {};
         const request = (await tx.get(store.collection("inboundRequests").doc(requestId))).data(), nowMs = now();
-        if (!stillStuck(source, request)
-          || (typeof marker.next_attempt_at_ms === "number" && marker.next_attempt_at_ms > nowMs)) return false;
+        // Sent or withdrawn: nothing more is owed.
+        if (!stillStuck(source, request)) { next = null; return false; }
+        if (typeof marker.next_attempt_at_ms === "number" && marker.next_attempt_at_ms > nowMs) {
+          next = marker.next_attempt_at_ms; return false;
+        }
         const parsed = websitePreparationAlertDeliverySchema.safeParse(marker.delivery);
         if (marker.delivery !== undefined && marker.delivery !== null && !parsed.success) return false;
         const delivery = claimDelivery(parsed.success ? parsed.data : pendingDelivery(), nowMs, leaseId);
-        if (!delivery) return false;
+        // An alert that reached a person is not looked at again.
+        if (!delivery) { if (marker.next_attempt_at_ms === null) next = null; return false; }
         tx.set(ref, { capture_id: row.id, request_id: requestId, delivery,
           next_attempt_at_ms: delivery.lease_until_ms, alerted_at_iso: null }, { merge: true });
         return true;
       });
       if (!claimed) continue;
+      // The next pass reads what became of the alert, and tries again if it reached no one.
+      next = now() + 5 * 60_000;
       claims.push({ id: row.id, line: `- ${row.id} (request ${requestId}): video stored`
         + `${since ? ` since ${new Date(since).toISOString()}` : ""}, not sent to processing. `
         + `${appBaseUrl()}/admin/jobs?job=${encodeURIComponent(requestId)}`,
@@ -690,6 +724,11 @@ export async function scanUnpublishedWebsiteVideos(deps: AlertDeps & {
       }) });
     } catch (error) {
       logger.warn({ err: error, captureId: row.id }, "Could not check a stored website video");
+      next = now() + 5 * 60_000;
+    } finally {
+      // A look whose own write fails leaves the session due, so the next pass reads it again.
+      await lookAgain(row.id, observed, next)
+        .catch(error => logger.warn({ err: error, captureId: row.id }, "Could not set a website video's next check"));
     }
   }
   return { stuck, alerted: await report(claims, deps, "website_video_unprocessed",

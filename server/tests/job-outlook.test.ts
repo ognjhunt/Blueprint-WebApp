@@ -5,6 +5,10 @@
  * - anything else (states never seen, nulls in every field, reads that failed) is `building` or `testing`, never an
  *   answer: no paper check, no button, no email.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { describe, expect, it } from "vitest";
 import { LIVE_RUN_GRACE_SECONDS, jobOutlook, outlookHasAnswer, recordedEndingOf, type JobOutlookInput } from "../utils/jobOutlook";
 import { OUTLOOK_HOLDS } from "../../client/src/lib/jobOutlook";
@@ -206,3 +210,35 @@ describe("the job's outlook, from the rule", () => {
   });
 });
 
+
+// Simulation switched off (owner, 2026-12-24): a job with its sound-free video is finished, whatever became of a
+// simulation; no line about one is left.
+describe("switched off", () => {
+  const off = (patch: Partial<JobOutlookInput>) => { setSimulationOnForTests(false); return jobOutlook(base(patch)); };
+  it("reads as finished once the video is ready, whatever a simulation was doing", () => {
+    for (const patch of [{}, { simulationDelivered: true }, { simulationRequest: "can_ask" as const }, { windowEnded: true },
+      { noGrantEnded: true }, { atlasSpendingCapReached: true }, { answer: UNSIZED },
+      { preparation: { state: "failed_terminal", geometryOnlyEnd: false } },
+      { preparation: { state: "handed_off", geometryOnlyEnd: false }, scene: { state: "held" } }])
+      expect(off({ videoReady: true, ...patch }), JSON.stringify(patch)).toEqual({ phase: "video_ready", reason: null, sentence: null });
+  });
+  it("keeps the site's own endings, the reading and the site's step", () => {
+    expect(off({ videoReady: true, consentRevoked: true }).reason).toBe("permission_withdrawn");
+    expect(off({ videoReady: true, closedByOwner: true }).reason).toBe("closed_by_owner");
+    expect(off({ videoReady: true, answer: null }).phase).toBe("reading");
+    expect(off({ videoReady: true, awaitsSiteSentence: true })).toEqual({ phase: "waiting_on_site", reason: "task_not_named",
+      sentence: "Tell us what the robot should do." });
+  });
+  it("says nothing about a simulation where the video never became ready", () => {
+    const ends: Array<[Partial<JobOutlookInput>, string | null]> = [[{ noGrantEnded: true }, "window_expired"],
+      [{ windowEnded: true }, "window_expired"], [{ preparation: { state: "failed_terminal", geometryOnlyEnd: false } }, "not_processed_in_time"],
+      [{ atlasSpendingCapReached: true }, "not_processed_in_time"], [{ simulationRequest: "can_ask" }, null],
+      [{ simulationDelivered: true }, null]];
+    for (const [patch, reason] of ends) {
+      const got = off(patch);
+      expect(got.reason, JSON.stringify(patch)).toBe(reason);
+      expect(got.sentence ?? "").not.toMatch(/simulation/i);
+      expect(got.phase).not.toBe("simulation_ready");
+    }
+  });
+});

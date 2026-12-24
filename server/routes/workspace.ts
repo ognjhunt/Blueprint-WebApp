@@ -40,7 +40,7 @@ import type { InboundRequestStored } from "../types/inbound-request";
 
 import { deploymentCatalogWithDigest } from "../../client/src/lib/deploymentEmbodimentSupport";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
-import { accessRecordId, ensureApprovedTeamForAccount } from "../utils/robotTeamEarlyAccess";
+import { accessRecordId, ensureApprovedTeamForAccount, getAccessRecordForEmail } from "../utils/robotTeamEarlyAccess";
 import { recordCompanyTermsAcceptance, serverAcceptanceMarker } from "../utils/companyTerms";
 import { emailOpenJobsToCompany } from "../utils/jobAutoSend";
 import { accountHasAdmission } from "../utils/accountInvitations";
@@ -91,6 +91,8 @@ function identity(res: Response) {
     verified: boolean;
     role: "site_operator" | "robot_team";
     user: Record<string, any>;
+    /** A deployment company's approved name; empty for a site, or when its record was not read. */
+    companyName: string;
   };
 }
 function requireRole(res: Response, role: "site_operator" | "robot_team") {
@@ -346,9 +348,14 @@ router.use(
         "Choose an account type to get started.",
         "workspace_setup_required",
       );
-    if (user.buyerType === "robot_team" && !(await resolveAccessContext(res)).isOps && !await accountHasAdmission(text(auth.email).toLowerCase(), "robot_team"))
+    // A company's access record, read once: it settles admission and holds the name sites see. Left unread here on a
+    // failure, so the admission check reads it again and fails as it did.
+    const access = user.buyerType === "robot_team"
+      ? await getAccessRecordForEmail(text(auth.email).toLowerCase()).catch(() => undefined) : undefined;
+    if (user.buyerType === "robot_team" && !(await resolveAccessContext(res)).isOps && !await accountHasAdmission(text(auth.email).toLowerCase(), "robot_team", access))
       refuse(403, "Only approved deployment companies can use this account. Write to hello@tryblueprint.io if you think this is wrong.", "account_invitation_required");
     res.locals.workspaceIdentity = {
+      companyName: access?.status === "approved" ? text(access.company).trim().slice(0, 160) : "",
       uid: auth.uid,
       email: text(auth.email).toLowerCase(),
       verified: auth.email_verified === true,
@@ -458,7 +465,8 @@ export function listedJobTitle(request: Record<string, any>): string {
 function listedJob(requestId: string, record: Record<string, any>, uid: string) {
   const request = object(record.request);
   const withdrawn = projectWebsiteCaptureRights(record).consent_revoked;
-  const picture = !withdrawn && taskThumbnailUrl(requestId, record) ? jobThumbnailOwnerUrl(requestId, uid) : null;
+  const address = withdrawn ? null : taskThumbnailUrl(requestId, record);
+  const picture = address ? jobThumbnailOwnerUrl(requestId, uid, address) : null;
   return {
     id: requestId,
     title: listedJobTitle(request),
@@ -482,7 +490,7 @@ router.get(
     const profile = {
       name: text(caller.user.name || caller.user.displayName),
       organization:
-        text(
+        caller.companyName || text(
           caller.user.company ||
             caller.user.organizationName ||
             caller.user.organization,
@@ -774,10 +782,12 @@ router.patch(
       .object({ name: short, organization: short })
       .strict()
       .parse(req.body);
+    const caller = identity(res);
+    // A deployment company was approved under its name, and sites see that one: only staff change it.
     await db!
       .collection("users")
-      .doc(identity(res).uid)
-      .update({ name: input.name, company: input.organization });
+      .doc(caller.uid)
+      .update({ name: input.name, ...(caller.role === "robot_team" ? {} : { company: input.organization }) });
     return res.json({ ok: true });
   }),
 );

@@ -289,14 +289,18 @@ function PostedJobs({ onOpen }: { onOpen: (requestId: string) => void }) {
     getNextPageParam: last => last.nextCursor,
   });
   const [tests, showTests] = useState(false);
-  const rows = useMemo(() => jobs.data?.pages.flatMap(page => page.jobs).filter(row => tests || !row.internalTest) ?? [], [jobs.data, tests]);
+  const loaded = useMemo(() => jobs.data?.pages.flatMap(page => page.jobs) ?? [], [jobs.data]);
+  const rows = loaded.filter(row => tests || !row.internalTest);
+  // Tests are hidden after paging, so a page of only tests says nothing about the older ones.
+  const none = `${loaded.length ? "Only internal tests so far." : jobs.hasNextPage ? "No jobs on this page." : "No jobs yet."}${
+    jobs.hasNextPage ? " Press Show older jobs." : ""}`;
 
   return <>
     <HeadlineThree />
     <label className="activity-tests"><input type="checkbox" checked={tests} onChange={e => showTests(e.target.checked)} />Show internal tests</label>
     {jobs.isLoading ? <p className="bare-helper" role="status">Loading jobs…</p> : null}
     {jobs.error ? <BareNotice role="alert">{(jobs.error as Error).message}</BareNotice> : null}
-    {!jobs.isLoading && !jobs.error && !rows.length ? <p className="bare-helper">No jobs yet.</p> : null}
+    {!jobs.isLoading && !jobs.error && !rows.length ? <p className="bare-helper">{none}</p> : null}
     {rows.length ? <ul className="bare-menu admin-job-rows" aria-label="Jobs">
       {rows.map(row => {
         const received = timeInWords(row.receivedAtIso, false);

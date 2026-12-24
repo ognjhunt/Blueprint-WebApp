@@ -21,6 +21,7 @@
  * row itself. `firstLookInWords` keeps the Pipeline's rows and order and adds "And N more." when the
  * Pipeline cut the list.
  */
+import { simulationOn } from "./simulationRequest";
 import { weightLowerBoundKg, weightUpperBoundKg, type JobFacts } from "./jobFacts";
 import type { AnswerRobot } from "./siteAnswer";
 
@@ -83,7 +84,8 @@ export function missingCauseWords(check: unknown, cause: unknown): string | null
     case "footprint_not_searched": return "its base is larger than a standard station, and we have not looked for room for it";
     case "no_clear_station": return "we found no clear floor space for it to stand";
     case "arm_pose_search_inconclusive": return "our search found no arm position that reaches, although its published reach is enough";
-    case "carry_check_undecided": return "the carry check in the simulation did not settle whether it reaches";
+    case "carry_check_undecided": return simulationOn() ? "the carry check in the simulation did not settle whether it reaches"
+      : "the carry check did not settle whether it reaches";
     case "not_modelled": return check === "reach" ? "we do not yet model its reach from where it stands" : "we do not model this yet";
     case "not_checked": return check === "access" ? "we do not yet check whether it can get there from the entrance" : "we have not checked this yet";
     case "tool_figure_missing": return "the size of its standard gripper is not known";
@@ -92,7 +94,8 @@ export function missingCauseWords(check: unknown, cause: unknown): string | null
     // Round 2 (2026-11-24), the Pipeline's `website_robot_fit` causes that read as "Not rated yet." with no reason.
     case "own_stance_reach_unproven": return "we have not measured its reach from a place where its base can stand";
     case "base_stance_not_found": return "we found no place near the job for its base to stand, though that may be a gap in the scan";
-    case "job_geometry_not_finite": return "we could not read the job's positions in the simulation";
+    case "job_geometry_not_finite": return simulationOn() ? "we could not read the job's positions in the simulation"
+      : "we could not read the job's positions";
     case "point_below_floor": return "a spot of the job lies below the floor we found under it, so we cannot tell its height";
     case "floor_height_not_found": return "we could not find the height of the floor under the job";
     default: return null;

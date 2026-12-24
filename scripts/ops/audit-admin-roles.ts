@@ -97,7 +97,7 @@ export async function auditAdminRoles(db: FirebaseFirestore.Firestore, auth: Pic
 
 async function main() {
   const json = process.argv.includes("--json");
-  const { dbAdmin, authAdmin } = await import("../../client/src/lib/firebaseAdmin");
+  const { dbAdmin, authAdmin } = await import("../lib/firebaseSources");
   if (!dbAdmin || !authAdmin) {
     console.error("Firebase Admin is not configured (set FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS).");
     process.exit(1);

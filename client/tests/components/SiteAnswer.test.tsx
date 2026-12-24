@@ -8,6 +8,7 @@ import { CompaniesReadYourWords, JobCompanyResponses, WAITING_ON_YOU, NOTHING_IS
 import { SiteAnswerDetail, SiteAnswerDetails, detailScreens, type DetailScreen } from "@/components/site/SiteAnswerDetails";
 import { projectSimulationProof, type SimulationProof } from "@/lib/simulationProof";
 import { REASON_DESCRIBED_CLEANING, REASON_UNSIZED, UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP, type AnswerRobot } from "@/lib/siteAnswer";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
 import { allZeroEvaluation, cannotAssessAnswer, noPickAnswer, preparingEvaluation, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import type { ComponentProps } from "react";
 import { RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
@@ -31,7 +32,9 @@ vi.mock("@/lib/recordingRightsStatement", async (importOriginal) => {
   return { ...actual, addVideoRecordingStatement: (on?: boolean) => actual.addVideoRecordingStatement(on ?? statementSwitch.on ?? actual.ADD_VIDEO_STATEMENT_V8) };
 });
 const fetchMock = vi.fn();
-beforeEach(() => { statementSwitch.on = undefined; fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); window.localStorage.clear(); });
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24). The tests that pin what a site
+// sees by default turn it off again.
+beforeEach(() => { setSimulationOnForTests(true); statementSwitch.on = undefined; fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); window.localStorage.clear(); });
 const response = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 
 /**
@@ -152,13 +155,13 @@ describe("the job page's sections, bare bones", () => {
   });
 
   it("has three sections and no early trial, even where an early trial result was stored", () => {
+    setSimulationOnForTests(false);
     render(<SiteAnswer token="owner-token" answer={readyAnswer} outlook={serverOutlookFor(readyAnswer, winnerProof)} onShowDetails={() => {}} />);
     const page = screen.getByRole("region", { name: "Your job" });
-    // Bench's chapters (2026-12-11): the simulation is in the job packet, before the first look's chapter.
-    expect([...page.querySelectorAll("h2, summary")].map(node => node.textContent)).toEqual(["Applicants", "Simulation of your site",
-      "First look", "Why"]);
+    // A job whose outlook is a delivered simulation reads as finished while it is switched off.
+    expect([...page.querySelectorAll("h2, summary")].map(node => node.textContent)).toEqual(["Applicants", "First look", "Why"]);
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
-    expect(within(region("Simulation of your site")).getByText("The simulation of your site is ready.")).toBeVisible();
+    expect(page.textContent).not.toMatch(/simulat/i);
     expect(page.textContent).not.toMatch(/early trial|our trial|openly available|running now/i);
     expect(within(page).getByText(LIMITS)).toBeVisible();
     expect(page.textContent).not.toMatch(BANNED);
@@ -212,9 +215,10 @@ describe("the job page's sections, bare bones", () => {
 
   // Rule 1 (review, 2026-11-11): when unsure, the job is still being worked on, so nothing is offered to share.
   it("says the packet is being built and offers no button when no outlook came", () => {
+    setSimulationOnForTests(false);
     const { unmount } = render(<SiteAnswerScreen token="owner-token" answer={readyAnswer} outlook={null} />);
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
-    expect(screen.getByText("We're building the simulation of your site.")).toBeVisible();
+    expect(screen.getByText("We are preparing your job.")).toBeVisible();
     expect(screen.queryByRole("button", { name: FIND })).toBeNull();
     unmount();
   });
@@ -358,6 +362,7 @@ describe("the job page's sections, bare bones", () => {
   });
 
   it("says plainly that a video it could not read has no first look, stops saying it is watching, and offers no button", () => {
+    setSimulationOnForTests(false);
     const onEditJob = vi.fn(), onUpdateVideo = vi.fn();
     const unread = { ...cannotAssessAnswer, reason: "We couldn't read your video, so this job has no first look." };
     render(<SiteAnswer token="owner-token" answer={unread} outlook={{ phase: "building", reason: null, sentence: null }}
@@ -365,8 +370,8 @@ describe("the job page's sections, bare bones", () => {
     expect(within(firstLook()).getByText(cannotAssessAnswer.headline)).toBeVisible();
     folded(within(firstLook()).getByText("We couldn't read your video, so this job has no first look."));
     expect(screen.queryByText("We're watching your video.")).toBeNull();
-    // The job goes on: its simulation is still being built.
-    expect(screen.getByText("We're building the simulation of your site.")).toBeVisible();
+    // The job goes on: it is still being prepared.
+    expect(screen.getByText("We are preparing your job.")).toBeVisible();
     expect(actions()).toHaveLength(0);
   });
 

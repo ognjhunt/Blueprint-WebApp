@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/lib/workspace";
+import { WorkspaceRequestError } from "@/lib/workspaceRequest";
+import { messageOf } from "@/lib/messageOf";
 import { Frame, ActionLink, Empty, Feedback, Tag } from "@/components/workspace/WorkspaceUI";
 import { CompanyHome, CompanyHomeHeading, useCompanyHome, useCompanyOffers } from "@/components/workspace/CompanyHome";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
+import { simulationOn } from "@/lib/simulationRequest";
 import { jobDrawingFor } from "@/lib/jobDrawings";
 import { SITE_ACTION } from "@/lib/publicCopy";
 import { placeLine, rowTitle } from "@/lib/yourJobsRow";
@@ -17,7 +20,8 @@ import "@/components/workspace/workspaceStyles";
  */
 function RowPicture({ task, title }: { task: WorkspaceTask; title: string }) {
   const [failed, setFailed] = useState(false);
-  if (task.thumbnailUrl && !failed) {
+  // A render of a simulation is not shown while simulation is switched off (owner, 2026-12-24).
+  if (task.thumbnailUrl && !failed && (task.thumbnailSource !== "simulation_render" || simulationOn())) {
     return <img className="ws-task-pic" src={task.thumbnailUrl} alt={task.thumbnailSource === "simulation_render" ? "Simulation of your site" : "Frame from your video"}
       width={96} height={64} loading="lazy" onError={() => setFailed(true)} />;
   }
@@ -44,7 +48,9 @@ export function TaskRows({ tasks, request }: {
       if (typeof url !== "string" || !url.trim()) throw new Error("The job page link was missing. Please try again.");
       window.location.assign(url);
     } catch (failure) {
-      setError({ id: taskId, message: failure instanceof Error ? failure.message : "The job page could not be opened. Please try again." });
+      // The server's or the page's own sentence; never the browser's for a lost connection.
+      setError({ id: taskId, message: failure instanceof WorkspaceRequestError ? failure.message
+        : messageOf(failure, "The job page could not be opened. Please try again.") });
     } finally {
       setOpening(null);
     }

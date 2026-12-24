@@ -1,5 +1,9 @@
 # Recording a robot team's supply agreement
 
+Not in use (owner, 2026-12-24): Fullshift offers no evaluations of a company's
+robot software now, so do not send a company the request below. The page stays
+because the admin routes it describes still exist.
+
 Current owner correction (2026-10-21): technology/interface access, evaluation
 participation and delivery interest are separate relationships. Record each
 through the existing terms with its own evidence; policy access does not require
@@ -53,7 +57,7 @@ team's own declared robot of any form. There are two policy interfaces:
   Existing supply agreements recorded as
   `droid_franka_panda_robotiq_2f85_v1` remain valid for that preset.
   This preset is currently **diagnostic-only**: default runtime assets lack the
-  exact model-byte binding required for qualified simulation evidence. Its
+  exact model-byte binding required for qualified evidence. Its
   runs stay diagnostic and cannot back a pilot. Explain this before integration;
   an agreement does not remove that restriction.
 - **The team's own robot:** `blueprint_policy_https.v1`, with a complete
@@ -98,11 +102,10 @@ Tell them only what is true today:
 - **Cost:** the beta is free for everyone. There is no fee, and nothing is
   announced for later. Blueprint takes no cut of the pilot.
 - **The evaluation:** a site shows one recurring job. Invited teams evaluate it
-  in a simulation built from the site's capture. Blueprint shows the site a
-  bounded estimate and works with a deployment company.
+  and Blueprint shows the site a bounded estimate.
 - **The pilot:** the site and the deployment company agree any physical pilot,
   its dates and its terms directly.
-- **What a result means:** a simulated result is a bounded estimate for that job
+- **What a result means:** a result is a bounded estimate for that job
   and scene. It never certifies physical performance or safety. The physical
   pilot is where performance is measured.
 - **Their policy:** the team serves its policy at one HTTPS URL that accepts
@@ -118,12 +121,6 @@ Tell them only what is true today:
   access, not as secrecy. The full protocol is under "How Blueprint calls your
   policy" in the workspace's robot settings
   (`client/src/components/workspace/PolicyInterfaceGuide.tsx`).
-- **The run:** a team evaluation is 200 hidden episodes across the job's
-  variations, scored by Blueprint's simulator.
-- **Cycle time:** the reported cycle is simulator duration including settling,
-  excluding policy-service latency. Service latency is retained separately;
-  physical throughput is measured during the pilot, not established by this
-  simulation metric.
 - **Dates:** do not promise a date for the first evaluation. The audit lists
   real site/robot qualification and authorized execution still needed. Tell
   the team its named owner, next action and next update, then notify it when
@@ -143,8 +140,7 @@ this is enough:
 >    using either Blueprint's DROID Franka interface or
 >    `blueprint_policy_https.v1` with its own `blueprint.robot_embodiment.v1`
 >    declaration (name the chosen interface and robot);
-> 2. accepts a free evaluation of that policy, in simulation, on a real site's
->    job;
+> 2. accepts a free evaluation of that policy on a real site's job;
 > 3. will take the physical pilot with that site, agreeing dates and terms
 >    directly with them, if your evaluation passes the job's pass mark.
 
@@ -227,7 +223,7 @@ with the header `x-blueprint-native-client: blueprint-capture`.
 3. **Check it:** `GET /<team id>/supply-agreement` shows each agreement, the
    recorded interface/robot, what is missing and why, and the history. Confirm
    these match the team's written reply and the robot used in the actual run.
-   A supply agreement alone never proves a simulated pass or physical ability.
+   A supply agreement alone never proves physical ability.
 
 ## When a team withdraws
 

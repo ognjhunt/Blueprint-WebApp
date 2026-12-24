@@ -8,7 +8,8 @@ export const measurementRouter = Router();
 
 // Short-lived per-process rate buckets never contain an IP address or enter measurement storage.
 const rateKey = randomBytes(32);
-const parseMeasurement = json({ limit: "2kb", inflate: false });
+// Room for one flush of twenty events.
+const parseMeasurement = json({ limit: "16kb", inflate: false });
 export const measurementRequestGuard: RequestHandler[] = [
   rateLimit({
     windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false,

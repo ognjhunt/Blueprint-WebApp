@@ -5,6 +5,10 @@
  * load of the scene by a company's viewer; nothing is counted for a refused request, the site's own viewer or staff.
  * A write that fails or never ends never holds the bytes back; it only logs.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";

@@ -3,18 +3,22 @@ import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { z } from "zod";
+import { BRAND } from "../../client/src/data/brand";
 import { CLICK_TARGETS, CLIENT_EVENTS, DEVICES, MEASURE_PAGES, OUTCOMES,
-  type MeasurementEvent, type OutcomeName, type VisitContext } from "../../client/src/lib/measurementContract";
+  type InternalReason, type MeasurementEvent, type OutcomeName, type VisitContext, type VisitOrigin } from "../../client/src/lib/measurementContract";
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 import { forwardMeasurement, forwardMeta } from "./measurementVendors";
 import { logger } from "../logger";
 
 import { applyStaffClassifications } from "./measurementQa";
 import { isStaffQa } from "./staffQa";
+import { isStaffBrowser, isStaffNetwork, isStaffNetworkNow } from "./staffBrowser";
+import { originOf, placeOf, visitLocationOn } from "./visitOrigin";
+import { clientIp } from "./clientIp";
+import { MAX_EVENT_AGE, MAX_REPORT_EVENTS, MAX_REPORT_ROWS, REPORT_PAGE, storedEvents } from "./measurementRows";
 
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 30;
-const MAX_REPORT_ROWS = 10_000;
 const COLLECTION = "websiteMeasurements";
 
 export function measurementEnabled() {
@@ -38,7 +42,7 @@ const tags = z.strictObject({
 const visit = z.strictObject({
   analytics: z.boolean(), marketing: z.boolean(), replay: z.boolean(), page: z.enum(MEASURE_PAGES),
   visitor: uuid.optional(), session: uuid.optional(), returning: z.boolean().optional(), device: z.enum(DEVICES).optional(),
-  tags: tags.optional(),
+  tags: tags.optional(), automated: z.literal(true).optional(),
 });
 
 function validConsent(ctx: VisitContext) {
@@ -62,7 +66,7 @@ function readVisit(req: Request) {
 type CheckAttribution = { ad: string; notice: typeof CHECK_AD_NOTICE; internalTest?: true }
   | { internalTest: true; ad?: undefined; notice?: undefined };
 export function checkAttribution(req: Request): CheckAttribution | undefined {
-  const staff = isStaffQa(req);
+  const staff = isStaffQa(req) || isStaffBrowser(req);
   const ctx = readVisit(req);
   if (ctx?.analytics && testCampaign(ctx.tags)) return { internalTest: true };
   if (ctx?.analytics && ctx.checkAdNotice === CHECK_AD_NOTICE) {
@@ -82,14 +86,23 @@ const metrics = {
   target: z.enum(CLICK_TARGETS).optional(),
   x: z.number().int().min(0).max(19).optional(), y: z.number().int().min(0).max(19).optional(),
 };
-export const publicMeasurement = visit.extend({ id: uuid, name: z.enum(CLIENT_EVENTS), ...metrics }).refine(e => {
-  if (!e.analytics || !validConsent(e)) return false;
+type Detail = { name: string; activeMs?: number; depth?: number; target?: string; x?: number; y?: number };
+// Each event carries its own detail and no other.
+function validDetail(e: Detail, replay: boolean) {
   if ((e.name === "active_time") !== (e.activeMs !== undefined)) return false;
   if ((e.name === "scroll") !== (e.depth !== undefined)) return false;
   if ((e.name === "click") !== (e.target !== undefined)) return false;
-  if (e.x !== undefined || e.y !== undefined) return e.name === "click" && e.replay && e.x !== undefined && e.y !== undefined;
+  if (e.x !== undefined || e.y !== undefined) return e.name === "click" && replay && e.x !== undefined && e.y !== undefined;
   return true;
-});
+}
+/** One event a request: what tabs opened before this release still send. */
+export const publicMeasurement = visit.extend({ id: uuid, name: z.enum(CLIENT_EVENTS), ...metrics })
+  .refine(e => e.analytics && validConsent(e) && validDetail(e, e.replay));
+/** One flush: the visit's fields once, under the flush's own id, and up to twenty events. */
+const flushedEvent = z.strictObject({ id: uuid, name: z.enum(CLIENT_EVENTS), page: z.enum(MEASURE_PAGES).optional(),
+  ageMs: z.number().int().min(0), ...metrics });
+const publicFlush = visit.extend({ id: uuid, events: z.array(flushedEvent).min(1).max(20) })
+  .refine(f => f.analytics && validConsent(f) && f.events.every(e => validDetail(e, f.replay)));
 
 export function permitsMeasurement(req: Request) {
   return measurementEnabled() && req.get("sec-gpc") !== "1" && req.get("dnt") !== "1";
@@ -100,12 +113,12 @@ function collection() {
   return dbAdmin.collection(COLLECTION);
 }
 
-// A create precondition makes retries and concurrent successes share one stored event.
+// A create precondition makes retries and concurrent successes share one stored document.
 // The Firestore TTL policy on expiresAt also runs while the application is stopped.
-async function createEvent(id: string, event: MeasurementEvent) {
+async function createRow(id: string, row: { at: number }) {
   try {
-    await collection().doc(id).create({ ...event, expiresAt: new Date(event.at + RETENTION_DAYS * DAY_MS) });
-    scheduleCleanup(event.at);
+    await collection().doc(id).create({ ...row, expiresAt: new Date(row.at + RETENTION_DAYS * DAY_MS) });
+    scheduleCleanup(row.at);
     return true;
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error &&
@@ -131,23 +144,80 @@ export async function deleteExpiredMeasurements(now: number) {
   await batch.commit();
 }
 
+// A preview or another copy of the site is us, not a visitor.
+function notLiveSite(req: Request) {
+  if (process.env.NODE_ENV !== "production") return false;
+  const host = req.get("host")?.toLowerCase().replace(/(:\d+)?$/, "");
+  return !!host && !BRAND.hosts.some(live => live === host);
+}
+
+// Why a visit is ours, strongest first. A visit with no reason is a visitor's.
+function internalReason(req: Request, staffTest: boolean, staffNetwork: boolean): InternalReason | undefined {
+  if (staffTest) return "staff_test";
+  if (isStaffBrowser(req)) return "staff_browser";
+  if (staffNetwork) return "staff_network";
+  if (notLiveSite(req)) return "not_live_site";
+}
+
+// Ours and machines' visits go to no vendor. A hosting network can carry a person, so those still do.
+const forwardable = (internal?: InternalReason, origin?: VisitOrigin) => !internal && (!origin || origin === "cloud_network");
+
+function labels(internal?: InternalReason, origin?: VisitOrigin) {
+  return { ...(internal ? { internalTest: true as const, internalReason: internal } : {}), ...(origin ? { origin } : {}) };
+}
+
+// Looked up from the address for a visitor's page view or outcome. The address itself goes no further.
+function placeFields(req: Request, internal?: InternalReason) {
+  if (internal || !visitLocationOn()) return {};
+  try {
+    const place = placeOf(clientIp(req));
+    return place ? { place } : {};
+  } catch { return {}; }
+}
+
 function background(work: Promise<unknown>) {
   void work.catch(() => logger.warn("Could not deliver a website measurement"));
 }
 
+// The site's own report keeps active time and scroll. PostHog is billed by the event, so it gets neither.
+const UNFORWARDED = new Set<MeasurementEvent["name"]>(["active_time", "scroll", "verification_started"]);
+
 export async function ingestMeasurement(req: Request) {
   if (!permitsMeasurement(req)) return "ignored";
-  const parsed = publicMeasurement.safeParse(req.body);
+  const batched = Array.isArray(req.body?.events);
+  const parsed = batched ? publicFlush.safeParse(req.body) : publicMeasurement.safeParse(req.body);
   if (!parsed.success) return "invalid";
-  const internal = isStaffQa(req) || testCampaign(parsed.data.tags);
-  const event = { ...parsed.data, at: Date.now(), ...(internal ? { internalTest: true as const } : {}) };
-  if (process.env.FULLSHIFT_REPLAY !== "on") {
-    event.replay = false;
-    delete event.x;
-    delete event.y;
+  const { automated, ...data } = parsed.data;
+  const staffTest = isStaffQa(req) || testCampaign(data.tags);
+  const internal = internalReason(req, staffTest, await isStaffNetwork(req));
+  const origin = originOf(req, automated);
+  const now = Date.now();
+  const replay = process.env.FULLSHIFT_REPLAY === "on" && data.replay;
+  // Both shapes become one list of events, each at the server's time less a bounded wait in the browser.
+  const sent = "events" in data ? data.events : [{ ...data, ageMs: 0 }];
+  let placed: ReturnType<typeof placeFields> | undefined;
+  const events = sent.map(item => {
+    const { ageMs, ...event } = item;
+    const at = now - Math.min(ageMs, MAX_EVENT_AGE);
+    if (process.env.FULLSHIFT_REPLAY !== "on") { delete event.x; delete event.y; }
+    return { ...event, at, ...(event.name === "page_view" ? placed ??= placeFields(req, internal) : {}) };
+  });
+  let id: string, row: { at: number; [field: string]: unknown };
+  if ("events" in data) {
+    const { id: flush, events: _sent, ...fields } = data;
+    id = flush;
+    row = { ...fields, replay, ...labels(internal, origin), at: Math.max(...events.map(e => e.at)), events };
+  } else {
+    id = data.id;
+    row = { ...events[0], replay, ...labels(internal, origin) };
   }
-  if (await createEvent("client_" + event.id, event) && !internal && event.name !== "verification_started")
-    background(forwardMeasurement(event));
+  if (await createRow("client_" + id, row) && forwardable(internal, origin)) {
+    // The visit fields, without the labels and the place: those stay first-party.
+    const { id: _id, events: _events, ...fields } = data as typeof data & { events?: unknown };
+    for (const { place: _place, ...event } of events as (typeof events[number] & { place?: unknown })[]) {
+      if (!UNFORWARDED.has(event.name)) background(forwardMeasurement({ ...fields, ...event, replay } as MeasurementEvent));
+    }
+  }
   return "accepted";
 }
 
@@ -159,10 +229,13 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
     if (!OUTCOMES.includes(name)) return;
     const visit = readVisit(req);
     if (!visit) return;
-    const { checkAdNotice: _privateNotice, ...ctx } = visit;
+    const { checkAdNotice: _privateNotice, automated, ...ctx } = visit;
     if (process.env.FULLSHIFT_REPLAY !== "on") ctx.replay = false;
-    const internal = signup?.internalTest === true || isStaffQa(req) || testCampaign(ctx.tags);
-    const meta = !internal && ctx.marketing && META_OUTCOMES.has(name);
+    const internal = internalReason(req, signup?.internalTest === true || isStaffQa(req) || testCampaign(ctx.tags),
+      isStaffNetworkNow(req));
+    const origin = originOf(req, automated);
+    const vendors = forwardable(internal, origin);
+    const meta = vendors && ctx.marketing && META_OUTCOMES.has(name);
     if (!ctx.analytics && !meta) return;
     const id = stableKey ? dailyCapSubjectKey("measurement-" + name, stableKey) : randomUUID();
     // The new one-step endpoint has the same public receipt for duplicate, suppressed
@@ -174,14 +247,15 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
       return;
     }
     const signupOutcome = name === "email_verified" || name === "waitlist_joined";
-    const event = { ...ctx, id, name, ...(internal ? { internalTest: true as const } : {}), at: signupOutcome && signup?.at ? signup.at : Date.now() };
-    // Keep field completion on the first-party record only. Never forward it.
-    const stored: MeasurementEvent = signupOutcome && typeof signup?.cityProvided === "boolean"
-      ? { ...event, cityProvided: signup.cityProvided,
-          ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
-            ? { reviewPermission: REVIEW_PERMISSION } : {}) } : event;
-    background(createEvent("outcome_" + id, stored).then(created => {
-      if (!created || internal) return;
+    const event = { ...ctx, id, name, at: signupOutcome && signup?.at ? signup.at : Date.now() };
+    // Keep field completion, the labels and the place on the first-party record only. Never forward them.
+    const stored: MeasurementEvent = { ...event, ...labels(internal, origin), ...placeFields(req, internal),
+      ...(signupOutcome && typeof signup?.cityProvided === "boolean"
+        ? { cityProvided: signup.cityProvided,
+            ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
+              ? { reviewPermission: REVIEW_PERMISSION } : {}) } : {}) };
+    background(createRow("outcome_" + id, stored).then(created => {
+      if (!created || !vendors) return;
       background(forwardMeasurement(event));
       if (meta) background(forwardMeta(req, name, id, ctx.page));
     }));
@@ -200,11 +274,18 @@ export async function readMeasurementRange(from: number, end: number) {
   const now = end - 1;
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(end) || end <= from || end - from > RETENTION_DAYS * DAY_MS)
     throw new Error("Invalid measurement window");
-  const result = await collection().where("at", ">=", from).where("at", "<=", now)
-    .orderBy("at", "desc").limit(MAX_REPORT_ROWS + 1).get();
-  const events = result.docs.slice(0, MAX_REPORT_ROWS).map(doc => {
-    const { expiresAt: _expiry, ...event } = doc.data();
-    return event as MeasurementEvent;
-  });
-  return { events: await applyStaffClassifications(dbAdmin!, events), truncated: result.size > MAX_REPORT_ROWS };
+  const query = collection().where("at", ">=", from).where("at", "<=", now + MAX_EVENT_AGE).orderBy("at", "desc");
+  const events: MeasurementEvent[] = [];
+  let read = 0, size: number, truncated = false, page: FirebaseFirestore.QuerySnapshot | undefined;
+  do {
+    size = Math.min(REPORT_PAGE, MAX_REPORT_ROWS + 1 - read);
+    page = await (page ? query.startAfter(page.docs[page.size - 1]) : query).limit(size).get();
+    for (const doc of page.docs) {
+      truncated = read === MAX_REPORT_ROWS || events.length >= MAX_REPORT_EVENTS;
+      if (truncated) break;
+      read++;
+      events.push(...storedEvents(doc.data(), from, end));
+    }
+  } while (!truncated && page.size === size);
+  return { events: await applyStaffClassifications(dbAdmin!, events), truncated };
 }

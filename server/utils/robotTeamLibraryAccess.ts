@@ -5,12 +5,14 @@ import { bindVerifiedPreferenceAccount } from "./updatePreferences";
 import { logger } from "../logger";
 import { resolveAccessContext } from "./access-control";
 import { accessRecordId, resolveViewerAccess, type LibraryAccess } from "./robotTeamEarlyAccess";
+import { isBadCredential, SignInCheckFailed } from "./signInCheck";
 
 /**
  * The library access for one request, from the credential it carries.
  *
  * - A Firebase ID token: the verified email decides; staff always see.
- * - Nothing, or a credential that does not verify: anonymous.
+ * - Nothing, or a bad credential: anonymous.
+ * - A lookup that failed: `SignInCheckFailed`, so an approved company is never shown to itself as a stranger.
  *
  * A bad token on a public page is treated as anonymous rather than a 401, so a
  * stale session shows the application instead of an error.
@@ -37,9 +39,18 @@ export async function companyViewerForRequest(req: Request): Promise<{ access: L
   const presented = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : null;
 
   if (presented && authAdmin) {
+    let decoded: Awaited<ReturnType<typeof authAdmin.verifyIdToken>> | null = null;
     try {
-      const decoded = await authAdmin.verifyIdToken(presented, true);
-      // Same role resolution as the admin routes: token claims plus users/{uid}.
+      decoded = await authAdmin.verifyIdToken(presented, true);
+    } catch (error) {
+      if (!isBadCredential(error)) {
+        logger.warn({ code: (error as { code?: string })?.code }, "Library sign-in could not be checked");
+        throw new SignInCheckFailed();
+      }
+      logger.debug({ error }, "Library request carried a token that did not verify; treating as anonymous");
+    }
+    if (decoded) {
+      // Same role resolution as the admin routes: token claims plus users/{uid}. A failure here is the route's 503 too.
       const context = await resolveAccessContext({ locals: { firebaseUser: decoded } } as unknown as Response);
       if (decoded.email_verified === true && decoded.email) await bindVerifiedPreferenceAccount(decoded.uid, decoded.email);
       const access = await resolveViewerAccess({
@@ -52,8 +63,6 @@ export async function companyViewerForRequest(req: Request): Promise<{ access: L
         ? { uid: decoded.uid, email: decoded.email.trim().toLowerCase(), companyId: accessRecordId(decoded.email), staff: context.isOps === true }
         : null;
       return { access, viewer };
-    } catch (error) {
-      logger.debug({ error }, "Library request carried a token that did not verify; treating as anonymous");
     }
   }
 

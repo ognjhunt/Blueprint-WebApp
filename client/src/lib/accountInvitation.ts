@@ -6,6 +6,6 @@ export const invitationFromSearch = (search: string): string => new URLSearchPar
 export async function invitationRequest<T>(path: "inspect" | "redeem" | "renew", invitation: string, details: Record<string, unknown> = {}): Promise<T> {
   const response = await fetch(`/api/account-invitations/${path}`, { method: "POST", credentials: "include", headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ invitation, ...details }) });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error || "We could not check your invitation. Please try again."), { code: data.code });
+  if (!response.ok) throw Object.assign(new Error(data.error || "We could not check your invitation. Please try again."), { code: data.code, status: response.status });
   return data as T;
 }

@@ -9,7 +9,7 @@ import { PRIVACY_VERSION, legalEffectiveDate } from "@/lib/legalAcceptance";
  * The sharing promises (owner, 2026-11-12), written out here so this page's digest pins its own words. They match the
  * Terms word for word (`client/tests/pages/privacy-promise-consistency.test.ts`).
  */
-export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
+export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound. If you tell us what counts as the job done, we share that too.";
 export const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.";
 export const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 export const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
@@ -28,13 +28,13 @@ export const privacyPolicySections = [
   {
     title: "Site footage",
     body:
-      `A video is optional. When a site films its job, we receive the video and photos, when and where they were taken, and the phone's motion and depth data where available. A phone video can show people and can include sound, such as conversations nearby. We keep the original upload as received, including any sound, for the uses and retention periods in this policy. We remove the sound before any automated review of the footage, before sending it to an AI or 3D-processing provider, and before a deployment company sees it, and we do not analyze speech. We and our listed processing providers use the footage to draft and check the job description and to build the simulation. ${SHARING_SENTENCE} We do not remove people from job footage or blur them. Fullshift and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area. Companies see your video as you filmed it, without its sound. We ask sites to avoid screens and paperwork.`,
+      `A video is optional and is for deployment companies to look at. When a site films its job, we receive the video and photos, when and where they were taken, and the phone's motion and depth data where available. A phone video can show people and can include sound, such as conversations nearby. We keep the original upload as received, including any sound, for the uses and retention periods in this policy. We remove the sound before any automated review of the footage, before sending it to an AI or 3D-processing provider, and before a deployment company sees it, and we do not analyze speech. We and our listed processing providers use the footage to check it, to draft and check the job description and to see which robots could fit. ${SHARING_SENTENCE} We do not remove people from job footage or blur them. Fullshift and the listed processing providers, Google included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in any frames we send to World Labs to rebuild the work area. Companies see your video as you filmed it, without its sound. We ask sites to avoid screens and paperwork.`,
     icon: Waypoints,
   },
   {
     title: "How we use it",
     body:
-      "To run the Service: to reply to you; to set up your job or account; to draft the job description and build the simulation; to share each job with the deployment companies we approve; to take names and contact details out of what a site or a deployment company writes before the other side reads it, and to pick a short standard summary of a job from the site's words; to read answers to our questions about the site out of the words a site wrote; to read the public website of the company a site's work email names, to check that the site is an operating business and to inform our own work, keeping what we note private to Fullshift: we never show it to a deployment company; to show a site the deployment offers that fit its job, and to list on Fullshift the companies that publish an offer under the current offer statement; to read a deployment company's public website, when it asks us to, to draft its offer for it to check; to tell a deployment company looking at one of a site's listed jobs about that site's other listed jobs; to email a site when a company asks for its video, and, when a site asks, a link to the list of its jobs; to give a site and a company each other's contact details when they agree to meet, and ask both sides afterwards what happened; to show on a company's page its record on Fullshift and what it states about itself; to record a physical pilot's outcomes only under the parties' agreed permissions; to send the emails you need, such as a job update or a company's answer; to keep the Service secure and prevent fraud; to see how the website is used so we can improve it; and to meet our legal obligations. We do not sell personal information, and we do not use your footage to train AI models without your written agreement. The only use that California law could treat as sharing for cross-context behavioral advertising is the optional marketing cookies described below, which are off unless you turn them on.",
+      "To run the Service: to reply to you; to set up your job or account; to draft the job description and see which robots could fit; to share each job with the deployment companies we approve; to take names and contact details out of what a site or a deployment company writes before the other side reads it, and to pick a short standard summary of a job from the site's words; to read answers to our questions about the site out of the words a site wrote; to read the public website of the company a site's work email names, to check that the site is an operating business and to inform our own work, keeping what we note private to Fullshift: we never show it to a deployment company; to show a site the deployment offers that fit its job, and to list on Fullshift the companies that publish an offer under the current offer statement; to read a deployment company's public website, when it asks us to, to draft its offer for it to check; to tell a deployment company looking at one of a site's listed jobs about that site's other listed jobs; to email a site when a company asks for its video, and, when a site asks, a link to the list of its jobs; to give a site and a company each other's contact details when they agree to meet, and ask both sides afterwards what happened; to show on a company's page its record on Fullshift and what it states about itself; to record a physical pilot's outcomes only under the parties' agreed permissions; to send the emails you need, such as a job update or a company's answer; to keep the Service secure and prevent fraud; to see how the website is used so we can improve it; and to meet our legal obligations. We do not sell personal information, and we do not use your footage to train AI models without your written agreement. The only use that California law could treat as sharing for cross-context behavioral advertising is the optional marketing cookies described below, which are off unless you turn them on.",
     icon: Shield,
   },
   {
@@ -49,9 +49,10 @@ export const capturePrivacyAnnex = [
   // Sharing is the service (owner, 2026-11-12): the video goes, without its sound, to the deployment companies Fullshift
   // approves, only so they can decide whether they can do the job. Name, address and contacts go only when the site and a
   // company agree to meet.
-  ["Your video", `We and our listed providers use your recording to draft and check the job description and to build the simulation. It is shared, without its sound, only with the robot deployment companies we approve, and only so they can decide whether they can do the job. ${COMPANY_USE_SENTENCE}`],
-  ["People in job footage", "We do not remove people from job footage or blur them. Fullshift and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area. Companies see your video as you filmed it, without its sound. You must have authority to submit the footage, tell people in the work area that you are recording and sharing the video with Fullshift and with the robot deployment companies we approve, and obtain any permission the law requires from people who can be seen or heard."],
+  ["Your video", `We and our listed providers use your recording to check it, to draft and check the job description and to see which robots could fit. It is shared, without its sound, only with the robot deployment companies we approve, and only so they can decide whether they can do the job. ${COMPANY_USE_SENTENCE}`],
+  ["People in job footage", "We do not remove people from job footage or blur them. Fullshift and the listed processing providers, Google included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in any frames we send to World Labs to rebuild the work area. Companies see your video as you filmed it, without its sound. You must have authority to submit the footage, tell people in the work area that you are recording and sharing the video with Fullshift and with the robot deployment companies we approve, and obtain any permission the law requires from people who can be seen or heard."],
   ["Sound", "Phone videos can record sound, including conversations; Fullshift's browser recorder films without it. We keep an uploaded original as received, remove the sound before any automated review, before sending footage to an AI or 3D-processing provider and before a deployment company sees it, and do not analyze speech. Avoid filming conversations, and turn sound off where your camera allows."],
+  ["Simulations", "We no longer build simulations of sites, and we no longer offer or show them to sites or deployment companies. If we built one from your footage before January 2, 2027, we and the listed processing providers used the footage, with its sound removed, or frames from it, to do that. We keep it for 365 days after the job closes or the contract ends. If you withdraw your job, our deletion process removes it with the footage. A copy a deployment company saved earlier stays under the same limits as the rest of your job."],
   ["Screens and paperwork", "Avoid them when filming where practical: companies see your video as you filmed it."],
   ["Location", "Used to tie the job to the right site. A deployment company sees the city, state and country of the job, not the address you typed."],
   ["Deployment companies", `${SHARING_SENTENCE} ${NO_VIDEO_JOB_SENTENCE} ${CONTACT_DETAILS_SENTENCE} ${OTHER_JOBS_SENTENCE} ${OLDER_JOB_SENTENCE}`],
@@ -97,7 +98,7 @@ export const betaRetentionSchedule = [
   {
     record: "Simulations, company answers, agreements to meet and reports",
     defaultWindow: "365 days after the job closes or the contract ends",
-    notes: "The simulation, the answers deployment companies gave, agreements to meet, what each side told us happened after, and reports. Physical pilot records are included only under a separate agreement, which may set a different retention period and permitted use.",
+    notes: "Any simulation we built before January 2, 2027, the answers deployment companies gave, agreements to meet, what each side told us happened after, and reports. Physical pilot records are included only under a separate agreement, which may set a different retention period and permitted use.",
   },
   {
     record: "Account and contact details",
@@ -181,13 +182,13 @@ export const privacySubprocessorCategories = [
   {
     category: "AI, 3D processing and compute",
     providers: [
-      ["OpenAI", "Reading what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies or asks us to draft its offer, reading the public website of the company a site's work email names, drafting replies, and sorting incoming requests"],
-      ["Google Gemini", "Watching site footage, with its sound removed, and frames from it, together with what the site wrote about the job, to draft and check the job description and to find what the simulation needs"],
-      ["Meta", "Outlining objects and areas in site footage, with its sound removed, to prepare the simulation"],
-      ["Anthropic", "May read what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, draft replies, and sort incoming requests, for jobs started and requests sent under the version of this policy effective November 13, 2026, or a later one. For earlier jobs: only drafting the job description from video frames, when the site chose that option. Also reading the public website of the company a site's work email names, and drafting and sorting internal work where we configure it"],
+      ["OpenAI", "Reading what the site wrote about the job and frames from its video to draft the job description and see which robots could fit, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies or asks us to draft its offer, reading the public website of the company a site's work email names, drafting replies, and sorting incoming requests"],
+      ["Google Gemini", "Watching site footage, with its sound removed, and frames from it, together with what the site wrote about the job, to check the footage, to draft and check the job description and to see which robots could fit"],
+      ["Meta", "Only for simulations started before January 2, 2027: outlining objects and areas in site footage, with its sound removed"],
+      ["Anthropic", "May read what the site wrote about the job and frames from its video to draft the job description and see which robots could fit, draft replies, and sort incoming requests, for jobs started and requests sent under the version of this policy effective November 13, 2026, or a later one. For earlier jobs: only drafting the job description from video frames, when the site chose that option. Also reading the public website of the company a site's work email names, and drafting and sorting internal work where we configure it"],
       ["DeepSeek", "Drafting and sorting internal work, where we configure it"],
-      ["World Labs", "Rebuilding a work area as a 3D scene from site footage, with its sound removed"],
-      ["Vast.ai", "Cloud GPU servers that build and check simulations"],
+      ["World Labs", "Only for simulations started before January 2, 2027: rebuilding a work area as a 3D scene from site footage, with its sound removed"],
+      ["Vast.ai", "Only for simulations started before January 2, 2027: cloud GPU servers that build and check them"],
     ],
   },
 ] as const;
@@ -244,6 +245,12 @@ export default function Privacy() {
           your video and private links. We do not record sessions.
         </p>
         <p>
+          While website analytics is on, we use your IP address to work out roughly where a visit comes from: the country,
+          the state and the city, never your exact location. We look this up on our own servers. We keep the country, state
+          and city with the visit record for 30 days, and we do not keep the IP address with it. We also use the address to
+          tell people from automated visits.
+        </p>
+        <p>
           If your device is set to a United States time zone, website analytics and Meta advertising measurement start on
           when you visit, and you can turn them off at any time. Everywhere else they stay off until you allow them. We
           read your device&rsquo;s time zone in your browser to tell which applies, and do not save or send it for this.
@@ -264,7 +271,7 @@ export default function Privacy() {
           uses what the Meta Pixel sends under its own privacy policy.
           We also share each job with the robot deployment companies we approve. They receive the site&rsquo;s
           description of the job after an automated check that is designed to take names, addresses and contact details
-          out of it, its answers, the kind of job, the city and state, its video without its sound if it has one, any simulation and what counts as the job done if
+          out of it, its answers, the kind of job, the city and state, its video without its sound if it has one, and what counts as the job done if
           the site told us, only to decide whether they can do the job. They are not our providers. A site sees a
           company&rsquo;s name and website with each answer the company gives (an answer given before November 23, 2026
           stays under an alias), and the name, website, icon and terms of each deployment offer that fits its job. A
@@ -298,7 +305,7 @@ export default function Privacy() {
           check, into a question we may ask sites with similar jobs, and reads a deployment
           company&rsquo;s own website when it applies, and the public website of the company a site&rsquo;s work email
           names, for Fullshift&rsquo;s own notes. We also use the providers listed above to
-          build simulations and sort incoming requests. Each provider gets only what its step needs and receives footage
+          sort incoming requests. Each provider gets only what its step needs and receives footage
           without its sound. No provider may use it for its own purposes, and none receives your footage as training data.
         </p>
       </section>
@@ -353,7 +360,7 @@ export default function Privacy() {
 
       <section>
         <h2>Changes to this policy</h2>
-        <p>We will post any update here with its effective date, and email account holders before a material change takes effect.</p>
+        <p>We will post any update here with its effective date, and show a notice on the website before a material change takes effect.</p>
       </section>
 
       <section>

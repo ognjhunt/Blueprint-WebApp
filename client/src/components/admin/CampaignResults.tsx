@@ -87,7 +87,7 @@ export function CampaignResults({ data, save }: { data: VisitReportData; save?: 
   const covered = !partial && ads.every(id => entries.some(entry => entry.ad === id));
   return <>
     <h3>Campaign performance</h3>
-    <p>Consenting sessions only. Known tests excluded. Delivery may be uneven. Facility counts reflect waitlist or historically verified requests with separate permission and a staff review for adaptive robot fit within 18 months.</p>
+    <p>Consenting sessions only. Known tests and suspected automated visits excluded. Delivery may be uneven. Facility counts reflect waitlist or historically verified requests with separate permission and a staff review for adaptive robot fit within 18 months.</p>
     <dl className="visit-metrics visit-ad-metrics">
       <div><dt>Ad sessions</dt><dd>{adSessions}</dd></div>
       <div><dt>Checks completed</dt><dd>{metaAds.reduce((n, row) => n + row.checks, 0)}</dd></div>

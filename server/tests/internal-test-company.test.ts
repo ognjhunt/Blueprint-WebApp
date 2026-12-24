@@ -22,6 +22,10 @@
  *   signature, token or inbox), with the job summary's text, starts the job's brief as a page read does, and is refused
  *   for a real job.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";

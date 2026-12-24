@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { UserRecord } from "firebase-admin/auth";
+import { authAdmin as auth, dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { OutboxEntry, OutboxInput } from "./captureOutbox";
 import { brandedEmail, CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 
@@ -64,7 +65,6 @@ export function assessAccountNoticeRecipient(notice: Notice, uid: string, auth: 
 }
 
 async function accountSources() {
-  const { authAdmin: auth, dbAdmin: db } = await import("../../client/src/lib/firebaseAdmin");
   if (!auth || !db) throw new Error("account_notice_sources_unavailable");
   return { auth, db };
 }

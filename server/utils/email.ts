@@ -48,6 +48,8 @@ export type SendEmailResult = {
   outcome?: "not_sent" | "unknown";
   /** Set on every failed Resend send, from RESEND_FAILURE_TABLE. */
   failure?: EmailFailureClass;
+  /** Stopped here because the recipient check said no. The provider was never asked. */
+  withheld?: true;
 };
 
 /**
@@ -371,8 +373,12 @@ async function sendViaResend({
   try {
     const resend = new Resend(config.apiKey);
     await waitForResendTurn();
-    if (privateRecipient && (!(await privateRecipient()) || !privateEmailAvailable())) {
-      return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "permanent" };
+    if (privateRecipient) {
+      const permitted = await privateRecipient();
+      if (!permitted || !privateEmailAvailable()) {
+        return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "transient",
+          ...(permitted ? {} : { withheld: true as const }) };
+      }
     }
     // The SDK hands these options to fetch, so the signal closes the connection when time runs out. The race is what
     // bounds the wait, whatever a later SDK does with the signal; the timer is cleared as soon as either side answers.
@@ -598,8 +604,9 @@ export function privateEmailAvailable() {
 }
 
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
+  // A passing condition, not a refused address: the caller may try the same letter later.
   if (options.privateRecipient && !privateEmailAvailable()) {
-    return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "permanent" };
+    return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "transient" };
   }
   const redirect: ReturnType<typeof resolveTestRedirect> = options.privateRecipient ? { to: options.to } : resolveTestRedirect(options.to);
   const {

@@ -9,6 +9,10 @@
  * Tests named "GAP:" use `it.fails`: they state what should hold and pass only while it does not. When fixed they turn
  * red; then change `it.fails` to `it` and keep them.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { describe, expect, it, vi } from "vitest";
 import { sharedCompanyClip } from "./helpers/sharedJob";
 

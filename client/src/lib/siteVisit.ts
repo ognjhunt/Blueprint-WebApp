@@ -84,6 +84,11 @@ export const visitProposedLine = (company: string) => `${company} wants to visit
 export const visitWaitingForSite = "Waiting for the site to pick a time.";
 export const visitReplacesLine = (when: string) => `This replaces the visit planned for ${when}. That time no longer stands.`;
 export const visitWaitingForCompany = (company: string) => `Waiting for ${company} to pick one of your times.`;
+/** When none of the times offered is still ahead. */
+export const VISIT_TIMES_PASSED_SITE = `These times have passed. Press ${NONE_OF_THESE_LABEL} and suggest others.`;
+export const VISIT_PROPOSED_PASSED_COMPANY = "The times you proposed have passed. Propose other times.";
+export const VISIT_SUGGESTED_PASSED_COMPANY = "The site's times have passed. Propose other times.";
+export const visitSuggestedPassedSite = (company: string) => `Your times have passed. ${company} can propose others.`;
 export const visitDidNotHappenLine = "The visit did not happen. Propose or record a new time.";
 export const visitCancelledLine = (by: "site" | "company", company: string) => `${by === "site" ? "The site" : company || "The company"} cancelled the visit.`;
 
@@ -237,6 +242,8 @@ export interface SiteVisitView {
   options?: string[];
   /** The site's suggested start times, while `suggested`. */
   suggested?: string[];
+  /** Those of the times offered (`options` or `suggested`) that are no longer ahead: shown, never offered. */
+  past?: string[];
   details?: SiteVisitDetails;
   /** The confirmed start (UTC). */
   start?: string;

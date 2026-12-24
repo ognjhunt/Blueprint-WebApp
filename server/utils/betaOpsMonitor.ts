@@ -477,7 +477,7 @@ export function startBetaOpsMonitor(options: {
   intervalMs?: number;
   lease?: AutomationLeaderLease;
   pass?: () => Promise<unknown>;
-} = {}): () => void {
+} = {}): () => unknown {
   if (process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true") {
     logger.info({ event: "preview_beta_ops_monitor_disabled" }, "Beta ops monitor disabled in pull request preview");
     return () => undefined;
@@ -492,15 +492,17 @@ export function startBetaOpsMonitor(options: {
   const pass = options.pass || runBetaOpsMonitorPass;
   lease.start();
   let running = false;
+  let current: Promise<unknown> | undefined;
   const timer = setInterval(() => {
     if (running || !lease.isLeader()) return;
     running = true;
-    void Promise.resolve()
+    current = Promise.resolve()
       .then(pass)
       .catch((error) => logger.warn({ err: error }, "Beta ops monitor pass failed"))
       .finally(() => { running = false; });
   }, intervalMs);
   timer.unref?.();
   logger.info({ event: "beta_ops_monitor_started", intervalMs }, "Beta ops monitor started");
-  return () => clearInterval(timer);
+  // The pass under way: a shutdown waits for it, so its lease is not handed back mid-pass.
+  return () => { clearInterval(timer); return current; };
 }

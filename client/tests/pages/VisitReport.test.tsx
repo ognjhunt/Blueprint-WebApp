@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import type { MeasurementEvent } from "@/lib/measurementContract";
 import { VisitReportBody } from "@/components/admin/VisitReport";
 import { buildMeasurementReport } from "../../../server/utils/measurementReport";
 
@@ -13,6 +14,19 @@ describe("visit report", () => {
     fireEvent.click(screen.getByText("Conversion and drop-off"));
     expect(screen.getByRole("table", { name: "Session funnel" })).toHaveTextContent("—");
     expect(screen.queryByRole("button", { name: "Play steps" })).toBeNull();
+  });
+  it("shows a dash for each headline rate when the sample is partial, and still shows the counts", () => {
+    const now = Date.UTC(2026, 11, 24, 12);
+    const events = ["page_view", "waitlist_joined"].map((name, i) => ({ id: String(i), name, at: now - 10 + i, analytics: true,
+      marketing: false, replay: false, page: "home", visitor: "v", session: "s" }) as MeasurementEvent);
+    const data = (truncated: boolean) => buildMeasurementReport({ events, truncated, days: 1, now });
+    const shown = (label: string) => screen.getByText(label, { selector: ".visit-summary dt" }).nextElementSibling;
+    const { rerender } = render(<VisitReportBody data={data(false)} />);
+    expect(shown("Waitlist signup rate")).toHaveTextContent("100%");
+    rerender(<VisitReportBody data={data(true)} />);
+    for (const label of ["Waitlist signup rate", "Verification rate", "Bounce rate"]) expect(shown(label)).toHaveTextContent("—");
+    expect(shown("Waitlist signups")).toHaveTextContent("1");
+    expect(shown("Sessions")).toHaveTextContent("1");
   });
   it("changes the selected step without reading any raw event data", () => {
     const data = buildMeasurementReport({ events: [], days: 1, now: Date.UTC(2026, 0, 1), truncated: false });
@@ -181,4 +195,95 @@ describe("cost per check", () => {
     expect(await screen.findByText("Bills saved.")).toBeInTheDocument();
     expect(saved).toEqual([{ ...november, render: 8010 }]);
   });
+});
+
+describe("who visited", () => {
+  const now = Date.UTC(2026, 11, 23, 23);
+  const ad = "120252725030760564";
+  let id = 0;
+  const visit = (session: string, extra: Partial<MeasurementEvent> = {}, names: MeasurementEvent["name"][] = ["page_view", "click"]) =>
+    names.map(name => ({ id: String(++id), name, page: "home" as const, visitor: session, session, at: now - 3600_000 + id,
+      analytics: true, marketing: false, replay: false, ...extra }));
+  const tags = { source: "fb", medium: "paid_social", ad, placement: "facebook_mobile_feed" };
+  const data = () => buildMeasurementReport({ days: 1, now, truncated: false, events: [
+    ...visit("person", { tags, place: { country: "US", region: "TX", city: "Austin" } }),
+    ...visit("unplaced"),
+    ...Array.from({ length: 12 }, (_, i) => visit("rush" + i, { tags }, ["page_view"])).flat(),
+    ...visit("preview", { origin: "meta_network" }, ["page_view"]),
+    ...visit("ours", { internalTest: true, internalReason: "staff_network" }),
+  ] });
+  const cells = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row")
+    .map(row => Array.from(row.children, cell => cell.textContent));
+  const figure = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement;
+  afterEach(() => { document.cookie = "fs_staff_browser=; max-age=0"; });
+
+  it("tells a non-technical owner who visited, which visits are paid and where they came from", () => {
+    render(<VisitReportBody data={data()} />);
+    expect(figure("Likely human")).toHaveTextContent("2");
+    expect(figure("Suspected automated")).toHaveTextContent("13");
+    expect(figure("Internal (ours)")).toHaveTextContent("1");
+    expect(cells("Visits left out")).toEqual([
+      // The count comes before the long reason, so a phone shows it without scrolling the table.
+      ["Counted as", "Sessions", "Why"],
+      ["Suspected automated", "12", "Arrived in a sudden rush from one ad placement and did nothing on the page"],
+      ["Suspected automated", "1", "Came from Meta’s own network, such as ad checks and previews"],
+      ["Internal", "1", "A network where staff recently signed in"],
+    ]);
+    expect(screen.getByText(/A tag in a link proves nothing by itself: anyone can open or share a tagged link\./)).toBeInTheDocument();
+    expect(cells("Paid visits")).toEqual([
+      ["Ad", "Tagged", "Confirmed by Meta", "Waiting for Meta’s numbers", "Not confirmed"],
+      ["Case stacking", "1", "0", "0", "1"],
+    ]);
+    // The rush carried the same tag, so the table above is not all of the tagged visits.
+    expect(screen.getByText("Tagged visits left out as suspected automated: 12.")).toBeInTheDocument();
+    expect(screen.getByText(/Jan 4, 2027, 8:04 PM to Jan 11, 2027, 8:04 PM Central time/)).toBeInTheDocument();
+    expect(cells("Where they came from")).toEqual(expect.arrayContaining([
+      ["Country", "State", "City", "Sessions", "Checks", "Waitlist signups"],
+      ["United States", "TX", "Austin", "1", "0", "0"],
+      ["Unknown", "Unknown", "Unknown", "1", "0", "0"],
+    ]));
+    expect(screen.getByText(/1 of 2 likely human sessions had no place\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "IP Geolocation by DB-IP" })).toHaveAttribute("href", "https://db-ip.com");
+    expect(screen.queryByText(/This browser is left out/)).toBeNull();
+  });
+
+  it("does not say check costs and linked requests leave out suspected automated visits", () => {
+    render(<VisitReportBody data={data()} />);
+    expect(screen.getByText(/The visit figures below count likely human visits only\. Check costs, linked requests and tasks come from saved records, which a guess about a visit never changes\./)).toBeInTheDocument();
+  });
+
+  it("says when only the first fifty places or ads are listed", () => {
+    const full = data();
+    const { rerender } = render(<VisitReportBody data={full} />);
+    expect(screen.queryByText(/The 50/)).toBeNull();
+    full.places = Array.from({ length: 50 }, (_, i) => ({ ...full.places[0], city: "City " + i }));
+    full.paid.rows = Array.from({ length: 50 }, (_, i) => ({ ...full.paid.rows[0], ad: String(1234567 + i) }));
+    rerender(<VisitReportBody data={{ ...full }} />);
+    expect(screen.getByText("The 50 ads with the most tagged visits are listed.")).toBeInTheDocument();
+    expect(screen.getByText("The 50 places with the most visits are listed.")).toBeInTheDocument();
+  });
+
+  it("says when this browser is left out, and shows no place table or credit without places", () => {
+    document.cookie = "fs_staff_browser=1.signature";
+    render(<VisitReportBody data={buildMeasurementReport({ events: [], days: 1, now, truncated: false })} />);
+    expect(screen.getByText("This browser is left out of the numbers because staff signed in here.")).toBeInTheDocument();
+    expect(screen.getByText("No places were recorded in this window.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "IP Geolocation by DB-IP" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Visits left out" })).toBeNull();
+    expect(screen.getByText("No likely human visit in this window carried a paid ad tag.")).toBeInTheDocument();
+    expect(screen.queryByText(/Tagged visits left out/)).toBeNull();
+  });
+});
+
+it("lets staff cost a qualified session for an ad whose visitors joined the waitlist", () => {
+  const data = buildMeasurementReport({ events: [], days: 1, now: Date.UTC(2026, 0, 1), truncated: false });
+  data.metaAds = [{ ...data.totals, ad: "111", sessions: 3, waitlistJoined: 1 }];
+  render(<VisitReportBody data={data} />);
+  fireEvent.click(screen.getByText("Meta ad costs"));
+  fireEvent.change(screen.getByLabelText("Ad spend (USD)"), { target: { value: "50" } });
+  fireEvent.change(screen.getByLabelText("Manually qualified sessions"), { target: { value: "1" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Cost per qualified session").parentElement).toHaveTextContent("$50.00");
+  fireEvent.change(screen.getByLabelText("Manually qualified sessions"), { target: { value: "2" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("from 0 to 1 sessions that signed up");
 });

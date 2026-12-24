@@ -40,6 +40,8 @@
  *
  * Every field read here is stored in plaintext, so pass the record as stored.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
+import { thumbnailAddress } from "./jobThumbnailTicket";
 import type { TaskListingDetails, TeamEvaluationTerms } from "../../client/src/types/taskBrowse";
 import type { InboundRequest } from "../types/inbound-request";
 import { storedAnonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
@@ -161,9 +163,11 @@ export const RECORDING_VERSIONS_THAT_SHARE: readonly string[] = SHARING_RECORDIN
  * How much of the place a company may see, by the recording statement version the site accepted: "state" shows the
  * state and country, "city" the city, state and country. A version not listed shows the country alone (`companyPlaceOf`).
  * Recording statement 2026-11-23.v6 names "the city and state it is in" (owner, 2026-11-23); v4 and older do not.
- * 2026-11-30.v8, the sentence at "Add a video" (owner, 2026-11-30), names them as v6 does.
+ * 2026-11-30.v8, the sentence at "Add a video" (owner, 2026-11-30), names them as v6 does, and so does 2026-12-24.v12, v8
+ * without its simulation (owner, 2026-12-24).
  */
-export const RECORDING_VERSION_PLACE_LEVEL: Readonly<Record<string, "state" | "city">> = { "2026-11-23.v6": "city", "2026-11-30.v8": "city" };
+export const RECORDING_VERSION_PLACE_LEVEL: Readonly<Record<string, "state" | "city">> = { "2026-11-23.v6": "city", "2026-11-30.v8": "city",
+  "2026-12-24.v12": "city" };
 
 /** The facts `teamJobAccess` needs that live outside the job record. Absent fields are not checked (see the header). */
 export interface TeamJobAccessContext {
@@ -273,7 +277,8 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   if (!rights.derived_scene_generation_allowed)
     return { listed: true, evaluationAvailable: false, reason: "recording_consent_missing", details };
   // A job card's "Ready" is the company simulation itself, never the retired trial's runnable proof.
-  if (context.companySimulationReady !== true)
+  // Never while simulation is switched off (owner, 2026-12-24), whatever is stored.
+  if (context.companySimulationReady !== true || !simulationOn())
     return { listed: true, evaluationAvailable: false, reason: "simulation_not_ready", details };
   return { listed: true, evaluationAvailable: true, reason: null, details };
 }
@@ -390,11 +395,17 @@ export function thumbnailSourceOf(record: RecordLike): "simulation_render" | "co
     === "simulation_render" ? "simulation_render" : "company_clip_frame";
 }
 
+/** A render of the simulation is not shown while simulation is switched off (owner, 2026-12-24). */
+export function thumbnailHidden(record: RecordLike): boolean {
+  return !simulationOn() && thumbnailSourceOf(record) === "simulation_render";
+}
+
 export function taskThumbnailUrl(id: string, record: RecordLike): string | null {
+  if (thumbnailHidden(record)) return null;
   const digest = (record as { public_task_listing?: { thumbnailDigest?: unknown } } | null | undefined)
     ?.public_task_listing?.thumbnailDigest;
   return typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)
-    ? `/api/site-worlds/tasks/${encodeURIComponent(id)}/thumbnail` : null;
+    ? thumbnailAddress(id, digest) : null;
 }
 
 const POLICY_INTERFACE_SUMMARIES: Record<string, { robot: "droid_franka" | "team_declared"; summary: string }> = {

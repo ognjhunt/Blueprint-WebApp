@@ -1,4 +1,5 @@
 import { recordWebsiteCompanyClip, websiteCompanyClipSchema } from "../utils/websiteCompanyClip";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { companySimulationRefusal, recordWebsiteCompanySimulation, websiteCompanySimulationSchema } from "../utils/websiteCompanySimulation";
 import { websitePreparationCaptureId } from "../utils/websitePreparationRevision";
 import { isWebsiteCaptureId } from "../utils/websiteCaptureIdentity";
@@ -493,6 +494,9 @@ for (const operation of ["scene-sponsorship", "prepared-scene", "preparation-spe
           if (prior.data()?.request_digest !== sceneDigest(request)) throw new Error("idempotency_conflict");
           return false;
         }
+        // Simulation is switched off (owner, 2026-12-24): a new intake would start one, so it is refused as the
+        // cap refuses it. One already stored still answers above.
+        if (!simulationOn()) return true;
         // One cap per job (owner, 2026-11-19): a new intake holds native construction's allowance in full,
         // while it can still start an attempt, only when what the job already spent or holds on every ledger
         // plus that allowance fits under the job's cap. Nothing passes it. A navigation intake keeps its

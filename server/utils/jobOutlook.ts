@@ -19,6 +19,7 @@
  * its ending is recorded the job is `no_test`, unless its simulation package was already delivered, which stays
  * `simulation_ready` (companies can still download it).
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { RUN_ENDED_WITHOUT_RESULT, testNotRunLine, type SimulationProof } from "../../client/src/lib/simulationProof";
 import { REASON_UNSIZED, type SiteAnswer } from "../../client/src/lib/siteAnswer";
 // Static, as every other store reader: a dynamic import of this module can bind its admin handle before it is set.
@@ -48,6 +49,8 @@ export interface JobOutlookInput {
    * company's page reads it before offering the download. A room package counts: nothing more may be built for the job.
    */
   simulationDelivered?: boolean;
+  /** The job's sound-free video is stored for its current capture (`storedCompanyClip`). */
+  videoReady?: boolean;
   /** The verified preview for this capture ended at the job's cap before a native scene was built. */
   atlasSpendingCapReached?: boolean;
   /** The job's simulation proof (`projectSimulationProof`), or null when there is no evaluation to read. */
@@ -69,6 +72,8 @@ export interface JobOutlookInput {
    * `not_on_request` for every earlier job, whose outlook is exactly as before.
    */
   simulationRequest?: "not_on_request" | "can_ask" | "asked" | "cannot_ask";
+  /** The simulation asked for was started only from a video the site has since replaced (`simulationFromEarlierVideoOnly`). */
+  simulationFromEarlierVideo?: boolean;
 }
 
 /**
@@ -100,12 +105,14 @@ export function jobOutlook(input: JobOutlookInput): JobOutlook {
   // The site's own endings come first: never building, never an answer.
   if (input.consentRevoked === true) return outlook("ended_by_site", "permission_withdrawn");
   if (input.closedByOwner === true) return outlook("ended_by_site", "closed_by_owner");
+  if (!simulationOn()) return videoOutlook(input, outlook);
   // A job whose simulation waits for a company to ask (owner, 2026-11-28) is not being built: it says so, until a request
   // is on record or the Pipeline has moved on past its preparation (an older Pipeline that built it anyway).
-  const waitsForRequest = (input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask")
-    && input.preparation?.state !== "handed_off" && !input.scene;
+  const notMovedOn = input.preparation?.state !== "handed_off" && !input.scene;
+  const waitsForRequest = (input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask") && notMovedOn;
   const working = (): JobOutlook => input.scene?.state === "ready" || input.simulationDelivered === true ? outlook("simulation_ready")
     : waitsForRequest ? outlook("building", input.simulationRequest === "can_ask" ? "simulation_on_request" : "simulation_not_built")
+    : input.simulationFromEarlierVideo === true && notMovedOn ? outlook("building", "simulation_from_earlier_video")
     : outlook("building", input.preparation?.state === "failed_retryable" || input.scene?.attemptFailed ? "step_failed" : null);
   // Ordered by where each fact lives (review, 2026-11-11): the facts recorded on the website's side first (above, the
   // site's own endings; then every recorded ending). A read that failed elsewhere (`uncertain`) never hides one of
@@ -124,6 +131,27 @@ export function jobOutlook(input: JobOutlookInput): JobOutlook {
   const onRequestUnasked = input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask";
   return ending ?? (input.awaitsSiteSentence === true
     ? outlook("waiting_on_site", "task_not_named", onRequestUnasked ? TASK_NOT_NAMED_ON_REQUEST : undefined) : working());
+}
+
+/**
+ * The outlook while simulation is switched off (owner, 2026-12-24), after the site's own endings: reading, the site's
+ * step, then finished once the video is ready. A job that never got that far keeps its ending, said without a simulation.
+ */
+function videoOutlook(input: JobOutlookInput,
+  outlook: (phase: JobPhase, reason?: JobOutlookReason | null, sentence?: string | null) => JobOutlook): JobOutlook {
+  const ending = input.videoReady === true ? null : recordedEndingOf(input);
+  if (ending?.reason && (TIME_ENDINGS.has(ending.reason))) return outlook("no_test", "window_expired");
+  if (!input.answer || input.answer.state === "reading") return ending ? withoutSimulation(ending, outlook) : outlook("reading");
+  if (ending) return withoutSimulation(ending, outlook);
+  if (input.awaitsSiteSentence === true) return outlook("waiting_on_site", "task_not_named", TASK_NOT_NAMED_ON_REQUEST);
+  if (input.videoReady === true) return outlook("video_ready");
+  return outlook("building", input.preparation?.state === "failed_retryable" ? "step_failed" : null);
+}
+
+/** An ending of the work on the video, with no sentence about a simulation. */
+function withoutSimulation(ending: JobOutlook,
+  outlook: (phase: JobPhase, reason?: JobOutlookReason | null) => JobOutlook): JobOutlook {
+  return ending.reason === "unsized" || ending.reason === "robot_fit_only" ? ending : outlook("no_test", "not_processed_in_time");
 }
 
 /** Endings that say only that the job's time or authority ran out: none of them takes back a delivered package. */
@@ -237,10 +265,10 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
   Promise<{ outlook: JobOutlook; certain: boolean; ending: JobOutlook | null; resultUnknown: boolean }> {
   const [{ siteWalkthroughIdentity }, { projectWebsiteCaptureRights }, { websiteRunClosure },
     { recordedWebsiteJobWindowEnding, recordedWebsiteJobNoGrantEnding }, { loadSiteAnswer },
-    { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview }, { storedCompanySimulation }, { simulationRequestState }] = await Promise.all([
+    { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview }, { storedCompanySimulation }, { storedCompanyClip }, { simulationRequestState, simulationFromEarlierVideoOnly }] = await Promise.all([
     import("./siteWalkthrough"), import("./websiteCaptureRights"),
     import("./websiteRunClosure"), import("./websiteJobWindowEnding"), import("./siteAnswer"), import("./websiteAtlasPreview"),
-    import("./websiteCompanySimulation"), import("./simulationRequest")]);
+    import("./websiteCompanySimulation"), import("./websiteCompanyClip"), import("./simulationRequest")]);
   if (!dbAdmin) throw new Error("job_outlook_unavailable");
   // What the caller read is used only for the job's current capture; otherwise every read is made here.
   const given = known && known.captureId === siteWalkthroughIdentity(requestId, known.record).captureId ? known : undefined;
@@ -307,8 +335,10 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
     runStoppedByWindow, resultUnknown,
     awaitsSiteSentence,
     simulationRequest: simulationRequestState(record, requestId),
+    simulationFromEarlierVideo: simulationFromEarlierVideoOnly(record, requestId),
     atlasSpendingCapReached: atlasPreviewReachedSpendingCap(selectWebsiteAtlasPreview(record, captureId)),
     simulationDelivered: storedCompanySimulation(session, captureId) !== null,
+    videoReady: storedCompanyClip(session, captureId) !== null,
     preparation, scene, proof, uncertain,
   };
   const outlook = jobOutlook(input);

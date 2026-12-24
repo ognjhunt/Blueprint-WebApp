@@ -10,6 +10,10 @@
  * gap; the PDF is well formed (every cross-reference offset points at its object), the same input gives the same bytes,
  * and every page has the footer and its number; the file names name nothing of the site.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { describe, expect, it, vi } from "vitest";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_STATUS,

@@ -247,9 +247,10 @@ it("keeps private updates out of redirects and logs and rechecks permission at h
   const { sendEmail } = await import("../utils/email");
   const opts = { to: "private@fixture.invalid", subject: "Verify", text: "fixture-code", privateRecipient: async () => true };
   process.env.BLUEPRINT_EMAIL_TEST_REDIRECT = "tester@example.test";
-  expect((await sendEmail(opts)).sent).toBe(false);
+  // Neither is the provider refusing the address, so neither may be recorded as a failed address.
+  expect(await sendEmail(opts)).toMatchObject({ sent: false, failure: "transient" });
   delete process.env.BLUEPRINT_EMAIL_TEST_REDIRECT;
-  expect((await sendEmail({ ...opts, privateRecipient: async () => false })).sent).toBe(false);
+  expect(await sendEmail({ ...opts, privateRecipient: async () => false })).toMatchObject({ sent: false, failure: "transient", withheld: true });
   expect(transport).not.toHaveBeenCalled();
   expect((await sendEmail(opts)).sent).toBe(true);
   expect(transport).toHaveBeenCalledOnce();

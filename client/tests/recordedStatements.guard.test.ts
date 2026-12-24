@@ -13,7 +13,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_SHORT, RECORDING_RIGHTS_STATEMENT_V4, RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_VERSIONS,
-  RECORDING_RIGHTS_STATEMENT_V8, ADD_VIDEO_STATEMENT_V8, addVideoRecordingStatement,
+  RECORDING_RIGHTS_STATEMENT_V8, RECORDING_RIGHTS_STATEMENT_V12, ADD_VIDEO_STATEMENT_V8, ADD_VIDEO_STATEMENT_V12, addVideoRecordingStatement,
 } from "@/lib/recordingRightsStatement";
 import { COMPANY_ESTIMATE_STATEMENT_VERSIONS, COMPANY_NAME_STATEMENT_VERSIONS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_RESPONSE_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_2026_11_12, COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23, COMPANY_RESPONSE_STATEMENT_2026_11_23_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION,
   COMPANY_RESPONSE_STATEMENT_2026_11_25_1, COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION } from "@/lib/companyResponses";
@@ -96,6 +96,9 @@ const CONSTANT_STATEMENTS = [
   // continue". It shares exactly what v6 shares; v6 stays above for the records made under it. Its words were settled on
   // 2026-11-30 ("By continuing", the comma after "asks for one") before it was ever shown: no one agreed to another text.
   { name: "recording rights at Add a video, shares the job with its city and state", version: "2026-11-30.v8", actual: RECORDING_RIGHTS_STATEMENT_V8, text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved." },
+  // v8 without its simulation (owner, 2026-12-24: "Switch simulation off"): a job under it shares less. A draft for the owner,
+  // shown nowhere while its switch is off (`ADD_VIDEO_STATEMENT_V12`); v8 stays above for the records made under it.
+  { name: "recording rights at Add a video, shares the job with its city and state and no simulation", version: "2026-12-24.v12", actual: RECORDING_RIGHTS_STATEMENT_V12, text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video and the city and state it is in, with robot deployment companies we've approved." },
   // A job posted by describing it (owner, 2026-11-29: the video is optional; spec 12): the line under "Post my job" for a
   // site in the United States, and on a job's page for a job started without a video under an older statement.
   { name: "start form, described job, shares the job with its answers and city and state", version: "2026-11-29.v7", actual: SITE_START_CONSENT_DESCRIBED_V7, text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
@@ -323,7 +326,7 @@ describe("recorded statements keep their exact text under their version", () => 
     for (const version of [...DESCRIPTION_AUTHORITY_VERSIONS, ...JOB_CARD_ANSWER_STATEMENT_VERSIONS, ...COMPANY_RESPONSE_STATEMENT_VERSIONS])
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     // The closed sets themselves: a new version must be added here, and to the rows above, on purpose.
-    expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
+    expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8", "2026-12-24.v12"]);
     expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9", "2026-12-08.v10", "2026-12-15.v11"]);
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
@@ -469,6 +472,16 @@ describe("recorded statements keep their exact text under their version", () => 
       const { version, text } = addVideoRecordingStatement(on);
       expect(CONSTANT_STATEMENTS.some(row => row.version === version && row.text === text), version).toBe(true);
     }
+  });
+
+  it("Add a video goes on showing v8 until the owner approves v12 and the Pipeline lists it (owner, 2026-12-24)", () => {
+    // Turned on before the Pipeline lists 2026-12-24.v12, a video added under it would never join its job.
+    expect(ADD_VIDEO_STATEMENT_V12).toBe(false);
+    expect(addVideoRecordingStatement().version).toBe("2026-11-30.v8");
+    expect(addVideoRecordingStatement(true, true)).toEqual({ version: "2026-12-24.v12", text: RECORDING_RIGHTS_STATEMENT_V12 });
+    // Its switch never overrides v8's: with v8 off, the pages go back to v6.
+    expect(addVideoRecordingStatement(false, true)).toEqual({ version: "2026-11-23.v6", text: RECORDING_RIGHTS_STATEMENT_V6 });
+    expect(CONSTANT_STATEMENTS.some(row => row.version === "2026-12-24.v12" && row.text === RECORDING_RIGHTS_STATEMENT_V12)).toBe(true);
   });
 
   it.each(RETIRED_INLINE_STATEMENTS)("retired: $version is shown nowhere any more ($was)", ({ text }) => {

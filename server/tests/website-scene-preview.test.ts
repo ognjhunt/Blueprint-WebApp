@@ -7,10 +7,14 @@
  * reads it only through its own 15-minute ticket, checked against the stored digest; and
  * a withdrawal drops cached copies at once and the deletion pass deletes the reference.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
@@ -301,6 +305,27 @@ describe("viewing the scene preview", () => {
     expect((await readdir(cache).catch(() => [] as string[])).filter(name => !name.endsWith(".partial"))).toEqual([]);
   });
 
+  it("clears the scenes opened longest ago once the folder passes 1 GB, and keeps the one just fetched", async () => {
+    const old = path.join(tmpdir(), "blueprint-scene-preview-views", "old-job", "walkthrough-old-job");
+    await mkdir(old, { recursive: true });
+    const stale = path.join(old, `${"0".repeat(64)}.viewer-v1.ply`);
+    // Sparse: its size counts, and it takes no disk.
+    await writeFile(stale, "");
+    await truncate(stale, 1024 ** 3 + 1);
+    await writeFile(stale.replace(/\.ply$/, ".settings.json"), "{}");
+    await utimes(stale, new Date(Date.now() - 3600_000), new Date(Date.now() - 3600_000));
+    try {
+      seed();
+      state.docs.get(SESSION)!.scene_preview = sealed();
+      readsFromPipeline();
+      const scene = content(websiteScenePreviewViewerUrl("req1", "walkthrough-req1"));
+      expect((await realFetch(`${base}${scene}`)).status).toBe(200);
+      await vi.waitFor(async () => expect(await readdir(old)).toEqual([]));
+      expect((await realFetch(`${base}${scene}`)).status).toBe(200);
+      expect(pipelineReads).toHaveLength(1);
+    } finally { await rm(path.dirname(old), { recursive: true, force: true }); }
+  });
+
   it("withdrawal drops the cached copy at once and the deletion pass deletes the stored reference", async () => {
     seed();
     state.docs.get(SESSION)!.scene_preview = sealed();
@@ -414,5 +439,15 @@ describe("a compressed scene preview (every Gaussian under the cap)", () => {
     const served = await realFetch(`${base}${scene}`);
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer())).toEqual(orientPlyForViewer(Buffer.from(compressedSplat)));
+  });
+});
+
+describe("switched off: the scene preview", () => {
+  it("is served to no site ticket", async () => {
+    seed();
+    state.docs.get(SESSION)!.scene_preview = sealed();
+    const scene = new URL(websiteScenePreviewViewerUrl("req1", "walkthrough-req1")!, "https://tryblueprint.io").searchParams.get("content")!;
+    setSimulationOnForTests(false);
+    expect((await realFetch(`${base}${scene}`)).status).toBe(404);
   });
 });

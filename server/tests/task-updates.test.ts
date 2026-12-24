@@ -19,10 +19,14 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   },
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/opsProcessAlerts", () => ({ sendRateLimitedOpsAlert: vi.fn(async () => ({ sent: true, suppressed: false })) }));
+vi.mock("../utils/slack", () => ({ sendSlackMessage: vi.fn(async () => ({ sent: true })) }));
 vi.mock("../utils/email", async importOriginal => ({
   ...await importOriginal<typeof import("../utils/email")>(), sendEmail: vi.fn(),
 }));
 const { sendEmail } = await import("../utils/email");
+const { sendSlackMessage } = await import("../utils/slack");
+const { sendRateLimitedOpsAlert } = await import("../utils/opsProcessAlerts");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
 const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate, startTaskUpdateRecovery } = await import("../utils/taskUpdates");
@@ -69,8 +73,12 @@ beforeEach(async () => {
   vi.stubEnv("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080");
   vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099");
   vi.mocked(sendEmail).mockReset();
+  vi.mocked(sendRateLimitedOpsAlert).mockClear();
+  vi.mocked(sendSlackMessage).mockReset().mockResolvedValue({ sent: true });
   const app = express();
   app.set("trust proxy", "loopback");
+  // These requests stand for the live site: from anywhere else a measured visit is one of ours.
+  app.use((req, _res, next) => { req.headers.host = "tryblueprint.io"; next(); });
   app.use(express.json());
   app.use("/api/task-updates", csrfProtection, router);
   app.use(publicJobPagesRouter());
@@ -888,6 +896,52 @@ it("keeps sending and deleting expired requests when one queued email cannot be 
   } finally { await stopRecovery(); vi.useRealTimers(); times.mockRestore(); }
 });
 
+it("recovers up to twenty due letters in one pass", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  for (let n = 0; n < 22; n++) await requestUpdate({ ...request, email: "site" + n + "@example.test" }, "203.0.113." + n);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(22));
+  const saved = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+  await vi.waitFor(() => expect(saved().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  for (const [key, row] of saved()) state.docs.set(key, { ...row, deliverAt: 1 });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(20), 5000);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(send).toHaveBeenCalledTimes(20);
+  } finally { await stopRecovery(); vi.useRealTimers(); }
+});
+
+it("goes on to the next letter when a bad one cannot even be set aside", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  await requestUpdate(request, "one");
+  await requestUpdate({ ...request, email: "second@example.test" }, "two");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  const saved = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+  await vi.waitFor(() => expect(saved().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  const [first, second] = saved();
+  state.docs.set(first[0], { ...first[1], deliverAt: 1 });
+  state.docs.set(second[0], { ...second[1], deliverAt: 2 });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+  const run = sharedFakeFirestore.runTransaction.bind(sharedFakeFirestore);
+  const broken = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation(callback => run(tx => callback({ ...tx,
+    get: async (ref: any) => { if (first[0].endsWith(ref.id)) throw new Error("contention"); return tx.get(ref); } } as any)));
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5000);
+    expect(send.mock.calls[0][0].to).toBe("second@example.test");
+  } finally { await stopRecovery(); vi.useRealTimers(); broken.mockRestore(); }
+});
+
 it("takes a description typed over two lines as one line, and verifies the code sent for it", async () => {
   const typed = { ...request, task: "Stack sealed cases.\nWrap each pallet." };
   expect((await post("request", typed)).status).toBe(202);
@@ -1003,7 +1057,9 @@ it("returns one registration header for the first correct code across failures, 
     try {
       const res = await fetch(base + "/api/task-updates/verify", { method: "POST",
         headers: { "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test",
-          "x-forwarded-for": "192.0.2." + network, "x-fullshift-visit": context },
+          "x-forwarded-for": "192.0.2." + network, "x-fullshift-visit": context,
+          // A person's browser: the test's own client declares itself a script, and a script's visit converts nothing.
+          "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" },
         body: JSON.stringify({ request, code: proof }) });
       await res.arrayBuffer();
       return { status: res.status, header: res.headers.get("x-fullshift-conversion") };
@@ -1563,4 +1619,416 @@ it("requires staff for imports, then separate evidence and individual email appr
     expect((await post("staff/research-approve",approve,"staff")).status).toBe(409);
     expect(sendEmail).not.toHaveBeenCalled();
   } finally {clock.mockRestore()}
+});
+
+const person = (n: number) => ({ ...waitlist, email: `person${n}@example.test` });
+const rows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+
+it("saves a signup when the day's email allowance is used up, tells staff once, and sends the welcome the next day", async () => {
+  const { joinWaitlist, openEditLink } = await import("../utils/taskUpdates");
+  for (let n = 0; n < 100; n++) await joinWaitlist(person(n), "198.51.100." + (n % 40), false);
+  const before = new Set(rows().map(([key]) => key));
+  const midnight = Date.parse(new Date().toISOString().slice(0, 10)) + 86400000;
+  for (const n of [100, 101]) {
+    expect(await joinWaitlist(person(n), "203.0.113.9", false)).toMatchObject({ limited: false, joined: expect.any(Object) });
+  }
+  const held = rows().filter(([key]) => !before.has(key));
+  expect(held).toHaveLength(2);
+  const [path, row] = held[0], id = path.split("/")[1];
+  expect(row.deliverAt).toBeGreaterThanOrEqual(midnight);
+  expect(state.docs.has("privateTaskUpdateTestMail/" + id)).toBe(false);
+  expect(sendRateLimitedOpsAlert).toHaveBeenCalledTimes(1);
+  expect(String(vi.mocked(sendRateLimitedOpsAlert).mock.calls[0][1])).not.toContain("@");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(row.deliverAt + 60_000);
+  try {
+    await deliverOne(id);
+    const token = String(state.docs.get("privateTaskUpdateTestMail/" + id)!.text).match(/#edit-updates=(\S+)/)![1];
+    expect(await openEditLink(token)).toMatchObject({ task: waitlist.task });
+  } finally { clock.mockRestore(); }
+});
+
+it("does not spend the email allowance while private mail is paused", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "1");
+  for (let n = 0; n < 101; n++) await joinWaitlist(person(n), "198.51.100." + (n % 40), false);
+  expect(rows()).toHaveLength(101);
+});
+
+it("says when to come back once one network has used its signups for the day", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  for (let n = 0; n < 30; n++) await joinWaitlist(person(n), "192.0.2." + network, false);
+  const response = await fetch(base + "/api/task-updates/waitlist", { method: "POST",
+    headers: { "X-Forwarded-For": "192.0.2." + network, "Content-Type": "application/json", cookie: "csrf_token=test", "x-csrf-token": "test" },
+    body: JSON.stringify({ request: person(30) }) });
+  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ ok: false, code: "network_limit" });
+  expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(rows()).toHaveLength(30);
+  // Only the limit on everyone says so.
+  const { consumeDailyCaps } = await import("../utils/durableDailyCaps");
+  await consumeDailyCaps({ scope: "private_task", failClosed: true, amount: 470, caps: [{ name: "task_waitlist_global", limit: 500 }] });
+  expect(await joinWaitlist(person(31), "203.0.113.9", false)).toMatchObject({ limited: true, network: false });
+});
+
+/** Run the queued retries as the worker would, until the letter is sent or given up. */
+async function retryUntilDropped(id: string, clock: ReturnType<typeof vi.spyOn>) {
+  const path = "privateTaskUpdates/" + id;
+  for (let i = 0; i < 40; i++) {
+    const row = state.docs.get(path) as any;
+    if (!row.delivery) return;
+    clock.mockReturnValue(Math.max(Date.now(), row.deliverAt));
+    await deliverOne(id);
+  }
+  throw new Error("still queued");
+}
+
+it("keeps trying a welcome for hours, and a repeat signup sends it again after it was given up", async () => {
+  fakeProduction();
+  const { joinWaitlist, openEditLink } = await import("../utils/taskUpdates");
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  const start = Date.now();
+  await joinWaitlist(waitlist, "198.51.100.1", false);
+  await vi.waitFor(() => expect(record()[1].delivery).toMatchObject({ attempts: 1 }));
+  await vi.waitFor(() => expect(record()[1].deliverAt).toBeGreaterThan(start));
+  const id = record()[0].split("/")[1];
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  try {
+    await retryUntilDropped(id, clock);
+    expect(Date.now() - start).toBeGreaterThan(6 * 3600000);
+    expect(Date.now() - start).toBeLessThan(23 * 3600000);
+    expect(new Set(send.mock.calls.map(([mail]) => mail.idempotencyKey)).size).toBe(1);
+    expect(record()[1].welcomeFailed).toBe(true);
+    send.mockReset();
+    send.mockResolvedValue(accepted);
+    expect((await joinWaitlist(waitlist, "198.51.100.1", false)).joined).toBeUndefined();
+    await vi.waitFor(() => expect(record()[1].delivery).toBeUndefined());
+    expect(send).toHaveBeenCalledOnce();
+    expect(record()[1].welcomeFailed).toBeFalsy();
+    const token = send.mock.calls[0][0].text.match(/#edit-updates=(\S+)/)![1];
+    // The link lasts a day from when it was sent, not from when the person signed up.
+    clock.mockReturnValue(Date.now() + 23 * 3600000);
+    expect(await openEditLink(token)).not.toBeNull();
+  } finally { clock.mockRestore(); }
+});
+
+it("lets an offer that did arrive be accepted after the welcome failed", async () => {
+  await post("waitlist", { request: waitlist });
+  const [path, row] = record(), id = path.split("/")[1];
+  const { manage, ...unwelcomed } = row;
+  state.docs.set(path, { ...unwelcomed, welcomeFailed: true });
+  publish();
+  const draft = await reviewChange(id, { offer: slug });
+  await reviewChange(id, { offer: slug }, draft!.preview, "staff");
+  expect(record()[1].welcomeFailed).toBeFalsy();
+  state.docs.set(path, { ...record()[1], welcomeFailed: true });
+  const access = (await post("open-edit", { token: editLink() })).body;
+  expect(record()[1].welcomeFailed).toBeFalsy();
+  expect((await post("introduction", { requestIntroduction: true, token: access.editToken, version: access.offer.version })).status).toBe(200);
+});
+
+/** A waitlisted request with one delivered offer, opened from its inbox link. */
+async function offered(signup: UpdateRequest = { ...waitlist, details: { notes: "Fragile cartons" } }) {
+  await post("waitlist", { request: signup });
+  const id = record()[0].split("/")[1];
+  publish();
+  const draft = await reviewChange(id, { offer: slug });
+  await reviewChange(id, { offer: slug }, draft!.preview, "staff");
+  const access = (await post("open-edit", { token: editLink() })).body;
+  const answers = { token: access.editToken, city: access.city, state: access.state,
+    criterion: access.criterion, details: access.details };
+  return { id, access, answers };
+}
+const press = (access: any) => post("introduction", { requestIntroduction: true, token: access.editToken, version: access.offer.version });
+
+it("changes nothing when the same answers are saved again", async () => {
+  const { id, access, answers } = await offered();
+  const { qualifyUpdate } = await import("../utils/taskUpdates");
+  const [{ version }] = (await reviewUpdates({})).rows;
+  expect(await qualifyUpdate(id, version, { stage: "qualified", reason: "confirmed", responsibility: "confirmed",
+    evidence: ["item", "recurring", "volume", "workflow"], facility: "FS-1111222233334444", mechanism: "arm",
+    gain: "plan", horizon: "near", constraintsChecked: true })).toBeTruthy();
+  const before = record()[1];
+  const saved = await post("details", answers);
+  expect(saved.body).toEqual({ ok: true, changed: false });
+  expect(record()[1]).toEqual(before);
+  expect((await press(access)).status).toBe(200);
+});
+
+it("lets staff review and send an unanswered offer again after the answers change, and only then", async () => {
+  const { id, access, answers } = await offered();
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  const saved = await post("details", { ...answers, details: { notes: "Sturdy cartons" } });
+  expect(saved.body).toEqual({ ok: true, changed: true });
+  expect((await press(access)).status).toBe(409);
+  const draft = await reviewChange(id, { offer: slug });
+  expect(draft?.text).toContain("Example Robotics");
+  expect(await reviewChange(id, { offer: slug }, draft!.preview, "staff")).toBeTruthy();
+  const fresh = (await post("open-edit", { token: editLink() })).body;
+  expect(fresh.offer.company).toBe("Example Robotics");
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  expect((await press(fresh)).status).toBe(200);
+});
+
+const secondSlug = "c-" + "2".repeat(20);
+/** A second company publishes terms for the same kind of job. */
+function publishSecond() {
+  const email = "contact@second.example";
+  const id = createHash("sha256").update(email).digest("hex");
+  state.docs.set("robotTeamAccess/" + id, { company: "Second Robotics", name: "Second Person", website: "https://second.example",
+    email, partnerRole: "deployment", termsAcceptance: currentTermsAcceptance(), status: "approved", termsAcceptedByUid: "second" });
+  state.docs.set("pilotOffers/" + id, {
+    publicSlug: secondSlug, statementVersion: PILOT_OFFER_CURRENT_STATEMENT_VERSION, published: true,
+    publishedAtIso: new Date().toISOString(), kinds: ["palletizing"],
+    limits: { maxKg: null, maxSide: null, minHours: null, states: ["TX"] },
+    terms: { sitePays: { kind: "per_item", low: 0.4, high: 0.5 }, siteProvides: [], afterPilot: "per_task" },
+  });
+}
+
+it("keeps the first offer and its link when a second company's offer is sent", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1];
+  publish();
+  publishSecond();
+  const links: string[] = [];
+  for (const offer of [slug, secondSlug]) {
+    const draft = await reviewChange(id, { offer });
+    expect(await reviewChange(id, { offer }, draft!.preview, "staff")).toBeTruthy();
+    links.push(editLink());
+  }
+  const first = (await post("open-edit", { token: links[0] })).body;
+  expect(first.offers.map((offer: any) => offer.company)).toEqual(["Example Robotics", "Second Robotics"]);
+  expect((await post("open-edit", { token: links[0] })).status).toBe(404);
+  const second = (await post("open-edit", { token: links[1] })).body;
+  expect(second.offers).toHaveLength(2);
+  const chosen = second.offers[0];
+  const introduction = { requestIntroduction: true, token: second.editToken, version: chosen.version };
+  expect((await post("introduction", introduction)).status).toBe(200);
+  expect((await post("introduction", { ...introduction, version: second.offers[1].version })).status).toBe(409);
+  expect((await researchDesk()).cases).toEqual([expect.objectContaining({ company: "Example Robotics", stage: "requested" })]);
+});
+
+it("tells the staff channel once when someone asks to meet, and tries again if it could not", async () => {
+  const { access } = await offered();
+  fakeProduction();
+  vi.stubEnv("SLACK_INBOUND_WEBHOOK_URL", "https://hooks.example.test/staff");
+  const slack = vi.mocked(sendSlackMessage).mockResolvedValueOnce({ sent: false });
+  expect((await press(access)).status).toBe(200);
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(1));
+  const [message, webhook] = slack.mock.calls[0];
+  expect(webhook).toBe("https://hooks.example.test/staff");
+  expect(message).toContain("Example Robotics");
+  expect(message).toContain("/admin/jobs");
+  expect(message).toMatch(/FS-[0-9A-F]{10}/);
+  expect(message).not.toMatch(/private@|Stack sealed|Fort Worth|Fragile|\bTX\b/);
+  // Private mail being paused does not hold back a staff notice.
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "1");
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    for (let pass = 0; pass < 3; pass++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(slack).toHaveBeenCalledTimes(2);
+    expect(slack.mock.calls[1][0]).toBe(message);
+    expect(record()[1]).not.toHaveProperty("noticeAt");
+    expect(sendEmail).not.toHaveBeenCalled();
+  } finally { await stopRecovery(); vi.useRealTimers(); later.mockRestore(); }
+});
+
+/** The production test-inbox redirect, armed: private mail cannot go out. */
+function armRedirect() {
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT", "test-inbox@example.test");
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL", new Date(Date.now() + 60000).toISOString());
+}
+
+it("refuses an approval, with the reason, while private email is off", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  const before = record()[1];
+  fakeProduction();
+  armRedirect();
+  const refused = await post("staff/send", { id, change, preview: preview!.preview, comparableWork: true }, "reviewer");
+  expect(refused).toMatchObject({ status: 503, body: { ok: false, error: "mail_off" } });
+  expect(await reviewChange(id, change, preview!.preview, "staff")).toBeNull();
+  expect(record()[1]).toEqual(before);
+});
+
+it.each([
+  ["private email is unavailable", { failure: "transient" as const }, true],
+  ["it was withheld at the last moment", { failure: "transient" as const, withheld: true }, false],
+])("records no failed offer when %s", async (_why, outcome, queued) => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue({ sent: false, provider: null, messageId: null, ...outcome });
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(send).toHaveBeenCalled());
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(Boolean(record()[1].delivery)).toBe(queued);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    await retryUntilDropped(id, clock);
+    clock.mockRestore();
+    expect(record()[1]).not.toHaveProperty("failed");
+    expect(await reviewChange(id, change)).not.toBeNull();
+  } finally { clock.mockRestore(); }
+});
+
+it.each(["the worker was down for the rest of the hour", "every try ends the same way"])(
+  "gives a second approval its own key and says the first may have arrived when %s", async how => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  expect(preview).not.toHaveProperty("mayHaveArrived");
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(record()[1].delivery).toMatchObject({ attempts: 1 }));
+  await vi.waitFor(() => expect(record()[1].deliverAt).toBeGreaterThan(Date.now()));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + (how.startsWith("the worker") ? 7200000 : 0));
+  try {
+    await retryUntilDropped(id, clock);
+  } finally { clock.mockRestore(); }
+  expect(record()[1]).not.toHaveProperty("failed");
+  const again = await reviewChange(id, change);
+  expect(again).toMatchObject({ mayHaveArrived: true });
+  const first = send.mock.calls[0][0].idempotencyKey;
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  await reviewChange(id, change, again!.preview, "staff");
+  await vi.waitFor(() => expect(record()[1].delivery).toBeUndefined());
+  expect(send.mock.calls[0][0].idempotencyKey).not.toBe(first);
+});
+
+/** Use up today's email allowance with other people's signups. */
+async function fillToday() {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  for (let n = 0; n < 100; n++) await joinWaitlist(person(n), "198.51.100." + (n % 40), false);
+  return new Set(rows().map(([key]) => key));
+}
+
+it("keeps one mailbox to its daily five welcomes after the day's email allowance is used up", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const before = await fillToday();
+  for (let n = 0; n < 8; n++) {
+    // The receipt is the same past the limit, so it never says whether an address is known.
+    expect(await joinWaitlist({ ...person(500), task: "Stack cases on line " + "abcdefgh"[n] }, "203.0.113.9", false))
+      .toMatchObject({ limited: false });
+  }
+  expect(rows().filter(([key]) => !before.has(key))).toHaveLength(5);
+});
+
+it("counts a held-over welcome against the day it goes out, and leaves room that day for new requests", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const before = await fillToday();
+  for (let n = 100; n < 190; n++) await joinWaitlist(person(n), "203.0.113." + (n % 40), false);
+  const days = new Map<number, number>();
+  for (const [key, row] of rows()) if (!before.has(key)) {
+    const day = Math.floor(row.deliverAt / 86400000) - Math.floor(Date.now() / 86400000);
+    days.set(day, (days.get(day) ?? 0) + 1);
+  }
+  expect([...days]).toEqual([[1, 80], [2, 10]]);
+  const tomorrow = Date.now() + 86400000;
+  vi.useFakeTimers({ toFake: ["Date"], now: tomorrow });
+  try {
+    // Of tomorrow's 100, 80 are spoken for. The next 20 go at once and the one after waits.
+    const known = new Set(rows().map(([key]) => key));
+    for (let n = 200; n < 221; n++) await joinWaitlist(person(n), "192.0.2." + (n % 40), false);
+    const fresh = rows().filter(([key]) => !known.has(key)).map(([, row]) => row);
+    expect(fresh).toHaveLength(21);
+    expect(fresh.filter(row => row.deliverAt > tomorrow)).toHaveLength(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("saves a signup whose welcome has no room for a week, and sends it when the person asks again", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const before = await fillToday();
+  const caps = await import("../utils/durableDailyCaps");
+  for (let ahead = 1; ahead <= 7; ahead++) await caps.consumeDailyCaps({ scope: "private_task", failClosed: true, amount: 100,
+    caps: [{ name: "task_verification_global", limit: 100 }] }, { now: () => new Date(Date.now() + ahead * 86400000) });
+  expect(await joinWaitlist(person(300), "203.0.113.9", false)).toMatchObject({ limited: false, joined: expect.any(Object) });
+  const [key, row] = rows().find(([path]) => !before.has(path))!;
+  expect(row).toMatchObject({ status: "waitlisted", welcomeFailed: true });
+  expect(row).not.toHaveProperty("delivery");
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 8 * 86400000 });
+  try {
+    await joinWaitlist(person(300), "203.0.113.9", false);
+    expect(state.docs.has(key.replace("privateTaskUpdates", "privateTaskUpdateTestMail"))).toBe(true);
+    expect((state.docs.get(key) as any).welcomeFailed).toBeFalsy();
+  } finally { vi.useRealTimers(); }
+});
+
+it("answers a signup without waiting for the staff alert", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  await fillToday();
+  vi.mocked(sendRateLimitedOpsAlert).mockImplementationOnce(() => new Promise(() => {}));
+  const joined = await Promise.race([joinWaitlist(person(100), "203.0.113.9", false),
+    new Promise(resolve => setTimeout(() => resolve("still waiting"), 2000))]);
+  expect(joined).toMatchObject({ limited: false, joined: expect.any(Object) });
+  await vi.waitFor(() => expect(sendRateLimitedOpsAlert).toHaveBeenCalledOnce());
+});
+
+it("sends every welcome that is due in one pass of the worker", async () => {
+  fakeProduction();
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  for (let n = 0; n < 4; n++) await joinWaitlist(person(n), "198.51.100.1", false);
+  await vi.waitFor(() => expect(rows().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  for (const [key, row] of rows()) state.docs.set(key, { ...row, deliverAt: 1 });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(send).toHaveBeenCalledTimes(4);
+  } finally { await stopRecovery(); vi.useRealTimers(); }
+});
+
+it("names the company that was asked for when an older offer, saved before offers were listed, is the one chosen", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1];
+  publish();
+  publishSecond();
+  const send = async (offer: string) => {
+    const draft = await reviewChange(id, { offer });
+    expect(await reviewChange(id, { offer }, draft!.preview, "staff")).toBeTruthy();
+  };
+  await send(slug);
+  // As a record written before the lists: one offer, with neither its company's address nor its key.
+  const [path, row] = record();
+  const { invitations: [{ sealed, revision }], reportLinks: [reportLink], ...older } = row;
+  state.docs.set(path, { ...older, invitation: { sealed, revision }, reportLink });
+  await send(secondSlug);
+  const access = (await post("open-edit", { token: editLink() })).body;
+  const first = access.offers.find((offer: any) => offer.company === "Example Robotics");
+  fakeProduction();
+  expect((await post("introduction", { requestIntroduction: true, token: access.editToken, version: first.version })).status).toBe(200);
+  await vi.waitFor(() => expect(sendSlackMessage).toHaveBeenCalledOnce());
+  expect(vi.mocked(sendSlackMessage).mock.calls[0][0]).toContain("Example Robotics");
+  expect((await researchDesk()).cases[0].company).toBe("Example Robotics");
+});
+
+it("remembers a try cut off by a restart, so staff are warned even if the later tries were turned away", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValue({ sent: false, provider: null, messageId: null, failure: "transient" });
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try { await retryUntilDropped(id, clock); } finally { clock.mockRestore(); }
+  expect(await reviewChange(id, change)).toMatchObject({ mayHaveArrived: true });
 });

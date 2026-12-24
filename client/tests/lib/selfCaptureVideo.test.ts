@@ -119,6 +119,22 @@ describe("verified receipt versus processing", () => {
     });
   });
 
+  // Finding F7-5: a "Send a new video" link whose job has since taken another. The page then offers a new one.
+  it("says a newer video replaced this one, after an upload or a retry, and asks nothing more", async () => {
+    const replaced = "A newer video already replaced this one. Open your job and choose Send a new video.";
+    const body = { code: "capture_update_superseded", error: replaced };
+    const result = { status: "failed", message: replaced, final: true, replaced: true };
+    vi.mocked(fetch).mockResolvedValue({ ok: false, status: 409, json: async () => body } as Response);
+    expect(await retrySelfCaptureProcessing(token)).toEqual(result);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    xhrOutcome.status = 409; xhrOutcome.body = body;
+    expect(await uploadSelfCaptureVideo(token, new File(["synthetic"], "original.mp4"))).toEqual(result);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // The answer was lost: the one status read says so.
+    xhrOutcome.event = "error";
+    expect(await uploadSelfCaptureVideo(token, new File(["synthetic"], "original.mp4"))).toEqual(result);
+  });
+
   it("rechecks current consent after a retry is refused", async () => {
     vi.mocked(fetch).mockResolvedValueOnce({ ok: false, json: async () => ({ state: "held", error: "Consent changed." }) } as Response)
       .mockResolvedValueOnce({ ok: true, json: async () => ({ captureReceived: true, state: "held", detail: "Consent changed." }) } as Response);

@@ -3,6 +3,10 @@
  * Codes the Pipeline sends (review, 2026-11-12): an unknown reason or flag never fails a read or an ingest, and the
  * codes known today each have one plain sentence. Written from the rule: each slot, an unknown value, a known one.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { describe, expect, it } from "vitest";
 import { betaPolicyScreeningHoldSchema, isKnownHoldReason, screeningHoldOutcome } from "../utils/betaPolicyScreeningHold";
 import { adoptedSceneOutcome, sceneIntentOutcomeSchema, sceneOutcomeMessage } from "../utils/sceneIntentOutcome";

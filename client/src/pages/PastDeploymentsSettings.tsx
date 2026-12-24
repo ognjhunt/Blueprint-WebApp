@@ -23,16 +23,19 @@ import "@/components/workspace/offer-form.css";
 import "@/components/workspace/past-deployments.css";
 
 /** One entry as typed: numbers as the boxes hold them. */
-export type PastDeploymentDraft = { kind: OfferJobType; robot: RobotKind; year: string; months: string; running: boolean; line: string; url: string };
+export type PastDeploymentDraft = { kind: OfferJobType; robot: RobotKind; year: string; months: string; running: boolean; line: string; url: string;
+  /** On a row added here: the year it was filled in with. Never sent. */
+  addedYear?: string };
 
 export const draftOfEntry = (entry: PastWorkEntry): PastDeploymentDraft => ({ kind: entry.kind, robot: entry.robot, year: String(entry.year),
   months: entry.months ? String(entry.months) : "", running: entry.running === true, line: entry.line, url: entry.url ?? "" });
-const newDraft = (): PastDeploymentDraft => ({ kind: "pick_and_place", robot: "arm", year: String(new Date().getFullYear()), months: "",
-  running: false, line: "", url: "" });
+const newDraft = (year = String(new Date().getFullYear())): PastDeploymentDraft => ({ kind: "pick_and_place", robot: "arm", year,
+  months: "", running: false, line: "", url: "", addedYear: year });
 
 const untouched = (draft: PastDeploymentDraft) => {
-  const added = newDraft();
-  return (Object.keys(added) as Array<keyof PastDeploymentDraft>).every(key => draft[key] === added[key]);
+  // Against the year the row started with, not today's: a row added on 31 December is still blank on 1 January.
+  const added = newDraft(draft.addedYear);
+  return (Object.keys(added) as Array<keyof PastDeploymentDraft>).filter(key => key !== "addedYear").every(key => draft[key] === added[key]);
 };
 
 /** The entries as the save sends them, or the sentence that says what to fix. Only untouched rows are left out. */

@@ -12,6 +12,7 @@
  * the thumbnail (the site keeps custody of its video: it is played on the page only), never a media ticket, the
  * company's own answer or anyone's contact details, and no price.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
   PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_DOWNLOAD_HINT_V2, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE, SITE_ANSWERS_HINT, SITE_PERMISSION_HINT,
@@ -55,7 +56,8 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
   for (const line of page.aboutSite.includes(SITE_IDENTITY_RULE) ? page.aboutSite : [SITE_IDENTITY_RULE, ...page.aboutSite]) paragraph(line);
 
   // Where the video and the simulation stand, as the page's buttons and the line under them say, and the way back.
-  blocks.push({ kind: "heading", text: JOB_SUMMARY_MEDIA_HEADING });
+  // While simulation is switched off (owner, 2026-12-24) the summary names the video alone.
+  blocks.push({ kind: "heading", text: simulationOn() ? JOB_SUMMARY_MEDIA_HEADING : "The video" });
   const video = page.video.state === "ready";
   const download = page.simulationDownload?.state === "ready" ? page.simulationDownload : null;
   const simulation = page.simulation.state === "ready" || Boolean(download);
@@ -66,7 +68,7 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
   else if (page.video.state === "not_prepared") paragraph(VIDEO_NOT_PREPARED);
   else if (page.described) paragraph(NO_VIDEO_YET_SUMMARY);
   else if (!video) paragraph(VIDEO_PREPARING);
-  if (!simulation && !page.described) paragraph(page.simulationStatus ?? SIMULATION_NOT_FINISHED);
+  if (simulationOn() && !simulation && !page.described) paragraph(page.simulationStatus ?? SIMULATION_NOT_FINISHED);
   if (download) paragraph(download.version2 ? SIMULATION_DOWNLOAD_HINT_V2 : SIMULATION_DOWNLOAD_HINT, "hint");
   if (download?.objectIncluded === false) paragraph(SIMULATION_WITHOUT_OBJECT, "hint");
   if (download?.version2) for (const line of simulationPackageLines({ separateObjects: true, flags: download.version2.flags }, "company")) paragraph(line, "hint");

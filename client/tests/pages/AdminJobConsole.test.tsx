@@ -81,6 +81,32 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("the job list", () => {
+  it("does not say there are no jobs when only internal tests are loaded and older jobs remain", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/staff/checks")) return json({ rows: [], next: null });
+      if (url === "/api/admin/jobs") return json({ jobs: [testRow], nextCursor: "older" });
+      if (url === "/api/admin/jobs?cursor=older") return json({ jobs: [siteRow], nextCursor: null });
+      return json({ error: "unexpected" }, 500);
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
+    expect(await screen.findByText("Only internal tests so far. Press Show older jobs.")).toBeTruthy();
+    expect(screen.queryByText("No jobs yet.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show older jobs" }));
+    expect(await screen.findByRole("list", { name: "Jobs" })).toHaveTextContent("Stack cartons onto the pallet.");
+    expect(screen.queryByText(/Only internal tests/)).toBeNull();
+  });
+
+  it("does not call an empty page internal tests, or no jobs at all, while older jobs remain", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs"
+      ? json({ jobs: [], nextCursor: "older" }) : String(input).endsWith("/staff/checks") ? json({ rows: [], next: null }) : json({ error: "unexpected" }, 500));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Posted jobs" }));
+    expect(await screen.findByText("No jobs on this page. Press Show older jobs.")).toBeTruthy();
+    expect(screen.queryByText(/Only internal tests|No jobs yet/)).toBeNull();
+  });
+
   it("creates a private link per outreach message and clears stale results when the recipients change", async () => {
     renderPage();
     await screen.findByText("No checks found.");

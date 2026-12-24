@@ -32,10 +32,11 @@
  * A job waiting on Fullshift (the site did its part, no grant came) ends held (the ops monitor's page for that
  * wait was retired 2026-11-22). A job whose grant arrives later is the window sweep's again.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { LIVE_RUN_GRACE_SECONDS } from "./jobOutlook";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { backfillDuePage, dueDocs, JOB_WINDOW_SWEEP_DUE_FIELD, recheckAfterMs, setNextDue, stampDueIfMissing } from "./dueSweep";
+import { backfillDuePage, dueDocs, JOB_WINDOW_SWEEP_DUE_FIELD, setNextDue, stampDueIfMissing } from "./dueSweep";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { FIRST_VIDEO_REMINDER_AFTER_SECONDS, notifySiteActionNeeded } from "./siteActionNeeded";
@@ -50,6 +51,7 @@ import { websiteRunClosure } from "./websiteRunClosure";
 import { sponsorshipValidUntil, websiteJobWindowSeconds } from "./websiteSceneSponsorship";
 import { TASK_BRIEFS_COLLECTION } from "./siteTaskBrief";
 import { taskBriefUnclear } from "./siteTaskScope";
+import { storedCompanyClip } from "./websiteCompanyClip";
 import { savedWalkthrough } from "./siteWalkthrough";
 import { stuckAlertMs } from "./websitePreparationWatch";
 import { isApprovedCaptureRegion } from "../../client/src/data/captureResidency";
@@ -69,6 +71,10 @@ const SITES_BACKFILL = "website_job_window_due_backfill_sites";
 const GRANTS_BACKFILL = "website_job_window_due_backfill_grants";
 const GRANT_SCHEMA = "website_scene_sponsorship.v1";
 const DEFAULT_BATCH = 25;
+/** How long one worker pass keeps reading due jobs, within the minute between passes. */
+const DRAIN_FOR_MS = 45_000;
+/** How long a new video on a job nobody has asked about waits for the Pipeline's first word before the job may end. */
+const NEW_VIDEO_STATUS_WAIT_SECONDS = 86_400;
 
 /** Why the sweep leaves a job as it is. */
 export type JobWindowSweepSkip =
@@ -135,8 +141,8 @@ function recordedForWindow(record: Record<string, any> | undefined, windowEndedA
  */
 async function storedOutcome(requestId: string, record: Record<string, any>, pastLiveGrace = false): Promise<JobWindowSweepSkip | null> {
   const captureId = siteWalkthroughIdentity(requestId, record).captureId;
-  const [{ readWebsiteSceneProgression }, { loadSceneScreening }] = await Promise.all([
-    import("./websiteSceneProgression"), import("./sceneScreening")]);
+  const [{ readWebsiteSceneProgression }, { loadSceneScreening }, { storedSimulationRequest, simulationBuiltOrHeld }] =
+    await Promise.all([import("./websiteSceneProgression"), import("./sceneScreening"), import("./simulationRequest")]);
   const sceneProgression = await readWebsiteSceneProgression(requestId, captureId);
   const screening = await loadSceneScreening(requestId);
   if (resultOutranksWindowEnding({ screening, sceneProgression }, { pastLiveGrace })) return "result_recorded";
@@ -146,8 +152,10 @@ async function storedOutcome(requestId: string, record: Record<string, any>, pas
   if (sceneProgression?.sceneOutcome?.terminal) return "outcome_told";
   const status = (await db!.collection(SESSIONS).doc(captureId).get()).data()?.website_preparation?.status;
   // A job waiting for a company to ask for its simulation: the wait is the job's state, never an ending. Only that
-  // outcome, as the Pipeline sends it, and only while no request has moved it on.
-  if (status?.state === "awaiting_inputs" && isAwaitingSimulationRequestOutcome(status.outcome)) return "awaiting_simulation_request";
+  // outcome, as the Pipeline sends it, and only while no company has asked: an asked job is ended like any other, so the
+  // company is told. Not once one was built or its scan is held (`simulationBuiltOrHeld`): that one must not read as failed.
+  if (status?.state === "awaiting_inputs" && isAwaitingSimulationRequestOutcome(status.outcome)
+    && (!storedSimulationRequest(record) || simulationBuiltOrHeld(record))) return "awaiting_simulation_request";
   // Preparation that ended for good is on the job page with its reason.
   if (status?.state === "failed_terminal") return "outcome_told";
   // A robot fit hold, and a geometry-only job's finished robot fit table, are the job's result.
@@ -172,6 +180,11 @@ export async function sweepWebsiteJobWindow(requestId: string, nowMs = Date.now(
   observed ??= (await jobRef.get()).data();
   const early = recordSkip(observed, requestId, nowEpoch);
   if (early) return early;
+  // Simulation is switched off (owner, 2026-12-24): a grant's window is the time to build its simulation, so once the
+  // companies' sound-free copy is stored nothing is left to end. Without that copy the job ends as it always has.
+  const { captureId: currentCapture } = siteWalkthroughIdentity(requestId, observed!);
+  if (!simulationOn() && storedCompanyClip((await store.collection("captureUploadSessions").doc(currentCapture).get()).data(),
+    currentCapture)) return "awaiting_simulation_request";
   if (recordedWebsiteJobWindowEnding(observed)) {
     const observedEnd = await windowEnd(observed!, plainReader);
     if (!(observedEnd <= nowEpoch)) return "window_open";
@@ -182,6 +195,12 @@ export async function sweepWebsiteJobWindow(requestId: string, nowMs = Date.now(
   const outcome = await storedOutcome(requestId, observed!,
     Number.isFinite(ended) && nowEpoch > ended + LIVE_RUN_GRACE_SECONDS);
   if (outcome) return outcome;
+  // A new video has no status until the Pipeline reads it, and publishing it makes the job due at once. Until then the
+  // job waits as it did with the earlier video; the ending would be for good, and close the job to every company.
+  const { simulationOnRequest, storedSimulationRequest } = await import("./simulationRequest");
+  const publishedAt = storedEpoch(observed!.recording_published_at_iso);
+  if (publishedAt !== null && nowEpoch - publishedAt < NEW_VIDEO_STATUS_WAIT_SECONDS
+    && simulationOnRequest(observed) && !storedSimulationRequest(observed)) return "awaiting_simulation_request";
   const observedGrant = observed!.website_scene_sponsorship.authority_digest;
   return store.runTransaction<JobWindowSweepResult>(async transaction => {
     // Every read comes before the writes. The record is read again here, so a withdrawal, a
@@ -327,6 +346,13 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
   if (outcome) return outcome as JobNoGrantSweepResult;
   const identity = siteWalkthroughIdentity(requestId, observed!);
   const recordingWait = await noGrantWaitingOn(requestId, observed!);
+  // Switched off: once the companies' sound-free copy is stored, only a simulation is missing. No clock runs, no one is
+  // paged and nothing is ended.
+  if (!simulationOn() && recordingWait === "blueprint" && storedCompanyClip((await store.collection("captureUploadSessions")
+    .doc(identity.captureId).get()).data(), identity.captureId)) {
+    if (observed![WEBSITE_JOB_NO_GRANT_PAGE_DUE_FIELD]) await jobRef.update({ [WEBSITE_JOB_NO_GRANT_PAGE_DUE_FIELD]: null });
+    return "awaiting_simulation_request";
+  }
   // Only a saved recording can be too large; an unreadable marker leaves the ordinary path.
   const block = recordingWait === "blueprint" ? await largeVideoIngestBlock(identity) : null;
   const ask = block ? newWebsiteLargeVideoAsk({ request_id: requestId, capture_id: identity.captureId,
@@ -343,8 +369,13 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
   const keptOnFileAt = storedEpoch(observed![KEPT_ON_FILE_OWED_FIELD]);
   const newlyClocked = keptOnFileAt !== null ? !observedClock || observedClock.since_epoch < keptOnFileAt
     : !observedClock && observed!.site_task_scope?.supported === false;
+  // The first company to ask starts the wait again: until then nobody was waiting for anything to be built, so the days
+  // before the press are not Fullshift's. Once only: a later company's press does not move the first one's time.
+  const { storedSimulationRequest } = await import("./simulationRequest");
+  const askedAt = storedEpoch(storedSimulationRequest(observed)?.first_requested_at_iso);
   // A replacement recording is new site activity: the wait restarts from it, like a change of whose step it is.
-  const restart = newlyClocked || !observedClock || observedClock.waiting_on !== waitingOn
+  const restart = newlyClocked || (askedAt !== null && observedClock !== null && askedAt > observedClock.since_epoch)
+    || !observedClock || observedClock.waiting_on !== waitingOn
     || (observedClock.capture_id !== undefined && observedClock.capture_id !== identity.captureId);
   const askWrite = Boolean(ask && recordedAsk?.ask_digest !== ask.ask_digest) || staleAsk;
   if (!askWrite && !restart && noGrantClockEndsAtEpoch(observedClock!) > nowEpoch) return "waiting";
@@ -352,7 +383,8 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
   // since its latest site activity would have ended before this change: it is ended now, with no
   // email and no page. A job whose stored times cannot be read is taken as old, never as new.
   const windowSeconds = noGrantWaitWindowSeconds(waitingOn, websiteJobWindowSeconds());
-  const latestActivity = observedClock || newlyClocked ? undefined : await latestSiteActivityEpoch(requestId, observed!);
+  const siteActivity = observedClock || newlyClocked ? undefined : await latestSiteActivityEpoch(requestId, observed!);
+  const latestActivity = askedAt !== null && siteActivity !== undefined ? Math.max(siteActivity ?? 0, askedAt) : siteActivity;
   const backfill: WebsiteJobNoGrantEndingNotice | null = latestActivity === undefined ? null
     : latestActivity === null ? "none_age_unknown"
     : nowEpoch - latestActivity >= windowSeconds ? "none_waited_before_this_change" : null;
@@ -365,6 +397,8 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
     // The marker was read for one capture: a replacement that became active since is another video.
     if (siteWalkthroughIdentity(requestId, record!).captureId !== identity.captureId) return "changed";
     if (!sameClock(websiteJobNoGrantClock(record, requestId), observedClock)) return "changed";
+    // A company that asked since the read is given its own wait at the next pass.
+    if (storedEpoch(storedSimulationRequest(record)?.first_requested_at_iso) !== askedAt) return "changed";
     if (JSON.stringify(record![WEBSITE_LARGE_VIDEO_ASK_FIELD] ?? null) !== JSON.stringify(observed![WEBSITE_LARGE_VIDEO_ASK_FIELD] ?? null))
       return "changed";
     if (backfill) {
@@ -408,23 +442,41 @@ const FAILED_RETRY_MS = 60_000;
 /** When the site last did something on the job, from the job's own record: as `latestSiteActivityEpoch`, and its clock. */
 function lastActivityMs(record: Record<string, any>, requestId: string): number {
   const clock = websiteJobNoGrantClock(record, requestId);
-  const epochs = [record.createdAt, record.site_task_brief_confirmed_at, record.claimed_at_iso].map(storedEpoch)
+  const epochs = [record.createdAt, record.site_task_brief_confirmed_at, record.claimed_at_iso, record.recording_published_at_iso].map(storedEpoch)
     .filter((epoch): epoch is number => epoch !== null);
   if (clock) epochs.push(clock.since_epoch);
   return epochs.length ? Math.max(...epochs) * 1000 : NaN;
 }
 
 /**
+ * How long until a job is looked at again for what nobody tells the sweep about, by how long since the site's last
+ * activity: five minutes for two hours, hourly to the eighth day, then daily. Each look costs about six reads, and a
+ * look every five minutes all week filled the sweep at about eleven new jobs a day.
+ */
+function lookAgainAfterMs(quietMs: number): number {
+  if (!Number.isFinite(quietMs) || quietMs < 2 * 3_600_000) return 5 * 60_000;
+  return quietMs < 8 * 86_400_000 ? 3_600_000 : 86_400_000;
+}
+
+/** A job with no grant that has ended, or that its owner closed: a later grant or recording stamps it due again. */
+function noGrantJobIsOver(record: Record<string, any>, requestId: string): boolean {
+  if (record.website_scene_sponsorship) return false;
+  if (recordedWebsiteJobNoGrantEnding(record, requestId)) return true;
+  try { return Boolean(websiteRunClosure(record, requestId, siteWalkthroughIdentity(requestId, record).captureId)); }
+  catch { return false; }
+}
+
+/**
  * When the sweep next looks at a site job (`JOB_WINDOW_SWEEP_DUE_FIELD`): never once it is withdrawn, which asks nothing
- * and ends nothing more; otherwise the earliest of the end of its window (with any verified extension), the end of its
+ * and ends nothing more, or once a job with no grant is over (`noGrantJobIsOver`); otherwise the earliest of the end of its window (with any verified extension), the end of its
  * no-grant clock, its first-video reminder, and a look for what nobody tells the sweep about (a recording received, a
- * sentence still needed, a video too large), every five minutes in the week after the site's last activity and less
- * often after (`recheckAfterMs`). `reader` reads an extension's scene intake.
+ * sentence still needed, a video too large), as often as `lookAgainAfterMs` says. `reader` reads an extension's scene intake.
  */
 export async function nextWebsiteJobWindowSweepAtMs(requestId: string, record: Record<string, any> | undefined, nowMs: number,
   reader: { get: (ref: any) => Promise<any> } = plainReader): Promise<number | null> {
   if (!record || record.capture_withdrawal || projectWebsiteCaptureRights(record).consent_revoked) return null;
-  const times = [nowMs + recheckAfterMs(nowMs - lastActivityMs(record, requestId))];
+  if (noGrantJobIsOver(record, requestId)) return null;
+  const times = [nowMs + lookAgainAfterMs(nowMs - lastActivityMs(record, requestId))];
   const grant = record.website_scene_sponsorship;
   if (grant) {
     if (grant.request_id === requestId && typeof grant.expires_at_epoch === "number" && Number.isFinite(grant.expires_at_epoch))
@@ -440,7 +492,8 @@ export async function nextWebsiteJobWindowSweepAtMs(requestId: string, record: R
 
 /**
  * One pass: the site jobs and granted jobs due a look (`JOB_WINDOW_SWEEP_DUE_FIELD`, earliest first, at most `limit`).
- * Each is looked at as before: the site's ask (`siteActionNeeded.ts`), then its window if it has a grant, else its
+ * With `drainForMs` (the worker) it reads the next due jobs while the last read was full, for at most that long and until
+ * `stopping` says the process is stopping. Each is looked at as before: the site's ask (`siteActionNeeded.ts`), then its window if it has a grant, else its
  * no-grant clock. Then its next look is set from the record as the look left it. One inequality on one field, which the
  * automatic single-field index serves: no composite index, and a job with nothing due costs nothing. A job that cannot
  * be read is looked at again at the next pass, after the others due before it.
@@ -448,7 +501,8 @@ export async function nextWebsiteJobWindowSweepAtMs(requestId: string, record: R
  * Jobs from before the due time are given one by a lazy backfill over the two queries this sweep used to rotate through
  * (every site job, and every granted job), due at once (`dueSweep.ts`).
  */
-export async function sweepWebsiteJobWindows(options: { limit?: number; now?: () => number } = {}): Promise<JobWindowSweepSummary> {
+export async function sweepWebsiteJobWindows(options: { limit?: number; now?: () => number; drainForMs?: number;
+  stopping?: () => boolean } = {}): Promise<JobWindowSweepSummary> {
   const summary: JobWindowSweepSummary = { examined: 0, ended: 0, failed: 0 };
   if (!db) return summary;
   const store = db;
@@ -459,7 +513,13 @@ export async function sweepWebsiteJobWindows(options: { limit?: number; now?: ()
     [GRANTS_BACKFILL, store.collection(JOBS).where("website_scene_sponsorship.schema_version", "==", GRANT_SCHEMA)]] as const)
     await backfillDuePage({ name, query, field: JOB_WINDOW_SWEEP_DUE_FIELD, pageSize: 100, nowMs: passMs,
       visit: doc => stampDueIfMissing(doc.ref, JOB_WINDOW_SWEEP_DUE_FIELD, passMs) });
-  for (const row of await dueDocs(JOBS, JOB_WINDOW_SWEEP_DUE_FIELD, passMs, limit)) {
+  const looked = new Set<string>();
+  const startedAtMs = Date.now();
+  let page = await dueDocs(JOBS, JOB_WINDOW_SWEEP_DUE_FIELD, passMs, limit);
+  let lastReadFull = page.length === limit;
+  for (let index = 0; index < page.length; index += 1) {
+    const row = page[index];
+    looked.add(row.id);
     const record = row.data();
     let retry = false, askUnwritten = false;
     // Whatever the clock says: a job that cannot continue without the site is told once per ask (`siteActionNeeded.ts`).
@@ -500,6 +560,13 @@ export async function sweepWebsiteJobWindows(options: { limit?: number; now?: ()
       if (askUnwritten && current) return Math.min(next ?? Infinity, nowMs + FAILED_RETRY_MS);
       return retry && next !== null ? Math.min(next, nowMs + FAILED_RETRY_MS) : next;
     }).catch(error => logger.warn({ err: error, requestId: row.id }, "Could not set when the job is next looked at; it is due as it was"));
+    // A full page means more may be due. A job still due after its look is not looked at twice in one pass.
+    if (index === page.length - 1 && lastReadFull && Date.now() - startedAtMs < (options.drainForMs ?? 0)
+      && !options.stopping?.()) {
+      const more = (await dueDocs(JOBS, JOB_WINDOW_SWEEP_DUE_FIELD, passMs, limit)).filter(next => !looked.has(next.id));
+      lastReadFull = more.length === limit;
+      page = page.concat(more);
+    }
   }
   return summary;
 }
@@ -531,16 +598,26 @@ export function startWebsiteJobWindowSweepWorker(options: { intervalMs?: number;
   const lease = options.lease ?? createAutomationLeaderLease({ leaseName: "website-job-window-sweep-leader" });
   lease.start();
   let stopped = false, running = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // The pass under way: a stop settles when it does (`gracefulShutdown.ts` waits), and only then hands back the lease.
+  let current: Promise<void> = Promise.resolve();
+  const tick = () => { current = run(); };
   const run = async () => {
     if (stopped) return;
     if (!running && lease.isLeader()) {
       running = true;
-      try { await sweepWebsiteJobWindows(); await recordWorkerLoopPass("window-sweep"); }
+      try {
+        await sweepWebsiteJobWindows({ drainForMs: DRAIN_FOR_MS, stopping: () => stopped });
+        await recordWorkerLoopPass("window-sweep");
+      }
       catch (error) { logger.error({ err: error }, "Website job window sweep pass failed; it will retry"); }
       finally { running = false; }
     }
-    if (!stopped) { timer = setTimeout(run, options.intervalMs ?? 60_000); timer.unref?.(); }
+    if (!stopped) { timer = setTimeout(tick, options.intervalMs ?? 60_000); timer.unref?.(); }
   };
-  timer = setTimeout(run, 15_000); timer.unref?.();
-  return () => { stopped = true; if (timer) clearTimeout(timer); void lease.stop(); };
+  timer = setTimeout(tick, 15_000); timer.unref?.();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    return running ? current.then(() => lease.stop()) : lease.stop();
+  };
 }

@@ -1,11 +1,12 @@
 import { adJourneySummary } from "./adJourney";
-import { metaSources, campaignLanding, isQaEvent } from "../../client/src/lib/paidSource";
+import { metaAd, paidVisits, sortTraffic } from "./visitTraffic";
+import { campaignLanding } from "../../client/src/lib/paidSource";
 import { wallTime, type ReportWindow } from "../../client/src/lib/reportWindow";
 import {
   CLIENT_EVENTS, CLICK_TARGETS, DEVICES, MEASURE_PAGES, OUTCOMES,
   type MeasurementEvent, type MeasurePage,
 } from "../../client/src/lib/measurementContract";
-import type { VisitOutcomes, VisitReportData } from "../../client/src/types/measurementReport";
+import type { AdEntry, PlaceRow, VisitOutcomes, VisitReportData } from "../../client/src/types/measurementReport";
 
 const DAY = 86400000;
 const date = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -126,10 +127,15 @@ function summarizeFunnel(report: VisitReportData, events: MeasurementEvent[]) {
 }
 
 function summarizeFindings(report: VisitReportData) {
-  if (!report.totals.sessions) return ["No consenting visits were observed in this window."];
+  if (!report.totals.sessions) {
+    const { internal, automated } = report.traffic;
+    return [internal.sessions || automated.sessions
+      ? `No likely human visits in this window. ${automated.sessions} suspected automated and ${internal.sessions} internal sessions were left out.`
+      : "No consenting visits were observed in this window."];
+  }
   const latest = report.daily[report.daily.length - 1];
   const count = (n: number, noun: string) => n + " " + noun + (n === 1 ? "" : "s");
-  const result = [`On ${latest.date}, we observed ${count(latest.sessions, "session")}, ${count(latest.checks, "completed check")}, ${count(latest.waitlistJoined, "waitlist signup")} and ${count(latest.verified, "verified email")}.`];
+  const result = [`On ${latest.date}, we observed ${count(latest.sessions, "likely human session")}, ${count(latest.checks, "completed check")}, ${count(latest.waitlistJoined, "waitlist signup")} and ${count(latest.verified, "verified email")}.`];
   // Describing a job, requesting a check and starting an optional signup are
   // choices. Direct signups, for example, can succeed without a check.
   const comparable = [...report.funnel.slice(1, 5), ...report.analysis.waitlistSignup, ...report.analysis.signup.slice(1)].filter(row => row.eligible >= 20);
@@ -146,8 +152,10 @@ function summarizeFindings(report: VisitReportData) {
   return result;
 }
 
-export function buildMeasurementReport({ events, truncated, days, now, range }: {
+/** `results` are Meta's own ad results for exactly this window, where staff have entered them. */
+export function buildMeasurementReport({ events, truncated, days, now, range, results }: {
   events: readonly MeasurementEvent[]; truncated: boolean; days: number; now: number; range?: ReportWindow;
+  results?: readonly AdEntry[];
 }): VisitReportData {
   const zone = range?.zone ?? "UTC";
   const start = range?.start ?? Math.floor(now / DAY) * DAY - (days === 1 ? 0 : days === 30 ? 29 : 6) * DAY;
@@ -174,6 +182,8 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
     metaAds: [],
     interactions: interactions.map(([, title]) => ({ label: title, sessions: 0 })),
     campaigns: [], clicks: [], devices: [], pages: [], heatmaps: [], recordings: [], findings: [],
+    traffic: { human: 0, internal: { sessions: 0, reasons: [] }, automated: { sessions: 0, reasons: [], adTagged: 0 } },
+    places: [], placesKnown: 0, paid: { schedule: null, rows: [] },
   };
   const sessions = new Map<string, MeasurementEvent[]>();
   const visitors = new Map<string, { sessions: Set<string>; returning: boolean }>();
@@ -200,11 +210,12 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   let allActiveMs = 0;
   const sets = new Map<string, VisitOutcomes>();
   const adDevices = new Map<string, VisitReportData["analysis"]["adDevices"][number]>();
-  for (const session of sessions.values()) {
-    if (session.some(isQaEvent)) {
-      report.analysis.excluded++;
-      continue;
-    }
+  const { human, traffic } = sortTraffic(sessions.values());
+  report.traffic = traffic;
+  report.analysis.excluded = traffic.internal.sessions;
+  report.paid = paidVisits(human, results);
+  const places = new Map<string, PlaceRow>();
+  for (const session of human) {
     const first = session[0];
     const visitor = visitors.get(first.visitor!) ?? { sessions: new Set<string>(), returning: false };
     visitor.sessions.add(first.session!);
@@ -257,6 +268,13 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
     const deviceRow = devices.get(device) ?? empty();
     addSession(deviceRow, seen);
     devices.set(device, deviceRow);
+    const place = session.find(e => e.place?.country || e.place?.region || e.place?.city)?.place;
+    if (place) report.placesKnown++;
+    const [country, region, city] = [place?.country, place?.region, place?.city].map(part => part?.slice(0, 64) || "Unknown");
+    const placeKey = JSON.stringify([country, region, city]);
+    const placeRow = places.get(placeKey) ?? { country, region, city, ...empty() };
+    addSession(placeRow, seen);
+    places.set(placeKey, placeRow);
     const tags = first.tags;
     const source = tag(tags?.source, "Unattributed"), medium = tag(tags?.medium, "—");
     const campaign = tag(tags?.campaign, "Untagged"), ad = tag(tags?.ad, "—");
@@ -264,7 +282,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
     const row = campaigns.get(key) ?? { source, medium, campaign, ad, ...empty() };
     addSession(row, seen);
     campaigns.set(key, row);
-    const hasAd = /^[0-9]{1,32}$/.test(ad) && metaSources.includes(source);
+    const hasAd = !!metaAd(tags);
     const bucket = hasAd ? "ad" : campaign !== "Untagged" ? "campaign" : tags?.source || tags?.ref ? "other" : "unknown";
     addSession(report.analysis.attribution[bucket], seen);
     addSession(first.returning ? report.analysis.returning : report.analysis.first, seen);
@@ -322,6 +340,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range }: 
   report.analysis.journey = journeys.result();
   report.analysis.bySet = [...sets].map(([adset, values]) => ({ adset, ...values })).slice(0, 50);
   report.analysis.adDevices = [...adDevices.values()].slice(0, 150);
+  report.places = [...places.values()].sort((a, b) => b.sessions - a.sessions).slice(0, 50);
   report.totals.visitors = visitors.size;
   report.totals.returning = [...visitors.values()].filter(v => v.returning || v.sessions.size > 1).length;
   report.totals.activeSeconds = Math.round(allActiveMs / 1000);

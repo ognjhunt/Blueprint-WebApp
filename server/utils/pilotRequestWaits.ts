@@ -29,6 +29,7 @@ import { PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_ENDS_AFTER_DAYS, PILOT_REQUEST_
 import { logger } from "../logger";
 import { SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { emailAddressBlocked } from "./email-suppression";
+import { clearSpentDates } from "./dueSweep";
 
 export const PILOT_REQUEST_WAITS = "pilotRequestWaits";
 export const PILOT_REQUEST_REMINDER_KIND = "pilot_request_reminder" as const;
@@ -42,9 +43,11 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Far above any real count of published offers; one bounded read (as `siteOfferNotice.ts`). */
 const OFFER_READ_LIMIT = 2000;
 const PAGE_SIZE = 200;
-const MAX_PAGES = 10;
 const PER_PASS = 20;
 type Tx = FirebaseFirestore.Transaction;
+/** The dates a wait no longer owes: a reminded one still ends at `endAtIso`; a finished one owes neither. */
+const spentDates = (wait: FirebaseFirestore.DocumentData): string[] =>
+  wait.state === "open" ? [] : wait.state === "reminded" ? ["remindAtIso"] : ["remindAtIso", "endAtIso"];
 
 /** The reminder's outbox id: one per request (the job, the company and when the site asked). */
 export function pilotRequestReminderKey(jobId: string, companyId: string, requestedAtIso: string): string {
@@ -168,20 +171,17 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
   const summary = { reminded: 0, ended: 0 };
   if (!db) return summary;
   const store = db;
-  const due: Array<{ id: string; atIso: string; jobId: string; remind: boolean }> = [];
-  for (const state of ["open", "reminded"] as const) {
-    let after: string | null = null;
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      let query = store.collection(PILOT_REQUEST_WAITS).where("state", "==", state).orderBy("__name__").limit(PAGE_SIZE);
-      if (after) query = query.startAfter(after);
-      const { docs } = await query.get();
-      for (const doc of docs) {
-        const wait = doc.data();
-        const next = state === "open" ? String(wait.remindAtIso ?? "") : String(wait.endAtIso ?? "");
-        if (Date.parse(next) <= nowMs) due.push({ id: doc.id, atIso: next, jobId: String(wait.jobId ?? ""), remind: state === "open" });
-      }
-      if (docs.length < PAGE_SIZE) break;
-      after = docs[docs.length - 1].id;
+  // Only the waits whose reminder or end has come, the earliest first: a wait with neither due costs nothing.
+  const due = new Map<string, { id: string; atIso: string; jobId: string; remind: boolean }>();
+  const nowIso = new Date(nowMs).toISOString();
+  for (const field of ["remindAtIso", "endAtIso"] as const) {
+    const { docs } = await store.collection(PILOT_REQUEST_WAITS).where(field, "<=", nowIso).orderBy(field).limit(PAGE_SIZE).get();
+    for (const doc of docs) {
+      const wait = doc.data();
+      if (wait.state !== "open" && wait.state !== "reminded") await clearSpentDates(doc.ref, spentDates);
+      else if (field === "remindAtIso" && wait.state !== "open") await clearSpentDates(doc.ref, spentDates);
+      else if (!due.has(doc.id)) due.set(doc.id, { id: doc.id, atIso: String(wait[field]), jobId: String(wait.jobId ?? ""),
+        remind: wait.state === "open" });
     }
   }
   const [{ buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION }, { jobEmailUrl }, { companyJobUrl }, { CUSTOMER_JOB_EMAIL_IDENTITY },
@@ -190,7 +190,7 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
     import("./captureOutbox"), import("./jobAutoSend"), import("./jobCompanies"), import("./emailLayout"), import("./pilotOffers"),
     import("./robotTeamEarlyAccess"), import("./captureUploadToken"), import("../../client/src/lib/jobPageSections"),
     import("./companyJobTitle")]);
-  for (const { id, jobId: dueJobId, remind } of due.sort((a, b) => a.atIso.localeCompare(b.atIso)).slice(0, PER_PASS)) {
+  for (const { id, jobId: dueJobId, remind } of [...due.values()].sort((a, b) => a.atIso.localeCompare(b.atIso)).slice(0, PER_PASS)) {
     try {
       // The job's one title for companies, for a reminder (C2-8; `companyJobTitle.ts`): read before the transaction.
       const title = remind && dueJobId ? await companyJobTitleFor(dueJobId) : null;
@@ -217,13 +217,13 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
           ? (await tx.get(store.collection("inboundRequests").doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId))).data() : undefined;
         // Every read is above; the writes follow.
         if (!waiting) {
-          tx.set(waitRef, { state: "closed", closedAtIso: atIso }, { merge: true });
+          tx.set(waitRef, { state: "closed", closedAtIso: atIso, remindAtIso: null, endAtIso: null }, { merge: true });
           return null;
         }
         if (ends) {
           tx.set(store.collection("inboundRequests").doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId),
             { state: "ended", endedAtIso: atIso }, { merge: true });
-          tx.set(waitRef, { state: "ended", endedAtIso: atIso }, { merge: true });
+          tx.set(waitRef, { state: "ended", endedAtIso: atIso, remindAtIso: null, endAtIso: null }, { merge: true });
           if (endedRef && endedNotice) {
             const message = pilotRequestEndedSiteEmail({
               jobUrl: toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }), SITE_OFFERS_SECTION) });
@@ -240,7 +240,7 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: jobId, kind: PILOT_REQUEST_REMINDER_KIND,
             to: recipient, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
         }
-        tx.set(waitRef, { state: "reminded", remindedAtIso: atIso }, { merge: true });
+        tx.set(waitRef, { state: "reminded", remindedAtIso: atIso, remindAtIso: null }, { merge: true });
         return recipient && !already ? "reminded" : null;
       });
       if (done) summary[done] += 1;

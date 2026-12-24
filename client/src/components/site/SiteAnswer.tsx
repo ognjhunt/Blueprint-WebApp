@@ -12,7 +12,8 @@ import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { SITE_CARD_AGREE_LINE, SITE_CARD_LINE, SITE_CARD_STATUS } from "@/lib/olderJobCard";
-import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
+import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, TASK_NOT_NAMED_ON_REQUEST, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
+import { simulationOn } from "@/lib/simulationRequest";
 
 /** The job page's lines for the phase, kept in `@/lib/jobOutlook` so staff see the same words; re-exported here. */
 export { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY };
@@ -224,7 +225,7 @@ export function sureReason(robot: AnswerRobot): string | null {
   if (weight) return "We estimated the weight from your video.";
   // What was done: the spots were measured in the simulation of the site and set against the robot's published reach.
   // No robot software runs in the simulation (dropped 2026-11-14), so the words never sound like a test of a robot.
-  if (robot.sceneChecked) return SCENE_REACH_REASON;
+  if (robot.sceneChecked && simulationOn()) return SCENE_REACH_REASON;
   return null;
 }
 
@@ -1130,7 +1131,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const notRun = cannot || !ended ? null : outlook?.sentence ?? null;
   const simulationLine = outlook?.reason === "spending_cap_reached" ? outlook.sentence
     : phase === "building" ? ((outlook?.reason === "step_failed" || outlook?.reason === "simulation_on_request"
-      || outlook?.reason === "simulation_not_built") && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
+      || outlook?.reason === "simulation_not_built" || outlook?.reason === "simulation_from_earlier_video") && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
     : phase === "simulation_ready" ? SIMULATION_READY
     : phase === "waiting_on_site" ? outlook?.sentence ?? "Tell us what the robot should do, so we can build the simulation of your job."
     : notRun;
@@ -1140,7 +1141,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const contentsLine = simulationContentsLine(contents);
   const rule = !successRule?.trim() ? null : contents && !contents.successRuleIncluded ? youSaidDoneMeans(successRule) : doneMeans(successRule);
   const viewable = Boolean(sceneViewUrl) && !reading;
-  const simulation = simulationLine || rule || viewable ? <Section id="site-job-simulation" title={SECTION_SIMULATION}>
+  const simulation = !simulationOn() ? jobLines(phase, outlook, notRun, successRule) : simulationLine || rule || viewable ? <Section id="site-job-simulation" title={SECTION_SIMULATION}>
     <BareGroup>
       {simulationLine && <BareLead>{simulationLine}</BareLead>}
       {contentsLine && <p className="bare-helper">{contentsLine}</p>}
@@ -1178,6 +1179,24 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
     {textAlerts}
     {(links.length > 0 || yourJobs) && <JobLinks><BareLinks links={links} />{yourJobs}</JobLinks>}
   </section>;
+}
+
+/** The job packet's line while a job is being prepared. */
+export const PREPARING_JOB_LINE = "We are preparing your job.";
+
+/**
+ * In place of the simulation's section while it is switched off (owner, 2026-12-24): what the job waits on or why it
+ * ended, and the site's own rule for done. A job whose video is ready is finished: no line.
+ */
+function jobLines(phase: JobPhase, outlook: JobOutlook | null, notRun: string | null, successRule: string | null): ReactNode {
+  const line = phase === "building" ? (outlook?.reason === "step_failed" && outlook.sentence) || PREPARING_JOB_LINE
+    : phase === "waiting_on_site" ? outlook?.sentence ?? TASK_NOT_NAMED_ON_REQUEST
+    : notRun;
+  const rule = successRule?.trim() ? youSaidDoneMeans(successRule) : null;
+  return line || rule ? <div className="site-answer-section"><BareGroup>
+    {line && <BareLead>{line}</BareLead>}
+    {rule && <p className="bare-helper">{rule}</p>}
+  </BareGroup></div> : null;
 }
 
 // The first look's details ("See details") and each detail's screen are in `SiteAnswerDetails.tsx`: the job page downloads

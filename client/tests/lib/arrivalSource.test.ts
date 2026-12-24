@@ -111,6 +111,21 @@ describe("where a job or an application came from", () => {
     for (const other of ["mailto:hello@tryblueprint.io", "tel:+15550100", "https://other.example/x"]) expect(press(other)).toBe(other);
   });
 
+  // The browser fetches a page ahead as the pointer reaches its link (`speculation-rules.json`): the address fetched
+  // must be the one the press then opens, or the fetch is thrown away.
+  it("tags a link as the pointer, the keyboard or a finger reaches it, not only at the press", () => {
+    land("/companies?ref=meetup", "", false);
+    carryArrivalTagsOnLinks();
+    for (const type of ["pointerover", "focusin", "touchstart"]) {
+      const anchor = document.body.appendChild(document.createElement("a"));
+      anchor.setAttribute("href", "/questions");
+      anchor.dispatchEvent(new Event(type, { bubbles: true }));
+      // Still the site's own short address: the press's measured name is read from it (`visitMetrics.ts`, `clickTarget`).
+      expect(anchor.getAttribute("href"), type).toBe("/questions?ref=meetup");
+      anchor.remove();
+    }
+  });
+
   it("with the switch on, holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in", () => {
     land("/?ref=meetup&utm_campaign=dec", "https://news.example/item?id=9");
     expect(JSON.parse(sessionStorage.getItem(ARRIVAL_SOURCE_STORAGE_KEY)!)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });

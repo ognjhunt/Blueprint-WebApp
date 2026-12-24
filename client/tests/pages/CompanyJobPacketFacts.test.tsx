@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
 import { PACKET_FACTS_PENDING, SIMULATION_WITHOUT_OBJECT } from "@/lib/companyJobPage";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
+
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24).
+setSimulationOnForTests(true);
 
 /**
  * Round 2 (2026-11-24): the facts about the job's object are shown only once the model pass over them has succeeded,

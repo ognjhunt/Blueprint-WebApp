@@ -125,6 +125,7 @@ async function listFor(companyId = NORTH_ID) {
   const { listTaskBrowseCards } = await import("../utils/taskBrowse");
   return listTaskBrowseCards({ siteGroups: { companyId } });
 }
+const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
 const PRIVATE = [SITE_NAME, STREET, "Dock Street", SITE_EMAIL, "harborfresh", "place-dock-street", "43215", "39.96", "uid-site-1", "Columbus"];
 
 describe("A. More from this site, for companies", () => {
@@ -150,6 +151,36 @@ describe("A. More from this site, for companies", () => {
     const cards = await listFor();
     expect(cards.map(card => card.id).sort()).toEqual(["job-1", "job-2", "job-3"]);
     for (const card of cards) expect(card).toMatchObject({ siteRef: page!.moreFromSite!.siteRef, siteJobs: 3 });
+  });
+
+  it("checks the site's other jobs together, not one after another", async () => {
+    for (let at = 0; at < 12; at += 1) seedJob(`many-${at}`, { uid: "uid-many" });
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const original = sharedFakeFirestore.collection.bind(sharedFakeFirestore);
+    let running = 0, most = 0;
+    const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+      const collection = original(name) as any;
+      if (name !== "siteTaskBriefs") return collection;
+      return { ...collection, doc: (id: string) => {
+        const ref = collection.doc(id);
+        return { ...ref, get: async () => {
+          most = Math.max(most, running += 1);
+          await new Promise(resolve => setTimeout(resolve, 5));
+          running -= 1;
+          return ref.get();
+        } };
+      } };
+    }) as never);
+    try {
+      const { loadListedSiteGroup } = await import("../utils/sitePoster");
+      const group = await loadListedSiteGroup("many-0", job("many-0"));
+      expect(group.jobs.map(entry => entry.id)).toEqual(Array.from({ length: 11 }, (_, at) => `many-${at + 1}`));
+      expect(group.capped).toBe(false);
+      expect(most).toBeGreaterThan(1);
+      expect(most).toBeLessThanOrEqual(10);
+      const few = await loadListedSiteGroup("many-0", job("many-0"), 4);
+      expect(few.jobs.length).toBe(4);
+    } finally { spy.mockRestore(); }
   });
 
   it("never links two posters with the same place, nor by an email nobody proved", async () => {
@@ -291,6 +322,22 @@ describe("B. Your jobs, for a site without an account", () => {
     await press(await ownerToken("theirs-1"));
     const theirs = await (await fetch(`${base}/api/your-jobs/${await listLink()}`)).json();
     expect(theirs.jobs.map((row: { id: string }) => row.id)).toEqual(["theirs-1"]);
+  });
+
+  it("lets the browser keep a job's own picture for ten minutes, at an address that names its version", async () => {
+    seedJob("pic-1");
+    const { posterEmailKey } = await import("../utils/sitePoster");
+    job("pic-1").poster_email_key = posterEmailKey(SITE_EMAIL);
+    const bytes = Buffer.from("a picture"), digest = sha256(bytes);
+    job("pic-1").public_task_listing = { ...job("pic-1").public_task_listing, thumbnailDigest: digest };
+    state.docs.set("taskThumbnails/pic-1", { consentVersion: "job-thumbnail-v1", digest, pngBase64: bytes.toString("base64") });
+    await press(await ownerToken("pic-1"));
+    const { jobs } = await (await fetch(`${base}/api/your-jobs/${await listLink()}`)).json();
+    const address = jobs.find((row: { id: string }) => row.id === "pic-1").thumbnailUrl as string;
+    expect(address.endsWith(`?v=${digest.slice(0, 12)}`)).toBe(true);
+    const picture = await fetch(`${base}${address}`);
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("cache-control")).toBe("private, max-age=600");
   });
 
   it("refuses an expired, tampered or revoked link, and one job's own link never opens the list", async () => {

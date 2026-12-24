@@ -1,4 +1,8 @@
 // @vitest-environment node
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const walk = vi.hoisted(() => ({ value: { received: false } as { received: boolean } | null }));
@@ -77,5 +81,9 @@ describe("the library label for a job whose simulation is built on request", () 
     expect(await libraryJobStage("job", {})).toBe("no_simulation");
     outlook.value = { outlook: { phase: "building", reason: null }, certain: true };
     expect(await libraryJobStage("job", {})).toBe("simulation_building");
+  });
+  it("shows nothing when the simulation was started from the site's earlier video and none is being built from the new one", async () => {
+    outlook.value = { outlook: { phase: "building", reason: "simulation_from_earlier_video" }, certain: true };
+    expect(await libraryJobStage("job", {})).toBeNull();
   });
 });

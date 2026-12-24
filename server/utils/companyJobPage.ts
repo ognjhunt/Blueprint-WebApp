@@ -11,6 +11,7 @@
  * reach the payload; plant-and-prove tests keep it so. Media are tickets bound to this viewer, re-checked on every
  * request (`companyMediaAllowed`).
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { STAFF_MEDIA_VIEWER_ID } from "./staffViewer";
 import { siteSeenAtOf } from "./siteSawApplication";
 import { OUR_NAMES_PATTERN } from "../../client/src/data/brand";
@@ -540,8 +541,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   // The current video's clip, or while a new one is prepared the one it replaces (finding D-8; `companyClipShown`).
   const clip = clipShown?.clip ?? null;
   const clipUrl = clipShown ? companyClipUrl(requestId, clipShown.captureId, mediaViewerId) : null;
-  const preview = viewableWebsiteScenePreview(record, session, captureId);
-  const simulationPackage = storedCompanySimulation(session, captureId);
+  // Simulation is switched off (owner, 2026-12-24): the page has no view, download, button or status of one.
+  const simulationShown = simulationOn();
+  const preview = simulationShown ? viewableWebsiteScenePreview(record, session, captureId) : null;
+  const simulationPackage = simulationShown ? storedCompanySimulation(session, captureId) : null;
   const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, mediaViewerId) : null;
   const viewerUrl = preview ? websiteScenePreviewCompanyViewerUrl(requestId, captureId, mediaViewerId) : null;
   // A package built with SpAItial Proxima-1 (`website_company_simulation.v2`) names its own 3D view, the job's `scene.glb`,
@@ -598,7 +601,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   // job, and this one once built or ended, keeps the lines above.
   // A request still waiting says the one true bound on its build, the end of the job's grant window, when it has one.
   const buildUntilEpoch = simulationUrl || viewerUrl || glbUrl ? null : await simulationBuildUntilEpoch(record, requestId);
-  const { simulationStatus, simulationRequest } = simulationUrl || viewerUrl || glbUrl ? { simulationStatus: null, simulationRequest: undefined }
+  const { simulationStatus, simulationRequest } = !simulationShown || simulationUrl || viewerUrl || glbUrl
+    ? { simulationStatus: null, simulationRequest: undefined }
     : companySimulationStatus(record, requestId, stage, undefined, buildUntilEpoch);
   // The site's request for this company's pilot, if it made one (owner, 2026-11-28): the company's own terms as of the
   // request, never anything of the site. The pilot sheet once the introduction is made, with the site's words exactly as
@@ -646,7 +650,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     video: clip && clipUrl ? { state: "ready", url: clipUrl, width: clip.width, height: clip.height, durationSeconds: clip.duration_seconds }
       : { state: "preparing" },
     // The ticketed address this company's browser can load as the video's poster (`jobThumbnailViewUrl`).
-    thumbnailUrl: taskThumbnailUrl(requestId, record) ? jobThumbnailViewUrl(requestId, mediaViewerId) : null,
+    thumbnailUrl: taskThumbnailUrl(requestId, record)
+      ? jobThumbnailViewUrl(requestId, mediaViewerId, taskThumbnailUrl(requestId, record)) : null,
     thumbnailSource: taskThumbnailUrl(requestId, record) ? thumbnailSourceOf(record) : null,
     // The drawing the job's current brief chose for its picture, when it kept one (`jobDrawings.ts`).
     ...(jobBrief.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),

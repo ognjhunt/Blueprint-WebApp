@@ -47,7 +47,7 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     // In the page itself (site audit, 2026-12-17): both sides' way in, a site's "Check a job" and a company's access request.
     const main = within(screen.getByRole("main"));
-    expect(main.getByRole("link", { name: "Check a job" })).toHaveAttribute("href", "/post?source=sign-in");
+    expect(main.getByRole("link", { name: "Check a job" })).toHaveAttribute("href", "/post");
     expect(main.getByRole("link", { name: "request company access" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(main.getByRole("link", { name: "Check a job" }).closest("p")).toHaveTextContent("New to Fullshift? Check a job or request company access.");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
@@ -219,6 +219,15 @@ describe("Minimal sign in", () => {
     fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "team@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries in a short time. Wait a minute and try again.");
+    fetchMock.mockRestore();
+  });
+  it("says a dropped connection in the site's words, not the browser's", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<Login />);
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "team@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The link could not be sent. Try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
     fetchMock.mockRestore();
   });
   it("points the quiet line at the one box: its link focuses the email field", async () => {

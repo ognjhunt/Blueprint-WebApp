@@ -11,6 +11,7 @@
  * serving at once. Before a reference exists the page says "The simulation is not finished yet." and offers neither the
  * button nor the two tested answers.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { Readable } from "node:stream";
 import { z } from "zod";
 
@@ -24,7 +25,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { RECORDING_VERSIONS_THAT_SHARE } from "./teamJobAccess";
 import { forwardableRange, rangeCoversWholeFile, verifiedWholeFile } from "./websiteCompanyClip";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
-import { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
+import { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD, simulationWasOpenToCompanies } from "./simulationReadyNoticeMarker";
 
 /**
  * Version 2 (owner, 2026-12-16; `docs/architecture/proxima-only-pipeline.md` in the Pipeline): the Pipeline builds the
@@ -187,8 +188,14 @@ export async function recordWebsiteCompanySimulation(requestId: string, sceneId:
       transaction.set(sessionRef, { [COMPANY_SIMULATION_FIELD]: record, updated_at_iso: atIso }, { merge: true });
       // The capture's first simulation: the companies that already answered or opened the job are owed one email saying
       // so (`simulationReadyNotice.ts`), queued by the acceptance route and the sweep. A newer revision owes nothing.
-      if (!prior) transaction.set(requestRef, { [SIMULATION_READY_NOTICE_FIELD]: owedSimulationReadyNotice({ captureId,
-        simulationRevision: record.simulation_revision, atIso }) }, { merge: true });
+      // Switched off (owner, 2026-12-24): the marker is still written, as it records the capture that was built, but
+      // closed, so no email is owed then or if the simulation is turned on again.
+      if (!prior) {
+        const owed = owedSimulationReadyNotice({ captureId, simulationRevision: record.simulation_revision, atIso });
+        transaction.set(requestRef, { [SIMULATION_READY_NOTICE_FIELD]: simulationOn() ? owed
+          : { ...owed, owed: false, closedAtIso: atIso, closedReason: "simulation_switched_off",
+            ...(simulationWasOpenToCompanies(job[SIMULATION_READY_NOTICE_FIELD]) ? { earlierOpenToCompanies: true } : {}) } }, { merge: true });
+      }
     }
     return { schema_version: "website_company_simulation_acceptance.v1", accepted: true as const,
       simulation_revision: record.simulation_revision, simulation_digest: record.simulation_digest };

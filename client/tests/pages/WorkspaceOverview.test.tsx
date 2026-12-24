@@ -47,6 +47,14 @@ describe("the pictures and words of the rows", () => {
     const frame = screen.getByRole("img", { name: "Frame from your video" });
     expect(frame).toHaveAttribute("src", "/api/site-worlds/tasks/j/thumbnail?owner=x");
   });
+  // Simulation is switched off (owner, 2026-12-24): a render of one is never a row's picture.
+  it("draws the job's kind in place of a render of a simulation", () => {
+    account.tasks = [row({ title: "Unload the truck at dock 2", thumbnailUrl: "/render.png", thumbnailSource: "simulation_render" })];
+    const { container } = render(<Overview />);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(container.querySelector(".ws-task-pic svg")).toHaveAttribute("data-kind", "unloading");
+    expect(container.innerHTML).not.toMatch(/simulation of your site/i);
+  });
   it("falls back to the drawing of the job's kind, decorative, when there is no frame or it fails to load", () => {
     account.tasks = [row({ title: "Unload the truck at dock 2" }), row({ id: "k", thumbnailUrl: "/x.png" })];
     const { container } = render(<Overview />);
@@ -97,6 +105,14 @@ describe("the account's one list of jobs", () => {
     expect(navigate).toHaveBeenCalledWith("/capture-upload/fresh-link");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Opening…" })).not.toBeInTheDocument();
+  });
+
+  it("says a dropped connection in the site's words, not the browser's", async () => {
+    request.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<Overview />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open your job page" })));
+    expect(screen.getByRole("alert")).toHaveTextContent("The job page could not be opened. Please try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch");
   });
 
   it("shows a retryable error when the server returns no link", async () => {

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import express from "express";
 import { NO_FACE_BLUR_VERSION } from "../../client/src/lib/legalAcceptance";
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState } from "./helpers/fake-firestore";
@@ -112,6 +113,18 @@ describe("privacy_version_at_submission on the stored job", () => {
       expect(stored(requestId)?.terms_acceptance).toMatchObject({ privacy_version: expected });
       // The grant the Pipeline reads names the same version.
       expect(websiteJobPrivacyPolicyVersion(stored(requestId)!)).toBe(expected);
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+
+  it("keeps the address it was posted from only under the server's own key", async () => {
+    const { server, baseUrl } = await start();
+    try {
+      expect((await submit(baseUrl, "posted-from", { acceptedTerms: true, termsVersion: NO_FACE_BLUR_VERSION, privacyVersion: NO_FACE_BLUR_VERSION })).status).toBe(201);
+      const plain = createHash("sha256").update(`192.0.2.${ip}`).digest("hex");
+      const kept = stored("posted-from")?.terms_acceptance.accepted_from_ip_hash;
+      expect(kept).toMatch(/^[a-f0-9]{16}$/);
+      expect(plain).not.toContain(kept);
+      expect(JSON.stringify(stored("posted-from"))).not.toContain(`192.0.2.${ip}`);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });
 

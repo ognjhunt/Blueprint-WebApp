@@ -19,6 +19,7 @@ import { z } from "zod";
 import { csrfProtection } from "../middleware/csrf";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { clientIpRateLimitKey } from "../utils/clientIp";
 import { confirmTextAlerts, findJobsByPhoneSoon, readTextAlertsView, startTextAlerts, textAlertsEnabled, turnOffTextAlerts,
   type TextAlertsRefusal, type TextAlertsResult, type TextAlertsScope } from "../utils/textAlerts";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, FIND_BY_PHONE_ANSWER, SITE_TEXT_ALERTS_STATEMENT,
@@ -73,7 +74,7 @@ export function registerSiteTextAlertRoutes(router: Router) {
   router.post("/find-by-phone", featureOn, csrfProtection, (req, res) => {
     const body = findSchema.safeParse(req.body ?? {});
     res.status(202).json({ ok: true, message: FIND_BY_PHONE_ANSWER });
-    findJobsByPhoneSoon({ phone: body.success ? body.data.phone : null, address: String(req.ip ?? "") });
+    findJobsByPhoneSoon({ phone: body.success ? body.data.phone : null, address: clientIpRateLimitKey(req) });
   });
 
   router.post("/:token/text-alerts", featureOn, csrfProtection, async (req, res) => {

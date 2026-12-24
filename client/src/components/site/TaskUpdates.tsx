@@ -12,7 +12,7 @@ import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { LineIcon } from "./BenchArt";
-import { MatchFields, matchingFields, type Watch } from "./MatchFields";
+import { MatchFields, matchingFields, openInvalidSections, type Watch } from "./MatchFields";
 import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
@@ -198,9 +198,13 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         case 403:
           setError("Refresh this page and try again.");
           break;
-        case 429:
-          setError("Too many attempts. Wait a minute and try again.");
+        case 429: {
+          const code = (await response.json().catch(() => null))?.code;
+          setError(code === "daily_limit" ? "We can’t take more signups today. Please try again tomorrow."
+            : code === "network_limit" ? "We can’t take more signups from your network today. Please try again tomorrow."
+            : "Too many attempts. Wait a minute and try again.");
           break;
+        }
         case 503:
           setError("The waitlist is temporarily unavailable. Please try again later.");
           break;
@@ -326,8 +330,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
   return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onChange={() => setSaved(false)}
     onInvalid={event => {
       measure("validation_failed");
-      for (let section = (event.target as HTMLElement).closest("details"); section; section = section.parentElement?.closest("details") ?? null)
-        section.open = true;
+      openInvalidSections(event);
     }} autoComplete="off" method="post">
     <div className={watch ? "dj-match-card" : "contents"}>
       <h3 id="updates-title" className={compact && !watch && !done ? "sr-only" : undefined} ref={heading} tabIndex={-1}>

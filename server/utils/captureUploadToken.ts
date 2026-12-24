@@ -124,6 +124,15 @@ export function captureUploadUrlFor(
   return `${origin}/capture-upload/${token}`;
 }
 
+/**
+ * The filming-only link for the video an owner's link films: a new video's link ("Send a new video") hands on that new
+ * video, not the job's first. Never `via`: it is handed to someone else.
+ */
+export function filmLinkFor(link: { requestId: string; sceneId: string; captureId: string; supplement?: CaptureSupplementBinding }): string {
+  const { requestId, sceneId, captureId, supplement } = link;
+  return `${appOrigin()}/capture-upload/${createCaptureUploadToken({ requestId, sceneId, captureId, supplement, scope: "film" })}`;
+}
+
 export function createCaptureUploadToken(params: {
   requestId: string;
   captureId: string;
@@ -132,6 +141,8 @@ export function createCaptureUploadToken(params: {
   ttlSeconds?: number;
   supplement?: CaptureSupplementBinding;
   via?: "email";
+  /** With `via: "email"` only, for a link copied from another: the other's `iat`, null when it had none. */
+  iat?: number | null;
 }) {
   const payload: CaptureUploadTokenPayload = {
     kind: "capture_upload",
@@ -140,7 +151,8 @@ export function createCaptureUploadToken(params: {
     sceneId: params.sceneId,
     scope: params.scope ?? "owner",
     ...(params.supplement ? { supplement: params.supplement } : {}),
-    ...(params.via === "email" ? { via: "email" as const, iat: Date.now() } : {}),
+    ...(params.via === "email" ? { via: "email" as const,
+      ...(params.iat === null ? {} : { iat: params.iat ?? Date.now() }) } : {}),
     exp: Math.floor(Date.now() / 1000) + (params.ttlSeconds ?? CAPTURE_UPLOAD_TOKEN_TTL_SECONDS),
   };
   const serialized = JSON.stringify(payload);

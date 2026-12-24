@@ -65,8 +65,10 @@ function annexRow(label: string): string {
 // Terms and Privacy 2026-12-01.1 (owner, 2026-12-01: "go with recs"): pages say "meet", never "introduction". The contact
 // promise and the company's sentence say "agree to meet" where they said "an introduction", with the same meaning,
 // parties, timing and promise; every other promise stays word for word.
+// Terms and Privacy 2027-01-02.1 (owner, 2026-12-24: "Switch simulation off"): we no longer build simulations, so the sharing
+// promise names one item fewer: nothing a company receives was added, and every other promise stays word for word.
 const PROMISES = {
-  sharing: "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.",
+  sharing: "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound. If you tell us what counts as the job done, we share that too.",
   contacts: "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.",
   companyUse: "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.",
   withdrawal: "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.",
@@ -115,20 +117,35 @@ describe("the video", () => {
 
   // Owner, 2026-11-17: no face blurring for a job started under 2026-11-17.1; a job started under an earlier Privacy
   // version keeps the World Labs face blur. Both documents say so in the same terms. Since 2026-11-19.1 they name those
-  // versions ("published before November 17, 2026"), so "earlier" cannot be read to take in 2026-11-17.1.
+  // versions ("published before November 17, 2026"), so "earlier" cannot be read to take in 2026-11-17.1. Since 2027-01-02.1
+  // we no longer build simulations: "any frames we send" keeps the promise without saying that we send some.
   it("is not licensed for training, and faces are blurred only for an earlier job, only for World Labs", () => {
     expect(termsText).toContain("We do not license your recording to anyone for training without your written agreement.");
-    expect(termsText).toContain("We do not remove people from the footage or from frames taken from it, and we do not blur them. For a job started under a version of our Privacy Policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area.");
+    expect(termsText).toContain("We do not remove people from the footage or from frames taken from it, and we do not blur them. For a job started under a version of our Privacy Policy published before November 17, 2026, we still blur faces in any frames we send to World Labs to rebuild the work area.");
     expect(termsText).not.toContain("we blur faces only in the frames we send to World Labs");
     expect(`${termsText}\n${privacyText}`).not.toContain("under an earlier version");
     expect(termsText).toContain("Companies see your video as you filmed it, without its sound.");
-    expect(annexRow("People in job footage")).toContain("We do not remove people from job footage or blur them. Fullshift and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area.");
+    expect(annexRow("People in job footage")).toContain("We do not remove people from job footage or blur them. Fullshift and the listed processing providers, Google included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in any frames we send to World Labs to rebuild the work area.");
     expect(annexRow("People in job footage")).toContain("Companies see your video as you filmed it, without its sound.");
   });
 
   it("agrees with the site assessment copy", () => {
     expect(siteAssessment.whatWeGetFromIt).toMatch(/see your job, with your video without its sound, only to decide whether they can do it/);
     expect(siteAssessment.whatWeGetFromIt).not.toMatch(/never receive your recording/i);
+  });
+});
+
+// Terms and Privacy 2027-01-02.1 (owner, 2026-12-24: "Switch simulation off"): neither page offers a simulation, and the
+// Privacy Policy says what footage was used for one, how long a built one is kept and that a withdrawal still removes it.
+describe("simulations", () => {
+  it("are no longer built, offered or shown, and one built before stays under the site's rights", () => {
+    expect(termsText).toContain("Fullshift no longer builds simulations of sites, and no longer offers or shows them to sites or deployment companies.");
+    const row = annexRow("Simulations");
+    expect(row).toMatch(/^We no longer build simulations of sites, and we no longer offer or show them to sites or deployment companies\./);
+    expect(row).toContain("used the footage, with its sound removed, or frames from it");
+    expect(row).toContain("We keep it for 365 days after the job closes or the contract ends.");
+    expect(row).toContain("If you withdraw your job, our deletion process removes it with the footage.");
+    expect(`${termsText}\n${privacyText}`).not.toMatch(/any simulation we build|ask for a simulation|build the simulation|prepare the simulation/);
   });
 });
 
@@ -160,7 +177,7 @@ describe("a company's estimate", () => {
 // company may do with the rest of a job, and what a site is told about it, stays word for word.
 describe("a model from a public library", () => {
   it("stays under its library's license, right after what Fullshift owns, and the use promises stay as they were", () => {
-    const OWNS = "Fullshift owns the Service, our software, and the simulations, their files and the reports we create, subject to the rights these Terms give you, including a site's right to withdraw its job.";
+    const OWNS = "Fullshift owns the Service, our software, and the simulations we built, their files and the reports we create, subject to the rights these Terms give you, including a site's right to withdraw its job.";
     const ownership = termsSections.find(section => section.title === "6. Ownership")?.paragraphs ?? [];
     expect(ownership).toHaveLength(1);
     expect(ownership[0]).toContain(`${OWNS} ${terms.LIBRARY_MODEL_SENTENCE} If you send us feedback`);

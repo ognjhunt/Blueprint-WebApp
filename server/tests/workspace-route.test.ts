@@ -531,7 +531,7 @@ describe("workspace access and projections", () => {
       const listed = (await (await api("/", "site-1")).json()).tasks;
       const own = listed.find((item: any) => item.id === "task-1");
       expect(own.thumbnailSource).toBe("company_clip_frame");
-      expect(own.thumbnailUrl).toMatch(/^\/api\/site-worlds\/tasks\/task-1\/thumbnail\?owner=[a-f0-9]{64}&expires=\d+&signature=[a-f0-9]+$/);
+      expect(own.thumbnailUrl).toMatch(/^\/api\/site-worlds\/tasks\/task-1\/thumbnail\?owner=[a-f0-9]{64}&expires=\d+&signature=[a-f0-9]+&v=a{12}$/);
       expect(own.thumbnailUrl).not.toContain("site-1");
       expect(listed.find((item: any) => item.id === "task-2")).not.toHaveProperty("thumbnailUrl");
       state.records.set("inboundRequests/task-1", { ...task(), consent_revoked: true, public_task_listing: { thumbnailDigest: digest } });
@@ -1261,3 +1261,29 @@ describe("practice-run videos of a job's simulation evaluation", () => {
     await expect(stat(practiceRunVideoCachePath(videoId))).rejects.toThrow();
   });
 });
+
+// Sites see the name that was reviewed, on the company's access record; the account's own name field must not look like it.
+describe("a deployment company's name in Account settings", () => {
+  const read = async (uid: string) => (await (await api("/", uid)).json()).profile;
+  const approve = async () => {
+    const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
+    state.records.set(`robotTeamAccess/${accessRecordId("robot-1@example.com")}`, { status: "approved", company: "Old Robotics" });
+  };
+
+  it("is the approved one, and saving the profile does not change it", async () => {
+    await approve();
+    state.records.set("users/robot-1", { ...state.records.get("users/robot-1"), company: "Typed Robotics" });
+    expect((await read("robot-1")).organization).toBe("Old Robotics");
+    expect((await api("/profile", "robot-1", { name: "New Person", organization: "New Robotics" }, "PATCH")).status).toBe(200);
+    expect(state.records.get("users/robot-1")).toMatchObject({ name: "New Person", company: "Typed Robotics" });
+    expect((await read("robot-1")).organization).toBe("Old Robotics");
+  });
+
+  it("falls back to the account's own name without a record, and a site still changes its business name", async () => {
+    state.records.set("users/robot-2", { ...state.records.get("users/robot-2"), company: "Own Name" });
+    expect((await read("robot-2")).organization).toBe("Own Name");
+    expect((await api("/profile", "site-1", { name: "Site Owner", organization: "New Site Name" }, "PATCH")).status).toBe(200);
+    expect(state.records.get("users/site-1")).toMatchObject({ company: "New Site Name" });
+  });
+});
+
