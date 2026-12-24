@@ -104,7 +104,8 @@ function ordinaryFigures(text: string, preceding: string): boolean {
   return REFERENCE_LABEL.test(preceding) && /^\d/.test(text) && !DIALLED_SHAPE.test(text) && !DIALLED_SHAPE.test(text.replace(/\s+\d{1,2}$/, ""));
 }
 
-function isPhone(candidate: string, following: string, wide = false, preceding = ""): boolean {
+function isPhone(candidate: string, following: string, wide = false, before = ""): boolean {
+  const preceding = before.slice(-48);
   const digits = candidate.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return false;
   const text = candidate.trim();
@@ -113,7 +114,7 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false; // an ISO date
   if (!wide && /^\d{1,3}(?:[ ,.]\d{3})+$/.test(text)) return false; // thousands: "1 200 000", "1.200.000"
   if (wide) {
-    if (ordinaryFigures(text, preceding) || sizeList(text, following, preceding)) return false;
+    if (ordinaryFigures(text, preceding) || sizeList(text, following, before)) return false;
     // An ISO date with its hour ("2026-11-12 09" of "2026-11-12 09:00").
     if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}$/.test(text)) return false;
     // Thousands with commas ("1,200,000", "1,200,000.50").
@@ -265,7 +266,7 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     .replace(wide ? WIDE_PHONE_CANDIDATE : PHONE_CANDIDATE, (match: string, offset: number, normalized: string) => {
       // Keep the separators the match swallowed at its edges.
       const lead = /^\s*/.exec(match)?.[0] ?? "";
-      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(Math.max(0, offset - 48), offset))
+      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(0, offset))
         ? `${lead}${REMOVED}` : match;
     });
 }
