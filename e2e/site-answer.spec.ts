@@ -96,8 +96,9 @@ test("the job page leads with deployment companies and the first look, and shows
   const companies = page.getByRole("region", { name: "Applicants" });
   await expect(companies.getByText(OLDER, { exact: true })).toBeVisible();
   // The first look's one sentence leads; what it rests on is under "Why", closed (owner, 2026-11-28). Bench's chapters
-  // (2026-12-11): Companies, then the job packet (the simulation and the way to stop using the video), then the first look.
-  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "Simulation of your site", "Stop using my video", "First look", "Why"]);
+  // (2026-12-11): Companies, then the job packet (the way to stop using the video), then the first look. Simulation is switched
+  // off (owner, 2026-12-24): the packet has no section for one.
+  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "Stop using my video", "First look", "Why"]);
   const titleBox = await page.getByRole("heading", { level: 1, name: "Your job" }).boundingBox();
   expect(titleBox!.y).toBeLessThan((await job.boundingBox())!.y);
   const firstLook = page.getByRole("region", { name: "First look" });
@@ -106,7 +107,9 @@ test("the job page leads with deployment companies and the first look, and shows
   await firstLook.locator("summary", { hasText: "Why" }).click();
   await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeVisible();
   await firstLook.locator("summary", { hasText: "Why" }).click();
-  await expect(page.getByRole("region", { name: "Simulation of your site" }).getByText("The simulation of your site is ready.", { exact: true })).toBeVisible();
+  // Only the recording statement under its button still names a simulation: its new words wait for the owner's approval.
+  await expect(page.locator(".jp-chapter-packet")).not.toContainText(/simulat/i);
+  await expect(page.locator(".jp-chapter-first-look")).not.toContainText(/simulat/i);
   // Nothing is asked of the site: no status card repeating a wait.
   await expect(page.getByText("We have your recording.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Robot fit" })).toHaveCount(0);
@@ -150,7 +153,7 @@ test("the job page leads with deployment companies and the first look, and shows
   expect(unexpected).toEqual([]);
 });
 
-test("while the simulation of the site is being built, the page says so, with the first look and nothing to share", async ({ page }) => {
+test("while the job is being prepared, the page says so, with the first look and nothing to share", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { unexpected } = await mockJob(page, { evaluation: { ...preparingEvaluation, screening: { candidates: [] } },
     sharing: { state: "preparing", sharedAtIso: "2026-11-11T15:00:00.000Z" }, companies: { interested: false, sent: null, entries: [] } });
@@ -158,7 +161,8 @@ test("while the simulation of the site is being built, the page says so, with th
   const job = page.getByRole("region", { name: "Your job" });
   await expect(page.getByRole("region", { name: "Applicants" }).getByText("Companies will see your job once the video and job details are ready.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Applicants" }).getByText(SHARED, { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Simulation of your site" }).getByText("We're building the simulation of your site.", { exact: true })).toBeVisible();
+  await expect(job.getByText("We are preparing your job.", { exact: true })).toBeVisible();
+  await expect(job).not.toContainText(/simulat/i);
   await expect(page.getByRole("region", { name: "First look" }).getByText(FIRST_LOOK, { exact: true })).toBeVisible();
   await expect(job.getByRole("navigation", { name: "More" })).toHaveText("See details ›Job settings ›");
   await expect(page.getByRole("button", { name: FIND })).toHaveCount(0);
@@ -259,10 +263,10 @@ test("a job waiting for its sentence shows the form to name it under the answer 
     taskStatementNeeded: true, brief: { summary: "", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } } }));
   await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
     answer: readyAnswer, outlook: { phase: "waiting_on_site", reason: "task_not_named",
-      sentence: "Tell us what the robot should do, so we can build the simulation of your job." },
+      sentence: "Tell us what the robot should do." },
     status: { decision: "footage_received", headline: "We have your recording.", operatorAction: null, missingViews: [], nextUpdateIso: null } } }));
   await page.goto(`/capture-upload/${token}?video=existing`);
-  await expect(page.getByRole("region", { name: "Simulation of your site" }).locator(".bare-lead")).toHaveText("Tell us what the robot should do, so we can build the simulation of your job.");
+  await expect(page.locator(".jp-chapter-packet .bare-lead")).toHaveText("Tell us what the robot should do.");
   const form = page.getByRole("form", { name: "Name the job" });
   await expect(form).toBeVisible();
   await expect(form.getByRole("textbox")).toBeVisible();
@@ -280,104 +284,28 @@ test("a job the site has named shows no ask and no naming form", async ({ page }
     taskStatementNeeded: false, brief: { summary: "Move the cartons onto the pallet.", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } } }));
   await page.goto(`/capture-upload/${token}?video=existing`);
   await page.locator(".site-answer-bare .bare-big, .site-answer-bare .bare-lead").first().waitFor();
-  await expect(page.getByText("Tell us what the robot should do, so we can build the simulation of your job.")).toHaveCount(0);
+  await expect(page.getByText("Tell us what the robot should do.")).toHaveCount(0);
   await expect(page.getByRole("form", { name: "Name the job" })).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
 
-// Review, 2026-11-12: the optional place question, with its private picture, beside the answer; the job keeps going.
-test("the place question shows its picture and sentence, This is right needs nothing more, and it never shows without one", async ({ page }) => {
+// The place question exists only for a simulation, which is switched off (owner, 2026-12-24): the page does not ask it, even
+// where an older job's status still carries one. Its answering flows, and the line beside earlier results, are covered with
+// the switch on in `client/tests/components/TaskDestinationChoice.test.tsx` (this spec runs the built page).
+test("the place question is not asked while simulation is off", async ({ page }) => {
   const { unexpected } = await mockJob(page, { evaluation: null });
-  await page.goto(`/capture-upload/${token}?video=existing`);
-  await page.locator(".site-answer-bare .bare-big, .site-answer-bare .bare-lead").first().waitFor();
-  await expect(page.getByRole("region", { name: "Where the object goes" })).toHaveCount(0);
-
-  const posted: unknown[] = [];
   const picture = "/api/website-destination-pictures/job-one/walkthrough-job-one/place.png?digest=sha256%3A" + "5".repeat(64) + "&expires=1&signature=" + "a".repeat(64);
   await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
     answer: readyAnswer, outlook: serverOutlookFor(readyAnswer, projectSimulationProof({ evaluation: [] as never, pick: null })),
-    destinationAnswered: posted.length > 0,
-    destinationChoice: posted.length ? null : { questionDigest: `sha256:${"3".repeat(64)}`, objectLabel: "Carton",
-      guessedCandidateId: "p0123456789abcdef", pictureUrl: picture,
-      candidates: [{ id: "p0123456789abcdef", place: "named_place" }, { id: "pfedcba9876543210", place: "surface_end" }] },
+    destinationChoice: { questionDigest: `sha256:${"3".repeat(64)}`, objectLabel: "Carton", guessedCandidateId: "p0123456789abcdef",
+      pictureUrl: picture, candidates: [{ id: "p0123456789abcdef", place: "named_place" }, { id: "pfedcba9876543210", place: "surface_end" }] },
     status: { decision: "footage_received", headline: "We have your recording.", operatorAction: null, missingViews: [], nextUpdateIso: null } } }));
-  // A 1x1 PNG stands in for the private frame; the page only ever asks the ticketed route for it.
-  await page.route("**/api/website-destination-pictures/**", route => route.fulfill({ contentType: "image/png",
-    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") }));
-  await page.route(`**/api/site-task-brief/${token}/task-target-choice`, route => {
-    posted.push(route.request().postDataJSON());
-    return route.fulfill({ json: { ok: true, choice: "confirm_guess" } });
-  });
-  await page.reload();
-  const region = page.getByRole("region", { name: "Where the object goes" });
-  await expect(region).toBeVisible();
-  await expect(region.getByText("In the simulation, the carton goes from where it starts to Place A. Is that right?")).toBeVisible();
-  await expect(region.getByRole("img")).toBeVisible();
-  await expect(region.getByText("Nothing is needed from you: your job keeps going either way.")).toBeVisible();
-  await region.getByRole("button", { name: "The place is wrong" }).click();
-  // Places are told apart by the letters the picture draws: never the Pipeline's words.
-  await expect(region.getByLabel("Place B")).toBeVisible();
-  await expect(region.getByText("Place A (our guess) is the one we use now.")).toBeVisible();
-  await region.getByRole("button", { name: "This is right" }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]).toEqual({ questionDigest: `sha256:${"3".repeat(64)}`, choice: { kind: "confirm_guess" } });
-  // The job's answer stays where it was; once answered, the page says only that.
-  await expect(page.getByRole("region", { name: "Where the object goes" }).getByRole("status"))
-    .toHaveText("We have your answer about where the object goes.");
-  await expect(page.getByRole("button", { name: "This is right" })).toHaveCount(0);
-  await expect(page.locator(".site-answer-bare")).toBeVisible();
+  await page.goto(`/capture-upload/${token}?video=existing`);
+  await page.locator(".site-answer-bare .bare-big, .site-answer-bare .bare-lead").first().waitFor();
+  await expect(page.getByRole("region", { name: "Where the object goes" })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(/simulat/i);
   expect(unexpected).toEqual([]);
 });
-
-// Review, 2026-11-12: the place answer changes nothing else on the page. The early trial's results are no longer shown
-// (2026-11-14), so no line about results tested before the correction is said either.
-for (const [name, evaluation, choice, predates, caveat] of [
-  ["results from before the correction", simulationRun, "other", true, false],
-  ["replacement results prepared with the corrected place", simulationRun, "other", false, false],
-  ["results, then the guess confirmed", simulationRun, "confirm", false, false],
-  ["another place chosen, no results yet", null, "other", false, false],
-] as const) {
-  test(`the place answer beside the result: ${name}`, async ({ page }) => {
-    const { unexpected } = await mockJob(page, { evaluation });
-    const posted: Array<{ choice: { kind: string } }> = [];
-    const picture = "/api/website-destination-pictures/job-one/walkthrough-job-one/place.png?digest=sha256%3A" + "5".repeat(64) + "&expires=1&signature=" + "a".repeat(64);
-    await page.route(`**/api/job-workflow/owner/${token}`, route => route.fulfill({ json: { ...workflow,
-      managedEvidence: evaluation ? [{ ...evaluation, ...(posted.length && predates ? { placeCorrectedSince: true } : {}) }] : [] } }));
-    await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
-      answer: readyAnswer, outlook: serverOutlookFor(readyAnswer, projectSimulationProof({ evaluation: (evaluation ? [evaluation] : []) as never, pick: null })),
-      destinationAnswered: posted.length > 0,
-      destinationChoice: posted.length ? null : { questionDigest: `sha256:${"3".repeat(64)}`, objectLabel: "Carton",
-        guessedCandidateId: "p0123456789abcdef", pictureUrl: picture,
-        candidates: [{ id: "p0123456789abcdef", place: "named_place" }, { id: "pfedcba9876543210", place: "surface_end" }] },
-      status: { decision: "footage_received", headline: "We have your recording.", operatorAction: null, missingViews: [], nextUpdateIso: null } } }));
-    await page.route("**/api/website-destination-pictures/**", route => route.fulfill({ contentType: "image/png",
-      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") }));
-    await page.route(`**/api/site-task-brief/${token}/task-target-choice`, route => {
-      posted.push(route.request().postDataJSON());
-      return route.fulfill({ json: { ok: true, choice: posted[0].choice.kind } });
-    });
-    await page.goto(`/capture-upload/${token}?video=existing`);
-    const region = page.getByRole("region", { name: "Where the object goes" });
-    await expect(region.getByRole("img")).toBeVisible();
-    const line = page.getByText("These results were tested with the place you have since corrected.");
-    await expect(line).toHaveCount(0);
-    if (choice === "other") {
-      await region.getByRole("button", { name: "The place is wrong" }).click();
-      await region.getByLabel("Place B").click();
-      await region.getByRole("button", { name: "Use this place" }).click();
-    } else await region.getByRole("button", { name: "This is right" }).click();
-    await expect(page.getByRole("region", { name: "Where the object goes" }).getByRole("status"))
-      .toHaveText("We have your answer about where the object goes.");
-    // The results the page shows, read again: the line follows their own revision.
-    await page.reload();
-    await expect(page.getByRole("region", { name: "Where the object goes" }).getByRole("status"))
-      .toHaveText("We have your answer about where the object goes.");
-    await expect(line).toHaveCount(caveat ? 1 : 0);
-    // Nothing else changes: no "updating", no superseded wording.
-    await expect(page.getByText(/updating this job|superseded/i)).toHaveCount(0);
-    expect(unexpected).toEqual([]);
-  });
-}
 
 /** The withdrawn and before-the-video modes of the same job, as the server sends them; registered after mockJob, so they win. */
 async function mockMode(page: Page, mode: "withdrawn" | "film") {
@@ -414,7 +342,7 @@ const RHYTHM_STATES: Array<{ name: string; evaluation: unknown; hash?: string; m
   { name: "none finished, with the set-up notice", evaluation: allZeroEvaluation },
   { name: "none finished", evaluation: { ...allZeroEvaluation, outcomeCaveat: undefined, screening: { ...allZeroEvaluation.screening!, setupNotes: [] } } },
   { name: "early trial running", evaluation: preparingEvaluation },
-  { name: "simulation being built", evaluation: { ...preparingEvaluation, screening: { candidates: [] } } },
+  { name: "job being prepared", evaluation: { ...preparingEvaluation, screening: { candidates: [] } } },
   { name: "the details menu", evaluation: simulationRun, hash: "#details" },
 ];
 for (const state of RHYTHM_STATES) {
@@ -427,7 +355,6 @@ for (const state of RHYTHM_STATES) {
     await page.locator(state.mode === "withdrawn" ? ".bare-withdrawn [role=status]" : state.mode === "film" ? ".bare-upload-alt"
       : state.hash === "#details" ? "h1:text-is('Details')" : state.hash ? ".site-answer-details h1"
       : ".site-answer-bare .bare-big, .site-answer-bare .bare-lead").first().waitFor();
-    if (!state.hash && state.evaluation) await page.locator(".site-answer-bare h2.bare-label", { hasText: /^Simulation of your site$/ }).waitFor();
     if (state.hash === "#details/test") await page.getByRole("region", { name: "Ranked", exact: true }).waitFor();
     const found = await bareRhythmFindings(page);
     expect(found.blocks).toBeGreaterThanOrEqual(3);

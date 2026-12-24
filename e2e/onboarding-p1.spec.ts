@@ -322,17 +322,18 @@ test("free beta does not restore paid checkout controls after a reload", async (
 
 test("site owner sees where the job stands before optional account saving", async ({ page }) => {
   const mutations = await fixtures(page);
-  // Fullshift runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
+  // Simulation is switched off (owner, 2026-12-24): a job with its video reads as posted, and no 3D view is offered even
+  // where the status still carries its address.
   await page.route("**/api/site-task-brief/*/status", route => route.fulfill({ json: {
-    ok: true, status: { decision: "assessing", headline: "The simulation of your site is ready. Nothing is needed from you.", operatorAction: null, missingViews: [], nextUpdateIso: null },
+    ok: true, status: { decision: "assessing", headline: "Your job is posted for approved deployment companies. Nothing is needed from you.", operatorAction: null, missingViews: [], nextUpdateIso: null },
     claimUrl: "/sign-in?claim=owner-fixture", sceneViewUrl: "https://scene.example.test/view/owner-scene",
   } }));
   await page.goto("/capture-upload/owner-fixture");
-  await expect(page.getByText("The simulation of your site is ready. Nothing is needed from you.")).toBeVisible();
+  await expect(page.getByText("Your job is posted for approved deployment companies. Nothing is needed from you.")).toBeVisible();
   const optionalAccount = page.locator("summary").getByText("Save to my account", { exact: true });
   await expect(optionalAccount).toBeVisible();
   await expect(page.getByRole("link", { name: "Save to my account", exact: true })).toBeHidden();
-  await expect(page.getByRole("link", { name: "View the simulation of your site" })).toHaveAttribute("href", "https://scene.example.test/view/owner-scene");
+  await expect(page.locator('a[href*="scene.example.test"]')).toHaveCount(0);
   await optionalAccount.click();
   await expect(page.getByRole("link", { name: "Save to my account", exact: true })).toHaveAttribute("href", "/sign-in?claim=owner-fixture");
   expect(mutations).toEqual([]);
