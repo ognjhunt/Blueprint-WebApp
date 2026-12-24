@@ -17,7 +17,8 @@
  */
 import { authAdmin, dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
-import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
+import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, deliverOutboxRow } from "./captureOutbox";
+import { trackBackgroundWork } from "./gracefulShutdown";
 import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
 import { createAccountSignInToken, readAccountSignInTokenForRenewal, verifyAccountSignInToken } from "./request-review-auth";
 import { accessRecordId, normalizeAccessEmail, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
@@ -73,15 +74,15 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
   const recordId = accessRecordId(address);
   const recordRef = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(recordId);
   const slot = Math.floor(nowMs / RESEND_WINDOW_MS);
-  await store.runTransaction(async (tx) => {
+  const queued = await store.runTransaction<string | null>(async (tx) => {
     const record = (await tx.get(recordRef)).data() as RobotTeamAccessRecord | undefined;
-    if (!approved(record) || normalizeAccessEmail(record.email) !== address) return;
+    if (!approved(record) || normalizeAccessEmail(record.email) !== address) return null;
     // The slot's row, or the next one after it whose link is spent. The row keeps its link's id: a sent row has no body.
     let outboxId = `robot_team_sign_in_link:${recordId}:${slot}`;
     let outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
     for (let row = await tx.get(outboxRef); row.exists; row = await tx.get(outboxRef)) {
       const linkId = row.data()?.linkId;
-      if (typeof linkId !== "string" || !(await tx.get(store.collection(SIGN_IN_LINK_USES).doc(linkId))).exists) return;
+      if (typeof linkId !== "string" || !(await tx.get(store.collection(SIGN_IN_LINK_USES).doc(linkId))).exists) return null;
       outboxId = `${outboxId}:${linkId}`;
       outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
     }
@@ -91,7 +92,10 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
     tx.create(outboxRef, { ...buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
       kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }),
       linkId: verifyAccountSignInToken(token)!.jti });
+    return outboxId;
   });
+  // Sent now, not on the next pump pass. Not awaited: the answer takes the same time whether the address is known.
+  if (queued) void trackBackgroundWork(deliverOutboxRow(queued)).catch(() => undefined);
 }
 
 /**

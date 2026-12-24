@@ -12,6 +12,7 @@
  * any job page (`siteLinkEmailLimit.ts`). A job counts only as the list shows it (`posterOwnsJob`: the address's keyed
  * hash, a site's job, not withdrawn, not an internal test job). Nothing logs the address or whether it has jobs.
  */
+import { trackBackgroundWork } from "./gracefulShutdown";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { checkEmail } from "../../client/src/lib/emailAddress";
 import { logger } from "../logger";
@@ -55,12 +56,13 @@ async function emailYourJobs(input: { email: unknown; network: string; fleet?: b
   if (!requestId) return;
   const giveBack = await takeSiteLinkEmail(checked.email);
   if (!giveBack) return;
-  const { deliverOutbox, enqueueOutbox } = await import("./captureOutbox");
+  const { deliverOutboxRow, enqueueOutbox } = await import("./captureOutbox");
   // The key the job page's "Your jobs" press uses for this job: an ask here and a press there in the same twenty minutes
   // are one email.
   const slot = `${at.toISOString().slice(0, 13)}-${Math.floor(at.getUTCMinutes() / 20)}`;
+  const rowKey = `${requestId}:your_jobs:${slot}`;
   const { enqueued } = await enqueueOutbox({
-    idempotencyKey: `${requestId}:your_jobs:${slot}`,
+    idempotencyKey: rowKey,
     requestId,
     kind: "your_jobs",
     to: checked.email,
@@ -71,5 +73,5 @@ async function emailYourJobs(input: { email: unknown; network: string; fleet?: b
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
   if (!enqueued) { await giveBack(); return; }
-  void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
 }

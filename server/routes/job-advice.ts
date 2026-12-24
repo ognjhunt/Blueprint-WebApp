@@ -14,11 +14,27 @@ import { productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { getUsableOpenAiApiKey } from "../utils/openaiApiHost";
 import { adviceRequest, getJobAdvice, reviewFailure } from "../utils/jobAdvice";
 import { beginJobCheck } from "../utils/jobCheckArchive";
+import { sendRateLimitedOpsAlert } from "../utils/opsProcessAlerts";
 
 export { adviceRequest, getJobAdvice };
 const router = Router();
 // No request or daily limits: owner decision, 2026-12-18. The OpenAI
-// project's own spend limit is the only cap on provider cost.
+// project's own spend limit is the only cap on provider cost. So ops are told
+// (counts only, never a visitor's words) when that money is gone and when this
+// process runs far more checks than people would. Nobody is refused.
+const CHECKS_AN_HOUR_ALERT = 500;
+// With no Slack webhook there is nobody to tell, and the check's own log line already says why it failed.
+const tellOps = (key: string, message: string) => {
+  if (process.env.SLACK_WEBHOOK_URL) void sendRateLimitedOpsAlert(key, message);
+};
+let checkHour = 0;
+let checksThisHour = 0;
+function countPaidCheck() {
+  const hour = Math.floor(Date.now() / 3_600_000);
+  if (hour !== checkHour) { checkHour = hour; checksThisHour = 0; }
+  if (++checksThisHour > CHECKS_AN_HOUR_ALERT) tellOps("job_check_volume",
+    `:warning: Fullshift job check: more than ${CHECKS_AN_HOUR_ALERT} paid checks started this hour. None are refused; check the OpenAI spend.`);
+}
 router.post("/", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const input = adviceRequest.safeParse(req.body);
@@ -58,6 +74,7 @@ router.post("/", async (req, res) => {
   const { flags, telemetry } = check;
   const start = performance.now();
   let advice;
+  countPaidCheck();
   try {
     advice = await getJobAdvice(input.data.task, controller.signal, undefined, flags, telemetry, seen ?? undefined);
   } catch (error) {
@@ -68,6 +85,8 @@ router.post("/", async (req, res) => {
     if (controller.signal.aborted) return;
     const timeout = failure.reason === "timeout";
     logger.warn({ event: "job_review_failed", timeout, ...failure }, "Job review unavailable");
+    if (failure.reason === "quota" || failure.reason === "credits") tellOps("job_check_provider_exhausted",
+      `:rotating_light: Fullshift job check is down for every visitor: OpenAI says ${failure.reason}. Check the project's limit and billing.`);
     return res.sendStatus(timeout ? 504 : 503);
   }
   void check.finish({ advice });

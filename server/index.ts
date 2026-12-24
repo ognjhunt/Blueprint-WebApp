@@ -184,26 +184,6 @@ const publicJobPagesLimiter = createRateLimiter({
 // Node's server-wide requestTimeout is off (see createServer below); this keeps 300 s everywhere but the video upload.
 app.use(createRequestBodyDeadline());
 app.use("/__/auth", firebaseAuthProxy);
-const defaultBodyLimit = env.API_BODY_LIMIT || "1mb";
-// An app capture bundle plan lists every file of one Raw V3.2 recording — a
-// few thousand depth and confidence maps — so that one route parses with room
-// for it. Everything else keeps the default below.
-app.use(
-  /^\/api\/self-capture\/uploads\/[^/]+\/bundle$/,
-  express.json({ limit: process.env.SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT || "8mb", verify: captureRawBody }),
-);
-// Bound even chunked measurement bodies and avoid retaining a second, raw copy.
-app.post("/api/measurement", ...measurementRequestGuard);
-app.use(captureOwnerRawBody);
-app.use(websitePreparationRawBody);
-const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });
-app.use((req, res, next) => {
-  const admitted = req as Request & { captureOwnerBodyAdmitted?: boolean; websitePreparationBodyAdmitted?: boolean };
-  if (admitted.captureOwnerBodyAdmitted || admitted.websitePreparationBodyAdmitted) return next();
-  return defaultJsonBody(req, res, next);
-});
-app.use(express.urlencoded({ extended: false, limit: defaultBodyLimit }));
-
 const cspDirectives = buildContentSecurityPolicy({
   isProduction,
   recaptchaEnterprise: Boolean(process.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()),
@@ -260,6 +240,13 @@ app.use((req, res, next) => {
   next();
 });
 
+// No API answer is stored by a browser or the CDN unless its route says so: an edge that caches by file extension would
+// otherwise keep an error for a while. A route's own Cache-Control replaces this one.
+app.use(["/api", "/v1"], (_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
+
 // Apply the baseline limiter to API-style routes without throttling public page loads.
 const apiLimiters = apiRateLimiters();
 app.use("/api", apiLimiters);
@@ -268,6 +255,19 @@ app.use("/v1", apiLimiters);
 // Stricter limiters for sensitive routes
 app.use("/api/auth", authLimiter);
 
+// Bodies are read only now: after the security headers, CORS and the limits, so a refused address costs no parsing.
+const defaultBodyLimit = env.API_BODY_LIMIT || "1mb";
+// Bound even chunked measurement bodies and avoid retaining a second, raw copy.
+app.post("/api/measurement", ...measurementRequestGuard);
+app.use(captureOwnerRawBody);
+app.use(websitePreparationRawBody);
+const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });
+app.use((req, res, next) => {
+  const admitted = req as Request & { captureOwnerBodyAdmitted?: boolean; websitePreparationBodyAdmitted?: boolean };
+  if (admitted.captureOwnerBodyAdmitted || admitted.websitePreparationBodyAdmitted) return next();
+  return defaultJsonBody(req, res, next);
+});
+app.use(express.urlencoded({ extended: false, limit: defaultBodyLimit }));
 
 // Sliding-window 5xx rate alert (Slack, rate-limited). Health probes are
 // excluded: a 503 from /health/ready is readiness, reported separately.

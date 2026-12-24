@@ -210,8 +210,8 @@ server-side Places API (New) on its billing-enabled project. **Never copy a
 private Gemini key into a `VITE_` variable.** The browser path uses only the
 explicitly configured browser Maps key and never receives a server secret.
 
-Both Google paths use session tokens and structured country details, a 150 ms
-debounce, bounded provider waits, and keyless Photon/manual fallback if Google
+Both Google paths use session tokens and structured country details, a 300 ms
+debounce from three characters, bounded provider waits, and keyless Photon/manual fallback if Google
 is unavailable. The server path validates and rate-limits address queries,
 omits address/session parameters from app logs, and returns `Cache-Control:
 no-store` with only sanitized failure codes for diagnosing configuration.
@@ -241,8 +241,7 @@ site's full-page intake links; camera policy stays scoped to capture upload.
 
 App bundle uploads through the capture link take optional limits:
 `SELF_CAPTURE_MAX_BUNDLE_FILES` (20000), `SELF_CAPTURE_MAX_BUNDLE_BYTES`
-(2 GiB), `SELF_CAPTURE_MAX_BUNDLE_SIDECAR_BYTES` (256 MiB) and
-`SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT` (`8mb`). The browser recorder keeps
+(2 GiB) and `SELF_CAPTURE_MAX_BUNDLE_SIDECAR_BYTES` (256 MiB). The browser recorder keeps
 `SELF_CAPTURE_MAX_UPLOAD_BYTES` (1,000,000,000 bytes by default since
 2026-12-02, what frame extraction reads inline; the browser checks a chosen
 file against the same default before sending it) and
