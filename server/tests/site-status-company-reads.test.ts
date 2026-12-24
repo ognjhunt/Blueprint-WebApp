@@ -75,7 +75,8 @@ const SITE_EMAIL = "owner@site-reads.example";
  */
 // 46 from 2026-12-08: one query of the deployments agreed on Fullshift for each of the five cards the page shows (two applicants, three offers), however many companies are approved.
 // 42 from 2026-12-24: the job's screened words are read with one query, not one per status (two empty queries fewer for each of its two reads of them).
-const STATUS_READS_BESIDE_SENDS = 42;
+// 37 from 2026-12-24: each shown company's agreed count is kept a few minutes (`sharedReadByKey`): five counts fewer.
+const STATUS_READS_BESIDE_SENDS = 37;
 const sha = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 
 function company(tag: string) {
@@ -211,6 +212,7 @@ describe("one status read of the site's job page", () => {
     for (const count of [50, 500]) expect(reads[count].byCollection[SENDS]).toBe(4);
     expect(reads[500].total).toBe(reads[50].total);
     expect(reads[500].total - reads[500].byCollection[SENDS]).toBe(STATUS_READS_BESIDE_SENDS);
+    expect(reads[500].byCollection.deploymentAgreements ?? 0).toBe(0);
     expect(reads[500].byCollection.robotTeamAccess).toBeLessThanOrEqual(5);
     expect(reads[500].byCollection.pilotOffers ?? 0).toBe(0);
   }, 120_000);

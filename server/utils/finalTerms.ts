@@ -32,6 +32,7 @@ import {
   agreementListable, agreementShowsEnding, currentRunOf, currentStopOf, deploymentMarksOf, problemsShownOf, reviewShownOf, storedVersionsOf, viewOfVersion,
   type StoredFinalTermsVersion,
 } from "./finalTermsRecord";
+import { sharedReadByKey } from "./sharedRead";
 import {
   MIN_ANSWERS_SHOWN, agreedEndMs, recordedLine, reviewRevealed, reviewRevealedAtMs, sanitizeDeploymentReviews, stoppedReading, type StoppedEarlyReason,
   type StoppedEnding, type StoppedRecord,
@@ -234,7 +235,7 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
   const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId);
   const agreementRef = store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).doc(agreementId(input.requestId, companyId));
-  return store.runTransaction(async (tx): Promise<AnswerFinalTermsResult> => {
+  const result = await store.runTransaction(async (tx): Promise<AnswerFinalTermsResult> => {
     const [job, introSnap, companySnap] = [await tx.get(jobRef), await tx.get(introRef),
       await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))];
     const record = job.data(), intro = introSnap.data();
@@ -290,6 +291,8 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
     }
     return { ok: true, answer: wanted };
   });
+  agreedCounts.forget(companyId);
+  return result;
 }
 
 /* ------------------------------------------------------------------------------------------------ marks */
@@ -559,9 +562,12 @@ export async function siteAgreedCount(record: Data): Promise<number> {
   return ids.size;
 }
 
+/** The count on a site's cards, read on every poll of its page, so kept a few minutes; forgotten when one is agreed. */
+const agreedCounts = sharedReadByKey(deploymentCountOf, 5 * 60_000);
+
 /** What a site's card says of a company: its count, and its public page's path when it is listed; null for none. */
 export async function deploymentsAgreedFor(companyId: string): Promise<DeploymentsAgreed | null> {
-  const count = await deploymentCountOf(companyId);
+  const count = await agreedCounts.get(companyId);
   if (count < 1) return null;
   const store = requireDb();
   const { ROBOT_TEAM_ACCESS_COLLECTION } = await import("./robotTeamEarlyAccess");
