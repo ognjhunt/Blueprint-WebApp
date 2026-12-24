@@ -250,4 +250,8 @@ it("sends a private fleet link on explicit request even without a job", async ()
   expect(row?.subject).toMatch(/fleet/);
   const token = row?.body.match(/your-jobs\/([^?]+)\?fleet=1/)?.[1] ?? "";
   expect(openPosterJobsToken(token)?.posterKey).toBe(posterEmailKey(NEITHER));
+  const { renderBrandedEmailHtml } = await import("../utils/emailLayout");
+  const html = renderBrandedEmailHtml({ subject: row!.subject, text: row!.body });
+  expect(html).toContain("Open your fleet");
+  expect(html).not.toContain("Open your job page");
 });

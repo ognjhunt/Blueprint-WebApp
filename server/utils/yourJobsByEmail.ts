@@ -66,7 +66,7 @@ async function emailYourJobs(input: { email: unknown; network: string; fleet?: b
     to: checked.email,
     subject: input.fleet ? "Your fleet on Fullshift" : YOUR_JOBS_EMAIL_SUBJECT,
     body: input.fleet
-      ? `This private link opens your fleet and any jobs at this email address for 30 days. Please don’t forward it.\n\n${posterJobsUrlFor(key)}?fleet=1`
+      ? `This private link opens your fleet and any jobs at this email address for 30 days. Please don’t forward it.\n\nOpen your fleet:\n${posterJobsUrlFor(key)}?fleet=1`
       : [YOUR_JOBS_EMAIL_LINE, `Open all your jobs:\n${posterJobsUrlFor(key)}`].join("\n\n"),
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
