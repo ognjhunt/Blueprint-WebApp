@@ -33,7 +33,7 @@ import { notifyOwnerOfApplication } from "../utils/ownerApplicationNotice";
 import { checkNewCompanyApplication } from "../utils/companyCheck";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
 import { allowedArrivalSource } from "../../client/src/lib/arrivalSource";
-import { clientIp } from "../utils/clientIp";
+import { clientIpRateLimitKey } from "../utils/clientIp";
 import { APPLICATION_NAME_HOLDS_CONTACT, APPLICATION_WEBSITE_NOT_OWN, applicantNameHoldsContactDetails, applicantWebsiteProblem,
   applicantWebsiteWithScheme }
   from "../../client/src/lib/companyApplicant";
@@ -121,7 +121,7 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
   // The same answer for every application from an address over its day, decided or not, so it reveals nothing.
   const { consumeDailyCaps } = await import("../utils/durableDailyCaps");
   const admitted = await consumeDailyCaps({ scope: "company_application", failClosed: false,
-    caps: [{ name: "company_application_address", limit: APPLICATIONS_PER_ADDRESS_DAILY, subject: clientIp(req) }],
+    caps: [{ name: "company_application_address", limit: APPLICATIONS_PER_ADDRESS_DAILY, subject: clientIpRateLimitKey(req) }],
     idempotencyKey: parsed.data.email.trim().toLowerCase() });
   if (!admitted.allowed) {
     res.set("Retry-After", String(admitted.retryAfterSeconds));
@@ -226,12 +226,12 @@ router.post("/email-link", applyLimiter, (req: Request, res: Response) => {
   if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address.", code: "email_link_request_invalid" });
   if (parsed.data.fleet) {
     res.status(202).json({ ok: true, message: "Check your inbox for a private link to your fleet." });
-    emailYourJobsSoon({ email: parsed.data.email, network: String(req.ip ?? ""), fleet: true });
+    emailYourJobsSoon({ email: parsed.data.email, network: clientIpRateLimitKey(req), fleet: true });
     return;
   }
   res.status(202).json(EMAIL_ME_A_LINK_ANSWER_BODY);
-  // The network the "Your jobs" email has always been counted by (`routes/your-jobs.ts` read `req.ip`).
-  emailMeALinkSoon({ email: parsed.data.email, network: String(req.ip ?? ""), job: signInLinkJobOf(parsed.data.next) });
+  // The network the "Your jobs" email has always been counted by.
+  emailMeALinkSoon({ email: parsed.data.email, network: clientIpRateLimitKey(req), job: signInLinkJobOf(parsed.data.next) });
 });
 
 const signInLinkRedeemSchema = z.object({ link: z.string().min(1).max(2000) }).strict();

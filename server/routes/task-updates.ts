@@ -10,6 +10,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { logger } from "../logger";
 import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
+import { clientIpRateLimitKey } from "../utils/clientIp";
 import { changeSchema } from "../utils/taskUpdateChanges";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
 import { BARRIERS } from "../../client/src/lib/taskUpdates";
@@ -50,7 +51,7 @@ async function padded<T>(action: Promise<T>) {
 const waitlist = z.strictObject({ request: waitlistSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional() });
 router.post("/waitlist", handle(async (req, res) => {
   const { request, reviewPermission } = waitlist.parse(req.body);
-  const result = await padded(joinWaitlist(request, req.ip || "unknown", isQaRequest(req)));
+  const result = await padded(joinWaitlist(request, clientIpRateLimitKey(req), isQaRequest(req)));
   if (result.limited) {
     res.set("Retry-After", String(result.retryAfterSeconds));
     return res.status(429).json({ ok: false, code: result.network ? "network_limit" : "daily_limit" });
@@ -67,7 +68,7 @@ router.post("/waitlist", handle(async (req, res) => {
 // Old tabs can still finish a code they requested. The waitlist never enters this flow.
 router.post("/request", handle(async (req, res) => {
   const input = requestSchema.parse(req.body);
-  await padded(requestUpdate(input, req.ip || "unknown", isQaRequest(req)).then(id => {
+  await padded(requestUpdate(input, clientIpRateLimitKey(req), isQaRequest(req)).then(id => {
     if (id && !demoUpdatesEnabled()) recordOutcome(req, res, "email_requested", id);
   }));
   // Same receipt for suppressed, duplicate, capped and new addresses.
@@ -101,7 +102,7 @@ router.post("/withdraw-new", handle(async (req, res) => {
 router.post("/manage-link", handle(async (req, res) => {
   if (taskMailPaused()) return res.status(503).json({ ok: false, mailPaused: true });
   const { token } = stopToken.parse(req.body);
-  const queued = await padded(requestEditLink(token, req.ip || "unknown"));
+  const queued = await padded(requestEditLink(token, clientIpRateLimitKey(req)));
   res.status(queued ? 202 : 409).json({ ok: queued });
 }));
 router.post("/open-edit", handle(async (req, res) => {

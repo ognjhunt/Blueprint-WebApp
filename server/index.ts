@@ -85,19 +85,19 @@ const app = express();
 const isProduction = process.env.NODE_ENV === "production";
 
 /**
- * Render terminates TLS at its own proxy, so every request arrives from
- * loopback with the real client address in `X-Forwarded-For`. Without proxy
- * trust, `req.ip` is `127.0.0.1` for everybody — which does not merely make the
- * logs useless, it collapses every per-IP rate limit into a single shared
+ * Render terminates TLS at its own proxy, behind Cloudflare, so every request
+ * arrives from loopback with the addresses it came through in
+ * `X-Forwarded-For`. Without proxy trust, `req.ip` is `127.0.0.1` for
+ * everybody, which collapses every per-IP rate limit into a single shared
  * bucket. Trusting the whole chain (`true`) is the opposite failure:
  * `X-Forwarded-For` is client-supplied, so anyone could present whatever
  * address gets them a fresh quota.
  *
  * The hop count lives in server/utils/clientIp.ts (BLUEPRINT_TRUST_PROXY_HOPS,
- * default 1 in production, optional CF-Connecting-IP opt-in) so it can be
- * corrected from evidence without a code change; DEPLOYMENT.md says how to
- * confirm it against a real request. pinClientIp then makes `req.ip` the
- * resolved address for every limiter, log line and route that reads it.
+ * default 1 in production; the visitor is then read from CF-Connecting-IP) so
+ * it can be corrected from evidence without a code change; DEPLOYMENT.md says
+ * how to confirm it against a real request. pinClientIp then makes `req.ip` the
+ * resolved address for every limiter and route that reads it.
  */
 const clientIpConfig = resolveClientIpConfig();
 if (clientIpConfig.invalidHopsValue) {
@@ -274,7 +274,7 @@ app.use("/api/auth", authLimiter);
 const serverErrorRateMonitor = createServerErrorRateMonitor();
 
 // Request tracking middleware
-app.use(trackRequests({ monitor: serverErrorRateMonitor, clientIpConfig }));
+app.use(trackRequests({ monitor: serverErrorRateMonitor }));
 
 (async () => {
   registerRoutes(app);

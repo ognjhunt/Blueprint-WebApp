@@ -1,8 +1,9 @@
 /**
  * Who is this request from?
  *
- * Every per-IP rate limit and every request log line depends on the answer,
- * and the answer depends on the proxies between the visitor and this process.
+ * Every per-IP rate limit depends on the answer, and the answer depends on the
+ * proxies between the visitor and this process. An address is never logged,
+ * and is kept in a record only as `clientIpHash`.
  * Render sits behind Cloudflare: Cloudflare sets `CF-Connecting-IP` to the
  * visitor, and Render's proxy appends the peer it saw, a Cloudflare address,
  * to `X-Forwarded-For`. So the trusted hops give Cloudflare's address for
@@ -29,6 +30,7 @@ import type { Request } from "express";
 import { ipKeyGenerator } from "express-rate-limit";
 import { isIP } from "node:net";
 import { isCloudflareAddress } from "./cloudflareNetworks";
+import { dailyCapSubjectKey } from "./dailyCapSubjectKey";
 
 const MAX_TRUSTED_HOPS = 5;
 
@@ -91,8 +93,9 @@ export function clientIp(req: Request, config: ClientIpConfig = resolveClientIpC
 }
 
 /**
- * Rate-limit key for express-rate-limit. Keeps the library's IPv6 /56
- * grouping, so one IPv6 allocation cannot rotate through addresses for quota.
+ * The key every per-visitor limit counts by, express-rate-limit's and the
+ * daily caps. Keeps the library's IPv6 /56 grouping, so one IPv6 allocation
+ * cannot rotate through addresses for quota.
  */
 export function clientIpRateLimitKey(req: Request): string {
   const ip = clientIp(req);
@@ -100,9 +103,22 @@ export function clientIpRateLimitKey(req: Request): string {
 }
 
 /**
+ * The address as a record keeps it: under the server's own key, because the
+ * four billion IPv4 addresses are quickly tried against a plain hash. Null when
+ * the server has no key.
+ */
+export function clientIpHash(req: Request): string | null {
+  try {
+    return dailyCapSubjectKey("record_address", clientIp(req)).slice(0, 16);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Make `req.ip` itself the resolved address for the rest of the request, so
- * every limiter that uses express-rate-limit's default key, every log line and
- * every route reading `req.ip` agree with clientIp().
+ * every limiter that uses express-rate-limit's default key and every route
+ * reading `req.ip` agree with clientIp().
  */
 export function pinClientIp(config: ClientIpConfig = resolveClientIpConfig()) {
   return (req: Request, _res: unknown, next: () => void) => {
@@ -116,7 +132,6 @@ export type ClientIpSample = {
   event: "client_ip_resolution_sample";
   trustProxyHops: number;
   trustCfConnectingIp: boolean;
-  resolvedIp: string;
   resolvedIsCloudflare: boolean;
   forwardedForEntries: number;
   resolvedIsLeftmostForwardedFor: boolean;
@@ -127,10 +142,9 @@ export type ClientIpSample = {
 
 /**
  * One structured line describing how a forwarded request was resolved, so the
- * hop count can be checked against reality without logging the whole header
- * chain. Compare `resolvedIp` with your own public address after making one
- * request. `resolvedIsCloudflare` true means the visitor was not found behind
- * Cloudflare.
+ * hop count can be checked against reality without logging anybody's address.
+ * `cfConnectingIpMatchesResolved` true means the visitor was found;
+ * `resolvedIsCloudflare` true with it false means they were not.
  */
 export function describeClientIpResolution(
   req: Request,
@@ -146,7 +160,6 @@ export function describeClientIpResolution(
     event: "client_ip_resolution_sample",
     trustProxyHops: config.trustProxyHops,
     trustCfConnectingIp: config.trustCfConnectingIp,
-    resolvedIp,
     resolvedIsCloudflare: isCloudflareAddress(resolvedIp),
     forwardedForEntries: forwarded.length,
     resolvedIsLeftmostForwardedFor:

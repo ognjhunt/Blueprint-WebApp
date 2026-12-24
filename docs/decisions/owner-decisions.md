@@ -33,6 +33,9 @@ the ads start on January 4, 2027.
 - **Approximate place** (country, state, city) is looked up on our own server and
   the address is not kept. It is off until `FULLSHIFT_VISIT_LOCATION=on` and the
   Privacy Policy version that says so has taken effect.
+- **Request logs name nobody.** The server now sees each visitor's own address, for
+  its limits and this report. A request's log line no longer holds an address or a
+  browser name, and a job keeps the address it was posted from only as a keyed hash.
 
 ## 2026-12-23: the signup notice covers questions and progress (owner)
 

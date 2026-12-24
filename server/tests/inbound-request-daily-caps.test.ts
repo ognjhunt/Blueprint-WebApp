@@ -178,6 +178,15 @@ describe("durable daily intake caps", () => {
     expect(counters).not.toContain("ip-a@site.test");
   });
 
+  it("counts one IPv6 allocation as one network, whichever of its addresses is used", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT", "1");
+    const started = await start(); server = started.server;
+    expect((await started.post(site("six-a", "six-a@site.test"), "2001:4860:1234:5600::1")).status).toBe(201);
+    const again = await started.post(site("six-b", "six-b@site.test"), "2001:4860:1234:5600:9:9:9:9");
+    expect(again.status).toBe(429);
+    expect((await again.json()).code).toBe("intake_ip_daily_limit");
+  });
+
   // Stress test I-5 (owner-approved, 2026-11-30): the 15-minute limit on one address answered "You have started several
   // jobs in the last few minutes", which tells a stranger the address just started jobs. It now says what the
   // 15-minute limit on one network says.
