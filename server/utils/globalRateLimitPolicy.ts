@@ -17,6 +17,9 @@ export function isSignedBulkRoute(pathname: string) {
 /** A visit measurement has a limit of its own (`routes/measurement.ts`), so counting visits never spends the site's. */
 const isMeasurement = (path: string, method: string) => method === "POST" && /^\/measurement\/?$/i.test(path);
 
+/** A browser's error report has a small limit of its own, so a page stuck on an error never spends the site's. */
+const isErrorReport = (path: string, method: string) => method === "POST" && /^\/errors\/?$/i.test(path);
+
 export function createRateLimiter({
   windowMs,
   limit,
@@ -52,7 +55,8 @@ export function apiRateLimiters() {
   const limit = Number(process.env.RATE_LIMIT_MAX ?? 300);
   return [
     createRateLimiter({ windowMs, limit, prefix: "rl:global:",
-      skip: (path, method) => isSignedBulkRoute(path) || isMeasurement(path, method) }),
+      skip: (path, method) => isSignedBulkRoute(path) || isMeasurement(path, method) || isErrorReport(path, method) }),
     createRateLimiter({ windowMs, limit: limit * 10, prefix: "rl:signed:", skip: (path) => !isSignedBulkRoute(path) }),
+    createRateLimiter({ windowMs: 60_000, limit: 30, prefix: "rl:errors:", skip: (path, method) => !isErrorReport(path, method) }),
   ];
 }
