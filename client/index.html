@@ -38,49 +38,48 @@
         history.replaceState(state, "", location.pathname + location.hash);
       } catch (_) { /* The form can still read an unmodified link. */ }
     })();</script>
-    <!-- A button pressed before the app is running would be dead, or the browser would send the form itself: a
-         reload that loses the typed words and the address's tags, or "Not Found". The press is held and made once
-         when the app is live (client/src/app/earlyPresses.tsx). Links and <summary> work on their own. If the
-         page's script cannot load (or has not after 30 s), a press says so and the words stay.
-         A link from an email (saved answers, a new offer, stop updates) opens a page of its own at /post, so the form
-         built there is hidden until that page is drawn (the style below, and main.tsx draws it afresh). -->
+    <!-- Presses made before the app runs, held and made once when it is live: see client/src/app/earlyPresses.tsx. The style
+         hides the form built at /post while a link from an email opens a page of its own there. -->
     <style>html[data-own-page] #root{visibility:hidden}html[data-own-page] body::before{content:"Opening your link\2026";position:fixed;top:40%;left:0;right:0;text-align:center}</style>
     <script>(function () {
       var held = null, note = null, failed = false, types = ["click", "submit", "input"];
       var page = document.documentElement;
       // The script above has taken the first two kinds of link out of the address; stop updates stays in it.
-      var own = Boolean(window.__fullshiftPrivateEdit || window.__fullshiftReview ||
+      // Such a link waits for its page from the start; anyone else once they press.
+      var waits = Boolean(window.__fullshiftPrivateEdit || window.__fullshiftReview ||
         (/^\/(post|contact\/site-operator)\/?$/i.test(location.pathname) && location.hash === "#stop-updates"));
-      if (own) page.setAttribute("data-own-page", "");
-      // An element React has taken up already answers for itself.
-      function waiting(node) { for (var key in node) if (key.indexOf("__reactProps") === 0) return false; return true; }
+      if (waits) page.setAttribute("data-own-page", "");
+      // React has taken the element up and answers for it.
+      function live(node) { for (var key in node) if (key.indexOf("__reactProps") === 0) return true; return false; }
       function say() {
-        if (!failed || !(held || own) || note) return;
+        if (!failed || !waits || note) return;
         note = document.createElement("p");
         note.setAttribute("role", "alert");
         note.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99;margin:0;padding:12px 16px;background:#111;color:#fff;border-radius:8px";
         note.textContent = "This page did not finish loading. Reload it to try again.";
         document.body.appendChild(note);
       }
+      function drop() { held = null; }
       function hear(event) {
-        // Words written after the press: they were still writing, so it is not made for them.
-        if (event.type === "input") { held = null; return; }
-        var submit = event.type === "submit";
-        var el = submit ? event.submitter || event.target : event.target.closest && event.target.closest("button");
-        var owner = submit ? event.target : el;
-        if (!el || !owner.closest("#root") || !waiting(owner)) return;
+        // Words typed, a link followed, or a press React answers, after the one held: that one is not made any more.
+        if (event.type === "input") return drop();
+        var submit = event.type === "submit", el = event.target;
+        if (!submit) el = el.closest && el.closest("button,a[href]");
+        if (!el || !el.closest("#root")) return;
+        if (el.tagName === "A" || live(el)) return drop();
+        // Nothing else hears it now, so it is answered and counted once: when it is made.
+        event.stopImmediatePropagation();
         if (submit) event.preventDefault();
-        held = el;
+        // Safari before 15.4 does not name the button, which its click has just left here.
+        held = submit ? event.submitter || (held && held.form === el ? held : el) : el;
+        waits = true;
         say();
       }
-      // React can take the element up during the press and answer it then: that press is not made a second time.
-      addEventListener("click", done);
-      addEventListener("submit", done);
-      function done() { if (held && !waiting(held)) held = null; }
       function fail() { failed = true; page.removeAttribute("data-own-page"); say(); }
       function clear() { clearTimeout(timer); if (note) note.remove(); note = null; failed = false; }
       var timer = setTimeout(fail, 30000);
       types.forEach(function (type) { document.addEventListener(type, hear, true); });
+      addEventListener("pagehide", drop);
       addEventListener("error", function (event) {
         if (event.target && event.target.tagName === "SCRIPT" && event.target.type === "module") fail();
       }, true);
@@ -88,15 +87,13 @@
         clear: clear,
         fail: fail,
         replay: function () {
+          var el = held;
           clear();
-          own = false;
+          drop();
+          waits = false;
           page.removeAttribute("data-own-page");
           types.forEach(function (type) { document.removeEventListener(type, hear, true); });
-          var el = held;
-          held = null;
-          if (!el || !el.isConnected) return;
-          if (el.tagName === "FORM") el.requestSubmit();
-          else el.click();
+          if (el && el.isConnected) { if (el.requestSubmit) el.requestSubmit(); else el.click(); }
         }
       };
     })();</script>

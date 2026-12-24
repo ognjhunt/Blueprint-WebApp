@@ -1,3 +1,17 @@
+/**
+ * Presses made on a built page before the app runs (the second inline script in `client/index.html`, whose hash is in
+ * `server/utils/contentSecurityPolicy.ts`). Until then a button is dead, and the browser sends a form itself: a reload that
+ * loses the typed words and the address's tags, or "Not Found".
+ *
+ * - The last button press, or form send, is held and made once when the page is live. Nothing else on the page hears it
+ *   before that, so React cannot answer it as well and the visit counts it once. A press on an element React has taken up is
+ *   React's.
+ * - It is dropped when the person types, follows a link or leaves the page after it.
+ * - Links and `<summary>` stay the browser's own.
+ * - If the page's code cannot load, or has not after 30 seconds, a press says so and the words stay on screen.
+ * - A link from an email (saved answers, a new offer, stop updates) opens a page of its own at /post. The form built there
+ *   is hidden until that page is drawn (`data-own-page`; `main.tsx` draws it afresh).
+ */
 import { useEffect } from "react";
 
 declare global {
