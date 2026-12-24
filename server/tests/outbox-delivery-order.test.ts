@@ -4,7 +4,7 @@
  * document ids sort first, and one pump pass works through a backlog larger than one page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({ dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
   authAdmin: null, storageAdmin: null, default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" } } } }));
@@ -75,6 +75,21 @@ describe("delivering one row", () => {
     await deliverOutboxRow("zz");
     expect(sentTo()).toEqual(["asked@example.test"]);
   });
+
+  it("sends once when a pump pass takes the same row at the same moment", async () => {
+    state.docs.set("captureOutbox/zz", buildOutboxEntry({ idempotencyKey: "zz", requestId: "req-2", kind: "fresh_link",
+      to: "asked@example.test", subject: "s", body: "b" }) as never);
+    await Promise.all([deliverOutboxRow("zz"), deliverOutbox({ limit: 50 }), deliverOutboxRow("zz")]);
+    expect(sentTo()).toEqual(["asked@example.test"]);
+  });
+
+  it("sends nothing from a pull request's preview, and nothing for a row that is not there", async () => {
+    queueAhead(1);
+    await deliverOutboxRow("no-such-row");
+    vi.stubEnv("IS_PULL_REQUEST", "true");
+    await deliverOutboxRow("robot_team_new_task:req-1:000");
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
 });
 
 describe("a pump pass with a backlog", () => {
@@ -89,5 +104,18 @@ describe("a pump pass with a backlog", () => {
     sendEmail.mockResolvedValue({ sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "transient" });
     await runOutboxPumpPass();
     expect(sendEmail).toHaveBeenCalledTimes(50);
+  });
+
+  it("tries a page once when no row can be claimed, rather than again and again until the time is up", async () => {
+    queueAhead(120);
+    const claims = vi.spyOn(sharedFakeFirestore, "runTransaction").mockRejectedValue(new Error("firestore_unavailable"));
+    try {
+      await deliverOutbox({ limit: 50 });
+      const onePage = claims.mock.calls.length;
+      claims.mockClear();
+      await runOutboxPumpPass();
+      expect(onePage).toBeGreaterThanOrEqual(50);
+      expect(claims.mock.calls.length).toBe(onePage);
+    } finally { claims.mockRestore(); }
   });
 });
