@@ -4,6 +4,9 @@ import express from "express";
 import { createServer, type Server } from "node:http";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 const auth = vi.hoisted(() => ({ getUserByEmail: vi.fn(), createUser: vi.fn(), createCustomToken: vi.fn() }));
+// A sign-in link also starts its own send as it is queued (`outbox-delivery-order.test.ts`). Here the test drives delivery.
+vi.mock("../utils/captureOutbox", async importOriginal => ({ ...await importOriginal<typeof import("../utils/captureOutbox")>(),
+  deliverOutboxRow: vi.fn(async () => undefined) }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({ dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore, authAdmin: auth, storageAdmin: null, default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" } } } }));
 vi.mock("../utils/field-encryption", () => ({ decryptInboundRequestForAdmin: async (record: unknown) => record }));
 vi.mock("../utils/rate-limit-redis", () => ({ createRateLimitRedisStore: () => undefined }));

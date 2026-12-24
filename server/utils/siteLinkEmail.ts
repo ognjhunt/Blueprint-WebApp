@@ -33,7 +33,8 @@
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { admitIntakeMessage, intakeMessageSuppression } from "./betaAbuseCaps";
-import { deliverOutbox } from "./captureOutbox";
+import { deliverOutboxRow } from "./captureOutbox";
+import { trackBackgroundWork } from "./gracefulShutdown";
 import { posterProven, posterProvenByAccount } from "./describedJob";
 import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
@@ -86,10 +87,12 @@ async function queueLinkEmail(requestId: string, to: string, eventId: string | n
   if (!giveBack) return { queued: false, held: heldNow("recipient_daily_limit") };
   let queued = false;
   let held: Held | undefined;
+  let rowKey = "";
   try {
     const safeEvent = eventId === null ? null : eventId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
+    rowKey = `${requestId}:task_received${safeEvent === null ? "" : `:${safeEvent}`}`;
     const admission = await admitIntakeMessage({ requestId, recipient: to, kind: "confirmation",
-      idempotencyKey: `${requestId}:task_received${safeEvent === null ? "" : `:${safeEvent}`}`, addressProven: () => emailProvenOnAJob(to) });
+      idempotencyKey: rowKey, addressProven: () => emailProvenOnAJob(to) });
     if (!admission.send) held = admission;
     else {
       const written = await enqueueTaskLifecycleNotification({ requestId, milestone: "task_received",
@@ -100,7 +103,7 @@ async function queueLinkEmail(requestId: string, to: string, eventId: string | n
   } finally {
     if (!queued) await giveBack();
   }
-  if (queued) void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  if (queued) void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
   return { queued, held };
 }
 

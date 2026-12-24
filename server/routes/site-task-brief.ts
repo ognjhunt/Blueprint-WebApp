@@ -109,7 +109,8 @@ const deliveredSimulationContents = (session: Record<string, any> | undefined, c
 };
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { isInternalTestJob, loadIsInternalTestJob } from "../utils/internalTestJob";
-import { deliverOutbox, enqueueOutbox } from "../utils/captureOutbox";
+import { deliverOutboxRow, enqueueOutbox } from "../utils/captureOutbox";
+import { trackBackgroundWork } from "../utils/gracefulShutdown";
 import { decryptFieldValue } from "../utils/field-encryption";
 import { taskBriefUnclear, UNCLEAR_BRIEF_ASK } from "../utils/siteTaskScope";
 import type { SiteTaskTriageSummary } from "../types/inbound-request";
@@ -1342,8 +1343,9 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
   const giveBack = await takeSiteLinkEmail(request.contactEmail);
   if (!giveBack) return;
   const hour = new Date().toISOString().slice(0, 13);
+  const rowKey = `${requestId}:fresh_link:${hour}`;
   const { enqueued } = await enqueueOutbox({
-    idempotencyKey: `${requestId}:fresh_link:${hour}`,
+    idempotencyKey: rowKey,
     requestId,
     kind: "fresh_link",
     to: request.contactEmail,
@@ -1357,7 +1359,7 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
   if (!enqueued) await giveBack();
-  void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  else void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
 }
 
 /**
@@ -1386,8 +1388,9 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
     if (!giveBack) return reply();
     const now = new Date();
     const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
+    const rowKey = `${payload.requestId}:your_jobs:${slot}`;
     const { enqueued } = await enqueueOutbox({
-      idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
+      idempotencyKey: rowKey,
       requestId: payload.requestId,
       kind: "your_jobs",
       to: request.contactEmail,
@@ -1397,7 +1400,7 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
     });
     if (!enqueued) await giveBack();
-    void deliverOutbox({ limit: 5 }).catch(() => undefined);
+    else void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");
   }

@@ -31,6 +31,9 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
     dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
 });
+// A sign-in link also starts its own send as it is queued (`outbox-delivery-order.test.ts`). Here the test drives delivery.
+vi.mock("../utils/captureOutbox", async importOriginal => ({ ...await importOriginal<typeof import("../utils/captureOutbox")>(),
+  deliverOutboxRow: vi.fn(async () => undefined) }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 // Fixture strings stand for encrypted fields ("encrypted:…"); a real encrypted object (an introduction's details) is
 // decrypted by the real function with the test's master key.

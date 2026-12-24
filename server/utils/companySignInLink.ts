@@ -16,7 +16,8 @@
  */
 import { authAdmin, dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
-import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
+import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, deliverOutboxRow } from "./captureOutbox";
+import { trackBackgroundWork } from "./gracefulShutdown";
 import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
 import { createAccountSignInToken, readAccountSignInTokenForRenewal, verifyAccountSignInToken } from "./request-review-auth";
 import { accessRecordId, normalizeAccessEmail, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
@@ -74,16 +75,19 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
   const slot = Math.floor(nowMs / RESEND_WINDOW_MS);
   const outboxId = `robot_team_sign_in_link:${recordId}:${slot}`;
   const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
-  await store.runTransaction(async (tx) => {
+  const queued = await store.runTransaction(async (tx) => {
     const record = (await tx.get(recordRef)).data() as RobotTeamAccessRecord | undefined;
-    if (!approved(record) || normalizeAccessEmail(record.email) !== address) return;
-    if ((await tx.get(outboxRef)).exists) return;
+    if (!approved(record) || normalizeAccessEmail(record.email) !== address) return false;
+    if ((await tx.get(outboxRef)).exists) return false;
     const token = createAccountSignInToken({ email: address, sourceId: recordId, revision: record.decidedAtIso!,
       ...(options.job ? { job: options.job } : {}) });
     const message = signInLinkEmail(record, token);
     tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
       kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }));
+    return true;
   });
+  // Sent now, not on the next pump pass. Not awaited: the answer takes the same time whether the address is known.
+  if (queued) void trackBackgroundWork(deliverOutboxRow(outboxId)).catch(() => undefined);
 }
 
 /**

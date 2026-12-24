@@ -484,6 +484,13 @@ export async function deliverOutbox(params?: {
   catch (error) { logger.warn({ error }, "Could not decide the held introduction emails; the next pass will"); }
   const nowMs = Date.now();
   const rows = await dueRows("pending", limit, nowMs);
+  // A sign-in link expires 15 minutes after it is asked for and sorts behind every job alert by id, so one still waiting
+  // (its own send failed) goes first. Two equality filters: no composite index.
+  try {
+    const links = await db.collection(CAPTURE_OUTBOX_COLLECTION).where("status", "==", "pending")
+      .where("kind", "==", "robot_team_sign_in_link").limit(limit).get();
+    rows.unshift(...links.docs.filter(doc => attemptIsDue(doc.data(), nowMs)));
+  } catch (error) { logger.warn({ error }, "Could not read the waiting sign-in links first"); }
   // Re-sends come after first sends, and a failure to read them stops neither.
   try { rows.push(...await dueRows("unknown", limit, nowMs)); }
   catch (error) { logger.warn({ error }, "Could not read the outbox rows that await a re-send"); }
@@ -507,6 +514,18 @@ export async function deliverOutbox(params?: {
   }));
 
   return summary;
+}
+
+/**
+ * Send the one row just queued for someone who is waiting for it, without waiting for the pump or for the rows that sort
+ * ahead of it. The same claim, checks and provider key as a pass, so a pass running at the same moment sends nothing twice.
+ */
+export async function deliverOutboxRow(key: string): Promise<void> {
+  if (isPullRequestPreview() || !db) return;
+  const row = await db.collection(CAPTURE_OUTBOX_COLLECTION).doc(key).get();
+  if (!row.exists) return;
+  await deliverRow(row as FirebaseFirestore.QueryDocumentSnapshot, deliveryRuntime(),
+    { examined: 0, sent: 0, failed: 0, exhausted: 0 });
 }
 
 /**
@@ -827,11 +846,21 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
 /** Brief reviews per pump pass. Each claim may call a model, so it stays small. */
 export const PUMP_BRIEF_REVIEW_BATCH = 2;
 
+/** How long one pump pass keeps taking further pages of a backlog: under the minute until the next tick. */
+const PUMP_BACKLOG_MS = 45_000;
+
 async function deliverPendingNotifications(shouldStop?: () => boolean): Promise<OutboxDeliverySummary> {
-  const summary = await deliverOutbox({ limit: PUMP_DELIVERY_BATCH, concurrency: outboxSendConcurrency(), shouldStop }).catch(error => {
-    logger.warn({ error }, "Outbox pump pass failed");
-    return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
-  });
+  const summary: OutboxDeliverySummary = { examined: 0, sent: 0, failed: 0, exhausted: 0 };
+  const startedMs = Date.now();
+  let page: OutboxDeliverySummary;
+  // A further page only after a full one that sent something: with the provider or the store failing, one page a tick.
+  do {
+    page = await deliverOutbox({ limit: PUMP_DELIVERY_BATCH, concurrency: outboxSendConcurrency(), shouldStop }).catch(error => {
+      logger.warn({ error }, "Outbox pump pass failed");
+      return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
+    });
+    for (const key of ["examined", "sent", "failed", "exhausted"] as const) summary[key] += page[key];
+  } while (page.examined >= PUMP_DELIVERY_BATCH && page.sent > 0 && !shouldStop?.() && Date.now() - startedMs < PUMP_BACKLOG_MS);
   if (shouldStop?.()) return summary;
   // The optional text alerts' own outbox (`textOutbox.ts`), after the emails they mirror; nothing while the feature is off.
   const { textAlertsEnabled } = await import("./textAlerts");
