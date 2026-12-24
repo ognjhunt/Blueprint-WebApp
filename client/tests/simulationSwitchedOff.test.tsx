@@ -2,7 +2,9 @@
  * Simulation is switched off (owner, 2026-12-24): no page for a site, a company or a visitor offers, mentions or shows
  * one. These run with the switch off, its default; the feature's own tests turn it on.
  */
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { readyAnswer } from "./fixtures/siteAnswer";
+import type { JobOutlook } from "@/lib/jobOutlook";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
@@ -15,6 +17,9 @@ vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }) }));
 
 const { default: CompanyJob } = await import("@/pages/CompanyJob");
 const { TaskBrowse } = await import("@/components/site/TaskBrowse");
+const { SiteAnswer, sureReason } = await import("@/components/site/SiteAnswer");
+const { SiteAnswerDetail } = await import("@/components/site/SiteAnswerDetails");
+const { RobotFit } = await import("@/components/site/RobotFit");
 
 const fetchMock = vi.fn();
 const json = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
@@ -86,5 +91,90 @@ describe("the job library", () => {
     expect(screen.getByText("2 jobs")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
     noSimulation();
+  });
+});
+
+describe("the site's job page", () => {
+  const shared = { ...readyAnswer, sharing: { state: "visible" as const, sharedAtIso: "2026-12-20T00:00:00.000Z" } };
+  const draw = (outlook: JobOutlook | null, extra: Record<string, unknown> = {}) => render(<SiteAnswer token="t" answer={shared}
+    outlook={outlook} successRule="The carton is on the cart" sceneViewUrl="https://viewer.example.test/scene"
+    simulationContents={{ objectIncluded: false, successRuleIncluded: false }} {...extra} />);
+
+  it("reads a job with its video as finished: no simulation, no waiting line, and the site's own rule kept", () => {
+    draw({ phase: "video_ready", reason: null, sentence: null });
+    expect(document.querySelector("#site-job-simulation")).toBeNull();
+    expect(screen.getByText("You said done means: The carton is on the cart.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/preparing your job/i);
+    noSimulation();
+  });
+
+  it("says the job is being prepared while it is, the site's step when it waits on one, and why when it ended", () => {
+    for (const [outlook, line] of [
+      [{ phase: "building", reason: null, sentence: null }, "We are preparing your job."],
+      [null, "We are preparing your job."],
+      [{ phase: "building", reason: "step_failed", sentence: "A step on our side failed. Nothing is needed from you." },
+        "A step on our side failed. Nothing is needed from you."],
+      [{ phase: "waiting_on_site", reason: "task_not_named", sentence: null }, "Tell us what the robot should do."],
+      [{ phase: "no_test", reason: "window_expired", sentence: "The time for this job ran out." }, "The time for this job ran out."],
+    ] as Array<[JobOutlook | null, string]>) {
+      draw(outlook);
+      expect(screen.getByText(line)).toBeInTheDocument();
+      noSimulation();
+      cleanup();
+    }
+  });
+
+  it("measures no reach 'in the simulation' and shows no scene line in the details", () => {
+    const pick = { ...(readyAnswer as Extract<typeof readyAnswer, { state: "ready" }>).pick!, sceneChecked: true,
+      checks: [{ key: "reach" as const, outcome: "pass" as const, estimated: false, basis: "scene_measured" as const, text: "Reach is enough." }] };
+    expect(sureReason(pick)).toBeNull();
+    render(<SiteAnswerDetail answer={{ ...shared, pick }} screen="why" onBack={() => undefined}
+      robotCheck={{ line: "In the scene rebuilt from your video, the UR10e does not fit.", pickChecked: true, doesNotFit: true }} />);
+    expect(document.body.textContent).not.toMatch(/scene rebuilt/);
+    noSimulation();
+    cleanup();
+    render(<RobotFit fit={{ route: "scene", status: "ran", counts: { fits: 1, fitsSpec: 0, doesntFit: 0, unknown: 0 },
+      models: [{ name: "UR10e", manufacturer: "Universal Robots", verdict: "fits", failedChecks: [], openChecks: [] }] } as never} />);
+    noSimulation();
+  });
+});
+
+describe("the site's job page, as its owner link loads it", () => {
+  it("offers no 3D view and asks nothing that only a simulation needed", async () => {
+    Object.defineProperty(window.navigator, "userAgent", { configurable: true,
+      value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36" });
+    const { loadJobPageLaterSections } = await import("@/components/site/jobPageLaterSections");
+    await loadJobPageLaterSections();
+    vi.doMock("wouter", () => ({ useRoute: () => [true, { token: "tok" }], useLocation: () => ["/capture-upload/test", vi.fn()] }));
+    vi.resetModules();
+    const { default: SelfCaptureUpload } = await import("@/pages/SelfCaptureUpload");
+    const later = await import("@/components/site/jobPageLaterSections");
+    await later.loadJobPageLaterSections();
+    const sharing = { state: "visible", sharedAtIso: "2026-12-20T00:00:00.000Z" };
+    const companies = { interested: false, entries: [] };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/self-capture/uploads/tok/status")) return json({ ok: true, state: "open", accepts: ["mov", "mp4"],
+        captureReceived: true, uploadState: "processing_ready" });
+      if (url === "/api/site-task-brief/tok/status") return json({ scope: "owner", captureReceived: true,
+        answer: { ...readyAnswer, sharing, companies }, outlook: { phase: "video_ready", reason: null, sentence: null },
+        sceneViewUrl: "https://viewer.example.test/scene", destinationAnswered: true,
+        successThresholds: { proposalDigest: "d", state: "proposed", thresholds: [] },
+        status: { decision: "awaiting_teams", headline: "Your job is posted for approved deployment companies. Nothing is needed from you.",
+          operatorAction: null, outcome: null, missingViews: [], nextUpdateIso: null },
+        companyStatus: { sharing, descriptionOnly: false, companies,
+          companiesRead: { sentence: { text: "Stack cartons" }, successRule: { text: "The carton is on the cart" } } } });
+      if (url === "/api/site-task-brief/tok") return json({ ready: true, scope: "owner", brief: { summary: "Stack cartons", captureMode: "self_capture",
+        proposed: [], unresolved: [], confirmedAtIso: null, successCriteria: { unknown: false, successDefinition: "The carton is on the cart" } } });
+      return json({ ok: true, ready: false });
+    }));
+    render(<SelfCaptureUpload />);
+    await screen.findByTestId("video-job");
+    await screen.findByText("“The carton is on the cart”");
+    expect(document.querySelector('a[href*="viewer.example"]')).toBeNull();
+    // Said once, where companies read it.
+    expect(screen.queryByText("You said done means: The carton is on the cart.")).toBeNull();
+    noSimulation();
+    vi.doUnmock("wouter");
   });
 });

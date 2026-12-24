@@ -40,6 +40,7 @@ import { REASON_UNSIZED, isSiteAnswer, type JobSharing, type SiteAnswer as SiteA
 import { isSiteCompanyActivity, type SiteCompanyActivity } from "@/lib/companyResponses";
 import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { robotCheckOf } from "@/lib/simulationProof";
+import { simulationOn } from "@/lib/simulationRequest";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, REWORD_SAVE_CHANGE, REWORD_SAVED, RewordForm, questionsLeft,
   sanitizeDescribedView, type DescribedView } from "@/components/site/DescribedJob";
@@ -1025,7 +1026,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const finishedAdvisory = status?.siteAdvisory?.state === "ready" ? status.siteAdvisory : null;
   const advisory = status && currentStatusKnown && finishedAdvisory ? <SiteAdvisoryReport advisory={finishedAdvisory} /> : null;
   // The simulation link is never offered once a withdrawal is known on this page.
-  const sceneViewUrl = withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")
+  // Nor while simulation is switched off (owner, 2026-12-24), whatever the status carries.
+  const sceneViewUrl = !simulationOn() || withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")
     ? null : status?.sceneViewUrl ?? null;
   const offerAccount = Boolean(status?.claimUrl) && !accountHold && !withdrawnWithoutVideo;
   const cardExtras = status && currentStatusKnown && (finishedAdvisory || sceneViewUrl || offerAccount) ? <>
@@ -1488,8 +1490,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
   // What the simulation of the site asks of the site once its video is saved: the object and where it goes (the place
   // question), a hold on the robot's fit, and the thresholds proposed for "done". Each is optional; the job keeps going.
+  // Only a simulation needs these, so none is asked while it is switched off (owner, 2026-12-24).
   const asksShown = saved && scope === "owner" && currentStatusKnown;
-  const placeAsks = asksShown && (status?.targetChoice || status?.destinationChoice || status?.destinationAnswered || status?.robotFitHold) ? <>
+  const simulationAsked = asksShown && simulationOn();
+  const placeAsks = simulationAsked && (status?.targetChoice || status?.destinationChoice || status?.destinationAnswered || status?.robotFitHold) ? <>
     {status?.targetChoice && <TaskTargetChoice key={status.targetChoice.questionDigest} token={token} question={status.targetChoice}
       onAnswered={() => setStatusRefresh(value => value + 1)} />}
     {status?.destinationChoice && <TaskDestinationChoice key={status.destinationChoice.questionDigest} token={token} question={status.destinationChoice}
@@ -1497,7 +1501,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     {!status?.destinationChoice && status?.destinationAnswered && <TaskDestinationAnswered />}
     {status?.robotFitHold && <RobotFitHold hold={status.robotFitHold} />}
   </> : null;
-  const thresholdsAsk = asksShown && status?.successThresholds ? <SuccessThresholds key={status.successThresholds.proposalDigest} token={token}
+  const thresholdsAsk = simulationAsked && status?.successThresholds ? <SuccessThresholds key={status.successThresholds.proposalDigest} token={token}
     view={status.successThresholds} onDecided={() => setStatusRefresh(value => value + 1)} /> : null;
 
   // The link's own state, under everything else: a new-video link's line, the link being checked, a hold and why, a link
@@ -1847,7 +1851,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           onUpdateVideo={scope === "owner" && link.status === "valid" && !withdrawn ? () => void updateVideo() : undefined}
           quietAction={!quietCard} onShowDetails={() => openView("details")} onShowSettings={settingsOpen ? () => openView("settings") : undefined}
           outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
-          successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
+          successRule={brief?.successCriteria?.unknown || !simulationOn() && !withdrawn && companyStatus?.companiesRead?.successRule && "text" in companyStatus.companiesRead.successRule
+            ? null : brief?.successCriteria?.successDefinition ?? null}
           simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null}
           companiesRead={companyStatus?.companiesRead && !withdrawn ? <CompaniesReadYourWords view={companyStatus.companiesRead}
             token={scope === "owner" ? token : undefined} onChanged={refresh} /> : null}
