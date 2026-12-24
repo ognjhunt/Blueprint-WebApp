@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { CurrentLegalVersionNote, LegalUpdateBanner, PreviousLegalVersionNote } from "@/components/site/LegalVersionNotes";
-import { REGISTERED_NAME_VERSION, VISIT_LOCATION_PRIVACY_VERSION, legalEffectiveAtMs, legalEffectiveDate } from "@/lib/legalAcceptance";
+import { VISIT_LOCATION_PRIVACY_VERSION, legalEffectiveAtMs, legalEffectiveDate } from "@/lib/legalAcceptance";
 
 // The 2026-11-11 revision (filming visits retired) follows the same convention. So does Privacy 2027-01-02.1, published
 // ahead on 2026-12-24 (`visitLocationPrivacy.test.tsx` reads both sides of its date); these read after it.
@@ -63,7 +63,8 @@ afterEach(() => {
 // United States) replaces Privacy 2026-12-15.1; the Terms do not change and keep 2026-12-16.1. Later on 2026-12-23 Terms and
 // Privacy 2026-12-23.2 (owner, 2026-12-23: the company is legally renamed Fullshift Robotics, Inc.) replace Terms 2026-12-16.1
 // (effective December 16) and Privacy 2026-12-23.1 (effective the same day) at once. On 2027-01-02 Privacy 2027-01-02.1
-// (owner, 2026-12-24: approximate location of a website visit), published ahead, replaces Privacy 2026-12-23.2.
+// (owner, 2026-12-24: approximate location of a website visit; a notice on the website, not an email, before a material
+// change) and Terms 2027-01-02.1 (the same change in section 11), published ahead, replace both 2026-12-23.2 documents.
 describe("legal update notice", () => {
   it("announces nothing from the moment the pending version takes effect", () => {
     at(new Date(legalEffectiveAtMs(VISIT_LOCATION_PRIVACY_VERSION)));
@@ -81,19 +82,19 @@ describe("legal update notice", () => {
     at(AFTER);
     const { unmount } = render(<><CurrentLegalVersionNote document="terms" /><PreviousLegalVersionNote document="privacy" /></>);
     // Stress test, 2026-11-24: same-day versions are told apart by their ids, said in these shared notes only.
-    // The current Terms and the previous Privacy Policy share the id 2026-12-23.2.
-    expect(screen.getAllByText("Version 2026-12-23.2.")).toHaveLength(2);
-    expect(screen.getByText(/This version replaced the/)).toHaveTextContent("(version 2026-12-16.1, effective December 16, 2026).");
+    expect(screen.getByText("Version 2027-01-02.1.")).toBeVisible();
+    expect(screen.getByText("Version 2026-12-23.2.")).toBeVisible();
+    expect(screen.getByText(/This version replaced the/)).toHaveTextContent("(version 2026-12-23.2, effective December 23, 2026).");
     expect(screen.getByRole("link", { name: "previous version" })).toHaveAttribute("href", "/terms/previous");
     expect(screen.getByText(`This version applied until ${legalEffectiveDate(VISIT_LOCATION_PRIVACY_VERSION)}, when the`, { exact: false }))
       .toHaveTextContent("current Privacy Policy (version 2027-01-02.1) took effect.");
     expect(screen.getByRole("link", { name: "current Privacy Policy" })).toHaveAttribute("href", "/privacy");
     unmount();
-    // Terms 2026-12-23.2 replaced Terms 2026-12-16.1; the previous Terms say so.
+    // Terms 2027-01-02.1 replaced Terms 2026-12-23.2; the previous Terms say so.
     render(<PreviousLegalVersionNote document="terms" />);
-    expect(screen.getByText("Version 2026-12-16.1.")).toBeVisible();
-    expect(screen.getByText(`This version applied until ${legalEffectiveDate(REGISTERED_NAME_VERSION)}, when the`, { exact: false }))
-      .toHaveTextContent("current Terms (version 2026-12-23.2) took effect.");
+    expect(screen.getByText("Version 2026-12-23.2.")).toBeVisible();
+    expect(screen.getByText(`This version applied until ${legalEffectiveDate(VISIT_LOCATION_PRIVACY_VERSION)}, when the`, { exact: false }))
+      .toHaveTextContent("current Terms (version 2027-01-02.1) took effect.");
     expect(screen.getByRole("link", { name: "current Terms" })).toHaveAttribute("href", "/terms");
   });
 
@@ -104,11 +105,12 @@ describe("legal update notice", () => {
     const { container, unmount } = render(<CurrentLegalVersionNote document="terms" />);
     const details = container.querySelector("details")!;
     expect(details.querySelector("summary")).toHaveTextContent("Past versions");
-    // Terms 2026-12-16.1 was replaced on December 23, 2026-12-15.1 on December 16, 2026-12-09.1 on December 15, 2026-12-08.1 on December 9, and 2026-12-01.2 on December 8. Terms 2026-12-01.1 was replaced by 2026-12-01.2 on the day it took
+    // Terms 2026-12-23.2 is replaced on January 2, 2027, 2026-12-16.1 was replaced on December 23, 2026-12-15.1 on December 16, 2026-12-09.1 on December 15, 2026-12-08.1 on December 9, and 2026-12-01.2 on December 8. Terms 2026-12-01.1 was replaced by 2026-12-01.2 on the day it took
     // effect. Terms 2026-11-29.1 was replaced on
     // December 1, 2026-11-25.2 on November 29, and 2026-11-23.4 on November 25. 2026-11-23.3 was replaced by 2026-11-23.4,
     // and 2026-11-23.2 by 2026-11-23.3, on the day each took effect, as 2026-11-12.1 was by 2026-11-12.2.
     expect([...details.querySelectorAll("li")].map(item => item.textContent)).toEqual([
+      "Version 2026-12-23.2, effective December 23, 2026",
       "Version 2026-12-16.1, effective December 16, 2026",
       "Version 2026-12-15.1, effective December 15, 2026",
       "Version 2026-12-09.1, effective December 9, 2026",

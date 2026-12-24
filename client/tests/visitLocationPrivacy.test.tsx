@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
 /**
- * Privacy 2027-01-02.1 (approximate location, owner, 2026-12-24) is published ahead: the 2026-12-23.2 policy stays in
- * force until it takes effect, at 08:00 UTC on January 2, 2027 (midnight Pacific), and nothing needs a deploy.
+ * Terms and Privacy 2027-01-02.1 (owner, 2026-12-24: the approximate location of a website visit; a notice on the website
+ * in place of an email before a material change) are published ahead: the 2026-12-23.2 versions stay in force until they
+ * take effect, at 08:00 UTC on January 2, 2027 (midnight Pacific), and nothing needs a deploy.
  */
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
+vi.mock("@/contexts/AuthContext", () => {
+  const auth = { currentUser: { uid: "u1", email: "ops@example.test" }, userData: { finishedOnboarding: true }, logout: async () => {} };
+  return { useAuth: () => auth, useOptionalAuth: () => auth };
+});
+vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async () => ({}) }));
+
+import { AppShell } from "@/components/blueprint/app/AppShell";
+import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { CurrentLegalVersionNote, LegalUpdateBanner, PreviousLegalVersionNote } from "@/components/site/LegalVersionNotes";
 import { PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, REGISTERED_NAME_VERSION, TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION,
   acceptedVersionsAreCurrent, buildLegalAcceptanceRecord, isCurrentLegalAcceptance, legalEffectiveAtMs, legalEffectiveDate,
-  legalUpdatePending, shownVersionsCount } from "@/lib/legalAcceptance";
+  legalUpdatePending, PREVIOUS_TERMS_VERSION, shownVersionsCount, WEBSITE_NOTICE_TERMS_VERSION } from "@/lib/legalAcceptance";
 
 const NEW = "2027-01-02.1";
 const OLD = "2026-12-23.2";
@@ -30,60 +39,70 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const banner = () => screen.queryByRole("region", { name: "Privacy Policy update" });
+const banner = () => screen.queryByRole("region", { name: "Terms and Privacy Policy update" });
 
-describe("Privacy 2027-01-02.1, published ahead", () => {
-  it("is the published Privacy Policy, with 2026-12-23.2 before it and the Terms unchanged", () => {
-    expect([VISIT_LOCATION_PRIVACY_VERSION, PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, TERMS_VERSION])
-      .toEqual([NEW, NEW, OLD, REGISTERED_NAME_VERSION]);
+describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
+  it("are the published documents, with 2026-12-23.2 before them", () => {
+    expect([VISIT_LOCATION_PRIVACY_VERSION, PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([NEW, NEW, OLD]);
+    expect([WEBSITE_NOTICE_TERMS_VERSION, TERMS_VERSION, PREVIOUS_TERMS_VERSION]).toEqual([NEW, NEW, REGISTERED_NAME_VERSION]);
     expect(legalEffectiveAtMs(NEW)).toBe(IN_FORCE);
     expect(legalEffectiveDate(NEW)).toBe("January 2, 2027");
   });
 
-  it.each([...PENDING, ...AFTER])("records the published version and keeps counting the one before, at %s", now => {
+  it.each([...PENDING, ...AFTER])("records the published versions and keeps counting the ones before, at %s", now => {
     at(now);
-    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: OLD, privacy_version: NEW });
+    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: NEW, privacy_version: NEW });
     // A form opened before this release showed the pair it records.
     expect(shownVersionsCount(OLD, OLD)).toEqual({ terms_version: OLD, privacy_version: OLD });
-    expect(shownVersionsCount(OLD, NEW)).toEqual({ terms_version: OLD, privacy_version: NEW });
+    expect(shownVersionsCount(NEW, NEW)).toEqual({ terms_version: NEW, privacy_version: NEW });
+    // No page showed the two releases mixed.
+    expect([shownVersionsCount(OLD, NEW), shownVersionsCount(NEW, OLD)]).toEqual([null, null]);
     // Nobody is asked to agree again, before or after.
-    for (const privacy of [OLD, NEW, "2026-12-23.1", "2026-12-15.1", "2026-11-12.2"])
-      expect(acceptedVersionsAreCurrent(OLD, privacy), privacy).toBe(true);
+    for (const terms of [NEW, OLD, "2026-12-16.1", "2026-11-12.2"])
+      for (const privacy of [NEW, OLD, "2026-12-23.1", "2026-12-15.1", "2026-11-12.2"])
+        expect(acceptedVersionsAreCurrent(terms, privacy), `${terms} ${privacy}`).toBe(true);
+    // Whoever was already asked again still is: announcing this update brings no older acceptance back.
+    for (const [terms, privacy] of [["2026-11-12.1", "2026-11-12.1"], ["2026-11-15.4", "2026-11-15.5"], ["2026-11-25.1", "2026-11-25.1"]])
+      expect(acceptedVersionsAreCurrent(terms, privacy), `${terms} ${privacy}`).toBe(false);
     expect(isCurrentLegalAcceptance({ accepted_terms: true, terms_version: OLD, privacy_version: OLD,
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: "then" })).toBe(true);
   });
 
-  it.each(PENDING)("announces the Privacy Policy alone until it takes effect, at %s", now => {
-    at(now);
-    expect(legalUpdatePending()).toBe(true);
-    render(<LegalUpdateBanner />);
-    expect(banner()).toHaveTextContent("Our updated Privacy Policy takes effect on January 2, 2027. Until then, the previous version applies.");
-    expect(banner()).not.toHaveTextContent("Terms");
-    expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
+  // The new "Changes" wording promises this notice, so it has to reach public and signed-in pages.
+  const layouts = [["a public page", () => <MinimalSiteLayout>page</MinimalSiteLayout>],
+    ["a signed-in page", () => <AppShell active="overview" breadcrumb="Overview">page</AppShell>]] as const;
+  describe.each(layouts)("the notice on %s", (_name, layout) => {
+    it.each(PENDING)("names both documents until they take effect, at %s", now => {
+      at(now);
+      expect(legalUpdatePending()).toBe(true);
+      render(layout());
+      expect(banner()).toHaveTextContent("Our updated Terms of Service and Privacy Policy take effect on January 2, 2027. Until then, the previous versions apply.");
+      expect(within(banner()!).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
+      expect(within(banner()!).getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
+    });
+
+    it.each(AFTER)("is gone once they are in force, at %s", now => {
+      at(now);
+      expect(legalUpdatePending()).toBe(false);
+      render(layout());
+      expect(banner()).toBeNull();
+    });
   });
 
-  it.each(AFTER)("drops the notice once it is in force, at %s", now => {
-    at(now);
-    expect(legalUpdatePending()).toBe(false);
-    render(<LegalUpdateBanner />);
-    expect(banner()).toBeNull();
-  });
-
-  it("says on each policy page which one applies, and leaves the Terms pages as they were", () => {
+  it.each([
+    ["privacy", "Privacy Policy", "takes", "took"],
+    ["terms", "Terms", "take", "took"],
+  ] as const)("says on the %s pages which one applies, before and after", (document, name, takes, took) => {
     at(AFTER_MIDNIGHT);
-    const pending = render(<><CurrentLegalVersionNote document="privacy" /><PreviousLegalVersionNote document="privacy" /></>).container;
-    expect(pending).toHaveTextContent("This version takes effect on January 2, 2027. Until then, the previous version (version 2026-12-23.2, effective December 23, 2026) applies.");
-    expect(pending).toHaveTextContent("This version applies until January 2, 2027, when the updated Privacy Policy (version 2027-01-02.1) takes effect.");
-    const terms = render(<><CurrentLegalVersionNote document="terms" /><PreviousLegalVersionNote document="terms" /></>).container;
-    expect(terms).toHaveTextContent("This version replaced the previous version (version 2026-12-16.1, effective December 16, 2026).");
-    expect(terms).toHaveTextContent("when the current Terms (version 2026-12-23.2) took effect.");
-  });
-
-  it("says after it took effect that it replaced 2026-12-23.2", () => {
+    const notes = () => render(<><CurrentLegalVersionNote document={document} /><PreviousLegalVersionNote document={document} /></>);
+    const pending = notes();
+    expect(pending.container).toHaveTextContent("This version takes effect on January 2, 2027. Until then, the previous version (version 2026-12-23.2, effective December 23, 2026) applies.");
+    expect(pending.container).toHaveTextContent(`This version applies until January 2, 2027, when the updated ${name} (version 2027-01-02.1) ${takes} effect.`);
+    pending.unmount();
     at(IN_FORCE);
-    const notes = render(<><CurrentLegalVersionNote document="privacy" /><PreviousLegalVersionNote document="privacy" /></>).container;
-    expect(notes).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
-    expect(notes).toHaveTextContent("when the current Privacy Policy (version 2027-01-02.1) took effect.");
+    const after = notes().container;
+    expect(after).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
+    expect(after).toHaveTextContent(`when the current ${name} (version 2027-01-02.1) ${took} effect.`);
   });
 });
 

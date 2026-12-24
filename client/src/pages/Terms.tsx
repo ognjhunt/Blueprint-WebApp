@@ -140,7 +140,7 @@ export const termsSections: readonly Section[] = [
   {
     title: "11. Changes to these Terms",
     paragraphs: [
-      "We may update these Terms. We post each new version here with its effective date, and email account holders before a material change takes effect. A change that asks something new of you applies to you only once you agree to it.",
+      "We may update these Terms. We post each new version here with its effective date, and show a notice on the website before a material change takes effect. A change that asks something new of you applies to you only once you agree to it.",
     ],
   },
   {

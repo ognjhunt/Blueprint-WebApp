@@ -359,7 +359,7 @@ export default function Privacy() {
 
       <section>
         <h2>Changes to this policy</h2>
-        <p>We will post any update here with its effective date, and email account holders before a material change takes effect.</p>
+        <p>We will post any update here with its effective date, and show a notice on the website before a material change takes effect.</p>
       </section>
 
       <section>
