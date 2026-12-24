@@ -13,6 +13,9 @@ import { HOW_STEPS, HOW_VIDEO_ASIDE } from "@/lib/publicCopy";
 import * as W from "@/lib/simulationRequest";
 import { readyAnswer } from "./fixtures/siteAnswer";
 
+// The feature's own words and presses: it is switched off by default (owner, 2026-12-24).
+W.setSimulationOnForTests(true);
+
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test" } as null | { uid: string; email: string } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth }));
 vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (user: unknown, headers: Record<string, string> = {}) =>
