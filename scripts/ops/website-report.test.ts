@@ -9,7 +9,7 @@ it("reads one bounded UTC day from the measurement collection only", () => {
   expect(query.from).toEqual([{ collectionId: "websiteMeasurements" }]);
   expect(query.limit).toBe(10001);
   expect(query.where.compositeFilter.filters.map(v => v.fieldFilter.value.integerValue)).toEqual(["86400000", "172800000"]);
-  expect(query.select.fields.map(f => f.fieldPath)).not.toContain("tags.ref");
+  expect(query.select.fields.map(f => f.fieldPath)).toContain("tags.ref");
   expect(dailySummary([{}], 0).status).toContain("unknown");
 });
 it("reports a verified session once and strips identifiers and free text", () => {
@@ -157,4 +157,16 @@ it("still reports the day when the ad results cannot be read, and says so", asyn
   expect(latest.totals?.sessions).toBe(1);
   expect(latest.paidNote).toBe("Meta's results on file could not be read, so no visit is confirmed for this day.");
   expect(previous.paidNote).toBeUndefined();
+});
+
+it("counts a link carrying only ?ref= as an identified source, as the dashboard does", () => {
+  const rows = visitRows("outreach", 100, ["page_view"], { tags: { mapValue: { fields: { ref: { stringValue: "newsletter" } } } } });
+  // Read as Firestore would, with only the projected fields.
+  const fields = queryForDay(0).select.fields.map(field => field.fieldPath);
+  const projected = rows.map(({ document }) => ({ document: { fields: { ...document.fields, tags: { mapValue: { fields:
+    Object.fromEntries(Object.entries({ ref: { stringValue: "newsletter" } }).filter(([key]) => fields.includes("tags." + key))) } } } } }));
+  const result = dailySummary(projected, 0);
+  expect(result.analysis?.attribution.other.sessions).toBe(1);
+  expect(result.analysis?.attribution.unknown.sessions).toBe(0);
+  expect(JSON.stringify(result)).not.toContain("newsletter");
 });

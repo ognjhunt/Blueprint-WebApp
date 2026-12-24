@@ -15,8 +15,10 @@ import { buildMeasurementReport } from "../../server/utils/measurementReport";
 
 const day = 86_400_000;
 const limit = 10_000;
+// Every tag the report groups by. One list, so none is read by the dashboard and missed here.
+const TAGS = ["source", "medium", "campaign", "ref", "ad", "adset", "placement", "revision", "asset"] as const;
 const fields = ["id", "visitor", "session", "returning", "analytics", "at", "name", "page", "device",
-  "depth", "activeMs", "target", "cityProvided", "internalTest", "internalReason", "origin", "place.country", "place.region", "place.city", "tags.medium", "tags.source", "tags.placement", "tags.revision", "tags.asset", "tags.ad", "tags.adset", "tags.campaign"];
+  "depth", "activeMs", "target", "cityProvided", "internalTest", "internalReason", "origin", "place.country", "place.region", "place.city", ...TAGS.map(tag => "tags." + tag)];
 
 type Field = { integerValue?: string; stringValue?: string; booleanValue?: boolean; mapValue?: { fields?: Record<string, Field> } };
 type Row = { document?: { fields?: Record<string, Field> } };
@@ -43,8 +45,7 @@ function readRows(rows: Row[]) {
         k, v.integerValue !== undefined ? Number(v.integerValue) : v.stringValue ?? v.booleanValue,
       ])),
       place: place && { country: place.country?.stringValue, region: place.region?.stringValue, city: place.city?.stringValue },
-      tags: { source: tags?.source?.stringValue, medium: tags?.medium?.stringValue, placement: tags?.placement?.stringValue, revision: tags?.revision?.stringValue, asset: tags?.asset?.stringValue, ad: tags?.ad?.stringValue, adset: tags?.adset?.stringValue,
-        campaign: tags?.campaign?.stringValue }, replay: false, marketing: false,
+      tags: Object.fromEntries(TAGS.map(tag => [tag, tags?.[tag]?.stringValue])), replay: false, marketing: false,
     } as MeasurementEvent;
   });
   return { events, truncated: records.length > limit };
