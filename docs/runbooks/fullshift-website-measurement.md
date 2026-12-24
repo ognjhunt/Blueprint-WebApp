@@ -58,6 +58,14 @@ The optional `fs_asset` label requires a link pinned to just one file. Examples 
 3. Count observed staff sessions in the exclusion line of **Numbers**. Check the same time window across Jobs, Numbers, facility reviews and the daily report. Internal attempts should still appear in operating costs. A test marker stays attached to a new pending request through verification. Use fictional input and a dedicated authorized inbox if any email is needed. A real request can send mail.
 4. Close test tabs before ending the test, then reload any remaining test page. A test page that has seen the marker stops measuring after expiry until reloaded. Reopen the panel and confirm the marker is absent. A distinct Meta receipt test must use a fresh browser outside staff mode and the reserved QA links, with explicit advertising consent and a designated test window.
 
+### Visits left out without test mode
+
+Any verified staff request leaves a signed marker in that browser for 180 days and remembers a keyed hash of its network for 7 days. Visits from that browser or network, and from any copy of the site other than the live one, are internal in the report under their own reason. A network match can also leave out a stranger who shares a mobile carrier's address. Bots, scripted browsers and Meta's own network are reported as suspected automated and never sent to PostHog or Meta.
+
+`FULLSHIFT_VISIT_LOCATION=on` records an approximate country, region and city with a consented visit, once the Privacy Policy version that says so has taken effect. The lookup uses DB-IP files on the server ([IP Geolocation by DB-IP](https://db-ip.com), CC BY 4.0) and the address is not kept.
+
+After deploying, create the TTL policy for `measurementStaffNetworks.expiresAt` (`scripts/apply_firestore_ttl_policies.sh`, or deploy `firestore.indexes.json`).
+
 For historical corrections, mark a check as internal or classify a request as a test in private review. Reporting excludes the matched session when a retained, server-generated outcome identifies it. Signed staff events stay classified. An expired outcome, missing consent or a missing original signing key can prevent retrospective matching. Never match a person using approximate timestamps, IP, email or task text.
 
 ## Private Safari check
