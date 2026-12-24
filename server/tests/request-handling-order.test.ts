@@ -50,7 +50,8 @@ vi.mock("../utils/requestBodyDeadline", async importOriginal => {
   const actual = await importOriginal<typeof import("../utils/requestBodyDeadline")>();
   return { ...actual, createRequestBodyDeadline: () => actual.createRequestBodyDeadline({ defaultMs: 500, uploadMs: 3_000 }) };
 });
-vi.mock("../vite", () => ({ setupVite: async () => undefined, serveStatic: () => undefined }));
+vi.mock("../vite", async importOriginal => ({ ...await importOriginal<typeof import("../vite")>(),
+  setupVite: async () => undefined, serveStatic: () => undefined }));
 vi.mock("../utils/captureOutbox", () => ({ startOutboxPump: () => async () => undefined }));
 vi.mock("../utils/taskUpdates", () => ({ startTaskUpdateRecovery: () => async () => undefined }));
 vi.mock("../utils/betaOpsMonitor", () => ({ startBetaOpsMonitor: () => () => undefined }));
