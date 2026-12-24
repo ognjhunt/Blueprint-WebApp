@@ -20,10 +20,12 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../utils/opsProcessAlerts", () => ({ sendRateLimitedOpsAlert: vi.fn(async () => ({ sent: true, suppressed: false })) }));
+vi.mock("../utils/slack", () => ({ sendSlackMessage: vi.fn(async () => ({ sent: true })) }));
 vi.mock("../utils/email", async importOriginal => ({
   ...await importOriginal<typeof import("../utils/email")>(), sendEmail: vi.fn(),
 }));
 const { sendEmail } = await import("../utils/email");
+const { sendSlackMessage } = await import("../utils/slack");
 const { sendRateLimitedOpsAlert } = await import("../utils/opsProcessAlerts");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
@@ -72,6 +74,7 @@ beforeEach(async () => {
   vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099");
   vi.mocked(sendEmail).mockReset();
   vi.mocked(sendRateLimitedOpsAlert).mockClear();
+  vi.mocked(sendSlackMessage).mockReset().mockResolvedValue({ sent: true });
   const app = express();
   app.set("trust proxy", "loopback");
   // These requests stand for the live site: from anywhere else a measured visit is one of ours.
@@ -1753,4 +1756,34 @@ it("keeps the first offer and its link when a second company's offer is sent", a
   expect((await post("introduction", introduction)).status).toBe(200);
   expect((await post("introduction", { ...introduction, version: second.offers[1].version })).status).toBe(409);
   expect((await researchDesk()).cases).toEqual([expect.objectContaining({ company: "Example Robotics", stage: "requested" })]);
+});
+
+it("tells the staff channel once when someone asks to meet, and tries again if it could not", async () => {
+  const { access } = await offered();
+  fakeProduction();
+  vi.stubEnv("SLACK_INBOUND_WEBHOOK_URL", "https://hooks.example.test/staff");
+  const slack = vi.mocked(sendSlackMessage).mockResolvedValueOnce({ sent: false });
+  expect((await press(access)).status).toBe(200);
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(1));
+  const [message, webhook] = slack.mock.calls[0];
+  expect(webhook).toBe("https://hooks.example.test/staff");
+  expect(message).toContain("Example Robotics");
+  expect(message).toContain("/admin/jobs");
+  expect(message).toMatch(/FS-[0-9A-F]{10}/);
+  expect(message).not.toMatch(/private@|Stack sealed|Fort Worth|Fragile|\bTX\b/);
+  // Private mail being paused does not hold back a staff notice.
+  vi.stubEnv("FULLSHIFT_TASK_MAIL_PAUSED", "1");
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    for (let pass = 0; pass < 3; pass++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(slack).toHaveBeenCalledTimes(2);
+    expect(slack.mock.calls[1][0]).toBe(message);
+    expect(record()[1]).not.toHaveProperty("noticeAt");
+    expect(sendEmail).not.toHaveBeenCalled();
+  } finally { await stopRecovery(); vi.useRealTimers(); later.mockRestore(); }
 });

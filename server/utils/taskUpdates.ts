@@ -22,6 +22,7 @@ import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
 import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
+import { sendSlackMessage } from "./slack";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "./taskUpdateRuntime";
 import { purgeJobChecks } from "./jobCheckArchive";
 import { purgeJobCheckVideos } from "./jobCheckVideo";
@@ -76,6 +77,8 @@ type RecordData = {
   updates?: { key: string; at: number; channel: DispatchChoice["channel"] }[];
   researchFailed?: string[];
   invitations?: Invitation[];
+  // Staff still have to be told that this request asked to meet.
+  noticeAt?: number; noticeTries?: number;
   milestones?: { stage: Milestone; at: number; by?: string; offer?: string }[];
   reportLinks?: ReportLink[];
   // Records written before the lists above keep one of each.
@@ -793,6 +796,11 @@ export function startTaskUpdateRecovery() {
       throw error;
     }
   }
+  // A staff notice is not customer mail, so a mail pause does not hold it.
+  async function notify() {
+    const due = (await database().collection(collection).where("noticeAt", "<=", Date.now()).limit(1).get()).docs[0];
+    if (due) await tellStaffOfRequest(due.id);
+  }
   async function cleanUp() {
     const store = database(), records = store.collection(collection);
     const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
@@ -815,7 +823,7 @@ export function startTaskUpdateRecovery() {
       }).catch(() => logger.error({event:"research_failed"}, "Weekly research needs attention"))
         .finally(() => { scanning = undefined; });
     }
-    if (!running) running = Promise.all([recover().catch(reportFailure), cleanUp().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
+    if (!running) running = Promise.all([recover().catch(reportFailure), notify().catch(reportFailure), cleanUp().catch(reportFailure), purgeJobChecks(), purgeJobCheckVideos()])
       .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();
@@ -950,14 +958,45 @@ export async function requestIntro(token: string, version: string) {
   const store = database();
   const [found] = (await store.collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
   if (!found) return false;
-  return store.runTransaction(async tx => {
+  const asked = await store.runTransaction(async tx => {
     const row = (await tx.get(found.ref)).data() as RecordData | undefined;
     if (!active(row) || !row.edit?.inbox || row.edit.hash !== digest(token) || row.edit.until <= Date.now()
       || row.milestones?.length || !reportEligible(row)) return false;
     const chosen = (await currentOffers(tx, found.id, row)).find(offer => offer.version === version);
     if (!chosen || await isEmailSuppressed((await unseal(found.id, row)).email, "optional_updates", tx)) return false;
-    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now(), offer: chosen.slug }] });
+    tx.update(found.ref, { milestones: [{ stage: "requested", at: Date.now(), offer: chosen.slug }],
+      ...(productionUpdatesEnabled() ? { noticeAt: Date.now() } : {}) });
     return true;
+  });
+  if (asked) void tellStaffOfRequest(found.id).catch(reportFailure);
+  return asked;
+}
+
+// To the staff channel only. The reference, the company and the staff page: nothing the customer wrote or is.
+const NOTICE_TRIES = 8;
+async function tellStaffOfRequest(id: string) {
+  const store = database(), ref = store.collection(collection).doc(id);
+  const claim = await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!row?.noticeAt || row.noticeAt > Date.now()) return;
+    const tries = (row.noticeTries ?? 0) + 1;
+    const asked = askedOf(row);
+    const company = asked && JSON.parse(await decryptBoundFieldValue(asked.sealed, collection + "/" + id + "/invitation")).company;
+    // The claim doubles as the wait before the next try.
+    tx.update(ref, { noticeAt: Date.now() + 5 * 60_000 * 2 ** (tries - 1), noticeTries: tries });
+    return { tries, text: `:handshake: Fullshift: waitlist request ${reference(row.nonce)} asked to meet ${company ?? "a company"}.\n`
+      + `Open it under Waitlist and requests, Meetings: ${appOrigin()}/admin/jobs` };
+  });
+  if (!claim) return;
+  const webhook = process.env.SLACK_INBOUND_WEBHOOK_URL?.trim() || process.env.SLACK_WEBHOOK_URL?.trim();
+  const { sent } = await sendSlackMessage(claim.text, webhook);
+  if (!sent && claim.tries < NOTICE_TRIES) return;
+  if (!sent) logger.error({ event: "meeting_request_notice_failed", id }, "A request to meet did not reach the staff channel");
+  await store.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data() as RecordData | undefined;
+    if (!row) return;
+    const { noticeAt, noticeTries, ...told } = row;
+    tx.set(ref, told);
   });
 }
 
