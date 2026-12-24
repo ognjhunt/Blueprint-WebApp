@@ -120,7 +120,8 @@ describe("where a job or an application came from", () => {
       const anchor = document.body.appendChild(document.createElement("a"));
       anchor.setAttribute("href", "/questions");
       anchor.dispatchEvent(new Event(type, { bubbles: true }));
-      expect(new URL(anchor.getAttribute("href")!, window.location.href).search, type).toBe("?ref=meetup");
+      // Still the site's own short address: the press's measured name is read from it (`visitMetrics.ts`, `clickTarget`).
+      expect(anchor.getAttribute("href"), type).toBe("/questions?ref=meetup");
       anchor.remove();
     }
   });
