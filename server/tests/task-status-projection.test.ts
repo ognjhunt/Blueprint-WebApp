@@ -743,6 +743,12 @@ describe("switched off", () => {
     expect(off({ preparationStatus: prep("preparing") }).headline).toBe("We are preparing your job. Nothing is needed from you.");
     expect(off({ videoReady: true, consentRevoked: true }).headline).toContain("withdrawn");
   });
+  // An older job whose screening left questions open: they are about the site, not about a simulation.
+  it("still asks an older job with no video for the answers it needs", () => {
+    const status = off({ hasStoredCapture: false, site_task_triage: { disposition: "needs_conversation" } });
+    expect(status.decision).toBe("call_needed");
+    expect(status.operatorAction).toBe("Answer the open questions in your job description.");
+  });
   it("never speaks of a simulation when the video's preparation stops", () => {
     for (const patch of [{ preparationStatus: prep("failed_terminal", { terminalReason: "permanent_invalid" }) },
       { preparationStatus: prep("failed_retryable") }, { preparationStatus: prep("authority_ended") },

@@ -27,6 +27,7 @@ import { isSceneHoldOutcome, screeningHoldDetail, type SceneHoldOutcome, type Sc
 import { SCREENING_HOLD_RUN_KIND } from "./betaPolicyScreeningHold";
 import { adoptedSceneOutcome, sceneOutcomeReading } from "./sceneIntentOutcome";
 import { storedCompanySimulation } from "./websiteCompanySimulation";
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 
 // Pipeline blocks that stay blocked once hit (task_evaluation_scene_progression):
 // the configuration failed for good, the policy canary blocked (at or before
@@ -167,6 +168,8 @@ export async function readLatestWebsiteSceneIntake(requestId: string, captureId:
 export async function readWebsiteSceneProgression(requestId: string, captureId: string): Promise<TaskSceneProgression | null> {
   if (!db) throw new Error("website_scene_progression_unavailable");
   const { latest, session } = await readLatestWebsiteSceneIntake(requestId, captureId);
+  // An intake the switch left unsent (owner, 2026-12-24) is no ending of the job.
+  if (!simulationOn() && latest?.blocker === "simulation_switched_off") return null;
   const stage = latest?.state === "completed"
     ? { hold: await readSceneHold(db, latest), simulationReady: storedCompanySimulation(session, captureId) !== null } : null;
   return projectWebsiteSceneProgression(latest, stage);

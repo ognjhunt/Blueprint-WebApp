@@ -25,7 +25,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { RECORDING_VERSIONS_THAT_SHARE } from "./teamJobAccess";
 import { forwardableRange, rangeCoversWholeFile, verifiedWholeFile } from "./websiteCompanyClip";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
-import { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
+import { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD, simulationWasOpenToCompanies } from "./simulationReadyNoticeMarker";
 
 /**
  * Version 2 (owner, 2026-12-16; `docs/architecture/proxima-only-pipeline.md` in the Pipeline): the Pipeline builds the
@@ -193,7 +193,8 @@ export async function recordWebsiteCompanySimulation(requestId: string, sceneId:
       if (!prior) {
         const owed = owedSimulationReadyNotice({ captureId, simulationRevision: record.simulation_revision, atIso });
         transaction.set(requestRef, { [SIMULATION_READY_NOTICE_FIELD]: simulationOn() ? owed
-          : { ...owed, owed: false, closedAtIso: atIso, closedReason: "simulation_switched_off" } }, { merge: true });
+          : { ...owed, owed: false, closedAtIso: atIso, closedReason: "simulation_switched_off",
+            ...(simulationWasOpenToCompanies(job[SIMULATION_READY_NOTICE_FIELD]) ? { earlierOpenToCompanies: true } : {}) } }, { merge: true });
       }
     }
     return { schema_version: "website_company_simulation_acceptance.v1", accepted: true as const,

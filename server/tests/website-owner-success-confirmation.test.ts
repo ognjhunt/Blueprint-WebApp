@@ -354,3 +354,18 @@ describe("plain words", () => {
       value: "No contact between the robot with the object (except cable bodies); new class." }]);
   });
 });
+
+// Simulation switched off (owner, 2026-12-24): these goals only judge a simulation. A freshly loaded page asks nothing;
+// a page left open from before must not confirm them either, since the Pipeline scores robots once they are confirmed.
+describe("switched off", () => {
+  it("takes no answer from a page left open, and the proposal stays pending", async () => {
+    const first = proposal();
+    await notify(first);
+    setSimulationOnForTests(false);
+    const kept = structuredClone(row(INTAKE));
+    expect(await decide({ proposalDigest: first.proposal_digest, decision: "confirm" })).toMatchObject({ status: 409,
+      body: { code: "success_thresholds_unavailable" } });
+    expect(row(INTAKE)).toEqual(kept);
+    expect((await notify(first)).body.status).toBe("pending");
+  });
+});

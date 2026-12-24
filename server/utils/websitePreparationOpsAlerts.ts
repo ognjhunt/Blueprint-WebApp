@@ -307,7 +307,9 @@ export async function scanEndedWebsiteSceneIntakes(deps: AlertDeps = {}): Promis
       `website_scene_intake_alerts_${state}`, limit) as unknown as { docs: Doc[] };
     for (const row of rows.docs) {
       const data = row.data();
-      if (typeof data?.website_request_id === "string" && projectWebsiteSceneProgression(data)?.state === "ended")
+      // One ended by the simulation switch (owner, 2026-12-24) ended as decided: it is no fault.
+      if (typeof data?.website_request_id === "string" && data.blocker !== "simulation_switched_off"
+        && projectWebsiteSceneProgression(data)?.state === "ended")
         ended.push({ id: row.id, requestId: data.website_request_id });
     }
   }

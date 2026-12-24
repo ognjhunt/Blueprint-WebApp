@@ -439,9 +439,13 @@ describe("how often a job is looked at", () => {
 describe("switched off", () => {
   it("records no ending for a job past its window, asked or not", async () => {
     setSimulationOnForTests(false);
+    const { sharedCompanyClip } = await import("./helpers/sharedJob");
+    const { siteWalkthroughIdentity } = await import("../utils/siteWalkthrough");
     for (const extra of [{}, { simulation_on_request: true, simulation_request: { schema_version: "simulation_request.v1" } }]) {
       docs.clear();
       seedJob(AFTER, extra);
+      const { captureId } = siteWalkthroughIdentity("job-one", job());
+      docs.set(`captureUploadSessions/${captureId}`, { company_clip: sharedCompanyClip(captureId) });
       const before = structuredClone(job());
       await sweep(); await sweep();
       const { window_sweep_due_at_ms: _due, ...after } = job();
@@ -449,5 +453,12 @@ describe("switched off", () => {
       expect(after).toEqual(was);
       expect(outbox()).toEqual([]);
     }
+  });
+  // Without the companies' copy the video itself is missing: the job ends as it always has, not left "being prepared".
+  it("still ends a job past its window whose sound-free video was never made", async () => {
+    setSimulationOnForTests(false);
+    seedJob();
+    await sweep();
+    expect(job()).toHaveProperty("website_job_window_ending");
   });
 });

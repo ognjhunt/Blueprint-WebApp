@@ -180,9 +180,11 @@ export async function sweepWebsiteJobWindow(requestId: string, nowMs = Date.now(
   observed ??= (await jobRef.get()).data();
   const early = recordSkip(observed, requestId, nowEpoch);
   if (early) return early;
-  // Simulation is switched off (owner, 2026-12-24): a job with a grant has its video, and a grant's window is the time
-  // to build its simulation, so nothing is left to end.
-  if (!simulationOn()) return "awaiting_simulation_request";
+  // Simulation is switched off (owner, 2026-12-24): a grant's window is the time to build its simulation, so once the
+  // companies' sound-free copy is stored nothing is left to end. Without that copy the job ends as it always has.
+  const { captureId: currentCapture } = siteWalkthroughIdentity(requestId, observed!);
+  if (!simulationOn() && storedCompanyClip((await store.collection("captureUploadSessions").doc(currentCapture).get()).data(),
+    currentCapture)) return "awaiting_simulation_request";
   if (recordedWebsiteJobWindowEnding(observed)) {
     const observedEnd = await windowEnd(observed!, plainReader);
     if (!(observedEnd <= nowEpoch)) return "window_open";

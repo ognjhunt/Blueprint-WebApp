@@ -263,6 +263,9 @@ router.post("/:token/success-thresholds", csrfProtection, async (req, res) => {
     const request = await readRequestForStatus(verified.requestId, verified.captureId, verified.sceneId);
     if (!request || request.captureRights.consent_revoked)
       return res.status(409).json({ code: "success_thresholds_unavailable", error: "This job can no longer be prepared from its recording." });
+    // Switched off (owner, 2026-12-24): the goals only judge a simulation, and confirming them lets the Pipeline score one.
+    if (!simulationOn())
+      return res.status(409).json({ code: "success_thresholds_unavailable", error: "This question is closed. Refresh your job to see where it stands." });
     const captureId = request.active_capture_id ?? verified.captureId;
     const decision = await decideOwnerSuccessProposal(verified.requestId, captureId, parsed.data);
     if (decision.decision === "held")
@@ -2123,7 +2126,9 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // state too long. It covers uploads the Pipeline never reported on.
     const preparationOverdue = payload.scope !== "film" && !request?.captureRights.consent_revoked
       && websitePreparationOverdue(captureSession?.data()?.website_preparation_watch);
-    const sceneProgressionWork = simulation && preparationStatus?.state === "handed_off"
+    // With simulation off and no video ready yet, the stored ending of the work is still the job's state.
+    const companyClipStored = storedCompanyClip(captureSession?.data(), payload.captureId) !== null;
+    const sceneProgressionWork = (simulation || !companyClipStored) && preparationStatus?.state === "handed_off"
       ? loadWebsiteSceneProgression(payload.requestId, payload.captureId) : Promise.resolve(null);
     // The site's answer needs only the preparation status read above (its robot fit).
     const answerParams = payload.scope === "owner" && request && !request.captureRights.consent_revoked
@@ -2191,7 +2196,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         preparationOverdue,
         sceneProgression,
         // The same stored fact as the job page's outlook and a company's download; never on a film-only link.
-        videoReady: storedCompanyClip(captureSession?.data(), payload.captureId) !== null,
+        videoReady: companyClipStored,
         simulationDelivered: simulation && payload.scope !== "film"
           && storedCompanySimulation(captureSession?.data(), payload.captureId) !== null,
         stage,
@@ -2211,10 +2216,12 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // receipt (and must never ask for a replacement recording in that state).
     // A specific hold still wins; an overdue watch keeps its own, newer message.
     if (!request?.captureRights.consent_revoked && reconstruction?.state !== "failed" && !preparationStatus
-      && status.decision === "footage_received"
+      // Switched off, a saved video with no copy for companies yet reads "assessing" (`videoStatus`): the hold still wins.
+      && (status.decision === "footage_received" || (!simulation && status.decision === "assessing" && !companyClipStored))
       && (upload.processingHold || (uploadState !== "processing_ready" && !preparationOverdue))) {
       status.headline = upload.processingHold?.detail
         ?? "Your video is saved. Processing has not been confirmed. Keep your original video; you do not need to record or upload it again.";
+      status.decision = "footage_received";
       status.operatorAction = null;
     }
     // A held recording still awaits the brief: the hold is the headline, and

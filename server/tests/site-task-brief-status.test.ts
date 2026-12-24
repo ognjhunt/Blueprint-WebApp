@@ -556,7 +556,9 @@ describe("GET /api/site-task-brief/:token/status", () => {
     expect((await loadCurrentSiteAssessmentView(requestId, captureId)).compatibleDecisionAssessments).toEqual([]);
   });
 
-  it.each(["stored", "held", "published"] as const)("acknowledges %s browser bytes without a processing marker", async (kind) => {
+  it.each([["stored", true], ["held", true], ["published", true], ["stored", false], ["held", false], ["published", false],
+  ] as const)("acknowledges %s browser bytes without a processing marker (simulation on: %s)", async (kind, on) => {
+    setSimulationOnForTests(on);
     const saved = savedRecording(kind);
     const before = structuredClone([...sharedFakeFirestoreState.docs]);
     const response = await fetch(`${baseUrl}/api/site-task-brief/${saved.token}/status`);
@@ -1053,6 +1055,39 @@ describe("GET /api/site-task-brief/:token/status", () => {
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
     expect((await status(owner)).body.answer).toMatchObject({ schemaVersion: "site_answer.v1" });
+  });
+});
+
+describe("an older job's final ending while simulation is switched off", () => {
+  async function read(intake: Record<string, unknown>) {
+    setSimulationOnForTests(false);
+    const capture = "walkthrough-req-1";
+    sharedFakeFirestoreState.docs.set(`captureUploadSessions/${capture}`, { website_preparation: { selector: {} } });
+    sharedFakeFirestoreState.docs.set("taskEvaluationSceneIntakes/scene-1", { website_request_id: "req-1",
+      source_session_id: capture, created_at_iso: "2026-12-01T00:00:00.000Z", ...intake });
+    preparation.read.mockResolvedValue({ state: "handed_off", correlationId: "bp-prep-1234567890abcdef" } as never);
+    const body = (await status(createCaptureUploadToken({ requestId: "req-1", captureId: capture, sceneId: "scene-1" }))).body;
+    preparation.read.mockReset().mockResolvedValue({ state: "failed_retryable", correlationId: "bp-prep-1234567890abcdef" });
+    return body;
+  }
+  const ended = (kind: string) => ({ state: "accepted", pipeline_status: { status: "blocked", outcome: {
+    schema_version: "task_evaluation_scene_intent_outcome.v1", intent_id: "intent-1", intent_digest: `sha256:${"a".repeat(64)}`,
+    kind, terminal: true, reason_category: "capability", reason_code: "not_supported", decided_at_epoch: 1,
+    outcome_digest: `sha256:${"b".repeat(64)}` } } });
+
+  it.each([["held", ended("held")], ["spending cap", ended("spending_cap_reached")], ["setup repair", ended("setup_repair")],
+    ["blocked intake", { state: "blocked", blocker: "stored_request_digest_invalid" }]])(
+    "says the job could not be finished, not that it is still being prepared (%s)", async (_name, intake) => {
+      const body = await read(intake);
+      expect(body.status.headline).toContain("We couldn't finish preparing your job");
+      expect(body.outlook).toMatchObject({ phase: "no_test", reason: "not_processed_in_time" });
+    });
+
+  it("calls nothing a failure for an intake that the switch itself left unsent", async () => {
+    const body = await read({ state: "blocked", blocker: "simulation_switched_off" });
+    expect(body.status.headline).toBe("We are preparing your job. Nothing is needed from you.");
+    // This fixture's answer is "unsized", so the outlook may end for that; never for the unsent intake.
+    expect(body.outlook.reason).not.toBe("not_processed_in_time");
   });
 });
 

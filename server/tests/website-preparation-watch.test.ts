@@ -494,6 +494,13 @@ describe("scene progression after hand-off", () => {
     expect(await scanEndedWebsiteSceneIntakes({ store: sharedFakeFirestore as never, alert, email })).toEqual({ ended: 2, alerted: 0 });
     expect(alert).toHaveBeenCalledTimes(1);
   });
+  it("PROG-003b an intake ended because simulation is switched off is no fault, and pages nobody", async () => {
+    state.docs.set("taskEvaluationSceneIntakes/scene-off", { website_request_id: "r1", state: "blocked", blocker: "simulation_switched_off" });
+    state.docs.set("taskEvaluationSceneIntakes/scene-a", { website_request_id: "r1", state: "blocked", blocker: "consent_expired" });
+    const alert = vi.fn(async () => ({ sent: true })), email = vi.fn(async () => ({}) as never);
+    expect(await scanEndedWebsiteSceneIntakes({ store: sharedFakeFirestore as never, alert, email })).toEqual({ ended: 1, alerted: 1 });
+    expect(JSON.stringify(alert.mock.calls)).not.toContain("scene-off");
+  });
   it("PROG-004 a failed scene alert remains pending across cursor wraps and retries after its bound", async () => {
     state.docs.set("taskEvaluationSceneIntakes/scene-a", { website_request_id: "r1", state: "blocked" });
     const alert = vi.fn(async () => ({ sent: false }));

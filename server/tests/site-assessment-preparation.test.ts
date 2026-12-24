@@ -1421,3 +1421,37 @@ it("switched off: an intake that was not yet accepted is never sent and holds no
   expect((await websiteJobSpend({record,reader:{sceneIntakes:async()=>[state.docs.get("taskEvaluationSceneIntakes/scene-unsent") as any],
     screeningRuns:async()=>[],laneReservations:async()=>[],videoReadings:async()=>[]}})).native_construction_micros).toBe(0);
 });
+it("switched off: an intake already sent whose answer was lost is read, never sent again, and still revoked on a withdrawal",async()=>{
+  seed(packet(),false,false);const grant=await loadWebsiteSceneSponsorship("one",true,"walkthrough-one",prepOptions());
+  const request=syntheticPreparedIntake(grant);
+  setSimulationOnForTests(false);
+  state.docs.set("taskEvaluationSceneIntakes/scene-lost",{website_request_id:"one",source_session_id:"walkthrough-one",request,
+    request_digest:sceneDigest(request),sponsorship_digest:grant.authority_digest,root_sponsorship_digest:grant.authority_digest,
+    state:"forward_blocked",forwarding_started:true,forward_attempt_count:1,next_forward_at_ms:0});
+  const intake=()=>state.docs.get("taskEvaluationSceneIntakes/scene-lost") as any;
+  const sealed=(value:Record<string,unknown>,field:string)=>({...value,[field]:sceneDigest(value)});
+  const calls:string[]=[];let reachable=false;
+  vi.stubEnv("TASK_EVALUATION_LAUNCH_URL","https://pipeline.invalid");vi.stubEnv("ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN","synthetic");
+  vi.stubGlobal("fetch",vi.fn(async(url:URL,init:{method:string})=>{
+    calls.push(`${init.method} ${url.pathname.replace("/api/live-pipeline/task-evaluation-scene-intents","")}`);
+    if(!reachable) return new Response("{}",{status:404});
+    if(url.pathname.endsWith("/revoke")) return Response.json(sealed({schema_version:"task_evaluation_scene_intent_revocation.v1",
+      intent_id:"scene-lost",intent_digest:`sha256:${"d".repeat(64)}`,owner:request.owner,status:"revoked",scope:"future_execution",
+      provider_mutation_performed:false},"receipt_digest"));
+    return Response.json(sealed({schema_version:"task_evaluation_scene_intent_status.v1",intent_id:"scene-lost",
+      intent_digest:`sha256:${"d".repeat(64)}`,request_digest:sceneDigest(request),owner:request.owner,status:"accepted",phase:null,
+      blockers:[],attempts:[],result_reference:null,provider_mutation_performed_by_status_read:false},"status_digest"));
+  }));
+  const tick=async()=>{if(intake().next_forward_at_ms<Number.MAX_SAFE_INTEGER) intake().next_forward_at_ms=0;await processSceneIntakeQueue();};
+  try {
+    // An answer that says nothing of it releases nothing: it is asked again, and its allowance stays held.
+    await tick();
+    expect(intake()).toMatchObject({state:"forward_blocked",blocker:"pipeline_intake_http_404",forwarding_started:true});
+    reachable=true;await tick();
+    expect(intake()).toMatchObject({state:"accepted",receipt:{intent_id:"scene-lost",intent_digest:`sha256:${"d".repeat(64)}`}});
+    (state.docs.get("inboundRequests/one") as any).request.consent_attestation.revoked_at_iso="2026-10-28T00:00:00Z";
+    await tick();
+    expect(intake()).toMatchObject({state:"closeout_pending",revocation_cause:"source_revoked"});
+  } finally { vi.unstubAllGlobals(); }
+  expect(calls).toEqual(["GET /scene-lost","GET /scene-lost","POST /scene-lost/revoke"]);
+});

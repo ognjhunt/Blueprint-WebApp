@@ -2,6 +2,8 @@
 /**
  * Simulation is switched off (owner, 2026-12-24). The feature's own tests turn it on; these run with it off.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { setSimulationOnForTests, simulationOn } from "../../client/src/lib/simulationRequest";
 
@@ -35,5 +37,10 @@ describe("words a page reads while it is off", () => {
     expect(sceneOutrankedNote("UR10e")).not.toMatch(/simulat/i);
     const { missingCauseWords } = await import("../../client/src/lib/firstLookWords");
     expect(missingCauseWords("reach", "carry_check_undecided")).toBe("the carry check did not settle whether it reaches");
+    // Every cause the sentence knows, read from the switch itself, so a new one is checked too.
+    const causes = [...readFileSync(join(import.meta.dirname, "../../client/src/lib/firstLookWords.ts"), "utf8")
+      .split("function missingCauseWords")[1].split("\n}")[0].matchAll(/case "([a-z_]+)"/g)].map(match => match[1]);
+    expect(causes).toContain("job_geometry_not_finite");
+    for (const cause of causes) for (const check of ["reach", "access", "payload"]) expect(missingCauseWords(check, cause) ?? "", cause).not.toMatch(/simulat/i);
   });
 });
