@@ -25,9 +25,16 @@ reference to operator for now" and "NO to both".
 - **The two answers** match how the site works: a simulation from an earlier
   video stays closed once a new video is in, and a new video is not scanned by
   itself.
-- **The site itself was not part of this:** a company can still press "Ask for a
-  simulation" on a job with a video, so the Terms and the Privacy Policy still
-  describe it. They change when that press goes.
+- **The site, switched off the same day.** The owner then said "Switch
+  simulation off". The button and the simulation wording come off the site, and
+  the code is kept for later: one constant, `SIMULATION_ENABLED` in
+  `client/src/lib/simulationRequest.ts`, is off. While it is off nothing new is
+  asked for, paid for or sent for a simulation, no email about one is sent, and
+  no page offers or shows one. A simulation already paid for is still stored if
+  it arrives, and a withdrawal still removes it.
+- **Legal wording is with the owner.** The Terms, the Privacy Policy and the
+  recording statement still mention simulation. Wording that sites agree to is
+  shown to the owner before it goes live.
 
 ## 2026-12-24: visit numbers count likely people only (owner)
 
