@@ -171,7 +171,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
         categoryTitle: jobTitleForDisplay(card.title) }),
       headlineFacts: rateInWords(readJobFacts(record)), ...keyFactsOf(fit) };
   }
-  const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
+  const simulationDownloadAvailable = simulationOn() && Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings, jobBrief] = await Promise.all([
     companyPlaceOf(record),
     simulationDownloadAvailable ? "simulation_built" as const : libraryJobStage(card.id, record),
@@ -295,7 +295,7 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
       readerKind: jobReadingOf(raw)?.kind ?? null, categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
     const ref = publicLiveJobRef(doc.id);
     return { ...(ref ? { ref } : {}), kind, kindKey, country: await countryOf(raw).catch(() => null),
-      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: Boolean(storedCompanySimulation(session, captureId)) };
+      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: simulationOn() && Boolean(storedCompanySimulation(session, captureId)) };
   }));
   return jobs.filter((job): job is PublicLiveJob => job !== null)
     .sort((a, b) => b.postedOn.localeCompare(a.postedOn) || a.kind.localeCompare(b.kind));

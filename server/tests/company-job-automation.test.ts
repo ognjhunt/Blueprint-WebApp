@@ -3577,3 +3577,23 @@ describe("switched off: a picture that is a render of the simulation", () => {
     expect([...state.docs.keys()].filter(key => key.startsWith("taskThumbnails/"))).toEqual([]);
   });
 });
+
+describe("switched off: what a company reads", () => {
+  it("offers, mentions and shows no simulation on the job's page, its list or its summary, with or without a stored one", async () => {
+    state.docs.set(`captureUploadSessions/${CAPTURE}`,
+      { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackageV2() });
+    setSimulationOnForTests(false);
+    for (const extra of [{}, { simulation_on_request: true }]) {
+      state.docs.set(`inboundRequests/${ID}`, { ...state.docs.get(`inboundRequests/${ID}`), ...extra });
+      const item = (await page()).body.item;
+      expect(item).toMatchObject({ simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, simulationStatus: null });
+      expect(item.simulationRequest).toBeUndefined();
+      expect(item.video.state).toBe("ready");
+      const listed = (await list()).body.items.find((row: { id: string }) => row.id === ID);
+      expect(listed).toMatchObject({ simulationDownloadAvailable: false, simulationStage: null, stage: "ready" });
+      const { companyJobSummaryBlocks } = await import("../utils/companyJobSummary");
+      const blocks = companyJobSummaryBlocks(item, "https://tryblueprint.io/jobs/req-e2");
+      expect(JSON.stringify(blocks)).not.toMatch(/simulation/i);
+    }
+  });
+});
