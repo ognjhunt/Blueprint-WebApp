@@ -43,7 +43,7 @@ export function StaffVisitTest({ post }: { post: (path: string, value: object) =
       {error && <p role="alert">Couldn’t confirm test mode. Check your staff access and cookie settings before testing.</p>}
       {present && !confirmed && <p>Renew the test before opening any links here.</p>}
       {confirmed && present && <>
-        <p>Use website analytics consent to check attribution. These links simulate a Facebook feed click. Close test tabs before ending the test or letting it expire. After that, reload to resume measurement.</p>
+        <p>Use website analytics consent to check attribution. These links simulate a Facebook feed click. Close test tabs before ending the test or letting it expire. This browser stays out of the numbers afterwards, because staff signed in here.</p>
         <div className="visit-heading">{adRegistry.map(ad => {
           const query = new URLSearchParams({ utm_source: "fb", utm_medium: "paid_social", utm_campaign: pilotCampaign,
             utm_content: ad.id, utm_term: pilotAdSet, utm_placement: "facebook_feed" });
