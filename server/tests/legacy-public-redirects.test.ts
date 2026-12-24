@@ -135,7 +135,7 @@ const LEGACY_ADDRESSES: Array<[path: string, status: 200 | 301, location: string
   ["/portal", 200, null, "/sign-in"],
   ["/login", 200, null, "/sign-in"],
   ["/signup/robot-team", 200, null, "/signup/business?buyerType=robot_team&source=signup-route"],
-  ["/signup/site-operator", 200, null, "/signup/business?buyerType=site_operator&source=signup-route"],
+  ["/signup/site-operator", 302, "/post?ref=email-link&source=signup-route&utm_source=test", "/signup/business?buyerType=site_operator&source=signup-route"],
   ["/admin/leads", 200, null, "code"],
   ["/admin/leads/:requestId", 200, null, "code"],
   ["/ops", 200, null, "code"],
@@ -143,8 +143,8 @@ const LEGACY_ADDRESSES: Array<[path: string, status: 200 | 301, location: string
   ["/ops/evidence", 200, null, "code"],
   ["/ops/handoff", 200, null, "code"],
   ["/dashboard", 200, null, "/app"],
-  ["/off-waitlist-signup", 200, null, "/signup/business"],
-  ["/join", 200, null, "/signup/business"],
+  ["/off-waitlist-signup", 302, "/post?{q}", "/signup/business"],
+  ["/join", 302, "/post?{q}", "/signup/business"],
 ];
 
 const QUERY = "ref=email-link&utm_source=test";
@@ -198,8 +198,31 @@ describe("legacy public addresses", () => {
       const element = (route?.component as (props: object) => { type: unknown; props: { to: string; preserveQuery?: boolean } })({ params: {} });
       expect(element.type).toBe(MarketingRedirect);
       expect(element.props.to).toBe(client);
-      const keepsQuery = status === 200 || Boolean(location?.includes("{q}"));
+      const keepsQuery = status !== 301 || Boolean(location?.includes("{q}"));
       expect(element.props.preserveQuery ?? true).toBe(keepsQuery);
     },
   );
+});
+
+describe("a sign-up address", () => {
+  const answer = async (address: string) => {
+    const response = await fetch(`${baseUrl}${address}`, { redirect: "manual" });
+    return [response.status, response.headers.get("location")];
+  };
+
+  it("sends a site straight to posting, keeping where it came from, and a signed claim to its job", async () => {
+    expect(await answer("/signup")).toEqual([302, "/post"]);
+    expect(await answer("/signup/business?ref=partner&utm_campaign=x&authoring=development-entry"))
+      .toEqual([302, "/post?ref=partner&utm_campaign=x"]);
+    expect(await answer(`/signup?returnTo=${encodeURIComponent("/claim/signed.token?auto=1")}`)).toEqual([302, "/claim/signed.token?auto=1"]);
+    expect(await answer(`/signup?returnTo=${encodeURIComponent("https://evil.test/")}`)).toEqual([302, "/post"]);
+    expect((await fetch(`${baseUrl}/signup`, { redirect: "manual" })).headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("never redirects a company's invitation or the robot-team persona", async () => {
+    for (const address of ["/signup/business?invitation=abc", "/signup?invitation=", "/signup/business?buyerType=robot_team",
+      "/signup?persona=robot-team", "/join?invitation=abc", "/signup/robot-team"]) {
+      expect((await answer(address))[0], address).toBe(200);
+    }
+  });
 });
