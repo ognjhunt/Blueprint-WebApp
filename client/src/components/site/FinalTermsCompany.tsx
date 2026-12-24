@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -88,8 +88,13 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
   const given = finalTermsStatementShown(data);
   const statementVersion = FINAL_TERMS_COMPANY_STATEMENT_TEXTS[given] ? given : FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION;
   const [editing, setEditing] = useState(!latest);
+  // Withdrawing the only terms, here or in another tab, brings the form back. Not `editing || !latest`: after a first send
+  // that would keep the form open until the page refreshes, and a second press would send the site a second version.
+  const none = !latest;
+  useEffect(() => { if (none) setEditing(true); }, [none]);
   const [draft, setDraft] = useState<FinalTermsDraft>(() => {
-    const base = latest?.terms;
+    // With only withdrawn terms on record, start from the company's own words.
+    const base = latest?.terms ?? data.versions[data.versions.length - 1]?.terms;
     const pays = base?.sitePays;
     return { startDate: base?.startDate ?? "", lengthKind: base?.weeks !== undefined ? "weeks" : "dates", endDate: base?.endDate ?? "",
       weeks: base?.weeks !== undefined ? String(base.weeks) : "", count: base ? String(base.robots.count) : "1",
