@@ -565,10 +565,7 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   if (input.disposition === "needs_conversation" && !observedPreparation && !input.hasStoredCapture) {
     return {
       ...base,
-      decision: "call_needed",
-      headline: "A few questions about your site are still open. Answer what you know in your job description; you can leave the rest.",
-      // No call is offered: no person stands between a site's video and an introduction.
-      operatorAction: "Answer the open questions in your job description.",
+      ...OPEN_QUESTIONS,
     };
   }
 
@@ -784,6 +781,12 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   };
 }
 
+/** A job with no video whose screening left questions open. No call is offered: no person stands between a site's video
+ * and an introduction. */
+const OPEN_QUESTIONS = { decision: "call_needed",
+  headline: "A few questions about your site are still open. Answer what you know in your job description; you can leave the rest.",
+  operatorAction: "Answer the open questions in your job description." } as const;
+
 /**
  * The status while simulation is switched off (owner, 2026-12-24), after the site's own endings: the site's own step if
  * it has one, then finished once the video is ready. No line speaks of a simulation.
@@ -817,6 +820,8 @@ function videoStatus(input: TaskStatusInput, base: Pick<TaskStatus, "stage" | "m
     ? say("footage_received", "Your video is saved. Preparing it is taking longer than usual. You don't need to send it again.")
     : say("assessing", "We are preparing your job. Nothing is needed from you.");
   if (!input.briefDrafted) return say("received", "We have your job and are reading what you sent.");
+  if (input.disposition === "needs_conversation")
+    return say(OPEN_QUESTIONS.decision, OPEN_QUESTIONS.headline, OPEN_QUESTIONS.operatorAction);
   if (input.claimed === false && !input.sourceOwned && input.disposition === "qualified")
     return say("save_account", "Save this job to your account so we can prepare it.", "Save this job to your account and verify your email.");
   if (!input.briefConfirmed)
