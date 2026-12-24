@@ -10,8 +10,9 @@
  * job's card or an internal test job), it is in the United States, and its words read "shown" (not pending, not held at a
  * limit, not failed): until then it has no page and no raw fallback.
  *
- * One index of every such job is built per ten minutes and shared by every reader (`sharedRead`), so the unauthenticated
- * routes never scan per request. The page's address is an HMAC of the job id (`publicJobSlug`), never the id; the map back
+ * One index of every such job is kept at most ten minutes and shared by every reader (`sharedRead`), so the unauthenticated
+ * routes never scan per request. The web process builds the next one a little before that (`startPublicJobIndexRefresh`),
+ * so no visitor waits for it; a withdrawal still empties the kept one and any build under way. The page's address is an HMAC of the job id (`publicJobSlug`), never the id; the map back
  * to the job stays inside this module (`jobIdForPublicSlug`, for an approved company opening its own page of the job).
  */
 import { createHmac } from "node:crypto";
@@ -30,7 +31,7 @@ import { publicJobKind } from "../../client/src/lib/companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
 import { loadCompanyJobAccess, teamJobAccess } from "./teamJobAccess";
-import { projectTaskBrowseCard, sharedOpenNowEntries } from "./taskBrowse";
+import { projectTaskBrowseCard, sharedOpenNowEntries, refreshOpenNowEntries } from "./taskBrowse";
 import { resetOpenNowDemandCache } from "./openNowDemand";
 import { companyBriefTitle, companyStateOf, countryOf, knownSiteIdentity, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { describedJobModelScreening, describedJobSentenceHold } from "./describedJob";
@@ -40,8 +41,10 @@ import { loadScreenings, screenInBackground, siteWordsDeterministic, siteWordsSt
 
 /** A public page's address segment: an opaque reference, not the job's id. */
 export const PUBLIC_JOB_SLUG = /^j-[a-f0-9]{32}$/;
-/** The index is read at most this often (owner, 2026-12-08: the routes are unauthenticated and reads cost money). */
+/** The longest an index is served (owner, 2026-12-08: the routes are unauthenticated and reads cost money). */
 export const PUBLIC_JOB_INDEX_FRESH_MS = 10 * 60_000;
+/** How often the web process builds the next one: with half a minute to spare, far more than a build takes. */
+export const PUBLIC_JOB_INDEX_REFRESH_MS = PUBLIC_JOB_INDEX_FRESH_MS - 30_000;
 /** The longest summary a page shows; longer words are cut at a word. */
 export const PUBLIC_SUMMARY_MAX = 900;
 /** Records read at a time while the index is built, so they are never all held at once. */
@@ -148,12 +151,12 @@ async function classify(id: string, record: Record<string, any>):
   if (!listed || listed.card || !listed.described || !/^\d{4}-\d{2}-\d{2}/.test(String(listed.publishedAtIso ?? ""))) return { kind: "none" };
   // The deterministic name check is not enough for a public page: the model pass over the words must have run.
   if (!describedJobModelScreening()) return { kind: "none" };
-  if (await countryOf(record).catch(() => null) !== "United States") return { kind: "none" };
-  const known = await knownSiteIdentity(record).catch(() => null);
-  if (!known) return { kind: "none" };
   const source = siteSentenceSource(brief);
   if (describedJobSentenceHold(source)) return { kind: "none" };
-  const screenings = await loadScreenings(id);
+  // Reads that need nothing from each other, started together; each keeps its own handling of a failure.
+  const [country, known, screenings] = await Promise.all([countryOf(record).catch(() => null),
+    knownSiteIdentity(record).catch(() => null), loadScreenings(id)]);
+  if (country !== "United States" || !known) return { kind: "none" };
   const read = siteWordsStateForCompany(source, known, screenings);
   // Not shown (pending, held at a limit, failed): no page yet, never a raw fallback. The pass starts now, as it does when a company reads.
   if (read.state !== "shown") { screenInBackground(id, screenings.missing); return { kind: "none" }; }
@@ -220,6 +223,26 @@ export async function publicJobIndex(nowMs?: number): Promise<PublicJobIndex> {
   const { jobIdBySlug: _private, ...index } = await shared.get(nowMs);
   void _private;
   return index;
+}
+
+/** Builds the next index beside the kept one (`sharedRead.refresh`), which is served until it lands. */
+export async function refreshPublicJobIndex(): Promise<void> {
+  await forgetIfChanged();
+  // With the count of jobs shown only to approved companies, which /jobs and /jobs.json read beside the index.
+  await Promise.all([shared.refresh(), refreshOpenNowEntries()]);
+}
+
+/**
+ * For the web process: an index built as it starts and again before each runs out. Returns how to stop it. Does nothing
+ * where Firebase is not configured.
+ */
+export function startPublicJobIndexRefresh(): () => void {
+  if (!db) return () => undefined;
+  const failed = (error: unknown) => { logger.warn({ err: error }, "Could not build the public job index ahead of a visitor"); };
+  moreForApprovedCompanies().catch(failed);
+  const timer = setInterval(() => { refreshPublicJobIndex().catch(failed); }, PUBLIC_JOB_INDEX_REFRESH_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 /** The next reader reads again (a withdrawal calls it, so its page answers 410 at once). */

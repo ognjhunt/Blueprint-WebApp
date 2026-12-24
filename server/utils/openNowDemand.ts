@@ -84,6 +84,12 @@ export function sharedOpenNowScan<T>(read: () => Promise<T>): Promise<T> {
   return scan.get() as Promise<T>;
 }
 
+/** The next scan, read beside the kept one (`sharedRead.refresh`), so no page waits for it. */
+export function refreshSharedOpenNowScan<T>(read: () => Promise<T>): Promise<void> {
+  readScan = read;
+  return scan.refresh();
+}
+
 export function resetOpenNowDemandCache() {
   cached = null;
   scan.forget();

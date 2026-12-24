@@ -15,6 +15,11 @@
 export interface SharedRead<T> {
   /** The kept answer while it is younger than `keptMs`, else a new read (shared by every reader until it lands). */
   get(nowMs?: number): Promise<T>;
+  /**
+   * Reads a new answer beside the kept one, which readers go on getting (never past `keptMs`), and swaps it in when it
+   * lands: unless something was forgotten since the read began, or a later read has started. A failure changes nothing.
+   */
+  refresh(nowMs?: number): Promise<void>;
   /** The next reader reads again. */
   forget(): void;
 }
@@ -29,6 +34,7 @@ export function sharedRead<T>(read: () => Promise<T>, keptMs: number): SharedRea
 
 function oneRead<T>(read: () => Promise<T>, keptMs: number): SharedRead<T> {
   let kept: { atMs: number; value: Promise<T> } | null = null;
+  let forgets = 0;
   const shared: SharedRead<T> = {
     get(nowMs = Date.now()) {
       if (kept && nowMs - kept.atMs < keptMs) return kept.value;
@@ -38,7 +44,12 @@ function oneRead<T>(read: () => Promise<T>, keptMs: number): SharedRead<T> {
       entry.value.catch(() => { if (kept === entry) kept = null; });
       return entry.value;
     },
-    forget() { kept = null; },
+    async refresh(nowMs = Date.now()) {
+      const before = forgets;
+      const value = await read();
+      if (forgets === before && !(kept && kept.atMs > nowMs)) kept = { atMs: nowMs, value: Promise.resolve(value) };
+    },
+    forget() { kept = null; forgets += 1; },
   };
   return shared;
 }
