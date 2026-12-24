@@ -65,7 +65,7 @@ import {
   isCaptureMode,
 } from "../../client/src/data/siteTaskQualification";
 import { upsertRobotTeamFromIntake } from "../utils/robotTeamRegistry";
-import { clientIp as resolveClientIp } from "../utils/clientIp";
+import { clientIpHash, clientIpRateLimitKey } from "../utils/clientIp";
 import { robotGateFieldsWithLegacyCoverage as robotGateFields } from "../../client/src/data/robotTeamQualification";
 import { INTERNAL_TEST_INTAKE_LOCAL, type InternalTestIntake } from "../utils/internalTestJob";
 
@@ -454,7 +454,8 @@ const DEV_INBOUND_REQUEST_LOG = path.join(
 );
 
 /**
- * Hash an IP or email address for privacy in logs/rate-limit keys
+ * Hash a network, an email address or a request id for a rate-limit key. A plain hash hides none of them, so it is
+ * never kept in a record (`clientIpHash`).
  */
 function hashIp(ip: string): string {
   return crypto.createHash("sha256").update(ip).digest("hex").slice(0, 16);
@@ -1071,8 +1072,8 @@ export function requestConfirmationText(params: { firstName: string; buyerType: 
  */
 export async function submitInboundRequest(req: Request, res: Response) {
   const startTime = Date.now();
-  const clientIp = resolveClientIp(req);
-  const ipHash = hashIp(clientIp);
+  const network = clientIpRateLimitKey(req);
+  const ipHash = clientIpHash(req);
 
   try {
     let payload = req.body as InboundRequestPayload;
@@ -1565,7 +1566,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     if (!internalTest) {
       const requestMember = hashIp(String(payload.requestId));
       const ipRateLimit = await checkRateLimit(
-        `${RATE_LIMIT_PREFIX}ip:${ipHash}`,
+        `${RATE_LIMIT_PREFIX}ip:${hashIp(network)}`,
         RATE_LIMIT_MAX_IP,
         requestMember,
       );
@@ -1855,7 +1856,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const capExempt = Boolean(res.locals.workspaceIntake?.workspace_evaluation);
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
-      const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
+      const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp: network, email: emailLower,
         failClosed: isProduction(), addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);

@@ -1,10 +1,14 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import express, { type Request } from "express";
 import rateLimit from "express-rate-limit";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   clientIp,
+  clientIpHash,
   clientIpRateLimitKey,
   describeClientIpResolution,
   pinClientIp,
@@ -180,6 +184,24 @@ describe("clientIpRateLimitKey", () => {
     expect(a).toBe(b);
     expect(a).toContain("/56");
   });
+
+  it("is what every route counts by, so no limit is reset by moving to the next IPv6 address", () => {
+    const routes = join(import.meta.dirname, "../routes");
+    const bare = readdirSync(routes, { recursive: true, encoding: "utf8" }).filter(name => name.endsWith(".ts"))
+      .filter(name => /\breq\.ip\b|\bclientIp\(req\)/.test(readFileSync(join(routes, name), "utf8").replace(/^\s*(?:\/\/|\*).*$/gm, "")));
+    expect(bare).toEqual([]);
+  });
+});
+
+describe("clientIpHash", () => {
+  it("keeps an address in a record only under the server's own key", () => {
+    const hash = clientIpHash(request(0, "198.51.100.7"));
+    expect(hash).toMatch(/^[a-f0-9]{16}$/);
+    expect(clientIpHash(request(0, "::ffff:198.51.100.7"))).toBe(hash);
+    expect(clientIpHash(request(0, "198.51.100.8"))).not.toBe(hash);
+    // Four billion addresses are quickly tried against a plain hash.
+    expect(hash).not.toBe(createHash("sha256").update("198.51.100.7").digest("hex").slice(0, 16));
+  });
 });
 
 describe("pinClientIp + a default-keyed limiter (real Express server)", () => {
@@ -225,17 +247,18 @@ describe("pinClientIp + a default-keyed limiter (real Express server)", () => {
 });
 
 describe("describeClientIpResolution", () => {
-  it("summarises the chain without logging it", () => {
+  it("says whether the visitor was found, without any address", () => {
     const req = request(1, "10.1.2.3", {
       "x-forwarded-for": "198.51.100.7, 172.70.1.1",
       "cf-connecting-ip": "198.51.100.7",
       "cf-ray": "abc-IAD",
     });
-    expect(describeClientIpResolution(req, cfg(1))).toEqual({
+    const sample = describeClientIpResolution(req, cfg(1));
+    expect(JSON.stringify(sample)).not.toMatch(/198\.51|172\.70/);
+    expect(sample).toEqual({
       event: "client_ip_resolution_sample",
       trustProxyHops: 1,
       trustCfConnectingIp: false,
-      resolvedIp: "198.51.100.7",
       resolvedIsCloudflare: false,
       forwardedForEntries: 2,
       resolvedIsLeftmostForwardedFor: true,
