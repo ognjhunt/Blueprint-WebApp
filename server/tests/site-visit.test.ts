@@ -152,6 +152,14 @@ describe("the company proposes, the site picks", () => {
     expect(await pick(T1, at(30 * DAY))).toEqual({ ok: false, reason: "past" });
   });
 
+  it("tells both pages which offered times have passed", async () => {
+    seed(); await propose();
+    const view = async (nowIso: string) => (await sv.companySiteVisitFor(REQ, CO, Date.parse(nowIso))).siteVisit!.visit;
+    expect(await view("2027-01-06T15:00:00.000Z")).not.toHaveProperty("past");
+    expect((await view(T1)).past).toEqual([T1]);
+    expect(sv.siteVisitForSite(intro(), { zone: "America/Chicago", rules: null, nowMs: Date.parse(T2) }).past).toEqual([T1, T2]);
+  });
+
   it("'None of these work': the site suggests up to three, the company picks one of those; a proposal can be made again", async () => {
     seed(); await propose();
     expect(await sv.suggestVisitTimes({ ...base, times: [T1, T2, T3, "2027-01-12T16:00:00.000Z"], now: at(0) })).toEqual({ ok: false, reason: "invalid" });

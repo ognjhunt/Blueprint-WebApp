@@ -60,6 +60,42 @@ describe("what is accepted", () => {
 const proposed: SiteVisitView = { state: "proposed", zone: "America/Chicago", rev: 1, options: ["2027-01-06T16:00:00.000Z", "2027-01-07T16:00:00.000Z"],
   details: { lengthMinutes: 120, people: 2, check: "Floor flatness", bring: ["tools"] } };
 
+describe("times offered that have passed", () => {
+  const passed = "2027-01-06T16:00:00.000Z", ahead = "2027-01-07T16:00:00.000Z";
+  const show = async (reader: "site" | "company", view: SiteVisitView) => {
+    const { VisitPanel } = await import("@/components/site/SiteVisit");
+    render(<VisitPanel reader={reader} view={view} company="North Robotics" press={async () => null} check="" />);
+  };
+
+  it("offers a button only for a time still ahead", async () => {
+    await show("site", { ...proposed, options: [passed, ahead], past: [passed] });
+    expect(screen.queryByRole("button", { name: "Wed 6 Jan, 10:00" })).toBeNull();
+    expect(screen.getByText("Wed 6 Jan, 10:00 (passed)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Thu 7 Jan, 10:00" })).toBeTruthy();
+    expect(screen.getByText("North Robotics wants to visit. Pick a time.")).toBeTruthy();
+  });
+
+  it("tells each side when none is ahead, and leads with the next step", async () => {
+    await show("site", { ...proposed, options: [passed], past: [passed] });
+    expect(screen.queryByText("North Robotics wants to visit. Pick a time.")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("These times have passed. Press None of these work and suggest others.");
+    expect(screen.getByRole("button", { name: "None of these work" })).toHaveClass("ms-button");
+    cleanup();
+    await show("company", { ...proposed, options: [passed], past: [passed] });
+    expect(screen.queryByText("Waiting for the site to pick a time.")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("The times you proposed have passed. Propose other times.");
+    expect(screen.getByRole("button", { name: "Propose other times" })).toHaveClass("ms-button");
+    cleanup();
+    const suggested: SiteVisitView = { ...proposed, state: "suggested", options: undefined, suggested: [passed], past: [passed] };
+    await show("company", suggested);
+    expect(screen.getByRole("status")).toHaveTextContent("The site's times have passed. Propose other times.");
+    expect(screen.queryByRole("button", { name: "Wed 6 Jan, 10:00" })).toBeNull();
+    cleanup();
+    await show("site", suggested);
+    expect(screen.getByRole("status")).toHaveTextContent("Your times have passed. North Robotics can propose others.");
+  });
+});
+
 describe("the site's card", () => {
   it("leads the page while the company's times wait for the site", () => {
     expect(entryWaitsOnSite({ kind: "answered", siteVisit: proposed } as never)).toBe(true);

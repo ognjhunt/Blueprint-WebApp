@@ -144,7 +144,9 @@ export function siteVisitViewOf(stored: StoredSiteVisit | null, reader: VisitSid
   const confirmed = stored.state === "confirmed" && stored.start !== undefined;
   const mine = stored.answers?.[reader]?.a;
   const over = confirmed && input.nowMs >= Date.parse(stored.start!) + stored.details.lengthMinutes * 60_000;
-  return { state: stored.state, zone: stored.zone, ...guess, rev: stored.rev, details: stored.details,
+  const offered = stored.state === "proposed" ? stored.options : stored.state === "suggested" ? stored.suggested : undefined;
+  const past = offered?.filter(time => Date.parse(time) <= input.nowMs) ?? [];
+  return { ...(past.length ? { past } : {}), state: stored.state, zone: stored.zone, ...guess, rev: stored.rev, details: stored.details,
     ...(stored.state === "proposed" && stored.options ? { options: stored.options } : {}),
     ...(stored.state === "suggested" && stored.suggested ? { suggested: stored.suggested } : {}),
     ...(confirmed ? { start: stored.start, how: stored.how, ...(stored.recordedBy ? { recordedBy: stored.recordedBy } : {}),
