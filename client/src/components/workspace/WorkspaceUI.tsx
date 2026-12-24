@@ -8,6 +8,7 @@ import {
   useWorkspace,
   WorkspaceRequestError,
 } from "@/lib/workspace";
+import { messageOf } from "@/lib/messageOf";
 export type WorkspaceQuery = ReturnType<typeof useWorkspace>;
 /**
  * A signed-in page in the Bench look (2026-12-11): the frame, then the page in one of Bench's two widths, `workspace`
@@ -97,7 +98,8 @@ export function Frame({
               </p>
             ) : failure ? (
               <div className="ws-alert" role="alert">
-                <p>{failure.message}</p>
+                <p>{failure instanceof WorkspaceRequestError ? failure.message
+                  : messageOf(failure, "We could not load your account. Please try again.")}</p>
                 {failure instanceof WorkspaceRequestError &&
                 failure.status === 401 ? (
                   <Link className="ws-link" href="/sign-in">

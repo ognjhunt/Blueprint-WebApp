@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { COMPANY } from "@/data/company";
+import { messageOf } from "@/lib/messageOf";
 import type { AccountDeletionRequest } from "@/types/accountDeletion";
 
 export default function AccountDeletion() {
@@ -59,7 +60,7 @@ export default function AccountDeletion() {
     } catch (cause) {
       const firebaseError = typeof (cause as { code?: unknown })?.code === "string" && String((cause as { code: string }).code).startsWith("auth/");
       setError(firebaseError ? "Sign-in confirmation did not finish. Check your password or complete the Google sign-in window, then try again."
-        : cause instanceof Error ? cause.message : "Could not confirm your request. Please try again.");
+        : messageOf(cause, "Could not confirm your request. Please try again."));
     } finally { setPassword(""); setPending(false); lock.current = false; }
   }
 
@@ -68,7 +69,7 @@ export default function AccountDeletion() {
     <p className="ws-muted">Ask us to close your account and delete your personal data. First we check your jobs and the videos you shared. We also check copies our service providers hold, and what the law says we must keep.</p>
     <p className="ws-note">Nothing is deleted right away. Your account stays open until we finish. You can check the status here, and we'll tell you what we deleted and anything we must keep. <Link href="/privacy" className="ws-link">Read the privacy policy</Link>.</p>
     {!currentUser ? <Link className="ws-link" href="/sign-in?redirect=%2Fsettings%3Fprivacy%3D1">Sign in to request deletion →</Link> : query.isLoading ? <p role="status">Loading privacy request…</p>
-      : query.error ? <div role="alert"><p>{query.error.message}</p><button type="button" className="ws-link" onClick={() => query.refetch()}>Try again</button></div>
+      : query.error ? <div role="alert"><p>{messageOf(query.error, "We could not load your privacy request. Please try again.")}</p><button type="button" className="ws-link" onClick={() => query.refetch()}>Try again</button></div>
       : query.data?.request ? <div className="ws-section" role="status">
         <h3>{query.data.request.status === "in_review" ? "Request under review" : "Deletion requested"}</h3>
         <p>{query.data.request.message}</p>

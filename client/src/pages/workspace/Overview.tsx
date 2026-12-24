@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/lib/workspace";
+import { WorkspaceRequestError } from "@/lib/workspaceRequest";
+import { messageOf } from "@/lib/messageOf";
 import { Frame, ActionLink, Empty, Feedback, Tag } from "@/components/workspace/WorkspaceUI";
 import { CompanyHome, CompanyHomeHeading, useCompanyHome, useCompanyOffers } from "@/components/workspace/CompanyHome";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
@@ -44,7 +46,9 @@ export function TaskRows({ tasks, request }: {
       if (typeof url !== "string" || !url.trim()) throw new Error("The job page link was missing. Please try again.");
       window.location.assign(url);
     } catch (failure) {
-      setError({ id: taskId, message: failure instanceof Error ? failure.message : "The job page could not be opened. Please try again." });
+      // The server's or the page's own sentence; never the browser's for a lost connection.
+      setError({ id: taskId, message: failure instanceof WorkspaceRequestError ? failure.message
+        : messageOf(failure, "The job page could not be opened. Please try again.") });
     } finally {
       setOpening(null);
     }

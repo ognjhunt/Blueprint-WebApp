@@ -46,6 +46,24 @@ describe("account deletion request", () => {
     expect(state.reauthenticate).toHaveBeenCalledWith(state.user, "credential");
     expect(JSON.stringify(fetch.mock.calls)).not.toContain("test-local-password"); client.clear();
   });
+  it("says a dropped connection in the site's words, not the browser's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => {
+      if (init?.method === "POST") throw new TypeError("Failed to fetch");
+      return json({ request: null });
+    }));
+    const client = renderFlow();
+    const submit = await screen.findByRole("button", { name: "Request account and data deletion" });
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm the request"), { target: { value: "DELETE" } });
+    fireEvent.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not confirm your request. Please try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch"); client.clear();
+  });
+  it("says so when its own status cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const client = renderFlow();
+    expect(await screen.findByRole("alert")).toHaveTextContent("We could not load your privacy request. Please try again.");
+    expect(document.body).not.toHaveTextContent("Failed to fetch"); client.clear();
+  });
   it("does not submit when sign-in confirmation fails or portray a storage error as success", async () => {
     state.user.getIdTokenResult.mockResolvedValue({ authTime: "2020-01-01T00:00:00Z" });
     state.reauthenticate.mockRejectedValue({ code: "auth/wrong-password" });
