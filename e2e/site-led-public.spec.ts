@@ -168,7 +168,7 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await expect(page.locator("main")).toContainText("Free for everyone.");
   await expect(page.getByText("Not yet. Check it, then ask for an email when a company could help.")).toBeVisible();
   await expect(page.locator("main .bare-button")).toHaveCount(1);
-  await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post?source=beta");
+  await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
   await expect(page.locator("main")).not.toContainText("$2,500");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/questions");
 });

@@ -7,6 +7,7 @@ import { META_CLICK_HEADER, META_CLICK_ID, META_CLICK_LIFETIME, META_NOTICE, rec
 import { automatedBrowser, internalBrowser, prerendering } from "./staffQa";
 import { assetTag, eligibleReviewAd, placementTag, revisionTag, testCampaign } from "./paidSource";
 import { getCampaignTags, landingExample } from "./campaignTags";
+import { CLAIM_PARAM, claimKeyShape } from "./claimListing";
 import { CHOICES_CHANGED, CHOICES_KEY, currentChoices, measurementOptions } from "./measurementConsent";
 import { CLICK_TARGETS, OUTCOMES, PAGE_PATHS, type ClientEventName, type ClientMeasurement, type MeasurePage, type MeasureSource, type OutcomeName, type VisitContext } from "./measurementContract";
 
@@ -55,6 +56,10 @@ export function measurementPage(): MeasurePage | undefined {
       if (tags.ad && key === "utm_placement" && /^[a-z0-9_-]{1,64}$/i.test(value)) continue;
       return;
     }
+    // Marks the site's own links put there: old sign-up addresses still do, and bookmarks and open tabs hold the rest.
+    if (page === "post" && key === "source" && ["beta", "sign-in", "public-route-redirect", "signup-route"].includes(value)) continue;
+    // "Request access" for a listed company carries its public listing key to the application on Find jobs.
+    if (page === "jobs" && key === CLAIM_PARAM && claimKeyShape(value)) continue;
     // Only validate directory facets. They never enter event tags.
     if (page === "companies" && (
       (key === "kind" && (PILOT_OFFER_JOB_TYPES as readonly string[]).includes(value)) ||

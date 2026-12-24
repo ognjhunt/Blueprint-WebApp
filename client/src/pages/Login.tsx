@@ -322,7 +322,7 @@ export default function Login() {
         ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>{REQUEST_ACCESS}</a></p>
         : <>
           {/* Both sides start here (site audit, 2026-12-17): a site checks a job, a company requests access. */}
-          <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Check a job</a> or{" "}
+          <p className="auth-account-link">New to Fullshift? <a href="/post">Check a job</a> or{" "}
             <a href={applicationHref(claimKey)}>request company access</a>.</p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
           {!fleetEntry && <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();

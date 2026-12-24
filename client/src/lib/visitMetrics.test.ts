@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentChoices, declined, saveChoices, CHOICES_KEY } from "./measurementConsent";
 import { installVisitMetrics, measure, measurementHeaders, measurementPage, measureResponse } from "./visitMetrics";
+import { PAGE_PATHS } from "./measurementContract";
 
 const { config, firePixel, clearPixel, getCsrfToken } = vi.hoisted(() => ({
   config: { metaClickMatching: false, analytics: true, replay: true, pixelId: "123456789" },
@@ -252,4 +254,32 @@ describe("visits that are not a visitor's", () => {
     await Promise.resolve();
     expect(events()).toMatchObject([{ name: "page_view" }]);
   });
+});
+
+it("measures the job page reached by the site's own tagged links, and only by those exact ones", () => {
+  saveChoices({ ...declined, analytics: true });
+  for (const source of ["beta", "sign-in", "public-route-redirect", "signup-route"]) {
+    navigate("/post?source=" + source + "&utm_source=fb");
+    expect(measurementPage()).toBe("post");
+    expect(JSON.stringify(visit())).not.toContain(source);
+  }
+  for (const path of ["/post?source=other", "/post?source=beta&source=beta", "/post?source=beta&token=1", "/jobs?source=beta"]) {
+    navigate(path); expect(measurementPage()).toBeUndefined();
+  }
+});
+
+it("has no link of its own that stops measurement of the page it opens", () => {
+  saveChoices({ ...declined, analytics: true });
+  const files = readdirSync("client/src", { recursive: true, encoding: "utf8" })
+    .filter(name => /\.tsx?$/.test(name) && !/\.test\./.test(name));
+  const measured = new Set<string>(Object.values(PAGE_PATHS));
+  const tagged = files.flatMap(name => [...readFileSync("client/src/" + name, "utf8")
+    .matchAll(/["'`](\/[a-z/-]*\?[^"'`\s$]*|\$\{[A-Z_]+PATH\}\?[^"'`\s$]*)/g)].map(match => match[1]))
+    .map(link => link.replace("${POST_PATH}", PAGE_PATHS.post));
+  // The scan finds the site's tagged links at all.
+  expect(tagged).toContain("/contact/robot-team?persona=robot-team&source=public-route-redirect");
+  for (const link of tagged.filter(link => measured.has(link.split("?")[0]) && !link.includes("<"))) {
+    navigate(link.split("#")[0]);
+    expect(measurementPage(), link).toBeDefined();
+  }
 });

@@ -47,7 +47,7 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     // In the page itself (site audit, 2026-12-17): both sides' way in, a site's "Check a job" and a company's access request.
     const main = within(screen.getByRole("main"));
-    expect(main.getByRole("link", { name: "Check a job" })).toHaveAttribute("href", "/post?source=sign-in");
+    expect(main.getByRole("link", { name: "Check a job" })).toHaveAttribute("href", "/post");
     expect(main.getByRole("link", { name: "request company access" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(main.getByRole("link", { name: "Check a job" }).closest("p")).toHaveTextContent("New to Fullshift? Check a job or request company access.");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");

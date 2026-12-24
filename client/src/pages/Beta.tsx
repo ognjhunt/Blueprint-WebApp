@@ -106,7 +106,7 @@ export default function Beta() {
             <h2 id={`${group.id}-title`}>{group.title}</h2>
             <dl className="b-facts">{group.rows.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
           </section>)}
-          <BareButton href={`${POST_PATH}?source=beta`}>{SITE_ACTION}</BareButton>
+          <BareButton href={POST_PATH}>{SITE_ACTION}</BareButton>
         </div>
       </div>
     </>

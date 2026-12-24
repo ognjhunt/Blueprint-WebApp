@@ -143,7 +143,7 @@ const ContactRedirect = () => {
     <MarketingRedirect
       to={
         isSiteOperator
-          ? "/post?source=public-route-redirect"
+          ? "/post"
           : "/contact/robot-team?persona=robot-team&source=public-route-redirect"
       }
     />
