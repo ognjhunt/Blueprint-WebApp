@@ -155,6 +155,8 @@ function compareValues(a: unknown, b: unknown): number {
   if (a instanceof Date && b instanceof Date) {
     return a.getTime() - b.getTime();
   }
+  // A stored time is kept as its ISO text here; against a Date it compares as the time. Anything else matches neither side.
+  if (b instanceof Date) return typeof a === "string" ? Date.parse(a) - b.getTime() : NaN;
   return String(a).localeCompare(String(b));
 }
 
@@ -284,7 +286,9 @@ export function createFakeFirestore(state: FakeFirestoreState) {
           return order.direction === "desc" ? -comparison : comparison;
         });
       }
-      if (afterId) entries = entries.filter(entry => entry.id > afterId);
+      // A document id, or (as Firestore also takes it) the snapshot the last page ended on.
+      if (typeof afterId === "string") entries = entries.filter(entry => entry.id > afterId);
+      else if (afterId) entries = entries.slice(entries.findIndex(entry => entry.id === (afterId as { id: string }).id) + 1);
       if (limitCount !== null) {
         entries = entries.slice(0, limitCount);
       }

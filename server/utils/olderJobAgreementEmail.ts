@@ -32,7 +32,7 @@ import { teamJobAccess } from "./teamJobAccess";
 import { hasCurrentRecordingConsent } from "./recordingConsent";
 import { jobOutsideApprovedRegion } from "./descriptionAuthority";
 import { postedAsDescribedJob } from "./describedJob";
-import { claimOlderJobsSweep } from "./olderJobCard";
+import { claimOlderJobsSweep, olderJobPages } from "./olderJobCard";
 
 export const OLDER_JOB_AGREEMENT_KIND = "older_job_agreement" as const;
 export const olderJobAgreementKey = (jobId: string) => `${jobId}:${OLDER_JOB_AGREEMENT_KIND}`;
@@ -111,9 +111,8 @@ export async function sweepOlderJobAgreementEmails(nowMs = Date.now(), options: 
   if (!options.force && !await claimOlderJobsSweep("emails_swept_at_iso", nowMs, OLDER_JOB_AGREEMENT_SWEEP_EVERY_MS)) return summary;
   const [{ buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, deliverOutbox }, { captureUploadUrlFor }, { emailProvenOnAJob }] = await Promise.all([
     import("./captureOutbox"), import("./captureUploadToken"), import("./sitePoster")]);
-  const { docs } = await store.collection("inboundRequests").where("request.buyerType", "==", "site_operator").get();
-  for (const doc of docs) {
-    if (summary.queued >= PER_PASS) break;
+  pages: for await (const docs of olderJobPages(nowMs)) for (const doc of docs) {
+    if (summary.queued >= PER_PASS) break pages;
     const data = doc.data() as Data;
     // Read the video only for a job that may be owed it either way.
     if (!olderJobAgreementOwed(data, true) && !olderJobAgreementOwed(data, false)) continue;
