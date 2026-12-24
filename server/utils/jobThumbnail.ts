@@ -99,20 +99,25 @@ async function runFfmpeg(binary: string, args: string[], input?: Buffer): Promis
   });
 }
 
-/** The stored fields of the WebP copy of a sanitized PNG; none when ffmpeg cannot make a smaller one (the PNG serves). */
-async function webpCopy(pngBase64: string): Promise<Pick<StoredJobThumbnail, "webpBase64" | "webpDigest">> {
+/** The stored fields of the WebP copy of a sanitized PNG; none when ffmpeg cannot make a smaller one, whatever the reason (the PNG serves). */
+export async function webpCopy(pngBase64: string): Promise<Pick<StoredJobThumbnail, "webpBase64" | "webpDigest">> {
   const png = Buffer.from(pngBase64, "base64");
   const binary = await resolveFfmpegBinary();
   const webp = binary ? await runFfmpeg(binary, ["-hide_banner", "-nostdin", "-v", "error", "-f", "png_pipe", "-i", "pipe:0",
-    "-map_metadata", "-1", "-c:v", "libwebp", "-quality", "75", "-f", "webp", "pipe:1"], png) : null;
+    "-map_metadata", "-1", "-c:v", "libwebp", "-quality", "75", "-f", "webp", "pipe:1"], png).catch(() => null) : null;
   return webp && webp.length < png.length ? { webpBase64: webp.toString("base64"), webpDigest: pngDigest(webp) } : {};
 }
 
 /** The bytes to serve for a stored picture: its WebP copy to a browser that takes it, else the PNG. Null when damaged. */
 export function jobThumbnailBytes(image: FirebaseFirestore.DocumentData, accept: string | undefined): { type: "png" | "webp"; bytes: Buffer } | null {
-  const webp = Boolean(accept?.includes("image/webp")) && typeof image.webpBase64 === "string";
-  const bytes = Buffer.from(String((webp ? image.webpBase64 : image.pngBase64) ?? ""), "base64");
-  return pngDigest(bytes) === (webp ? image.webpDigest : image.digest) ? { type: webp ? "webp" : "png", bytes } : null;
+  const verified = (base64: unknown, digest: unknown) => {
+    const bytes = Buffer.from(String(base64 ?? ""), "base64");
+    return pngDigest(bytes) === digest ? bytes : null;
+  };
+  const webp = accept?.includes("image/webp") && image.webpBase64 ? verified(image.webpBase64, image.webpDigest) : null;
+  if (webp) return { type: "webp", bytes: webp };
+  const png = verified(image.pngBase64, image.digest);
+  return png && { type: "png", bytes: png };
 }
 
 const defaultDeps: JobThumbnailDeps = {
