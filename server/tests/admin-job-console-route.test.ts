@@ -63,9 +63,9 @@ vi.mock("../utils/jobOutlook", () => ({
 }));
 const companies = vi.hoisted(() => ({ panel: null as null | Record<string, unknown> }));
 vi.mock("../utils/jobCompanies", () => ({ loadAdminJobCompanies: async () => companies.panel }));
-const totalsReads = vi.hoisted(() => ({ count: 0 }));
+const totalsReads = vi.hoisted(() => ({ count: 0, answered: 0 as number | null }));
 vi.mock("../utils/ownerTotals", () => ({
-  loadJobTotals: async () => (totalsReads.count += 1, { siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1, answered: 0,
+  loadJobTotals: async () => (totalsReads.count += 1, { siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1, answered: totalsReads.answered,
     introductionsAsked: 0, introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0, billableEventsNotMade: 0, approvedNotYetIn: 0 }),
   billableEventsCsv: async () => '"event_id"\r\n',
 }));
@@ -137,6 +137,12 @@ describe("the owner's totals and billable events CSV", () => {
     // A second load within five minutes shares the one read of every job and answer.
     expect((await fetch(`${baseUrl}/totals`, admin)).status).toBe(200);
     expect(totalsReads.count).toBe(1);
+    // A read with a number missing is never kept: the next load asks for it again.
+    (await import("../utils/sharedRead")).forgetSharedReads();
+    totalsReads.answered = null;
+    expect(await (await fetch(`${baseUrl}/totals`, admin)).json()).toMatchObject({ siteJobs: 2, answered: null });
+    totalsReads.answered = 4;
+    expect(await (await fetch(`${baseUrl}/totals`, admin)).json()).toMatchObject({ answered: 4 });
     const csv = await fetch(`${baseUrl}/billable-events.csv`, admin);
     expect(csv.status).toBe(200);
     expect(csv.headers.get("content-type")).toMatch(/^text\/csv/);

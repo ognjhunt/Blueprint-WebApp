@@ -73,6 +73,8 @@ router.get("/", async (req: Request, res: Response) => {
 router.get("/totals", async (_req: Request, res: Response) => {
   try {
     const totals = await sharedTotals.get();
+    // A number that could not be read is null; a line with one missing is not kept, so the next load asks again.
+    if (Object.values(totals).includes(null)) sharedTotals.forget();
     res.set("Cache-Control", "no-store");
     return res.json(totals);
   } catch (error) {
