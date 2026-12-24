@@ -236,6 +236,24 @@ describe("a press before the app is running", () => {
     stop();
   });
 
+  // /post's own button is off until the app runs, so there may be no press to answer. A reload empties the box.
+  it.each([["before", [() => type("We pack mixed orders"), scriptFails]], ["after", [scriptFails, () => submitButton().click(), () => type("We pack mixed orders")]]] as const)(
+    "says so to someone who has only typed, %s the failure, and to copy the words first", (_when, steps) => {
+      builtPage();
+      for (const step of steps) step();
+      expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
+      expect(alert()!.textContent).toBe("This page did not finish loading. Copy what you typed, then reload it.");
+      expect(document.querySelector("textarea")!.value).toBe("We pack mixed orders");
+    });
+
+  it("says nothing of a script that fails once the page is live", async () => {
+    builtPage();
+    type("We pack mixed orders");
+    await appArrives();
+    scriptFails();
+    expect(alert()).toBeNull();
+  });
+
   it("says so after half a minute of waiting, and still makes the press if the app arrives", async () => {
     vi.useFakeTimers();
     builtPage();

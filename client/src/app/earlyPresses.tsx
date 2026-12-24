@@ -9,7 +9,8 @@
  * - It is dropped when the person types, follows a link or leaves the page after it.
  * - Links and `<summary>` stay the browser's own. A link followed this early carries the address's ad tags, as
  *   `carryArrivalTagsOnLinks` adds them later.
- * - If the page's code cannot load, or has not after 30 seconds, a press says so and the words stay on screen.
+ * - If the page's code cannot load, or has not after 30 seconds, whoever has pressed or typed is told so, and the words
+ *   stay on screen to be copied: a reload empties the box.
  * - A link from an email (saved answers, a new offer, stop updates) opens a page of its own at /post. The form built there
  *   is hidden until that page is drawn (`data-own-page`; `main.tsx` draws it afresh).
  */
