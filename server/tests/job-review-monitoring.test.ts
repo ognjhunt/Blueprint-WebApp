@@ -16,6 +16,10 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true }));
 
+// A visitor's request: the live site, from a phone browser. Node's own user agent is counted as a bot.
+const VISITOR = { host: "tryblueprint.io",
+  "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148" };
+
 // A provider credit failure was observed in production. Recreate the failure
 // class only, using invented inputs. A retry must be a fresh customer action.
 it("recovers after exhausted credits and logs only fixed labels for discarded inputs", async () => {
@@ -35,7 +39,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     const address = server.address();
     if (!address || typeof address === "string") throw Error("Missing test port");
     const check = (source = "home", consent = ADVICE_VERSION, description = task, signal?: AbortSignal) => post("http://127.0.0.1:" + address.port + "/api/job-check", {
-      method: "POST", signal, headers: { "Content-Type": "application/json", "X-Job-Check-Source": source,
+      method: "POST", signal, headers: { "Content-Type": "application/json", "X-Job-Check-Source": source, ...VISITOR,
         "X-Fullshift-Visit": JSON.stringify({ analytics: false, marketing: true, replay: false, page: "home" }) },
       body: JSON.stringify({ consent, task: description, emailLink }),
     });
@@ -140,7 +144,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
       { type: "message", content: [{ type: "output_text", text: JSON.stringify(model) }] },
     ] }));
     const fromAd = await post("http://127.0.0.1:" + address.port + "/api/job-check", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Job-Check-Source": "home",
+      method: "POST", headers: { "Content-Type": "application/json", "X-Job-Check-Source": "home", ...VISITOR,
         "X-Fullshift-Visit": JSON.stringify(context) }, body: JSON.stringify({ consent: ADVICE_VERSION, task }),
     });
     expect(await fromAd.json()).toEqual(review);
