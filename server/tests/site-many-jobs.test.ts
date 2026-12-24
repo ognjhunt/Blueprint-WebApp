@@ -125,6 +125,7 @@ async function listFor(companyId = NORTH_ID) {
   const { listTaskBrowseCards } = await import("../utils/taskBrowse");
   return listTaskBrowseCards({ siteGroups: { companyId } });
 }
+const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
 const PRIVATE = [SITE_NAME, STREET, "Dock Street", SITE_EMAIL, "harborfresh", "place-dock-street", "43215", "39.96", "uid-site-1", "Columbus"];
 
 describe("A. More from this site, for companies", () => {
@@ -291,6 +292,22 @@ describe("B. Your jobs, for a site without an account", () => {
     await press(await ownerToken("theirs-1"));
     const theirs = await (await fetch(`${base}/api/your-jobs/${await listLink()}`)).json();
     expect(theirs.jobs.map((row: { id: string }) => row.id)).toEqual(["theirs-1"]);
+  });
+
+  it("lets the browser keep a job's own picture for ten minutes, at an address that names its version", async () => {
+    seedJob("pic-1");
+    const { posterEmailKey } = await import("../utils/sitePoster");
+    job("pic-1").poster_email_key = posterEmailKey(SITE_EMAIL);
+    const bytes = Buffer.from("a picture"), digest = sha256(bytes);
+    job("pic-1").public_task_listing = { ...job("pic-1").public_task_listing, thumbnailDigest: digest };
+    state.docs.set("taskThumbnails/pic-1", { consentVersion: "job-thumbnail-v1", digest, pngBase64: bytes.toString("base64") });
+    await press(await ownerToken("pic-1"));
+    const { jobs } = await (await fetch(`${base}/api/your-jobs/${await listLink()}`)).json();
+    const address = jobs.find((row: { id: string }) => row.id === "pic-1").thumbnailUrl as string;
+    expect(address.endsWith(`?v=${digest.slice(0, 12)}`)).toBe(true);
+    const picture = await fetch(`${base}${address}`);
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("cache-control")).toBe("private, max-age=600");
   });
 
   it("refuses an expired, tampered or revoked link, and one job's own link never opens the list", async () => {

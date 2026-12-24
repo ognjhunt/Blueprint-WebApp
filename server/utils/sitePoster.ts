@@ -245,7 +245,8 @@ export async function moreFromSiteForCompany(requestId: string, record: Record<s
   const jobs = await Promise.all(shown.map(async (job): Promise<SiteJobCard> => {
     const [place, known, screenings] = await Promise.all([companyPlaceOf(job.record).catch(() => null),
       knownSiteIdentity(job.record).catch(() => null), loadScreenings(job.id)]);
-    const thumbnail = taskThumbnailUrl(job.id, job.record) ? jobThumbnailViewUrl(job.id, companyId) : null;
+    const address = taskThumbnailUrl(job.id, job.record);
+    const thumbnail = address ? jobThumbnailViewUrl(job.id, companyId, address) : null;
     // The job's one title for companies (`companyJobTitle.ts`), as its own card and page name it.
     const titled = await import("./companyJobTitle").then(({ companyJobTitleFor }) => companyJobTitleFor(job.id));
     // The drawing its current brief chose for its picture, as its own card shows it (`jobDrawings.ts`).

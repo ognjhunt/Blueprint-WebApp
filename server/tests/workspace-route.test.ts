@@ -531,7 +531,7 @@ describe("workspace access and projections", () => {
       const listed = (await (await api("/", "site-1")).json()).tasks;
       const own = listed.find((item: any) => item.id === "task-1");
       expect(own.thumbnailSource).toBe("company_clip_frame");
-      expect(own.thumbnailUrl).toMatch(/^\/api\/site-worlds\/tasks\/task-1\/thumbnail\?owner=[a-f0-9]{64}&expires=\d+&signature=[a-f0-9]+$/);
+      expect(own.thumbnailUrl).toMatch(/^\/api\/site-worlds\/tasks\/task-1\/thumbnail\?owner=[a-f0-9]{64}&expires=\d+&signature=[a-f0-9]+&v=a{12}$/);
       expect(own.thumbnailUrl).not.toContain("site-1");
       expect(listed.find((item: any) => item.id === "task-2")).not.toHaveProperty("thumbnailUrl");
       state.records.set("inboundRequests/task-1", { ...task(), consent_revoked: true, public_task_listing: { thumbnailDigest: digest } });

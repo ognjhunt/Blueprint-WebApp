@@ -72,6 +72,8 @@ router.get("/:token/jobs/:jobId/thumbnail", async (req, res) => {
       || typeof listed !== "string" || image.digest !== listed) return res.status(404).end();
     const bytes = Buffer.from(String(image.pngBase64 ?? ""), "base64");
     if (createHash("sha256").update(bytes).digest("hex") !== image.digest) return res.status(404).end();
+    // The one answer here a browser may keep, and only its own: this site's picture, for as long as the other lists do.
+    res.setHeader("Cache-Control", "private, max-age=600");
     return res.type("png").send(bytes);
   } catch {
     return res.status(503).end();

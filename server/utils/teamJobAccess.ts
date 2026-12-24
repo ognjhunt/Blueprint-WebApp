@@ -40,6 +40,7 @@
  *
  * Every field read here is stored in plaintext, so pass the record as stored.
  */
+import { thumbnailAddress } from "./jobThumbnailTicket";
 import type { TaskListingDetails, TeamEvaluationTerms } from "../../client/src/types/taskBrowse";
 import type { InboundRequest } from "../types/inbound-request";
 import { storedAnonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
@@ -394,7 +395,7 @@ export function taskThumbnailUrl(id: string, record: RecordLike): string | null 
   const digest = (record as { public_task_listing?: { thumbnailDigest?: unknown } } | null | undefined)
     ?.public_task_listing?.thumbnailDigest;
   return typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)
-    ? `/api/site-worlds/tasks/${encodeURIComponent(id)}/thumbnail` : null;
+    ? thumbnailAddress(id, digest) : null;
 }
 
 const POLICY_INTERFACE_SUMMARIES: Record<string, { robot: "droid_franka" | "team_declared"; summary: string }> = {

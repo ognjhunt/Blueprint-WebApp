@@ -11,12 +11,31 @@ const TICKET_DOMAIN = "job-thumbnail-view.v1";
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const COMPANY_ID = /^[a-f0-9]{64}$/;
 
-export function jobThumbnailViewUrl(jobId: string, companyId: string, nowSeconds?: number): string | null {
+/**
+ * A browser keeps a picture only while its address stays the same, so the ticket's time is rounded down to this step: the
+ * address holds for five minutes and every ticket still lasts ten to fifteen.
+ */
+const TICKET_STEP_SECONDS = 5 * 60;
+const ticketTime = (nowSeconds = Math.floor(Date.now() / 1000)) => Math.floor(nowSeconds / TICKET_STEP_SECONDS) * TICKET_STEP_SECONDS;
+
+/** A job's picture without a ticket, naming the stored picture's version so a new picture gets a new address. */
+export function thumbnailAddress(jobId: string, digest: string): string {
+  return `/api/site-worlds/tasks/${encodeURIComponent(jobId)}/thumbnail?v=${digest.slice(0, 12)}`;
+}
+
+/** The ticket's address, keeping the picture's version from `address` (`thumbnailAddress`). Not signed: it grants nothing. */
+function ticketed(jobId: string, query: URLSearchParams, address: string | null | undefined): string {
+  const version = address ? new URLSearchParams(address.split("?")[1]).get("v") : null;
+  if (version) query.set("v", version);
+  return `/api/site-worlds/tasks/${encodeURIComponent(jobId)}/thumbnail?${query}`;
+}
+
+export function jobThumbnailViewUrl(jobId: string, companyId: string, address?: string | null, nowSeconds?: number): string | null {
   if (!JOB_ID.test(jobId) || !COMPANY_ID.test(companyId)) return null;
-  const ticket = createSignedDownloadTicket([TICKET_DOMAIN, jobId, companyId], nowSeconds);
+  const ticket = createSignedDownloadTicket([TICKET_DOMAIN, jobId, companyId], ticketTime(nowSeconds));
   if (!ticket) return null;
   const query = new URLSearchParams({ viewer: companyId, expires: String(ticket.expires), signature: ticket.signature });
-  return `/api/site-worlds/tasks/${encodeURIComponent(jobId)}/thumbnail?${query}`;
+  return ticketed(jobId, query, address);
 }
 
 export function verifyJobThumbnailTicket(jobId: string, companyId: string, expires: unknown, signature: unknown,
@@ -33,13 +52,13 @@ export function verifyJobThumbnailTicket(jobId: string, companyId: string, expir
 const OWNER_TICKET_DOMAIN = "job-thumbnail-owner.v1";
 export const jobThumbnailOwnerKey = (uid: string) => createHash("sha256").update(`job-thumbnail-owner:${uid}`).digest("hex");
 
-export function jobThumbnailOwnerUrl(jobId: string, uid: string, nowSeconds?: number): string | null {
+export function jobThumbnailOwnerUrl(jobId: string, uid: string, address?: string | null, nowSeconds?: number): string | null {
   if (!JOB_ID.test(jobId) || !uid) return null;
   const owner = jobThumbnailOwnerKey(uid);
-  const ticket = createSignedDownloadTicket([OWNER_TICKET_DOMAIN, jobId, owner], nowSeconds);
+  const ticket = createSignedDownloadTicket([OWNER_TICKET_DOMAIN, jobId, owner], ticketTime(nowSeconds));
   if (!ticket) return null;
   const query = new URLSearchParams({ owner, expires: String(ticket.expires), signature: ticket.signature });
-  return `/api/site-worlds/tasks/${encodeURIComponent(jobId)}/thumbnail?${query}`;
+  return ticketed(jobId, query, address);
 }
 
 export function verifyJobThumbnailOwnerTicket(jobId: string, owner: string, expires: unknown, signature: unknown,

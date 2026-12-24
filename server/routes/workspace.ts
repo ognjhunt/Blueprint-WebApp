@@ -458,7 +458,8 @@ export function listedJobTitle(request: Record<string, any>): string {
 function listedJob(requestId: string, record: Record<string, any>, uid: string) {
   const request = object(record.request);
   const withdrawn = projectWebsiteCaptureRights(record).consent_revoked;
-  const picture = !withdrawn && taskThumbnailUrl(requestId, record) ? jobThumbnailOwnerUrl(requestId, uid) : null;
+  const address = withdrawn ? null : taskThumbnailUrl(requestId, record);
+  const picture = address ? jobThumbnailOwnerUrl(requestId, uid, address) : null;
   return {
     id: requestId,
     title: listedJobTitle(request),

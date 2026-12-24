@@ -603,10 +603,11 @@ router.get("/tasks/:taskId/thumbnail", async (req, res) => {
     }
     if (viewer) {
       if (!verifyJobThumbnailTicket(id, viewer, req.query.expires, req.query.signature)) return res.status(404).end();
-      const { record } = await loadCompanyJobAccess(id);
-      if (!record || await companyMediaRefusal(id, siteWalkthroughIdentity(id, record as Record<string, any>).captureId, viewer, record))
+      // The record alone here: `companyMediaRefusal` reads the company and checks the whole sharing rule.
+      const record = (await db.collection("inboundRequests").doc(id).get()).data() as Record<string, any> | undefined;
+      if (!record || await companyMediaRefusal(id, siteWalkthroughIdentity(id, record).captureId, viewer, record))
         return res.status(404).end();
-      return await sendJobThumbnail(res, id, record as InboundRequest, "private, max-age=600");
+      return await sendJobThumbnail(res, id, record as unknown as InboundRequest, "private, max-age=600");
     }
     // The same check as the card: a signed-in approved viewer, and the whole sharing rule. An approved deployment company
     // without the current Terms gets the same 403 as every other surface, before any job is read (G5).
@@ -634,7 +635,7 @@ async function sendJobThumbnail(res: Response, id: string, record: InboundReques
 /** A card's thumbnail as this company's browser can load it: the ticketed address (`jobThumbnailViewUrl`). */
 function withViewerThumbnail<T extends { id: string; thumbnailUrl?: string | null }>(item: T, companyId: string | null): T {
   if (!item.thumbnailUrl) return item;
-  return { ...item, thumbnailUrl: (companyId ? jobThumbnailViewUrl(item.id, companyId) : null) ?? item.thumbnailUrl };
+  return { ...item, thumbnailUrl: (companyId ? jobThumbnailViewUrl(item.id, companyId, item.thumbnailUrl) : null) ?? item.thumbnailUrl };
 }
 
 // Site task cards are for robot teams in early access. Anyone else gets no

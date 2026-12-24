@@ -466,7 +466,11 @@ describe("the company's page for one job (E3)", () => {
     // The page gives this company's ticketed address: a browser loads it as an image or poster with no sign-in token.
     const url = (await page()).body.item.thumbnailUrl as string;
     expect(url).toMatch(new RegExp(`^/api/site-worlds/tasks/${ID}/thumbnail\\?viewer=${sha(NORTH.email)}&expires=\\d+&signature=`));
+    state.readLog = [];
     const served = await realFetch(`${base}${url}`);
+    // The company, the job, its brief and session, and the picture: each read once.
+    expect(state.readLog.filter(name => !name.startsWith("captureOutbox"))).toHaveLength(5);
+    state.readLog = undefined;
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer()).toString("base64")).toBe(stored.pngBase64);
     // A forged or another company's ticket, and the bare address with no token, give nothing.
