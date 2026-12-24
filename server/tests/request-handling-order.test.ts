@@ -131,6 +131,14 @@ describe("the order around the body", () => {
     expect(refused.headers.get("access-control-allow-origin")).toBeTruthy();
   });
 
+  it("says an API answer with no cache header of its own is never stored, errors included", async () => {
+    for (const path of ["/api/anything", "/v1/anything"]) expect((await post(path, "{}")).headers.get("cache-control")).toBe("private, no-store");
+    expect((await post("/api/anything", "{")).headers.get("cache-control")).toBe("private, no-store");
+    expect((await post("/api/self-capture/uploads/anything/bundle", "{}")).headers.get("cache-control")).toBe("private, no-store");
+    // Pages and files outside the API keep what they set themselves.
+    expect((await post("/__/auth/handler", "x")).headers.get("cache-control")).toBeNull();
+  });
+
   it("has no larger parser for the retired app bundle route", async () => {
     const { status } = await post("/api/self-capture/uploads/anything/bundle", JSON.stringify({ a: "x".repeat(2 * 1024 * 1024) }));
     expect(status).toBe(413);

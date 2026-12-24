@@ -240,6 +240,13 @@ app.use((req, res, next) => {
   next();
 });
 
+// No API answer is stored by a browser or the CDN unless its route says so: an edge that caches by file extension would
+// otherwise keep an error for a while. A route's own Cache-Control replaces this one.
+app.use(["/api", "/v1"], (_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
+
 // Apply the baseline limiter to API-style routes without throttling public page loads.
 const apiLimiters = apiRateLimiters();
 app.use("/api", apiLimiters);
