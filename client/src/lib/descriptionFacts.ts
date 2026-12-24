@@ -612,9 +612,12 @@ export function mergeDescriptionReads(facts: unknown, reads: readonly Descriptio
     values[read.key] = read.code; from[read.key] = read.quote; changed = true;
   }
   if (!changed) return null;
-  // "This year" still standing from before keeps its year; newly read, it is this one's.
+  // "This year" still standing from before keeps its year. Newly read, it is the year the job was posted in when that has
+  // passed: a brief can run days after the words were written.
+  const nowYear = new Date(nowIso).getUTCFullYear();
   const timingYear = values.timing !== "this_year" ? undefined
-    : (clean?.timing === "this_year" ? timingYearOf(clean, postedAtMs) : null) ?? new Date(nowIso).getUTCFullYear();
+    : (clean?.timing === "this_year" ? timingYearOf(clean, postedAtMs) : null)
+      ?? Math.min(nowYear, postedAtMs === undefined ? nowYear : new Date(postedAtMs).getUTCFullYear());
   return { ...(values as Omit<JobFacts, "updatedAtIso">), ...(timingYear ? { timingYear } : {}), ...(clean?.custom ? { custom: clean.custom } : {}),
     ...(Object.keys(from).length ? { fromDescription: from } : {}), ...(Object.keys(removed).length ? { removedFromDescription: removed } : {}),
     updatedAtIso: nowIso };

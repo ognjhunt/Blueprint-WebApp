@@ -59,4 +59,13 @@ describe("the timing answer \"this year\"", () => {
     expect(merged?.timingYear).toBe(2026);
     expect(readJobFacts(record(merged as never), january)?.timing).toBeUndefined();
   });
+
+  it("takes the posting's year for words first read after the year has turned", () => {
+    const words = "by the end of the year";
+    const read = [{ key: "timing" as const, code: "this_year", quote: words }];
+    const merged = mergeDescriptionReads(null, read, `We want it ${words}.`, january.toISOString(), Date.parse(DEC));
+    expect(merged?.timingYear).toBe(2026);
+    expect(readJobFacts(record(merged as never), january)?.timing).toBeUndefined();
+    expect(mergeDescriptionReads(null, read, `We want it ${words}.`, january.toISOString(), january.getTime())?.timingYear).toBe(2027);
+  });
 });
