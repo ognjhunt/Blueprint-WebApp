@@ -11,6 +11,7 @@ import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { resetPublicLiveJobsCache } from "./publicLiveJobsCache";
 import { resetOpenNowDemandCache } from "./openNowDemand";
 import { shiftRetentionOnClose } from "./deploymentShiftRetention";
+import { backfillDuePage, dueDocs } from "./dueSweep";
 
 /** The explicit confirmation the signed owner link must send to withdraw. */
 export const OWNER_WITHDRAWAL_CONFIRMATION = "withdraw_recording_permission" as const;
@@ -111,6 +112,8 @@ export async function recordWebsiteCaptureWithdrawal(params: {
       workspace_task: { paused: true }, briefReviewPending: false,
       capture_coverage_pending: false, coverageReviewPending: false,
       capture_withdrawal: withdrawal, captureWithdrawalPending: true, captureDeletionPending: true,
+      // Due from the start of time: the forwarder reads by due time, so a new withdrawal goes first.
+      captureWithdrawalOutbox: { nextAttemptAtMs: 0 },
       // A planned site visit is cancelled after this commits (`cancelVisitsOfWithdrawnJob`), so nothing about a visit can
       // hold the withdrawal back; the worker retries until it is done.
       siteVisitCancelPending: true }, { merge: true });
@@ -185,24 +188,57 @@ export function verifyWebsiteWithdrawalReceipt(command: ReturnType<typeof websit
   return receipt;
 }
 
-let withdrawalCursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+/** When the forwarder next sends this withdrawal; `null` once nothing more is owed to it. */
+const WITHDRAWAL_DUE_FIELD = "captureWithdrawalOutbox.nextAttemptAtMs";
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Records queued by a version that wrote no due time (not yet tried, or cut off during its first try) are not in the due
+ * read, so they are given one here, page by page, until a whole scan a day after the first has found them all
+ * (`backfillDuePage`; after a rollback, delete `automationCursors/withdrawal_forward_due_backfill`).
+ */
+async function backfillWithdrawalDueTimes() {
+  await backfillDuePage({ name: "withdrawal_forward_due_backfill", pageSize: 100, nowMs: Date.now(),
+    query: db!.collection("inboundRequests").where("captureWithdrawalPending", "==", true),
+    visit: async doc => {
+      if (doc.data()?.captureWithdrawalOutbox?.nextAttemptAtMs !== undefined) return;
+      await db!.runTransaction(async tx => {
+        const outbox = (await tx.get(doc.ref)).data()?.captureWithdrawalOutbox;
+        if (outbox?.nextAttemptAtMs !== undefined) return;
+        // A try in progress writes its own due time; if it never does, this page is read again once its lease ends.
+        if ((outbox?.leaseUntilMs ?? 0) > Date.now()) throw new Error("website_withdrawal_delivery_in_progress");
+        tx.set(doc.ref, { captureWithdrawalOutbox: { nextAttemptAtMs: 0 } }, { merge: true });
+      });
+    } });
+}
+
 export async function forwardWebsiteCaptureWithdrawals() {
   if (!db) return;
-  let query = db.collection("inboundRequests").where("captureWithdrawalPending", "==", true).limit(25);
-  if (withdrawalCursor) query = query.startAfter(withdrawalCursor);
-  const pending = await query.get();
-  // Acknowledged but externally pending receipts cannot starve later sites.
-  withdrawalCursor = pending.docs.length === 25 ? pending.docs.at(-1) : undefined;
-  for (const snapshot of pending.docs) {
+  await backfillWithdrawalDueTimes();
+  // Earliest due first: a new withdrawal (due time 0) goes ahead of every retry and recheck.
+  for (const snapshot of await dueDocs("inboundRequests", WITHDRAWAL_DUE_FIELD, Date.now(), 25)) {
     try {
       const lease = randomUUID(), now = Date.now();
       const command = await db.runTransaction(async tx => {
         const record = (await tx.get(snapshot.ref)).data();
         const outbox = record?.captureWithdrawalOutbox;
-        if (!record?.capture_withdrawal || record.captureWithdrawalPending !== true || record.consent_revoked !== true
-          || (outbox?.nextAttemptAtMs ?? 0) > now || (outbox?.leaseUntilMs ?? 0) > now) return null;
-        const command = websiteWithdrawalCommand(snapshot.id, record.capture_withdrawal);
-        tx.set(snapshot.ref, { captureWithdrawalOutbox: { lease, leaseUntilMs: now + 120_000,
+        const later = (nextAttemptAtMs: number | null) => {
+          tx.set(snapshot.ref, { captureWithdrawalOutbox: { nextAttemptAtMs } }, { merge: true });
+          return null;
+        };
+        if (record?.captureWithdrawalPending !== true) return record ? later(null) : null;
+        if ((outbox?.leaseUntilMs ?? 0) > now) return later(outbox.leaseUntilMs);
+        if ((outbox?.nextAttemptAtMs ?? 0) > now) return null;
+        // A record that cannot be sent stays queued, but leaves the head of the queue to those that can.
+        if (!record.capture_withdrawal || record.consent_revoked !== true) return later(now + HOUR_MS);
+        let command: ReturnType<typeof websiteWithdrawalCommand>;
+        try { command = websiteWithdrawalCommand(snapshot.id, record.capture_withdrawal); }
+        catch (error) {
+          logger.error({ error, requestId: snapshot.id }, "Website withdrawal record cannot be sent");
+          return later(now + HOUR_MS);
+        }
+        tx.set(snapshot.ref, { captureWithdrawalOutbox: { lease, leaseUntilMs: now + 120_000, nextAttemptAtMs: now + 120_000,
           attemptCount: (outbox?.attemptCount ?? 0) + 1, commandDigest: canonicalArtifactDigest(command, "digest") } }, { merge: true });
         return command;
       });
@@ -233,8 +269,16 @@ export async function forwardWebsiteCaptureWithdrawals() {
         // State and deletionConfirmed are derived, so this acknowledgement
         // cannot regress WebApp deletion progress recorded by the other worker.
         const next = { ...record.capture_withdrawal, ...progress };
-        tx.set(snapshot.ref, { capture_withdrawal: { ...next, ...deriveWebsiteWithdrawalState(next) }, captureWithdrawalPending: true,
-          captureWithdrawalOutbox: { lease: null, leaseUntilMs: 0, nextAttemptAtMs: Date.now() + (receipt ? 3_600_000 : 60_000),
+        // Nothing more is owed once the Pipeline has verified its own files and the cloud copies gone, with no legal
+        // hold. Kept queued until the storage deletion worker has taken the record up, since it finds old ones here.
+        const finished = receipt?.local_cleanup_verified === true && receipt.cloud_object_absence_verified === true
+          && receipt.legal_hold === false
+          && (record.captureDeletionPending !== undefined || Boolean(record.capture_withdrawal.webappDeletion));
+        // Unacknowledged: every minute. Acknowledged: hourly on the first day, then daily.
+        const waitMs = !receipt ? 60_000 : Date.now() - Date.parse(next.requestedAtIso) < DAY_MS ? HOUR_MS : DAY_MS;
+        tx.set(snapshot.ref, { capture_withdrawal: { ...next, ...deriveWebsiteWithdrawalState(next) },
+          captureWithdrawalPending: !finished,
+          captureWithdrawalOutbox: { lease: null, leaseUntilMs: 0, nextAttemptAtMs: finished ? null : Date.now() + waitMs,
             lastTransportStatus: result.status, lastHttpStatus: result.http_status ?? null } }, { merge: true });
       });
     } catch (error) {
