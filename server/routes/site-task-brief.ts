@@ -263,6 +263,9 @@ router.post("/:token/success-thresholds", csrfProtection, async (req, res) => {
     const request = await readRequestForStatus(verified.requestId, verified.captureId, verified.sceneId);
     if (!request || request.captureRights.consent_revoked)
       return res.status(409).json({ code: "success_thresholds_unavailable", error: "This job can no longer be prepared from its recording." });
+    // Switched off (owner, 2026-12-24): the goals only judge a simulation, and confirming them lets the Pipeline score one.
+    if (!simulationOn())
+      return res.status(409).json({ code: "success_thresholds_unavailable", error: "This question is closed. Refresh your job to see where it stands." });
     const captureId = request.active_capture_id ?? verified.captureId;
     const decision = await decideOwnerSuccessProposal(verified.requestId, captureId, parsed.data);
     if (decision.decision === "held")
