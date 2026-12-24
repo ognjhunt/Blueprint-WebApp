@@ -196,8 +196,10 @@ function assertMailAvailable() {
 const addressCap = (email: string) => ({ name: "task_verification_address", subject: mailboxSubject(email), limit: 5 });
 const networkCap = (ip: string) => ({ name: "task_verification_network", subject: ip, limit: 30 });
 const mailCap = { name: "task_verification_global", limit: 100 };
-async function spend(caps: Parameters<typeof consumeDailyCaps>[0]["caps"]) {
-  const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps });
+const signupCap = { name: "task_waitlist_global", limit: 500 };
+async function spend(caps: Parameters<typeof consumeDailyCaps>[0]["caps"], day?: number) {
+  const cap = await consumeDailyCaps({ scope: "private_task", failClosed: true, idempotencyKey: null, caps },
+    day ? { now: () => new Date(day) } : {});
   if (!cap.allowed && cap.reason === "store_unavailable") throw new Error("Unavailable");
   return cap;
 }
@@ -206,11 +208,20 @@ async function mailBudget(email: string, ip: string) {
   return spend([addressCap(email), networkCap(ip), mailCap]);
 }
 
+// The first later day with room for one more welcome, and a place held in it: a welcome carried over counts against the
+// day it goes out. A fifth of each day stays free for people who need an email that day. Nothing within a week: undefined.
+async function laterPlace() {
+  const today = Math.floor(Date.now() / DAY) * DAY;
+  for (let day = today + DAY; day <= today + 7 * DAY; day += DAY) {
+    if ((await spend([{ ...mailCap, limit: 80 }], day)).allowed) return day;
+  }
+}
+
 // Once a day, to the staff channel. Signups are still saved; only their welcome waits.
 async function tellStaffMailIsFull() {
   if (!(await spend([{ name: "task_mail_cap_alert", limit: 1 }])).allowed) return;
   await sendRateLimitedOpsAlert("task_mail_cap", ":warning: Fullshift waitlist: today's email allowance is used up. "
-    + "New signups are still saved, and their welcome email goes out after 00:00 UTC.");
+    + "New signups are still saved, and their welcome email goes out on the next day with room.");
 }
 
 // A public receipt never returns a request ID, email, or membership flag.
@@ -220,27 +231,29 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
   if (!isWaitlistVersion(r.consent)) throw new Error("Wrong signup terms");
   const token = randomToken();
   assertMailAvailable();
-  // What bounds saving: one network's signups, and all of them. The email allowance never decides whether one is kept.
-  const room = await spend([networkCap(ip), { name: "task_waitlist_global", limit: 500 }]);
-  if (!room.allowed) return { token, limited: true as const, retryAfterSeconds: room.retryAfterSeconds, joined: undefined };
-  let welcomeDelay = 0;
-  if (!taskMailPaused()) {
-    const mail = await spend([addressCap(r.email), mailCap]);
-    if (!mail.allowed) {
-      // A full mailbox allowance answers like a success: the receipt never says whether an address is known.
-      if (mail.cap !== mailCap.name) return { token, limited: false as const, joined: undefined };
-      welcomeDelay = mail.retryAfterSeconds * 1000;
-      await tellStaffMailIsFull();
-    }
+  // What bounds saving: one network's signups, one mailbox's, and all of them. The day's email allowance never does.
+  const paused = taskMailPaused();
+  const saving = paused ? [networkCap(ip), signupCap] : [networkCap(ip), signupCap, addressCap(r.email)];
+  let room = await spend(paused ? saving : [...saving, mailCap]);
+  const mailFull = !room.allowed && room.cap === mailCap.name;
+  if (mailFull) room = await spend(saving);
+  if (!room.allowed) {
+    // A full mailbox allowance answers like a success: the receipt never says whether an address is known.
+    return room.cap === addressCap(r.email).name ? { token, limited: false as const, joined: undefined }
+      : { token, limited: true as const, retryAfterSeconds: room.retryAfterSeconds, joined: undefined };
   }
+  const later = mailFull ? await laterPlace() : undefined;
+  // No room within a week leaves the welcome given up: any later letter clears that, and so does signing up again.
+  const welcome = async (id: string, nonce: string, now: number) => mailFull && !later
+    ? { welcomeFailed: true, welcomeRetry: true as const } : managementLetter(id, nonce, r.email, later ?? now, true);
   const joined = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     const now = Date.now();
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
     if (row && row.status !== "pending" && now < signupAt(row) + YEAR) {
       // A welcome that was given up is queued again for the mailbox already on file. The receipt stays the same.
-      if (row.status !== "waitlisted" || !row.welcomeRetry || row.delivery || taskMailPaused() || !currentVersion(row)) return;
-      tx.update(ref, await managementLetter(ref.id, row.nonce, r.email, now + welcomeDelay, true));
+      if (row.status !== "waitlisted" || !row.welcomeRetry || row.delivery || paused || !currentVersion(row)) return;
+      tx.update(ref, await welcome(ref.id, row.nonce, now));
       return { id: ref.id, again: true as const };
     }
     const nonce = randomBytes(24).toString("hex");
@@ -251,12 +264,14 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
       lookupKey: lookupKey(r), sent: [], expires_at: new Date(now + YEAR), edit: editLease(token, now),
       ...(test ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
         evidence: [], responsibility: "unknown", reviewedAt: now } } : {}),
-      ...(taskMailPaused() ? {} : await managementLetter(ref.id, nonce, r.email, now + welcomeDelay, true)),
+      ...(paused ? {} : await welcome(ref.id, nonce, now)),
     };
     tx.set(ref, saved);
     return { id: ref.id, at: now, internalTest: test };
   });
-  if (joined && !taskMailPaused()) await dispatch(joined.id);
+  // The signup is safe by now, so neither the alert nor its failure can cost it.
+  if (mailFull) void tellStaffMailIsFull().catch(reportFailure);
+  else if (joined && !paused) await dispatch(joined.id);
   return { token, limited: false as const, joined: joined && "again" in joined ? undefined : joined };
 }
 
@@ -796,26 +811,29 @@ export async function deliverOne(id: string) {
   if (!result.sent) reportFailure();
 }
 
-// Recover one already-authorized message and clean up expired private data.
+// Recover a few already-authorized messages and clean up expired private data.
 // Never search for or create matches.
 export function startTaskUpdateRecovery() {
   if (!productionUpdatesEnabled()) return () => undefined;
-  let running: Promise<void> | undefined;
+  let running: Promise<void> | undefined, stopped = false;
   logger.info({ event: "weekly_research_config", enabled: process.env.FULLSHIFT_WEEKLY_RESEARCH === "1",
     taskMailPaused: taskMailPaused(), privateMailReady: privateEmailAvailable(), researchMail: researchMode() }, "Weekly research configuration");
   async function recover() {
     if (taskMailPaused()) return;
     const store = database(), records = store.collection(collection);
-    const due = (await records.where("deliverAt", "<=", Date.now()).limit(1).get()).docs[0];
-    if (!due) return;
-    try { await deliverOne(due.id); }
-    catch (error) {
-      // Set it aside for a while, so the next one due is not kept waiting behind it.
-      await store.runTransaction(async tx => {
-        const row = (await tx.get(due.ref)).data() as RecordData | undefined;
-        if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
-      });
-      throw error;
+    // Several a pass, one after another: a day's held-over welcomes must not keep an approved offer past its hour.
+    const { docs } = await records.where("deliverAt", "<=", Date.now()).limit(10).get();
+    for (const due of docs) {
+      if (stopped) return;
+      try { await deliverOne(due.id); }
+      catch {
+        reportFailure();
+        // Set it aside for a while, so the ones after it are not kept waiting behind it.
+        await store.runTransaction(async tx => {
+          const row = (await tx.get(due.ref)).data() as RecordData | undefined;
+          if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
+        });
+      }
     }
   }
   // A staff notice is not customer mail, so a mail pause does not hold it.
@@ -849,7 +867,7 @@ export function startTaskUpdateRecovery() {
       .then(() => undefined).finally(() => { running = undefined; });
   }, 60_000);
   timer.unref();
-  return () => { clearInterval(timer); return Promise.all([running, scanning]).then(() => undefined); };
+  return () => { stopped = true; clearInterval(timer); return Promise.all([running, scanning]).then(() => undefined); };
 }
 
 // Research has no power to send a letter. It builds a read-only list on demand.

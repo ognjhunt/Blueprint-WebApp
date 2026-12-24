@@ -1857,3 +1857,89 @@ it.each(["the worker was down for the rest of the hour", "every try ends the sam
   await vi.waitFor(() => expect(record()[1].delivery).toBeUndefined());
   expect(send.mock.calls[0][0].idempotencyKey).not.toBe(first);
 });
+
+/** Use up today's email allowance with other people's signups. */
+async function fillToday() {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  for (let n = 0; n < 100; n++) await joinWaitlist(person(n), "198.51.100." + (n % 40), false);
+  return new Set(rows().map(([key]) => key));
+}
+
+it("keeps one mailbox to its daily five welcomes after the day's email allowance is used up", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const before = await fillToday();
+  for (let n = 0; n < 8; n++) {
+    // The receipt is the same past the limit, so it never says whether an address is known.
+    expect(await joinWaitlist({ ...person(500), task: "Stack cases on line " + "abcdefgh"[n] }, "203.0.113.9", false))
+      .toMatchObject({ limited: false });
+  }
+  expect(rows().filter(([key]) => !before.has(key))).toHaveLength(5);
+});
+
+it("counts a held-over welcome against the day it goes out, and leaves room that day for new requests", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const before = await fillToday();
+  for (let n = 100; n < 190; n++) await joinWaitlist(person(n), "203.0.113." + (n % 40), false);
+  const days = new Map<number, number>();
+  for (const [key, row] of rows()) if (!before.has(key)) {
+    const day = Math.floor(row.deliverAt / 86400000) - Math.floor(Date.now() / 86400000);
+    days.set(day, (days.get(day) ?? 0) + 1);
+  }
+  expect([...days]).toEqual([[1, 80], [2, 10]]);
+  const tomorrow = Date.now() + 86400000;
+  vi.useFakeTimers({ toFake: ["Date"], now: tomorrow });
+  try {
+    // Of tomorrow's 100, 80 are spoken for. The next 20 go at once and the one after waits.
+    const known = new Set(rows().map(([key]) => key));
+    for (let n = 200; n < 221; n++) await joinWaitlist(person(n), "192.0.2." + (n % 40), false);
+    const fresh = rows().filter(([key]) => !known.has(key)).map(([, row]) => row);
+    expect(fresh).toHaveLength(21);
+    expect(fresh.filter(row => row.deliverAt > tomorrow)).toHaveLength(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("saves a signup whose welcome has no room for a week, and sends it when the person asks again", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const before = await fillToday();
+  const caps = await import("../utils/durableDailyCaps");
+  for (let ahead = 1; ahead <= 7; ahead++) await caps.consumeDailyCaps({ scope: "private_task", failClosed: true, amount: 100,
+    caps: [{ name: "task_verification_global", limit: 100 }] }, { now: () => new Date(Date.now() + ahead * 86400000) });
+  expect(await joinWaitlist(person(300), "203.0.113.9", false)).toMatchObject({ limited: false, joined: expect.any(Object) });
+  const [key, row] = rows().find(([path]) => !before.has(path))!;
+  expect(row).toMatchObject({ status: "waitlisted", welcomeFailed: true });
+  expect(row).not.toHaveProperty("delivery");
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 8 * 86400000 });
+  try {
+    await joinWaitlist(person(300), "203.0.113.9", false);
+    expect(state.docs.has(key.replace("privateTaskUpdates", "privateTaskUpdateTestMail"))).toBe(true);
+    expect((state.docs.get(key) as any).welcomeFailed).toBeFalsy();
+  } finally { vi.useRealTimers(); }
+});
+
+it("answers a signup without waiting for the staff alert", async () => {
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  await fillToday();
+  vi.mocked(sendRateLimitedOpsAlert).mockImplementationOnce(() => new Promise(() => {}));
+  const joined = await Promise.race([joinWaitlist(person(100), "203.0.113.9", false),
+    new Promise(resolve => setTimeout(() => resolve("still waiting"), 2000))]);
+  expect(joined).toMatchObject({ limited: false, joined: expect.any(Object) });
+  await vi.waitFor(() => expect(sendRateLimitedOpsAlert).toHaveBeenCalledOnce());
+});
+
+it("sends every welcome that is due in one pass of the worker", async () => {
+  fakeProduction();
+  const { joinWaitlist } = await import("../utils/taskUpdates");
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  for (let n = 0; n < 4; n++) await joinWaitlist(person(n), "198.51.100.1", false);
+  await vi.waitFor(() => expect(rows().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  for (const [key, row] of rows()) state.docs.set(key, { ...row, deliverAt: 1 });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(send).toHaveBeenCalledTimes(4);
+  } finally { await stopRecovery(); vi.useRealTimers(); }
+});

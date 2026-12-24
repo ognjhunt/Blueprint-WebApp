@@ -202,8 +202,10 @@ can request a new link to the original mailbox. Neither entering the same email
 again nor replaying an old link grants access to existing answers.
 
 The day's email allowance never decides whether a signup is kept. When it is used
-up, the signup is saved, the welcome goes after 00:00 UTC, and staff are told once
-that day. A welcome the provider does not accept is tried again for up to 23 hours.
+up, the signup is saved, its welcome takes a place in the next day with room, and
+staff are told once that day. A day gives at most 80 of its 100 places to welcomes
+held over, and one mailbox gets at most five a day. With no room within a week the
+welcome is given up, as below. A welcome the provider does not accept is tried again for up to 23 hours.
 If it is then given up, signing up again for the same job sends it once more; a
 refused address is not tried again. A day keeps at most 30 signups from one network and 500 in all. Past
 that the page asks the person to try again tomorrow.
