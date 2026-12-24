@@ -199,6 +199,20 @@ describe("a press before the app is running", () => {
     }
   });
 
+  it("carries the ad's tags on a link pressed before the app can add them, and nothing else of the address", () => {
+    window.history.replaceState(null, "", "/?utm_source=facebook&utm_content=123&fs_rev=r1&ref=x&utm_term=dana%40example.test&job=private&fbclid=abc");
+    try {
+      builtPage();
+      document.getElementById("root")!.insertAdjacentHTML("beforeend",
+        '<a id="own" href="/questions">Q</a><a id="has" href="/jobs?page=2">J</a><a id="else" href="https://other.example/x">O</a><a id="here" href="#main">M</a>');
+      const search = (id: string) => { pressLink(id); return document.querySelector<HTMLAnchorElement>(id)!.getAttribute("href"); };
+      expect(new URL(search("#own")!, location.origin).search).toBe("?utm_source=facebook&utm_content=123&fs_rev=r1&ref=x");
+      expect(search("#has")).toBe("/jobs?page=2");
+      expect(search("#else")).toBe("https://other.example/x");
+      expect(search("#here")).toBe("#main");
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+
   /** The app's own script could not be loaded. */
   function scriptFails() {
     const script = document.createElement("script");

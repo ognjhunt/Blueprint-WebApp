@@ -15,7 +15,7 @@ export const INLINE_SCRIPT_HASHES = [
   // Suggested job handoff before first paint (client/index.html).
   "'sha256-00I0p1qWDakrBCQ61cf/cHTLZ79krehjcjTmY6b0cjs='",
   // Holds a button pressed before the app is running and makes it once (client/index.html).
-  "'sha256-xgWR9fP1DQ2bJZg/KIf3cpJELtDE8M0s35OooQkHD5E='",
+  "'sha256-1VVGDhhkGU3RVFnO9+JY2h4Xtlt6KsbjdBElMLwCBUU='",
   "'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='",
   "'sha256-6no7hxXoaGJYS4yuatFPaN1o/Kr/HLN0Ec2Q2gp98lk='",
 ] as const;

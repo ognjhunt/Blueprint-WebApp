@@ -59,6 +59,14 @@
         note.textContent = "This page did not finish loading. Reload it to try again.";
         document.body.appendChild(note);
       }
+      function tag(link) {
+        if (link.origin !== location.origin || link.search || link.getAttribute("href").charAt(0) === "#") return;
+        var tags = new URLSearchParams();
+        new URLSearchParams(location.search).forEach(function (value, name) {
+          if (/^(ref|utm_\w+|fs_rev|fs_asset)$/.test(name) && /^[\w.-]{1,64}$/.test(value)) tags.append(name, value);
+        });
+        if (String(tags)) link.search = tags;
+      }
       function drop() { held = null; }
       function hear(event) {
         // Words typed, a link followed, or a press React answers, after the one held: that one is not made any more.
@@ -66,6 +74,7 @@
         var submit = event.type === "submit", el = event.target;
         if (!submit) el = el.closest && el.closest("button,a[href]");
         if (!el || !el.closest("#root")) return;
+        if (el.tagName === "A") tag(el);
         if (el.tagName === "A" || live(el)) return drop();
         // Nothing else hears it now, so it is answered and counted once: when it is made.
         event.stopImmediatePropagation();
