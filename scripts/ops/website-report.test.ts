@@ -51,7 +51,7 @@ it("reports the two completed UTC days and withholds comparisons when a day is m
   expect(starts).toEqual([day * 2, day]);
   expect(today.dateUTC).toBe("1970-01-03");
   expect(prior.dateUTC).toBe("1970-01-02");
-  expect(today.changeVsPriorDay).toEqual({ sessions: 0, checks: 0, waitlistJoined: 1, verified: -1, unknownSource: 0 });
+  expect(today.changeVsPriorDay).toEqual({ sessions: 0, checks: 0, waitlistJoined: 1, verified: -1, unknownSource: 0, suspectedAutomated: 0, internal: 0 });
   expect((await completedDays(day * 3, async () => []))[0].changeVsPriorDay).toBeNull();
 });
 
@@ -81,4 +81,52 @@ it("applies the server's retrospective QA classification before daily conversion
   }, async events => events.map(e => e.session === "qa" ? { ...e, internalTest: true } : e));
   expect(latest.totals).toMatchObject({ sessions: 1, checks: 1 });
   expect(latest.analysis?.excluded).toBe(1);
+});
+
+const DAY_MS = 86_400_000;
+function visitRows(session: string, at: number, names: string[], extra: Record<string, object> = {}) {
+  return names.map((name, i) => ({ document: { fields: { id: { stringValue: session + i }, at: { integerValue: String(at + i) },
+    name: { stringValue: name }, page: { stringValue: "home" }, analytics: { booleanValue: true },
+    visitor: { stringValue: "v-" + session }, session: { stringValue: session }, ...extra } } }));
+}
+
+it("reads why a visit was left out and roughly where the others came from", () => {
+  const fields = queryForDay(0).select.fields.map(field => field.fieldPath);
+  expect(fields).toEqual(expect.arrayContaining(["internalReason", "origin", "place.country", "place.region", "place.city"]));
+  const place = { mapValue: { fields: { country: { stringValue: "US" }, region: { stringValue: "TX" }, city: { stringValue: "Austin" } } } };
+  const result = dailySummary([
+    ...visitRows("person", 100, ["page_view", "click"], { place }),
+    ...visitRows("bot", 200, ["page_view"], { origin: { stringValue: "declared_bot" } }),
+    ...visitRows("ours", 300, ["page_view"], { internalTest: { booleanValue: true }, internalReason: { stringValue: "staff_network" } }),
+  ], 0);
+  expect(result.traffic).toEqual({ human: 1,
+    internal: { sessions: 1, reasons: [{ reason: "staff_network", sessions: 1 }] },
+    automated: { sessions: 1, reasons: [{ reason: "declared_bot", sessions: 1 }], adTagged: 0 } });
+  expect(result.places).toMatchObject([{ country: "US", region: "TX", city: "Austin", sessions: 1 }]);
+  expect(result.placesKnown).toBe(1);
+  expect(result.placeSource).toBe("IP Geolocation by DB-IP (https://db-ip.com)");
+  expect(result.guidance).toContain("not a baseline");
+});
+
+it("still prints the traffic split for a day with no likely human visit", () => {
+  const result = dailySummary(visitRows("bot", 100, ["page_view"], { origin: { stringValue: "automation" } }), 0);
+  expect(result.status).toContain("No likely human visits");
+  expect(result.traffic).toMatchObject({ human: 0, automated: { sessions: 1 } });
+  expect(result.guidance).toContain("not a baseline");
+});
+
+it("confirms paid visits from the ad results entered for exactly that day", async () => {
+  const ad = "120252725030760564";
+  const tags = { mapValue: { fields: { source: { stringValue: "ig" }, medium: { stringValue: "paid_social" }, ad: { stringValue: ad } } } };
+  const asked: number[] = [];
+  const [latest, previous] = await completedDays(3 * DAY_MS, async query => {
+    const start = Number(query.where.compositeFilter.filters[0].fieldFilter.value.integerValue);
+    return [...visitRows("a", start, ["page_view", "click"], { tags }), ...visitRows("b", start + 9, ["page_view", "click"], { tags })];
+  }, undefined, async start => {
+    asked.push(start);
+    return start === 2 * DAY_MS ? [{ ad, cents: 500, revision: 1, outbound: 1 }] : [];
+  });
+  expect(asked).toEqual([2 * DAY_MS, DAY_MS]);
+  expect(latest.paid.rows).toEqual([{ ad, tagged: 2, confirmed: 1, waitingForMeta: 0, notConfirmed: 1 }]);
+  expect(previous.paid.rows).toEqual([{ ad, tagged: 2, confirmed: 0, waitingForMeta: 0, notConfirmed: 2 }]);
 });
