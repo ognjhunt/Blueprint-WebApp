@@ -176,7 +176,7 @@ type State =
   | { status: "recording"; sentParts: number; pendingParts: number; notice?: string }
   | { status: "uploading"; sentParts: number; pendingParts: number }
   /** The phone ended the camera mid-take; what was filmed is still here. */
-  | { status: "camera_stopped" }
+  | { status: "camera_stopped"; notice?: string }
   /** Server has the whole recording. Distinct from "accepted". */
   | { status: "saved"; message: string }
   /** Saved, and something in it needs a person or a retry. */
@@ -336,6 +336,12 @@ export function CaptureRecorder(props: {
     return take.drain;
   }, [sendQueued]);
 
+  /** A take with filmed pieces that Finish can still send: not sent, not refused, not replaced by a newer one. */
+  const unfinished = () => {
+    const take = takeRef.current;
+    return Boolean(take && !take.closed && !take.finishing && (take.nextIndex || take.queue.length));
+  };
+
   const cameraEnded = useCallback((stream: MediaStream) => {
     if (streamRef.current !== stream) return;
     const take = takeRef.current;
@@ -345,7 +351,8 @@ export function CaptureRecorder(props: {
       return;
     }
     stopStream();
-    setState({ status: "failed", message: "The camera stopped.", recoverable: false, retryCamera: true });
+    setState(unfinished() ? { status: "camera_stopped" }
+      : { status: "failed", message: "The camera stopped.", recoverable: false, retryCamera: true });
   }, [stopStream]);
 
   const start = useCallback(async () => {
@@ -372,16 +379,14 @@ export function CaptureRecorder(props: {
       // the person is sent to the right fix rather than a generic dead end.
       const name = (error as { name?: string } | null)?.name;
       const blocked = name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError";
-      setState({
-        status: "failed",
-        message: blocked
-          ? "Camera access was blocked. Allow the camera for this page in your browser settings, "
-            + "or record in your phone's camera app and upload the file below."
-          : "We could not open the camera. You can record in your phone's camera app and upload "
-            + "the file below.",
-        recoverable: false,
-        retryCamera: true,
-      });
+      const message = blocked
+        ? "Camera access was blocked. Allow the camera for this page in your browser settings, "
+          + "or record in your phone's camera app and upload the file below."
+        : "We could not open the camera. You can record in your phone's camera app and upload "
+          + "the file below.";
+      // What was already filmed stays finishable.
+      setState(unfinished() ? { status: "camera_stopped", notice: message }
+        : { status: "failed", message, recoverable: false, retryCamera: true });
       return;
     }
 
@@ -583,16 +588,19 @@ export function CaptureRecorder(props: {
       const status = response?.status ?? 0;
       // Expired link, unreadable details, over the size limit, not a video, another video saved first, or permission
       // withdrawn: the same request would be refused again.
+      const recoverable = ![400, 404, 413, 415, 422].includes(status)
+        && code !== "capture_already_saved" && code !== "capture_update_superseded" && code !== "recording_consent_withdrawn";
+      if (!recoverable) take.closed = true;
       setState({
         status: "failed",
         message: error || "We could not finish your upload. What we have is saved — press resume to retry.",
-        recoverable: ![400, 404, 413, 415, 422].includes(status)
-          && code !== "capture_already_saved" && code !== "capture_update_superseded" && code !== "recording_consent_withdrawn",
+        recoverable,
         retryCamera: [413, 415, 422].includes(status),
       });
       return;
     }
 
+    take.closed = true;
     if (result.status === "done") {
       setState({ status: "saved", message: (typeof body?.message === "string" && body.message)
         || "Your video is saved. You can close this page." });
@@ -692,6 +700,8 @@ export function CaptureRecorder(props: {
           <button className="ms-button ms-button-large" type="button" onClick={record}>
             Start recording
           </button>
+          {/* What was filmed before the camera stopped, until a new recording replaces it. */}
+          {unfinished() && <button className="ms-button" type="button" onClick={finish}>Finish</button>}
           <p className="ms-field-hint">
             {FILM_AROUND_THE_JOB} Film the work, not the worker. Keep this page open while it uploads.
           </p>
@@ -717,6 +727,7 @@ export function CaptureRecorder(props: {
           <p role="alert" style={{ color: "var(--ms-alert, #b00)" }}>
             The camera stopped. Press Finish to send what you filmed, or film again.
           </p>
+          {state.notice && <p className="ms-field-hint">{state.notice}</p>}
           <button className="ms-button ms-button-large" type="button" onClick={finish}>
             Finish
           </button>

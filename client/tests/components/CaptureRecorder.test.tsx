@@ -600,3 +600,49 @@ it("offers no Resume once a newer video has replaced this link's", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent(sentence);
   expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
 });
+
+// Finding F7-6: a phone call ends the camera, and it cannot be opened again straight away. The pieces already sent stay
+// finishable.
+const stopByPhone = async () => {
+  await act(async () => { recorders.at(-1)!.stop(); });
+  await flush();
+};
+const finishes = async () => {
+  await press("Finish");
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect(completions()).toHaveLength(1);
+};
+
+it("keeps Finish when the camera cannot be opened again", async () => {
+  await startRecording();
+  await chunk("one");
+  await stopByPhone();
+  Object.defineProperty(window.navigator, "mediaDevices", { configurable: true,
+    value: { getUserMedia: async () => { throw new DOMException("busy", "NotReadableError"); } } });
+  await press("Open the camera");
+  expect(screen.getByText(/We could not open the camera/)).toBeVisible();
+  await finishes();
+});
+
+it("keeps Finish when the reopened camera ends before recording starts, and offers it beside Start recording", async () => {
+  await startRecording();
+  await chunk("one");
+  await stopByPhone();
+  await press("Open the camera");
+  expect(screen.getByRole("button", { name: "Start recording" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Finish" })).toBeVisible();
+  await act(async () => { tracks.at(-1)!.onended!(); });
+  await finishes();
+});
+
+it("offers no Finish for a take the server has refused", async () => {
+  await startRecording();
+  await chunk("one");
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(413, { error: "That video is too large." }) : reply(200));
+  await press("Finish");
+  Object.defineProperty(window.navigator, "mediaDevices", { configurable: true,
+    value: { getUserMedia: async () => { throw new DOMException("busy", "NotReadableError"); } } });
+  await press("Open the camera");
+  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
+});
