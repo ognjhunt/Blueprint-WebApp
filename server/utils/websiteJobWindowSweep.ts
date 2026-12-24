@@ -32,6 +32,7 @@
  * A job waiting on Fullshift (the site did its part, no grant came) ends held (the ops monitor's page for that
  * wait was retired 2026-11-22). A job whose grant arrives later is the window sweep's again.
  */
+import { simulationOn } from "../../client/src/lib/simulationRequest";
 import { LIVE_RUN_GRACE_SECONDS } from "./jobOutlook";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -50,6 +51,7 @@ import { websiteRunClosure } from "./websiteRunClosure";
 import { sponsorshipValidUntil, websiteJobWindowSeconds } from "./websiteSceneSponsorship";
 import { TASK_BRIEFS_COLLECTION } from "./siteTaskBrief";
 import { taskBriefUnclear } from "./siteTaskScope";
+import { storedCompanyClip } from "./websiteCompanyClip";
 import { savedWalkthrough } from "./siteWalkthrough";
 import { stuckAlertMs } from "./websitePreparationWatch";
 import { isApprovedCaptureRegion } from "../../client/src/data/captureResidency";
@@ -176,6 +178,9 @@ export async function sweepWebsiteJobWindow(requestId: string, nowMs = Date.now(
   observed ??= (await jobRef.get()).data();
   const early = recordSkip(observed, requestId, nowEpoch);
   if (early) return early;
+  // Simulation is switched off (owner, 2026-12-24): a job with a grant has its video, and a grant's window is the time
+  // to build its simulation, so nothing is left to end.
+  if (!simulationOn()) return "awaiting_simulation_request";
   if (recordedWebsiteJobWindowEnding(observed)) {
     const observedEnd = await windowEnd(observed!, plainReader);
     if (!(observedEnd <= nowEpoch)) return "window_open";
@@ -331,6 +336,13 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
   if (outcome) return outcome as JobNoGrantSweepResult;
   const identity = siteWalkthroughIdentity(requestId, observed!);
   const recordingWait = await noGrantWaitingOn(requestId, observed!);
+  // Switched off: once the companies' sound-free copy is stored, only a simulation is missing. No clock runs, no one is
+  // paged and nothing is ended.
+  if (!simulationOn() && recordingWait === "blueprint" && storedCompanyClip((await store.collection("captureUploadSessions")
+    .doc(identity.captureId).get()).data(), identity.captureId)) {
+    if (observed![WEBSITE_JOB_NO_GRANT_PAGE_DUE_FIELD]) await jobRef.update({ [WEBSITE_JOB_NO_GRANT_PAGE_DUE_FIELD]: null });
+    return "awaiting_simulation_request";
+  }
   // Only a saved recording can be too large; an unreadable marker leaves the ordinary path.
   const block = recordingWait === "blueprint" ? await largeVideoIngestBlock(identity) : null;
   const ask = block ? newWebsiteLargeVideoAsk({ request_id: requestId, capture_id: identity.captureId,

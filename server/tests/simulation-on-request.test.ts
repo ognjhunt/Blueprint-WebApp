@@ -650,3 +650,18 @@ describe("switched off", () => {
     expect([...state.docs.entries()]).toEqual(before);
   });
 });
+
+describe("switched off: the preparation watch", () => {
+  it("raises no alert for a preparation stopped by the refusal or waiting on inputs for a simulation", async () => {
+    setSimulationOnForTests(false);
+    const { nextWebsitePreparationWatch } = await import("../utils/websitePreparationStatus");
+    const prep = (status: Record<string, unknown>) => ({ selector: { request_id: ID, capture_id: `walkthrough-${ID}` },
+      status: { attempt_count: 1, terminal_reason: null, ...status }, notification: null }) as never;
+    expect(nextWebsitePreparationWatch(null, prep({ state: "failed_terminal", terminal_reason: "budget_exhausted" }), NOW)).toBeNull();
+    expect(nextWebsitePreparationWatch(null, prep({ state: "awaiting_inputs", outcome: null }), NOW)).toBeNull();
+    // Anything that is not the simulation's is still watched.
+    expect(nextWebsitePreparationWatch(null, prep({ state: "preparing" }), NOW)).toMatchObject({ kind: "unchanged_state" });
+    expect(nextWebsitePreparationWatch(null, prep({ state: "failed_terminal", terminal_reason: "permanent_invalid" }), NOW))
+      .toMatchObject({ kind: "ended" });
+  });
+});
