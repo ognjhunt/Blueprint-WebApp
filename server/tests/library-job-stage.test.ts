@@ -78,4 +78,8 @@ describe("the library label for a job whose simulation is built on request", () 
     outlook.value = { outlook: { phase: "building", reason: null }, certain: true };
     expect(await libraryJobStage("job", {})).toBe("simulation_building");
   });
+  it("shows nothing when the simulation was started from the site's earlier video and none is being built from the new one", async () => {
+    outlook.value = { outlook: { phase: "building", reason: "simulation_from_earlier_video" }, certain: true };
+    expect(await libraryJobStage("job", {})).toBeNull();
+  });
 });

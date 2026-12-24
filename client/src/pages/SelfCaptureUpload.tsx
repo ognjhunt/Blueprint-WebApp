@@ -235,7 +235,8 @@ type LinkState =
       selfCaptureSwitch?: boolean;
       recordingConsentAvailable?: boolean;
     }
-  | { status: "invalid"; message: string; textAlertsAvailable?: boolean };
+  /** `replaced`: a "Send a new video" link whose job has since taken a newer video; the owner can send another from here. */
+  | { status: "invalid"; message: string; textAlertsAvailable?: boolean; replaced?: boolean };
 
 type UploadState =
   | VideoUploadResult
@@ -307,6 +308,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo?.(0, 0);
   }), []);
+  // A running or unfinished take owns the screen (finding F7-4): opening the camera enters the filming step, so no status
+  // that arrives later puts the job's own page in the recorder's place. Nothing moves and focus stays where it is.
+  const cameraOpened = () => {
+    if (describedStep === "video" || isVideoUpdate) return;
+    shownStep.current = "video";
+    setDescribedStep("video");
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", "video");
+    window.history.replaceState(window.history.state, "", url);
+  };
   // Focus follows a described job's steps as it follows the screens below: the press that changed the step (a tap,
   // "See my job", "Add a video", "‹ Back to my job") is gone with its step, so the new step's heading takes focus.
   const shownStep = useRef(describedStep);
@@ -385,6 +396,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const [fileName, setFileName] = useState<string | null>(null);
   const [existingVideoOnly, setExistingVideoOnly] = useState(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("video") === "existing");
+  // Whether the link was opened for a video already made: a refused file must not leave the page that way otherwise.
+  const openedForExistingVideo = useRef(existingVideoOnly);
   const selectedFile = useRef<File | null>(null);
   const operationInFlight = useRef(false);
   const [retryingProcessing, setRetryingProcessing] = useState(false);
@@ -646,6 +659,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             status: "invalid",
             message: data?.error || "This job link is not valid or has expired.",
             ...(data?.textAlertsAvailable === true ? { textAlertsAvailable: true } : {}),
+            ...(data?.code === "capture_update_superseded" ? { replaced: true } : {}),
           });
           return;
         }
@@ -705,6 +719,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     return () => { cancelled = true; };
   }, [token, linkAttempt]);
 
+  /** Learned while a video was being sent: the same screen the link opens on from now on. */
+  const linkReplaced = useCallback((message: string) => {
+    setUpload({ status: "idle" });
+    setLink({ status: "invalid", message, replaced: true });
+  }, []);
+
   const send = useCallback(
     async (file: File) => {
       if (operationInFlight.current) return;
@@ -734,11 +754,17 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         if (linkGeneration.current === generation) {
           // "Video received." replaces the button the keyboard was on: it takes focus (stress test H-22).
           if (outcome.status !== "failed") { receivedLine.arm(); setVideoJustSent(true); }
-          setUpload(outcome);
+          if (outcome.status === "failed" && outcome.replaced) linkReplaced(outcome.message); else setUpload(outcome);
+          // Refused for good: the camera comes back, as before the file was chosen.
+          if (outcome.status === "failed" && outcome.final && !openedForExistingVideo.current) {
+            setExistingVideoOnly(false);
+            existingUrl.searchParams.delete("video");
+            window.history.replaceState(window.history.state, "", existingUrl);
+          }
         }
       } finally { if (linkGeneration.current === generation) operationInFlight.current = false; }
     },
-    [token],
+    [linkReplaced, token],
   );
 
   async function retryProcessing() {
@@ -749,7 +775,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     try {
       const outcome = await retrySelfCaptureProcessing(token);
       if (linkGeneration.current !== generation) return;
-      setUpload(outcome.status === "failed"
+      if (outcome.status === "failed" && outcome.replaced) linkReplaced(outcome.message);
+      else setUpload(outcome.status === "failed"
         ? { status: "processing_pending", message: outcome.message, processingRetryAvailable: false }
         : outcome);
     } finally {
@@ -1153,8 +1180,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const stopLabel = canWithdrawDescription ? WITHDRAW_JOB_LABEL : STOP_USING_VIDEO_LABEL;
   // Held here, not in the control: the control moves when the job's status arrives, and an open confirmation stays open
   // (finding D-13).
-  const withdrawal = scope === "owner" && (link.status === "valid" || link.status === "held")
-    && (canWithdrawDescription || saved || link.status === "valid" || withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")) ? (
+  const replacedLink = link.status === "invalid" && link.replaced === true;
+  const withdrawal = scope === "owner" && (link.status === "valid" || link.status === "held" || replacedLink)
+    && (replacedLink || canWithdrawDescription || saved || link.status === "valid" || withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")) ? (
     <OwnerRecordingWithdrawal token={token} onStatus={closeForWithdrawal} descriptionOnly={canWithdrawDescription}
       open={withdrawalOpen} onOpenChange={setWithdrawalOpen}
       summaryLabel={answer || !saved ? stopLabel : undefined} onWithdrawn={() => { closeForWithdrawal(); setLink({ status: "held",
@@ -1307,6 +1335,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // 2026-11-29). "Add a video" (`?step=video`) still opens the filming step at once.
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
+  // The same for a link that can film now, but only until that first read ends: a failed read must not block filming. A
+  // job posted from its description has its own page, which would otherwise replace a filming step shown first.
+  const firstStatusOut = scope === "owner" && !statusReadEnded && !saved && !withdrawn && link.status === "valid"
+    && !isVideoUpdate && describedStep !== "video";
   // A saved job whose first status read has not ended yet in this page load: as above, the heading and where the job stands,
   // at the width of the first look's page, rather than the plain layout that page would replace at once. A read that fails
   // or is refused ends it, and the page is then drawn as it always was; a withdrawn recording, which no status read
@@ -1317,7 +1349,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // element (`key` below), so whatever the page turns out to be (the quick questions straight after posting, the job's own
   // page, a link that no longer works, a failed read) arrives as a new element in its place rather than that screen
   // growing and moving. A link held for another reason, or a failed read, ends it; the page is then drawn as before.
-  const checkingPending = view === "main" && !statusReadEnded && (link.status === "checking" || waitingForStatus);
+  const checkingPending = view === "main" && !statusReadEnded && (link.status === "checking" || waitingForStatus || firstStatusOut);
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
@@ -1560,7 +1592,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {link.status === "invalid" && (
         <div>
           <p style={{ color: "var(--ms-muted)" }}>{link.message}</p>
-          {token && freshLink !== "sent" && (
+          {link.replaced && scope === "owner" && <>
+            <button type="button" className="ms-button" disabled={startingVideoUpdate} onClick={() => void updateVideo()}>
+              {startingVideoUpdate ? "Opening…" : NEW_VIDEO_LABEL}
+            </button>
+            {videoUpdateError && <p role="alert">{videoUpdateError}</p>}
+          </>}
+          {token && !link.replaced && freshLink !== "sent" && (
             <button
               type="button"
               className="ms-button"
@@ -1670,7 +1708,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <CaptureRecorder
                 token={token}
                 checklist={shotList}
-                onSaved={() => { receivedLine.arm(); setVideoJustSent(true); setUpload({ status: "done" }); }}
+                onCameraOpen={cameraOpened}
+                onSaved={(outcome) => { receivedLine.arm(); setVideoJustSent(true); setUpload(outcome); }}
+                onReplaced={linkReplaced}
               />
 
               {/* What to tell people stays in view (privacy); how to film is one tap away. */}
@@ -1834,7 +1874,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // owner's link nearly always lands on its job page; a link that turns out not to work, or a colleague's filming link,
   // then narrows (rare).
   const awaitingJobPage = scope === "owner" && !currentStatusKnown && !statusReadFailing && !withdrawn && !isVideoUpdate
-    && describedStep !== "video" && (ownerJob || waitingForStatus || link.status === "checking");
+    && describedStep !== "video" && (ownerJob || waitingForStatus || firstStatusOut || link.status === "checking");
 
   return (
     // This page renders in the "bare" shell, outside SiteLayout, so it wraps itself in the public layout
@@ -1871,7 +1911,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
         : describedPage ? describedPage
-        : waitingForStatus || statusPending ? <>
+        : waitingForStatus || firstStatusOut || statusPending ? <>
           <h1 tabIndex={-1}>Your job</h1>
           {statusUnknownNotice}
         </>
@@ -1921,7 +1961,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!answer && saved && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">
         {withdrawal}
       </section>}
-      {!answer && !saved && link.status === "held" && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
+      {!answer && !saved && (link.status === "held" || replacedLink) && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {/* A draft without its video: the quick questions, under the film step. */}
       {draftNeedsVideo && link.status === "valid" && jobFacts}
       {/* Confirming the drafted job is a step the site takes, so it stays in view until it is done. */}

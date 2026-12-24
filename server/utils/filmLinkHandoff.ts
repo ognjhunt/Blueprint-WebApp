@@ -93,9 +93,11 @@ export async function sendFilmLinkHandoff(params: {
   channel: HandoffChannel;
   to: string;
   taskSummary?: string | null;
+  /** The link of the video the sender's own link films (`filmLinkFor`); absent at intake, where it is the job's first. */
+  filmUrl?: string;
 }): Promise<FilmLinkHandoffResult> {
   const to = params.to.trim();
-  const filmUrl = captureUploadUrlFor(params.requestId, "film");
+  const filmUrl = params.filmUrl ?? captureUploadUrlFor(params.requestId, "film");
   const clause = taskClause(params.taskSummary);
 
   if (params.channel === "sms") {

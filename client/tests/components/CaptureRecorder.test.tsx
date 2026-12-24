@@ -68,9 +68,9 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const flush = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 const press = async (name: string) => { fireEvent.click(screen.getByRole("button", { name })); await flush(); };
 const chunk = async (text: string, ms = 0) => { await act(async () => { recorders.at(-1)!.chunk(text); }); await flush(ms); };
-async function startRecording(onSaved?: () => void) {
+async function startRecording(onSaved?: () => void, onReplaced?: (message: string) => void) {
   vi.useFakeTimers();
-  const view = render(<CaptureRecorder token="tok" checklist={[]} onSaved={onSaved} />);
+  const view = render(<CaptureRecorder token="tok" checklist={[]} onSaved={onSaved} onReplaced={onReplaced} />);
   await flush();
   await press("Open the camera");
   await press("Start recording");
@@ -503,4 +503,149 @@ it("offers the camera again, not a Finish, when it stopped before anything was f
   expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
   expect(screen.getByRole("alert")).toHaveTextContent("The camera stopped.");
   expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
+});
+
+// A lost last answer (finding F7-2): the film is saved, and only the server can say so.
+const SAVED_ALREADY = "Your original video is saved. To send a complete new video, choose Send a new video on your job page.";
+const already = () => reply(409, { captureReceived: true, uploadState: "processing_ready", code: "capture_already_saved",
+  error: SAVED_ALREADY, message: SAVED_ALREADY, detail: SAVED_ALREADY });
+const statusReads = () => sent("GET").filter((call) => String(call[0]) === "/api/self-capture/uploads/tok/status");
+const noResumeAndSaved = () => {
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+};
+
+it("reads the status once after a lost last answer, and says saved when the film arrived", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.includes("/parts/complete")) throw new TypeError("connection lost");
+    if (url.endsWith("/status")) return reply(200, { captureReceived: true, uploadState: "processing_ready" });
+    return reply(200);
+  });
+  await press("Finish");
+  noResumeAndSaved();
+  expect(statusReads()).toHaveLength(1);
+  expect(onSaved).toHaveBeenCalledWith({ status: "done" });
+});
+
+it("stops waiting for a last answer that never comes", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.includes("/parts/complete")) return new Promise((_, reject) =>
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    if (url.endsWith("/status")) return reply(200, { captureReceived: false });
+    return reply(200);
+  });
+  await press("Finish");
+  await flush(10 * 60_000);
+  expect(screen.getByRole("button", { name: "Resume upload" })).toBeVisible();
+});
+
+it("takes the already-saved answer to a resume as this film arriving", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  let asked = 0;
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.includes("/parts/complete")) { asked += 1; if (asked === 1) throw new TypeError("connection lost"); return already(); }
+    if (url.endsWith("/status")) throw new TypeError("still offline");
+    return reply(200);
+  });
+  await press("Finish");
+  await press("Resume upload");
+  noResumeAndSaved();
+  expect(onSaved).toHaveBeenCalledTimes(1);
+});
+
+it("never says received when another video got there first, and offers no Resume", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  fetchMock.mockImplementation(async (url: string) => url.includes("/parts/complete") ? already() : reply(200));
+  await press("Finish");
+  expect(screen.getByRole("alert")).toHaveTextContent(SAVED_ALREADY);
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(onSaved).not.toHaveBeenCalled();
+});
+
+it("passes on what the server said of a saved film it is holding or has not started (findings F7-2, F7-7)", async () => {
+  const onSaved = vi.fn();
+  await startRecording(onSaved);
+  fetchMock.mockImplementation(async (url: string) => url.includes("/parts/complete")
+    ? reply(409, { captureReceived: true, state: "held", detail: "Held until permission is confirmed." }) : reply(200));
+  await press("Finish");
+  expect(onSaved).toHaveBeenCalledWith({ status: "held", message: "Held until permission is confirmed." });
+  expect(screen.getByText("Held until permission is confirmed.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+});
+
+// Finding F7-8: the whole recording over the size limit is refused for good.
+it("offers to film again, not a Resume, when the whole video is over the size limit", async () => {
+  await startRecording();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(413, { error: "That video is too large.", code: "video_too_large" }) : reply(200));
+  await press("Finish");
+  expect(screen.getByRole("alert")).toHaveTextContent("That video is too large.");
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
+});
+
+// Finding F7-5: an older new-video link, replaced by a newer video. The page then offers a new one.
+const replacedSentence = "A newer video already replaced this one. Open your job and choose Send a new video.";
+it.each([["the finish", "/parts/complete"], ["a piece", "/parts/"]])(
+  "offers no Resume once a newer video has replaced this link's, and tells the page (%s)", async (_name, path) => {
+    const onReplaced = vi.fn();
+    await startRecording(undefined, onReplaced);
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes(path) ? reply(409, { code: "capture_update_superseded", error: replacedSentence }) : reply(200));
+    if (path === "/parts/") await chunk("one"); else await press("Finish");
+    expect(screen.getByRole("alert")).toHaveTextContent(replacedSentence);
+    expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+    expect(onReplaced).toHaveBeenCalledExactlyOnceWith(replacedSentence);
+  });
+
+// Finding F7-6: a phone call ends the camera, and it cannot be opened again straight away. The pieces already sent stay
+// finishable.
+const stopByPhone = async () => {
+  await act(async () => { recorders.at(-1)!.stop(); });
+  await flush();
+};
+const finishes = async () => {
+  await press("Finish");
+  expect(screen.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect(completions()).toHaveLength(1);
+};
+
+it("keeps Finish when the camera cannot be opened again", async () => {
+  await startRecording();
+  await chunk("one");
+  await stopByPhone();
+  Object.defineProperty(window.navigator, "mediaDevices", { configurable: true,
+    value: { getUserMedia: async () => { throw new DOMException("busy", "NotReadableError"); } } });
+  await press("Open the camera");
+  expect(screen.getByText(/We could not open the camera/)).toBeVisible();
+  await finishes();
+});
+
+it("keeps Finish when the reopened camera ends before recording starts, and offers it beside Start recording", async () => {
+  await startRecording();
+  await chunk("one");
+  await stopByPhone();
+  await press("Open the camera");
+  expect(screen.getByRole("button", { name: "Start recording" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Finish" })).toBeVisible();
+  await act(async () => { tracks.at(-1)!.onended!(); });
+  await finishes();
+});
+
+it("offers no Finish for a take the server has refused", async () => {
+  await startRecording();
+  await chunk("one");
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(413, { error: "That video is too large." }) : reply(200));
+  await press("Finish");
+  Object.defineProperty(window.navigator, "mediaDevices", { configurable: true,
+    value: { getUserMedia: async () => { throw new DOMException("busy", "NotReadableError"); } } });
+  await press("Open the camera");
+  expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
 });

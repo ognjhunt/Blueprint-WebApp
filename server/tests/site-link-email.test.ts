@@ -38,6 +38,10 @@ vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Erro
 vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
   savedWalkthrough: vi.fn(async () => ({ upload: { captureReceived: false, uploadState: "none" }, received: false, uploadState: "none" })) }));
 
+// Only "Send a new video" reads the saved video's source; its reading is pinned elsewhere.
+vi.mock("../utils/websiteCaptureSource", async importOriginal => ({ ...await importOriginal<typeof import("../utils/websiteCaptureSource")>(),
+  websiteSessionSource: vi.fn(() => ({ identity: { raw_bundle_digest: `sha256:${"a".repeat(64)}`, raw_manifest_uri: "gs://fixture/manifest.json" } })) }));
+
 const { default: briefRouter } = await import("../routes/site-task-brief");
 const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
 const { buildJobSharedListing } = await import("../utils/jobSharedListing");
@@ -252,6 +256,32 @@ describe("Wrong address? Change it", () => {
     expect(late.body).toMatchObject({ code: "contact_email_proven", error: CHANGE_EMAIL_PROVEN });
     expect(String(await decryptFieldValue(jobDoc().contact.email))).toBe(RIGHT);
     expect(JSON.stringify(logged.lines)).not.toMatch(/example\.test|exmaple\.test/);
+  });
+
+  // "Send a new video" copies the link it was pressed on: the copy proves no more than that link did.
+  it.each(["before", "after"])("a new-video link from a link emailed %s the change proves what that link proved", async when => {
+    const { issueCaptureSupplement } = await import("../utils/captureSupplement");
+    const { verifyCaptureUploadToken } = await import("../utils/captureUploadToken");
+    let link = emailedToken();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect((await changeTo(RIGHT)).status).toBe(200);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    if (when === "after") link = tokenIn(linkRows().find(row => row.to === RIGHT)!.body);
+    const { token } = await issueCaptureSupplement(verifyCaptureUploadToken(link)!, { mode: "replacement",
+      requestId: "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7a001" });
+    expect(verifyCaptureUploadToken(token)).toMatchObject({ via: "email", iat: verifyCaptureUploadToken(link)!.iat });
+    const opened = await statusRead(token);
+    const marks = opened.setCookies.filter(cookie => cookie.startsWith("bp_site_") || cookie.startsWith("bp_addr_"));
+    if (when === "after") {
+      expect(marks.length).toBeGreaterThan(0);
+      expect(jobDoc().poster_email_proof).toMatchObject({ key: posterEmailKey(RIGHT) });
+      return;
+    }
+    expect(marks).toEqual([]);
+    expect(jobDoc().poster_email_proof).toBeUndefined();
+    // Nor is it the page the job was posted from: it is shown no address and cannot change it.
+    expect(opened.raw).not.toContain(RIGHT);
+    expect((await changeTo("someone.else@example.test", token)).status).not.toBe(200);
   });
 
   // The new address's email held back by the limits left no record, so the page offered a code that was never sent.

@@ -2,7 +2,7 @@
  * The job's outlook, as the server decides it once (`server/utils/jobOutlook.ts`) for the job page, the sharing
  * routes and every answer email. The page shows the screen for the phase and never works it out itself.
  */
-import { SIMULATION_NOT_BUILT_SITE, SIMULATION_ON_REQUEST_SITE } from "./simulationRequest";
+import { SIMULATION_FROM_EARLIER_VIDEO_SITE, SIMULATION_NOT_BUILT_SITE, SIMULATION_ON_REQUEST_SITE } from "./simulationRequest";
 
 /**
  * Fullshift runs no robot software in the simulation (the early trial was dropped on 2026-11-14), so there is no
@@ -18,8 +18,9 @@ export type JobOutlookReason =
   | "step_failed" | "authority_ended" | "job_ended" | "window_ended_during_test" | "task_not_named"
   | "not_processed_in_time" | "simulation_stopped" | "spending_cap_reached"
   /** A job created from 2026-11-28 on, whose simulation is built only when a company asks (`simulationRequest.ts`): no
-   * company has asked yet; and no company asked while a build could still be started. Neither is an ending. */
-  | "simulation_on_request" | "simulation_not_built";
+   * company has asked yet; no company asked while a build could still be started; and the one asked for was started from
+   * a video the site has since replaced. None is an ending. */
+  | "simulation_on_request" | "simulation_not_built" | "simulation_from_earlier_video";
 export interface JobOutlook {
   phase: JobPhase;
   reason: JobOutlookReason | null;
@@ -74,6 +75,7 @@ export const OUTLOOK_SENTENCES: Readonly<Record<Exclude<JobOutlookReason, "run_h
   step_failed: "A step on our side failed. Nothing is needed from you.",
   simulation_on_request: SIMULATION_ON_REQUEST_SITE,
   simulation_not_built: SIMULATION_NOT_BUILT_SITE,
+  simulation_from_earlier_video: SIMULATION_FROM_EARLIER_VIDEO_SITE,
 };
 
 

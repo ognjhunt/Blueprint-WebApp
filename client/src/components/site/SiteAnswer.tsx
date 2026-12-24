@@ -1130,7 +1130,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const notRun = cannot || !ended ? null : outlook?.sentence ?? null;
   const simulationLine = outlook?.reason === "spending_cap_reached" ? outlook.sentence
     : phase === "building" ? ((outlook?.reason === "step_failed" || outlook?.reason === "simulation_on_request"
-      || outlook?.reason === "simulation_not_built") && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
+      || outlook?.reason === "simulation_not_built" || outlook?.reason === "simulation_from_earlier_video") && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
     : phase === "simulation_ready" ? SIMULATION_READY
     : phase === "waiting_on_site" ? outlook?.sentence ?? "Tell us what the robot should do, so we can build the simulation of your job."
     : notRun;

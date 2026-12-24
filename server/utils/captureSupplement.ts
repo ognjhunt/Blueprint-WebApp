@@ -3,7 +3,8 @@ import { createCaptureUploadToken, type CaptureSupplementBinding } from "./captu
 import { humanDecisionDigest } from "./human-reply-admission";
 import { websiteSessionSource } from "./websiteCaptureSource";
 
-type ParentLink = { requestId: string; sceneId: string; captureId: string; scope?: "owner" | "film"; exp: number };
+type ParentLink = { requestId: string; sceneId: string; captureId: string; scope?: "owner" | "film"; exp: number;
+  via?: "email"; iat?: number };
 
 export function supplementIdentity(parent: ParentLink, identity: Record<string, any>, coverage: Record<string, any>) {
   if (!/^sha256:[a-f0-9]{64}$/.test(identity?.raw_bundle_digest) || !identity?.raw_manifest_uri
@@ -48,7 +49,8 @@ export async function issueCaptureSupplement(parent: ParentLink, repair?: { mode
       parent_coverage: coverage, recording_scope: "complete_walkthrough", state: "awaiting_upload", created_at: new Date().toISOString() });
     return result;
   });
-  return { captureId: result.captureId, token: createCaptureUploadToken({ ...parent, ...result,
+  // The new link proves no more than the one it was made from (`emailedLinkProves`): it keeps that link's age.
+  return { captureId: result.captureId, token: createCaptureUploadToken({ ...parent, ...result, iat: parent.iat ?? null,
     ttlSeconds: Math.max(0, parent.exp - Math.floor(Date.now() / 1000)) }) };
 }
 
@@ -72,6 +74,8 @@ export async function activateCaptureSupplement(payload: { requestId: string; sc
   if (!db) throw new Error("capture_store_unavailable");
   const { resolveWebsiteCaptureBinding, assertWebsiteCaptureBindingInTransaction } = await import("./websiteCaptureBinding");
   const binding = await resolveWebsiteCaptureBinding(payload.requestId, payload.sceneId, payload.captureId);
+  const [{ simulationRequestForNewCapture }, { siteWalkthroughIdentity }] = await Promise.all([
+    import("./simulationRequest"), import("./siteWalkthrough")]);
   await db.runTransaction(async tx => {
     const ref = db!.collection("inboundRequests").doc(payload.requestId);
     const current = (await tx.get(ref)).data();
@@ -80,6 +84,11 @@ export async function activateCaptureSupplement(payload: { requestId: string; sc
     if (!projectWebsiteCaptureRights(current).derived_scene_generation_allowed) throw new Error("source_revoked");
     if (current?.active_capture_id && ![payload.supplement!.parent_capture_id, payload.captureId].includes(current.active_capture_id))
       throw new Error("capture_update_superseded");
+    // A simulation a company asked for follows the new video (`simulationRequest.ts`).
+    const previous = siteWalkthroughIdentity(payload.requestId, current).captureId;
+    const again = previous === payload.captureId ? {}
+      : simulationRequestForNewCapture(current, payload.requestId, payload.captureId, Date.now(), previous);
     tx.set(ref, { active_capture_id: payload.captureId }, { merge: true });
+    if (Object.keys(again).length) tx.update(ref, again);
   });
 }
