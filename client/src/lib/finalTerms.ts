@@ -173,7 +173,9 @@ export function acceptedContractUrl(value: unknown): string | null {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "https:" || url.username || url.password || !url.hostname.includes(".")) return null;
-    return url.toString();
+    // The stored link is the encoded one, which can be longer than what was typed, and is checked again on every read.
+    const link = url.toString();
+    return link.length <= FINAL_TERMS_URL_MAX ? link : null;
   } catch { return null; }
 }
 
@@ -335,7 +337,7 @@ export const FINAL_TERMS_WITHDRAWN_LINE = "You withdrew these terms.";
 export const FINAL_TERMS_CHANGE_ASKED_LINE = (atIso: string) => `The site asked for a change on ${finalTermsDate(atIso)}.`;
 export const FINAL_TERMS_FAILED = "That could not be saved just now. Try again shortly.";
 export const FINAL_TERMS_INVALID = "Check the terms: dates, number of robots (1 to 50), the work and the success rule are needed, "
-  + "and an amount must be typed as a number.";
+  + "an amount must be typed as a number, and a link must start with https and be at most 300 characters.";
 export const FINAL_TERMS_MARK_HEADING = "How the deployment is going";
 export const DEPLOYMENTS_AGREED_HEADING = "Deployments agreed on Fullshift";
 export const DEPLOYMENTS_RECORD_NOTE = "Fullshift's record of what both sides pressed. Fullshift has not checked how any deployment went.";
