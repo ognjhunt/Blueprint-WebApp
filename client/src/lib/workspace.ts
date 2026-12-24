@@ -21,6 +21,8 @@ const WORKSPACE_STALE_MS = 60_000;
  * nothing on it moves by the second; not longer, since a picture's address lasts fifteen minutes.
  */
 const WORKSPACE_REFRESH_MS = 10 * 60_000;
+/** After a server failure it is asked for again this soon, so the page recovers without a press. */
+const WORKSPACE_RECOVER_MS = 30_000;
 /** `useWorkspace`'s retry: once after a server failure, never after a refusal. */
 const retryWorkspace = (count: number, error: Error) =>
   !(error instanceof WorkspaceRequestError && error.status < 500) && count < 1;
@@ -55,7 +57,7 @@ export function useWorkspace() {
       query.state.error instanceof WorkspaceRequestError &&
       query.state.error.status < 500
         ? false
-        : WORKSPACE_REFRESH_MS,
+        : query.state.error ? WORKSPACE_RECOVER_MS : WORKSPACE_REFRESH_MS,
     refetchOnWindowFocus: true,
     retry: retryWorkspace,
   });
