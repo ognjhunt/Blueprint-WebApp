@@ -226,6 +226,7 @@ const WORKER_LOOP_LABELS: Record<WorkerLoop, string> = {
   withdrawal: "recording withdrawals",
   deletion: "deleting withdrawn videos",
   "window-sweep": "ending jobs whose window ran out",
+  "station-silence": "noticing robot stations that went silent",
 };
 
 type OutboxRowAlert = {

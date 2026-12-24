@@ -60,8 +60,20 @@ claim an automated erasure system or a monitored response SLA.
    (the encrypted phone number, its last two digits, its keyed hash, the
    statement version and times, `lastConsent`), the `textOutbox` rows of that
    job or company (no number, only its keyed hash) and Twilio's own message
-   log for the number. Page every query. Account removal alone does not delete
-   these records.
+   log for the number. Page every query.
+   Robot stations in Fleet: `siteFleetStations` by `posterKey` (the person who
+   connected the station) holds its name, up to 30 shift reports, the last live,
+   camera and trouble reports (`camera`, `watch`), and `subscribers`, the email
+   address and role of each person who turned alerts on. A person who was only
+   given access is in `subscribers.{posterKey}` of somebody else's station and in
+   `fleetMembers` (query `member`, and `posterKey` for the access an owner gave),
+   with their email address and role. `deploymentReportKeys` (query `companyId`)
+   links a station to a job. Station emails are `captureOutbox` rows of kind
+   `fleet_camera` and `fleet_watch` with `requestId` `fleet-{station id}`: the
+   address, the subject and the text. Disconnecting a station clears the camera
+   and trouble reports, the live report and the subscribers, but keeps its name,
+   past shifts, the access given and the emails already queued. Account removal
+   alone does not delete these records.
 3. Record the actual scope and disposition for each system: delete, anonymize,
    retain, or not found. For retention record the specific legal/contractual
    basis, fields retained, purpose, access restriction, review/expiry trigger,

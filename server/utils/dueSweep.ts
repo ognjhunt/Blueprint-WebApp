@@ -31,6 +31,8 @@ export const SITE_COMPANY_RESEARCH_DUE_FIELD = "site_company_research_due_at_ms"
 export const JOB_WINDOW_SWEEP_DUE_FIELD = "window_sweep_due_at_ms";
 /** One of the job's introductions is owed its outcome question (`jobOutcomes.ts`). */
 export const OUTCOME_QUESTIONS_DUE_FIELD = "outcome_questions_due_at_ms";
+/** A station counts as silent if it has not reported by then (`stationSilence.ts`). */
+export const STATION_SILENT_DUE_FIELD = "station_silent_due_at_ms";
 
 /**
  * What a listing record's writer stamps beside it: the thumbnail and the site company research are both owed a look

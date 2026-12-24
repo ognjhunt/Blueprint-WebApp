@@ -5,8 +5,12 @@ import { z } from "zod";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { fleetReport, shiftReport, type FleetReport } from "../../client/src/lib/fleet";
 import { cameraReport } from "../../client/src/lib/fleetCamera";
-import { fleetCameraFields, saveCamera, STATIONS } from "../utils/fleetCamera";
-import { verifyPosterJobsToken } from "../utils/posterJobsToken";
+import { watchReport } from "../../client/src/lib/stationWatch";
+import { fleetCameraView, saveCamera } from "../utils/fleetCamera";
+import { lastHeard, saveWatch, watchView } from "../utils/fleetWatch";
+import { alertsEnded, STATIONS, type Station } from "../utils/fleetNotices";
+import { STATION_SILENT_DUE_FIELD } from "../utils/dueSweep";
+import { POSTER_LISTS_COLLECTION, verifyPosterJobsToken } from "../utils/posterJobsToken";
 
 import { posterEmailKey } from "../utils/sitePoster";
 import { JOB_KEYS, pressShift } from "../utils/deploymentShifts";
@@ -55,6 +59,16 @@ router.post("/camera", rateLimit({windowMs:60_000,limit:300}), async (req,res) =
   const p = cameraReport.safeParse(req.body);
   if (!p.success || Date.now()-p.data.at > 180000 || p.data.at>Date.now()+30000) return res.sendStatus(400);
   try { return res.sendStatus(await saveCamera(token[1],hash(token[2]),p.data)); }
+  catch { return res.sendStatus(503); }
+});
+
+// Any trouble at the station, about once a minute. The same token, the same clock limits and the same answers as /camera.
+router.post("/watch", rateLimit({windowMs:60_000,limit:300}), async (req,res) => {
+  const token = /^Bearer ([a-f0-9]{64})\.([A-Za-z0-9_-]{43})$/.exec(req.get("Authorization") ?? "");
+  if (!token) return res.sendStatus(401);
+  const p = watchReport.safeParse(req.body);
+  if (!p.success || Date.now()-p.data.at > 180000 || p.data.at>Date.now()+30000) return res.sendStatus(400);
+  try { return res.sendStatus(await saveWatch(token[1],hash(token[2]),p.data)); }
   catch { return res.sendStatus(503); }
 });
 
@@ -112,6 +126,15 @@ router.post(["/shifts", "/live"], async (req, res) => {
   } catch { return res.sendStatus(503); }
 });
 
+// What a connected station last said about trouble. A viewer gets the site's reduced version.
+function present(data: Station, key: string, access: object | undefined, site: boolean) {
+  const { secretHash, camera, watch, watchMail, subscribers } = data;
+  if (!secretHash || !(camera || watch)) return {};
+  const quiet = !!watchMail?.quiet && lastHeard(data) < watchMail.quiet, on = subscribers?.[key];
+  return { ...(camera ? {camera:fleetCameraView(camera,site)} : {}), ...(watch ? {watch:watchView(watch,site,quiet)} : {}),
+    alerts:!!on && !alertsEnded(access,on.since) };
+}
+
 // The same private email link as Your jobs. Never accept a site ID from the browser.
 router.post("/stations", async (req, res) => {
   try {
@@ -128,7 +151,7 @@ router.post("/stations", async (req, res) => {
       const ref=stations.doc(id), grant=db.collection("fleetMembers").doc(hash(id+":"+posterKey));
       const status=await db.runTransaction(async tx=>{
         const current=(await tx.get(ref)).data();
-        if (!current?.secretHash || !current.camera) return 403;
+        if (!current?.secretHash || !(current.camera || current.watch)) return 403;
         let role="owner";
         if (current.posterKey!==posterKey) {
           const access=(await tx.get(grant)).data();
@@ -139,7 +162,8 @@ router.post("/stations", async (req, res) => {
         const subscribers={...current.subscribers};
         if (enabled) {
           if (!subscribers[posterKey] && Object.keys(subscribers).length>=40) return 409;
-          if (subscribers[posterKey]) return 204;
+          const access=(await tx.get(db!.collection(POSTER_LISTS_COLLECTION).doc(posterKey))).data();
+          if (subscribers[posterKey] && !alertsEnded(access,subscribers[posterKey].since)) return 204;
           subscribers[posterKey]={version:randomUUID(), email:email!.toLowerCase(), role, since:Date.now()};
         } else delete subscribers[posterKey];
         tx.set(ref,{...current,subscribers});
@@ -174,20 +198,20 @@ router.post("/stations", async (req, res) => {
     if (req.body?.action === "list") {
       const result = await stations.where("posterKey", "==", posterKey).get();
       const members = db.collection("fleetMembers");
-      const [mine, granted] = await Promise.all([members.where("posterKey","==",posterKey).get(),
-        members.where("member","==",posterKey).get()]);
+      const [mine, granted, access] = await Promise.all([members.where("posterKey","==",posterKey).get(),
+        members.where("member","==",posterKey).get(), db.collection(POSTER_LISTS_COLLECTION).doc(posterKey).get()]);
       const shared = await Promise.all(granted.docs.map(async grant => {
         const {id, role, posterKey:ownerKey} = grant.data();
         const data = (await stations.doc(id).get()).data();
         if (!data || data.posterKey !== ownerKey) return null;
         const {name, reports, secretHash, live, received, expires} = data;
-        return {...fleetCameraFields(data,posterKey,role!=="technician"), id, name, reports, role, connected:Boolean(secretHash), live:live??null, received:received??null, pairing:expires>Date.now()};
+        return {...present(data,posterKey,access.data(),role!=="technician"), id, name, reports, role, connected:Boolean(secretHash), live:live??null, received:received??null, pairing:expires>Date.now()};
       }));
       return res.json({ now: Date.now() / 1000, members:mine.docs.map(doc => {
         const {id,email,role}=doc.data(); return {id,email,role};
       }), stations: [...shared.filter(Boolean), ...result.docs.map(doc => {
         const { name, reports, secretHash, live, received, expires } = doc.data();
-        return { ...fleetCameraFields(doc.data(),posterKey,false), id: doc.id, name, reports, connected: Boolean(secretHash), live: live ?? null, received: received ?? null, pairing: expires > Date.now() };
+        return { ...present(doc.data(),posterKey,access.data(),false), id: doc.id, name, reports, connected: Boolean(secretHash), live: live ?? null, received: received ?? null, pairing: expires > Date.now() };
       })] });
     }
     if (req.body?.action === "repair") {
@@ -224,7 +248,8 @@ router.post("/stations", async (req, res) => {
     const ref = stations.doc(data.id);
     const removed = await db.runTransaction(async tx => {
       if ((await tx.get(ref)).data()?.posterKey !== posterKey) return false;
-      tx.update(ref, { secretHash: null, pairHash: null, expires: null, live: null, received: null, camera:null, subscribers:null, alertGroup:null, alertEvent:null });
+      tx.update(ref, { secretHash: null, pairHash: null, expires: null, live: null, received: null, camera:null, subscribers:null, alertGroup:null, alertEvent:null,
+        watch:null, watchMail:null, [STATION_SILENT_DUE_FIELD]:null });
       return true;
     });
     return res.sendStatus(removed ? 204 : 404);

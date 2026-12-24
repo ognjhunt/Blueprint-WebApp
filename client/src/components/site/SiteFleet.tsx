@@ -1,15 +1,35 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { FleetCamera } from "./FleetCamera";
+import { StationWatch } from "./StationWatch";
 import { cameraHeld } from "@/lib/fleetCamera";
-import { FleetTable, siteOf, type Row } from "./FleetTable";
+import { rowNeed, stationNeed } from "@/lib/stationNeed";
+import { FleetBar, FleetTable, siteOf, type Row } from "./FleetTable";
 
-type Station = Pick<Row, "name" | "role" | "live" | "received" | "pairing" | "camera"> & {
+type Station = Pick<Row, "name" | "role" | "live" | "received" | "pairing" | "camera" | "watch"> & {
   alerts?: boolean; id: string; connected: boolean; reports: Row["history"];
 };
+
+/** A camera report beside a watch report, which covers the cameras too, counts only while it is new and shows a hold. */
+function besideWatch(s: Station, now: number): Station & { oldHold?: number } {
+  if (!s.watch || !s.camera) return s;
+  const held = cameraHeld(s.camera), old = now*1000-s.camera.at >= 180000;
+  return held && !old ? s : {...s, camera:undefined, oldHold:held ? s.camera.at : undefined};
+}
+
+/** More calm cards than this fold into one line. */
+const CALM_CARDS = 3;
+function calmLine(tones: string[], lost: boolean) {
+  const count = (tone: string) => tones.filter(t=>t===tone).length;
+  const fine = count("quiet"), off = count("off"), dark = count("waiting");
+  if (fine===tones.length) return fine+(lost ? " stations reported nothing wrong" : " stations report nothing wrong");
+  return tones.length+" stations"+(fine ? " · "+fine+" with nothing wrong reported" : "")+(off ? " · "+off+" not in a shift" : "")
+    +(dark ? " · "+dark+" with something not known" : "");
+}
 
 export function SiteFleet({ token }: { token: string }) {
   const [data, setData] = useState<{ stations: Station[]; members?: {id:string;email:string;role:string}[]; now: number }>();
   const [filter, select] = useState("");
+  const [only, setOnly] = useState(false);
   const [pair, setPair] = useState<{ name: string; id?:string; code: string; until: number }>();
   const [busy, working] = useState(false);
   const [error, warn] = useState("");
@@ -86,21 +106,36 @@ export function SiteFleet({ token }: { token: string }) {
     finally { working(false); }
   }
   const owned=data?.stations.filter(s=>!s.role)??[];
-  const rows = (data?.stations ?? []).map(s => ({...s, active:s.connected, history:s.reports,
-    live:s.live && s.camera && (s.camera.stage!=="clear" || (data?.now??0)*1000-s.camera.at>=180000 || (s.received??0)*1000 < (s.camera.opened??0))
-      ? {...s.live,current:null} : s.live}));
+  const now = data?.now ?? 0;
+  const rows = (data?.stations ?? []).map(s => besideWatch(s,now)).map(s => ({...s, active:s.connected, history:s.reports,
+    live:s.live && s.camera && (s.camera.stage!=="clear" || now*1000-s.camera.at>=180000 || (s.received??0)*1000 < (s.camera.opened??0))
+      ? {...s.live,current:null} : s.live})).sort((a,b)=>rowNeed(b,now).rank-rowNeed(a,now).rank);
+  const here = rows.filter(s => !filter || siteOf(s.name)===filter);
+  // The switch lets go by itself once nothing needs anybody.
+  const needing = here.filter(s => rowNeed(s,now).todo), shown = only && !lost && needing.length ? needing : here;
+  const cards = shown.filter(s => s.watch || s.camera).map(s => ({...s, need:stationNeed(s,now)}));
+  const calm = cards.filter(s => !s.need.todo);
+  const card = (s: typeof cards[number]) => {
+    const shared = {enabled:!!s.alerts,now,lost,busy:busy||lost};
+    const email = (address?:string) => void alerts(s.id,address);
+    return <Fragment key={s.id}>
+      {s.watch && <StationWatch {...shared} station={s} watch={s.watch} need={s.need} oldHold={s.oldHold} change={email}/>}
+      {s.camera && <FleetCamera {...shared} name={s.name} camera={s.camera} change={s.watch ? undefined : email}/>}
+    </Fragment>;
+  };
   const linked = pair && rows.some(r=>(pair.id ? r.id===pair.id : !r.role && r.name===pair.name) && r.active);
   if (expired) return <a className="bare-link" href="/sign-in?fleet=1">Sign in again to see your fleet</a>;
   return <section className="site-fleet">
     {error&&<p role="alert">{error}</p>}
-    {rows.filter(s=>s.camera && (!filter || siteOf(s.name)===filter))
-      .sort((a,b)=>Number(cameraHeld(b.camera))-Number(cameraHeld(a.camera)))
-      .map(s=><FleetCamera key={s.id} name={s.name} camera={s.camera!} enabled={!!s.alerts} now={data!.now}
-        lost={lost} busy={busy||lost} change={email=>void alerts(s.id,email)}/>)}
+    <FleetBar rows={rows} now={now} lost={lost} filter={filter} select={select} only={shown!==here} setOnly={setOnly}/>
+    {/* One place that says what changed and where: a card that moves would not be read out. */}
+    <div role="status" aria-atomic="false" className="sr-only">{cards.filter(s=>s.need.todo).map(s=><p key={s.id}>{s.name}: {s.need.title}. {s.need.todo}.</p>)}</div>
+    {cards.filter(s=>s.need.todo).map(card)}
+    {shown===here && (calm.length>CALM_CARDS ? <details className="fleet-calm"><summary>{calmLine(calm.map(s=>s.need.tone),lost)}</summary>
+      <div>{calm.map(card)}</div></details> : calm.map(card))}
     {!pair && !rows.length && <p>First time? <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/MONITOR.md" target="_blank" rel="noreferrer">Set up Station</a> on the robot computer before getting a code.</p>}
     <p>Updates every minute. Open a station for shift totals, AI costs and reliability when reported. Photos and order IDs stay private.</p>
-    <FleetTable rows={rows} now={data?.now??0} lost={lost} busy={busy||!!pair||lost} change={change}
-      filter={filter} select={select} loading={!data}/>
+    <FleetTable rows={shown} now={now} lost={lost} busy={busy||!!pair||lost} change={change} loading={!data}/>
     <details open={!rows.length || !!pair || undefined}>
       <summary>Connect a station</summary>
     {pair ? <div className="fleet-connect">
@@ -125,10 +160,10 @@ export function SiteFleet({ token }: { token: string }) {
       <label>Station<input name="station" required maxLength={60} placeholder="Packing 01" /></label>
       <button className="ms-button" disabled={busy || !data || lost}>Add station</button>
     </form>}
-      <p>For alerts, enable camera sharing when pairing a <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/CAMERAS.md" target="_blank" rel="noreferrer">compatible station</a>. Each person can turn on email in Alerts.</p>
+      <p>For alerts, let Station share trouble when you pair it: the robot, the cameras, supplies, power and the computer itself. <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/FLEET.md" target="_blank" rel="noreferrer">What Station shares</a> · <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/CAMERAS.md" target="_blank" rel="noreferrer">Setting up cameras</a>. Each person can turn on email in Alerts.</p>
     </details>
     {!!owned.length && <details><summary>Team access</summary>
-      <p>Give a site or operator access to one station. Viewers see current and past reports, including AI costs and model names. Viewers see the site summary. Technicians also see camera faults and can reconnect the station. Site entry and restart require local permission. Each person signs in with their own email.</p>
+      <p>Give a site or operator access to one station. Viewers see current and past reports, including AI costs and model names. Viewers see any danger and anything the site can help with by name, such as supplies, spills or tampering. The rest shows as Equipment issue under review. Technicians see all of it by name, each camera and the last check, and can reconnect the station. Site entry and restart require local permission. Each person signs in with their own email.</p>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void access(String(f.get("id")),String(f.get("email")).trim(),String(f.get("role")))}}>
         <label>Station<select name="id">{owned.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Team email<input required name="email" type="email"/></label>

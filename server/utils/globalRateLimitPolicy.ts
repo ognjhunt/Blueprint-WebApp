@@ -6,9 +6,11 @@ import { createRateLimitRedisStore } from "./rate-limit-redis";
 /**
  * Routes that carry their own credential (the site's signed link, a signed media ticket, the Pipeline's signature) and
  * are asked for in bulk: a film goes up a part every four seconds, a video player reads many ranges, and the Pipeline
- * calls from one address. Paths are below the `/api` mount.
+ * calls from one address. A robot station's watch report is here too: every station of a building shares its address, and
+ * one refused for the page open beside it would look as if it had gone silent. Paths are below the `/api` mount.
  */
-const SIGNED_BULK_ROUTES = [/^\/self-capture\/uploads\/[^/]+\/parts(?:\/|$)/i, /^\/company-media\//i, /^\/internal\//i];
+const SIGNED_BULK_ROUTES = [/^\/self-capture\/uploads\/[^/]+\/parts(?:\/|$)/i, /^\/company-media\//i, /^\/internal\//i,
+  /^\/fleet\/watch\/?$/i];
 
 export function isSignedBulkRoute(pathname: string) {
   return SIGNED_BULK_ROUTES.some((route) => route.test(pathname));

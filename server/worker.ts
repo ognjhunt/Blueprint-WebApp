@@ -19,6 +19,7 @@ import { exitOnShutdownSignal, shutdownProcess } from "./utils/gracefulShutdown"
 import { startWorkerHeartbeat } from "./utils/workerHeartbeat";
 import { startAutomaticSendWorker } from "./utils/jobAutoSend";
 import { startJobOutcomeQuestionWorker } from "./utils/jobOutcomes";
+import { startStationSilenceWorker } from "./utils/stationSilence";
 
 export type WorkerHandle = {
   stop: () => Promise<void>;
@@ -41,6 +42,8 @@ export function startWorker(): WorkerHandle {
   const stopAutomaticSends = startAutomaticSendWorker();
   // The timed outcome questions after an introduction (package E, E8).
   const stopJobOutcomeQuestions = startJobOutcomeQuestionWorker();
+  // A station that stopped reporting during its shift is marked quiet once and the people who opted in are told.
+  const stopStationSilence = startStationSilenceWorker();
   // The web process alerts when this goes stale (betaOpsMonitor, /health/worker).
   const stopHeartbeat = startWorkerHeartbeat();
 
@@ -56,6 +59,7 @@ export function startWorker(): WorkerHandle {
       stopWebsiteJobWindowSweep,
       stopAutomaticSends,
       stopJobOutcomeQuestions,
+      stopStationSilence,
     ] }).then(() => undefined);
     return stopPromise;
   };

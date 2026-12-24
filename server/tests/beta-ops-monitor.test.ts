@@ -279,7 +279,7 @@ describe("ongoing conditions", () => {
 
     await checkWorkerHeartbeat({ read: fresh, readLoop, alert, email: email as never });
     expect(readLoop.mock.calls.map(([loop]) => loop).sort()).toEqual(
-      ["automatic-send", "deletion", "outcome-questions", "window-sweep", "withdrawal"],
+      ["automatic-send", "deletion", "outcome-questions", "station-silence", "window-sweep", "withdrawal"],
     );
     expect(alert).toHaveBeenCalledOnce();
     expect(alert).toHaveBeenCalledWith("worker_loop_stale:deletion", expect.stringMatching(/deleting withdrawn videos.*20 min ago/));

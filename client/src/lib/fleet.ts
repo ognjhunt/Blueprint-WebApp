@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { watchFacts } from "./stationWatch";
 
 const count = z.number().int().min(0).max(10_000_000);
 const categories = ["grip", "placement", "vision", "material", "equipment", "other", "unknown"] as const;
@@ -31,6 +32,7 @@ export const fleetReport = shiftReport.safeExtend({
     micros: total.nullable(), human_s: count.nullable(), offline_s: count.nullable(),
     unassisted: count.nullable(),
   }).strict().nullish(),
+  watch: watchFacts.optional(),
 }).refine(r => {
   const t = r.controller_time, a = r.ai;
   const attempts = r.delivered + r.failed + r.pending;

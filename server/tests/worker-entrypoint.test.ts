@@ -19,6 +19,9 @@ vi.mock("../utils/websiteCaptureDeletion", () => ({ startWebsiteCaptureDeletionW
 const stopWebsiteJobWindowSweep = vi.hoisted(() => vi.fn());
 const startWebsiteJobWindowSweepWorker = vi.hoisted(() => vi.fn(() => stopWebsiteJobWindowSweep));
 vi.mock("../utils/websiteJobWindowSweep", () => ({ startWebsiteJobWindowSweepWorker }));
+const stopStationSilence = vi.hoisted(() => vi.fn());
+const startStationSilenceWorker = vi.hoisted(() => vi.fn(() => stopStationSilence));
+vi.mock("../utils/stationSilence", () => ({ startStationSilenceWorker }));
 
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, default: {} }));
 vi.mock("../utils/taskEvaluationLaunchForwardWorker", () => ({
@@ -77,11 +80,14 @@ describe("worker entrypoint", () => {
     expect(startWebsiteCaptureDeletionWorker).toHaveBeenCalledTimes(1);
     // So does the window sweep that ends a job the Pipeline went quiet on.
     expect(startWebsiteJobWindowSweepWorker).toHaveBeenCalledTimes(1);
+    // And the watch over robot stations that went silent during their shift.
+    expect(startStationSilenceWorker).toHaveBeenCalledTimes(1);
 
     await handle.stop();
     expect(stopLaunchForwarder).toHaveBeenCalledTimes(1);
     expect(stopWebsiteDeletions).toHaveBeenCalledTimes(1);
     expect(stopWebsiteJobWindowSweep).toHaveBeenCalledTimes(1);
+    expect(stopStationSilence).toHaveBeenCalledTimes(1);
   });
 
   it("hands back its leases once every loop has stopped (audit R2, 2026-12-02)", async () => {
