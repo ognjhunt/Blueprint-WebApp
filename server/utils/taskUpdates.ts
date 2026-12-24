@@ -823,17 +823,17 @@ export function startTaskUpdateRecovery() {
     if (taskMailPaused()) return;
     const store = database(), records = store.collection(collection);
     // Several a pass, one after another: a day's held-over welcomes must not keep an approved offer past its hour.
-    const { docs } = await records.where("deliverAt", "<=", Date.now()).limit(10).get();
+    const { docs } = await records.where("deliverAt", "<=", Date.now()).limit(20).get();
     for (const due of docs) {
       if (stopped) return;
       try { await deliverOne(due.id); }
       catch {
         reportFailure();
-        // Set it aside for a while, so the ones after it are not kept waiting behind it.
+        // Set it aside for a while, so the ones after it are not kept waiting behind it. If that fails too, go on anyway.
         await store.runTransaction(async tx => {
           const row = (await tx.get(due.ref)).data() as RecordData | undefined;
           if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
-        });
+        }).catch(reportFailure);
       }
     }
   }

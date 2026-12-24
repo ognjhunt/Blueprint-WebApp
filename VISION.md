@@ -2,9 +2,11 @@
 
 `Blueprint-WebApp` owns the site side of the free beta: a site starts a job
 with a description, the place and an email (a video is optional), gives its
-permissions, and sees the first look, the simulation of its site, where its
-job packet stands and the responses of deployment companies. The frame is the shared block of `PLATFORM_CONTEXT.md` (owner
-direction 2026-11-12).
+permissions, and sees the first look, where its job packet stands and the
+responses of deployment companies. The frame is `PLATFORM_CONTEXT.md`; read
+the part above its shared block first, because it is newer. The block below
+still names a simulation of the site; that is not a focus now (owner,
+2026-12-24).
 
 The shared block below is the complete active vision. Broader historical visions
 remain in git history and do not authorize work.

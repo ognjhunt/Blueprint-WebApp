@@ -23,7 +23,8 @@ async function journey(mode, width, height) {
       return route.abort();
     }
     if (path === "/api/measurement") {
-      events.push(request.postDataJSON());
+      const { events: batch, id: _flush, ...visit } = request.postDataJSON();
+      events.push(...batch.map(event => ({ ...visit, ...event })));
       return route.fulfill({ status: 204 });
     }
     if (path === "/api/csrf") return route.fulfill({ json: { csrfToken: "fixture" } });

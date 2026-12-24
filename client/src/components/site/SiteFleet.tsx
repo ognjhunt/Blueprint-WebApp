@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { FleetCamera } from "./FleetCamera";
+import { cameraHeld } from "@/lib/fleetCamera";
 import { FleetTable, siteOf, type Row } from "./FleetTable";
 
-type Station = Pick<Row, "name" | "role" | "live" | "received" | "pairing"> & {
-  id: string; connected: boolean; reports: Row["history"];
+type Station = Pick<Row, "name" | "role" | "live" | "received" | "pairing" | "camera"> & {
+  alerts?: boolean; id: string; connected: boolean; reports: Row["history"];
 };
 
 export function SiteFleet({ token }: { token: string }) {
@@ -80,12 +82,34 @@ export function SiteFleet({ token }: { token: string }) {
     } catch { warn("Could not change access. Check the address and station."); }
     finally { working(false); }
   }
+  async function alerts(id:string,email?:string) {
+    working(true); warn("");
+    try {
+      const res=await request({action:"alerts",id,enabled:email!==undefined,email});
+      if (!res.ok) warn(res.status===403 ? "Use your own Fleet sign-in email and check station access." :
+        "Could not change email alerts. Check your settings and try again.");
+      refresh(n=>n+1);
+    } catch {warn("Could not change email alerts. Check your connection.");}
+    finally { working(false); }
+  }
   const owned=data?.stations.filter(s=>!s.role)??[];
-  const rows = (data?.stations ?? []).map(s => ({...s, active:s.connected, history:s.reports}));
+  const rows = (data?.stations ?? []).map(s => ({...s, active:s.connected, history:s.reports,
+    live:s.live && s.camera && (s.camera.stage!=="clear" || (data?.now??0)*1000-s.camera.at>=180000 || (s.received??0)*1000 < (s.camera.opened??0))
+      ? {...s.live,current:null} : s.live}));
   const linked = linkedIn(data?.stations ?? []);
   if (expired) return <a className="bare-link" href="/sign-in?fleet=1">Sign in again to see your fleet</a>;
   return <section className="site-fleet">
-    {!pair && <p>First time? <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/MONITOR.md" target="_blank" rel="noreferrer">Set up Station</a> on the robot computer before getting a code.</p>}
+    {error&&<p role="alert">{error}</p>}
+    {rows.filter(s=>s.camera && (!filter || siteOf(s.name)===filter))
+      .sort((a,b)=>Number(cameraHeld(b.camera))-Number(cameraHeld(a.camera)))
+      .map(s=><FleetCamera key={s.id} name={s.name} camera={s.camera!} enabled={!!s.alerts} now={data!.now}
+        lost={lost} busy={busy||lost} change={email=>void alerts(s.id,email)}/>)}
+    {!pair && !rows.length && <p>First time? <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/MONITOR.md" target="_blank" rel="noreferrer">Set up Station</a> on the robot computer before getting a code.</p>}
+    <p>Updates every minute. Open a station for shift totals, AI costs and reliability when reported. Photos and order IDs stay private.</p>
+    <FleetTable rows={rows} now={data?.now??0} lost={lost} busy={busy||!!pair||lost} change={change}
+      filter={filter} select={select} loading={!data}/>
+    <details open={!rows.length || !!pair || undefined}>
+      <summary>Connect a station</summary>
     {pair ? <div className="fleet-connect">
       {linked ? <strong role="status">{pair.name} connected</strong>
         : Date.now() >= pair.until ? <button className="ms-button" disabled={busy} onClick={()=>void change(pair.name,true,pair.id)}>Get a fresh code</button>
@@ -108,12 +132,10 @@ export function SiteFleet({ token }: { token: string }) {
       <label>Station<input name="station" required maxLength={60} placeholder="Packing 01" /></label>
       <button className="ms-button" disabled={busy || !data || lost}>Add station</button>
     </form>}
-    <p>Updates every minute. Open a station for shift totals, AI costs and reliability when reported. Photos and order IDs stay private.</p>
-    {error&&<p role="alert">{error}</p>}
-    <FleetTable rows={rows} now={data?.now??0} lost={lost} busy={busy||!!pair||lost} change={change}
-      filter={filter} select={select} loading={!data}/>
+      <p>For alerts, enable camera sharing when pairing a <a className="bare-link" href="https://github.com/ognjhunt/fullshift-station/blob/main/CAMERAS.md" target="_blank" rel="noreferrer">compatible station</a>. Each person can turn on email in Alerts.</p>
+    </details>
     {!!owned.length && <details><summary>Team access</summary>
-      <p>Give a site or operator access to one station. Viewers see current and past reports, including AI costs and model names. Technicians can also reconnect the station. Each person signs in with their own email.</p>
+      <p>Give a site or operator access to one station. Viewers see current and past reports, including AI costs and model names. Viewers see the site summary. Technicians also see camera faults and can reconnect the station. Site entry and restart require local permission. Each person signs in with their own email.</p>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void access(String(f.get("id")),String(f.get("email")).trim(),String(f.get("role")))}}>
         <label>Station<select name="id">{owned.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Team email<input required name="email" type="email"/></label>

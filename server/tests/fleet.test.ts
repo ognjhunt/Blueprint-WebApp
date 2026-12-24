@@ -6,8 +6,13 @@ import { execFile } from "node:child_process";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
+  default: {firestore:{FieldValue:{serverTimestamp:()=>"SERVER_TIMESTAMP",delete:()=>"__FAKE_FIRESTORE_FIELD_DELETE__"}}},
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore
 }));
+const sendMail=vi.hoisted(()=>vi.fn(async (_args:{to:string;subject:string})=>({sent:true,provider:"resend",messageId:"local-test"})));
+vi.mock("../utils/email",()=>({sendEmail:sendMail}));
+import { deliverOutbox } from "../utils/captureOutbox";
+import { posterEmailKey } from "../utils/sitePoster";
 import router from "../routes/fleet";
 import { createPosterJobsToken } from "../utils/posterJobsToken";
 
@@ -200,4 +205,113 @@ it("shares only station totals, keeps job payloads separate and replaces correct
   expect((await post("shifts", token, { ...report, ai_error: true })).status).toBe(204);
   const { shiftReport } = await import("../../client/src/lib/fleet");
   expect(shiftReport.safeParse(current).success).toBe(false);
+});
+
+const makeMember=(email:string)=>createPosterJobsToken(posterEmailKey(email)!);
+const cameraSample=()=> {
+  const at=Date.now()-3000;
+  return {at,observed:at,opened:at-10000,state:"paused",step:"visit",attempt:0,
+    confirmed:513,causes:["alignment"],views:["overhead"]};
+};
+const notices=()=>[...state.docs.entries()].filter(([k,v])=>k.startsWith("captureOutbox/fleet:") && v.kind==="fleet_camera").map(([,v])=>v);
+it("shows private operator and site projections, binds opt-ins to sign-in and deduplicates mail",async()=>{
+  const operator=makeMember("alex@example.com"), site=makeMember("casey@example.com");
+  const {token}=await connect(operator,"Private / Pack");
+  const [{id}]=await list(operator);
+  const grant=(role:string)=>post("stations",operator,{action:"access",id,email:"casey@example.com",role});
+  expect((await grant("viewer")).status).toBe(204);
+  const p=cameraSample();
+  const ok={...p,at:p.at-12000,observed:p.at-12000,opened:null,state:"running",step:"clear",confirmed:null,causes:[],views:[]};
+  expect((await post("camera",token,ok)).status).toBe(204);
+  const enable=(auth:string,email:string)=>post("stations",auth,{action:"alerts",id,enabled:true,email});
+  expect((await enable(operator,"stranger@example.com")).status).toBe(403);
+  expect((await enable(makeMember("outsider@example.com"),"outsider@example.com")).status).toBe(403);
+  expect((await enable(operator,"alex@example.com")).status).toBe(204);
+  expect((await enable(site,"casey@example.com")).status).toBe(204);
+  for(const extra of [{photo:"x"},{command:"reset"},{views:["private"]},{state:"enabled"},{at:Date.now()+999999},
+    {step:"clear"},{at:Date.now()-999999,observed:null,opened:1,state:"unknown"},{confirmed:-5}])
+    expect((await post("camera",token,{...p,...extra})).status).toBe(400);
+  expect((await post("camera",operator,p)).status).toBe(401);
+  await Promise.all([1,2,3].map(async()=>expect((await post("camera",token,p)).status).toBe(204)));
+  expect((await post("camera",token,ok)).status).toBe(204);
+  expect((await list(operator))[0]).toMatchObject({alerts:true,camera:{detail:{views:["overhead"],step:"visit"}}});
+  const seen=(await list(site))[0];
+  expect(seen.camera).toMatchObject({stage:"response",confirmed:513});
+  expect(JSON.stringify(seen)).not.toMatch(/alignment|overhead|operator|@example|secretHash|subscribers|access/);
+  expect(notices()).toHaveLength(2);
+  expect(notices().find(n=>n.to==="casey@example.com")?.body).not.toMatch(/alignment|overhead|Private|your-jobs/);
+  await deliverOutbox();
+  expect(sendMail).toHaveBeenCalledTimes(2);
+  expect(sendMail.mock.calls.map(c=>c[0].to).sort()).toEqual(["alex@example.com","casey@example.com"]);
+  await post("camera",token,{...p,at:p.at+1});
+  await post("camera",token,{...p,at:p.at+2,step:"access"});
+  expect(notices()).toHaveLength(4);
+  expect((await grant("remove")).status).toBe(204);
+  await deliverOutbox();
+  expect(sendMail).toHaveBeenCalledTimes(3);
+  expect(sendMail.mock.calls[2][0].to).toBe("alex@example.com");
+  expect(await list(site)).toEqual([]);
+  await post("camera",token,{...p,at:p.at+3,attempt:1});
+  expect(notices()).toHaveLength(5);
+  expect((await post("stations",operator,{action:"alerts",id,enabled:false})).status).toBe(204);
+  await deliverOutbox();
+  expect(sendMail).toHaveBeenCalledTimes(3);
+  expect((await post("stations",operator,{action:"disconnect",id})).status).toBe(204);
+  expect((await post("camera",token,p)).status).toBe(401);
+  expect((await list(operator))[0].camera).toBeUndefined();
+});
+it("invalidates queued messages after reconnection, recovery and role changes",async()=>{
+  const owner=makeMember("owner@example.com"), tech=makeMember("tech@example.com");
+  const {token}=await connect(owner,"Remote / 1");
+  const [{id}]=await list(owner);
+  const p=cameraSample();
+  await post("camera",token,p);
+  const grant=(role:string)=>post("stations",owner,{action:"access",id,email:"tech@example.com",role});
+  await grant("technician");
+  for (const [key,email] of [[tech,"tech@example.com"],[owner,"owner@example.com"]])
+    expect((await post("stations",key,{action:"alerts",id,enabled:true,email})).status).toBe(204);
+  const before=sendMail.mock.calls.length;
+  await post("camera",token,{...p,step:"access",at:p.at+1});
+  await grant("viewer");
+  expect((await list(tech))[0].camera.detail).toBeUndefined();
+  const resume={...p,state:"running",causes:[],views:[],confirmed:null,step:"reconcile",at:p.at+2};
+  expect((await post("camera",token,resume)).status).toBe(204);
+  await deliverOutbox();
+  expect(sendMail.mock.calls.length).toBe(before+1);
+  expect(sendMail.mock.calls.at(-1)![0].subject).toMatch(/orders/);
+  expect((await post("camera",token,{...resume,step:"clear",at:p.at+3})).status).toBe(204);
+  expect((await post("camera",token,{...p,at:p.at+4})).status).toBe(409);
+  await post("stations",owner,{action:"disconnect",id});
+  await connect(owner,"Remote / 1");
+  await deliverOutbox();
+  expect(sendMail.mock.calls.length).toBe(before+1);
+});
+
+it.runIf(process.env.STATION_SOURCE)("transports a measured camera shift and recovery from Station to Fleet", async()=>{
+  const owner=makeMember("replay@example.com");
+  const {token}=await connect(owner,"Replay");
+  await promisify(execFile)("python3", ["-c", `
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
+import sys,tempfile,camera_demo,monitor,fleet
+fleet.HOSTED,token=sys.argv[1:]
+now=datetime.now(timezone.utc)-timedelta(seconds=25)
+cfg=dict(job="packing",hours="00:00-00:00",mode="operator",token=token,since=str(now.astimezone().date()),cameraAlerts=True)
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)/"replay"
+    watch=camera_demo.replay(root,now)
+    monitor.upload_camera(cfg,cfg,watch)
+    def record(action,sec):
+        t=now+timedelta(seconds=sec)
+        state=monitor.camera_watch.scan(root,"packing",t,(action,"local-only",1))
+        monitor.upload_camera(cfg,cfg,state)
+    record("access",0)
+    record("fixed",5)
+    for sec,pose in [(10,"pick"),(11,"place"),(16,"pick")]:
+        camera_demo.feed(root,camera_demo.sample(watch["baseline"],now+timedelta(seconds=sec),pose,"running" if sec==16 else "paused"))
+        if sec==11:
+            for i,action in enumerate(["safety","test","quality","authorize"],12):record(action,i)
+    record("reconcile",17)
+`, url,token],{cwd:process.env.STATION_SOURCE});
+  expect((await list(owner))[0].camera).toMatchObject({stage:"clear",state:"running"});
 });

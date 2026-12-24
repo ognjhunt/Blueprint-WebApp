@@ -1,6 +1,7 @@
 /** Read-only. Print aggregate results for the two most recent completed UTC days.
  * Run from the repository root with node --import tsx scripts/ops/website-report.ts.
- * A projection excludes playback, coordinates, contact data and job details. Campaign tags are used for grouping and QA exclusions only.
+ * A projection excludes playback, contact data and job details. A flush's events are one field, so their coarse click
+ * positions arrive with it and are dropped as it is read. Campaign tags are used for grouping and QA exclusions only.
  * Counts are of likely human visits; `traffic` says what was left out and why.
  */
 import { readFileSync } from "node:fs";
@@ -12,15 +13,16 @@ import { applyStaffClassifications } from "../../server/utils/measurementQa";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
 import type { AdEntry } from "../../client/src/types/measurementReport";
 import { buildMeasurementReport } from "../../server/utils/measurementReport";
+import { MAX_EVENT_AGE, MAX_REPORT_ROWS as limit, storedEvents } from "../../server/utils/measurementRows";
 
 const day = 86_400_000;
-const limit = 10_000;
 // Every tag the report groups by. One list, so none is read by the dashboard and missed here.
 const TAGS = ["source", "medium", "campaign", "ref", "ad", "adset", "placement", "revision", "asset"] as const;
 const fields = ["id", "visitor", "session", "returning", "analytics", "at", "name", "page", "device",
-  "depth", "activeMs", "target", "cityProvided", "internalTest", "internalReason", "origin", "place.country", "place.region", "place.city", ...TAGS.map(tag => "tags." + tag)];
+  "events", "depth", "activeMs", "target", "cityProvided", "internalTest", "internalReason", "origin", "place.country", "place.region", "place.city", ...TAGS.map(tag => "tags." + tag)];
 
-type Field = { integerValue?: string; stringValue?: string; booleanValue?: boolean; mapValue?: { fields?: Record<string, Field> } };
+type Field = { integerValue?: string; stringValue?: string; booleanValue?: boolean; mapValue?: { fields?: Record<string, Field> };
+  arrayValue?: { values?: Field[] } };
 type Row = { document?: { fields?: Record<string, Field> } };
 
 export function queryForDay(start: number) {
@@ -29,30 +31,30 @@ export function queryForDay(start: number) {
     from: [{ collectionId: "websiteMeasurements" }],
     where: { compositeFilter: { op: "AND", filters: [
       { fieldFilter: { field: { fieldPath: "at" }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: String(start) } } },
-      { fieldFilter: { field: { fieldPath: "at" }, op: "LESS_THAN", value: { integerValue: String(start + day) } } },
+      { fieldFilter: { field: { fieldPath: "at" }, op: "LESS_THAN", value: { integerValue: String(start + day + MAX_EVENT_AGE) } } },
     ] } },
     orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: limit + 1,
   };
 }
 
-function readRows(rows: Row[]) {
+const value = (field: Field): unknown => field.integerValue !== undefined ? Number(field.integerValue)
+  : field.mapValue ? values(field.mapValue.fields)
+  : field.arrayValue ? (field.arrayValue.values ?? []).map(value) : field.stringValue ?? field.booleanValue;
+const values = (fields: Record<string, Field> = {}): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, value(field)]));
+
+function readRows(rows: Row[], start: number) {
   const records = rows.flatMap(row => row.document?.fields ? [row.document.fields] : []);
-  const events = records.slice(0, limit).map(record => {
-    const tags = record.tags?.mapValue?.fields;
-    const place = record.place?.mapValue?.fields;
-    return {
-      ...Object.fromEntries(Object.entries(record).map(([k,v]) => [
-        k, v.integerValue !== undefined ? Number(v.integerValue) : v.stringValue ?? v.booleanValue,
-      ])),
-      place: place && { country: place.country?.stringValue, region: place.region?.stringValue, city: place.city?.stringValue },
-      tags: Object.fromEntries(TAGS.map(tag => [tag, tags?.[tag]?.stringValue])), replay: false, marketing: false,
-    } as MeasurementEvent;
+  const events = records.slice(0, limit).flatMap(record => storedEvents(values(record), start, start + day)).map(event => {
+    const { x: _x, y: _y, ...kept } = event;
+    const tags: Record<string, unknown> = event.tags ?? {};
+    return { ...kept, tags: Object.fromEntries(TAGS.map(tag => [tag, tags[tag]])), replay: false, marketing: false } as MeasurementEvent;
   });
   return { events, truncated: records.length > limit };
 }
 
 export function dailySummary(rows: Row[], start: number) {
-  return summarize(readRows(rows), start);
+  return summarize(readRows(rows, start), start);
 }
 
 function summarize(sample: { events: MeasurementEvent[]; truncated: boolean }, start: number, results: readonly AdEntry[] | null = []) {
@@ -95,7 +97,7 @@ export async function completedDays(now: number, read: (query: ReturnType<typeof
   const today = Math.floor(now / day) * day;
   const results = [];
   for (const start of [today - day, today - 2 * day]) {
-    const sample = readRows(await read(queryForDay(start)));
+    const sample = readRows(await read(queryForDay(start)), start);
     results.push(summarize({ ...sample, events: await classify(sample.events) }, start,
       // Without them the day still counts; only the paid visits stay unconfirmed.
       await adResults(start).catch(() => null)));

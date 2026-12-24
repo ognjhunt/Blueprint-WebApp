@@ -205,9 +205,11 @@ export function VisitReportBody({ data, save, saveBill }: { data: VisitReportDat
   const { totals, range, analysis } = data;
   const zone = range?.zone ?? "UTC";
   const { paths, signupDetails, waitlistDetails, waitlistPaths } = analysis;
-  const measures = [["Waitlist signups", totals.waitlistJoined], ["Waitlist signup rate", rate(totals.waitlistJoined, totals.sessions)],
-    ["Verified sessions", totals.verified], ["Verification rate", rate(totals.verified, totals.sessions)], ["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
-    ["Bounce rate", rate(totals.bounced, totals.sessions)], ["Page views", totals.views], ["Active time", duration(totals.activeSeconds)]];
+  // A rate worked out from a partial sample looks as good as any other, so none is shown.
+  const share = (count: number) => data.truncated ? "—" : rate(count, totals.sessions);
+  const measures = [["Waitlist signups", totals.waitlistJoined], ["Waitlist signup rate", share(totals.waitlistJoined)],
+    ["Verified sessions", totals.verified], ["Verification rate", share(totals.verified)], ["Visitors", totals.visitors], ["Sessions", totals.sessions], ["Returning visitors", totals.returning],
+    ["Bounce rate", share(totals.bounced)], ["Page views", totals.views], ["Active time", duration(totals.activeSeconds)]];
   return <>
     <p className="staff-small">{range ? <>{range.from.replace("T", " ")} until {range.until.replace("T", " ")} (exclusive) {zone}</> : <>{data.from} – {data.through} UTC · The current day is incomplete.</>} · Consenting visits only.</p>
     {data.truncated && <p role="status" className="staff-alert">The event limit was reached. All figures cover a partial sample.</p>}

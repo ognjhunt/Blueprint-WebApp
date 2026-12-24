@@ -86,6 +86,10 @@ function seedCompany(tag: string, extra: Record<string, unknown> = {}) {
   state.docs.set(`robotTeamAccess/${sha(email)}`, record);
   return { email, companyId: sha(email), record };
 }
+/** What the job keeps once a company has asked. */
+const asked = (atMs: number) => ({ [S.SIMULATION_REQUEST_FIELD]: { schema_version: "simulation_request.v1",
+  first_requested_at_iso: new Date(atMs).toISOString(), source: "company", first_row_id: "a".repeat(64), count: 1,
+  request_digest: `sha256:${"1".repeat(64)}` } });
 /** A listed site job created after the change, with a grant that has `remainingDays` to run. */
 function seedJob(changes: Record<string, unknown> = {}, remainingDays: number | null = 6, id = ID) {
   const expires = NOW / 1000 + (remainingDays ?? 0) * DAY;
@@ -519,6 +523,41 @@ describe("a job waiting for a request is not a failure", () => {
     session({ state: "preparing", outcome: null }, "job-other");
     expect(await sweepWebsiteJobNoGrant("job-other", NOW)).toBe("clock_started");
     expect(jobDoc("job-other").website_job_no_grant_clock).toBeDefined();
+  });
+
+  it("is not ended while a new video sent after its window waits for its first status", async () => {
+    const { sweepWebsiteJobWindow } = await import("../utils/websiteJobWindowSweep");
+    const publishedAgo = (hours: number) => ({ recording_published_at_iso: new Date(NOW - hours * 3600_000).toISOString() });
+    // The site sent a new video a minute ago: the Pipeline has said nothing about it yet.
+    seedJob(publishedAgo(1 / 60), -3);
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("awaiting_simulation_request");
+    session({ state: "preparing", outcome: null });
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("awaiting_simulation_request");
+    expect(jobDoc().website_job_window_ending).toBeUndefined();
+    // A Pipeline that stays silent for a day ends the job as before, and so does one that a company asked for.
+    seedJob(publishedAgo(25), -3);
+    expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("ended_no_notice");
+    seedJob({ ...publishedAgo(1), ...asked(NOW - 60_000) }, -3, "job-asked");
+    expect(await sweepWebsiteJobWindow("job-asked", NOW)).toBe("ended_no_notice");
+  });
+
+  it("gives the first request on a job with no grant a window of its own, however long the job had waited", async () => {
+    const { sweepWebsiteJobNoGrant } = await import("../utils/websiteJobWindowSweep");
+    const { newWebsiteJobNoGrantClock, WEBSITE_JOB_NO_GRANT_CLOCK_FIELD } = await import("../utils/websiteJobWindowEnding");
+    const { websiteJobWindowSeconds } = await import("../utils/websiteSceneSponsorship");
+    const clockFrom = (daysAgo: number, id: string) => ({ [WEBSITE_JOB_NO_GRANT_CLOCK_FIELD]: newWebsiteJobNoGrantClock({ request_id: id,
+      waiting_on: "blueprint", since_epoch: NOW / 1000 - daysAgo * DAY, window_seconds: websiteJobWindowSeconds(), capture_id: `walkthrough-${id}` }) });
+    // One whose clock ran out while nobody had asked, and one the sweep sees for the first time after the press.
+    for (const [id, clock] of [["job-clock", clockFrom(9, "job-clock")], ["job-first-seen", {}]] as const) {
+      seedJob({ createdAt: new Date(NOW - 10 * DAY * 1000).toISOString(), ...clock, ...asked(NOW - 60_000) }, null, id);
+      state.docs.set(`siteTaskBriefs/${id}`, { requestId: id, summary: "Stack the cartons onto the pallet." });
+      session({ state: "awaiting_inputs", outcome: WAITING_OUTCOME }, id);
+      expect(await sweepWebsiteJobNoGrant(id, NOW)).toBe("clock_started");
+      expect(S.askedSimulationNotBuilt(jobDoc(id), id, null, NOW / 1000)).toBe(false);
+      // Its own clock runs once: it is not started again, and it still ends the job.
+      expect(await sweepWebsiteJobNoGrant(id, NOW + 3600_000)).toBe("waiting");
+      expect(await sweepWebsiteJobNoGrant(id, NOW + (websiteJobWindowSeconds() + 60) * 1000)).toBe("ended_no_notice");
+    }
   });
 });
 

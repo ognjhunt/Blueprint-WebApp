@@ -101,6 +101,16 @@ For an authorized live check, record the time, the outgoing event name and Pixel
 5. After Meta setup and privacy approval, use **Test Events** and a separate browser marketing opt-in. Check `PageView` from the browser, `JobCheckCompleted` for completed checks, `CompleteRegistration` for verified signups, and `Lead` only for a real post when posting is open. For the browser-only release expect Browser as the event source. Inspect Diagnostics. If a future release enables the Conversions API, confirm matching names and IDs deduplicate and remove any temporary server test code. Test Events does not sandbox all browser traffic. The sandboxed Pixel cannot read the site forms or first-party cookies. Its matching may be limited. The server sends a canonical page, event metadata, IP and browser information. Do not relax isolation to improve match rates.
 6. Confirm the release and test outcomes before publishing any ads. If collection must stop, switch `FULLSHIFT_ANALYTICS` off on the server, remove client flags and rebuild. Disable vendor switches independently if necessary. Existing data remains subject to retention.
 
+### How events are sent and stored
+
+A page view and every step a form reports are sent at once. Active time, scroll and plain clicks wait and go with the
+next of those, or 15 seconds after the page opens and then once a minute, and when the page is hidden, closed or
+changed. One request is stored as one `websiteMeasurements` document: the visit's fields once and up to 20 `events`,
+filed under the newest event's time. Server outcomes, and requests from tabs opened before this format, are one
+document for one event. `server/utils/measurementRows.ts` reads both, and anything else that reads the collection
+should use it. PostHog, when on, gets no active time or scroll. `firestore.indexes.json` switches indexing off for
+`events`. Nothing needs that to be deployed: it only saves index storage.
+
 ## Reading the results
 
 **Numbers → Visit analytics** opens on seven UTC calendar days including today.
@@ -185,7 +195,12 @@ the same three kinds of visit, paid visits, places, observed signup paths and a
 suggested investigation. Ad results are read only where staff entered them for
 exactly that UTC day. It omits comparisons when
 either day is missing or truncated. Missing observations leave traffic unknown.
-The website and daily reports each cap a measurement query at 10,000 events.
+The website and daily reports each read at most 20,000 stored documents, and the website stops at 60,000 events, so
+that no sender can fill the web service's memory. Above either limit the report keeps the newest, says it is a partial
+sample and shows a dash for the headline rates. Over seven days that is room for about 950 one-minute visits a day, or
+about 300 a day of a mix with longer ones. For a busier week choose a shorter window. Above about 1,000 visits a day
+the next step is a daily roll-up: pack each finished UTC day into compact visit rows and have the report read those
+plus today's documents. It is not built.
 The script creates no schedule and its local tests cannot verify a scheduled run.
 
 For offline QA, use a local client build with website analytics enabled, advertising

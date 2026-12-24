@@ -15,6 +15,19 @@ describe("visit report", () => {
     expect(screen.getByRole("table", { name: "Session funnel" })).toHaveTextContent("—");
     expect(screen.queryByRole("button", { name: "Play steps" })).toBeNull();
   });
+  it("shows a dash for each headline rate when the sample is partial, and still shows the counts", () => {
+    const now = Date.UTC(2026, 11, 24, 12);
+    const events = ["page_view", "waitlist_joined"].map((name, i) => ({ id: String(i), name, at: now - 10 + i, analytics: true,
+      marketing: false, replay: false, page: "home", visitor: "v", session: "s" }) as MeasurementEvent);
+    const data = (truncated: boolean) => buildMeasurementReport({ events, truncated, days: 1, now });
+    const shown = (label: string) => screen.getByText(label, { selector: ".visit-summary dt" }).nextElementSibling;
+    const { rerender } = render(<VisitReportBody data={data(false)} />);
+    expect(shown("Waitlist signup rate")).toHaveTextContent("100%");
+    rerender(<VisitReportBody data={data(true)} />);
+    for (const label of ["Waitlist signup rate", "Verification rate", "Bounce rate"]) expect(shown(label)).toHaveTextContent("—");
+    expect(shown("Waitlist signups")).toHaveTextContent("1");
+    expect(shown("Sessions")).toHaveTextContent("1");
+  });
   it("changes the selected step without reading any raw event data", () => {
     const data = buildMeasurementReport({ events: [], days: 1, now: Date.UTC(2026, 0, 1), truncated: false });
     data.recordings = [{ steps: [{ second: 0, action: "page view", page: "Home" }, { second: 5, action: "click · example", page: "Home" }], shortened: false }];

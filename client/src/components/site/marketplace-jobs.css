@@ -1013,3 +1013,48 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 .fleetTable .fleetStatus[data-status='Reporting'] {
   color: var(--muted);
 }
+
+/* Station camera reports */
+.site-fleet .camera-card {
+  --accent: #206149;
+  --wash: #edf6ef;
+  display: grid;
+  gap: 18px;
+  border: 1px solid var(--site-control);
+  background: white;
+  padding: clamp(16px, 3vw, 26px);
+  border-radius: 16px;
+  min-width: 0;
+}
+.camera-card[data-tone="hold"] { --accent: #a03316; --wash: #fff0e8; }
+.camera-card[data-tone="waiting"] { --accent: #715410; --wash: #fff8db; }
+.camera-top, .camera-bottom, .camera-caption, .site-fleet .camera-alerts summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px;
+}
+.camera-top, .camera-bottom { justify-content: space-between; color: var(--ms-muted); }
+.camera-caption { font-weight: 650; color: var(--accent); }
+.bare-screen .site-fleet .camera-card h2 { font-size: clamp(22px, 3vw, 30px); line-height: 1.1; letter-spacing: -.035em; }
+.bare-screen .site-fleet .camera-cause { margin-top: 6px; color: var(--site-ink); font-weight: 500; }
+.bare-screen .site-fleet .camera-next { margin-top: 15px; padding: 12px 16px; border-radius: 8px; background: var(--wash); color: var(--site-ink); }
+.camera-next strong { color: var(--accent); margin-right: 6px; }
+.site-fleet .camera-steps { display: flex; list-style: none; gap: 5px; margin: 0; padding: 0; }
+.site-fleet .camera-steps li { flex: 1; border-top: 4px solid #e4e3de; padding-top: 8px; color: var(--ms-muted); font-size: 13px; }
+.site-fleet .camera-steps li[data-past="true"] { border-color: #386a59; }
+.site-fleet .camera-steps li[aria-current] { font-weight: 700; color: var(--accent); border-color: #ee592e; }
+.camera-facts { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--ms-muted); }
+.camera-facts div { flex: 1 1 145px; }
+.camera-facts strong { display: block; font-size: 19px; letter-spacing: -.02em; color: var(--site-ink); }
+.camera-bottom { border-top: 1px solid #e5e4de; padding-top: 14px; }
+.site-fleet .camera-alerts { margin: 0; border: 0; padding: 0; }
+.site-fleet .camera-alerts summary { margin: 0; color: var(--site-ink); font-weight: 600; }
+.site-fleet .camera-alerts summary::-webkit-details-marker { display: none; }
+.site-fleet .camera-alerts[open] { width: 100%; }
+.bare-screen .site-fleet .camera-alerts p { margin: 10px 0; }
+.fleetStatus:is([data-status='Review hold'], [data-status='Check camera feed']) { color: #a03316; }
+@media(max-width: 560px) {
+  .site-fleet .camera-steps { gap: 3px; }
+  .site-fleet .camera-steps li { font-size: 11px; flex: 1 1 auto; }
+  .camera-facts { gap: 10px; font-size: 12px; }
+  .camera-facts div { flex: 1 1 75px; }
+  .camera-facts strong { font-size: 15px; }
+}

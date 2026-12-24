@@ -5,6 +5,7 @@ import { once } from "node:events";
 import express from "express";
 import { chromium, expect } from "@playwright/test";
 import { buildMeasurementReport } from "../../server/utils/measurementReport";
+import { storedEvents } from "../../server/utils/measurementRows";
 import { landingExample } from "../../client/src/lib/campaignTags";
 import { adRegistry, pilotAdSet, pilotCampaign, CHECK_AD_NOTICE } from "../../client/src/lib/paidSource";
 import type { VisitContext, ClientMeasurement } from "../../client/src/lib/measurementContract";
@@ -19,7 +20,10 @@ app.get("/", (req, res) => {
   res.sendFile(resolve(root, key && key !== "generic" ? "../home-" + key + ".html" : "index.html"));
 });
 app.get("/api/csrf", (_req, res) => res.json({ csrfToken: "local" }));
-app.post("/api/measurement", (req, res) => { events.push(req.body); res.sendStatus(204); });
+app.post("/api/measurement", (req, res) => {
+  events.push(...storedEvents(req.body) as unknown as ClientMeasurement[]);
+  res.sendStatus(204);
+});
 app.post("/api/job-check", (req, res) => {
   checks.push(JSON.parse(req.get("x-fullshift-visit") || "null"));
   res.json({ kind: "packing_kitting", related: true, goal: "output", question: null,

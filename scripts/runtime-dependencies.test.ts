@@ -12,6 +12,9 @@ const RUNTIME_DEPENDENCIES = [
   "@anthropic-ai/sdk",
   "@google-cloud/kms",
   "@googlemaps/js-api-loader",
+  // Files read on our own server for a visit's rough place and kind of network (owner, 2026-12-24); no address leaves it.
+  "@ip-location-db/dbip-city-mmdb",
+  "@ip-location-db/iptoasn-asn-mmdb",
   "@radix-ui/react-checkbox",
   "@radix-ui/react-select",
   "@radix-ui/react-slot",
@@ -27,6 +30,8 @@ const RUNTIME_DEPENDENCIES = [
   "firebase-admin",
   "gaxios",
   "google-auth-library",
+  // Names declared bots in the visit report (owner, 2026-12-24); a list of patterns, not a service.
+  "isbot",
   "lucide-react",
   "multer",
   "node-fetch",

@@ -17,6 +17,7 @@ describe("@ as a rate sign", () => {
     "Two lines @ 40/min, 6 days a week.",
     "3 packers @$18 an hour.",
     "We pack 500 bags @ 2.5 kg each.",
+    "The robot cell runs @ 60 parts per hour.",
   ])("is checked: %s", words => {
     expect(sent(words)).toBe(true);
   });
@@ -36,6 +37,18 @@ describe("@ as a rate sign", () => {
     "Call us @ 415-555-0134 about boxes.",
     "Call us @ 4155550134 about boxes.",
     "We pack boxes @ 12 Market Street.",
+    "Text us @ 55512 about boxes.",
+    "Text Dana @ 55512 about boxes.",
+    "Call the dock @ 4417 about boxes.",
+    "Find us on instagram @ 12345 for boxes.",
+    "Our insta @ 24 for boxes.",
+    "Write to ops@24 about boxes.",
+    "Write to ops @24hourpacking about boxes.",
+    "Write to ops @ 24 dot com today.",
+    "Write to 5 @ 6.com today.",
+    "Pack boxes @ 415 555 0134.",
+    "Pack boxes @ +1 415 555 0134.",
+    "Pack boxes @ 555-0134.",
   ])("is still refused: %s", words => {
     expect(sent(words)).toBe(false);
   });

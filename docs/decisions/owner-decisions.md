@@ -9,6 +9,26 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-24: simulation is not a focus; a video is only to look at (owner)
+
+Asked whether companies should still open a simulation built from a site's
+earlier video, and whether a new video should be scanned again when the earlier
+scan failed at no cost, the owner said: "we are NOT focusing at all on
+simulation for now - lets remove that from all docs", "video is JUST for
+reference to operator for now" and "NO to both".
+
+- **Docs:** the guides no longer describe a simulation as part of the service.
+  Dated records keep what was true on their day. The shared blocks of
+  `PLATFORM_CONTEXT.md`, `VISION.md` and `WORLD_MODEL_STRATEGY_CONTEXT.md` are
+  edited in the Pipeline repository; until then the note above each block says
+  to skip those parts.
+- **The two answers** match how the site works: a simulation from an earlier
+  video stays closed once a new video is in, and a new video is not scanned by
+  itself.
+- **The site itself was not part of this:** a company can still press "Ask for a
+  simulation" on a job with a video, so the Terms and the Privacy Policy still
+  describe it. They change when that press goes.
+
 ## 2026-12-24: visit numbers count likely people only (owner)
 
 The site counted 128 visitors on December 23 while the ads had never delivered.

@@ -278,7 +278,7 @@ export default function Login() {
       <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
       <h1>{fleetEntry ? "Sign in to Fleet" : "Sign in"}</h1>
       {/* Bench's line (2026-12-11), true of the one box below: a company's address gets its sign-in link, a site's its jobs. */}
-      <p className="auth-description">{fleetEntry ? "Use your site email to connect stations and see live reports." : "Use your company email or the address you posted with."}</p>
+      <p className="auth-description">{fleetEntry ? "Use your email to see station reports and manage equipment alerts." : "Use your company email or the address you posted with."}</p>
       {storageBlocked && <p className="auth-error" role="alert">{SITE_DATA_NEEDED}</p>}
       {pendingLink && <div className="auth-form">
         <p className="auth-account-link">You opened a sign-in link from your email. It works once.</p>

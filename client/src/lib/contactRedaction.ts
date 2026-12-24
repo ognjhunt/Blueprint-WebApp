@@ -21,7 +21,7 @@
  * first; the text the other side reads shows it so.
  */
 import { BRAND } from "../data/brand";
-import { CALLED_NEARBY, NUMBER_TO_REACH, QUANTITY_AFTER, amountRange, sizeList } from "./amountRange";
+import { CALLED_NEARBY, NUMBER_TO_REACH, amountRange, sizeList } from "./amountRange";
 
 export const REMOVED = "[removed]";
 
@@ -58,6 +58,9 @@ const WIDE_PHONE_SEPARATOR = `(?:,|[^\\S\\n]+|[^\\S\\n]*${PHONE_SEPARATOR_MARK}{
 const WIDE_PHONE_CANDIDATE = new RegExp(`(?:\\+|\\(\\s*)?\\d+(?:${WIDE_PHONE_SEPARATOR}\\d+)*`, "gu");
 
 const RANGE_UNIT = /^\s+(?:boxes?|cartons?|cases?|totes?|items?|pieces?|units?|pallets?|parts?|bins?|cycles?|mm|cm|m|kg|g|lbs?|oz|seconds?|minutes?|hours?)\b/i;
+/** A quantity written after a number grouped in threes with spaces or dots ("1 200 000 units", "612 345 678 kg"). */
+const QUANTITY_AFTER = /^\s*(?:boxes|box|cartons?|cases?|totes?|items?|pieces?|units?|pallets?|parts?|bins?|cycles?|picks?|orders?|bottles?|cans?|bags?|trays?|crates?|packages?|parcels?|mm|cm|km|m|kg|g|t|tons?|tonnes?|lbs?|oz|l|litres?|liters?|gallons?|seconds?|minutes?|hours?|days?|a\s+(?:year|month|week|day|shift)|per\b|each\b|every\b|in\s+total\b)(?![\p{L}\p{N}])/iu;
+
 /** A word that calls just before a number ("Call ", "text me on ", "Phone: "): the number is one to reach someone at. */
 const CALLED_BEFORE = /\b(?:call|phone|ring|text|dial|tel|fax|reach|contact|whatsapp)\b(?:\s+(?:me|us|him|her|them|on|at))*\s*:?\s*$/i;
 
