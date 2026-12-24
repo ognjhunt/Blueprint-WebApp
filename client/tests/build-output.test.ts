@@ -637,7 +637,12 @@ describe("build output", () => {
     expect(home).toMatch(/<link[^>]*rel="preload"[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*>/);
     expect(home).toMatch(/<link[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*fetchpriority="high"/);
     expect(home.match(/<video\b/g)).toHaveLength(6);
-    expect(home).toContain('poster="/example-clip-posters/pack-orders.webp"');
+    // No video carries its poster in the page: a phone would download it beside the scripts though the card is below the
+    // fold. A wide screen draws it behind the video from the inlined rules.
+    expect(home).not.toMatch(/<video\b[^>]*poster=/);
+    expect(home).toContain("--poster:url(/example-clip-posters/pack-orders.webp)");
+    expect(home).toMatch(/<link[^>]*media="\(min-width: 801px\)"[^>]*href="\/example-clip-posters\/pack-orders\.webp"|<link[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*media="\(min-width: 801px\)"/);
+    expect(home).toMatch(/<style data-critical-css>[\s\S]*\.clip-postered[\s\S]*<\/style>/);
     expect(home).not.toMatch(/<video\b[^>]*autoplay/i);
     expect(home).not.toMatch(/<video\b[^>]*preload="auto"/);
     expect(home).not.toContain("<source");

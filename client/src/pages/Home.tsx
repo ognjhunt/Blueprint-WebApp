@@ -59,9 +59,10 @@ export default function Home() {
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
         webPageJsonLd({ path: "/", name: "Fullshift", description: HOME_SEO_DESCRIPTION })]} />
-      {/* The hero card's first poster is the page's largest paint: ask for it from the head, before the scripts reach the card. */}
+      {/* Where the card sits beside the headline, its first poster is the page's largest paint: ask for it from the head.
+          On a phone the card is below the fold and the poster would share the link with the scripts. */}
       <Helmet>
-        <link rel="preload" as="image" href={clipPoster(clips[0].slug)} {...{ fetchpriority: "high" }} />
+        <link rel="preload" as="image" media="(min-width: 801px)" href={clipPoster(clips[0].slug)} {...{ fetchpriority: "high" }} />
       </Helmet>
       <div className="pp home">
         <section className={paid ? "pp-hero home-hero paid-landing" : "pp-hero home-hero"} aria-labelledby="home-title">
