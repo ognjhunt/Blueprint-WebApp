@@ -75,19 +75,19 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
   const slot = Math.floor(nowMs / RESEND_WINDOW_MS);
   const outboxId = `robot_team_sign_in_link:${recordId}:${slot}`;
   const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
-  const queued = await store.runTransaction(async (tx) => {
+  const queued = await store.runTransaction<string | null>(async (tx) => {
     const record = (await tx.get(recordRef)).data() as RobotTeamAccessRecord | undefined;
-    if (!approved(record) || normalizeAccessEmail(record.email) !== address) return false;
-    if ((await tx.get(outboxRef)).exists) return false;
+    if (!approved(record) || normalizeAccessEmail(record.email) !== address) return null;
+    if ((await tx.get(outboxRef)).exists) return null;
     const token = createAccountSignInToken({ email: address, sourceId: recordId, revision: record.decidedAtIso!,
       ...(options.job ? { job: options.job } : {}) });
     const message = signInLinkEmail(record, token);
     tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
       kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }));
-    return true;
+    return outboxId;
   });
   // Sent now, not on the next pump pass. Not awaited: the answer takes the same time whether the address is known.
-  if (queued) void trackBackgroundWork(deliverOutboxRow(outboxId)).catch(() => undefined);
+  if (queued) void trackBackgroundWork(deliverOutboxRow(queued)).catch(() => undefined);
 }
 
 /**

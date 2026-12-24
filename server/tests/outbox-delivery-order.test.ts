@@ -15,6 +15,7 @@ vi.mock("../utils/email", () => ({ sendEmail }));
 const { buildOutboxEntry, deliverOutbox, deliverOutboxRow, runOutboxPumpPass } = await import("../utils/captureOutbox");
 const { requestCompanySignInLink } = await import("../utils/companySignInLink");
 const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
+const { emailApplicationLinkSoon } = await import("../utils/applicationReceipt");
 
 const email = "team@robot.example";
 const linkRows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/robot_team_sign_in_link:") && !key.includes("/deliveryReceipts/"))
@@ -52,6 +53,16 @@ describe("a sign-in link someone just asked for", () => {
       requestId: "robot-team-access:a", kind: "robot_team_sign_in_link", to: email, subject: "s", body: "b" }) as never);
     await deliverOutbox({ limit: 50 });
     expect(sentTo()[0]).toBe(email);
+  });
+});
+
+describe("the link to an application, just asked for", () => {
+  it("goes at once too, and alone", async () => {
+    queueAhead(60);
+    const waiting = "new-company@example.test";
+    state.docs.set(`robotTeamAccess/${accessRecordId(waiting)}`, { status: "applied", email: waiting, name: "New Person" } as never);
+    emailApplicationLinkSoon({ email: waiting, reason: "asked" });
+    await vi.waitFor(() => expect(sentTo()).toEqual([waiting]), { timeout: 15_000 });
   });
 });
 
