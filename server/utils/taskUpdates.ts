@@ -753,7 +753,8 @@ export async function deliverOne(id: string) {
     }
     const about = match?.key ?? research?.key;
     tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1,
-      inFlight: true, ...(about ? { about } : {}) } });
+      // A try still marked in flight was cut off by a restart, so nobody knows whether it arrived.
+      inFlight: true, ...(delivery.inFlight ? { unsure: true } : {}), ...(about ? { about } : {}) } });
     return { mail, key, changeKey: match?.key, reviewed: letter.match, letter, reportKey: research?.key };
   });
   if (!claim) return;

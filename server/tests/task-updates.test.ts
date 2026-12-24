@@ -1967,3 +1967,18 @@ it("names the company that was asked for when an older offer, saved before offer
   expect(vi.mocked(sendSlackMessage).mock.calls[0][0]).toContain("Example Robotics");
   expect((await researchDesk()).cases[0].company).toBe("Example Robotics");
 });
+
+it("remembers a try cut off by a restart, so staff are warned even if the later tries were turned away", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValue({ sent: false, provider: null, messageId: null, failure: "transient" });
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try { await retryUntilDropped(id, clock); } finally { clock.mockRestore(); }
+  expect(await reviewChange(id, change)).toMatchObject({ mayHaveArrived: true });
+});
