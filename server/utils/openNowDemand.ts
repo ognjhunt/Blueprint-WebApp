@@ -57,9 +57,11 @@ let cached: { atMs: number; value: Promise<unknown> } | null = null;
  * arrive while a read is running wait on that one read (stress test, 2026-12-08: 20 cold callers ran 20 loads); a read that
  * fails is not kept.
  */
-export function cachedOpenNowDemand<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+export function cachedOpenNowDemand<T>(load: (readAt: (atMs?: number) => void) => Promise<T>, nowMs = Date.now()): Promise<T> {
   if (cached && nowMs - cached.atMs <= OPEN_NOW_FRESH_MS) return cached.value as Promise<T>;
-  const entry = { atMs: nowMs, value: Promise.resolve().then(load) as Promise<unknown> };
+  const entry = { atMs: nowMs, value: Promise.resolve() as Promise<unknown> };
+  // Counts of jobs read before now (a read shared with the public pages) are kept only for the rest of that read's time.
+  entry.value = entry.value.then(() => load((atMs = nowMs) => { entry.atMs = Math.min(entry.atMs, atMs); }));
   cached = entry;
   entry.value.catch(() => { if (cached === entry) cached = null; });
   return entry.value as Promise<T>;
