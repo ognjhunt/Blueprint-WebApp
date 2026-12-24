@@ -202,11 +202,11 @@ export async function ingestMeasurement(req: Request) {
     if (process.env.FULLSHIFT_REPLAY !== "on") { delete event.x; delete event.y; }
     return { ...event, at, ...(event.name === "page_view" ? placed ??= placeFields(req, internal) : {}) };
   });
-  let id: string, row: { at: number };
+  let id: string, row: { at: number; [field: string]: unknown };
   if ("events" in data) {
     const { id: flush, events: _sent, ...fields } = data;
     id = flush;
-    row = { ...fields, replay, ...labels(internal, origin), at: Math.max(...events.map(e => e.at)), events } as { at: number };
+    row = { ...fields, replay, ...labels(internal, origin), at: Math.max(...events.map(e => e.at)), events };
   } else {
     id = data.id;
     row = { ...events[0], replay, ...labels(internal, origin) };
