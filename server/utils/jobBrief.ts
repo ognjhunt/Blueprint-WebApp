@@ -69,7 +69,7 @@ import { logger } from "../logger";
 import { jobCityState, siteSentenceSource, siteSuccessRuleSource } from "./companyJobPage";
 import { posterProven } from "./describedJob";
 import { siteWordsDeterministic } from "./freeTextScreening";
-import { JOB_FACTS_FIELD, readJobFacts } from "./jobFacts";
+import { JOB_FACTS_FIELD, jobPostedMs, readJobFacts } from "./jobFacts";
 import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
 import { knownSiteIdentity } from "./siteIdentity";
 import { jobReadingOf, usableReading, videoEvidence } from "./siteRobotFit";
@@ -490,7 +490,7 @@ async function endRun(requestId: string, token: string,
     // Whenever the brief read the description, an empty reading included: the merge also takes off an answer read before
     // whose words the description no longer holds.
     const withReads = (value: unknown) => end.read
-      ? mergeDescriptionReads(value, end.read.reads, end.read.description, endedAtIso) : null;
+      ? mergeDescriptionReads(value, end.read.reads, end.read.description, endedAtIso, jobPostedMs(record)) : null;
     if ("failed" in end) {
       const read = withReads(facts);
       tx.set(ref, { [JOB_BRIEF_RUN_FIELD]: { ...run, status: "failed", reason: end.failed, endedAtMs, endedAtIso },
