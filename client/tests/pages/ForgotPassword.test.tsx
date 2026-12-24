@@ -21,10 +21,49 @@ describe("branded password reset request", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Reset your password" })).toBeInTheDocument();
     expect(screen.queryByText("Enter your email to request a reset link.")).toBeNull();
   });
-  it("keeps the same confirmation for unknown accounts or provider failures", async () => {
-    request.mockRejectedValueOnce(new Error("provider unavailable"));
+  // The server answers 202 alike for a known and an unknown account, so only that answer is confirmed.
+  it("keeps the same confirmation for an unknown account", async () => {
+    request.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true }) });
     render(<ForgotPassword />); await submit();
     expect(screen.getByRole("status")).toHaveTextContent("If an account exists");
+  });
+
+  async function refused(address = "person@example.com") {
+    render(<ForgotPassword />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: address } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+    const alert = await screen.findByRole("alert");
+    expect(screen.queryByRole("heading", { name: "Check your email" })).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveValue(address);
+    return alert;
+  }
+  const notSent = "We could not send that just now. Check your connection and try again.";
+
+  it("says so when the request never left", async () => {
+    request.mockRejectedValueOnce(new Error("provider unavailable"));
+    expect(await refused()).toHaveTextContent(notSent);
     expect(screen.queryByText(/provider unavailable/)).not.toBeInTheDocument();
+    // The next press clears the line and can succeed.
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+    await screen.findByRole("heading", { name: "Check your email" });
+  });
+
+  it.each([
+    [400, "Enter a valid email address."],
+    [403, "This page needs a refresh. Reload it and try again. If it keeps happening, allow cookies for this site."],
+    [429, "Too many tries in a short time. Please wait a few minutes and try again."],
+  ])("shows the server's sentence on %i", async (status, error) => {
+    request.mockResolvedValueOnce({ ok: false, status, json: async () => ({ error }) });
+    expect(await refused()).toHaveTextContent(error);
+  });
+
+  it("says it was not sent on a server error", async () => {
+    request.mockResolvedValueOnce({ ok: false, status: 503, json: async () => { throw new Error("not json"); } });
+    expect(await refused()).toHaveTextContent(notSent);
+  });
+
+  it("catches an address with no ending before sending anything", async () => {
+    expect(await refused("owner@acme")).toHaveTextContent("Check your email address.");
+    expect(request).not.toHaveBeenCalled();
   });
 });

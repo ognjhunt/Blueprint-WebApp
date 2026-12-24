@@ -65,6 +65,13 @@ describe("the baseline /api limit", () => {
     expect(await ask("/measurement-x", 1, "POST")).toEqual({ 429: 1 });
   });
 
+  it("gives browser error reports a small limit of their own, so they never spend the shared one", async () => {
+    const ask = await api();
+    expect(await ask("/errors", 31, "POST")).toEqual({ 200: 30, 429: 1 });
+    expect(await ask("/inbound-request", 300, "POST")).toEqual({ 200: 300 });
+    expect(await ask("/Errors/", 1, "POST")).toEqual({ 429: 1 });
+  });
+
   it("limits the signed routes too, higher", async () => {
     const ask = await api();
     expect(await ask("/Self-Capture/uploads/token/parts/1", 3001, "PUT")).toEqual({ 200: 3000, 429: 1 });

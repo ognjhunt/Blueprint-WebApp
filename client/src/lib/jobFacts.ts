@@ -707,7 +707,9 @@ export type JobFacts = { [Key in JobFactKey]?: JobFactCode<Key> } & { updatedAtI
    */
   fromDescription?: Readonly<Partial<Record<DescriptionReadKey, string>>>;
   /** Answers read from the description that the site removed, with those words: the same words never fill it again. */
-  removedFromDescription?: Readonly<Partial<Record<DescriptionReadKey, string>>> };
+  removedFromDescription?: Readonly<Partial<Record<DescriptionReadKey, string>>>;
+  /** The year "This year" was said in (`timingYearOf`): after it, the answer is no answer (`factsForYear`). */
+  timingYear?: number };
 
 /** Whether a stored value can be an answer to a brief's own question: a choice index, or "unsure". */
 export function isCustomJobFactAnswer(value: unknown): value is CustomJobFactAnswer {
@@ -781,6 +783,30 @@ export function jobFactLabel<K extends JobFactKey>(key: K, code: string): string
 }
 
 /**
+ * The year a "This year" answer was said in: the one stored with it, else (an older answer) the year of the last save or
+ * of the job's posting, whichever is earlier. Null when neither is known.
+ */
+export function timingYearOf(facts: JobFacts, postedAtMs?: number): number | null {
+  if (facts.timingYear) return facts.timingYear;
+  const times = [Date.parse(facts.updatedAtIso), postedAtMs ?? NaN].filter(Number.isFinite);
+  return times.length ? new Date(Math.min(...times)).getUTCFullYear() : null;
+}
+
+/**
+ * The answers as they stand today: "This year" from a year that has passed means another year, so it is taken as not
+ * answered and the site can be asked again. Words it was read from count as removed, so they never fill it again.
+ */
+export function factsForYear(facts: JobFacts | null, now: Date, postedAtMs?: number): JobFacts | null {
+  if (facts?.timing !== "this_year") return facts;
+  const year = timingYearOf(facts, postedAtMs);
+  if (year === null || year >= now.getUTCFullYear()) return facts;
+  const { timing: _timing, timingYear: _year, fromDescription, removedFromDescription, ...rest } = facts;
+  const { timing: words, ...read } = fromDescription ?? {};
+  return sanitizeJobFacts({ ...rest, fromDescription: read,
+    removedFromDescription: { ...removedFromDescription, ...(words ? { timing: words } : {}) } });
+}
+
+/**
  * Only the known answers of a stored value, or null when there are none. Anything else on the record
  * (an unknown key, an unknown code, text) is dropped, never shown. Answers to the job brief's own questions are kept
  * under `custom` as an id and a choice index (or "unsure"), never as words.
@@ -798,8 +824,10 @@ export function sanitizeJobFacts(value: unknown): JobFacts | null {
   const removedFromDescription = descriptionQuotes(raw.removedFromDescription, key => !facts[key]);
   if (Object.keys(facts).length === 0 && !custom && !removedFromDescription) return null;
   const updatedAtIso = typeof raw.updatedAtIso === "string" && !Number.isNaN(Date.parse(raw.updatedAtIso)) ? raw.updatedAtIso : "";
+  const timingYear = facts.timing === "this_year" && Number.isInteger(raw.timingYear) ? raw.timingYear as number : undefined;
   return { ...(facts as Omit<JobFacts, "updatedAtIso" | "custom">), ...(custom ? { custom } : {}),
-    ...(fromDescription ? { fromDescription } : {}), ...(removedFromDescription ? { removedFromDescription } : {}), updatedAtIso };
+    ...(fromDescription ? { fromDescription } : {}), ...(removedFromDescription ? { removedFromDescription } : {}),
+    ...(timingYear ? { timingYear } : {}), updatedAtIso };
 }
 
 /** The well-formed words by key under a stored marker (`fromDescription`, `removedFromDescription`), or null when none. */

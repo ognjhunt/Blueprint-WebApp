@@ -18,11 +18,14 @@ const brief: Words = max => z.string().trim().min(1).max(max).refine(s => /[a-z]
 const amount = z.number().finite().positive().max(1_000_000);
 export const stateCode = z.string().refine(code => US_STATE_CODES.includes(code));
 const cityName = z.string().max(CITY_MAX).transform(cleanCity).refine(validCity);
-const quotes = z.array(z.string().trim().min(2).max(240)).max(12);
+// A quote and the words it is from are compared with every run of space as one: a page may quote across a double space.
+const oneSpaced = (words: string) => words.replace(/\s+/g, " ");
+const quote = z.string().transform(oneSpaced).pipe(z.string().trim().min(2).max(240));
+const quotes = z.array(quote).max(12);
 const requirements = z.strictObject({
   primary: z.enum(goalValues).optional(), secondary: z.array(z.enum(goalValues)).max(goalValues.length),
   steps: quotes, constraints: quotes, bottlenecks: quotes, exceptions: quotes, quantities: quotes, future: quotes,
-  retained: z.string().trim().min(2).max(240).nullable(),
+  retained: quote.nullable(),
 });
 const minimum = z.strictObject({ value: amount, unit: z.literal("good_units_hour") }).optional();
 const text: Words = max => z.string().trim().min(1).max(max).refine(s =>
@@ -77,7 +80,7 @@ const screenedRequest = writtenRequest.refine(r => r.criterion?.barrier !== "cov
     && (criterion?.barrier !== "step" || !hasMoney(criterion.step ?? "")))
   .refine(({ task, context, requirements: facts }) => {
     if (!facts) return true;
-    const original = [task, context].filter(Boolean).join(" ");
+    const original = oneSpaced([task, context].filter(Boolean).join(" "));
     return [...facts.steps, ...facts.bottlenecks, ...facts.constraints, ...facts.exceptions, ...facts.quantities,
       ...facts.future, facts.retained].every(quote => !quote || original.includes(quote));
   });

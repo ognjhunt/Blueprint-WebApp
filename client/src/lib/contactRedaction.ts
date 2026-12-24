@@ -21,6 +21,7 @@
  * first; the text the other side reads shows it so.
  */
 import { BRAND } from "../data/brand";
+import { CALLED_NEARBY, NUMBER_TO_REACH, QUANTITY_AFTER, amountRange } from "./amountRange";
 
 export const REMOVED = "[removed]";
 
@@ -57,9 +58,6 @@ const WIDE_PHONE_SEPARATOR = `(?:,|[^\\S\\n]+|[^\\S\\n]*${PHONE_SEPARATOR_MARK}{
 const WIDE_PHONE_CANDIDATE = new RegExp(`(?:\\+|\\(\\s*)?\\d+(?:${WIDE_PHONE_SEPARATOR}\\d+)*`, "gu");
 
 const RANGE_UNIT = /^\s+(?:boxes?|cartons?|cases?|totes?|items?|pieces?|units?|pallets?|parts?|bins?|cycles?|mm|cm|m|kg|g|lbs?|oz|seconds?|minutes?|hours?)\b/i;
-/** A quantity written after a number grouped in threes with spaces or dots ("1 200 000 units", "612 345 678 kg"). */
-const QUANTITY_AFTER = /^\s*(?:boxes|box|cartons?|cases?|totes?|items?|pieces?|units?|pallets?|parts?|bins?|cycles?|picks?|orders?|bottles?|cans?|bags?|trays?|crates?|packages?|parcels?|mm|cm|km|m|kg|g|t|tons?|tonnes?|lbs?|oz|l|litres?|liters?|gallons?|seconds?|minutes?|hours?|days?|a\s+(?:year|month|week|day|shift)|per\b|each\b|every\b|in\s+total\b)(?![\p{L}\p{N}])/iu;
-
 /** A word that calls just before a number ("Call ", "text me on ", "Phone: "): the number is one to reach someone at. */
 const CALLED_BEFORE = /\b(?:call|phone|ring|text|dial|tel|fax|reach|contact|whatsapp)\b(?:\s+(?:me|us|him|her|them|on|at))*\s*:?\s*$/i;
 
@@ -76,8 +74,6 @@ const CALLED_BEFORE = /\b(?:call|phone|ring|text|dial|tel|fax|reach|contact|what
  * - A slash inside a number: an area code and a number ("415/555-0199", "0171/1234567"), or five pairs ("01/23/45/67/89").
  *   Fractions, dates, ratios and lists of sizes are none of these.
  */
-const CALLED_NEARBY = /\b(?:call|phone|ring|text|dial|tel|telephone|fax|reach|contact|whatsapp|mobile)\b\.?(?:(?:\s+[\p{L}'’]+){0,4}\s+(?:on|at))?(?:\s+(?:me|us|him|her|them|number|no\.?|is))*\s*[:#]?\s*$/iu;
-const NUMBER_TO_REACH = /\b(?:call|phone|ring|text|dial|tel|telephone|fax|reach|contact|whatsapp|mobile|cell|number)\b[^.!?\n]{0,16}$/i;
 const REFERENCE_LABEL = /(?<!\b(?:to|for)\s+)\b(?:parts?|skus?|upcs?|eans?|gtins?|asins?|nsns?|lots?|batch(?:es)?|models?|orders?|po|serials?|items?|barcodes?|labels?|refs?|references?|tickets?|invoices?)\b(?:\s+(?:numbers?|nos?\.?|codes?|ids?|labels?|numbered|is|are|looks?|like))*\s*[:#]?\s*$/i;
 const CLOCK = "(?:[01]\\d|2[0-4])[0-5][05]";
 const CLOCK_HOURS = new RegExp(`^${CLOCK}\\s*[-–—]\\s*${CLOCK}(?:\\s+${CLOCK}\\s*[-–—]\\s*${CLOCK})*(?:\\s+\\d{1,2})?$`);
@@ -134,7 +130,8 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
     return wide && /^\d+$/.test(text) && CALLED_NEARBY.test(preceding) && !QUANTITY_AFTER.test(following);
   const range = /^(\d{1,4})\s*-\s*(\d{1,4})$/.exec(text); // a range, such as "1000-2000 boxes a week"
   if (range && range[1].length === range[2].length && Number(range[1]) < Number(range[2]) && RANGE_UNIT.test(following)) return false;
-  return true;
+  // Under the current rules, amounts of unequal length or of other things are a range too ("500-1000 orders a day").
+  return !(wide && amountRange(text, following, preceding));
 }
 
 /** Every decimal digit, of any script, as its ASCII digit ("٤١٥" and "४१५" read as "415"). */

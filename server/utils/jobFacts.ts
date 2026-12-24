@@ -16,7 +16,7 @@ import { questionSaveFields } from "./siteQuestionSaves";
 import { JOB_END_DATE_FIELD, JOB_START_DATE_FIELD, type JobDates } from "../../client/src/lib/jobDates";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
-  CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, elsewhereCountAsked, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
+  CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, elsewhereCountAsked, factsForYear, timingYearOf, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
   type JobFactKey, type JobFacts,
 } from "../../client/src/lib/jobFacts";
 
@@ -57,7 +57,7 @@ export function parseJobFactRemoval(body: unknown): { ok: true; key: JobFactKey 
  * read from the description that the site changes or removes is no longer marked as read (it is the site's own now), and
  * one it removes keeps the words it was read from, so the same words never fill it again (`mergeDescriptionReads`).
  */
-function withAnswer(current: JobFacts | null, key: JobFactKey, code: string | null, now: Date): JobFacts {
+function withAnswer(current: JobFacts | null, key: JobFactKey, code: string | null, now: Date, postedAtMs?: number): JobFacts {
   const next: Record<string, string> = {};
   for (const item of JOB_FACT_KEYS) if (current?.[item] && item !== key) next[item] = current[item] as string;
   if (code !== null) next[key] = code;
@@ -68,7 +68,10 @@ function withAnswer(current: JobFacts | null, key: JobFactKey, code: string | nu
   if (code === null && from[key] !== undefined) removed[key] = from[key];
   delete from[key];
   if (code !== null) delete removed[key];
-  return { ...next, ...(current?.custom ? { custom: current.custom } : {}), ...(Object.keys(from).length ? { fromDescription: from } : {}),
+  // "This year" keeps the year it was said in, whatever is answered later.
+  const timingYear = next.timing !== "this_year" ? undefined
+    : (key !== "timing" && current ? timingYearOf(current, postedAtMs) : null) ?? now.getUTCFullYear();
+  return { ...next, ...(timingYear ? { timingYear } : {}), ...(current?.custom ? { custom: current.custom } : {}), ...(Object.keys(from).length ? { fromDescription: from } : {}),
     ...(Object.keys(removed).length ? { removedFromDescription: removed } : {}), updatedAtIso: now.toISOString() } as JobFacts;
 }
 
@@ -94,8 +97,15 @@ export function parseCustomJobFactTap(body: unknown): { ok: true; tap: CustomJob
 }
 
 /** The stored answers of a job record, known codes only, or null. For the site's and the company's payloads. */
-export function readJobFacts(record: Record<string, unknown> | null | undefined): JobFacts | null {
-  return sanitizeJobFacts(record?.[JOB_FACTS_FIELD]);
+export function readJobFacts(record: Record<string, unknown> | null | undefined, now = new Date()): JobFacts | null {
+  return factsForYear(sanitizeJobFacts(record?.[JOB_FACTS_FIELD]), now, jobPostedMs(record));
+}
+
+/** When the job was posted: its `createdAt`, a stored time or an ISO string. */
+export function jobPostedMs(record: Record<string, unknown> | null | undefined): number | undefined {
+  const value = record?.createdAt as { toMillis?: () => number } | string | undefined;
+  const at = typeof value === "string" ? Date.parse(value) : value?.toMillis?.();
+  return at !== undefined && Number.isFinite(at) ? at : undefined;
 }
 
 export class JobFactsRefused extends Error {
@@ -125,11 +135,11 @@ async function writeJobFact(requestId: string, key: JobFactKey, code: string | n
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
-    const current = readJobFacts(record);
+    const current = readJobFacts(record, now);
     // How many others is asked only once where else is answered with other workstations, other locations or both.
     if (key === "elsewhereCount" && code !== null && !elsewhereCountAsked(current?.elsewhere)) throw new JobFactsRefused("unknown_question");
     // The answers to the job brief's own questions stay as they are.
-    const stored = withAnswer(current, key, code, now);
+    const stored = withAnswer(current, key, code, now, jobPostedMs(record));
     // Replace both maps in full so removing an answer also removes its save time. No other fields change.
     const fields = { [JOB_FACTS_FIELD]: stored, ...questionSaveFields(record, stored, key, now) };
     tx.set(ref, fields, { mergeFields: Object.keys(fields) });
@@ -230,13 +240,14 @@ export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFact
     const row = shown?.rows.find(item => item.id === tap.id);
     // A follow-up is asked only once the site tapped a choice of its question that asks it (`follow_up.when`).
     const parent = shown?.rows.find(item => item.evidence === "ask_site" && item.follow_up?.id === tap.id);
-    const current = readJobFacts(record);
+    const current = readJobFacts(record, now);
     const asked = row?.evidence === "ask_site" ? row : parent?.evidence === "ask_site" && parent.follow_up
       && followUpAsked(parent.follow_up.when, parent.choices, current?.custom?.[parent.id]) ? parent.follow_up : null;
     if (!asked) throw new JobFactsRefused("unknown_question");
     if (tap.code !== "unsure" && tap.code >= asked.choices.length) throw new JobFactsRefused("unknown_answer");
     const next: Record<string, unknown> = {};
     for (const key of JOB_FACT_KEYS) if (current?.[key]) next[key] = current[key];
+    if (current?.timing === "this_year") next.timingYear = timingYearOf(current, jobPostedMs(record)) ?? now.getUTCFullYear();
     // What was read from the description, and what the site removed of it, stay as they are.
     const stored = { ...next, custom: { ...(current?.custom ?? {}), [tap.id]: tap.code },
       ...(current?.fromDescription ? { fromDescription: current.fromDescription } : {}),

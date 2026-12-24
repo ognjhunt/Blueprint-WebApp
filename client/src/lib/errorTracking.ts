@@ -28,7 +28,11 @@ interface BreadcrumbData {
   data?: Record<string, unknown>;
 }
 
+/** The most different errors one page reports: a broken page says enough with these, and each report is a request. */
+const REPORTS_PER_PAGE = 10;
+
 class ErrorTrackingService {
+  private reported = new Set<string>();
   private isInitialized = false;
   private environment: string = "development";
   private breadcrumbs: BreadcrumbData[] = [];
@@ -79,6 +83,8 @@ class ErrorTrackingService {
     window.addEventListener("error", (event) => {
       // Ignore errors from browser extensions
       if (event.filename?.includes("extension://")) return;
+      // The browser's notice that a resize was handled a frame later: harmless, and it can repeat without end.
+      if (event.message?.startsWith("ResizeObserver loop")) return;
 
       this.captureException(event.error || new Error(event.message), {
         tags: { type: "uncaught" },
@@ -136,6 +142,14 @@ class ErrorTrackingService {
       }
       console.log("Breadcrumbs:", this.breadcrumbs.slice(-5));
       console.groupEnd();
+    }
+
+    // Each error once a page, and a few at most, so one that repeats never spends the visitor's calls. The smoke test
+    // is asked for by hand and always goes.
+    if (!context.tags?.smoke_test) {
+      const key = `${error.name}\n${error.message}\n${error.stack?.split("\n").slice(0, 2).join("\n") ?? ""}`;
+      if (this.reported.has(key) || this.reported.size >= REPORTS_PER_PAGE) return;
+      this.reported.add(key);
     }
 
     // Send to our own API for logging

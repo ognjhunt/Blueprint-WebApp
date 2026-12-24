@@ -1467,6 +1467,29 @@ describe("inbound request: public-form payload contract", () => {
   });
 });
 
+// A plain hash of an email or a network address can be matched by trying them all, so the code an intake limit counts and
+// logs by is keyed with the server's secret. The code kept on the job is `clientIpHash` (`inbound-request-privacy-version`).
+describe("the code an intake limit counts an address by", () => {
+  it("is keyed, never a plain hash, in the line a limit logs", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { createHash, randomUUID } = await import("node:crypto");
+    const { server, baseUrl } = await startRouterServer();
+    const { logger } = await import("../logger");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined as never);
+    try {
+      const email = `${randomUUID()}@example.com`, statuses: number[] = [];
+      for (let i = 0; i < 4; i++) statuses.push((await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...buildPayload(`email-code-${randomUUID()}`, email), acceptedTerms: true }) })).status);
+      expect(statuses).toEqual([201, 201, 201, 429]);
+      const { dailyCapSubjectKey } = await import("../utils/dailyCapSubjectKey");
+      expect(warn).toHaveBeenCalledWith({ emailHash: dailyCapSubjectKey("intake-email", email) }, "Email address rate limit exceeded");
+      const plain = createHash("sha256").update(email).digest("hex").slice(0, 16);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(plain);
+    } finally { warn.mockRestore(); await stopServer(server); }
+  });
+});
+
 describe("an email it cannot send to", () => {
   function sitePayload(requestId: string, email: string) {
     return { ...buildPayload(requestId, email), accountSignup: false,

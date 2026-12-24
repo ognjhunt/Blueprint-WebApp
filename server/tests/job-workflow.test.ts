@@ -12,7 +12,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     authAdmin: { verifyIdToken: async (token: string) => {
       if (token === "ops-token") return { uid: "ops-user", email: "ops@example.test", role: "ops" };
       if (token === "ordinary-token") return { uid: "ordinary-user", email: "buyer@example.test" };
-      throw new Error("invalid token");
+      throw Object.assign(new Error("invalid token"), { code: "auth/argument-error" });
     } }, default: {} };
 });
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
