@@ -86,7 +86,7 @@ router.post("/", async (req, res) => {
     const timeout = failure.reason === "timeout";
     logger.warn({ event: "job_review_failed", timeout, ...failure }, "Job review unavailable");
     if (failure.reason === "quota" || failure.reason === "credits") tellOps("job_check_provider_exhausted",
-      `:rotating_light: Fullshift job check is down for every visitor: OpenAI says ${failure.reason}. Check the project's limit and billing.`);
+      `:rotating_light: Fullshift job check is down for every visitor: OpenAI says ${failure.reason}. Check the project's limits and credit at OpenAI.`);
     return res.sendStatus(timeout ? 504 : 503);
   }
   void check.finish({ advice });
