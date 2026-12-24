@@ -162,6 +162,13 @@ describe("build output", () => {
     }
   });
 
+  // Every page runs this one script before a press works. It was 214 kB while the visit counter pulled in the offer-terms
+  // code (159 kB without, 2026-12-24). A bigger one needs a reason: take what it needs from a small file of its own.
+  it("keeps the first script small", () => {
+    const entry = fs.readFileSync(distPath("index.html"), "utf8").match(/src="\/(assets\/index-[^"]+\.js)"/)?.[1];
+    expect(fs.statSync(distPath(entry!)).size).toBeLessThan(180_000);
+  });
+
   // The server sends these to a client that takes brotli (`serveStatic`), and Cloudflare passes them on as they are.
   it("writes a brotli copy beside every built script and stylesheet that brotli shrinks, which decompresses to the file", () => {
     const assets = distPath("assets");

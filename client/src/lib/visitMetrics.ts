@@ -1,4 +1,4 @@
-import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "./pilotOffers";
+import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "./offerKinds";
 import { isRobotKind } from "./robotKinds";
 import { getCsrfToken } from "./csrf";
 import { clearPixel, firePixel } from "./metaPixel";
