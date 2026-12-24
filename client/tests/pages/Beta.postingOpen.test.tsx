@@ -18,9 +18,9 @@ describe("the questions page, once a job can be posted", () => {
     render(<Beta />);
     const packet = screen.getByRole("region", { name: "Your job packet" });
     // A video is optional (owner, 2026-11-29).
-    // The simulation is built when a company asks and the job has a video (owner, 2026-11-28); a company cannot ask on a
-    // job without one (stress test 2026-11-29, lane J).
-    expect(packet).toHaveTextContent(/Your description and answers, a first look and any video you add\. With a video, a company can ask for a simulation\./);
+    // Simulation is switched off (owner, 2026-12-24): the packet names none.
+    expect(packet).toHaveTextContent(/Your description and answers, a first look and any video you add\./);
+    expect(packet).not.toHaveTextContent(/simulat/i);
     expect(packet).not.toHaveTextContent(/early trial|openly available/i);
     expect(packet).toHaveTextContent(/It does not certify performance or safety\./);
     expect(packet).not.toHaveTextContent(/proof|guarantee|which did best|AI robot/i);

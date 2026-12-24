@@ -1,3 +1,4 @@
+import { simulationOn } from "@/lib/simulationRequest";
 export type RobotFitVerdict = "fits" | "fits_spec" | "doesnt_fit" | "unknown";
 
 export type RobotFitView = {
@@ -25,7 +26,7 @@ export function isRobotFit(value: unknown): value is RobotFitView {
 }
 
 const GROUPS: Record<RobotFitVerdict, string> = {
-  fits: "Fit, with a clear arm path in the simulation of your site",
+  get fits() { return simulationOn() ? "Fit, with a clear arm path in the simulation of your site" : "Fit, with a clear arm path"; },
   fits_spec: "Fit on paper",
   doesnt_fit: "Ruled out",
   unknown: "Need more information",

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
+
+// The simulation's own page parts: it is switched off by default (owner, 2026-12-24).
+setSimulationOnForTests(true);
 
 const fit: RobotFitView = {
   route: "full", status: "completed", reason: null,

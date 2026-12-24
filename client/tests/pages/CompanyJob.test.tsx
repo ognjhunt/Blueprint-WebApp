@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, estimateInWords } from "@/lib/companyResponses";
 import { CompanySignInLinkFailure } from "@/lib/companySignInLink";
+import { setSimulationOnForTests } from "@/lib/simulationRequest";
 
 /**
  * The company's page for one job (package E, E3 and E5): the site's sentence, its answers, the country, the video
@@ -59,6 +60,10 @@ const NO_OFFER = { ok: true, status: 200, json: async () => ({ offer: null }) };
 beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
   url === "/api/site-worlds/pilot-offer" ? Promise.resolve(NO_OFFER) : fetchMock(url, init));
   auth.currentUser = { uid: "u1", email: "team@example.test" }; });
+
+// Most of these read the page's simulation parts, switched off by default (owner, 2026-12-24); the signed-out visitor's
+// page below is pinned as it reads by default.
+beforeEach(() => setSimulationOnForTests(true));
 
 describe("the company's page for one job", () => {
   it("shows the packet's parts and sends an answer with the recorded line", async () => {
@@ -488,6 +493,7 @@ describe("the company's page for one job", () => {
   });
 
   it("signs a visitor back into this job and fetches nothing while signed out", async () => {
+    setSimulationOnForTests(false);
     auth.currentUser = null;
     render(<CompanyJob />);
     // A tap on a public live job (owner, 2026-11-23): what the job holds, the one step to see it, and the way back here.
@@ -500,7 +506,7 @@ describe("the company's page for one job", () => {
     const sees = main.getByRole("list", { name: "What an approved company sees" });
     // A video is optional (owner, 2026-11-29): the gate promises one only when the job has it (stress test, finding C-4).
     expect(within(sees).getAllByRole("listitem").map(line => line.textContent)).toEqual(["The site's description of the job, and its video without sound when it has one",
-      "Its answers about weight, size, rate and hours", "A simulation of the site to open in your own tools, when one has been built"]);
+      "Its answers about weight, size, rate and hours"]);
     // The first look is the site's own (owner, 2026-11-25): the gate promises none.
     expect(screen.getByRole("main")).not.toHaveTextContent(/first look/i);
     // Owner, 2026-12-01: no line on how the approval email brings the company back; the form still carries this job.

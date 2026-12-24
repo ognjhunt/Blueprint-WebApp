@@ -8,6 +8,7 @@ import type { SimulationProof as SimulationProofView } from "@/lib/simulationPro
 // What it shares with the job page comes from modules every page that can load it already has (`Bare`, which reads
 // `@/lib/siteAnswer`), so downloading it on its own moves nothing else out of the job page's chunk.
 import { BareBack, BareMenu, BareRows } from "@/components/bare/Bare";
+import { simulationOn } from "@/lib/simulationRequest";
 import { isScopeNote, isTight, type AnswerBasis, type AnswerCheck, type AnswerEvidence, type AnswerRobot,
   type SiteAnswer as SiteAnswerView } from "@/lib/siteAnswer";
 import { calendarDateInWords } from "@/lib/dateWords";
@@ -17,7 +18,8 @@ export const ROBOT_NOT_SOFTWARE = "This is the first look: it looks at the robot
 
 const BASIS_WORDS: Readonly<Record<AnswerBasis, string>> = {
   site_measured: "you measured this", site_stated: "you told us", video_observed: "seen in your video",
-  video_estimate: "estimated from your video", scene_measured: "sized in a simulation of your site",
+  video_estimate: "estimated from your video",
+  get scene_measured() { return simulationOn() ? "sized in a simulation of your site" : "sized from your video"; },
 };
 
 function SourceLink({ href, children }: { href: string; children: ReactNode }) {
@@ -36,7 +38,7 @@ function checkRow(check: AnswerCheck, robot: AnswerRobot) {
   const tight = check.outcome === "pass" && isTight(check) ? " · only just enough" : "";
   let figures: string;
   if (check.need === undefined && check.has === undefined) figures = check.text;
-  else if (check.key === "reach" && check.basis === "scene_measured") figures = `checked in a simulation of your site${check.has ? ` · reaches ${check.has}` : ""}`;
+  else if (check.key === "reach" && check.basis === "scene_measured") figures = `${simulationOn() ? "checked in a simulation of your site" : "checked from your video"}${check.has ? ` · reaches ${check.has}` : ""}`;
   else if (check.key === "reach" && check.measure === "height") figures = [check.need && `needs ${check.need}`, check.has && `working height ${check.has}`].filter(Boolean).join(" · ") || check.text;
   else if (check.key === "reach") figures = [check.need && `needs ${check.need}`, check.has && `reaches ${check.has}`].filter(Boolean).join(" · ") || check.text;
   // A pass needs at most the top of the range; a check not settled says the whole range that straddles the rating.
@@ -108,7 +110,7 @@ export function SiteAnswerDetail({ answer, robotCheck, screen, onBack }: {
     ...(pick.evidence.length ? [] : [{ key: "no-evidence", label: "Used for jobs like this", value: "We found no documented use of this robot on this kind of job." }]),
     ...(answer.approach ? [{ key: "approach", label: "How it would be run", value: APPROACH_WORDS[answer.approach.kind] }] : []),
     // What the scene rebuilt from the video showed about this robot.
-    ...(robotCheck ? [{ key: "scene", label: "In the simulation", value: robotCheck.line }] : []),
+    ...(robotCheck && simulationOn() ? [{ key: "scene", label: "In the simulation", value: robotCheck.line }] : []),
     // The server's note when the site's own measurement outranks the scene: on this screen whatever leads.
     ...(answer.sceneNote ? [{ key: "scene-note", value: answer.sceneNote }] : []),
     { key: "robot-not-software", value: ROBOT_NOT_SOFTWARE },
