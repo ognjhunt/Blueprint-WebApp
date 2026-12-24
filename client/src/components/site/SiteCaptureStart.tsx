@@ -918,6 +918,21 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     const read = jobKindFromWords(box.value);
     if (read !== kindNow.current) { setKind(read); retainDraftNow.current(); }
   }
+  /** The box's words changed: everything the form shows from them follows. */
+  function readWords(box: HTMLTextAreaElement) {
+    const length = box.value.trim().length;
+    setFromLink(false);
+    setTaskLength(length, box.value);
+    const total = composedLength(length, endsSentence(box.value), detailsNow.current, kindNow.current);
+    readKindLater(box);
+    if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
+    else if (taskError) setTaskError(null);
+  }
+  // Typed before the page's script ran: no change event told the form, which went on as if the box were empty.
+  useLayoutEffect(() => {
+    const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
+    if (box?.value.trim() && box.value !== taskWordsNow.current) readWords(box);
+  }, []);
   const fields = jobDetailFields(kind);
   const hints = jobDetailHints(kind, example);
   // The estimate's numbers (owner, 2026-12-16): the example's until the person changes a box, kept in this browser only
@@ -1992,12 +2007,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                   measuredTyping.current = true;
                   measure("job_typing");
                 }
-                setFromLink(false);
-                setTaskLength(length, event.currentTarget.value);
-                const total = composedLength(length, endsSentence(event.currentTarget.value), detailsNow.current, kindNow.current);
-                readKindLater(event.currentTarget);
-                if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
-                else if (taskError) setTaskError(null);
+                readWords(event.currentTarget);
               }}
               placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>

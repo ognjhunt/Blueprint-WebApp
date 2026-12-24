@@ -192,7 +192,8 @@ export function carryArrivalTagsOnLinks(): void {
     if (next !== href) {
       const url = new URL(next);
       if (href === "/post") checkDestination(url);
-      anchor.setAttribute("href", url.toString());
+      // The short address: a press is measured by the page its link names (`visitMetrics.ts`, `clickTarget`).
+      anchor.setAttribute("href", url.pathname + url.search + url.hash);
     }
   };
   for (const type of ["pointerover", "focusin", "touchstart", "click"]) {

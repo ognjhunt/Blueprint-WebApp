@@ -3,6 +3,8 @@
  * a press made before the typing pause.
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 
@@ -126,4 +128,29 @@ it.each([
   expect(sent()).toEqual([]);
   expect(screen.getByText(/Basic estimate only/).textContent).toContain(`“${refused}”`);
   expect(screen.getByText(/Basic estimate only/).textContent).not.toContain("We pack boxes all day.");
+});
+
+// The box is in the built page and takes typing before the page's script runs. The words stayed on screen but the form went
+// on as if the box were empty: a press then asked for the job that was already in it.
+it("checks the words typed before the page's script ran", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(<SiteCaptureStart />);
+  const typed = box();
+  typed.value = FULL;
+  const mismatch = vi.fn();
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  await act(async () => { root = hydrateRoot(container, <SiteCaptureStart />, { onRecoverableError: mismatch }); });
+  await settle();
+  try {
+    expect(mismatch).not.toHaveBeenCalled();
+    expect(box()).toBe(typed);
+    expect(typed.value).toBe(FULL);
+    await press("Check my job");
+    await settle();
+    expect(sent()).toEqual([{ task: FULL, source: "post" }]);
+    expect(document.body.textContent).not.toContain("Describe your job first");
+  } finally {
+    act(() => root?.unmount());
+    container.remove();
+  }
 });
