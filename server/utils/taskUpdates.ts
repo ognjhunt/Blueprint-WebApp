@@ -829,11 +829,11 @@ export function startTaskUpdateRecovery() {
       try { await deliverOne(due.id); }
       catch {
         reportFailure();
-        // Set it aside for a while, so the ones after it are not kept waiting behind it.
+        // Set it aside for a while, so the ones after it are not kept waiting behind it. If that fails too, go on anyway.
         await store.runTransaction(async tx => {
           const row = (await tx.get(due.ref)).data() as RecordData | undefined;
           if (row?.delivery) tx.update(due.ref, { deliverAt: Date.now() + 5 * 60_000 });
-        });
+        }).catch(reportFailure);
       }
     }
   }

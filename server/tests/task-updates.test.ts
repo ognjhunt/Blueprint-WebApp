@@ -916,6 +916,32 @@ it("recovers up to twenty due letters in one pass", async () => {
   } finally { await stopRecovery(); vi.useRealTimers(); }
 });
 
+it("goes on to the next letter when a bad one cannot even be set aside", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  await requestUpdate(request, "one");
+  await requestUpdate({ ...request, email: "second@example.test" }, "two");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  const saved = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+  await vi.waitFor(() => expect(saved().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  const [first, second] = saved();
+  state.docs.set(first[0], { ...first[1], deliverAt: 1 });
+  state.docs.set(second[0], { ...second[1], deliverAt: 2 });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+  const run = sharedFakeFirestore.runTransaction.bind(sharedFakeFirestore);
+  const broken = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation(callback => run(tx => callback({ ...tx,
+    get: async (ref: any) => { if (first[0].endsWith(ref.id)) throw new Error("contention"); return tx.get(ref); } } as any)));
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), 5000);
+    expect(send.mock.calls[0][0].to).toBe("second@example.test");
+  } finally { await stopRecovery(); vi.useRealTimers(); broken.mockRestore(); }
+});
+
 it("takes a description typed over two lines as one line, and verifies the code sent for it", async () => {
   const typed = { ...request, task: "Stack sealed cases.\nWrap each pallet." };
   expect((await post("request", typed)).status).toBe(202);
