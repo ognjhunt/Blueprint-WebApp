@@ -76,6 +76,8 @@ type RecordData = {
   returnedAt?: number;
   updates?: { key: string; at: number; channel: DispatchChoice["channel"] }[];
   researchFailed?: string[];
+  // Offers and reports whose send ended without an answer. They may have arrived.
+  unconfirmed?: string[];
   invitations?: Invitation[];
   // Staff still have to be told that this request asked to meet.
   noticeAt?: number; noticeTries?: number;
@@ -141,6 +143,8 @@ function active(row?: RecordData): row is Subscription {
 type Delivery = {
   key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
   issue?: string; lock?: string; purpose?: "welcome" | "manage";
+  // Which offer or report was tried, whether a try is in flight, and whether one ever went unanswered.
+  about?: string; inFlight?: boolean; unsure?: boolean;
 };
 type Letter = {
   research?: { choice: DispatchChoice; preview: string };
@@ -612,6 +616,8 @@ export async function readMatch(token: string) {
   });
 }
 
+const unanswered = (row: { unconfirmed?: string[] }, key: string) => [...(row.unconfirmed ?? []), key].slice(-20);
+
 function markSent(row: Subscription, key: string, link?: ReviewLink) {
   const reviews = (row.reviews ?? []).filter(item => item.until > Date.now());
   if (link) reviews.push(link);
@@ -628,7 +634,8 @@ async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: Re
   if (row.sent.includes(update.key) && !ended) return null;
   const subject = subjectFor(request);
   const text = update.text;
-  return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
+  return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key,
+    ...(row.unconfirmed?.includes(update.key) ? { mayHaveArrived: true as const } : {}), preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
 }
 
 // The live site with no way to send private mail: a test inbox is on, or email is not set up.
@@ -671,10 +678,11 @@ export async function reviewChange(id: string, change: Change, approval?: string
       }
       const text = appendCommercialEmailFooter({ email: request.email, scope: "optional_updates",
         text: body + "\n\n" + stopLine(id, row.nonce) });
-      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, invitation, reportLink, match: { change, preview, link } }, now, design),
+      // Its own key for each approval: the body carries new private links, and the provider refuses a reused key with a new body.
+      tx.update(ref, { ...await enqueue(id, randomBytes(24).toString("hex"), { subject, text, invitation, reportLink, match: { change, preview, link } }, now, design),
         lastReview: { by: digest(reviewer), at: now, preview } });
     }
-    return { subject, text: update.text, preview };
+    return { subject, text: update.text, preview, ...(update.mayHaveArrived ? { mayHaveArrived: true as const } : {}) };
   });
   if (approval && result) await dispatch(id);
   return result;
@@ -704,7 +712,8 @@ export async function deliverOne(id: string) {
     if (!row?.delivery || row.deliverAt === undefined || row.deliverAt > Date.now()) return;
     const { delivery } = row;
     if (!currentVersion(row) || delivery.until <= Date.now()) {
-      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true, welcomeRetry:true} : {}) });
+      tx.set(ref, { ...clearLetter(row), ...(delivery.purpose === "welcome" ? {welcomeFailed:true, welcomeRetry:true} : {}),
+        ...(delivery.about && (delivery.unsure || delivery.inFlight) ? { unconfirmed: unanswered(row, delivery.about) } : {}) });
       return;
     }
     const { key, sealed } = delivery;
@@ -727,7 +736,9 @@ export async function deliverOne(id: string) {
       tx.set(ref, { ...welcomed(clearLetter(row)), ...(active(row) ? delivered(row, letter, match?.key, research?.key) : {}) });
       return;
     }
-    tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1 } });
+    const about = match?.key ?? research?.key;
+    tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1,
+      inFlight: true, ...(about ? { about } : {}) } });
     return { mail, key, changeKey: match?.key, reviewed: letter.match, letter, reportKey: research?.key };
   });
   if (!claim) return;
@@ -756,10 +767,11 @@ export async function deliverOne(id: string) {
       return;
     }
     const welcome = row.delivery.purpose === "welcome";
+    const unsure = !result.sent && (row.delivery.unsure || (result.failure !== "transient" && result.failure !== "permanent"));
     const next = Date.now() + Math.min(30_000 * 2 ** row.delivery.attempts, 4 * HOUR);
     if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < (welcome ? WELCOME : OTHER).attempts
       && next < row.delivery.until) {
-      tx.update(ref, { deliverAt: next });
+      tx.update(ref, { deliverAt: next, delivery: { ...row.delivery, inFlight: false, unsure: !!unsure } });
       return;
     }
     let final = clearLetter(row);
@@ -774,9 +786,10 @@ export async function deliverOne(id: string) {
     }
     if (final.status !== "pending") {
       if (result.sent) Object.assign(final, delivered(final, claim.letter, claim.changeKey, claim.reportKey));
-      // Only a send the provider may have refused or taken is closed. One that never reached it can be approved again.
-      else if (result.failure !== "transient" && claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
-      else if (result.failure !== "transient" && claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
+      // Only a refusal closes it. Anything else can be approved again, and says so if the first may have arrived.
+      else if (result.failure === "permanent" && claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
+      else if (result.failure === "permanent" && claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
+      else if (unsure && (claim.changeKey ?? claim.reportKey)) final.unconfirmed = unanswered(final, (claim.changeKey ?? claim.reportKey)!);
     }
     tx.set(ref, final);
   });
@@ -908,7 +921,7 @@ async function researchPreview(tx: FirebaseFirestore.Transaction, id: string, ro
     })) return;
   }
   const html = renderNote(message.note);
-  return { key, subject: message.subject, text: message.text, note:message.note, html, preview: digest([id, reviewVersion(row), choice, message, html]) };
+  return { key, ...(row.unconfirmed?.includes(key) ? { mayHaveArrived: true as const } : {}), subject: message.subject, text: message.text, note:message.note, html, preview: digest([id, reviewVersion(row), choice, message, html]) };
 }
 
 export async function reviewReport(id: string, choice: DispatchChoice, approval?: { preview: string; reviewer: string }) {
@@ -928,7 +941,7 @@ export async function reviewReport(id: string, choice: DispatchChoice, approval?
         "\n\nThis private link works once for 24 hours. Don’t forward it. You can stop progress updates separately with your stop code." : draft.text;
       const text = appendCommercialEmailFooter({ email: r.email, scope: "optional_updates", text: body + "\n\n" + stopLine(id, row.nonce) });
       const letter = { subject: draft.subject, text, reportLink: access?.link, research: { choice, preview: draft.preview } };
-      tx.update(ref, { ...await enqueue(id, row.nonce, letter, now, {note:draft.note,access:access?.url,stop:stopCode(id,row.nonce)}),
+      tx.update(ref, { ...await enqueue(id, randomBytes(24).toString("hex"), letter, now, {note:draft.note,access:access?.url,stop:stopCode(id,row.nonce)}),
         lastReview: { by: digest(approval.reviewer), at: now, preview: draft.preview } });
     }
     return draft;

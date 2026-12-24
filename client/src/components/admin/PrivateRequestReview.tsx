@@ -31,7 +31,7 @@ type Row = UpdateTask & {
   failed: number;
 };
 type Page = { rows: Row[]; cursor: string | null };
-type Preview = { subject: string; text: string; preview: string; change: object };
+type Preview = { subject: string; text: string; preview: string; change: object; mayHaveArrived?: boolean };
 
 function condition(c?: Criterion) {
   if (!c) return "No condition given";
@@ -245,6 +245,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
           </form>
           {preview && <div className="bare-group">
             <strong>{preview.subject}</strong><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{preview.text}</p>
+            {preview.mayHaveArrived && <p><strong>An earlier try to send this may have reached them.</strong></p>}
             <p>Stop and unsubscribe instructions will be added. Check the actual work, location and conditions before sending.</p>
             <button className="bare-quiet-button" type="button" disabled={busy} onClick={() =>
               void run("send", { id: row.id, change: preview.change, preview: preview.preview, comparableWork: true })}>

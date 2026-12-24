@@ -1830,3 +1830,30 @@ it.each([
     expect(await reviewChange(id, change)).not.toBeNull();
   } finally { clock.mockRestore(); }
 });
+
+it.each(["the worker was down for the rest of the hour", "every try ends the same way"])(
+  "gives a second approval its own key and says the first may have arrived when %s", async how => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  expect(preview).not.toHaveProperty("mayHaveArrived");
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(record()[1].delivery).toMatchObject({ attempts: 1 }));
+  await vi.waitFor(() => expect(record()[1].deliverAt).toBeGreaterThan(Date.now()));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + (how.startsWith("the worker") ? 7200000 : 0));
+  try {
+    await retryUntilDropped(id, clock);
+  } finally { clock.mockRestore(); }
+  expect(record()[1]).not.toHaveProperty("failed");
+  const again = await reviewChange(id, change);
+  expect(again).toMatchObject({ mayHaveArrived: true });
+  const first = send.mock.calls[0][0].idempotencyKey;
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  await reviewChange(id, change, again!.preview, "staff");
+  await vi.waitFor(() => expect(record()[1].delivery).toBeUndefined());
+  expect(send.mock.calls[0][0].idempotencyKey).not.toBe(first);
+});
