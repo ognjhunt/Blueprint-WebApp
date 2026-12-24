@@ -56,8 +56,10 @@ it("keeps the visitor, the session and its ad across a page load", async () => {
   const before = await load();
   expect(before).toMatchObject({ sent: 0, headers: {} });
   expect(post).toHaveBeenCalledOnce();
-  expect(JSON.parse(String(post.mock.calls[0][1].body))).toMatchObject({ name: "page_view", visitor, session,
-    tags: { ad: "120252725030760564" } });
+  // One request, with the visit's fields once and its one event.
+  const { events, ...visit } = JSON.parse(String(post.mock.calls[0][1].body));
+  expect(visit).toMatchObject({ visitor, session, tags: { ad: "120252725030760564" } });
+  expect(events).toEqual([expect.objectContaining({ name: "page_view" })]);
 });
 
 it("still removes the identifiers, having sent nothing, when an older untold account is signed in", async () => {

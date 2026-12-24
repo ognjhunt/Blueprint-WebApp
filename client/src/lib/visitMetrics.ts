@@ -181,14 +181,17 @@ type Details = Pick<ClientMeasurement, "activeMs" | "depth" | "target" | "x" | "
 // One request carries many events, so one record is stored for them. Active time, scroll and plain clicks wait for the
 // next flush. A page view and every step a form reports go at once and take whatever is waiting with them.
 const WAITS = new Set<ClientEventName>(["active_time", "scroll", "click"]);
-const BATCH = 20, MAX_ACTIVE_MS = 60000, FIRST_FLUSH = 15000, FLUSH_EVERY = 60000;
+const BATCH = 20, MAX_ACTIVE_MS = 60000, BEAT = 15000, BEATS_PER_FLUSH = 4;
+// `at` is on the page's own clock, which a change of the device's time cannot move.
 type Queued = ClientMeasurement & { at: number; staff: boolean };
 let queue: Queued[] = [];
+// The page is closed, or kept only for the back button.
+let closed = false;
 // Events share a request only if everything about the visit but the page is the same.
 const visitKey = (e: Queued) => JSON.stringify([e.marketing, e.replay, e.visitor, e.session, e.returning, e.device, e.tags, e.staff]);
 
 function enqueue(event: ClientMeasurement) {
-  const item = { ...event, at: Date.now(), staff: internalBrowser() };
+  const item = { ...event, at: performance.now(), staff: internalBrowser() };
   // One summed time and one deepest scroll for each page.
   const same = (item.name === "active_time" || item.name === "scroll") &&
     queue.find(e => e.name === item.name && e.page === item.page && visitKey(e) === visitKey(item));
@@ -228,14 +231,16 @@ async function transmit(batch: Queued[]) {
     // Asked again as the queue leaves: a no, a privacy signal or a staff sign-in since then drops it.
     if (staff !== internalBrowser() || (staffDocument && !staff)) return;
     if (window.__fullshiftPrivateEdit || !choices.analytics || (visit.replay && !choices.replay)) return;
+    const now = performance.now();
     const response = await fetch("/api/measurement", {
       method: "POST", credentials: "same-origin", referrerPolicy: "no-referrer", keepalive: true,
       headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
       body: JSON.stringify({ ...visit, marketing: visit.marketing && choices.marketing, id: flush,
         events: batch.map(({ id, name, page, activeMs, depth, target, x, y, at }) => ({ id, name,
-          ageMs: Math.max(0, Date.now() - at), ...(page !== visit.page ? { page } : {}), activeMs, depth, target, x, y })) }),
+          ageMs: Math.max(0, Math.round(now - at)), ...(page !== visit.page ? { page } : {}), activeMs, depth, target, x, y })) }),
     }).catch(() => undefined);
-    if (response && response.status !== 403 && response.status < 500) return;
+    // A closing page is told its last request failed, though it arrives. Repeating it would double every visit's last flush.
+    if (response ? response.status !== 403 && response.status < 500 : closed) return;
     refresh = response?.status === 403;
   }
 }
@@ -292,7 +297,7 @@ export function installVisitMetrics(): (() => void) | undefined {
   let arrival: MeasureSource | undefined, staff = false;
   let mayCaptureLanding = measurementConfig().metaClickMatching;
   let clickExpiry: number | undefined;
-  let flushDue = Date.now() + FIRST_FLUSH;
+  let beats = 0;
   function clearClick() {
     window.clearTimeout(clickExpiry);
     mayCaptureLanding = false;
@@ -318,8 +323,11 @@ export function installVisitMetrics(): (() => void) | undefined {
   function addTime() {
     const now = Date.now();
     const activeMs = Math.min(ACTIVE_IDLE, Math.max(0, Math.min(now, latestActivity + ACTIVE_IDLE) - measuredAt));
+    // Beats come every 15 seconds, so after half an hour without one the device slept and that visit is over. Its last
+    // seconds would be filed as a new visit that nobody made.
+    const slept = now - measuredAt >= SESSION_IDLE;
     measuredAt = now;
-    if (analytics && page && activeMs > 0) record("active_time", page, { activeMs });
+    if (analytics && page && activeMs > 0 && !slept) record("active_time", page, { activeMs });
   }
   function sync() {
     const next = measurementPage(), choices = currentChoices();
@@ -388,8 +396,9 @@ export function installVisitMetrics(): (() => void) | undefined {
   }
   function visibility() {
     sync();
-    if (document.hidden) { addTime(); send(true); }
-    else resume(Date.now());
+    // A page is reported hidden just after it closes. That millisecond of time would be a request of its own.
+    if (document.hidden) { if (!closed) addTime(); send(true); }
+    else { closed = false; resume(Date.now()); }
   }
   function clicked(event: MouseEvent) {
     activity();
@@ -417,10 +426,15 @@ export function installVisitMetrics(): (() => void) | undefined {
   function tick() {
     sync();
     if (!document.hidden) addTime();
-    // A second's grace, so a timer that fires a moment early does not wait for the next one.
-    if (Date.now() >= flushDue - 1000) { send(); flushDue = Date.now() + FLUSH_EVERY; }
+    // The first beat is 15 seconds after the page opens, then every fourth one is a minute on.
+    if (beats++ % BEATS_PER_FLUSH === 0) send();
   }
-  function leave() { clearClick(); if (!document.hidden) addTime(); send(true); }
+  function leave() {
+    clearClick();
+    if (!document.hidden) addTime();
+    closed = true;
+    send(true);
+  }
   installed = true;
   sync();
   window.addEventListener(CHOICES_CHANGED, sync);
@@ -435,11 +449,12 @@ export function installVisitMetrics(): (() => void) | undefined {
   document.addEventListener("keydown", activity);
   document.addEventListener("click", clicked, true);
   window.addEventListener("scroll", scrolled, { passive: true });
-  const interval = window.setInterval(tick, 15000);
+  const interval = window.setInterval(tick, BEAT);
   return () => {
     installed = false;
     staffDocument = false;
     queue = [];
+    closed = false;
     clearClick();
     clearInterval(interval);
     window.removeEventListener(CHOICES_CHANGED, sync);

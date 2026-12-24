@@ -175,7 +175,7 @@ it("keeps an actual consented landing click in memory for conversion requests on
   navigate("/?fbclid=" + id);
   const at = Date.now();
   const href = location.href;
-  vi.stubGlobal("performance", { timeOrigin: at, getEntriesByType: () => [{ type: "navigate", name: href }] });
+  vi.stubGlobal("performance", { now: () => 0, timeOrigin: at, getEntriesByType: () => [{ type: "navigate", name: href }] });
   stop = installVisitMetrics();
   expect(measurementHeaders("conversion")).toEqual({});
   saveChoices({ ...declined, analytics: true, marketing: true });
@@ -196,7 +196,7 @@ it("keeps an actual consented landing click in memory for conversion requests on
 it.each(["reload", "expired", "staff", "duplicate", "gpc", "dnt", "disabled"])("omits click matching for %s", scenario => {
   config.metaClickMatching = scenario !== "disabled";
   navigate("/?fbclid=CaseSensitive_1234567890" + (scenario === "duplicate" ? "&fbclid=CaseSensitive_1234567891" : ""));
-  vi.stubGlobal("performance", { timeOrigin: Date.now() - (scenario === "expired" ? 1800000 : 0),
+  vi.stubGlobal("performance", { now: () => 0, timeOrigin: Date.now() - (scenario === "expired" ? 1800000 : 0),
     getEntriesByType: () => [{ type: scenario === "reload" ? "reload" : "navigate", name: location.href }] });
   if (scenario === "staff") document.cookie = "fs_staff_qa=fixture";
   if (scenario === "gpc") Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: true });
@@ -400,13 +400,151 @@ describe("one request for each flush", () => {
     await open();
     for (let second = 1; second <= 90; second++) {
       if (second % 5 === 0) type();
-      // A late timer: the minute's flush falls one tick later.
-      if (second === 75) vi.setSystemTime(Date.now() - 2000);
+      // Late beats, as on a busy phone: the minute's flush holds more than a minute.
+      if (second === 40) vi.setSystemTime(Date.now() + 13000);
       await vi.advanceTimersByTimeAsync(1000);
     }
     await leave();
     const sent = events().filter(e => e.name === "active_time").map(e => e.activeMs);
-    expect(sent).toEqual([15000, 60000, 13000]);
+    expect(sent).toEqual([15000, 60000, 28000]);
+  });
+
+  it("leaves with one request, though the browser reports the page hidden just after closing it", async () => {
+    await open();
+    await vi.advanceTimersByTimeAsync(4000);
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(2);
+    hide(true); await settle();
+    expect(names()).toEqual([["page_view"], ["active_time"]]);
+    // Back from the browser's page cache: time counts again.
+    hide(false); window.dispatchEvent(new Event("pageshow"));
+    await vi.advanceTimersByTimeAsync(3000);
+    await leave();
+    expect(events().at(-1)).toMatchObject({ name: "active_time", activeMs: 3000 });
+  });
+
+  it("does not send its last flush again when the browser calls it failed because the page closed", async () => {
+    await open();
+    await vi.advanceTimersByTimeAsync(4000);
+    // What a closing page sees, though the request arrives.
+    post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await leave();
+    expect(names()).toEqual([["page_view"], ["active_time"]]);
+    // On a page still open the same error is a lost answer, and the repeat carries the same id.
+    hide(false);
+    post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    measure("check_clicked"); await settle();
+    const [, , first, second] = requests();
+    expect(second).toEqual(first);
+  });
+
+  it("asks again about each choice as a flush leaves", async () => {
+    saveChoices({ analytics: true, marketing: true, replay: true });
+    document.body.innerHTML = "<button>go</button>";
+    stop = installVisitMetrics(); await settle();
+    expect(requests()[0]).toMatchObject({ marketing: true, replay: true });
+    // Playback turned off and on again: what waited under the first yes is not sent under the second.
+    press();
+    saveChoices({ analytics: true, marketing: true, replay: false });
+    saveChoices({ analytics: true, marketing: true, replay: true });
+    await leave();
+    expect(events().filter(e => e.name === "click")).toEqual([]);
+    hide(false);
+    // Advertising turned off: the visit is still counted, and says so.
+    press();
+    localStorage.setItem(CHOICES_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(CHOICES_KEY)!), marketing: false }));
+    await leave();
+    expect(events().filter(e => e.name === "click")).toEqual([expect.objectContaining({ marketing: false, replay: true })]);
+  });
+
+  it("never puts two visits in one request, or one visit's time on another", async () => {
+    await open();
+    const first = visit().session;
+    await vi.advanceTimersByTimeAsync(20000);
+    press(); hide(true); await settle(); hide(false);
+    const sent = requests().length;
+    await vi.advanceTimersByTimeAsync(10000); type();
+    press();
+    // The visit ends with its queue still waiting, as when its session has run out.
+    sessionStorage.clear();
+    await vi.advanceTimersByTimeAsync(10000);
+    press(); await leave();
+    const second = visit().session;
+    expect(second).not.toBe(first);
+    const flushes = requests().slice(sent);
+    expect(flushes.map(body => body.session)).toEqual([first, second]);
+    expect(events().filter(e => e.name === "click").map(e => e.session)).toEqual([first, first, second]);
+    const time = (session: string) => events().filter(e => e.session === session).reduce((sum, e) => sum + (e.activeMs ?? 0), 0);
+    expect(time(first) + time(second)).toBe(40000);
+    expect(time(first)).toBe(30000);
+  });
+
+  it("keeps time held over for the next request on the page it was spent on", async () => {
+    await open();
+    for (let second = 1; second <= 70; second++) {
+      if (second % 5 === 0) type();
+      if (second === 40) vi.setSystemTime(Date.now() + 13000);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    // 83 seconds on Home: 15 sent, 60 go now and 8 wait.
+    navigate("/jobs");
+    await vi.advanceTimersByTimeAsync(3000);
+    await leave();
+    const time = (page: string) => events().filter(e => e.page === page).map(e => e.activeMs).filter(Boolean);
+    expect(time("home")).toEqual([15000, 60000, 8000]);
+    expect(time("jobs")).toEqual([3000]);
+  });
+
+  it("sends nothing again after a no that came between the first try and the second", async () => {
+    await open();
+    post.mockImplementationOnce(async () => { saveChoices(declined); return { status: 503 }; });
+    measure("check_clicked"); await settle();
+    expect(requests()).toHaveLength(2);
+  });
+
+  it("keeps its minute, and each event's age, when the device's clock is changed", async () => {
+    await open();
+    // A choice made a while ago: one made this minute does not count once the clock is behind it.
+    localStorage.setItem(CHOICES_KEY, JSON.stringify({ ...declined, analytics: true, until: Date.now() + 86400000 }));
+    await vi.advanceTimersByTimeAsync(20000);
+    press();
+    vi.setSystemTime(Date.now() - 3600000);
+    await vi.advanceTimersByTimeAsync(55000);
+    expect(events().find(e => e.name === "click")!.ageMs).toBe(55000);
+    press();
+    vi.setSystemTime(Date.now() + 3 * 3600000);
+    await leave();
+    expect(events().filter(e => e.name === "click").at(-1)!.ageMs).toBe(0);
+  });
+
+  it("starts no new visit from a tab that slept for hours", async () => {
+    await open();
+    await vi.advanceTimersByTimeAsync(20000);
+    press();
+    const { session } = visit();
+    // Nothing runs while the device sleeps. The next beat finds a clock three hours on.
+    vi.setSystemTime(Date.now() + 3 * 3600000);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(events().find(e => e.name === "click")!.session).toBe(session);
+    expect(new Set(events().map(e => e.session))).toEqual(new Set([session]));
+    // Somebody comes back to it: that is a new visit, and it starts with a page view.
+    press(); await leave();
+    const later = events().filter(e => e.session !== session);
+    expect(later[0].name).toBe("page_view");
+  });
+
+  it("gives events that happened together the same age", async () => {
+    await open();
+    press(); press(); press();
+    await vi.advanceTimersByTimeAsync(5000);
+    const clock = vi.spyOn(performance, "now");
+    const start = performance.now();
+    let reads = 0;
+    clock.mockImplementation(() => start + reads++);
+    measure("check_clicked"); await settle();
+    clock.mockRestore();
+    const ages = events().filter(e => e.name === "click").map(e => e.ageMs);
+    expect(new Set(ages).size).toBe(1);
   });
 
   it("repeats a failed flush exactly, so the server can count it once", async () => {
