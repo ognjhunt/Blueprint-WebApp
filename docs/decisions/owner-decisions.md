@@ -23,6 +23,50 @@ both sentences, the owner answered "Approve the new sentence".
   job already.
 - **Nobody is asked to agree again**, and no email is sent.
 
+## 2026-12-24: a robot station reports any trouble, and the site notices silence (owner)
+
+The owner asked for Station to "monitor/analyze for ANY scenario that is realistic
++ understand who to notify, when, how" and to send what it collects to the website.
+Fleet knew only about camera trouble, and a station that lost its power or its
+network looked the same as a quiet one.
+
+- **Any trouble:** a paired station sends what is wrong, since when, whether
+  somebody has it and whether work is held (`POST /api/fleet/watch`). Fleet shows
+  a card for each station that needs somebody, worst first, and folds the rest into
+  one line when there are more than three. A card is green only when nothing at all
+  is known to be wrong, in the trouble, the held units, the robot, the cameras or
+  the last check. A report older than three minutes never counts as fine: Fleet says
+  "Status unavailable", and still says what was wrong in it. A camera hold that no
+  later camera report cleared still counts for a day, as "Camera review not
+  finished".
+- **Emails** go only to people who turned alerts on: for new danger or trouble that
+  needs somebody now, when a person must say that work may count again, and when
+  nothing urgent is left. A new danger goes at once. The same danger again goes at
+  most every 15 minutes. All others, but those about silence, share four an hour for
+  one station. One that finds no room, or does not get through, waits and is told
+  later if it still holds.
+  Trouble that can wait until later today is on the page only. Trouble that the
+  station's camera reports show as a hold is told by the camera emails alone.
+- **Silence:** when a station that is in a shift has not sent any report for 20
+  minutes, the site says so once by email, with the trouble in the last report, and
+  once more when it is back. It stays quiet after the shift, for a disconnected
+  station, and for one that never said when its shift ends. Fleet shows a station
+  that stopped outside its shift as "Not in a shift", which needs nobody unless
+  something was wrong in its last report. While the site itself takes no reports
+  nobody is called silent, and after that every station first gets five minutes to
+  report.
+- **A viewer** (the site) sees and is emailed any danger, and trouble the site can
+  act on, by name. The rest is "Equipment issue under review", without the
+  cameras or the checks. The page says the same when only a camera or a check is wrong.
+- **Shift facts** in Fleet: units good without help, how often somebody stepped in,
+  where the time went, how fast work came back and what is held. What nobody
+  recorded says "not known", never 0.
+- **What is kept** is fixed words, counts and times. A kind of trouble the site does
+  not know shows as "Other trouble", and its word is not kept.
+- **Unchanged:** camera reports and their emails, who can be given access, and what
+  a job's shift report may hold. The site never stops or restarts a robot, and
+  Fleet is not an alarm: every email says to use local emergency procedures.
+
 ## 2026-12-24: simulation is not a focus; a video is only to look at (owner)
 
 Asked whether companies should still open a simulation built from a site's

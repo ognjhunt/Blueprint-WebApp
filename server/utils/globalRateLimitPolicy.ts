@@ -9,7 +9,7 @@ import { createRateLimitRedisStore } from "./rate-limit-redis";
  * Pipeline calls from one address, and Fleet pages and stations call on a timer. Fleet's pairing routes take a short code,
  * so they stay on the ordinary limit. Paths are below the `/api` mount.
  */
-const SIGNED_BULK_ROUTES = [/^\/self-capture\/uploads\/[^/]+\/parts(?:\/|$)/i, /^\/company-media\//i, /^\/internal\//i, /^\/fleet\/(?:stations|live|shifts|submit)\/?$/i];
+const SIGNED_BULK_ROUTES = [/^\/self-capture\/uploads\/[^/]+\/parts(?:\/|$)/i, /^\/company-media\//i, /^\/internal\//i, /^\/fleet\/(?:stations|live|shifts|submit|watch)\/?$/i];
 
 export function isSignedBulkRoute(pathname: string) {
   return SIGNED_BULK_ROUTES.some((route) => route.test(pathname));

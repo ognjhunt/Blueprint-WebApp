@@ -1050,7 +1050,29 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 .site-fleet .camera-alerts summary::-webkit-details-marker { display: none; }
 .site-fleet .camera-alerts[open] { width: 100%; }
 .bare-screen .site-fleet .camera-alerts p { margin: 10px 0; }
-.fleetStatus:is([data-status='Review hold'], [data-status='Check camera feed']) { color: #a03316; }
+.camera-card[data-tone="off"] { --accent: var(--ms-muted); }
+.fleetStatus:is([data-status='Review hold'], [data-status='Check camera feed'], [data-status='Trouble'], [data-status='Gone quiet']) { color: #a03316; }
+.fleetStatus[data-status='Status unavailable'] { color: #715410; }
+.fleetStatus[data-status='Danger'] { justify-self: start; align-self: center; padding: 3px 11px; border-radius: 6px; background: #b32817; color: white; }
+.fleetStatus[data-status='Danger']:before { display: none; }
+.fleetTable .fleetRow small[data-tone="hold"] { color: #b32817; font-weight: 600; }
+.site-fleet .fleet-cards { display: grid; gap: 16px; min-width: 0; }
+.site-fleet .fleet-cards[hidden] { display: none; }
+.site-fleet .watch-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; }
+.site-fleet .watch-list li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid #e5e4de; }
+.watch-list b { justify-self: start; padding: 2px 9px; border-radius: 6px; background: var(--site-panel-strong); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.watch-list li[data-level="danger"] b { background: #b32817; color: white; }
+.watch-list li[data-level="now"] b { background: #fff0e8; color: #a03316; }
+.watch-list strong { display: block; color: var(--site-ink); font-size: 16px; font-weight: 600; line-height: 1.4; }
+.watch-list span { color: var(--ms-muted); font-size: 14px; line-height: 1.5; }
+.bare-screen .site-fleet .watch-note { margin-top: 10px; }
+.bare-screen .site-fleet .watch-before { color: var(--site-ink); font-weight: 600; }
+.camera-facts .watch-check { flex-basis: 290px; }
+.site-fleet .watch-cameras { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--ms-muted); }
+.site-fleet .watch-cameras li { padding: 6px 11px; border: 1px solid #e5e4de; border-radius: 8px; }
+.watch-cameras strong { font-weight: 600; color: #246447; }
+.watch-cameras li[data-state="trouble"] strong { color: #a03316; }
+.watch-cameras li[data-state="cannot tell"] strong { color: #715410; }
 @media(max-width: 560px) {
   .site-fleet .camera-steps { gap: 3px; }
   .site-fleet .camera-steps li { font-size: 11px; flex: 1 1 auto; }

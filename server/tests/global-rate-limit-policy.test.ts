@@ -36,6 +36,7 @@ describe("the baseline /api limit", () => {
     ["POST", "/self-capture/uploads/token/parts/complete"],
     ["GET", "/company-media/jobs/job-1/video.mp4?expires=1&signature=x"],
     ["POST", "/internal/pipeline/attachments"],
+    ["POST", "/fleet/watch"],
     ["POST", "/fleet/stations"],
     ["POST", "/fleet/live"],
     ["POST", "/fleet/shifts"],

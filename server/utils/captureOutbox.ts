@@ -76,6 +76,8 @@ export const CAPTURE_OUTBOX_COLLECTION = "captureOutbox";
  */
 export type OutboxKind =
   | "fleet_camera"
+  /** Fleet: any trouble at a station, its end, or a station gone silent, to each person who turned on alerts (`fleetWatch.ts`). */
+  | "fleet_watch"
   /** Reviewed account notices: Terms and Privacy Policy updates, which the law asks us to tell account holders. */
   | "account_notice"
   /** Site: we have its job, with the private link to its job page. */
@@ -694,8 +696,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       // "How did the deployment go?" and a problem's email (`deploymentReviews.ts`): not after the job is withdrawn; the ask
       // not after that side answered or the questions closed.
       const currentDeploymentEmail = await import("./deploymentReviews").then(({ deploymentEmailIsCurrent }) => deploymentEmailIsCurrent(entry, tx));
-      const currentFleetNotice = entry.kind !== "fleet_camera" ||
-        await import("./fleetCamera").then(({fleetNoticeCurrent}) => fleetNoticeCurrent(entry,tx));
+      const currentFleetNotice = !["fleet_camera", "fleet_watch"].includes(entry.kind) ||
+        await import("./fleetNotices").then(({fleetNoticeCurrent}) => fleetNoticeCurrent(entry,tx));
       if (!currentFleetNotice || accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
         || !currentOfferNotice || !currentApplicationSeen || !currentVideoAskNotice || !currentDeploymentEmail) {

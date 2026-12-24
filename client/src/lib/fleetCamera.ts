@@ -92,6 +92,6 @@ export type CameraView = Pick<CameraReport, "at" | "observed" | "opened" | "stat
   stage: ReturnType<typeof cameraStage>;
   detail?: Pick<CameraReport, "step" | "causes" | "views" | "attempt">;
 };
-export function cameraHeld(camera?: CameraView | null) {
+export function cameraHeld(camera?: Pick<CameraView, "stage"> | null) {
   return !!camera && !["clear", "pending"].includes(camera.stage);
 }

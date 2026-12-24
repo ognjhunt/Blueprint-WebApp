@@ -1,5 +1,7 @@
-import { Bell, BellRing, CircleAlert, CircleCheck, Clock3, Video } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock3, Video } from "lucide-react";
 import { cameraCauses, cameraSteps, cameraHeld, type CameraView } from "@/lib/fleetCamera";
+import { stationTime as time } from "@/lib/stationWatch";
+import { FleetAlerts } from "./FleetAlerts";
 
 const siteNext = {
   response: "Waiting for the operator to assess the issue.",
@@ -22,14 +24,6 @@ const progress = {
   clear: 5,
   pending: 0,
 };
-const time = (at: number) =>
-  new Date(at).toLocaleString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-    month: "short",
-    day: "numeric",
-  });
 const viewNames = { overhead: "Overhead", wrist: "Wrist", side: "Side" };
 
 export function FleetCamera({
@@ -47,7 +41,8 @@ export function FleetCamera({
   now: number;
   lost: boolean;
   busy: boolean;
-  change: (email?: string) => void;
+  /** Left out when the station's own card already carries the alerts control. */
+  change?: (email?: string) => void;
 }) {
   const stale = lost || now * 1000 - p.at >= 180000;
   const held = cameraHeld(p);
@@ -82,7 +77,7 @@ export function FleetCamera({
             : "Record the result in Station under the site’s procedures.")
         : siteNext[stage];
   return (
-    <div className="camera-card" data-tone={stale ? "waiting" : held ? "hold" : "quiet"}>
+    <section className="camera-card" aria-label={name} data-tone={stale ? "waiting" : held ? "hold" : "quiet"}>
       <div className="camera-top">
         <div className="camera-caption">
           <Icon size={18} aria-hidden />
@@ -96,8 +91,11 @@ export function FleetCamera({
               : "Updated " + time(p.at)}
         </span>
       </div>
-      <div role="status">
-        <h2>{title}</h2>
+      <div>
+        <h2>
+          <span className="sr-only">{name}: </span>
+          {title}
+        </h2>
         {stale ? (
           <p>
             Check the connection and confirm equipment status locally.
@@ -149,38 +147,14 @@ export function FleetCamera({
         </>
       )}
       <div className="camera-bottom">
-        <details key={String(enabled)} className="camera-alerts">
-          <summary>
-            {enabled ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />} Alerts · Email{" "}
-            {enabled ? "on" : "off"}
-          </summary>
-          <p>
+        {change && (
+          <FleetAlerts name={name} enabled={enabled} busy={busy} change={change}>
             Get incident, access and recovery updates at your Fleet sign-in address. Email may be delayed. Keep
             your local alarm plan in place.
-          </p>
-          {enabled ? (
-            <button className="textlink" disabled={busy} onClick={() => change()}>
-              Turn off email alerts
-            </button>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                change(String(new FormData(e.currentTarget).get("email")).trim());
-              }}
-            >
-              <label>
-                Fleet sign-in email
-                <input required type="email" name="email" maxLength={254} autoComplete="email" />
-              </label>
-              <button disabled={busy} className="ms-button">
-                Turn on email alerts
-              </button>
-            </form>
-          )}
-        </details>
+          </FleetAlerts>
+        )}
         <span>{detail ? "Operator view" : "Site view"}</span>
       </div>
-    </div>
+    </section>
   );
 }

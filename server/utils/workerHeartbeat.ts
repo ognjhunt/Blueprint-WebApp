@@ -63,6 +63,7 @@ export const WORKER_LOOPS = {
   withdrawal: 60_000,
   deletion: 60_000,
   "window-sweep": 60_000,
+  "station-silence": 60_000,
 } as const;
 export type WorkerLoop = keyof typeof WORKER_LOOPS;
 
