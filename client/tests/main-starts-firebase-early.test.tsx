@@ -26,6 +26,8 @@ vi.mock("@/utils/clientLogger", () => ({ installClientLogger: () => {} }));
 vi.mock("@/lib/arrivalSource", () => ({ rememberArrivalSource: () => {}, carryArrivalTagsOnLinks: () => {} }));
 vi.mock("@/lib/csrfWarmUp", () => ({ installCsrfWarmUp: () => {} }));
 
+const presses = { clear: vi.fn(), fail: vi.fn(), replay: vi.fn() };
+
 /** Boots main.tsx afresh on `path`, with `markup` already in #root. */
 async function bootAt(path: string, markup: string, hydrate: boolean) {
   window.history.replaceState(null, "", path);
@@ -40,9 +42,12 @@ beforeEach(() => {
   boot.createRoot.mockReset().mockReturnValue({ render: boot.render });
   boot.hydrateRoot.mockReset();
   boot.render.mockReset();
+  presses.fail.mockClear();
+  window.__presses = presses;
 });
 
 afterEach(() => {
+  delete window.__presses;
   document.body.innerHTML = "";
   window.history.replaceState(null, "", "/");
 });
@@ -86,5 +91,51 @@ describe("main.tsx at boot", () => {
     expect(boot.hydrateRoot).not.toHaveBeenCalled();
     expect(boot.createRoot).not.toHaveBeenCalled();
     expect(document.getElementById("root")!.textContent).toBe("Every word of Find jobs");
+    // index.html's guard then says so on the next press, rather than holding it in silence.
+    expect(presses.fail).toHaveBeenCalledTimes(1);
+  });
+
+  // On a slow link the page's chunk can be many seconds behind the entry script. Mounting without it draws the Suspense
+  // "Loading" screen over the readable page and empties its fields.
+  it("waits for a prerendered page's own code however long it takes, and only a few seconds for its stylesheet", async () => {
+    vi.useFakeTimers();
+    try {
+      let chunkLoaded: () => void = () => {};
+      boot.preloadMatchedRoute.mockReturnValue(new Promise<void>((resolve) => { chunkLoaded = resolve; }));
+      await bootAt("/post", "<main>Check your job</main>", true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(boot.hydrateRoot).not.toHaveBeenCalled();
+      chunkLoaded();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(boot.hydrateRoot).toHaveBeenCalledTimes(1);
+
+      boot.hydrateRoot.mockClear();
+      boot.preloadMatchedRoute.mockReturnValue(Promise.resolve());
+      // A stylesheet that never loads holds the page's code back for 3 seconds only.
+      // Not put in the document: the test's DOM would try to fetch it.
+      const all = document.querySelectorAll.bind(document);
+      vi.spyOn(document, "querySelectorAll").mockImplementation(((selector: string) =>
+        selector.includes('href^="/assets/"') ? [document.createElement("link")] : all(selector)) as typeof all);
+      await bootAt("/post", "<main>Check your job</main>", true);
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(boot.hydrateRoot).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(boot.hydrateRoot).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("draws an email link's page afresh instead of hydrating the form built at that address", async () => {
+    document.documentElement.setAttribute("data-own-page", "");
+    try {
+      boot.preloadMatchedRoute.mockReturnValue(Promise.resolve());
+      await bootAt("/post", "<main>Check your job</main>", true);
+      await vi.waitFor(() => expect(boot.createRoot).toHaveBeenCalledTimes(1));
+      expect(boot.hydrateRoot).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.removeAttribute("data-own-page");
+    }
   });
 });

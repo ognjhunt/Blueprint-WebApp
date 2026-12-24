@@ -9,6 +9,7 @@ const __dirname = dirname(__filename);
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { landingExample } from "../client/src/lib/campaignTags";
+import { isRobotTeamSignup } from "../client/src/lib/siteOnboarding";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
 import { injectRoutePreloads } from "../client/src/app/routePreloads";
@@ -132,6 +133,12 @@ function loadRoutePreloads(distPath: string): Record<string, string[]> | null {
 export const IMMUTABLE_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
 export const REVALIDATE_CACHE_CONTROL = "no-cache";
 export const PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=3600";
+/**
+ * Which pages a browser may fetch as a person reaches their link (`Speculation-Rules`, set in `server/index.ts`):
+ * prefetch only, so no script runs and no visit is counted. Only pages with nothing private in them and nothing that
+ * must leave at once: not `/jobs`, whose HTML lists the open jobs, so a withdrawn one could show from the fetch.
+ */
+export const SPECULATION_RULES_PATH = "/speculation-rules.json";
 
 const PUBLIC_MEDIA_EXTENSIONS = new Set([
   ".avif", ".gif", ".ico", ".jpeg", ".jpg", ".mp4", ".png", ".svg", ".webm", ".webp", ".woff2",
@@ -262,7 +269,23 @@ export function serveStatic(
     if (!example || example === "generic") return next();
     const html = readCachedHtml(path.resolve(distPath, "..", `home-${example}.html`));
     if (!html) return next();
-    res.type("html").set("Cache-Control", "private, no-store").send(html);
+    // Not `no-store`: the browser would then load the landing again on Back instead of showing it as it was left.
+    res.type("html").set("Cache-Control", "private, no-cache").send(html);
+  });
+
+  // A deployment company's sign-up (its invitation, or the robot-team persona) is another page than the one built at
+  // this address, which is the sites'. It gets the empty shell, naming the built page's own scripts, so it never sees
+  // the sites' page first.
+  let invitedShell: string | undefined;
+  app.get(["/signup", "/signup/business"], (req, res, next) => {
+    const query = req.url.indexOf("?");
+    if (query < 0 || !isRobotTeamSignup(req.url.slice(query))) return next();
+    if (invitedShell === undefined) {
+      const built = readCachedHtml(path.resolve(distPath, "signup", "business", "index.html")) ?? "";
+      const own = (built.match(/<link rel="modulepreload"[^>]*>/g) ?? []).filter((tag) => !shellHtml.includes(tag));
+      invitedShell = stampCanvasSurface(injectRoutePreloads(shellHtml, own), "/signup/business");
+    }
+    res.type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(invitedShell);
   });
 
   app.use(
@@ -271,6 +294,8 @@ export function serveStatic(
       setHeaders: (res, filePath) => {
         const urlPath = `/${path.relative(distPath, filePath).split(path.sep).join("/")}`;
         res.setHeader("Cache-Control", cacheControlForStaticPath(urlPath));
+        // Chrome ignores a rules file sent as plain JSON.
+        if (urlPath === SPECULATION_RULES_PATH) res.setHeader("Content-Type", "application/speculationrules+json");
       },
     }),
   );
@@ -309,33 +334,43 @@ export function serveStatic(
     return html;
   };
 
+  /** The built page at this address, if the build prerendered one. */
+  const prerenderedPage = (urlPath: string) => {
+    if (path.extname(urlPath) !== "") return null;
+    const cleanedPath = urlPath.replace(/\/+$/, "") || "/";
+    const candidateHtmlPath =
+      cleanedPath === "/"
+        ? indexPath
+        : path.resolve(distPath, cleanedPath.slice(1), "index.html");
+
+    const relativeToDist = path.relative(distPath, candidateHtmlPath);
+    const isWithinDist =
+      relativeToDist === "index.html" ||
+      (!relativeToDist.startsWith("..") && !path.isAbsolute(relativeToDist));
+
+    const html = isWithinDist ? readCachedHtml(candidateHtmlPath) : null;
+    return html ? { html, path: cleanedPath } : null;
+  };
+
   // fall through to route-specific HTML first, then the SPA shell.
   app.use((req, res) => {
+    const page = prerenderedPage(req.path);
     if (req.method !== "GET" && req.method !== "HEAD") {
+      // A page's form sent by the browser itself (no scripts): back to the page, with nothing of what was sent.
+      if (req.method === "POST" && page) {
+        const query = req.originalUrl.indexOf("?");
+        res.redirect(303, `${page.path}${query < 0 ? "" : req.originalUrl.slice(query)}`);
+        return;
+      }
       res.sendStatus(404);
       return;
     }
 
-    const hasExtension = path.extname(req.path) !== "";
-    if (!hasExtension) {
-      const cleanedPath = req.path.replace(/\/+$/, "") || "/";
-      const candidateHtmlPath =
-        cleanedPath === "/"
-          ? indexPath
-          : path.resolve(distPath, cleanedPath.slice(1), "index.html");
-
-      const relativeToDist = path.relative(distPath, candidateHtmlPath);
-      const isWithinDist =
-        relativeToDist === "index.html" ||
-        (!relativeToDist.startsWith("..") && !path.isAbsolute(relativeToDist));
-
-      const candidateHtml =
-        isWithinDist ? readCachedHtml(candidateHtmlPath) : null;
-      if (candidateHtml) {
-        res.status(200).type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(candidateHtml);
-        return;
-      }
+    if (page) {
+      res.status(200).type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(page.html);
+      return;
     }
+    const hasExtension = path.extname(req.path) !== "";
 
     const known = knownRoute(req.path);
     if (hasExtension && !known) {

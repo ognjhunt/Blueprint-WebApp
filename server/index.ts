@@ -8,9 +8,10 @@ import { registerRoutes } from "./routes";
 import { measurementRequestGuard } from "./routes/measurement";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
-import { setupVite, serveStatic } from "./vite";
+import { setupVite, serveStatic, SPECULATION_RULES_PATH } from "./vite";
 import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
+import { shouldNoIndexPath } from "./utils/noIndexPaths";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
 import { logger, logSecurityEvent } from "./logger";
@@ -30,6 +31,7 @@ import {
   getPublicAssetPath,
 } from "./utils/public-artifacts";
 import { publicJobPagesRouter } from "./routes/public-job-pages";
+import { companyPageRouter } from "./routes/company-page";
 import { buildContentSecurityPolicy } from "./utils/contentSecurityPolicy";
 import { serveMetaPixelFrame } from "./utils/metaPixelFrame";
 import { META_FRAME_PATH } from "../client/src/lib/metaMeasurement";
@@ -129,37 +131,6 @@ const disableOpsAutomationScheduler =
   process.env.BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER === "1" ||
   process.env.VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH === "1";
 
-const noIndexPathPatterns = [
-  /^\/admin(?:\/|$)/,
-  /^\/dashboard(?:\/|$)/,
-  /^\/onboarding(?:\/|$)/,
-  /^\/settings(?:\/|$)/,
-  /^\/requests(?:\/|$)/,
-  /^\/portal(?:\/|$)/,
-  /^\/sign-in(?:\/|$)/,
-  /^\/login(?:\/|$)/,
-  /^\/forgot-password(?:\/|$)/,
-  /^\/signup(?:\/|$)/,
-  /^\/off-waitlist-signup(?:\/|$)/,
-  /^\/capture-app\/?$/,
-  /^\/world-models\/[^/]+\/(?:start|workspace)(?:\/|$)/,
-  // Private links and signed-in surfaces: a site's claim and capture links,
-  // shared result pages, the workspace, and ops/internal tooling.
-  /^\/claim(?:\/|$)/,
-  /^\/capture-upload(?:\/|$)/,
-  /^\/your-jobs(?:\/|$)/,
-  /^\/partners\/application(?:\/|$)/,
-  /^\/readiness-brief(?:\/|$)/,
-  /^\/app(?:\/|$)/,
-  /^\/ops(?:\/|$)/,
-  /^\/internal(?:\/|$)/,
-  /^\/beta\/capturer-guide(?:\/|$)/,
-];
-
-function shouldNoIndexPath(pathname: string) {
-  return noIndexPathPatterns.some((pattern) => pattern.test(pathname));
-}
-
 function captureRawBody(req: Request & { rawBody?: string }, _res: Response, buf: Buffer) {
   if (buf.length > 0) {
     req.rawBody = buf.toString("utf8");
@@ -198,6 +169,10 @@ app.use((req, res, next) => {
   res.setHeader("Permissions-Policy", permissionsPolicyForPath(req.path));
   if (isProduction) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  // Public pages say which links to fetch ahead; private ones name none.
+  if (!shouldNoIndexPath(req.path) && !/^\/api\/|\.[^/]*$/.test(req.path)) {
+    res.setHeader("Speculation-Rules", `"${SPECULATION_RULES_PATH}"`);
   }
   if (shouldNoIndexPath(req.path)) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -310,6 +285,8 @@ app.use(trackRequests({ monitor: serverErrorRateMonitor }));
 
   // The public job pages, /jobs.json and the sitemap with every open job (owner, 2026-12-08), each limited per address.
   app.use(publicJobPagesRouter({ limiter: publicJobPagesLimiter }));
+  // A company page that does not exist answers 404.
+  app.use(companyPageRouter());
 
   app.get("/sitemap.xml", (_req, res) => {
     if (fs.existsSync(sitemapPath)) {
