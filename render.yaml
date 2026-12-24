@@ -24,6 +24,9 @@ services:
     # Redis; rate limits and the automation lease stay per-process. This
     # records the waiver so /health/ready names it as accepted. Remove it
     # (and set REDIS_URL) before scaling past one instance.
+    # The public job caches are per process too; a withdrawal reaches another
+    # instance's within five seconds (server/utils/publicListsChanged.ts), so
+    # only the rate limits wait on Redis.
     envVars:
       - key: BLUEPRINT_READINESS_REDIS_WAIVED
         value: "1"

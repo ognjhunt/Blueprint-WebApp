@@ -8,6 +8,7 @@
  */
 import type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
+import { forgetWhenPublicListsChange } from "./publicListsChanged";
 
 /** A state is shown under a kind only from this many jobs of that kind in it. */
 export const OPEN_NOW_MIN_JOBS = 3;
@@ -57,7 +58,10 @@ let cached: { atMs: number; value: Promise<unknown> } | null = null;
  * arrive while a read is running wait on that one read (stress test, 2026-12-08: 20 cold callers ran 20 loads); a read that
  * fails is not kept.
  */
-export function cachedOpenNowDemand<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+const forgetIfChanged = forgetWhenPublicListsChange(() => { cached = null; });
+
+export async function cachedOpenNowDemand<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+  await forgetIfChanged(nowMs);
   if (cached && nowMs - cached.atMs <= OPEN_NOW_FRESH_MS) return cached.value as Promise<T>;
   const entry = { atMs: nowMs, value: Promise.resolve().then(load) as Promise<unknown> };
   cached = entry;

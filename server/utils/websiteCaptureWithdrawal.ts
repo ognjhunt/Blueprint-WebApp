@@ -12,6 +12,7 @@ import { resetPublicLiveJobsCache } from "./publicLiveJobsCache";
 import { resetOpenNowDemandCache } from "./openNowDemand";
 import { shiftRetentionOnClose } from "./deploymentShiftRetention";
 import { backfillDuePage, dueDocs } from "./dueSweep";
+import { publicListsMarkerRef } from "./publicListsChanged";
 
 /** The explicit confirmation the signed owner link must send to withdraw. */
 export const OWNER_WITHDRAWAL_CONFIRMATION = "withdraw_recording_permission" as const;
@@ -118,6 +119,8 @@ export async function recordWebsiteCaptureWithdrawal(params: {
       // hold the withdrawal back; the worker retries until it is done.
       siteVisitCancelPending: true }, { merge: true });
     for (const notice of notices) transaction.set(notice.ref, notice.data);
+    // Every other process reads its public job lists and pages again (`publicListsChanged.ts`).
+    transaction.set(publicListsMarkerRef(), { changeId: randomUUID() });
     for (const run of runs.docs) if (run.data().state === "requested") transaction.set(run.ref, {
       cancellationRequested: true, dispatchPending: false,
       cancellationReason: "site_recording_consent_withdrawn", settlementDueAtMs: 0,
