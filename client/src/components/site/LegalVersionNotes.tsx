@@ -233,7 +233,11 @@ function noticeDismissed(): boolean {
   }
 }
 
-/** The site-wide notice of an announced update, shown until it takes effect. It names only what changes. */
+/**
+ * The site-wide notice of an announced update, shown until it takes effect. It names only what changes. On a phone it is its
+ * first sentence, two lines at 320 px, so "Check my job" stays on the first screen (`e2e/site-led-public.spec.ts`); the
+ * documents themselves say which version applies until then.
+ */
 export function LegalUpdateBanner() {
   const dismissed = useSyncExternalStore(noChanges, noticeDismissed, () => false);
   const [closed, setClosed] = useState(false);
@@ -253,9 +257,9 @@ export function LegalUpdateBanner() {
     <div className="legal-update-banner" role="region" aria-label={`${names} update`}
       data-legal-pending={`${terms ? TERMS_VERSION : ""} ${privacy ? PRIVACY_VERSION : ""}`.trim()}>
       <p>
-        Our updated {terms && <a href={TERMS_URL}>Terms of Service</a>}{terms && privacy && " and "}
-        {privacy && <a href={PRIVACY_URL}>Privacy Policy</a>} {terms ? "take" : "takes"} effect on{" "}
-        {legalEffectiveDate(effective)}. Until then, the previous {terms && privacy ? "versions apply" : "version applies"}.
+        New {terms && <a href={TERMS_URL}>Terms</a>}{terms && privacy && " and "}
+        {privacy && <a href={PRIVACY_URL}>Privacy Policy</a>} {terms ? "take" : "takes"} effect {legalEffectiveDate(effective)}.
+        <span> Until then, the previous {terms && privacy ? "versions apply" : "version applies"}.</span>
       </p>
       <button type="button" aria-label={`Dismiss the ${names} update notice`} onClick={dismiss}>
         <X size={16} aria-hidden="true" />

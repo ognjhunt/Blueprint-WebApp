@@ -23,11 +23,9 @@
  * Since 2026-12-23.2 every kept page sits one slot further down again (Terms 2026-12-16.1 and Privacy 2026-12-23.1 at
  * `*Previous.tsx`, both 2026-12-15.1 at `*Older.tsx`, Terms 2026-11-12.1 at `TermsAncient.tsx`, Privacy 2026-11-12.2 at
  * `PrivacyOutmoded.tsx`).
- * Since Privacy 2027-01-02.1 every kept Privacy page sits one slot further down again (2026-12-23.2 at
- * `PrivacyPrevious.tsx`, 2026-12-23.1 at `PrivacyOlder.tsx`, 2026-11-12.2 at `PrivacyArchaic.tsx`); the Terms pages do
- * not move.
- * Since Terms 2027-01-02.1 (the same id as that Privacy Policy) every kept Terms page sits one slot further down again
- * (2026-12-23.2 at `TermsPrevious.tsx`, 2026-12-16.1 at `TermsOlder.tsx`, 2026-11-12.1 at `TermsPrimeval.tsx`).
+ * Since 2027-01-02.1 (the Terms and the Privacy Policy) every kept page sits one slot further down again (both 2026-12-23.2
+ * at `*Previous.tsx`, Terms 2026-12-16.1 at `TermsOlder.tsx`, Privacy 2026-12-23.1 at `PrivacyOlder.tsx`, Terms 2026-11-12.1
+ * at `TermsPrimeval.tsx`, Privacy 2026-11-12.2 at `PrivacyArchaic.tsx`).
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";

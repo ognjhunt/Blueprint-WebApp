@@ -80,9 +80,9 @@ describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
       at(now);
       expect(legalUpdatePending()).toBe(true);
       render(layout());
-      expect(banner()).toHaveTextContent("Our updated Terms of Service and Privacy Policy take effect on January 2, 2027. Until then, the previous versions apply.");
+      expect(banner()).toHaveTextContent("New Terms and Privacy Policy take effect January 2, 2027. Until then, the previous versions apply.");
       expect(within(banner()!).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
-      expect(within(banner()!).getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
+      expect(within(banner()!).getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
     });
 
     it.each(AFTER)("is gone once they are in force, at %s", now => {

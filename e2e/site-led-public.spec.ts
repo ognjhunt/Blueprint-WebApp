@@ -23,9 +23,9 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
   }
 });
 
-test("on a small phone both entry points are visible before scrolling", async ({ page }) => {
-  // The home page as it is from January 2, 2027; until then the site-wide Privacy Policy notice sits above it.
-  await page.clock.setFixedTime(new Date("2027-01-03T12:00:00Z"));
+// Also while the site-wide notice of updated Terms and Privacy sits above the page, until January 2, 2027.
+for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone both entry points are visible before scrolling, on ${now.slice(0, 10)}`, async ({ page }) => {
+  await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   // The hero's box with its button is a site's way in; the header has no second one here while posting is off (owner,
@@ -34,6 +34,7 @@ test("on a small phone both entry points are visible before scrolling", async ({
   // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
   // 2026-12-09; it is in the footer).
   const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();
+  await expect(page.locator(".legal-update-banner")).toHaveCount(now < "2027" ? 1 : 0);
   await expect(start).toBeInViewport({ ratio: 1 });
   await expect(companies).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

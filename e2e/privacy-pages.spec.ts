@@ -465,7 +465,7 @@ test("before January 2, 2027 the site says the updated documents are coming, and
     ["/privacy", "Privacy Policy", "takes", "We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it."]] as const) {
     await page.goto(path);
     await expect(page.getByRole("region", { name: "Terms and Privacy Policy update" }))
-      .toContainText("Our updated Terms of Service and Privacy Policy take effect on January 2, 2027. Until then, the previous versions apply.");
+      .toContainText("New Terms and Privacy Policy take effect January 2, 2027. Until then, the previous versions apply.");
     await expect(article).toContainText(CURRENT.version);
     await expect(article).toContainText("This version takes effect on January 2, 2027. Until then, the previous version (version 2026-12-23.2, effective December 23, 2026) applies.");
     await expect(article).toContainText(added);
