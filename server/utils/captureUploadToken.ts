@@ -132,6 +132,8 @@ export function createCaptureUploadToken(params: {
   ttlSeconds?: number;
   supplement?: CaptureSupplementBinding;
   via?: "email";
+  /** With `via: "email"` only, for a link copied from another: the other's `iat`, null when it had none. */
+  iat?: number | null;
 }) {
   const payload: CaptureUploadTokenPayload = {
     kind: "capture_upload",
@@ -140,7 +142,8 @@ export function createCaptureUploadToken(params: {
     sceneId: params.sceneId,
     scope: params.scope ?? "owner",
     ...(params.supplement ? { supplement: params.supplement } : {}),
-    ...(params.via === "email" ? { via: "email" as const, iat: Date.now() } : {}),
+    ...(params.via === "email" ? { via: "email" as const,
+      ...(params.iat === null ? {} : { iat: params.iat ?? Date.now() }) } : {}),
     exp: Math.floor(Date.now() / 1000) + (params.ttlSeconds ?? CAPTURE_UPLOAD_TOKEN_TTL_SECONDS),
   };
   const serialized = JSON.stringify(payload);

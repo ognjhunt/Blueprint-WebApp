@@ -3,7 +3,8 @@ import { createCaptureUploadToken, type CaptureSupplementBinding } from "./captu
 import { humanDecisionDigest } from "./human-reply-admission";
 import { websiteSessionSource } from "./websiteCaptureSource";
 
-type ParentLink = { requestId: string; sceneId: string; captureId: string; scope?: "owner" | "film"; exp: number };
+type ParentLink = { requestId: string; sceneId: string; captureId: string; scope?: "owner" | "film"; exp: number;
+  via?: "email"; iat?: number };
 
 export function supplementIdentity(parent: ParentLink, identity: Record<string, any>, coverage: Record<string, any>) {
   if (!/^sha256:[a-f0-9]{64}$/.test(identity?.raw_bundle_digest) || !identity?.raw_manifest_uri
@@ -48,7 +49,8 @@ export async function issueCaptureSupplement(parent: ParentLink, repair?: { mode
       parent_coverage: coverage, recording_scope: "complete_walkthrough", state: "awaiting_upload", created_at: new Date().toISOString() });
     return result;
   });
-  return { captureId: result.captureId, token: createCaptureUploadToken({ ...parent, ...result,
+  // The new link proves no more than the one it was made from (`emailedLinkProves`): it keeps that link's age.
+  return { captureId: result.captureId, token: createCaptureUploadToken({ ...parent, ...result, iat: parent.iat ?? null,
     ttlSeconds: Math.max(0, parent.exp - Math.floor(Date.now() / 1000)) }) };
 }
 
