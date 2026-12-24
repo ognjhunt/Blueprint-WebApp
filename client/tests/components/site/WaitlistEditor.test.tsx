@@ -131,9 +131,23 @@ it("shows every current offer and asks to meet only one of them", async () => {
   fireEvent.click(screen.getByText("Open saved answers"));
   const buttons = await screen.findAllByRole("button", { name: "Ask to meet" });
   expect(buttons).toHaveLength(2);
+  // Said before the first press, since that press takes the other button away.
+  expect(screen.getByText("You can ask to meet one company for this job.")).toBeInTheDocument();
   fireEvent.click(buttons[0]);
   expect(await screen.findByText("Meeting requested")).toBeVisible();
   expect(screen.getByRole("heading", { name: "Second Robotics" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
   expect(JSON.parse(fetch.mock.calls[1][1].body).version).toBe("v-Test Robotics");
+});
+
+it("says every earlier offer ended when a change to the answers ends more than one", async () => {
+  const offer = (company: string) => ({ company, slug: company[0], version: "v-" + company, summary: "Public trial terms" });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+    kind: "packing_kitting", task: "Pack mixed orders", editToken, offers: [offer("Test Robotics"), offer("Second Robotics")],
+  }))).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, changed: true }))));
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByText("Open saved answers"));
+  fireEvent.click(await screen.findByRole("button", { name: "Save details" }));
+  expect(await screen.findByText("Your answers were saved. The earlier offers no longer apply to them.")).toBeInTheDocument();
+  expect(screen.queryByText("You can ask to meet one company for this job.")).toBeNull();
 });

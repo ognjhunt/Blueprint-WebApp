@@ -114,9 +114,10 @@ export function WaitlistEditor({ token }: { token: string }) {
       const { changed } = await response.json().catch(() => ({}));
       // An offer is checked against the answers, so only a change to them ends it. A meeting already asked for stands.
       const kept = changed === false ? answers.offers : answers.offers?.filter(offer => offer.stage);
-      const ended = (kept?.length ?? 0) < (answers.offers?.length ?? 0);
+      const ended = (answers.offers?.length ?? 0) - (kept?.length ?? 0);
       setAnswers({ ...answers, offers: kept });
-      setMessage(ended ? "Your answers were saved. The earlier offer no longer applies to them." : "Your answers were saved.");
+      setMessage("Your answers were saved." + (ended > 1 ? " The earlier offers no longer apply to them."
+        : ended ? " The earlier offer no longer applies to them." : ""));
     } catch {
       setError("We couldn’t confirm that your answers were saved. Try again.");
     } finally {
@@ -141,6 +142,7 @@ export function WaitlistEditor({ token }: { token: string }) {
     {view === "editing" && answers && <>
       <p><strong>{jobKindLabel(answers.kind)}</strong></p>
       <p style={{ whiteSpace: "pre-wrap" }}>{answers.task}</p>
+      {!asked && (answers.offers?.length ?? 0) > 1 && <p>You can ask to meet one company for this job.</p>}
       {answers.offers?.map(offer => <div className="dj-match-card" key={offer.slug}>
         <h3>{offer.company}</h3>
         <p>{offer.summary}</p>
