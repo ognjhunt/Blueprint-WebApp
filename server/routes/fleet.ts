@@ -1,9 +1,11 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 import { Router } from "express";
 import { z } from "zod";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { fleetReport, shiftReport, type FleetReport } from "../../client/src/lib/fleet";
+import { cameraReport } from "../../client/src/lib/fleetCamera";
+import { fleetCameraFields, saveCamera, STATIONS } from "../utils/fleetCamera";
 import { verifyPosterJobsToken } from "../utils/posterJobsToken";
 
 import { posterEmailKey } from "../utils/sitePoster";
@@ -11,7 +13,7 @@ import { JOB_KEYS, pressShift } from "../utils/deploymentShifts";
 
 const router = Router();
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const collection = "siteFleetStations";
+const collection = STATIONS;
 const failure = { error: "Fleet unavailable. Try again shortly." };
 const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), name: z.string().trim().min(1).max(160) }).strict(),
@@ -44,6 +46,16 @@ router.post(["/pair","/job-pair"], rateLimit({ windowMs: 60_000, limit: 20 }), a
     if (!paired) return res.sendStatus(401);
     return res.json({ token: ref.id + "." + secret });
   } catch { return res.sendStatus(503); }
+});
+
+// Read-only monitoring. A job token or an emailed link cannot post to this endpoint.
+router.post("/camera", rateLimit({windowMs:60_000,limit:300}), async (req,res) => {
+  const token = /^Bearer ([a-f0-9]{64})\.([A-Za-z0-9_-]{43})$/.exec(req.get("Authorization") ?? "");
+  if (!token) return res.sendStatus(401);
+  const p = cameraReport.safeParse(req.body);
+  if (!p.success || Date.now()-p.data.at > 180000 || p.data.at>Date.now()+30000) return res.sendStatus(400);
+  try { return res.sendStatus(await saveCamera(token[1],hash(token[2]),p.data)); }
+  catch { return res.sendStatus(503); }
 });
 
 // Closed, reconciled shifts only. Never accept a price, payee, permission change or decision from a device.
@@ -107,6 +119,34 @@ router.post("/stations", async (req, res) => {
     if (!owner || !db) return res.sendStatus(403);
     const stations = db.collection(collection);
     const { posterKey } = owner;
+    if (req.body?.action === "alerts") {
+      const input = z.object({ action:z.literal("alerts"), id:z.string().regex(/^[a-f0-9]{64}$/),
+        email:z.string().trim().email().max(254).optional(), enabled:z.boolean() }).strict().safeParse(req.body);
+      if (!input.success) return res.sendStatus(400);
+      const {id,email,enabled}=input.data;
+      if (enabled && (!email || posterEmailKey(email)!==posterKey)) return res.sendStatus(403);
+      const ref=stations.doc(id), grant=db.collection("fleetMembers").doc(hash(id+":"+posterKey));
+      const status=await db.runTransaction(async tx=>{
+        const current=(await tx.get(ref)).data();
+        if (!current?.secretHash || !current.camera) return 403;
+        let role="owner";
+        if (current.posterKey!==posterKey) {
+          const access=(await tx.get(grant)).data();
+          if (access?.posterKey!==current.posterKey || access?.member!==posterKey ||
+            !["technician","viewer"].includes(access.role)) return 403;
+          role=access.role;
+        }
+        const subscribers={...current.subscribers};
+        if (enabled) {
+          if (!subscribers[posterKey] && Object.keys(subscribers).length>=40) return 409;
+          if (subscribers[posterKey]) return 204;
+          subscribers[posterKey]={version:randomUUID(), email:email!.toLowerCase(), role, since:Date.now()};
+        } else delete subscribers[posterKey];
+        tx.set(ref,{...current,subscribers});
+        return 204;
+      });
+      return res.sendStatus(status);
+    }
     // Grants belong to a station. Only its owner can grant/revoke. Members use their own email link.
     if (req.body?.action === "access") {
       const input = z.object({action:z.literal("access"), id:z.string().regex(/^[a-f0-9]{64}$/),
@@ -119,6 +159,11 @@ router.post("/stations", async (req, res) => {
       const ok = await db.runTransaction(async tx => {
         const current = (await tx.get(ref)).data();
         if (current?.posterKey !== posterKey) return false;
+        if (current.subscribers?.[member] && current.subscribers[member].role !== role) {
+          const subscribers={...current.subscribers};
+          delete subscribers[member];
+          tx.set(ref,{...current,subscribers});
+        }
         if (current.codeFor === member && role !== "technician") tx.update(ref,{pairHash:null,expires:null,codeFor:null});
         if (role === "remove") tx.delete(grant);
         else tx.set(grant, {id, member, role, posterKey, email:email.trim().toLowerCase()});
@@ -136,13 +181,13 @@ router.post("/stations", async (req, res) => {
         const data = (await stations.doc(id).get()).data();
         if (!data || data.posterKey !== ownerKey) return null;
         const {name, reports, secretHash, live, received, expires} = data;
-        return {id, name, reports, role, connected:Boolean(secretHash), live:live??null, received:received??null, pairing:expires>Date.now()};
+        return {...fleetCameraFields(data,posterKey,role!=="technician"), id, name, reports, role, connected:Boolean(secretHash), live:live??null, received:received??null, pairing:expires>Date.now()};
       }));
       return res.json({ now: Date.now() / 1000, members:mine.docs.map(doc => {
         const {id,email,role}=doc.data(); return {id,email,role};
       }), stations: [...shared.filter(Boolean), ...result.docs.map(doc => {
         const { name, reports, secretHash, live, received, expires } = doc.data();
-        return { id: doc.id, name, reports, connected: Boolean(secretHash), live: live ?? null, received: received ?? null, pairing: expires > Date.now() };
+        return { ...fleetCameraFields(doc.data(),posterKey,false), id: doc.id, name, reports, connected: Boolean(secretHash), live: live ?? null, received: received ?? null, pairing: expires > Date.now() };
       })] });
     }
     if (req.body?.action === "repair") {
@@ -179,7 +224,7 @@ router.post("/stations", async (req, res) => {
     const ref = stations.doc(data.id);
     const removed = await db.runTransaction(async tx => {
       if ((await tx.get(ref)).data()?.posterKey !== posterKey) return false;
-      tx.update(ref, { secretHash: null, pairHash: null, expires: null, live: null, received: null });
+      tx.update(ref, { secretHash: null, pairHash: null, expires: null, live: null, received: null, camera:null, subscribers:null, alertGroup:null, alertEvent:null });
       return true;
     });
     return res.sendStatus(removed ? 204 : 404);
