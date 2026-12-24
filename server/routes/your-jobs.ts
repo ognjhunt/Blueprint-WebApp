@@ -5,14 +5,13 @@
  * from a job's link alone. Three reads, all checked on every request: the list, a job's picture, and "Open", which makes
  * a fresh owner link to that one job for that press (`captureUploadUrlFor`, marked as reached through the email).
  */
-import { createHash } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
 import { verifyPosterJobsToken } from "../utils/posterJobsToken";
 import { listPosterJobs, posterOwnsJob } from "../utils/posterJobsList";
-import { JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
+import { jobThumbnailBytes, JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
 import { logger } from "../logger";
 
 const router = Router();
@@ -70,11 +69,12 @@ router.get("/:token/jobs/:jobId/thumbnail", async (req, res) => {
     const image = (await db.collection("taskThumbnails").doc(jobId).get()).data();
     if (!image || (image.consentVersion !== JOB_THUMBNAIL_VERSION && image.consentVersion !== "public-task-thumbnail-v1")
       || typeof listed !== "string" || image.digest !== listed) return res.status(404).end();
-    const bytes = Buffer.from(String(image.pngBase64 ?? ""), "base64");
-    if (createHash("sha256").update(bytes).digest("hex") !== image.digest) return res.status(404).end();
+    const picture = jobThumbnailBytes(image, req.headers.accept);
+    if (!picture) return res.status(404).end();
     // The one answer here a browser may keep, and only its own: this site's picture, for as long as the other lists do.
     res.setHeader("Cache-Control", "private, max-age=600");
-    return res.type("png").send(bytes);
+    res.vary("Accept");
+    return res.type(picture.type).send(picture.bytes);
   } catch {
     return res.status(503).end();
   }

@@ -1,13 +1,12 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
-import { createHash } from "node:crypto";
 import { listTaskBrowseCards, projectTaskBrowseCard, readTaskCardDetail } from "../utils/taskBrowse";
 import { Request, Response, Router } from "express";
 import { companyViewerForRequest, libraryAccessForRequest, type CompanyViewer } from "../utils/robotTeamLibraryAccess";
 import { loadCompanyJobAccess } from "../utils/teamJobAccess";
 import { loadCompanyJobPage } from "../utils/companyJobPage";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
-import { JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
+import { jobThumbnailBytes, JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
 import { jobThumbnailOwnerKey, jobThumbnailViewUrl, verifyJobThumbnailOwnerTicket, verifyJobThumbnailTicket } from "../utils/jobThumbnailTicket";
 import { companyMediaRefusal } from "../utils/companyJobPage";
 import { STAFF_MEDIA_VIEWER_ID } from "../utils/staffViewer";
@@ -626,10 +625,11 @@ async function sendJobThumbnail(res: Response, id: string, record: InboundReques
   const listed = (record as unknown as Record<string, any>).public_task_listing?.thumbnailDigest;
   if (!image || (image.consentVersion !== JOB_THUMBNAIL_VERSION && image.consentVersion !== "public-task-thumbnail-v1")
     || !listed || image.digest !== listed) return res.status(404).end();
-  const bytes = Buffer.from(image.pngBase64, "base64");
-  if (createHash("sha256").update(bytes).digest("hex") !== image.digest) return res.status(404).end();
+  const picture = jobThumbnailBytes(image, res.req.headers.accept);
+  if (!picture) return res.status(404).end();
   res.set("Cache-Control", cache);
-  return res.type("png").send(bytes);
+  res.vary("Accept");
+  return res.type(picture.type).send(picture.bytes);
 }
 
 /** A card's thumbnail as this company's browser can load it: the ticketed address (`jobThumbnailViewUrl`). */
