@@ -569,3 +569,34 @@ describe("a form posted to a built page's own address", () => {
     expect((await fetch(`${baseUrl}/pricing`, { method: "PUT" })).status).toBe(404);
   });
 });
+
+describe("a deployment company's sign-up address", () => {
+  it("gets the empty shell with the page's scripts, not the page built for sites", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "blueprint-invited-"));
+    tmpRoots.push(root);
+    const distPath = path.join(root, "public");
+    await fs.mkdir(path.join(distPath, "signup", "business"), { recursive: true });
+    await fs.writeFile(path.join(distPath, "index.html"), "home shell", "utf8");
+    await fs.writeFile(path.join(distPath, "app-shell.html"), SHELL, "utf8");
+    const own = '<link rel="modulepreload" crossorigin href="/assets/BusinessSignUpFlow-abc123.js">';
+    await fs.writeFile(path.join(distPath, "signup", "business", "index.html"),
+      `<head><link rel="modulepreload" crossorigin href="/assets/vendor-react-abc123.js">${own}</head>sites' page`, "utf8");
+    const app = express();
+    serveStatic(app, distPath, { routePatterns: null, routePreloads: null });
+    const server = http.createServer(app);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+
+    for (const address of ["/signup/business?invitation=abc", "/signup?buyerType=robot-team", "/signup/business/?persona=robot_team"]) {
+      const response = await fetch(`${baseUrl}${address}`);
+      expect(response.headers.get("cache-control")).toBe("no-cache");
+      const html = await response.text();
+      expect(html, address).toContain('<div id="root"></div>');
+      expect(html.split(own), address).toHaveLength(2);
+      expect(html.split("vendor-react-abc123.js"), address).toHaveLength(2);
+    }
+    expect(await (await fetch(`${baseUrl}/signup/business/`)).text()).toContain("sites' page");
+    expect(await (await fetch(`${baseUrl}/signup/business?buyerType=site_operator`)).text()).toContain("sites' page");
+  });
+});

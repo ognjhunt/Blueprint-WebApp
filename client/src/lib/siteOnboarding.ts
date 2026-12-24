@@ -1,3 +1,12 @@
+/**
+ * Whether a sign-up address is a deployment company's: its invitation, or the robot-team persona. Read by the page
+ * (`BusinessSignUpFlow`) and by the server, which answers the two apart.
+ */
+export function isRobotTeamSignup(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.has("invitation") || (params.get("buyerType") || params.get("persona") || "").replaceAll("-", "_") === "robot_team";
+}
+
 /** Legacy signup links start with a job; a signed claim resumes an existing job. */
 export function siteSignupDestination(search: string): string {
   const params = new URLSearchParams(search);

@@ -9,6 +9,7 @@ const __dirname = dirname(__filename);
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { landingExample } from "../client/src/lib/campaignTags";
+import { isRobotTeamSignup } from "../client/src/lib/siteOnboarding";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
 import { injectRoutePreloads } from "../client/src/app/routePreloads";
@@ -263,6 +264,21 @@ export function serveStatic(
     const html = readCachedHtml(path.resolve(distPath, "..", `home-${example}.html`));
     if (!html) return next();
     res.type("html").set("Cache-Control", "private, no-store").send(html);
+  });
+
+  // A deployment company's sign-up (its invitation, or the robot-team persona) is another page than the one built at
+  // this address, which is the sites'. It gets the empty shell, naming the built page's own scripts, so it never sees
+  // the sites' page first.
+  let invitedShell: string | undefined;
+  app.get(["/signup", "/signup/business"], (req, res, next) => {
+    const query = req.url.indexOf("?");
+    if (query < 0 || !isRobotTeamSignup(req.url.slice(query))) return next();
+    if (invitedShell === undefined) {
+      const built = readCachedHtml(path.resolve(distPath, "signup", "business", "index.html")) ?? "";
+      const own = (built.match(/<link rel="modulepreload"[^>]*>/g) ?? []).filter((tag) => !shellHtml.includes(tag));
+      invitedShell = stampCanvasSurface(injectRoutePreloads(shellHtml, own), "/signup/business");
+    }
+    res.type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(invitedShell);
   });
 
   app.use(
