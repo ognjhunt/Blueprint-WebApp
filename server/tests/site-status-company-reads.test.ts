@@ -74,7 +74,8 @@ const SITE_EMAIL = "owner@site-reads.example";
  * changing this number; one that grows with the companies fails the 50-against-500 check whatever this says.
  */
 // 46 from 2026-12-08: one query of the deployments agreed on Fullshift for each of the five cards the page shows (two applicants, three offers), however many companies are approved.
-const STATUS_READS_BESIDE_SENDS = 46;
+// 42 from 2026-12-24: the job's screened words are read with one query, not one per status (two empty queries fewer for each of its two reads of them).
+const STATUS_READS_BESIDE_SENDS = 42;
 const sha = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 
 function company(tag: string) {
