@@ -45,8 +45,9 @@ function get(port: number, agent?: import("node:http").Agent) {
 }
 
 describe("shutdownProcess", () => {
-  it("lets a request under way finish, refuses new connections, waits for the loops, then hands back the leases", async () => {
-    const { server, port } = await serving(200);
+  // A deploy during a long upload must not hold the leases: the new instance sends email and runs the monitor from them.
+  it("refuses new connections, hands back the leases once the loops are done, and lets a request under way finish", async () => {
+    const { server, port } = await serving(400);
     const inFlight = get(port);
     await new Promise(resolve => setTimeout(resolve, 50));
     let loopDone = false;
@@ -57,8 +58,14 @@ describe("shutdownProcess", () => {
     expect(stopPump).toHaveBeenCalledOnce();
     expect(stopMonitor).toHaveBeenCalledOnce();
     expect(await get(port)).toEqual({ error: "ECONNREFUSED" });
-    expect(await inFlight).toEqual({ status: 200, body: "done" });
     expect(releaseAutomationLeases).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(releaseAutomationLeases).toHaveBeenCalledOnce());
+    expect(loopDone).toBe(true);
+    let answered = false;
+    void inFlight.then(() => { answered = true; });
+    await Promise.resolve();
+    expect(answered).toBe(false);
+    expect(await inFlight).toEqual({ status: 200, body: "done" });
     await expect(shutdown).resolves.toEqual({ requests: "drained", loops: "finished", background: "finished" });
     expect(loopDone).toBe(true);
     expect(releaseAutomationLeases).toHaveBeenCalledOnce();

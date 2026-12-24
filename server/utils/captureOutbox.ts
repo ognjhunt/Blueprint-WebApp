@@ -59,6 +59,7 @@ import { brandedEmail, CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { isValidEmailAddress } from "./validation";
 import { commercialUnsubscribeUrl, emailAddressIsBlocked } from "./email-suppression";
 import { getOpsAutomationLeaderLease } from "./automationLeaderLease";
+import { trackBackgroundWork } from "./gracefulShutdown";
 import { accountNoticeDigest, accountNoticeDispatchBlocker, type AccountNoticeContext } from "./accountNotice";
 import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext } from "./robotTeamAccessNotificationAuthority";
 import { loadIsInternalTestJob } from "./internalTestJob";
@@ -905,7 +906,9 @@ export function startOutboxPump(intervalMs = 60_000): () => Promise<void> {
       track(deliverPendingNotifications(() => stopping), () => { delivering = false; });
     }
     if (!reviewing) {
-      track(import("./captureCoverageQueue").then(module => module.tickCoverageReviews()), () => undefined);
+      // Waited for at shutdown as background work, not by this pump's stop: a long reading must not hold the lease.
+      void trackBackgroundWork(import("./captureCoverageQueue").then(module => module.tickCoverageReviews()))
+        .catch(() => undefined);
       reviewing = true;
       track(recoverPendingBriefs(), () => { reviewing = false; });
     }
