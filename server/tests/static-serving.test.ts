@@ -549,3 +549,23 @@ it("selects the matching home HTML before the client loads, without exposing the
   const older = await createBuiltServer();
   expect(await (await fetch(older + base + "120252725164200564")).text()).toBe("home page");
 });
+
+// A browser with scripts off, or one that never ran the page's early guard, sends a page's form itself. It used to get a
+// bare "Not Found". Nothing of what was sent goes into the address it is sent back to.
+describe("a form posted to a built page's own address", () => {
+  it("answers 303 back to the page, and 404 for every other write", async () => {
+    const baseUrl = await createStaticServer(["/", "/pricing"]);
+    const post = (address: string) => fetch(`${baseUrl}${address}`, {
+      method: "POST", redirect: "manual", body: new URLSearchParams({ email: "dana@example.test" }),
+    });
+
+    const back = await post("/pricing?utm_source=mail");
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe("/pricing?utm_source=mail");
+    expect((await post("/pricing/")).headers.get("location")).toBe("/pricing");
+    for (const address of ["/api/anything", "/no-such-page", "/assets/index-abc123.js", "//evil.test/pricing"]) {
+      expect((await post(address)).status).toBe(404);
+    }
+    expect((await fetch(`${baseUrl}/pricing`, { method: "PUT" })).status).toBe(404);
+  });
+});

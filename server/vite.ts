@@ -309,33 +309,43 @@ export function serveStatic(
     return html;
   };
 
+  /** The built page at this address, if the build prerendered one. */
+  const prerenderedPage = (urlPath: string) => {
+    if (path.extname(urlPath) !== "") return null;
+    const cleanedPath = urlPath.replace(/\/+$/, "") || "/";
+    const candidateHtmlPath =
+      cleanedPath === "/"
+        ? indexPath
+        : path.resolve(distPath, cleanedPath.slice(1), "index.html");
+
+    const relativeToDist = path.relative(distPath, candidateHtmlPath);
+    const isWithinDist =
+      relativeToDist === "index.html" ||
+      (!relativeToDist.startsWith("..") && !path.isAbsolute(relativeToDist));
+
+    const html = isWithinDist ? readCachedHtml(candidateHtmlPath) : null;
+    return html ? { html, path: cleanedPath } : null;
+  };
+
   // fall through to route-specific HTML first, then the SPA shell.
   app.use((req, res) => {
+    const page = prerenderedPage(req.path);
     if (req.method !== "GET" && req.method !== "HEAD") {
+      // A page's form sent by the browser itself (no scripts): back to the page, with nothing of what was sent.
+      if (req.method === "POST" && page) {
+        const query = req.originalUrl.indexOf("?");
+        res.redirect(303, `${page.path}${query < 0 ? "" : req.originalUrl.slice(query)}`);
+        return;
+      }
       res.sendStatus(404);
       return;
     }
 
-    const hasExtension = path.extname(req.path) !== "";
-    if (!hasExtension) {
-      const cleanedPath = req.path.replace(/\/+$/, "") || "/";
-      const candidateHtmlPath =
-        cleanedPath === "/"
-          ? indexPath
-          : path.resolve(distPath, cleanedPath.slice(1), "index.html");
-
-      const relativeToDist = path.relative(distPath, candidateHtmlPath);
-      const isWithinDist =
-        relativeToDist === "index.html" ||
-        (!relativeToDist.startsWith("..") && !path.isAbsolute(relativeToDist));
-
-      const candidateHtml =
-        isWithinDist ? readCachedHtml(candidateHtmlPath) : null;
-      if (candidateHtml) {
-        res.status(200).type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(candidateHtml);
-        return;
-      }
+    if (page) {
+      res.status(200).type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(page.html);
+      return;
     }
+    const hasExtension = path.extname(req.path) !== "";
 
     const known = knownRoute(req.path);
     if (hasExtension && !known) {
