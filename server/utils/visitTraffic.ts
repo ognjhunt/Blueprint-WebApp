@@ -16,7 +16,7 @@ const acted = (session: MeasurementEvent[]) => session.some(e => !PASSIVE.has(e.
 const activeMs = (session: MeasurementEvent[]) => session.reduce((sum, e) =>
   sum + (e.name === "active_time" && Number.isFinite(e.activeMs) ? Math.max(0, e.activeMs!) : 0), 0);
 
-/** Sessions that arrived in a sudden rush from one ad and placement, and did nothing. */
+/** Sessions that arrived in a sudden rush from one source and placement, whichever ad, and did nothing. */
 function rushed(sessions: MeasurementEvent[][]) {
   const groups = new Map<string, MeasurementEvent[][]>();
   for (const session of sessions) {
@@ -31,21 +31,31 @@ function rushed(sessions: MeasurementEvent[][]) {
     group.sort((a, b) => a[0].at - b[0].at);
     const idle = group.map(session => !acted(session));
     const empty = group.map((session, i) => idle[i] && activeMs(session) < 1000);
-    let end = 0, emptyCount = 0, marked = 0;
-    for (let start = 0; start < group.length; start++) {
-      while (end < group.length && group[end][0].at - group[start][0].at < RUSH_WINDOW) {
-        if (empty[end]) emptyCount++;
-        end++;
-      }
-      if (end - start >= RUSH_SESSIONS && emptyCount * 2 >= end - start) {
-        for (let i = Math.max(marked, start); i < end; i++) if (idle[i]) found.add(group[i]);
-        marked = end;
-      }
-      if (empty[start]) emptyCount--;
-    }
+    let start = 0, emptyCount = 0, marked = 0;
+    // Judged each time the half hour gains or loses an arrival, so it makes no difference who came first.
+    const judge = (end: number) => {
+      if (end - start < RUSH_SESSIONS || emptyCount * 2 < end - start) return;
+      for (let i = Math.max(marked, start); i < end; i++) if (idle[i]) found.add(group[i]);
+      marked = end;
+    };
+    const leave = (end: number) => {
+      if (empty[start++]) emptyCount--;
+      judge(end);
+    };
+    group.forEach((session, i) => {
+      while (session[0].at - group[start][0].at >= RUSH_WINDOW) leave(i);
+      if (empty[i]) emptyCount++;
+      judge(i + 1);
+    });
+    while (start < group.length) leave(group.length);
   }
   return found;
 }
+
+/** What one visit says about its sender, before looking at who else came. */
+const senderReason = (session: MeasurementEvent[]): AutomatedReason | undefined =>
+  session.find(e => e.origin && SENDER.includes(e.origin))?.origin
+    ?? (!acted(session) && session.some(e => e.origin === "cloud_network") ? "cloud_network" : undefined);
 
 function reasons<T extends string>(list: T[]): ReasonCount<T>[] {
   const counts = new Map<T, number>();
@@ -57,12 +67,13 @@ function reasons<T extends string>(list: T[]): ReasonCount<T>[] {
 export function sortTraffic(sessions: Iterable<MeasurementEvent[]>): { human: MeasurementEvent[][]; traffic: TrafficSummary } {
   const ours: MeasurementEvent[][] = [], theirs: MeasurementEvent[][] = [];
   for (const session of sessions) (session.some(isQaEvent) ? ours : theirs).push(session);
-  const rush = rushed(theirs);
+  const known = new Map(theirs.map(session => [session, senderReason(session)]));
+  // Only visits with no other explanation can make a rush: Meta checking an ad must not count against people who came then.
+  const rush = rushed(theirs.filter(session => !known.get(session)));
   const human: MeasurementEvent[][] = [], automated: AutomatedReason[] = [];
   let adTagged = 0;
   for (const session of theirs) {
-    const reason: AutomatedReason | undefined = session.find(e => e.origin && SENDER.includes(e.origin))?.origin
-      ?? (!acted(session) && session.some(e => e.origin === "cloud_network") ? "cloud_network" : rush.has(session) ? "burst" : undefined);
+    const reason = known.get(session) ?? (rush.has(session) ? "burst" : undefined);
     if (!reason) { human.push(session); continue; }
     automated.push(reason);
     if (metaAd(session[0].tags)) adTagged++;
@@ -98,6 +109,6 @@ export function paidVisits(human: MeasurementEvent[][], results: readonly AdEntr
       const confirmed = Math.min(tagged, count ?? 0);
       const waitingForMeta = count === undefined ? inFlight : 0;
       return { ad, tagged, confirmed, waitingForMeta, notConfirmed: tagged - confirmed - waitingForMeta };
-    }).sort((a, b) => b.tagged - a.tagged),
+    }).sort((a, b) => b.tagged - a.tagged).slice(0, 50),
   };
 }

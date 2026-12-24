@@ -69,6 +69,21 @@ describe("who visited", () => {
     // A rush of untagged visits says nothing about an ad.
     expect(rush(20, 20, minute, () => ({}) as ReturnType<typeof tags>)).toBe(0);
   });
+  it("finds the same rush whether people arrive before it or after it", () => {
+    const rush = (from: number) => Array.from({ length: 12 }, (_, i) => visit("rush-" + i, from + i * 20_000, ["page_view"],
+      { tags: tags([stackingAd, packingAd, shelfAd][i % 3]) })).flat();
+    const people = (from: number) => Array.from({ length: 14 }, (_, i) => visit("person-" + i, from + i * minute,
+      ["page_view", active(9000), "click"], { tags: tags() })).flat();
+    for (const events of [[...rush(DEC_23), ...people(DEC_23 + 5 * minute)], [...people(DEC_23), ...rush(DEC_23 + 15 * minute)]])
+      expect(report(events).traffic).toMatchObject({ human: 14, automated: { sessions: 12, reasons: [{ reason: "burst", sessions: 12 }] } });
+  });
+  it("keeps the quiet readers who arrive while Meta checks the same ad", () => {
+    const checks = Array.from({ length: 40 }, (_, i) => visit("check-" + i, DEC_23 + i * 20_000, ["page_view"], { tags: tags(), origin: "meta_network" }));
+    const crawls = Array.from({ length: 10 }, (_, i) => visit("crawl-" + i, DEC_23 + i * 30_000, ["page_view"], { tags: tags(), origin: "cloud_network" }));
+    const readers = Array.from({ length: 5 }, (_, i) => visit("reader-" + i, DEC_23 + i * minute, ["page_view", active(25_000)], { tags: tags() }));
+    expect(report([...checks, ...crawls, ...readers].flat()).traffic).toMatchObject({ human: 5,
+      automated: { sessions: 50, reasons: [{ reason: "meta_network", sessions: 40 }, { reason: "cloud_network", sessions: 10 }] } });
+  });
   it("names what each sender was, and keeps a data center visitor who did something", () => {
     const r = report([
       ...visit("bot", DEC_23, ["page_view", "job_typing"], { origin: "declared_bot" }),
@@ -148,5 +163,10 @@ describe("paid visits", () => {
     ];
     expect(paid(events, results).rows).toEqual(expect.arrayContaining([row(stackingAd, 4, 3, 0, 1),
       row(packingAd, 2, 2, 0, 0), row(shelfAd, 2, 0, 2, 0), row(towelAd, 2, 0, 0, 2)]));
+  });
+  it("lists at most fifty ads, whatever tags a link carries", () => {
+    const events = Array.from({ length: 60 }, (_, i) => arrivals(String(1234567 + i), 1)).flat();
+    expect(paid([...events, ...arrivals(stackingAd, 2)]).rows).toHaveLength(50);
+    expect(paid([...events, ...arrivals(stackingAd, 2)]).rows[0]).toEqual(row(stackingAd, 2, 0, 2, 0));
   });
 });
