@@ -337,7 +337,8 @@ export const FINAL_TERMS_WITHDRAWN_LINE = "You withdrew these terms.";
 export const FINAL_TERMS_CHANGE_ASKED_LINE = (atIso: string) => `The site asked for a change on ${finalTermsDate(atIso)}.`;
 export const FINAL_TERMS_FAILED = "That could not be saved just now. Try again shortly.";
 export const FINAL_TERMS_INVALID = "Check the terms: dates, number of robots (1 to 50), the work and the success rule are needed, "
-  + "an amount must be typed as a number, and a link must start with https and be at most 300 characters.";
+  + "an amount must be typed as a number, and a link must start with https and be at most 300 characters, "
+  + "counting a space as 3 and an accented letter as 6.";
 export const FINAL_TERMS_MARK_HEADING = "How the deployment is going";
 export const DEPLOYMENTS_AGREED_HEADING = "Deployments agreed on Fullshift";
 export const DEPLOYMENTS_RECORD_NOTE = "Fullshift's record of what both sides pressed. Fullshift has not checked how any deployment went.";

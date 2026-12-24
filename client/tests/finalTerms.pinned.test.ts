@@ -171,6 +171,7 @@ describe("a contract link that grows when it is encoded", () => {
   });
 
   it("is named in the refusal", () => {
-    expect(FINAL_TERMS_INVALID).toContain("a link must start with https and be at most 300 characters");
+    // The box takes 300 typed characters, so the sentence says why a shorter link can still be too long.
+    expect(FINAL_TERMS_INVALID).toContain("a link must start with https and be at most 300 characters, counting a space as 3 and an accented letter as 6");
   });
 });
