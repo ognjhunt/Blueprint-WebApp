@@ -124,6 +124,15 @@ export function captureUploadUrlFor(
   return `${origin}/capture-upload/${token}`;
 }
 
+/**
+ * The filming-only link for the video an owner's link films: a new video's link ("Send a new video") hands on that new
+ * video, not the job's first. Never `via`: it is handed to someone else.
+ */
+export function filmLinkFor(link: { requestId: string; sceneId: string; captureId: string; supplement?: CaptureSupplementBinding }): string {
+  const { requestId, sceneId, captureId, supplement } = link;
+  return `${appOrigin()}/capture-upload/${createCaptureUploadToken({ requestId, sceneId, captureId, supplement, scope: "film" })}`;
+}
+
 export function createCaptureUploadToken(params: {
   requestId: string;
   captureId: string;

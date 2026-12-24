@@ -56,7 +56,7 @@ import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete,
 import { REVIEW_INVALID, REVIEW_REFUSED, siteReviewBodySchema, type ReviewRefusal } from "../utils/deploymentReviews";
 
 import { logger } from "../logger";
-import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { captureUploadUrlFor, filmLinkFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
 import { jobOutsideApprovedRegion } from "../utils/descriptionAuthority";
 import {
   BriefSummaryRequiredError,
@@ -1156,7 +1156,7 @@ router.get("/:token/film-link", async (req: Request, res: Response) => {
       code: "capture_token_film_only",
     });
   }
-  return res.status(200).json({ ok: true, filmUrl: captureUploadUrlFor(payload.requestId, "film") });
+  return res.status(200).json({ ok: true, filmUrl: filmLinkFor(payload) });
 });
 
 /** An owner link can hand the film link to a few people, not spam a number. */
@@ -1243,7 +1243,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
       code: admission.reason === "cap_store_unavailable" ? "handoff_failed" : "handoff_daily_limit",
       error: admission.reason === "cap_store_unavailable" ? "That could not be sent. Copy the link and share it directly."
         : "We can't send this link there again today. Copy the link and send it directly.",
-      filmUrl: captureUploadUrlFor(payload.requestId, "film"),
+      filmUrl: filmLinkFor(payload),
     });
   }
 
@@ -1258,7 +1258,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
 
   let result;
   try {
-    result = await sendFilmLinkHandoff({ requestId, channel, to, taskSummary: brief?.summary ?? null });
+    result = await sendFilmLinkHandoff({ requestId, channel, to, taskSummary: brief?.summary ?? null, filmUrl: filmLinkFor(payload) });
   } catch (error) {
     await giveBack?.();
     logger.error({ error, requestId, channel }, "Could not send the film-link handoff");
@@ -1266,7 +1266,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
       ok: false,
       code: "handoff_failed",
       error: "That could not be sent. Copy the link and share it directly.",
-      filmUrl: captureUploadUrlFor(requestId, "film"),
+      filmUrl: filmLinkFor(payload),
     });
   }
 
