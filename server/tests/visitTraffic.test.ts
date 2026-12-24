@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildMeasurementReport } from "../utils/measurementReport";
 import type { MeasurementEvent } from "../../client/src/lib/measurementContract";
+import { storedEvents } from "../utils/measurementRows";
 import { packingAd, pilotCampaign, shelfAd, stackingAd, towelAd } from "../../client/src/lib/paidSource";
 
 const DEC_23 = Date.UTC(2026, 11, 23, 18);
@@ -168,5 +169,39 @@ describe("paid visits", () => {
     const events = Array.from({ length: 60 }, (_, i) => arrivals(String(1234567 + i), 1)).flat();
     expect(paid([...events, ...arrivals(stackingAd, 2)]).rows).toHaveLength(50);
     expect(paid([...events, ...arrivals(stackingAd, 2)]).rows[0]).toEqual(row(stackingAd, 2, 0, 2, 0));
+  });
+});
+
+describe("December 23 in either stored shape", () => {
+  // 101 tagged arrivals in 21 minutes: 81 left within a second, ten stayed and did nothing, ten read and pressed.
+  const arrivals = Array.from({ length: 101 }, (_, i) => {
+    const visit = { analytics: true, marketing: false, replay: false, page: "home" as const, visitor: "v" + i, session: "s" + i,
+      tags: tags(stackingAd, { placement: "facebook_mobile_feed" }) };
+    const at = DEC_23 + i * 12_000;
+    const beats = i < 81 ? [400, 400] : [15000, 15000, 4000];
+    return { visit, at, beats, pressed: i >= 91 };
+  });
+  // As the old pages sent it: every heartbeat its own document.
+  const single = arrivals.flatMap(({ visit, at, beats, pressed }, i) => [
+    { ...visit, id: i + "p", name: "page_view", at },
+    ...beats.map((activeMs, n) => ({ ...visit, id: i + "a" + n, name: "active_time", activeMs, at: at + 100 + n })),
+    ...(pressed ? [{ ...visit, id: i + "c", name: "click", target: "link", at: at + 200 }] : []),
+  ]);
+  // As the pages send it now: the view at once, then one flush with the time summed.
+  const batched = arrivals.flatMap(({ visit, at, beats, pressed }, i) => [
+    { ...visit, at, events: [{ id: i + "p", name: "page_view", at }] },
+    { ...visit, at: at + 200, events: [
+      { id: i + "a", name: "active_time", activeMs: Math.min(beats.reduce((a, b) => a + b), 999 + (i < 81 ? 0 : 60000)), at: at + 102 },
+      ...(pressed ? [{ id: i + "c", name: "click", target: "link", at: at + 200 }] : []),
+    ] },
+  ]);
+
+  it("gives the same answer for the same behaviour", () => {
+    const [old, now] = [single, batched].map(rows => report(rows.flatMap(row => storedEvents(row))));
+    expect(old.traffic).toEqual({ human: 10, internal: { sessions: 0, reasons: [] },
+      automated: { sessions: 91, reasons: [{ reason: "burst", sessions: 91 }], adTagged: 91 } });
+    expect(now.traffic).toEqual(old.traffic);
+    expect(now.totals).toEqual(old.totals);
+    expect(now.clicks).toEqual(old.clicks);
   });
 });

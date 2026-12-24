@@ -15,10 +15,10 @@ import { isStaffQa } from "./staffQa";
 import { isStaffBrowser, isStaffNetwork, isStaffNetworkNow } from "./staffBrowser";
 import { originOf, placeOf, visitLocationOn } from "./visitOrigin";
 import { clientIp } from "./clientIp";
+import { MAX_EVENT_AGE, MAX_REPORT_ROWS, storedEvents } from "./measurementRows";
 
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 30;
-const MAX_REPORT_ROWS = 10_000;
 const COLLECTION = "websiteMeasurements";
 
 export function measurementEnabled() {
@@ -86,14 +86,23 @@ const metrics = {
   target: z.enum(CLICK_TARGETS).optional(),
   x: z.number().int().min(0).max(19).optional(), y: z.number().int().min(0).max(19).optional(),
 };
-export const publicMeasurement = visit.extend({ id: uuid, name: z.enum(CLIENT_EVENTS), ...metrics }).refine(e => {
-  if (!e.analytics || !validConsent(e)) return false;
+type Detail = { name: string; activeMs?: number; depth?: number; target?: string; x?: number; y?: number };
+// Each event carries its own detail and no other.
+function validDetail(e: Detail, replay: boolean) {
   if ((e.name === "active_time") !== (e.activeMs !== undefined)) return false;
   if ((e.name === "scroll") !== (e.depth !== undefined)) return false;
   if ((e.name === "click") !== (e.target !== undefined)) return false;
-  if (e.x !== undefined || e.y !== undefined) return e.name === "click" && e.replay && e.x !== undefined && e.y !== undefined;
+  if (e.x !== undefined || e.y !== undefined) return e.name === "click" && replay && e.x !== undefined && e.y !== undefined;
   return true;
-});
+}
+/** One event a request: what tabs opened before this release still send. */
+export const publicMeasurement = visit.extend({ id: uuid, name: z.enum(CLIENT_EVENTS), ...metrics })
+  .refine(e => e.analytics && validConsent(e) && validDetail(e, e.replay));
+/** One flush: the visit's fields once, under the flush's own id, and up to twenty events. */
+const flushedEvent = z.strictObject({ id: uuid, name: z.enum(CLIENT_EVENTS), page: z.enum(MEASURE_PAGES).optional(),
+  ageMs: z.number().int().min(0), ...metrics });
+const publicFlush = visit.extend({ id: uuid, events: z.array(flushedEvent).min(1).max(20) })
+  .refine(f => f.analytics && validConsent(f) && f.events.every(e => validDetail(e, f.replay)));
 
 export function permitsMeasurement(req: Request) {
   return measurementEnabled() && req.get("sec-gpc") !== "1" && req.get("dnt") !== "1";
@@ -104,12 +113,12 @@ function collection() {
   return dbAdmin.collection(COLLECTION);
 }
 
-// A create precondition makes retries and concurrent successes share one stored event.
+// A create precondition makes retries and concurrent successes share one stored document.
 // The Firestore TTL policy on expiresAt also runs while the application is stopped.
-async function createEvent(id: string, event: MeasurementEvent) {
+async function createRow(id: string, row: { at: number }) {
   try {
-    await collection().doc(id).create({ ...event, expiresAt: new Date(event.at + RETENTION_DAYS * DAY_MS) });
-    scheduleCleanup(event.at);
+    await collection().doc(id).create({ ...row, expiresAt: new Date(row.at + RETENTION_DAYS * DAY_MS) });
+    scheduleCleanup(row.at);
     return true;
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error &&
@@ -170,23 +179,45 @@ function background(work: Promise<unknown>) {
   void work.catch(() => logger.warn("Could not deliver a website measurement"));
 }
 
+// The site's own report keeps active time and scroll. PostHog is billed by the event, so it gets neither.
+const UNFORWARDED = new Set<MeasurementEvent["name"]>(["active_time", "scroll", "verification_started"]);
+
 export async function ingestMeasurement(req: Request) {
   if (!permitsMeasurement(req)) return "ignored";
-  const parsed = publicMeasurement.safeParse(req.body);
+  const batched = Array.isArray(req.body?.events);
+  const parsed = batched ? publicFlush.safeParse(req.body) : publicMeasurement.safeParse(req.body);
   if (!parsed.success) return "invalid";
   const { automated, ...data } = parsed.data;
   const staffTest = isStaffQa(req) || testCampaign(data.tags);
   const internal = internalReason(req, staffTest, await isStaffNetwork(req));
   const origin = originOf(req, automated);
-  const event: MeasurementEvent = { ...data, at: Date.now() };
-  if (process.env.FULLSHIFT_REPLAY !== "on") {
-    event.replay = false;
-    delete event.x;
-    delete event.y;
+  const now = Date.now();
+  const replay = process.env.FULLSHIFT_REPLAY === "on" && data.replay;
+  // Both shapes become one list of events, each at the server's time less a bounded wait in the browser.
+  const sent = "events" in data ? data.events : [{ ...data, ageMs: 0 }];
+  let placed: ReturnType<typeof placeFields> | undefined;
+  const events = sent.map(item => {
+    const { ageMs, ...event } = item;
+    const at = now - Math.min(ageMs, MAX_EVENT_AGE);
+    if (process.env.FULLSHIFT_REPLAY !== "on") { delete event.x; delete event.y; }
+    return { ...event, at, ...(event.name === "page_view" ? placed ??= placeFields(req, internal) : {}) };
+  });
+  let id: string, row: { at: number };
+  if ("events" in data) {
+    const { id: flush, events: _sent, ...fields } = data;
+    id = flush;
+    row = { ...fields, replay, ...labels(internal, origin), at: Math.max(...events.map(e => e.at)), events } as { at: number };
+  } else {
+    id = data.id;
+    row = { ...events[0], replay, ...labels(internal, origin) };
   }
-  const stored = { ...event, ...labels(internal, origin), ...(event.name === "page_view" ? placeFields(req, internal) : {}) };
-  if (await createEvent("client_" + event.id, stored) && forwardable(internal, origin) && event.name !== "verification_started")
-    background(forwardMeasurement(event));
+  if (await createRow("client_" + id, row) && forwardable(internal, origin)) {
+    // The visit fields, without the labels and the place: those stay first-party.
+    const { id: _id, events: _events, ...fields } = data as typeof data & { events?: unknown };
+    for (const { place: _place, ...event } of events as (typeof events[number] & { place?: unknown })[]) {
+      if (!UNFORWARDED.has(event.name)) background(forwardMeasurement({ ...fields, ...event, replay } as MeasurementEvent));
+    }
+  }
   return "accepted";
 }
 
@@ -223,7 +254,7 @@ export function recordOutcome(req: Request, res: Response, name: OutcomeName, st
         ? { cityProvided: signup.cityProvided,
             ...(!internal && signup.reviewPermission === REVIEW_PERMISSION && stableKey && signup.at && eligibleReviewAd(ctx.tags)
               ? { reviewPermission: REVIEW_PERMISSION } : {}) } : {}) };
-    background(createEvent("outcome_" + id, stored).then(created => {
+    background(createRow("outcome_" + id, stored).then(created => {
       if (!created || !vendors) return;
       background(forwardMeasurement(event));
       if (meta) background(forwardMeta(req, name, id, ctx.page));
@@ -243,11 +274,8 @@ export async function readMeasurementRange(from: number, end: number) {
   const now = end - 1;
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(end) || end <= from || end - from > RETENTION_DAYS * DAY_MS)
     throw new Error("Invalid measurement window");
-  const result = await collection().where("at", ">=", from).where("at", "<=", now)
+  const result = await collection().where("at", ">=", from).where("at", "<=", now + MAX_EVENT_AGE)
     .orderBy("at", "desc").limit(MAX_REPORT_ROWS + 1).get();
-  const events = result.docs.slice(0, MAX_REPORT_ROWS).map(doc => {
-    const { expiresAt: _expiry, ...event } = doc.data();
-    return event as MeasurementEvent;
-  });
+  const events = result.docs.slice(0, MAX_REPORT_ROWS).flatMap(doc => storedEvents(doc.data(), from, end));
   return { events: await applyStaffClassifications(dbAdmin!, events), truncated: result.size > MAX_REPORT_ROWS };
 }

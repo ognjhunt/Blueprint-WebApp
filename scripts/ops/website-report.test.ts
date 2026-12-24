@@ -7,8 +7,9 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => { started.server = true; ret
 it("reads one bounded UTC day from the measurement collection only", () => {
   const query = queryForDay(86400000);
   expect(query.from).toEqual([{ collectionId: "websiteMeasurements" }]);
-  expect(query.limit).toBe(10001);
-  expect(query.where.compositeFilter.filters.map(v => v.fieldFilter.value.integerValue)).toEqual(["86400000", "172800000"]);
+  expect(query.limit).toBe(20001);
+  expect(query.where.compositeFilter.filters.map(v => v.fieldFilter.value.integerValue)).toEqual(["86400000", "172920000"]);
+  expect(query.select.fields.map(f => f.fieldPath)).toContain("events");
   expect(query.select.fields.map(f => f.fieldPath)).toContain("tags.ref");
   expect(dailySummary([{}], 0).status).toContain("unknown");
 });
@@ -169,4 +170,23 @@ it("counts a link carrying only ?ref= as an identified source, as the dashboard 
   expect(result.analysis?.attribution.other.sessions).toBe(1);
   expect(result.analysis?.attribution.unknown.sessions).toBe(0);
   expect(JSON.stringify(result)).not.toContain("newsletter");
+});
+
+// Firestore's REST form of a stored value.
+const rest = (value: unknown): any => Array.isArray(value) ? { arrayValue: { values: value.map(rest) } }
+  : typeof value === "object" && value ? { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rest(v)])) } }
+  : typeof value === "number" ? { integerValue: String(value) } : typeof value === "boolean" ? { booleanValue: value } : { stringValue: value };
+
+it("reads a flush of several events as it reads single ones, keeping positions out", () => {
+  const visit = { visitor: "v", session: "s", page: "home", analytics: true, device: "mobile", tags: { source: "ig" } };
+  const events = [{ id: "1", name: "page_view", at: 100, place: { country: "US" } },
+    { id: "2", name: "active_time", activeMs: 20000, at: 200 }, { id: "3", name: "click", target: "link", x: 3, y: 4, at: 300 },
+    { id: "4", name: "page_view", page: "jobs", at: 400 }, { id: "5", name: "page_view", at: DAY_MS + 100 }];
+  const row = (fields: object) => ({ document: { fields: rest(fields).mapValue.fields } });
+  const batched = dailySummary([row({ ...visit, at: DAY_MS + 100, events })], 0);
+  const single = dailySummary(events.slice(0, 4).map(event => row({ ...visit, ...event })), 0);
+  expect(batched).toEqual(single);
+  expect(batched.totals).toMatchObject({ sessions: 1, views: 2, activeSeconds: 20, bounced: 0 });
+  expect(batched.clicks).toEqual([{ page: "Home", target: "link", count: 1 }]);
+  expect(batched.placesKnown).toBe(1);
 });

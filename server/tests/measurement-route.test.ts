@@ -43,10 +43,18 @@ describe("measurement HTTP boundaries", () => {
       headers: { "content-type": "application/json", ...(token ? { cookie: "csrf_token=valid", "x-csrf-token": "valid" } : {}) } });
     expect((await post("{}" , false)).status).toBe(403);
     expect((await post('{"bad":')).status).toBe(400);
-    expect((await post(JSON.stringify({ value: "a".repeat(2048) }))).status).toBe(413);
+    // Room for a flush of twenty events, and no more.
+    expect((await post(JSON.stringify({ value: "a".repeat(16384) }))).status).toBe(413);
     expect((await post("{}", true, url + "?extra=1")).status).toBe(400);
     expect(ingest).not.toHaveBeenCalled();
     expect((await post("{}")).status).toBe(204);
+  });
+
+  it("takes a full flush of twenty events", async () => {
+    const event = { id: "542bf366-cf63-4dc9-9116-4767b96cbd96", name: "click", ageMs: 60000, target: "email_updates", page: "companies" };
+    const response = await fetch(base + "/api/measurement", { method: "POST", body: JSON.stringify({ events: Array(20).fill(event) }),
+      headers: { "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid" } });
+    expect(response.status).toBe(204);
   });
 
   it("refuses a burst before processing more measurements", async () => {

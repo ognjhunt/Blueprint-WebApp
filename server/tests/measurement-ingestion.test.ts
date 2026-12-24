@@ -1,18 +1,20 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import type { Request, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const create = vi.fn();
   const get = vi.fn(async () => ({ empty: true, docs: [], size: 0 }));
-  const query = { where: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get };
+  const query = { where: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(), get };
   const batch = { delete: vi.fn(), commit: vi.fn() };
   return { create, query, batch, db: { collection: vi.fn(() => ({ ...query, doc: () => ({ create }) })), batch: () => batch },
     forwardMeasurement: vi.fn(async () => {}), forwardMeta: vi.fn(async () => {}) };
 });
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: mocks.db }));
 vi.mock("../utils/measurementVendors", () => ({ forwardMeasurement: mocks.forwardMeasurement, forwardMeta: mocks.forwardMeta }));
-import { ingestMeasurement, recordOutcome, readMeasurementWindow, deleteExpiredMeasurements } from "../utils/measurement";
+import { ingestMeasurement, recordOutcome, readMeasurementWindow, deleteExpiredMeasurements, readMeasurementRange } from "../utils/measurement";
 
 const id = "542bf366-cf63-4dc9-9116-4767b96cbd96";
 const ctx = { analytics: true, marketing: false, replay: false, page: "home", session: id, visitor: id, returning: false, device: "mobile" };
@@ -107,7 +109,7 @@ describe("first-party measurement", () => {
     const now = Date.UTC(2026, 1, 10, 12);
     expect(await readMeasurementWindow(1, now)).toEqual({ events: [], truncated: false });
     expect(mocks.query.where).toHaveBeenCalledWith("at", ">=", Date.UTC(2026, 1, 10));
-    expect(mocks.query.limit).toHaveBeenCalledWith(10001);
+    expect(mocks.query.limit).toHaveBeenCalledWith(20001);
     mocks.query.get.mockResolvedValueOnce({ empty: false, docs: [{ ref: "ref", updateTime: 1 }], size: 1 } as never);
     await deleteExpiredMeasurements(now);
     expect(mocks.query.where).toHaveBeenCalledWith("at", "<=", now - 30 * 86400000);
@@ -299,5 +301,103 @@ describe("whose visit it is, and roughly from where", () => {
     const req = from(HOME, {}, { cookie: "fs_staff_browser=" + staffBrowserCookie(Date.now() + 86400000) });
     expect(checkAttribution(req)).toEqual({ internalTest: true });
     expect(isQaRequest(req)).toBe(false);
+  });
+});
+
+describe("one request for a flush of several events", () => {
+  const eid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+  const flush = (events: object[], extra: object = {}) => ({ ...ctx, id, events, ...extra });
+  const item = (n: number, name: string, ageMs = 0, extra: object = {}) => ({ id: eid(n), name, ageMs, ...extra });
+  afterEach(() => vi.useRealTimers());
+
+  it("stores one document under the flush's id, each event at its own bounded time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-24T12:00:00Z") });
+    const now = Date.now();
+    expect(await ingestMeasurement(request(flush([item(1, "click", 9000, { target: "link" }),
+      item(2, "active_time", 3_600_000, { activeMs: 60000 }), item(3, "page_view", 0, { page: "jobs" })])))).toBe("accepted");
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0][0]).toEqual({ ...ctx, at: now, expiresAt: new Date(now + 30 * 86400000), events: [
+      { id: eid(1), name: "click", target: "link", at: now - 9000 },
+      // Never older than two minutes, whatever the browser says.
+      { id: eid(2), name: "active_time", activeMs: 60000, at: now - 120000 },
+      { id: eid(3), name: "page_view", page: "jobs", at: now },
+    ] });
+  });
+
+  it("counts a repeated flush once and sends PostHog no active time or scroll", async () => {
+    const body = flush([item(1, "page_view"), item(2, "active_time", 0, { activeMs: 1000 }), item(3, "scroll", 0, { depth: 50 }),
+      item(4, "click", 0, { target: "link" }), item(5, "verification_started"), item(6, "check_clicked")]);
+    expect(await ingestMeasurement(request(body))).toBe("accepted");
+    expect(mocks.forwardMeasurement.mock.calls.map(call => (call as any)[0].name)).toEqual(["page_view", "click", "check_clicked"]);
+    expect((mocks.forwardMeasurement.mock.calls[1] as any)[0]).toMatchObject({ id: eid(4), visitor: id, page: "home", at: expect.any(Number) });
+    mocks.create.mockRejectedValueOnce({ code: 6 });
+    expect(await ingestMeasurement(request(body))).toBe("accepted");
+    expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends PostHog no active time or scroll from an open tab's single events either", async () => {
+    await ingestMeasurement(request({ ...base, name: "active_time", activeMs: 15000 }));
+    await ingestMeasurement(request({ ...base, name: "scroll", depth: 50 }));
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(mocks.forwardMeasurement).not.toHaveBeenCalled();
+  });
+
+  it("holds every event of a flush to the closed contract", async () => {
+    const good = item(1, "page_view");
+    for (const body of [
+      flush([]), flush(Array.from({ length: 21 }, (_, i) => item(i, "page_view"))), flush([good], { id: "x" }),
+      flush([good], { analytics: false }), flush([good], { raw: "text" }), flush([{ ...good, at: 1 }]),
+      flush([{ ...good, ageMs: -1 }]), flush([{ ...good, ageMs: undefined }]), flush([item(1, "waitlist_joined")]),
+      flush([{ ...good, page: "/private" }]), flush([{ ...good, visitor: id }]), flush([{ ...good, activeMs: 5 }]),
+      flush([item(1, "active_time")]), flush([item(1, "active_time", 0, { activeMs: 60001 })]),
+      flush([item(1, "click", 0, { target: "link", x: 1, y: 2 })]), flush([good, item(2, "scroll")]),
+    ]) expect(await ingestMeasurement(request(body))).toBe("invalid");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("strips replay positions, labels the whole flush and places only its page view", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2027-01-05T12:00:00Z") });
+    vi.stubEnv("FULLSHIFT_VISIT_LOCATION", "on");
+    const from = (headers: Record<string, string>) => Object.assign(request(flush([item(1, "page_view"),
+      item(2, "click", 0, { target: "link", x: 1, y: 2 })], { replay: true }), { host: "tryblueprint.io", ...headers }),
+      { ip: "73.162.0.1", headers: {}, socket: {} });
+    await ingestMeasurement(from({ "user-agent": "Mozilla/5.0 (iPhone) Mobile/15E148" }));
+    const [row] = mocks.create.mock.calls[0];
+    expect(row).toMatchObject({ replay: false });
+    expect(row.events[0].place).toEqual({ country: "US", region: "CA", city: "Monterey" });
+    expect(row.events[1]).toEqual({ id: eid(2), name: "click", target: "link", at: Date.now() });
+    await ingestMeasurement(from({ "user-agent": "facebookexternalhit/1.1" }));
+    expect(mocks.create.mock.calls[1][0]).toMatchObject({ origin: "declared_bot" });
+  });
+});
+
+describe("reading both stored shapes", () => {
+  const snapshot = (rows: object[]) => ({ empty: !rows.length, size: rows.length, docs: rows.map(row => ({ data: () => row })) }) as never;
+
+  it("returns one event each, inside the window, from single events and flushes", async () => {
+    const start = Date.UTC(2026, 11, 23), end = start + 86400000;
+    mocks.query.get.mockResolvedValueOnce(snapshot([
+      { ...ctx, at: end + 30000, expiresAt: new Date(), events: [{ id: "a", name: "click", at: end - 1 }, { id: "b", name: "page_view", at: end + 30000 }] },
+      { ...ctx, id: "c", name: "page_view", at: start + 5, expiresAt: new Date() },
+      { ...ctx, at: start + 4, expiresAt: new Date(), events: [{ id: "d", name: "page_view", page: "jobs", at: start - 1 }, { id: "e", name: "scroll", depth: 50, at: start + 4 }] },
+    ]));
+    const { events, truncated } = await readMeasurementRange(start, end);
+    expect(events).toEqual([{ ...ctx, id: "a", name: "click", at: end - 1 }, { ...ctx, id: "c", name: "page_view", at: start + 5 },
+      { ...ctx, id: "e", name: "scroll", depth: 50, at: start + 4 }]);
+    expect(truncated).toBe(false);
+    // A flush is filed under its newest event, so it can lie a little past the window it reaches into.
+    expect(mocks.query.where).toHaveBeenCalledWith("at", "<=", end - 1 + 120000);
+  });
+
+  it("keeps the newest twenty thousand documents and says when there were more", async () => {
+    mocks.query.get.mockResolvedValueOnce(snapshot(Array.from({ length: 20001 }, (_, i) => ({ id: String(i), at: 5000 })))) ;
+    const sample = await readMeasurementRange(0, 6000);
+    expect(sample.events).toHaveLength(20000);
+    expect(sample.truncated).toBe(true);
+  });
+
+  it("indexes nothing inside a flush, which no query reads", () => {
+    const { fieldOverrides } = JSON.parse(readFileSync("firestore.indexes.json", "utf8"));
+    expect(fieldOverrides).toContainEqual({ collectionGroup: "websiteMeasurements", fieldPath: "events", indexes: [] });
   });
 });
