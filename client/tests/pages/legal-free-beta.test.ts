@@ -69,8 +69,8 @@ describe("terms for the free beta", () => {
     // 2026-11-19.1 the page names those versions: published before November 17, 2026.
     expect(privacy).not.toMatch(/We remove people from the frames/);
     expect(privacy).toMatch(/We do not remove people from job footage or blur them\./);
-    expect(privacy).toMatch(/World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people/);
-    expect(privacy).toMatch(/For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area\./);
+    expect(privacy).toMatch(/Google included, receive the footage, with its sound removed, or frames from it as recorded, which can show people/);
+    expect(privacy).toMatch(/For a job started under a version of this policy published before November 17, 2026, we still blur faces in any frames we send to World Labs to rebuild the work area\./);
     expect(privacy.match(/blur faces/g)).toHaveLength(1);
     expect(privacy).not.toMatch(/We blur faces in the frames we send to World Labs/);
     const retention = JSON.stringify(betaRetentionSchedule);
@@ -211,7 +211,10 @@ describe("terms for the free beta", () => {
   it("says nothing of an early trial and keeps the pilot between the site and the deployment company", () => {
     expect(`${terms}${privacy}`).not.toMatch(/early trial|openly available robot software/i);
     // Terms 2026-11-21.1 (launch copy): a company may test its own robot in the downloaded simulation; Fullshift tests none.
-    expect(terms).toMatch(/Fullshift does not test any robot in the simulation\. Once the simulation can be downloaded, a deployment company may test its own robot in it, using its own tools\./);
+    // Terms 2027-01-02.1 (owner, 2026-12-24: "Switch simulation off"): we build and offer none; one a company downloaded
+    // before keeps the same permission and the same limits.
+    expect(terms).toMatch(/Fullshift no longer builds simulations of sites, and no longer offers or shows them to sites or deployment companies\. A simulation a deployment company downloaded earlier is still part of the job, under the same limits: it may test its own robot in it, using its own tools\./);
+    expect(terms).not.toMatch(/ask for a simulation|Once the simulation can be downloaded/);
     expect(terms).not.toMatch(/Deployment companies do not run their own software/);
     expect(terms).toMatch(/site and the deployment company agree the physical pilot/);
     expect(terms).not.toMatch(/recommended pilot|invite robot teams|book the recommended/i);

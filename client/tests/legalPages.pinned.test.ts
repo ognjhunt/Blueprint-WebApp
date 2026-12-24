@@ -1737,34 +1737,80 @@ describe("legal pages are pinned to their versions", () => {
   // Owner, 2026-12-24 ("collect approximate country, state and city with appropriate privacy disclosures"): Privacy
   // 2027-01-02.1 adds one paragraph to the cookies section, published ahead of January 2, 2027. Owner, 2026-12-24 (fewer
   // emails): the same versions stop promising an email before a material change, in "Changes to this policy" and Terms
-  // section 11, and promise a notice on the website. Nothing else changes. The 2026-12-23.2 pages are frozen at
-  // `*Previous.tsx`; every older kept page moved one slot down, the same bytes.
-  it("2027-01-02.1 adds the approximate location paragraph, swaps the email promise for a website notice and changes nothing else", () => {
+  // section 11, and promise a notice on the website. Owner, 2026-12-24 ("Switch simulation off"): before either version was
+  // released, their words on simulations changed too: each one is listed below, whole, and one row is added. Nothing else
+  // changes. The 2026-12-23.2 pages are frozen at `*Previous.tsx`; every older kept page moved one slot down, the same bytes.
+  it("2027-01-02.1 adds the approximate location paragraph, swaps the email promise for a website notice, says we no longer build simulations and changes nothing else", () => {
     const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
     const current = read("client/src/pages/Privacy.tsx"), previous = read("client/src/pages/PrivacyPrevious.tsx");
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
     const EMAIL = "email account holders before a material change takes effect";
     const NOTICE = "show a notice on the website before a material change takes effect";
-    expect(shell(current)).toBe(shell(previous));
-    const text = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(node).replace(/\s+/g, " ");
+    // Every change of words on simulations, before and after. Each "before" must be on the previous page.
+    type Rewording = readonly (readonly [before: string, after: string])[];
+    const reworded = (page: string, changes: Rewording) => changes.reduce((words, [before, after]) => {
+      expect(words, before).toContain(before);
+      return words.split(before).join(after);
+    }, page);
+    const BOTH: Rewording = [
+      ["we share it without its sound, and any simulation we build from it.", "we share it without its sound."],
+      ["we still blur faces in the frames we send to World Labs", "we still blur faces in any frames we send to World Labs"],
+    ];
+    const TERMS_WORDS: Rewording = [...BOTH,
+      ["A video is optional: the site can add one", "A video is optional and is for deployment companies to look at: the site can add one"],
+      ["most likely fit, a simulation of the site with the job's object in it when one is built, and what counts as the job done if the site tells us. A deployment company can ask for a simulation on a job that has a video. Fullshift does not test any robot in the simulation. Once the simulation can be downloaded, a deployment company may test its own robot in it, using its own tools.",
+        "most likely fit, and what counts as the job done if the site tells us. Fullshift no longer builds simulations of sites, and no longer offers or shows them to sites or deployment companies. A simulation a deployment company downloaded earlier is still part of the job, under the same limits: it may test its own robot in it, using its own tools."],
+      ["A simulation is a bounded estimate. It is not a physical test, a safety assessment, or a guarantee of how a robot will perform at a real site, and it does not certify physical performance or safety.",
+        "Our first look is a bounded estimate, and so is a simulation downloaded earlier. Neither is a physical test, a safety assessment, or a guarantee of how a robot will perform at a real site, and neither certifies physical performance or safety."],
+      ["derived frames to draft the job description and build the simulation.", "derived frames to check the recording, draft the job description and see which robots could fit."],
+      ["to make the job packet and the simulation, show you", "to make the job packet, show you"],
+      ["and the simulations, their files and the reports we create", "and the simulations we built, their files and the reports we create"],
+    ];
+    const PRIVACY_WORDS: Rewording = [...BOTH,
+      ["A video is optional. When a site films its job,", "A video is optional and is for deployment companies to look at. When a site films its job,"],
+      ["use the footage to draft and check the job description and to build the simulation.", "use the footage to check it, to draft and check the job description and to see which robots could fit."],
+      ["processing providers, World Labs included, receive the footage", "processing providers, Google included, receive the footage"],
+      ["to draft the job description and build the simulation; to share", "to draft the job description and see which robots could fit; to share"],
+      ["use your recording to draft and check the job description and to build the simulation.", "use your recording to check it, to draft and check the job description and to see which robots could fit."],
+      ["The simulation, the answers deployment companies gave,", "Any simulation we built before January 2, 2027, the answers deployment companies gave,"],
+      ["to draft the job description and prepare the simulation,", "to draft the job description and see which robots could fit,"],
+      ["to draft and check the job description and to find what the simulation needs", "to check the footage, to draft and check the job description and to see which robots could fit"],
+      ["Outlining objects and areas in site footage, with its sound removed, to prepare the simulation", "Only for simulations started before January 2, 2027: outlining objects and areas in site footage, with its sound removed"],
+      ["Rebuilding a work area as a 3D scene", "Only for simulations started before January 2, 2027: rebuilding a work area as a 3D scene"],
+      ["Cloud GPU servers that build and check simulations", "Only for simulations started before January 2, 2027: cloud GPU servers that build and check them"],
+    ];
+    // Two sentences the page writes outside its lists.
+    const PRIVACY_PAGE_WORDS: Rewording = [...PRIVACY_WORDS,
+      ["if it has one, any simulation and what counts as the job done", "if it has one, and what counts as the job done"],
+      ["listed above to build simulations and sort incoming requests.", "listed above to sort incoming requests."],
+    ];
+    // The one new row says what happened to footage used for a simulation, how long one is kept and how it goes.
+    const SIMULATIONS = "We no longer build simulations of sites, and we no longer offer or show them to sites or deployment companies. If we built one from your footage before January 2, 2027, we and the listed processing providers used the footage, with its sound removed, or frames from it, to do that. We keep it for 365 days after the job closes or the contract ends. If you withdraw your job, our deletion process removes it with the footage. A copy a deployment company saved earlier stays under the same limits as the rest of your job.";
+    const sourceRow = `  ["Simulations", "${SIMULATIONS}"],\n`, shownRow = `<div><dt>Simulations</dt><dd>${SIMULATIONS}</dd></div>`;
+    expect(shell(current).split(sourceRow)).toHaveLength(2);
+    expect(shell(current).replace(sourceRow, "")).toBe(reworded(shell(previous), PRIVACY_WORDS));
+    const text = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(node).replace(/\s+/g, " ").replace(/&#x27;/g, "'");
     const from = (html: string) => html.slice(html.indexOf("This policy explains how "));
     const added = "<p>While website analytics is on, we use your IP address to work out roughly where a visit comes from: the country, the state and the city, never your exact location. We look this up on our own servers. We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it. We also use the address to tell people from automated visits.</p>";
     const from2 = (html: string) => html.slice(html.indexOf("These Terms are an agreement "));
     const now = from(text(createElement(Privacy))), before = from(text(createElement(PrivacyPrevious)));
     expect(now.split(added)).toHaveLength(2);
     expect(before).toContain(`and ${EMAIL}.`);
-    expect(now.replace(added, "")).toBe(before.replace(EMAIL, NOTICE));
+    expect(now.split(shownRow)).toHaveLength(2);
+    expect(now.replace(added, "").replace(shownRow, "")).toBe(reworded(before.replace(EMAIL, NOTICE), PRIVACY_PAGE_WORDS));
     // It follows the paragraph about what website analytics counts.
     expect(now.slice(0, now.indexOf(added))).toMatch(/Website analytics counts visits.*We do not record sessions\.<\/p>$/);
     expect([PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([VISIT_LOCATION_PRIVACY_VERSION, REGISTERED_NAME_VERSION]);
     expect(VISIT_LOCATION_PRIVACY_VERSION).toBe("2027-01-02.1");
     expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("January 2, 2027");
     expect(ARCHAIC_PRIVACY_VERSION).toBe("2026-11-12.2");
-    // The Terms: one sentence of section 11.
+    // The Terms: one sentence of section 11, and the words on simulations.
     const terms = from2(text(createElement(Terms))), termsBefore = from2(text(createElement(TermsPrevious)));
     expect(termsBefore).toContain(`and ${EMAIL}.`);
-    expect(terms).toBe(termsBefore.replace(EMAIL, NOTICE));
+    expect(terms).toBe(reworded(termsBefore.replace(EMAIL, NOTICE), TERMS_WORDS));
+    // Neither page still says we build, offer or share one.
+    expect(`${now}${terms}`).not.toMatch(/ask for a simulation|(?<!no longer )build(?:s|ing)? (?:the |a )?simulation|simulation we build|prepare the simulation/i);
     expect(`${now}${terms}`).not.toContain("email account holders");
     expect([TERMS_VERSION, PREVIOUS_TERMS_VERSION]).toEqual([WEBSITE_NOTICE_TERMS_VERSION, REGISTERED_NAME_VERSION]);
     expect(WEBSITE_NOTICE_TERMS_VERSION).toBe(VISIT_LOCATION_PRIVACY_VERSION);

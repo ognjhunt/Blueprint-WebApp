@@ -59,8 +59,8 @@ export async function taskContextSiteIdentity(record: Record<string, any> | null
  * only under a version that names it (its `covered_privacy_versions`), and none published before this date does, so a
  * job under an earlier version leaves the field out and its context, and every digest bound to it, stays byte for byte
  * what it was. A version is `YYYY-MM-DD.n`, so the date compares as text. 2026-12-23.1 changes only how the website is
- * measured, 2026-12-23.2 only the company's registered name and 2027-01-02.1 only what a visit's record says about its
- * place; none names SpAItial, so a job under them leaves the field out too.
+ * measured, 2026-12-23.2 only the company's registered name, and 2027-01-02.1 only what a visit's record says about its
+ * place and that we no longer build simulations; none names SpAItial, so a job under them leaves the field out too.
  */
 export const TASK_CONTEXT_PRIVACY_VERSION_FROM = "2026-12-16";
 const VERSIONS_SINCE_WITHOUT_SPAITIAL: readonly string[] = [US_MEASUREMENT_PRIVACY_VERSION, REGISTERED_NAME_VERSION,
