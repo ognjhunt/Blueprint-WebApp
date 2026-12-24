@@ -47,6 +47,14 @@ describe("the pictures and words of the rows", () => {
     const frame = screen.getByRole("img", { name: "Frame from your video" });
     expect(frame).toHaveAttribute("src", "/api/site-worlds/tasks/j/thumbnail?owner=x");
   });
+  // Simulation is switched off (owner, 2026-12-24): a render of one is never a row's picture.
+  it("draws the job's kind in place of a render of a simulation", () => {
+    account.tasks = [row({ title: "Unload the truck at dock 2", thumbnailUrl: "/render.png", thumbnailSource: "simulation_render" })];
+    const { container } = render(<Overview />);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(container.querySelector(".ws-task-pic svg")).toHaveAttribute("data-kind", "unloading");
+    expect(container.innerHTML).not.toMatch(/simulation of your site/i);
+  });
   it("falls back to the drawing of the job's kind, decorative, when there is no frame or it fails to load", () => {
     account.tasks = [row({ title: "Unload the truck at dock 2" }), row({ id: "k", thumbnailUrl: "/x.png" })];
     const { container } = render(<Overview />);

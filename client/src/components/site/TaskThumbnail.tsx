@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { simulationOn } from "@/lib/simulationRequest";
 import { JOB_DRAWING_LABELS, jobDrawingFor, type JobDrawingKind } from "@/lib/jobDrawings";
 
 export { jobIllustrationKind, type JobIllustrationKind } from "@/lib/jobDrawings";
@@ -375,11 +376,13 @@ const DRAWINGS: Readonly<Record<JobDrawingKind, ReactNode>> = {
  * an illustration ("Job illustration · not a site photo"): the drawing its job brief chose (`drawing`, kept by the code's
  * check in `client/src/lib/jobDrawings.ts`), else the one today's rules give for its title and type.
  */
-export function TaskThumbnail({ src, title, taskFamily, source, drawing }: { src?: string | null; title: string; taskFamily: string;
+export function TaskThumbnail({ src: given, title, taskFamily, source, drawing }: { src?: string | null; title: string; taskFamily: string;
   source?: "simulation_render" | "company_clip_frame" | null;
   /** The drawing the job's brief chose, from the server; anything not in the list is ignored. */
   drawing?: string | null }) {
   const rendered = source === "simulation_render";
+  // A render of a simulation is not shown while simulation is switched off (owner, 2026-12-24).
+  const src = rendered && !simulationOn() ? null : given;
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   const kind = jobDrawingFor({ drawing, title, taskFamily });

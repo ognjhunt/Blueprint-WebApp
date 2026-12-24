@@ -20,6 +20,7 @@ const { TaskBrowse } = await import("@/components/site/TaskBrowse");
 const { SiteAnswer, sureReason } = await import("@/components/site/SiteAnswer");
 const { SiteAnswerDetail } = await import("@/components/site/SiteAnswerDetails");
 const { RobotFit } = await import("@/components/site/RobotFit");
+const { TaskThumbnail } = await import("@/components/site/TaskThumbnail");
 
 const fetchMock = vi.fn();
 const json = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
@@ -176,5 +177,17 @@ describe("the site's job page, as its owner link loads it", () => {
     expect(screen.queryByText("You said done means: The carton is on the cart.")).toBeNull();
     noSimulation();
     vi.doUnmock("wouter");
+  });
+});
+
+describe("a job's picture", () => {
+  it("never shows a render of a simulation: the drawing in its place, and a frame of the video as before", () => {
+    const { unmount } = render(<TaskThumbnail src="/render.webp" source="simulation_render" title="Stack cartons" taskFamily="Palletizing" />);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByText("Job illustration · not a site photo")).toBeInTheDocument();
+    noSimulation();
+    unmount();
+    render(<TaskThumbnail src="/frame.webp" source="company_clip_frame" title="Stack cartons" taskFamily="Palletizing" />);
+    expect(screen.getByRole("img", { name: "A frame of the site's video: Stack cartons" })).toHaveAttribute("src", "/frame.webp");
   });
 });
