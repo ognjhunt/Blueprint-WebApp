@@ -283,11 +283,11 @@ export function siteVisitEmail(input: { to: VisitSide; event: VisitEvent; otherN
       + `${recorded ? `\n\nWrong? Change it:\n${input.jobUrl}` : ""}${link}` };
 }
 
-/** The reminder the day before: the time, the arrival line and the site's rules, with the job's link. */
-export function siteVisitReminderEmail(input: { when: string; rules: SiteVisitRules | null; details: SiteVisitDetails; jobUrl: string }): { subject: string; body: string } {
+/** The reminder the day before (`today` when it is only queued on the day itself): the time, the arrival line and the site's rules, with the job's link. */
+export function siteVisitReminderEmail(input: { when: string; rules: SiteVisitRules | null; details: SiteVisitDetails; jobUrl: string; today?: boolean }): { subject: string; body: string } {
   const rules = visitRuleLines(input.rules);
   const details = visitDetailLines(input.details);
-  return { subject: `Site visit tomorrow: ${input.when}`,
+  return { subject: `Site visit ${input.today ? "today" : "tomorrow"}: ${input.when}`,
     body: `${visitLine(input.when)}\n\nThis is your one reminder.${rules.length ? `\n\nThe site's rules for visitors:\n${rules.map(line => `- ${line}`).join("\n")}` : ""}`
       + `${details.length ? `\n\n${details.join("\n")}` : ""}\n\nOpen the job:\n${input.jobUrl}` };
 }
@@ -673,6 +673,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
         const remind = typeof wait.remindAtIso === "string" && wait.remindedAtIso === undefined && Date.parse(wait.remindAtIso) <= nowMs;
         const follow = typeof wait.followUpAtIso === "string" && wait.followedAtIso === undefined && Date.parse(wait.followUpAtIso) <= nowMs;
         const tooLate = nowMs >= Date.parse(visit.start);
+        const today = visitLocalParts(new Date(nowMs).toISOString(), visit.zone).date === visitLocalParts(visit.start, visit.zone).date;
         const askFollow = follow && nowMs - Date.parse(wait.followUpAtIso) <= FOLLOW_UP_LATE_MS;
         const company = (companySnap.data() ?? {}) as Data;
         const siteTo = await siteEmailAddress(record), companyTo = String(company.email ?? "").trim().toLowerCase();
@@ -689,7 +690,7 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
           const answeredAlready = visit.answers?.[who] !== undefined;
           const to = who === "site" ? siteTo : companyTo, jobUrl = who === "site" ? siteUrl : companyUrl;
           if (remind && !tooLate) rows.push({ key: `${SITE_VISIT_REMINDER_KIND}:${wait.jobId}:${wait.companyId}:${visit.rev}:${who}`, kind: SITE_VISIT_REMINDER_KIND, to,
-            message: siteVisitReminderEmail({ when, rules, details: visit.details, jobUrl }) });
+            message: siteVisitReminderEmail({ when, rules, details: visit.details, jobUrl, today }) });
           if (askFollow && !answeredAlready) {
             const links = followUpLinks(String(wait.jobId), String(wait.companyId), who, visit.rev, nowMs);
             rows.push({ key: `${SITE_VISIT_FOLLOWUP_KIND}:${wait.jobId}:${wait.companyId}:${visit.rev}:${who}`, kind: SITE_VISIT_FOLLOWUP_KIND, to,
@@ -715,11 +716,11 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
 /**
  * At dispatch (every other kind passes): a visit email is still true only while the introduction stands, the job is not
  * withdrawn and the visit is at the revision the row's key names, so a time that changed or was cancelled since is never sent
- * as the old one. A reminder or question also needs the visit confirmed. A calendar cancellation is for a UID that is
+ * as the old one. A reminder or question also needs the visit confirmed, and a reminder a visit not begun. A calendar cancellation is for a UID that is
  * finished, so it stays true whatever comes after it. Reads only.
  */
 export async function siteVisitEmailIsCurrent(entry: { kind: string; requestId: string; idempotencyKey: string;
-  attachments?: ReadonlyArray<{ contentType?: string }> | null }, tx: Tx): Promise<boolean> {
+  attachments?: ReadonlyArray<{ contentType?: string }> | null }, tx: Tx, now: () => number = Date.now): Promise<boolean> {
   if (!SITE_VISIT_KINDS.has(entry.kind)) return true;
   const parts = entry.idempotencyKey.split(":");
   const [kind, requestId, companyId, rev] = parts;
@@ -730,6 +731,7 @@ export async function siteVisitEmailIsCurrent(entry: { kind: string; requestId: 
   if (entry.attachments?.some(file => file.contentType === VISIT_CALENDAR_CONTENT_TYPE_CANCEL)) return !!visit && Number(rev) <= visit.rev;
   if (!job || !intro || typeof intro.cancelledAtIso === "string" || await withdrawn(job)) return false;
   if (!visit || visit.rev !== Number(rev)) return false;
+  if (entry.kind === SITE_VISIT_REMINDER_KIND && !(visit.start && now() < Date.parse(visit.start))) return false;
   return entry.kind === SITE_VISIT_REMINDER_KIND || entry.kind === SITE_VISIT_FOLLOWUP_KIND ? visit.state === "confirmed" : true;
 }
 

@@ -360,6 +360,18 @@ describe("the reminder the day before and the question the day after", () => {
     }
   });
 
+  it("calls it today when the reminder is only queued on the day, and sends none once the visit has started", async () => {
+    await confirmed();
+    expect(await sv.sweepSiteVisitWaits(Date.parse("2027-01-06T13:00:00.000Z"))).toBe(2);
+    const [row] = mail("site_visit_reminder");
+    expect(row.subject).toBe("Site visit today: Wed 6 Jan, 10:00–12:00 Central Time");
+    const current = (nowIso: string) => (sharedFakeFirestore as any).runTransaction((tx: any) =>
+      sv.siteVisitEmailIsCurrent(row, tx, () => Date.parse(nowIso))) as Promise<boolean>;
+    expect(await current("2027-01-06T15:59:00.000Z")).toBe(true);
+    expect(await current(T1)).toBe(false);
+    expect(await current("2027-01-07T16:00:00.000Z")).toBe(false);
+  });
+
   it("queues one question per side the day after, with signed yes and no links, and finishes the wait", async () => {
     await confirmed();
     await sv.sweepSiteVisitWaits(REMIND + 1000);
