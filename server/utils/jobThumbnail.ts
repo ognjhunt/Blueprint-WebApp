@@ -61,10 +61,13 @@ export function frameSearchStart(durationSeconds: number | null | undefined): nu
   return Math.max(0, Math.min(durationSeconds / 3, durationSeconds - 1));
 }
 
-/** The ffmpeg arguments for one representative frame as a PNG on stdout, fitted inside 480 by 300. */
+/**
+ * The ffmpeg arguments for one representative frame as a PNG on stdout, fitted inside 480 by 300. Each frame is shrunk
+ * before the sixty are compared, and decoded on one thread: full-size frames took twice the memory (about 128 MB at 720p).
+ */
 export function frameArguments(clipPath: string, startSeconds: number): string[] {
-  return ["-hide_banner", "-nostdin", "-v", "error", ...(startSeconds > 0 ? ["-ss", startSeconds.toFixed(2)] : []), "-i", clipPath,
-    "-vf", "thumbnail=60,scale=480:300:force_original_aspect_ratio=decrease", "-frames:v", "1", "-an",
+  return ["-hide_banner", "-nostdin", "-v", "error", "-threads", "1", ...(startSeconds > 0 ? ["-ss", startSeconds.toFixed(2)] : []),
+    "-i", clipPath, "-vf", "scale=480:300:force_original_aspect_ratio=decrease,thumbnail=60", "-frames:v", "1", "-an",
     "-f", "image2pipe", "-c:v", "png", "pipe:1"];
 }
 
@@ -94,6 +97,21 @@ async function runFfmpeg(binary: string, args: string[]): Promise<Buffer | null>
   });
 }
 
+/** One frame read at a time in this process, so clips delivered together do not add their memory up. */
+let frameTail: Promise<unknown> = Promise.resolve();
+
+export function defaultExtractFrame(file: string, startSeconds: number): Promise<Buffer | null> {
+  const next = frameTail.then(async () => {
+    const binary = await resolveFfmpegBinary();
+    if (!binary) return null;
+    // A seek past a short clip's last frame gives nothing; the opening is the fallback.
+    return await runFfmpeg(binary, frameArguments(file, startSeconds))
+      ?? (startSeconds > 0 ? runFfmpeg(binary, frameArguments(file, 0)) : null);
+  });
+  frameTail = next.catch(() => undefined);
+  return next;
+}
+
 const defaultDeps: JobThumbnailDeps = {
   now: () => new Date(),
   async downloadClip(jobId, clip, file) {
@@ -102,13 +120,7 @@ const defaultDeps: JobThumbnailDeps = {
     await pipeline(read.body, createWriteStream(file));
     return true;
   },
-  async extractFrame(file, startSeconds) {
-    const binary = await resolveFfmpegBinary();
-    if (!binary) return null;
-    // A seek past a short clip's last frame gives nothing; the opening is the fallback.
-    return await runFfmpeg(binary, frameArguments(file, startSeconds))
-      ?? (startSeconds > 0 ? runFfmpeg(binary, frameArguments(file, 0)) : null);
-  },
+  extractFrame: defaultExtractFrame,
 };
 
 export type JobThumbnailOutcome = "made" | "current" | "not_listed" | "no_clip" | "unavailable";

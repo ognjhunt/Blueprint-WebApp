@@ -74,10 +74,11 @@ export function withdrawalNoticeCause(outbox: Record<string, any> | undefined, b
 }
 
 async function readPending(db: FirebaseFirestore.Firestore) {
-  const query = db.collection("inboundRequests").where("captureWithdrawalPending", "==", true);
+  // Only the unacknowledged: every withdrawal ever recorded stays on file, and each was written with this field.
+  const query = db.collection("inboundRequests").where("capture_withdrawal.pipelineAcknowledged", "==", false);
   const head = (await query.limit(PAGE).get()).docs;
   if (head.length < PAGE) return head;
-  // Every withdrawal stays pending in this field, so past one page rotate through the rest as the outbox scans do.
+  // Past one page rotate through the rest as the outbox scans do.
   const seen = new Set(head.map(doc => doc.id));
   const rotated = await automationBatch(db, query, "withdrawal_notice_alert_scan", PAGE);
   return [...head, ...rotated.docs.filter(doc => !seen.has(doc.id))];

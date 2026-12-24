@@ -637,6 +637,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
   const lease = options.lease ?? createAutomationLeaderLease({ leaseName: "company-automatic-send-leader" });
   lease.start();
   let stopped = false, running = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // The pass under way: a stop settles when it does (`gracefulShutdown.ts` waits), and only then hands back the lease.
+  let current: Promise<void> = Promise.resolve();
+  const tick = () => { current = run(); };
   const run = async () => {
     if (stopped) return;
     if (!running && lease.isLeader()) {
@@ -671,8 +674,12 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
       catch (error) { logger.error({ err: error }, "Automatic send sweep failed; it will retry"); }
       finally { running = false; }
     }
-    if (!stopped) { timer = setTimeout(run, options.intervalMs ?? 60_000); timer.unref?.(); }
+    if (!stopped) { timer = setTimeout(tick, options.intervalMs ?? 60_000); timer.unref?.(); }
   };
-  timer = setTimeout(run, 20_000); timer.unref?.();
-  return () => { stopped = true; if (timer) clearTimeout(timer); void lease.stop(); };
+  timer = setTimeout(tick, 20_000); timer.unref?.();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    return running ? current.then(() => lease.stop()) : lease.stop();
+  };
 }

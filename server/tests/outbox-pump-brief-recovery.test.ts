@@ -153,6 +153,33 @@ describe("outbox pump drains brief reviews", () => {
   });
 });
 
+// A video is re-encoded wherever it is read: the worker does it, and this process only when the worker cannot.
+describe("who reads the sites' videos", () => {
+  const passes = async () => {
+    vi.useFakeTimers();
+    const stop = startOutboxPump(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await stop();
+    await vi.advanceTimersByTimeAsync(100);
+  };
+  const beat = (ageMs: number, flag?: boolean) => state.docs.set("opsHeartbeats/blueprint-webapp-worker",
+    { beat_at_ms: Date.now() - ageMs, ...(flag === undefined ? {} : { site_video_reading: flag }) });
+
+  it("leaves them to a worker that is beating and says it reads them", async () => {
+    beat(30_000, true);
+    await passes();
+    expect(mocks.tickCoverage).not.toHaveBeenCalled();
+  });
+
+  it.each([["never beat", () => undefined], ["has stopped beating", () => beat(10 * 60_000, true)],
+    ["cannot read them", () => beat(30_000, false)], ["is an older version", () => beat(30_000)]])(
+    "reads them itself when the worker %s", async (_case, seed) => {
+      seed();
+      await passes();
+      await vi.waitFor(() => expect(mocks.tickCoverage).toHaveBeenCalled());
+    });
+});
+
 describe("stopping the pump (audit R2, 2026-12-02)", () => {
   it("starts no new pass, and settles only once the email being sent is done", async () => {
     vi.useFakeTimers();

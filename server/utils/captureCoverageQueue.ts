@@ -6,6 +6,8 @@ import { getBrief } from "./siteTaskBrief";
 import { isSiteVideoEvidenceEnabled } from "../config/env";
 import { reviewCaptureCoverage, type CoverageFailureReason, type CoverageWaitReason } from "./captureCoverageReview";
 import { logger } from "../logger";
+import { processIsStopping } from "./gracefulShutdown";
+import { noteSiteVideoReading } from "./workerHeartbeat";
 import { findPriorFootageReview } from "./captureFootageReview";
 import { mergeFootageIntoBrief } from "./siteTaskBriefReading";
 import { authorizeCaptureUpload } from "./captureUploadAuthorization";
@@ -94,11 +96,18 @@ export const COVERAGE_REVIEW_WAIT_RETRY_MS = 60_000;
 let activePass: Promise<void> | null = null;
 /** Admission defers another same-capture traversal while this worker is busy. */
 export function isCoverageReviewActive() { return activePass !== null; }
-/** Existing scheduler/pump owns the tick; durable intent owns restart recovery. */
+/**
+ * Existing scheduler/pump owns the tick; durable intent owns restart recovery. Answers with the pass under way, so a
+ * shutdown can wait for its reading.
+ */
 export function tickCoverageReviews(limit = 10, options: { notifyOwner?: boolean } = {}) {
-  if (!activePass) activePass = reconcileCoverageReviews(limit, options)
-    .catch(error => logger.warn({ error }, "Coverage reconciliation will resume on the next tick"))
-    .finally(() => { activePass = null; });
+  if (!activePass) {
+    noteSiteVideoReading(Date.now());
+    activePass = reconcileCoverageReviews(limit, options)
+      .catch(error => logger.warn({ error }, "Coverage reconciliation will resume on the next tick"))
+      .finally(() => { activePass = null; noteSiteVideoReading(null); });
+  }
+  return activePass;
 }
 
 export async function enqueueCoverageReview(params: { requestId: string; sceneId: string; captureId: string }) {
@@ -150,6 +159,9 @@ export async function reconcileCoverageReviews(limit = 10, options: { notifyOwne
   const pending = await query.get();
   await cursorRef.set({ last_id: pending.docs.length ? pending.docs[pending.docs.length - 1].id : null });
   for (const request of pending.docs) {
+    // A stopping process claims no new reading: one cut short is paid for again.
+    if (processIsStopping()) break;
+    noteSiteVideoReading(Date.now());
     const value = request.data();
     const params = value.capture_coverage_request;
     const privacy = value.capture_privacy_source_bound_decision || value.capture_privacy_screen;
@@ -177,6 +189,7 @@ export async function reconcileCoverageReviews(limit = 10, options: { notifyOwne
     const binding = { source: privacy.producer_source, brief_digest: humanDecisionDigest(brief), capture_id: params.captureId };
     const id = humanDecisionDigest({ request_id: request.id, ...binding });
     const jobRef = db.collection("captureCoverageReviews").doc(id);
+    if (processIsStopping()) break;
     const claimToken = randomUUID();
     const claim = await db.runTransaction(async tx => {
       const [row, currentRequest, currentBrief] = await Promise.all([tx.get(jobRef), tx.get(request.ref), tx.get(db!.collection("siteTaskBriefs").doc(request.id))]);

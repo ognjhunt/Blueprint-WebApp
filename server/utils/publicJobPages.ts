@@ -18,6 +18,7 @@ import { createHmac } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import type { InboundRequest } from "../types/inbound-request";
+import { forgetWhenPublicListsChange } from "./publicListsChanged";
 import { sharedRead } from "./sharedRead";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { PUBLIC_PAGE_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
@@ -202,6 +203,7 @@ const shared = sharedRead(buildIndex, PUBLIC_JOB_INDEX_FRESH_MS);
 
 /** The index of public jobs, shared by every reader for ten minutes. */
 export async function publicJobIndex(nowMs?: number): Promise<PublicJobIndex> {
+  await forgetIfChanged(nowMs);
   const { jobIdBySlug: _private, ...index } = await shared.get(nowMs);
   void _private;
   return index;
@@ -212,6 +214,8 @@ const listedToCompanies = sharedRead(listOpenNowEntries, PUBLIC_JOB_INDEX_FRESH_
 
 /** The next reader reads again (a withdrawal calls it, so its page answers 410 at once). */
 export function forgetPublicJobIndex(): void { shared.forget(); listedToCompanies.forget(); }
+/** A withdrawal another process took empties these too (`publicListsChanged.ts`). */
+const forgetIfChanged = forgetWhenPublicListsChange(forgetPublicJobIndex);
 
 /**
  * How many jobs are listed to approved companies right now and have no public page (owner, 2026-12-10: "+ N more shown only
@@ -220,6 +224,7 @@ export function forgetPublicJobIndex(): void { shared.forget(); listedToCompanie
  * is never negative. A total only: no state, no kind, no id leaves this function.
  */
 export async function moreForApprovedCompanies(): Promise<number> {
+  await forgetIfChanged();
   const [index, listed] = await Promise.all([shared.get(), listedToCompanies.get()]);
   const withPage = new Set(index.open.map(job => index.jobIdBySlug.get(job.slug)));
   return new Set(listed.map(entry => entry.id).filter(id => !withPage.has(id))).size;
@@ -228,6 +233,7 @@ export async function moreForApprovedCompanies(): Promise<number> {
 /** The job a page address names, for an approved company opening the job's own page, from the same index; null otherwise. */
 export async function jobIdForPublicSlug(slug: string): Promise<string | null> {
   if (!PUBLIC_JOB_SLUG.test(slug)) return null;
+  await forgetIfChanged();
   return (await shared.get()).jobIdBySlug.get(slug) ?? null;
 }
 
@@ -235,6 +241,7 @@ export async function jobIdForPublicSlug(slug: string): Promise<string | null> {
 export async function publicJobPathFor(jobId: string): Promise<string | null> {
   const slug = publicJobSlug(jobId);
   if (!slug) return null;
+  await forgetIfChanged();
   const index = await shared.get();
   return index.bySlug.has(slug) ? `/jobs/${slug}` : null;
 }

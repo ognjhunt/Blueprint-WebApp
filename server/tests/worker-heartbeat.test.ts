@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, default: {} }));
 
 import {
+  noteSiteVideoReading,
   readWorkerHeartbeat,
   recordWorkerLoopPass,
   workerHeartbeatWriterEnabled,
@@ -35,6 +36,41 @@ describe("worker heartbeat", () => {
     await expect(readWorkerHeartbeat({ store, now: () => t0 + 60_000, staleAfterMs: 300_000 })).resolves.toMatchObject({ status: "fresh", ageMs: 60_000 });
     await expect(readWorkerHeartbeat({ store, now: () => t0 + 301_000, staleAfterMs: 300_000 })).resolves.toMatchObject({ status: "stale" });
     await expect(readWorkerHeartbeat({ store: null })).resolves.toMatchObject({ status: "unavailable" });
+  });
+
+  it("says it reads the sites' videos only when its loop runs, the reading is on and the key is there", async () => {
+    const store = memoryStore();
+    const env = { BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED: "true" } as NodeJS.ProcessEnv;
+    const beat = async () => { await writeWorkerHeartbeat({ store, env }); return (await readWorkerHeartbeat({ store })).siteVideoReading; };
+    vi.stubEnv("BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED", "true");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    try {
+      await expect(beat()).resolves.toBe(true);
+      env.BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED = "false";
+      await expect(beat()).resolves.toBeUndefined();
+      env.BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED = "true";
+      vi.stubEnv("BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED", "false");
+      await expect(beat()).resolves.toBeUndefined();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  // A reading that never ends would otherwise leave every other video unread until the worker restarts.
+  it("stops saying so once one video has taken half an hour, when its claim has lapsed too, until the queue moves on", async () => {
+    const store = memoryStore();
+    const env = { BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED: "true" } as NodeJS.ProcessEnv;
+    const nowMs = Date.parse("2026-12-24T12:00:00Z");
+    const beat = async () => { await writeWorkerHeartbeat({ store, env, now: () => nowMs });
+      return (await readWorkerHeartbeat({ store, now: () => nowMs })).siteVideoReading; };
+    vi.stubEnv("BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED", "true");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    try {
+      noteSiteVideoReading(nowMs - 29 * 60_000);
+      await expect(beat()).resolves.toBe(true);
+      noteSiteVideoReading(nowMs - 31 * 60_000);
+      await expect(beat()).resolves.toBeUndefined();
+      noteSiteVideoReading(null);
+      await expect(beat()).resolves.toBe(true);
+    } finally { noteSiteVideoReading(null); vi.unstubAllEnvs(); }
   });
 
   it("is written only by a deployed production worker, never a preview", () => {

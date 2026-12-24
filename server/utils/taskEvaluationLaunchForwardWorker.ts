@@ -202,13 +202,12 @@ export function startTaskEvaluationLaunchForwardWorker() {
   // A batch can outlive the polling interval. Keep each lane independent, but
   // never retain another batch or forward the same intake from an overlapping
   // lap in this process. Release the guard only when that lane settles.
-  const activeLanes = new Set<string>();
+  const activeLanes = new Map<string, Promise<unknown>>();
   const startLane = (lane: string, work: () => Promise<unknown>, failure: string) => {
     if (stopped || activeLanes.has(lane)) return;
-    activeLanes.add(lane);
-    void Promise.resolve().then(() => stopped ? undefined : work()).catch((error) => {
+    activeLanes.set(lane, Promise.resolve().then(() => stopped ? undefined : work()).catch((error) => {
       logger.error({ err: error }, failure);
-    }).finally(() => { activeLanes.delete(lane); });
+    }).finally(() => { activeLanes.delete(lane); }));
   };
   const run = () => {
     if (stopped) return;
@@ -219,7 +218,7 @@ export function startTaskEvaluationLaunchForwardWorker() {
       // scheduler. This narrow lane records findings without enqueueing email.
       startLane("capture-coverage", async () => {
         const { tickCoverageReviews } = await import("./captureCoverageQueue");
-        if (!stopped) await tickCoverageReviews(2, { notifyOwner: false });
+        if (!stopped) await tickCoverageReviews(10, { notifyOwner: false });
       }, "Capture coverage worker tick unavailable");
     }
     startLane("job-evidence", processJobEvidenceForwardQueue, "Job evidence delivery reconciliation failed");
@@ -237,5 +236,7 @@ export function startTaskEvaluationLaunchForwardWorker() {
     stopped = true;
     clearTimeout(initial);
     clearInterval(interval);
+    // A shutdown waits for the lanes under way.
+    return Promise.all(activeLanes.values());
   };
 }

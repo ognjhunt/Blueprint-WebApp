@@ -20,6 +20,7 @@
 import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { clearSpentDates } from "./dueSweep";
 import type { OutboxEntry } from "./captureOutbox";
 import { SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { pressForOffers } from "./siteAcceptPress";
@@ -35,7 +36,6 @@ const JOBS = "inboundRequests";
 const RESPONSES = "robotTeamInterest";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAGE_SIZE = 200;
-const MAX_PAGES = 10;
 const PER_PASS = 10;
 /** Far above the companies one job is ever sent to; one bounded read of each of the job's records. */
 const READ_LIMIT = 1000;
@@ -162,18 +162,13 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
   if (!db) return 0;
   const store = db;
   const due = new Map<string, string>();
-  let after: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    let query = store.collection(SITE_APPLICATION_WAITS).where("state", "==", "open").orderBy("__name__").limit(PAGE_SIZE);
-    if (after) query = query.startAfter(after);
-    const { docs } = await query.get();
-    for (const doc of docs) {
-      const wait = doc.data();
-      if (typeof wait.jobId !== "string" || typeof wait.remindAtIso !== "string" || Date.parse(wait.remindAtIso) > nowMs) continue;
-      if (!due.has(wait.jobId) || wait.remindAtIso < due.get(wait.jobId)!) due.set(wait.jobId, wait.remindAtIso);
-    }
-    if (docs.length < PAGE_SIZE) break;
-    after = docs[docs.length - 1].id;
+  // Only the waits whose date has come, the earliest first: a wait not yet due costs nothing.
+  const { docs } = await store.collection(SITE_APPLICATION_WAITS).where("remindAtIso", "<=", new Date(nowMs).toISOString())
+    .orderBy("remindAtIso").limit(PAGE_SIZE).get();
+  for (const doc of docs) {
+    const wait = doc.data();
+    if (wait.state !== "open") await clearSpentDates(doc.ref, row => row.state === "open" ? [] : ["remindAtIso"]);
+    else if (typeof wait.jobId === "string" && !due.has(wait.jobId)) due.set(wait.jobId, String(wait.remindAtIso));
   }
   // Read at call time: the outbox imports this module for its dispatch check.
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
@@ -209,7 +204,7 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
         const shown = remind && !already ? await waitingNames(tx, jobId, record!, members.map(member => member.companyId))
           : { names: [], letter: null, offersSent: 0 };
         // Every read is above; the writes follow.
-        for (const ref of ended) tx.set(ref, { state: "closed", closedAtIso: atIso }, { merge: true });
+        for (const ref of ended) tx.set(ref, { state: "closed", closedAtIso: atIso, remindAtIso: null }, { merge: true });
         if (!remind) return false;
         const queue = !already && EMAIL.test(to);
         if (queue) {
@@ -219,7 +214,7 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
         } else if (!already) {
           logger.warn({ requestId: jobId }, "The site has no usable email; its application reminder is not queued");
         }
-        for (const member of members) tx.set(member.ref, { state: "reminded", reminderKey: key, remindedAtIso: atIso }, { merge: true });
+        for (const member of members) tx.set(member.ref, { state: "reminded", reminderKey: key, remindedAtIso: atIso, remindAtIso: null }, { merge: true });
         return queue;
       });
       if (sent) queued += 1;
