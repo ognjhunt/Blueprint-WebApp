@@ -896,6 +896,26 @@ it("keeps sending and deleting expired requests when one queued email cannot be 
   } finally { await stopRecovery(); vi.useRealTimers(); times.mockRestore(); }
 });
 
+it("recovers up to twenty due letters in one pass", async () => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(retry);
+  for (let n = 0; n < 22; n++) await requestUpdate({ ...request, email: "site" + n + "@example.test" }, "203.0.113." + n);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(22));
+  const saved = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateTaskUpdates/")) as [string, any][];
+  await vi.waitFor(() => expect(saved().every(([, row]) => row.delivery?.attempts === 1 && row.deliverAt > Date.now())).toBe(true));
+  for (const [key, row] of saved()) state.docs.set(key, { ...row, deliverAt: 1 });
+  send.mockReset();
+  send.mockResolvedValue(accepted);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(20), 5000);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(send).toHaveBeenCalledTimes(20);
+  } finally { await stopRecovery(); vi.useRealTimers(); }
+});
+
 it("takes a description typed over two lines as one line, and verifies the code sent for it", async () => {
   const typed = { ...request, task: "Stack sealed cases.\nWrap each pallet." };
   expect((await post("request", typed)).status).toBe(202);

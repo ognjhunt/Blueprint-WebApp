@@ -823,7 +823,7 @@ export function startTaskUpdateRecovery() {
     if (taskMailPaused()) return;
     const store = database(), records = store.collection(collection);
     // Several a pass, one after another: a day's held-over welcomes must not keep an approved offer past its hour.
-    const { docs } = await records.where("deliverAt", "<=", Date.now()).limit(10).get();
+    const { docs } = await records.where("deliverAt", "<=", Date.now()).limit(20).get();
     for (const due of docs) {
       if (stopped) return;
       try { await deliverOne(due.id); }
