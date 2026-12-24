@@ -40,7 +40,8 @@ reference to operator for now" and "NO to both".
   clause on a simulation. It stays switched off (`ADD_VIDEO_STATEMENT_V12`)
   until the Pipeline lists that version, which refuses a capture recorded under
   one it does not know; the line in use until then allows more than the site
-  does.
+  does. Asked about that change in the Pipeline, the owner said "Leave Pipeline
+  for now".
 - **The last policy email** (`legal-2027-01-02-location-and-notices-v1`) now
   covers three changes: approximate location, notices on the website, and no
   more simulations. It goes to the account holders with a confirmed address,
