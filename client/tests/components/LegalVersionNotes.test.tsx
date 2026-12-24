@@ -64,7 +64,8 @@ afterEach(() => {
 // Privacy 2026-12-23.2 (owner, 2026-12-23: the company is legally renamed Fullshift Robotics, Inc.) replace Terms 2026-12-16.1
 // (effective December 16) and Privacy 2026-12-23.1 (effective the same day) at once. On 2027-01-02 Privacy 2027-01-02.1
 // (owner, 2026-12-24: approximate location of a website visit; a notice on the website, not an email, before a material
-// change) and Terms 2027-01-02.1 (the same change in section 11), published ahead, replace both 2026-12-23.2 documents.
+// change) and Terms 2027-01-02.1 (the same change in section 11), published ahead, replace both 2026-12-23.2 documents. Privacy
+// 2027-01-02.2 (owner, 2026-12-24: one sentence about a video) replaces Privacy 2027-01-02.1, which never took effect.
 describe("legal update notice", () => {
   it("announces nothing from the moment the pending version takes effect", () => {
     at(new Date(legalEffectiveAtMs(VISIT_LOCATION_PRIVACY_VERSION)));
@@ -87,7 +88,7 @@ describe("legal update notice", () => {
     expect(screen.getByText(/This version replaced the/)).toHaveTextContent("(version 2026-12-23.2, effective December 23, 2026).");
     expect(screen.getByRole("link", { name: "previous version" })).toHaveAttribute("href", "/terms/previous");
     expect(screen.getByText(`This version applied until ${legalEffectiveDate(VISIT_LOCATION_PRIVACY_VERSION)}, when the`, { exact: false }))
-      .toHaveTextContent("current Privacy Policy (version 2027-01-02.1) took effect.");
+      .toHaveTextContent("current Privacy Policy (version 2027-01-02.2) took effect.");
     expect(screen.getByRole("link", { name: "current Privacy Policy" })).toHaveAttribute("href", "/privacy");
     unmount();
     // Terms 2027-01-02.1 replaced Terms 2026-12-23.2; the previous Terms say so.
