@@ -3,7 +3,8 @@
  *
  * - Asked for on the sign-in page with an email address. The answer is the same whether or not the address is known.
  * - Sent only to an address whose access record is approved, through the existing outbox, at most one per address
- *   every five minutes (a repeat inside that window adds nothing; the earlier link still works).
+ *   every five minutes (a repeat inside that window adds nothing while the earlier link is unused; once it is used, a
+ *   repeat sends a new one, so each extra email takes a link spent from that inbox).
  * - The link is a signed token (`createAccountSignInToken`): 15 minutes, bound to the approved record and its decision
  *   revision, and spent on first use (a create-only marker per token id). A withdrawn or re-decided approval ends it.
  * - Asked for with a job to return to (the sign-in page's `next`, or a job page), the link names that job, so it opens
@@ -63,7 +64,7 @@ export function signInLinkJobOf(next: string | null | undefined): string | null 
 
 /**
  * Queue a sign-in link if `email` is an approved company's address. Says nothing about whether it is. With `job`, the
- * link opens that job. One link per address in each five minutes, whatever job it was asked from.
+ * link opens that job. One unused link per address in each five minutes, whatever job it was asked from.
  */
 export async function requestCompanySignInLink(email: string, nowMs = Date.now(), options: { job?: string | null } = {}): Promise<void> {
   if (!db) throw new Error("firestore_unavailable");
@@ -72,17 +73,24 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
   const recordId = accessRecordId(address);
   const recordRef = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(recordId);
   const slot = Math.floor(nowMs / RESEND_WINDOW_MS);
-  const outboxId = `robot_team_sign_in_link:${recordId}:${slot}`;
-  const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
   await store.runTransaction(async (tx) => {
     const record = (await tx.get(recordRef)).data() as RobotTeamAccessRecord | undefined;
     if (!approved(record) || normalizeAccessEmail(record.email) !== address) return;
-    if ((await tx.get(outboxRef)).exists) return;
+    // The slot's row, or the next one after it whose link is spent. The row keeps its link's id: a sent row has no body.
+    let outboxId = `robot_team_sign_in_link:${recordId}:${slot}`;
+    let outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
+    for (let row = await tx.get(outboxRef); row.exists; row = await tx.get(outboxRef)) {
+      const linkId = row.data()?.linkId;
+      if (typeof linkId !== "string" || !(await tx.get(store.collection(SIGN_IN_LINK_USES).doc(linkId))).exists) return;
+      outboxId = `${outboxId}:${linkId}`;
+      outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
+    }
     const token = createAccountSignInToken({ email: address, sourceId: recordId, revision: record.decidedAtIso!,
       ...(options.job ? { job: options.job } : {}) });
     const message = signInLinkEmail(record, token);
-    tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
-      kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }));
+    tx.create(outboxRef, { ...buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
+      kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }),
+      linkId: verifyAccountSignInToken(token)!.jti });
   });
 }
 

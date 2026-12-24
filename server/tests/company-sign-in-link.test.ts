@@ -182,6 +182,22 @@ describe("a new sign-in link for a used or expired one, and a link that opens it
     await requestCompanySignInLinkAgain(jobLink(), now + 120_000);
     expect(outbox()).toHaveLength(1);
   });
+
+  it("sends another link in the same five minutes once the last one was used, and only one until that is used too", async () => {
+    const now = Date.parse("2026-11-30T10:00:00.000Z");
+    const bodies = () => outbox().map(row => linkFrom(row.body));
+    await requestCompanySignInLink(email, now);
+    await redeemCompanySignInLink(bodies()[0]);
+    await requestCompanySignInLink(email, now + 60_000);
+    await requestCompanySignInLink(email, now + 90_000);
+    expect(outbox()).toHaveLength(2);
+    // Also when the sign-in failed after the link was spent.
+    auth.createCustomToken.mockRejectedValueOnce(new Error("auth down"));
+    await expect(redeemCompanySignInLink(bodies()[1])).rejects.toThrow("auth down");
+    await requestCompanySignInLink(email, now + 120_000, { job: "req-e2" });
+    expect(outbox()).toHaveLength(3);
+    expect(await redeemCompanySignInLink(bodies()[2])).toMatchObject({ returnTo: "/jobs/req-e2" });
+  });
 });
 
 describe("the sign-in link routes", () => {
