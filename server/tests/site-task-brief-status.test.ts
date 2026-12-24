@@ -556,7 +556,9 @@ describe("GET /api/site-task-brief/:token/status", () => {
     expect((await loadCurrentSiteAssessmentView(requestId, captureId)).compatibleDecisionAssessments).toEqual([]);
   });
 
-  it.each(["stored", "held", "published"] as const)("acknowledges %s browser bytes without a processing marker", async (kind) => {
+  it.each([["stored", true], ["held", true], ["published", true], ["stored", false], ["held", false], ["published", false],
+  ] as const)("acknowledges %s browser bytes without a processing marker (simulation on: %s)", async (kind, on) => {
+    setSimulationOnForTests(on);
     const saved = savedRecording(kind);
     const before = structuredClone([...sharedFakeFirestoreState.docs]);
     const response = await fetch(`${baseUrl}/api/site-task-brief/${saved.token}/status`);

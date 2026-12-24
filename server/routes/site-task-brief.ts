@@ -2216,10 +2216,12 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // receipt (and must never ask for a replacement recording in that state).
     // A specific hold still wins; an overdue watch keeps its own, newer message.
     if (!request?.captureRights.consent_revoked && reconstruction?.state !== "failed" && !preparationStatus
-      && status.decision === "footage_received"
+      // Switched off, a saved video with no copy for companies yet reads "assessing" (`videoStatus`): the hold still wins.
+      && (status.decision === "footage_received" || (!simulation && status.decision === "assessing" && !companyClipStored))
       && (upload.processingHold || (uploadState !== "processing_ready" && !preparationOverdue))) {
       status.headline = upload.processingHold?.detail
         ?? "Your video is saved. Processing has not been confirmed. Keep your original video; you do not need to record or upload it again.";
+      status.decision = "footage_received";
       status.operatorAction = null;
     }
     // A held recording still awaits the brief: the hold is the headline, and
