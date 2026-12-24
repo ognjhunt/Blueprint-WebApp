@@ -1,6 +1,7 @@
 /**
  * An amount range ("500-1000 orders a day") has the shape of a seven-digit phone number. It is read as an amount only when
- * an amount follows it, and every common shape of a phone number is still removed (the privacy hard stop).
+ * both figures are round and what they count, or a period, follows them. Every common shape of a phone number is still
+ * removed, a round one too (the privacy hard stop).
  */
 import { describe, expect, it } from "vitest";
 import { containsContactDetails, removeContactDetails } from "@/lib/contactRedaction";
@@ -27,6 +28,13 @@ describe("an amount range is not a phone number", () => {
     "We pack 500-1000 small orders a day.",
     "We make 900-1100 meals.",
     "We strip 600-1400 sheets a day.",
+    "We pack 500-1000/day into boxes.",
+    "We pack 500-1000 orders/day.",
+    "We pack 500-1000 a day.",
+    "WE PACK 500-1000 ORDERS A DAY.",
+    "We sort 750-1250 blue widgets per shift.",
+    "Parts weigh 200-1000 g each.",
+    "We pack 125-1000 cans an hour.",
   ])("%s", words => {
     expect(removeContactDetails(words)).toBe(words.normalize("NFKC"));
     expect(containsContactDetails(words)).toBe(false);
@@ -64,7 +72,30 @@ describe("an amount range is not a phone number", () => {
     expect(signup(words), words).toBe(false);
   });
 
-  it.each(["461-0721 boxes", "555-222-9111 boxes a day", "Call 415-5550199", "Phone 500-1000 orders", "461-7210 each day"])(
+  // Round numbers are phone numbers too. What people write after one ("M-F", "can help", "days") is not an amount.
+  it.each([
+    "Dana 450-2500 M-F 9 to 5.", "Dana 450-2500 m-f.", "Dana 450-2500 T/Th.", "Dana is on 450-2500 can show you the dock.",
+    "Dana, 450-2500 days.", "Dana: 450-2500 days, 450-2600 nights.", "Dana 450-2500 hours 9 to 5.", "Dana 450-2500 each day.",
+    "Front desk 450-2500 every day.", "Ask for Dana at 450-2500 every weekday.", "Dana 450-2500 twice a day.",
+    "Dana 450-2500 once per shift.", "Dana 450-2500 three times a week.", "Dana 450-2500 before noon every day.",
+    "Tell Dana at 450-2500 a day ahead.", "Tell Dana at 450-2500 a day or two before.", "Tell Dana at 450-2500 at least a day ahead.",
+    "Dana 450-2500 within an hour.", "Dana 450-2500 case manager.", "Dana 450-2500 parts desk.", "Dana 450-2500 orders department.",
+    "Dana 450-2500 unit 5.", "Dana 450-2500 order desk.", "Dana 450-2500 Boxes arrive at noon.", "Dana 450-2500\nBoxes arrive at noon.",
+    "Dana 450-2500, boxes arrive at noon.", "Dana 450-2500 or 450-2600.", "Dana (450-2500) orders.",
+    "Area code 415, 450-2500 orders.", "Dana 415 450-2500 orders.", "Dana (415) 450-2500 orders.", "Dana 1-415-450-2500 orders.",
+    "Dana 450-2500-1 orders.", "Dana 455-2500 orders.", "Dana 555-2350 orders.", "Dana 450-2501 orders.", "Dana 950-2500 per our agreement.",
+    "Text Dana at 450-2500 orders", "Phone: 450-2500 orders", "WhatsApp 450-2500 orders", "Dana 20-7946-0950 orders.", "Dana 98760-43210 orders.",
+  ])("removes a round phone number: %s", words => {
+    expect(removeContactDetails(words), words).toContain("[removed]");
+    expect(containsContactDetails(words), words).toBe(true);
+    expect(signup(words), words).toBe(false);
+  });
+
+  it("does not read the next line as what the figures count", () => {
+    expect(removeContactDetails("Dana 450-2500\nboxes arrive at noon.")).toBe("Dana [removed]\nboxes arrive at noon.");
+  });
+
+  it.each(["450-2500 M-F", "450-2500 days", "450-2500 can help", "450-2500 every day", "415 450-2500 orders", "461-0721 boxes", "555-222-9111 boxes a day", "Call 415-5550199", "Phone 500-1000 orders", "461-7210 each day"])(
     "the quick screen still refuses %s", words => {
       expect(safeAdviceText(`We pack boxes. ${words}`)).toBe(false);
     });
