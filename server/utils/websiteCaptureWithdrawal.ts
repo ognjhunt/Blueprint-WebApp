@@ -196,24 +196,27 @@ const WITHDRAWAL_DUE_FIELD = "captureWithdrawalOutbox.nextAttemptAtMs";
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
+/** Gives a withdrawal queued with no due time (by a version that wrote none) one, so the forwarder sends it next. */
+export async function stampWithdrawalDueIfMissing(doc: FirebaseFirestore.QueryDocumentSnapshot): Promise<void> {
+  if (doc.data()?.captureWithdrawalOutbox?.nextAttemptAtMs !== undefined) return;
+  await db!.runTransaction(async tx => {
+    const outbox = (await tx.get(doc.ref)).data()?.captureWithdrawalOutbox;
+    if (outbox?.nextAttemptAtMs !== undefined) return;
+    // A try in progress writes its own due time; if it never does, this record is read again once its lease ends.
+    if ((outbox?.leaseUntilMs ?? 0) > Date.now()) throw new Error("website_withdrawal_delivery_in_progress");
+    tx.set(doc.ref, { captureWithdrawalOutbox: { nextAttemptAtMs: 0 } }, { merge: true });
+  });
+}
+
 /**
  * Records queued by a version that wrote no due time (not yet tried, or cut off during its first try) are not in the due
  * read, so they are given one here, page by page, until a whole scan a day after the first has found them all
- * (`backfillDuePage`; after a rollback, delete `automationCursors/withdrawal_forward_due_backfill`).
+ * (`backfillDuePage`). One queued so after that (a rollback, then a new deploy) is found by the deletion worker's scan of
+ * the same records (`websiteCaptureDeletion.ts`), which never ends.
  */
 async function backfillWithdrawalDueTimes() {
   await backfillDuePage({ name: "withdrawal_forward_due_backfill", pageSize: 100, nowMs: Date.now(),
-    query: db!.collection("inboundRequests").where("captureWithdrawalPending", "==", true),
-    visit: async doc => {
-      if (doc.data()?.captureWithdrawalOutbox?.nextAttemptAtMs !== undefined) return;
-      await db!.runTransaction(async tx => {
-        const outbox = (await tx.get(doc.ref)).data()?.captureWithdrawalOutbox;
-        if (outbox?.nextAttemptAtMs !== undefined) return;
-        // A try in progress writes its own due time; if it never does, this page is read again once its lease ends.
-        if ((outbox?.leaseUntilMs ?? 0) > Date.now()) throw new Error("website_withdrawal_delivery_in_progress");
-        tx.set(doc.ref, { captureWithdrawalOutbox: { nextAttemptAtMs: 0 } }, { merge: true });
-      });
-    } });
+    query: db!.collection("inboundRequests").where("captureWithdrawalPending", "==", true), visit: stampWithdrawalDueIfMissing });
 }
 
 export async function forwardWebsiteCaptureWithdrawals() {

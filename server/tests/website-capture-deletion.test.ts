@@ -260,6 +260,22 @@ describe("deletion worker", () => {
     expect(record().capture_withdrawal.deletionConfirmed).toBe(true);
   });
 
+  // After a rollback and a redeploy the forwarder's one-time backfill has already ended, so a withdrawal the older
+  // version queued with no time to send it would never reach the Pipeline.
+  it("gives a withdrawal queued with no time to send it one, long after the backfill has ended", async () => {
+    state.docs.set("automationCursors/withdrawal_forward_due_backfill", { complete_at_iso: "2026-10-01T00:00:00Z" });
+    seedWithdrawal();
+    clock = REQUESTED_AT;
+    await runWebsiteCaptureDeletions({ deps: deps() });
+    transport.result = { status: "failed", blocker: "down" };
+    await forwardWebsiteCaptureWithdrawals();
+    expect(record().captureWithdrawalOutbox).toMatchObject({ attemptCount: 1 });
+    // A time already set is left alone.
+    const dueAtMs = record().captureWithdrawalOutbox.nextAttemptAtMs;
+    await runWebsiteCaptureDeletions({ deps: deps() });
+    expect(record().captureWithdrawalOutbox.nextAttemptAtMs).toBe(dueAtMs);
+  });
+
   it("refuses to delete for a record whose consent was not revoked", async () => {
     seedWithdrawal({ pipelineAcknowledged: true }); seedBrowserObjects();
     record().consent_revoked = false;

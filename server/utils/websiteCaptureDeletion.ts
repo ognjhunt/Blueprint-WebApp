@@ -37,7 +37,7 @@ import { dbAdmin as db, storageAdmin } from "../../client/src/lib/firebaseAdmin"
 import { logger } from "../logger";
 import { canonicalArtifactDigest } from "./taskCandidateContract";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
-import { deriveWebsiteWithdrawalState, websiteWithdrawalCommand } from "./websiteCaptureWithdrawal";
+import { deriveWebsiteWithdrawalState, stampWithdrawalDueIfMissing, websiteWithdrawalCommand } from "./websiteCaptureWithdrawal";
 import { deleteWebsiteScenePreviews } from "./websiteScenePreview";
 import { deleteWebsiteCompanyClips } from "./websiteCompanyClip";
 import { deleteJobThumbnail } from "./jobThumbnail";
@@ -339,7 +339,7 @@ async function runPass(work: Claim, deps: DeletionDeps) {
 let pendingCursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
 let adoptionCursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
 
-/** Withdrawals recorded before this worker existed carry no deletion queue flag. */
+/** Withdrawals recorded before this worker existed carry no deletion queue flag, and older ones no time to be sent. */
 async function adoptLegacyWithdrawals(limit: number) {
   let query = db!.collection("inboundRequests").where("captureWithdrawalPending", "==", true).limit(limit);
   if (adoptionCursor) query = query.startAfter(adoptionCursor);
@@ -347,6 +347,7 @@ async function adoptLegacyWithdrawals(limit: number) {
   adoptionCursor = rows.docs.length === limit ? rows.docs.at(-1) : undefined;
   for (const row of rows.docs) {
     const data = row.data();
+    await stampWithdrawalDueIfMissing(row).catch(() => undefined);
     if (data?.capture_withdrawal?.webappDeletion || data?.captureDeletionPending !== undefined) continue;
     await db!.runTransaction(async tx => {
       const current = (await tx.get(row.ref)).data();
