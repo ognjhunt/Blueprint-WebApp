@@ -158,7 +158,8 @@ test("a signed-in company opens a job from the library, watches the video and an
   await expect(glance.getByText("5 to 15 kg (11 to 33 lb)")).toBeVisible();
   // A skipped question is named on one line under the answers, not given a row (owner, 2026-11-25).
   await expect(glance.getByText("Not stated yet: Times an hour")).toBeVisible();
-  await expect(page.getByText("The simulation is being built from the site's video.")).toBeVisible();
+  // Simulation is switched off (owner, 2026-12-24): the page says nothing of one, even where an older answer still carries a line.
+  await expect(page.locator("body")).not.toContainText(/simulat/i);
   // Cut to whether to apply (owner, 2026-11-25): no first look, and no "What counts as done" box the site left empty.
   await expect(page.getByRole("region", { name: "First look" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "What counts as done" })).toHaveCount(0);
