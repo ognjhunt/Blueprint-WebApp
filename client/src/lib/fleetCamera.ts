@@ -14,7 +14,7 @@ export const cameraSteps = {
   continuity: "Check recording continuity",
   safety: "Complete local safety checks",
   regression: "Validate the new policy",
-  pilot: "Run a new pilot",
+  pilot: "Repeat deployment testing",
   test: "Complete a controlled test",
   quality: "Verify output quality",
   acceptance: "Renew site acceptance",
