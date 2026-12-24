@@ -8,6 +8,10 @@
  * - Fullshift's own setup and a rights refusal never ask the site for permission it has no control to give.
  * - The retries-spent outcome's category is known; every Atlas reason with no words is alerted.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { describe, expect, it, vi } from "vitest";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
 

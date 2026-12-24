@@ -8,6 +8,10 @@
  * is offered: when there is something behind it to see and nobody owns the
  * site yet.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { createHash } from "node:crypto";

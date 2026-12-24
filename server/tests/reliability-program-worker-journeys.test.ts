@@ -2,6 +2,10 @@
 /** Real producer, video worker, publication and status handlers; synthetic video-provider output,
  * versioned-object interface stub, serialized fake Firestore with private local snapshot restore.
  * Reentry after disk restore is not proof of OS/browser restart or Firestore durability. */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";

@@ -275,7 +275,8 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   if (!rights.derived_scene_generation_allowed)
     return { listed: true, evaluationAvailable: false, reason: "recording_consent_missing", details };
   // A job card's "Ready" is the company simulation itself, never the retired trial's runnable proof.
-  if (context.companySimulationReady !== true)
+  // Never while simulation is switched off (owner, 2026-12-24), whatever is stored.
+  if (context.companySimulationReady !== true || !simulationOn())
     return { listed: true, evaluationAvailable: false, reason: "simulation_not_ready", details };
   return { listed: true, evaluationAvailable: true, reason: null, details };
 }

@@ -1,4 +1,8 @@
 // @vitest-environment node
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { sharedCompanyClip } from "./helpers/sharedJob";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import express from "express";

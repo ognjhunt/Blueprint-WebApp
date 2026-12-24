@@ -37,7 +37,8 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
   const access = decided && "listed" in decided ? decided : teamJobAccess(record, decided as TeamJobAccessContext | undefined);
   if (!access.listed) return null;
   const raw = record as unknown as Record<string, any>;
-  const ready = access.evaluationAvailable;
+  // While simulation is switched off (owner, 2026-12-24) a listed job with its video is finished, with no package.
+  const ready = access.evaluationAvailable || !simulationOn() && access.reason === "simulation_not_ready";
   const captured = Boolean(raw.capture_privacy_screen?.screened_at_iso || raw.capture_coverage
     || record.pipeline?.artifacts?.worldlabs_world_manifest_uri);
   // No price, not even 0: no price is stated anywhere (owner, 2026-11-12). The card's old `costUsd` went on 2026-11-19.

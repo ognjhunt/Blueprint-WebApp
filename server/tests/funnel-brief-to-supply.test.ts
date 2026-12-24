@@ -16,6 +16,10 @@
  * If any link is missing, this fails -- which is the test the isolated ones
  * could not be, because each of them started after the draft already existed.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { passedPrivacyScreen, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
