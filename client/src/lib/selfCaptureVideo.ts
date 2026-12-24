@@ -49,9 +49,16 @@ export type VideoUploadResult =
   | { status: "processing_pending"; message: string; processingRetryAvailable: boolean }
   /**
    * `final`: the file itself was refused (over the limit, or not a .mov or .mp4 video), so nothing arrived and the same
-   * file cannot succeed: the page offers another file, never the same one again.
+   * file cannot succeed: the page offers another file, never the same one again. `replaced`: a newer video took the job,
+   * so this link takes no file at all; the owner sends a new video instead.
    */
-  | { status: "failed"; message: string; final?: true };
+  | { status: "failed"; message: string; final?: true; replaced?: true };
+
+/** The refusal of a link whose job has since taken a newer video; null for any other answer. */
+function replacedResult(data: Record<string, unknown> | null): VideoUploadResult | null {
+  return data?.code === "capture_update_superseded" && typeof data.error === "string" && data.error.trim()
+    ? { status: "failed", message: data.error.trim(), final: true, replaced: true } : null;
+}
 
 /** Only storage-verified receipt may replace an upload with a saved layout. */
 export function receivedVideoResult(data: Record<string, unknown> | null): VideoUploadResult | null {
@@ -91,7 +98,7 @@ async function reconcileUpload(token: string, serverSentence?: string, refused =
     // merely because the browser checks whether its bytes arrived.
     const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
     const data = await response.json().catch(() => null);
-    const received = receivedVideoResult(data);
+    const received = receivedVideoResult(data) ?? replacedResult(data);
     if (received) return received;
   } catch { /* Keep uncertainty explicit when receipt cannot be checked. */ }
   // The server refused the file outright (too large, or not a video): nothing arrived, and its sentence is the whole answer.
@@ -108,7 +115,7 @@ export async function retrySelfCaptureProcessing(token: string): Promise<VideoUp
       body: "{}",
     });
     const data = await response.json().catch(() => null);
-    const received = receivedVideoResult(data);
+    const received = receivedVideoResult(data) ?? replacedResult(data);
     if (received) return received;
     return reconcileUpload(token, typeof data?.error === "string" && data.error.trim() ? data.error.trim() : undefined);
   } catch {
@@ -161,11 +168,8 @@ export async function uploadSelfCaptureVideo(
           return;
         }
         const serverSentence = typeof parsed?.error === "string" && parsed.error.trim() ? parsed.error.trim() : undefined;
-        // A newer video replaced this link's: the same file can never be used here.
-        if (parsed?.code === "capture_update_superseded" && serverSentence) {
-          resolve({ status: "failed", message: serverSentence, final: true });
-          return;
-        }
+        const replaced = replacedResult(parsed);
+        if (replaced) { resolve(replaced); return; }
         // Over the limit (413) or not a .mov or .mp4 video (415): the route refused the file itself.
         void reconcileUpload(token, serverSentence, (request.status === 413 && parsed?.code === "video_too_large") || request.status === 415)
           .then(resolve);

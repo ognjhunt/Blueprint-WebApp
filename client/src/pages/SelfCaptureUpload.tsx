@@ -719,6 +719,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     return () => { cancelled = true; };
   }, [token, linkAttempt]);
 
+  /** Learned while a video was being sent: the same screen the link opens on from now on. */
+  const linkReplaced = useCallback((message: string) => {
+    setUpload({ status: "idle" });
+    setLink({ status: "invalid", message, replaced: true });
+  }, []);
+
   const send = useCallback(
     async (file: File) => {
       if (operationInFlight.current) return;
@@ -748,7 +754,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         if (linkGeneration.current === generation) {
           // "Video received." replaces the button the keyboard was on: it takes focus (stress test H-22).
           if (outcome.status !== "failed") { receivedLine.arm(); setVideoJustSent(true); }
-          setUpload(outcome);
+          if (outcome.status === "failed" && outcome.replaced) linkReplaced(outcome.message); else setUpload(outcome);
           // Refused for good: the camera comes back, as before the file was chosen.
           if (outcome.status === "failed" && outcome.final && !openedForExistingVideo.current) {
             setExistingVideoOnly(false);
@@ -758,7 +764,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         }
       } finally { if (linkGeneration.current === generation) operationInFlight.current = false; }
     },
-    [token],
+    [linkReplaced, token],
   );
 
   async function retryProcessing() {
@@ -769,7 +775,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     try {
       const outcome = await retrySelfCaptureProcessing(token);
       if (linkGeneration.current !== generation) return;
-      setUpload(outcome.status === "failed"
+      if (outcome.status === "failed" && outcome.replaced) linkReplaced(outcome.message);
+      else setUpload(outcome.status === "failed"
         ? { status: "processing_pending", message: outcome.message, processingRetryAvailable: false }
         : outcome);
     } finally {
@@ -1173,8 +1180,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const stopLabel = canWithdrawDescription ? WITHDRAW_JOB_LABEL : STOP_USING_VIDEO_LABEL;
   // Held here, not in the control: the control moves when the job's status arrives, and an open confirmation stays open
   // (finding D-13).
-  const withdrawal = scope === "owner" && (link.status === "valid" || link.status === "held")
-    && (canWithdrawDescription || saved || link.status === "valid" || withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")) ? (
+  const replacedLink = link.status === "invalid" && link.replaced === true;
+  const withdrawal = scope === "owner" && (link.status === "valid" || link.status === "held" || replacedLink)
+    && (replacedLink || canWithdrawDescription || saved || link.status === "valid" || withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")) ? (
     <OwnerRecordingWithdrawal token={token} onStatus={closeForWithdrawal} descriptionOnly={canWithdrawDescription}
       open={withdrawalOpen} onOpenChange={setWithdrawalOpen}
       summaryLabel={answer || !saved ? stopLabel : undefined} onWithdrawn={() => { closeForWithdrawal(); setLink({ status: "held",
@@ -1702,6 +1710,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                 checklist={shotList}
                 onCameraOpen={cameraOpened}
                 onSaved={(outcome) => { receivedLine.arm(); setVideoJustSent(true); setUpload(outcome); }}
+                onReplaced={linkReplaced}
               />
 
               {/* What to tell people stays in view (privacy); how to film is one tap away. */}
@@ -1952,7 +1961,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!answer && saved && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">
         {withdrawal}
       </section>}
-      {!answer && !saved && link.status === "held" && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
+      {!answer && !saved && (link.status === "held" || replacedLink) && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {/* A draft without its video: the quick questions, under the film step. */}
       {draftNeedsVideo && link.status === "valid" && jobFacts}
       {/* Confirming the drafted job is a step the site takes, so it stays in view until it is done. */}

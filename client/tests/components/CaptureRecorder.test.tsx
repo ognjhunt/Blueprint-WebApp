@@ -68,9 +68,9 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const flush = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 const press = async (name: string) => { fireEvent.click(screen.getByRole("button", { name })); await flush(); };
 const chunk = async (text: string, ms = 0) => { await act(async () => { recorders.at(-1)!.chunk(text); }); await flush(ms); };
-async function startRecording(onSaved?: () => void) {
+async function startRecording(onSaved?: () => void, onReplaced?: (message: string) => void) {
   vi.useFakeTimers();
-  const view = render(<CaptureRecorder token="tok" checklist={[]} onSaved={onSaved} />);
+  const view = render(<CaptureRecorder token="tok" checklist={[]} onSaved={onSaved} onReplaced={onReplaced} />);
   await flush();
   await press("Open the camera");
   await press("Start recording");
@@ -590,16 +590,19 @@ it("offers to film again, not a Resume, when the whole video is over the size li
   expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
 });
 
-// Finding F7-5: an older new-video link, replaced by a newer video.
-it("offers no Resume once a newer video has replaced this link's", async () => {
-  await startRecording();
-  const sentence = "A newer video already replaced this one. Open your job and choose Send a new video.";
-  fetchMock.mockImplementation(async (url: string) =>
-    url.includes("/parts/complete") ? reply(409, { code: "capture_update_superseded", error: sentence }) : reply(200));
-  await press("Finish");
-  expect(screen.getByRole("alert")).toHaveTextContent(sentence);
-  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
-});
+// Finding F7-5: an older new-video link, replaced by a newer video. The page then offers a new one.
+const replacedSentence = "A newer video already replaced this one. Open your job and choose Send a new video.";
+it.each([["the finish", "/parts/complete"], ["a piece", "/parts/"]])(
+  "offers no Resume once a newer video has replaced this link's, and tells the page (%s)", async (_name, path) => {
+    const onReplaced = vi.fn();
+    await startRecording(undefined, onReplaced);
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes(path) ? reply(409, { code: "capture_update_superseded", error: replacedSentence }) : reply(200));
+    if (path === "/parts/") await chunk("one"); else await press("Finish");
+    expect(screen.getByRole("alert")).toHaveTextContent(replacedSentence);
+    expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+    expect(onReplaced).toHaveBeenCalledExactlyOnceWith(replacedSentence);
+  });
 
 // Finding F7-6: a phone call ends the camera, and it cannot be opened again straight away. The pieces already sent stay
 // finishable.

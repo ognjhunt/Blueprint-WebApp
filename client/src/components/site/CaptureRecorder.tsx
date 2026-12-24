@@ -192,6 +192,8 @@ export function CaptureRecorder(props: {
   onCameraOpen?: () => void;
   /** The server holds the recording: the page shows what it said, as it does for a file. */
   onSaved?: (result: VideoUploadResult) => void;
+  /** A newer video took the job, so this link takes no more: the page says so and offers a new one. */
+  onReplaced?: (message: string) => void;
 }) {
   const [state, setState] = useState<State>({ status: "idle" });
 
@@ -203,6 +205,13 @@ export function CaptureRecorder(props: {
   /** False once the page has left the recorder: nothing may be opened after that. */
   const mountedRef = useRef(true);
   const mimeRef = useRef<string>("video/mp4");
+  const { onReplaced } = props;
+  const onReplacedRef = useRef(onReplaced);
+  useEffect(() => { onReplacedRef.current = onReplaced; }, [onReplaced]);
+  const tellReplaced = useCallback((code: unknown, message: unknown) => {
+    if (code === "capture_update_superseded" && typeof message === "string" && message && mountedRef.current)
+      onReplacedRef.current?.(message);
+  }, []);
 
   useEffect(() => {
     if (!supportedMp4Type()) setState({ status: "unsupported" });
@@ -268,7 +277,7 @@ export function CaptureRecorder(props: {
             wait = limitWaitMs(response);
             const { status } = response;
             if (!ok && wait === null && status >= 400 && status < 500) {
-              const detail = (await response.json().catch(() => ({}))) as { error?: string };
+              const detail = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
               if (!PASSING_STATUSES.has(status)) {
                 // Permission withdrawn, link expired, not a video. Stop rather than retry:
                 // no more filming, no more camera, nothing left to send.
@@ -281,6 +290,7 @@ export function CaptureRecorder(props: {
                   message: detail.error || "This job can't take more video right now. Nothing more was uploaded.",
                   recoverable: false,
                 });
+                tellReplaced(detail.code, detail.error);
                 return;
               }
               reason = detail.error;
@@ -328,7 +338,7 @@ export function CaptureRecorder(props: {
     } finally {
       take.sending = false;
     }
-  }, [props.token, stopStream]);
+  }, [props.token, stopStream, tellReplaced]);
 
   /** The running drain, or a new one. */
   const drainQueue = useCallback((take: Take) => {
@@ -597,6 +607,7 @@ export function CaptureRecorder(props: {
         recoverable,
         retryCamera: [413, 415, 422].includes(status),
       });
+      tellReplaced(code, error);
       return;
     }
 
@@ -609,7 +620,7 @@ export function CaptureRecorder(props: {
         retryable: Boolean(body?.retryable) });
     }
     props.onSaved?.(result);
-  }, [drainQueue, props, stopStream]);
+  }, [drainQueue, props, stopStream, tellReplaced]);
 
   const finish = useCallback(async () => {
     const take = takeRef.current;

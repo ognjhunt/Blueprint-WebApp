@@ -857,6 +857,22 @@ describe("retained video processing recovery", () => {
     expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
   });
 
+  // Finding F7-5: the link was fine when the page opened, and a newer video took the job while this one was being sent.
+  it.each(["owner", "film"])("ends the page's upload when a newer video replaced this link's while it was sent (%s link)", async (scope) => {
+    const message = "A newer video already replaced this one.";
+    videoUpload.send.mockResolvedValueOnce({ status: "failed", message, final: true, replaced: true });
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input) === `/api/site-task-brief/${TOKEN}`
+      ? Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false, scope }) }) : mockFetch()(input)));
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Upload a video file" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["video"], "job.mov")] } });
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Upload a video file|Open the camera|Try the selected video again/ })).toBeNull();
+    // Only the job's owner can send another from here.
+    if (scope === "owner") expect(await screen.findByRole("button", { name: "Send a new video" })).toBeVisible();
+    else expect(screen.queryByRole("button", { name: "Send a new video" })).toBeNull();
+  });
+
   // Finding F7-9: a refused file left a phone in the existing-file mode, with no camera until the address was edited.
   it("gives a phone its camera back after a file is refused outright, also after a retry", async () => {
     setUserAgent(PHONE_UA);

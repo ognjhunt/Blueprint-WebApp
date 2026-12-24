@@ -98,6 +98,8 @@ it("says a newer video replaced an old link, and offers to send a new one right 
   render(<SelfCaptureUpload />);
   expect(await screen.findByText(sentence, {}, { timeout: 10_000 })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Email me a new link" })).toBeNull();
+  // The way to withdraw the recording stays on every link the owner holds.
+  expect(await screen.findByText("Stop using my video")).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "Send a new video" }));
   await vi.waitFor(() => expect(fetchMock.mock.calls.map(call => String(call[0]))).toContain("/api/self-capture/uploads/tok-rec/supplement"));
 });
