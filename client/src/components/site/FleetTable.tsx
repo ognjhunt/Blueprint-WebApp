@@ -1,3 +1,4 @@
+import { cameraHeld, type CameraView } from '@/lib/fleetCamera'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 type Report = {
@@ -40,6 +41,7 @@ export type Row = Omit<Cell, 'added'> & {
   id?: string
   role?: 'technician' | 'viewer' | 'local'
   pairing?: boolean
+  camera?: CameraView
   live: { state: string; current: Report | null } | null
   received: number | null
   history: Report[]
@@ -52,6 +54,9 @@ function status(r: Row, now: number, lost: boolean) {
   if (r.pairing) return 'Waiting for code'
   if (!r.active) return 'Disconnected'
   if (lost) return 'Unknown'
+  if (r.camera && now * 1000 - r.camera.at >= 180000) return 'Check camera feed'
+  if (cameraHeld(r.camera)) return 'Review hold'
+  if (r.camera?.stage === 'pending') return 'Awaiting checks'
   if (r.received == null) return 'Awaiting report'
   if (r.role === 'local' && now - r.received >= 90) return 'Saved report'
   if (now - r.received >= 180) return 'Offline'
@@ -156,6 +161,8 @@ function attentionFor(row: Row, now: number, lost: boolean) {
   const r = row.live?.current,
     c = r?.coverage
   if (!row.active || lost) return ''
+  if (label === 'Check camera feed') return 'Check connection'
+  if (cameraHeld(row.camera) || label === 'Awaiting checks') return 'Camera review'
   if (label === 'Offline') return 'Check connection'
   if (label === 'Fault') return 'Check controller'
   if (label === 'Check calibration') return 'Check alignment'
