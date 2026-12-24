@@ -210,10 +210,11 @@ describe("who visited", () => {
     expect(figure("Suspected automated")).toHaveTextContent("13");
     expect(figure("Internal (ours)")).toHaveTextContent("1");
     expect(cells("Visits left out")).toEqual([
-      ["Counted as", "Why", "Sessions"],
-      ["Suspected automated", "Arrived in a sudden rush from one ad placement and did nothing on the page", "12"],
-      ["Suspected automated", "Came from Meta’s own network, such as ad checks and previews", "1"],
-      ["Internal", "A network where staff recently signed in", "1"],
+      // The count comes before the long reason, so a phone shows it without scrolling the table.
+      ["Counted as", "Sessions", "Why"],
+      ["Suspected automated", "12", "Arrived in a sudden rush from one ad placement and did nothing on the page"],
+      ["Suspected automated", "1", "Came from Meta’s own network, such as ad checks and previews"],
+      ["Internal", "1", "A network where staff recently signed in"],
     ]);
     expect(screen.getByText(/A tag in a link proves nothing by itself: anyone can open or share a tagged link\./)).toBeInTheDocument();
     expect(cells("Paid visits")).toEqual([

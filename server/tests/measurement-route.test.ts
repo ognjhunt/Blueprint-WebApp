@@ -104,6 +104,25 @@ it("checks verified operator access and protects stored spend from stale edits o
   expect(await result.json()).toMatchObject({ costs: { entries: [{ ...entry, revision: 1 }] } });
 });
 
+it("confirms paid visits from the ad results saved for exactly the dates on screen", async () => {
+  const midnight = Math.floor(Date.now() / 86400000) * 86400000;
+  const window = (days: number) => ({ from: new Date(midnight - days * 86400000).toISOString().slice(0, 16),
+    until: new Date(midnight).toISOString().slice(0, 16), zone: "UTC" });
+  const path = base + "/api/admin/measurement";
+  const ad = "120252725164200564";
+  const saved = await fetch(path + "/costs", { method: "POST", body: JSON.stringify({ range: window(2), entry: { ad, cents: 100, revision: 0, outbound: 1 } }),
+    headers: { authorization: "ops", verified: "yes", "content-type": "application/json", cookie: "csrf_token=valid", "x-csrf-token": "valid" } });
+  expect(saved.status).toBe(200);
+  const events = ["one", "two"].map(session => ({ id: session, name: "page_view", page: "home", at: midnight - 1000, analytics: true, marketing: false,
+    replay: false, visitor: session, session, tags: { source: "fb", medium: "paid_social", ad } }));
+  const paid = async (days: number) => {
+    rangeRead.mockResolvedValueOnce({ truncated: false, events } as never);
+    return (await (await fetch(path + "?" + new URLSearchParams(window(days)), { headers: { authorization: "ops" } })).json()).paid.rows;
+  };
+  expect(await paid(2)).toMatchObject([{ ad, tagged: 2, confirmed: 1 }]);
+  expect(await paid(3)).toMatchObject([{ ad, tagged: 2, confirmed: 0 }]);
+});
+
 it("saves a month's bills for a verified operator only, and returns them with the check costs", async () => {
   const path = base + "/api/admin/measurement";
   const month = new Date().toISOString().slice(0, 7);

@@ -53,8 +53,8 @@ function WhoVisited({ data }: { data: VisitReportData }) {
   const { traffic, paid, places, placesKnown } = data;
   const { internal, automated } = traffic;
   const leftOut = [
-    ...automated.reasons.map(row => ["Suspected automated", automatedReasons[row.reason], row.sessions]),
-    ...internal.reasons.map(row => ["Internal", internalReasons[row.reason], row.sessions]),
+    ...automated.reasons.map(row => ["Suspected automated", row.sessions, automatedReasons[row.reason]]),
+    ...internal.reasons.map(row => ["Internal", row.sessions, internalReasons[row.reason]]),
   ];
   return <>
     <h3>Who visited</h3>
@@ -62,7 +62,7 @@ function WhoVisited({ data }: { data: VisitReportData }) {
       .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <p className="staff-small">Each count is of visits. Likely human means nothing marked the visit as ours or automated. It is not proof of a person. The visit figures below count likely human visits only. Check costs, linked requests and tasks come from saved records, which a guess about a visit never changes.</p>
     {staffBrowser() && <p className="staff-small">This browser is left out of the numbers because staff signed in here.</p>}
-    {leftOut.length > 0 && <Table title="Visits left out" columns={["Counted as", "Why", "Sessions"]} rows={leftOut} />}
+    {leftOut.length > 0 && <Table title="Visits left out" columns={["Counted as", "Sessions", "Why"]} rows={leftOut} />}
 
     <h3>Paid visits</h3>
     <p>A tag in a link proves nothing by itself: anyone can open or share a tagged link. A visit is confirmed only up to the number of clicks Meta reports for that ad and the same dates.</p>
