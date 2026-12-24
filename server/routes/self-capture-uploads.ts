@@ -652,15 +652,19 @@ router.post("/:token/recording-consent", async (req: Request, res: Response) => 
  * holds only this link, so it carries the same withdrawal the account route
  * does (recordWebsiteCaptureWithdrawal): uploads stop, the task pauses, queued
  * runs are asked to cancel, and the durable record queues Pipeline handoff and
- * WebApp storage deletion. Only the owner's own link for the site's canonical
- * capture qualifies; a film or supplement link cannot withdraw.
+ * WebApp storage deletion. Only the owner's own link qualifies: the job's first
+ * link, or one signed for a new video of it, which is the link "Send a new
+ * video" leaves the owner on. A film link cannot withdraw. The signature and the
+ * owner scope are the authority: the video's lineage is not re-read, so a store
+ * fault never refuses a person withdrawing consent.
  */
 function ownerWithdrawalLink(req: Request, res: Response) {
   res.setHeader("Cache-Control", "no-store");
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) { res.status(404).json({ error: "This job link is not valid or has expired." }); return null; }
-  if (payload.scope !== "owner" || payload.supplement || payload.captureId !== `walkthrough-${payload.requestId}`
-    || payload.sceneId !== `site-${payload.requestId}`) {
+  const ownVideo = payload.supplement ? payload.captureId.startsWith("supplement-")
+    : payload.captureId === `walkthrough-${payload.requestId}`;
+  if (payload.scope !== "owner" || !ownVideo || payload.sceneId !== `site-${payload.requestId}`) {
     res.status(403).json({ code: "withdrawal_not_authorized", error: "Use the site owner's job link to withdraw recording permission." });
     return null;
   }

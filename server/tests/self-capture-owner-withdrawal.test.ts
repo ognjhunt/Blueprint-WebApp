@@ -96,6 +96,17 @@ it("refuses film, supplement, expired and forged links", async () => {
   expect(stored().consent_revoked).toBeUndefined();
 });
 
+// The page "Send a new video" leaves the owner on offers "Stop using my video"; its link carries the video it updates.
+it("withdraws from the owner's new-video link, and reads the withdrawal back on it", async () => {
+  const link = createCaptureUploadToken({ requestId: "fixture", captureId: `supplement-${"a".repeat(40)}`, sceneId: "site-fixture",
+    scope: "owner", ttlSeconds: 100, supplement: { parent_capture_id: "walkthrough-fixture", parent_bundle_digest: "sha256:parent",
+      parent_manifest_uri: "gs://fixture/manifest.json", coverage_digest: "sha256:coverage" } });
+  expect((await read(link)).status).toBe(200);
+  expect((await post(link)).status).toBe(202);
+  expect(stored()).toMatchObject({ consent_revoked: true, capture_withdrawal: { captureId: "walkthrough-fixture" } });
+  expect(await (await read(link)).json()).toMatchObject({ withdrawn: true });
+});
+
 it("returns 404 for a link to a job that no longer exists", async () => {
   state.docs.delete("inboundRequests/fixture");
   expect((await post(token())).status).toBe(404);
