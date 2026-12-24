@@ -60,6 +60,7 @@ import { isValidEmailAddress } from "./validation";
 import { commercialUnsubscribeUrl, emailAddressIsBlocked } from "./email-suppression";
 import { getOpsAutomationLeaderLease } from "./automationLeaderLease";
 import { trackBackgroundWork } from "./gracefulShutdown";
+import { readWorkerHeartbeat } from "./workerHeartbeat";
 import { accountNoticeDigest, accountNoticeDispatchBlocker, type AccountNoticeContext } from "./accountNotice";
 import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext } from "./robotTeamAccessNotificationAuthority";
 import { loadIsInternalTestJob } from "./internalTestJob";
@@ -868,6 +869,16 @@ export async function runOutboxPumpPass(): Promise<OutboxDeliverySummary> {
 }
 
 /**
+ * The video reading queue belongs to the worker: a large video is re-encoded wherever it is read, and this process has
+ * the visitors to answer. It reads here only while the worker's heartbeat is not fresh or does not say it reads them.
+ */
+async function readVideosUnlessWorkerDoes(): Promise<void> {
+  const worker = await readWorkerHeartbeat();
+  if (worker.status === "fresh" && worker.siteVideoReading) return;
+  await (await import("./captureCoverageQueue")).tickCoverageReviews();
+}
+
+/**
  * Deliver the outbox on a timer from the web process.
  *
  * The scheduler lane above only runs where the ops scheduler runs, and the
@@ -875,8 +886,9 @@ export async function runOutboxPumpPass(): Promise<OutboxDeliverySummary> {
  * launch-forward worker. Without this, a message waited for someone to reopen
  * a capture page, and a robot team's result email waited forever. The shared
  * automation leader lease keeps two processes from delivering at once. For the
- * same reason the pump also drains pending brief reviews and ticks the
- * coverage queue (which applies BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED itself).
+ * same reason the pump also drains pending brief reviews, and ticks the
+ * coverage queue (which applies BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED itself)
+ * when the worker cannot (`readVideosUnlessWorkerDoes`).
  *
  * The function it returns stops the pump: no new pass or row starts, and its
  * promise settles once the rows being sent and the review being read are done
@@ -907,8 +919,7 @@ export function startOutboxPump(intervalMs = 60_000): () => Promise<void> {
     }
     if (!reviewing) {
       // Waited for at shutdown as background work, not by this pump's stop: a long reading must not hold the lease.
-      void trackBackgroundWork(import("./captureCoverageQueue").then(module => module.tickCoverageReviews()))
-        .catch(() => undefined);
+      void trackBackgroundWork(readVideosUnlessWorkerDoes()).catch(() => undefined);
       reviewing = true;
       track(recoverPendingBriefs(), () => { reviewing = false; });
     }

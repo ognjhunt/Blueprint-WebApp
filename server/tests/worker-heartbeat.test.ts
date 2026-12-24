@@ -37,6 +37,22 @@ describe("worker heartbeat", () => {
     await expect(readWorkerHeartbeat({ store: null })).resolves.toMatchObject({ status: "unavailable" });
   });
 
+  it("says it reads the sites' videos only when its loop runs, the reading is on and the key is there", async () => {
+    const store = memoryStore();
+    const env = { BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED: "true" } as NodeJS.ProcessEnv;
+    const beat = async () => { await writeWorkerHeartbeat({ store, env }); return (await readWorkerHeartbeat({ store })).siteVideoReading; };
+    vi.stubEnv("BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED", "true");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    try {
+      await expect(beat()).resolves.toBe(true);
+      env.BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED = "false";
+      await expect(beat()).resolves.toBeUndefined();
+      env.BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED = "true";
+      vi.stubEnv("BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED", "false");
+      await expect(beat()).resolves.toBeUndefined();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("is written only by a deployed production worker, never a preview", () => {
     expect(workerHeartbeatWriterEnabled({ NODE_ENV: "production" })).toBe(true);
     expect(workerHeartbeatWriterEnabled({ NODE_ENV: "production", IS_PULL_REQUEST: "true" })).toBe(false);

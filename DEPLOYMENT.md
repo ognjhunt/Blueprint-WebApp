@@ -118,6 +118,10 @@ Gemini binding (`GEMINI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`,
 proxy placeholder into Render. The existing readiness check refuses an enabled
 but unkeyed reader; worker startup reports only the key-presence boolean.
 
+The worker does the video readings. Its heartbeat says so
+(`site_video_reading`), and the web process reads videos itself only while that
+heartbeat is stale or does not say it, which is why both still need the key.
+
 With that lane enabled, the existing launch-forward worker drains retained
 site-assessment and coverage intents even while the broader ops scheduler is
 off. Coverage recovery reuses the retained footage reading to draft the brief,

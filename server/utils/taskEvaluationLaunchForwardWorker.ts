@@ -218,7 +218,7 @@ export function startTaskEvaluationLaunchForwardWorker() {
       // scheduler. This narrow lane records findings without enqueueing email.
       startLane("capture-coverage", async () => {
         const { tickCoverageReviews } = await import("./captureCoverageQueue");
-        if (!stopped) await tickCoverageReviews(2, { notifyOwner: false });
+        if (!stopped) await tickCoverageReviews(10, { notifyOwner: false });
       }, "Capture coverage worker tick unavailable");
     }
     startLane("job-evidence", processJobEvidenceForwardQueue, "Job evidence delivery reconciliation failed");

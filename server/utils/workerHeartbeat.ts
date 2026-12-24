@@ -1,5 +1,7 @@
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { isSiteVideoEvidenceEnabled } from "../config/env";
+import { isGeminiVideoConfigured } from "../agents/provider-config";
 import { captureLifecycleNoticeSettings } from "./captureLifecycleForwarding";
 
 /**
@@ -37,6 +39,8 @@ export type WorkerHeartbeatReading = {
   beatAtIso: string | null;
   revision: string | null;
   withdrawalNotice?: WorkerWithdrawalNoticeReport;
+  /** The worker said it reads the sites' videos; absent when it did not. */
+  siteVideoReading?: true;
 };
 
 function defaultStore(): HeartbeatStore | null {
@@ -90,6 +94,7 @@ export async function writeWorkerHeartbeat(options: { store?: HeartbeatStore | n
   if (!store) return false;
   const nowMs = (options.now || Date.now)();
   const revision = process.env.RENDER_GIT_COMMIT;
+  const env = options.env ?? process.env;
   await heartbeatRef(store).set({
     service: WORKER_HEARTBEAT_DOC,
     beat_at_ms: nowMs,
@@ -100,7 +105,11 @@ export async function writeWorkerHeartbeat(options: { store?: HeartbeatStore | n
     // The worker sends a site's withdrawal to the Pipeline; the web process cannot see the worker's settings, so the
     // worker says whether it has what the notice needs (never a value). Readiness names a missing one.
     withdrawal_notice: (({ addressConfigured, tokenConfigured }) => ({ pipeline_address_configured: addressConfigured,
-      signing_token_configured: tokenConfigured }))(captureLifecycleNoticeSettings(options.env ?? process.env)),
+      signing_token_configured: tokenConfigured }))(captureLifecycleNoticeSettings(env)),
+    // While the worker reads the sites' videos, the web process does not (`captureOutbox.ts`): its launch-forward loop
+    // runs the queue, the reading is on and the model's key is here. Written each beat, so it never outlives that.
+    site_video_reading: ["1", "true", "yes", "on"].includes(String(env.BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED || "")
+      .trim().toLowerCase()) && isSiteVideoEvidenceEnabled() && isGeminiVideoConfigured(),
   }, { merge: true });
   return true;
 }
@@ -167,6 +176,7 @@ export async function readWorkerHeartbeat(options: { store?: HeartbeatStore | nu
     beatAtIso: typeof data.beat_at_iso === "string" ? data.beat_at_iso : null,
     revision: typeof data.revision === "string" ? data.revision : null,
     withdrawalNotice: withdrawalNoticeReport(data.withdrawal_notice),
+    ...(data.site_video_reading === true ? { siteVideoReading: true as const } : {}),
   };
 }
 
