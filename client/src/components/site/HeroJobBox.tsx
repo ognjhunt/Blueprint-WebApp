@@ -132,6 +132,15 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   const box = useRef<HTMLTextAreaElement>(null);
   useTypedBeforeReady(box, setText);
   const [focused, setFocused] = useState(false);
+  // What the press will need (/post's code and the contact screen), fetched when the box is first focused, so the press
+  // does not wait for it. The security token is read on that focus already (`csrfWarmUp`). A failure is left to the press.
+  const gotReady = useRef(false);
+  function getReady() {
+    if (gotReady.current) return;
+    gotReady.current = true;
+    void import("@/pages/PostJob").catch(() => undefined);
+    void import("@/lib/contactRedaction").catch(() => undefined);
+  }
   const typing = focused || text.length > 0;
   const heard = useRef(onTypingChange);
   heard.current = onTypingChange;
@@ -252,7 +261,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
               measure("job_typing");
             }
             setText(event.target.value); if (filling.current !== "tab") setAdded(false); if (emptyPress === "short" ? enoughToCheck(event.target.value) : event.target.value.trim()) setEmptyPress(false); }}
-          onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
+          onFocus={() => { setFocused(true); getReady(); }} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
           aria-describedby={described} aria-invalid={overLimit || !!emptyPress || undefined} />
         {/* Inside the box, at its bottom left, as the Tab hint is at its bottom right (owner, 2026-12-21). The box keeps
             that line clear as padding, so words never run under it. */}

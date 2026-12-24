@@ -19,7 +19,7 @@ afterEach(() => { window.history.replaceState(null, "", "/"); vi.unstubAllGlobal
 
 function Panel({ text }: { text: string }) {
   const [advice, setAdvice] = useState<JobAdvice>();
-  const { status, run } = useJobReview(true, true, text, text, text, text, text, setAdvice);
+  const { status, run } = useJobReview(true, true, text, text, text, text, setAdvice, text);
   return <JobAdvicePanel status={status} run={run} advice={advice} kind={null} onKind={() => {}} />;
 }
 
@@ -28,7 +28,8 @@ it.each(["Packing", "Welding", "Sewing", "Laundry", "Folding"])("checks the one 
   vi.stubGlobal("fetch", request);
   render(<Panel text={word} />);
   fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
-  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText(/whether a robot can do it/)).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/contact details/)).toBeNull();
 });
 

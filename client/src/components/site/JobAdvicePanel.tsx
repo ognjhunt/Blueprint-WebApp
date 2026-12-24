@@ -5,6 +5,7 @@ import { withAppCheckHeader } from "@/lib/appCheck";
 import { POSTING_OPEN } from "@/lib/client-env";
 import { JOB_CHECK_NEEDS_WORDS } from "@/lib/publicCopy";
 import { withCsrfHeader } from "@/lib/csrf";
+import { fetchRetryingCsrf } from "@/lib/csrfFetch";
 import { reviewBudgetMs, ADVICE_VERSION, enoughToCheck, noContactShapes, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
 import { isUntouchedExample } from "@/lib/jobExamples";
@@ -135,10 +136,10 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     let failed = false;
     const timeout = window.setTimeout(() => controller.abort(), reviewBudgetMs(input) + 3000);
     try {
-      const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }, { refresh: true }));
+      const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }));
       if (controller.signal.aborted) return;
       failed = true;
-      const response = await fetch("/api/job-check", {
+      const response = await fetchRetryingCsrf("/api/job-check", {
         method: "POST", headers: { ...headers, ...measurementHeaders("check") }, cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: id }),
       });
@@ -236,14 +237,14 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       }
       const headers = await withAppCheckHeader(await withCsrfHeader({
         "Content-Type": "application/json", "X-Job-Check-Source": source,
-      }, { refresh: true }));
+      }));
       // A video that has been read goes with this check, by its id. None, and the request is as it always was.
       const sentVideo = videoId.current;
       if (signal.aborted) return;
       // The first check that goes out uses the home press up and takes its video with it.
       takeHomeCheck();
       const file = takeHomeVideo();
-      const request = fetch("/api/job-check", {
+      const request = fetchRetryingCsrf("/api/job-check", {
         method: "POST", headers: { ...headers, ...measurementHeaders("check") }, cache: "no-store", referrerPolicy: "no-referrer", signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input, emailLink: currentEmailLink(), video: sentVideo }),
       });
