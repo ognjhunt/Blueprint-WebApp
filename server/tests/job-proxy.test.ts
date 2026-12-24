@@ -8,7 +8,7 @@ import { matchPromise, MATCH_BUTTON, MATCH_HEADING } from "../../client/src/lib/
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { getJobAdvice } from "../utils/jobAdvice";
 import { planGate } from "../../scripts/qa/claude-plan";
-import { captureRequest, ingestReply, judgeSchema, paired, readGrade, renderPage, rowsFor, summarize } from "../../scripts/qa/job-proxy";
+import { sent, captureRequest, ingestReply, judgeSchema, paired, readGrade, renderPage, rowsFor, summarize } from "../../scripts/qa/job-proxy";
 import type { Scenario } from "../../scripts/qa/job-advice-cases";
 
 const signal = new AbortController().signal;
@@ -99,7 +99,7 @@ it("makes the no-match status and email trigger explicit without promising a sol
   expect(MATCH_BUTTON).toBe("Notify me when there’s a match");
   expect(matchPromise("stack mixed cases", "Oregon")).toBe("No match on Fullshift yet. We’ll email you when we find a team serving Oregon that can stack mixed cases.");
   expect(matchPromise(null)).toBe("No match on Fullshift yet. We’ll email you when we find a team that can handle this job.");
-  const prompt = jobAdviceInstructions([], {}, undefined);
+  const prompt = jobAdviceInstructions([], {}, undefined).fixed;
   expect(prompt).toContain("We’ll email you when we find a team that can");
   expect(prompt).toContain("Return null when the evidence is weak");
   expect(prompt).not.toMatch(/6 to 18|within months/);
@@ -151,8 +151,9 @@ it("captures the production request without any transport and fails closed on a 
   const fetched = vi.fn(() => { throw Error("network used"); });
   vi.stubGlobal("fetch", fetched);
   const request = await captureRequest(job);
-  expect(request.body).toMatchObject({ model: "gpt-6.2-sol", input: "Return JSON. Task: " + JSON.stringify({ task: job.words }) });
-  expect(request.body.instructions).not.toContain("Glaze drips.");
+  expect(request.body).toMatchObject({ model: "gpt-6.2-sol" });
+  expect(sent(request.body).input).toBe("Return JSON. Task: " + JSON.stringify({ task: job.words }));
+  expect(sent(request.body).system).not.toContain("Glaze drips.");
   expect(JSON.stringify(request.body)).not.toContain(job.id);
   const missing = await ingestReply(job, request, undefined);
   expect(missing).toMatchObject({ outcome: "missing", error: "missing", provider: "claude-plan-proxy" });

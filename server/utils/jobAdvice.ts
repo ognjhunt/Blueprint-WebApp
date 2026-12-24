@@ -262,12 +262,21 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
   const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video));
-  if (telemetry) telemetry.promptHash = createHash("sha256").update(JSON.stringify([instructions, schema])).digest("hex");
+  const { fixed, extra } = instructions;
+  if (telemetry) telemetry.promptHash = createHash("sha256")
+    .update(JSON.stringify([extra ? fixed + "\n" + extra : fixed, schema])).digest("hex");
+  const developer = (text: string) => ({ role: "developer", content: [{ type: "input_text", text }] });
   const raw = await call("responses", {
     ...reviewModel, store: false, max_output_tokens: detailedJob(task) ? 2400 : 1500,
     text: { format: { type: "json_schema", name: "job_review", strict: true, schema } },
-    instructions,
-    input: "Return JSON. Task: " + JSON.stringify(video ? { task, video } : { task }),
+    // This model never caches top-level `instructions`, so the fixed words lead the input as a developer message that ends
+    // in the one cache breakpoint. Explicit mode writes nothing else: the visitor's words are never cached.
+    prompt_cache_options: { mode: "explicit", ttl: "30m" },
+    input: [
+      { role: "developer", content: [{ type: "input_text", text: fixed, prompt_cache_breakpoint: { mode: "explicit" } }] },
+      ...(extra ? [developer(extra)] : []),
+      { role: "user", content: "Return JSON. Task: " + JSON.stringify(video ? { task, video } : { task }) },
+    ],
   }, budget);
   if (telemetry) {
     const usage = usageSchema.safeParse(raw).data?.usage;
