@@ -19,7 +19,8 @@ the ads start on January 4, 2027.
 
 - **The visit report** counts likely human visits only, and names what it left
   out: ours, or suspected automated (a declared bot, a scripted browser, Meta's
-  own network, a data center visit or a sudden rush from one ad that did nothing).
+  own network, or a data center visit or a sudden rush from one ad placement that
+  did nothing).
 - **Our own visits** are left out without anyone switching anything: a browser
   where staff signed in, a network staff used in the past week, and any copy of
   the site that is not the live one.

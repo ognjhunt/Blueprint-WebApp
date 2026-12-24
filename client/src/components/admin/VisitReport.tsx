@@ -40,8 +40,10 @@ const automatedReasons = {
   automation: "A browser driven by a script",
   meta_network: "Came from Meta’s own network, such as ad checks and previews",
   cloud_network: "Came from a data center and did nothing on the page",
-  burst: "Arrived in a sudden rush from one ad and did nothing on the page",
+  burst: "Arrived in a sudden rush from one ad placement and did nothing on the page",
 };
+// The report lists this many ads and places at most.
+const LISTED = 50;
 const countries = new Intl.DisplayNames(["en"], { type: "region" });
 const countryName = (code: string) => /^[A-Z]{2}$/.test(code) ? countries.of(code) ?? code : code;
 // Staff sign-in leaves this marker, and the server leaves such a browser out.
@@ -58,7 +60,7 @@ function WhoVisited({ data }: { data: VisitReportData }) {
     <h3>Who visited</h3>
     <dl className="visit-metrics">{[["Likely human", traffic.human], ["Suspected automated", automated.sessions], ["Internal (ours)", internal.sessions]]
       .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <p className="staff-small">Each count is of visits. Likely human means nothing marked the visit as ours or automated. It is not proof of a person. Every figure further down counts likely human visits only.</p>
+    <p className="staff-small">Each count is of visits. Likely human means nothing marked the visit as ours or automated. It is not proof of a person. The visit figures below count likely human visits only. Check costs, linked requests and tasks come from saved records, which a guess about a visit never changes.</p>
     {staffBrowser() && <p className="staff-small">This browser is left out of the numbers because staff signed in here.</p>}
     {leftOut.length > 0 && <Table title="Visits left out" columns={["Counted as", "Why", "Sessions"]} rows={leftOut} />}
 
@@ -68,6 +70,8 @@ function WhoVisited({ data }: { data: VisitReportData }) {
     {paid.rows.length ? <Table title="Paid visits" columns={["Ad", "Tagged", "Confirmed by Meta", "Waiting for Meta’s numbers", "Not confirmed"]}
       rows={paid.rows.map(row => [creativeNames[row.ad] ?? row.ad, row.tagged, row.confirmed, row.waitingForMeta, row.notConfirmed])} />
       : <p className="staff-muted">No likely human visit in this window carried a paid ad tag.</p>}
+    {paid.rows.length === LISTED && <p className="staff-small">The {LISTED} ads with the most tagged visits are listed.</p>}
+    {automated.adTagged > 0 && <p className="staff-small">Tagged visits left out as suspected automated: {automated.adTagged}.</p>}
 
     <h3>Where they came from</h3>
     {placesKnown > 0 ? <>
@@ -75,6 +79,7 @@ function WhoVisited({ data }: { data: VisitReportData }) {
         rows={places.map(row => [countryName(row.country), row.region, row.city, row.sessions, row.checks, row.waitlistJoined])} />
       <p className="staff-small">Approximate, looked up from the network address, which is not kept. {traffic.human - placesKnown} of {traffic.human} likely human sessions had no place.
         {" "}<a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a></p>
+      {places.length === LISTED && <p className="staff-small">The {LISTED} places with the most visits are listed.</p>}
     </> : <p className="staff-muted">No places were recorded in this window.</p>}
   </>;
 }

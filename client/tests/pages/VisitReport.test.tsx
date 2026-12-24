@@ -211,7 +211,7 @@ describe("who visited", () => {
     expect(figure("Internal (ours)")).toHaveTextContent("1");
     expect(cells("Visits left out")).toEqual([
       ["Counted as", "Why", "Sessions"],
-      ["Suspected automated", "Arrived in a sudden rush from one ad and did nothing on the page", "12"],
+      ["Suspected automated", "Arrived in a sudden rush from one ad placement and did nothing on the page", "12"],
       ["Suspected automated", "Came from Meta’s own network, such as ad checks and previews", "1"],
       ["Internal", "A network where staff recently signed in", "1"],
     ]);
@@ -220,6 +220,8 @@ describe("who visited", () => {
       ["Ad", "Tagged", "Confirmed by Meta", "Waiting for Meta’s numbers", "Not confirmed"],
       ["Case stacking", "1", "0", "0", "1"],
     ]);
+    // The rush carried the same tag, so the table above is not all of the tagged visits.
+    expect(screen.getByText("Tagged visits left out as suspected automated: 12.")).toBeInTheDocument();
     expect(screen.getByText(/Jan 4, 2027, 8:04 PM to Jan 11, 2027, 8:04 PM Central time/)).toBeInTheDocument();
     expect(cells("Where they came from")).toEqual(expect.arrayContaining([
       ["Country", "State", "City", "Sessions", "Checks", "Waitlist signups"],
@@ -231,6 +233,22 @@ describe("who visited", () => {
     expect(screen.queryByText(/This browser is left out/)).toBeNull();
   });
 
+  it("does not say check costs and linked requests leave out suspected automated visits", () => {
+    render(<VisitReportBody data={data()} />);
+    expect(screen.getByText(/The visit figures below count likely human visits only\. Check costs, linked requests and tasks come from saved records, which a guess about a visit never changes\./)).toBeInTheDocument();
+  });
+
+  it("says when only the first fifty places or ads are listed", () => {
+    const full = data();
+    const { rerender } = render(<VisitReportBody data={full} />);
+    expect(screen.queryByText(/The 50/)).toBeNull();
+    full.places = Array.from({ length: 50 }, (_, i) => ({ ...full.places[0], city: "City " + i }));
+    full.paid.rows = Array.from({ length: 50 }, (_, i) => ({ ...full.paid.rows[0], ad: String(1234567 + i) }));
+    rerender(<VisitReportBody data={{ ...full }} />);
+    expect(screen.getByText("The 50 ads with the most tagged visits are listed.")).toBeInTheDocument();
+    expect(screen.getByText("The 50 places with the most visits are listed.")).toBeInTheDocument();
+  });
+
   it("says when this browser is left out, and shows no place table or credit without places", () => {
     document.cookie = "fs_staff_browser=1.signature";
     render(<VisitReportBody data={buildMeasurementReport({ events: [], days: 1, now, truncated: false })} />);
@@ -239,5 +257,6 @@ describe("who visited", () => {
     expect(screen.queryByRole("link", { name: "IP Geolocation by DB-IP" })).toBeNull();
     expect(screen.queryByRole("table", { name: "Visits left out" })).toBeNull();
     expect(screen.getByText("No likely human visit in this window carried a paid ad tag.")).toBeInTheDocument();
+    expect(screen.queryByText(/Tagged visits left out/)).toBeNull();
   });
 });

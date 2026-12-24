@@ -55,7 +55,7 @@ The optional `fs_asset` label requires a link pinned to just one file. Examples 
 
 1. On **Numbers → Visit analytics → Staff test mode**, a verified operations user can start or renew a 30-minute test. The signed first-party marker applies to all tabs on this site in this browser. It grants no staff access. The panel only offers test links after confirmation.
 2. Follow the four links in that browser. Choose Website analytics for the ad lookup. Check that **Jobs → Job checks** marks each submission as internal and shows the exact ad ID even when no email is entered. Declining measurement should leave the check internal without any ad link. Staff mode suppresses vendor events. It never enables consent, bypasses billing or simulates an inbox.
-3. Count observed staff sessions in the exclusion line of **Numbers**. Check the same time window across Jobs, Numbers, facility reviews and the daily report. Internal attempts should still appear in operating costs. A test marker stays attached to a new pending request through verification. Use fictional input and a dedicated authorized inbox if any email is needed. A real request can send mail.
+3. Count observed staff sessions under **Visits left out** in **Numbers**. Check the same time window across Jobs, Numbers, facility reviews and the daily report. Internal attempts should still appear in operating costs. A test marker stays attached to a new pending request through verification. Use fictional input and a dedicated authorized inbox if any email is needed. A real request can send mail.
 4. Close test tabs before ending the test, then reload any remaining test page. A test page that has seen the marker stops measuring after expiry until reloaded. Reopen the panel and confirm the marker is absent. A distinct Meta receipt test must use a fresh browser outside staff mode and the reserved QA links, with explicit advertising consent and a designated test window.
 
 ### Visits left out without test mode
@@ -108,6 +108,18 @@ The one-day and 30-day options also include the incomplete current day. A sessio
 follows one tab and expires after 30 idle minutes. A visitor represents a browser.
 Opening another tab or crossing midnight can affect the counts. A session can
 count on multiple active days and only once for the full interval.
+
+### Who is counted
+
+Every session is one of three kinds, and every one left out is listed with its reason.
+
+* **Internal** is ours: a staff test, or a visit covered by **Visits left out without test mode** above.
+* **Suspected automated** is a declared bot, a scripted browser, Meta's own network, or a visit that did nothing on the page and came from a data center or in a rush. A rush is 10 or more tagged arrivals from one source and placement within 30 minutes, at least half of them with under a second of active time and no action.
+* **Likely human** is everything else. All other visit figures, pages, ads and recordings count these only. Check costs, linked requests and tasks come from saved records and do not change.
+
+An ad tag proves nothing by itself. **Paid visits** confirms visits only up to the outbound clicks, or else the landing views, entered from Meta for that ad and exactly the dates on screen. Until then a visit inside the schedule waits for Meta's numbers. The schedule is `adFlights` in `client/src/lib/paidSource.ts`. Change it when it changes in Ads Manager.
+
+A steady campaign can look like a rush if many people leave at once. Compare **Tagged visits left out** with Meta's clicks before trusting a rate.
 
 ### What a signup measures
 
@@ -169,7 +181,9 @@ overlap. A paid versus organic comparison cannot establish a design effect.
 
 The read-only report in `scripts/ops/website-report.ts` compares the last two
 completed UTC days. QA reconciliation reads the timestamps and document IDs of checks marked internal and requests explicitly reviewed as tests. It matches server-keyed outcome IDs and discards the temporary lookup. Run the CLI with the same signing secret used by the deployed outcome writer when reconciling historical tests. It returns counts,
-observed signup paths and a suggested investigation. It omits comparisons when
+the same three kinds of visit, paid visits, places, observed signup paths and a
+suggested investigation. Ad results are read only where staff entered them for
+exactly that UTC day. It omits comparisons when
 either day is missing or truncated. Missing observations leave traffic unknown.
 The website and daily reports each cap a measurement query at 10,000 events.
 The script creates no schedule and its local tests cannot verify a scheduled run.
