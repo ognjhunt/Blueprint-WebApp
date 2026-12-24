@@ -134,6 +134,16 @@ describe("a press before the app is running", () => {
     expect(document.querySelector("textarea")!.value).toBe("We pack mixed orders");
   });
 
+  it("is not made again when React took the element up during the press and answered it", async () => {
+    builtPage();
+    const button = document.querySelector<HTMLButtonElement>("button[type=button]")!;
+    // As React's synchronous hydration on a press: the element is React's by the time the press bubbles past it.
+    button.addEventListener("click", () => { (button as any).__reactProps$now = {}; }, { once: true });
+    button.click();
+    await appArrives();
+    expect(example).not.toHaveBeenCalled();
+  });
+
   it("leaves links to the browser", async () => {
     builtPage();
     const click = new MouseEvent("click", { bubbles: true, cancelable: true });

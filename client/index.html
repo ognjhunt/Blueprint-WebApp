@@ -73,6 +73,10 @@
         held = el;
         say();
       }
+      // React can take the element up during the press and answer it then: that press is not made a second time.
+      addEventListener("click", done);
+      addEventListener("submit", done);
+      function done() { if (held && !waiting(held)) held = null; }
       function fail() { failed = true; page.removeAttribute("data-own-page"); say(); }
       function clear() { clearTimeout(timer); if (note) note.remove(); note = null; failed = false; }
       var timer = setTimeout(fail, 30000);
