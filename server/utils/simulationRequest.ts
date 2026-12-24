@@ -177,7 +177,7 @@ function scannedEarlierVideoOnly(record: Record<string, any>, requestId: string)
  * it was delivered, the job has moved off its first video, and the grant still has room: it may be building.
  */
 export function simulationRequestForNewCapture(record: Record<string, any> | undefined, requestId: string, captureId: string,
-  nowMs: number, previousCaptureId?: string): Record<string, unknown> {
+  nowMs: number, previousCaptureId?: string): Record<string, any> {
   const push = storedSimulationRequestPush(record);
   if (!record || !storedSimulationRequest(record) || !push || push.state === "stopped" || simulationScanPaidOrHeld(record)) return {};
   const sentFor = push.capture_id ?? previousCaptureId;
