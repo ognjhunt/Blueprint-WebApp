@@ -111,7 +111,7 @@ export function CookieConsent() {
           {privacySignal() ? <p>Your browser privacy signal turns off all optional measurement.</p> : <fieldset className="ms-measure-choices">
             <legend>Optional measurement</legend>
             {options.analytics && <label><input type="checkbox" checked={draft.analytics} onChange={e => setDraft({ ...draft, analytics: e.target.checked, replay: draft.replay && e.target.checked })} />
-              Website analytics — count visits, time on public pages, scroll depth and selected actions. For 30 days, staff can see which ad led to your job check, even without an email. We may use PostHog to analyze site activity.</label>}
+              Website analytics — count visits, time on public pages, scroll depth and selected actions. From January 2, 2027, also roughly where you are: country, state and city. For 30 days, staff can see which ad led to your job check, even without an email. We may use PostHog to analyze site activity.</label>}
             {options.replay && <label><input type="checkbox" disabled={!draft.analytics} checked={draft.replay} onChange={e => setDraft({ ...draft, replay: e.target.checked })} />
               Interaction replay and heatmaps — save approximate click positions and timing. Form entries and screen contents stay private.</label>}
             {options.marketing && <label><input type="checkbox" checked={draft.marketing} onChange={e => setDraft({ ...draft, marketing: e.target.checked })} />

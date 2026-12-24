@@ -37,6 +37,20 @@ the ads start on January 4, 2027.
   its limits and this report. A request's log line no longer holds an address or a
   browser name, and a job keeps the address it was posted from only as a keyed hash.
 
+## 2026-12-24: approximate location, and a website notice in place of policy emails (owner)
+
+The owner asked to collect approximate country, state and city with privacy
+disclosures, and to stop promising an email for every policy change.
+
+- **Terms and Privacy 2027-01-02.1** are published ahead of January 2, 2027. The
+  Privacy Policy says website analytics keeps the country, state and city of a
+  visit for 30 days, without the IP address. Both documents promise a notice on
+  the website before a material change takes effect, in place of an email.
+- **One last email** to account holders, covering both changes, is owed before
+  January 2, 2027, because the promise in force until then covers them. No code
+  sends it; the words and recipients need the owner's approval.
+- **Nobody is asked to agree again.**
+
 ## 2026-12-23: the signup notice covers questions and progress (owner)
 
 A signup agreed to match emails only, so staff could not follow up on a

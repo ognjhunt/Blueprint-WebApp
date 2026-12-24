@@ -255,6 +255,7 @@ button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid
 /* Terms and Privacy update notice (LegalVersionNotes.tsx), on the public site and the workspace. */
 .legal-update-banner { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; background: var(--site-accent-pale); color: var(--site-ink); font-family: var(--site-font); font-size: 15px; line-height: 1.5; }
 .legal-update-banner p { margin: 0; max-width: 120ch; }
+@media (max-width: 700px) { .legal-update-banner p span { display: none; } }
 .legal-update-banner a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .legal-update-banner button { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-block: -8px; padding: 0; background: none; border: 0; border-radius: var(--site-radius); color: inherit; cursor: pointer; }
 .ms-legal .ms-legal-version { color: var(--ms-ink); }
