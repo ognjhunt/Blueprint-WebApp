@@ -30,6 +30,10 @@ export function shutdownGraceMs(): number {
   return process.env.NODE_ENV === "production" ? PRODUCTION_SHUTDOWN_GRACE_MS : 3_000;
 }
 
+let stoppingNow = false;
+/** True once this process has begun to stop: a loop starts no new long or paid piece of work. */
+export const processIsStopping = () => stoppingNow;
+
 const backgroundWork = new Set<Promise<void>>();
 
 /** Work a request started and did not wait for (an email, a record): a shutdown lets it finish within the grace. */
@@ -95,6 +99,7 @@ export async function shutdownProcess(options: {
   const startedMs = Date.now();
   const deadlineMs = startedMs + (options.graceMs ?? shutdownGraceMs());
   // Nothing new starts: every loop is stopped before anything is waited for.
+  stoppingNow = true;
   const stopping = options.stops.map(stop => {
     try { return Promise.resolve(stop()); } catch (error) { return Promise.reject(error); }
   });

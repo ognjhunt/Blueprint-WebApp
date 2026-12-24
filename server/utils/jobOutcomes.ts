@@ -361,12 +361,15 @@ export async function queueSiteOutcomeRound(requestId: string, nowMs: number): P
   });
 }
 
-export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}): () => void {
+export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}): () => unknown {
   // A pull request preview shares the production store and must never email a site or a company.
   if (process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true") return () => undefined;
   const lease = options.lease ?? createAutomationLeaderLease({ leaseName: "job-outcome-questions-leader" });
   lease.start();
   let stopped = false, running = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // The pass under way: a stop settles when it does (`gracefulShutdown.ts` waits), and only then hands back the lease.
+  let current: Promise<void> = Promise.resolve();
+  const tick = () => { current = run(); };
   const run = async () => {
     if (stopped) return;
     if (!running && lease.isLeader()) {
@@ -375,10 +378,14 @@ export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; le
       catch (error) { logger.error({ err: error }, "Outcome question sweep failed; it will retry"); }
       finally { running = false; }
     }
-    if (!stopped) { timer = setTimeout(run, options.intervalMs ?? 15 * 60_000); timer.unref?.(); }
+    if (!stopped) { timer = setTimeout(tick, options.intervalMs ?? 15 * 60_000); timer.unref?.(); }
   };
-  timer = setTimeout(run, 30_000); timer.unref?.();
-  return () => { stopped = true; if (timer) clearTimeout(timer); void lease.stop(); };
+  timer = setTimeout(tick, 30_000); timer.unref?.();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    return running ? current.then(() => lease.stop()) : lease.stop();
+  };
 }
 
 /* ------------------------------------------------------------------ answer */

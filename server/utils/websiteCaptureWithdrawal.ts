@@ -294,14 +294,17 @@ export async function forwardWebsiteCaptureWithdrawals() {
 
 export function startWebsiteCaptureWithdrawalWorker() {
   let stopped = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // The pass under way: a stop settles when it does, so a shutdown waits for it (`gracefulShutdown.ts`).
+  let current: Promise<void> = Promise.resolve();
+  const tick = () => { current = run(); };
   const run = async () => {
     if (stopped) return;
     try { await forwardWebsiteCaptureWithdrawals(); await recordWorkerLoopPass("withdrawal"); }
     catch (error) { logger.error({ error }, "Website withdrawal handoff remains pending"); }
     try { await (await import("./siteVisit")).cancelPendingWithdrawnVisits(); }
     catch (error) { logger.error({ error }, "A withdrawn job's site visit remains to be cancelled"); }
-    if (!stopped) { timer = setTimeout(run, 60_000); timer.unref(); }
+    if (!stopped) { timer = setTimeout(tick, 60_000); timer.unref(); }
   };
-  timer = setTimeout(run, 5_000); timer.unref();
-  return () => { stopped = true; if (timer) clearTimeout(timer); };
+  timer = setTimeout(tick, 5_000); timer.unref();
+  return () => { stopped = true; if (timer) clearTimeout(timer); return current; };
 }

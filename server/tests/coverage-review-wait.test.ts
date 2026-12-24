@@ -127,3 +127,15 @@ describe("the video reading and a call in flight for the same capture", () => {
     expect(job()!.wait_counted).toBeUndefined();
   });
 });
+
+// A deploy stops the process. A reading started then would be cut, and paid for again. Last: a process stops only once.
+describe("the video reading once its process is stopping", () => {
+  it("claims no new reading", async () => {
+    const { shutdownProcess } = await import("../utils/gracefulShutdown");
+    await shutdownProcess({ processName: "worker", stops: [], graceMs: 1_000 });
+    await reconcileCoverageReviews();
+    expect(seams.review).not.toHaveBeenCalled();
+    expect(job()).toBeUndefined();
+    expect(state.docs.get("inboundRequests/req-1")!.capture_coverage_pending).toBe(true);
+  });
+});
