@@ -14,7 +14,17 @@ export type MeasureSource = { source?: string; medium?: string; campaign?: strin
 export type VisitContext = {
   analytics:boolean; marketing:boolean; replay:boolean; page:MeasurePage;
   visitor?:string; session?:string; returning?:boolean; device?:typeof DEVICES[number]; tags?:MeasureSource;
+  /** The browser says a script is driving it (navigator.webdriver). */
+  automated?:true;
 };
+/** What the server can tell about a request's sender. The address and user agent it reads for this are never stored. */
+export const VISIT_ORIGINS = ["declared_bot","automation","meta_network","cloud_network"] as const;
+export type VisitOrigin = typeof VISIT_ORIGINS[number];
+/** Why a visit is ours and not a visitor's. */
+export const INTERNAL_REASONS = ["staff_test","staff_browser","staff_network","not_live_site"] as const;
+export type InternalReason = typeof INTERNAL_REASONS[number];
+/** Roughly where a visit came from, looked up on our own server from the address, which is not kept. */
+export type VisitPlace = { country?:string; region?:string; city?:string };
 export type ClientMeasurement = VisitContext & {
   id:string; name:ClientEventName; activeMs?:number; depth?:number; target?:typeof CLICK_TARGETS[number]; x?:number; y?:number;
 };
@@ -23,5 +33,8 @@ export type MeasurementEvent = Omit<ClientMeasurement,"name"> & {
   // Server-only presence flag on a first waitlist signup or verification. The city itself stays on the private request.
   cityProvided?:boolean;
   internalTest?:true;
+  internalReason?:InternalReason;
+  origin?:VisitOrigin;
+  place?:VisitPlace;
   reviewPermission?: typeof import("./paidSource").REVIEW_PERMISSION;
 };
