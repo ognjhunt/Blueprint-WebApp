@@ -71,6 +71,8 @@ const GRANT_SCHEMA = "website_scene_sponsorship.v1";
 const DEFAULT_BATCH = 25;
 /** How long one worker pass keeps reading due jobs, within the minute between passes. */
 const DRAIN_FOR_MS = 45_000;
+/** How long a new video on a job nobody has asked about waits for the Pipeline's first word before the job may end. */
+const NEW_VIDEO_STATUS_WAIT_SECONDS = 86_400;
 
 /** Why the sweep leaves a job as it is. */
 export type JobWindowSweepSkip =
@@ -186,6 +188,12 @@ export async function sweepWebsiteJobWindow(requestId: string, nowMs = Date.now(
   const outcome = await storedOutcome(requestId, observed!,
     Number.isFinite(ended) && nowEpoch > ended + LIVE_RUN_GRACE_SECONDS);
   if (outcome) return outcome;
+  // A new video has no status until the Pipeline reads it, and publishing it makes the job due at once. Until then the
+  // job waits as it did with the earlier video; the ending would be for good, and close the job to every company.
+  const { simulationOnRequest, storedSimulationRequest } = await import("./simulationRequest");
+  const publishedAt = storedEpoch(observed!.recording_published_at_iso);
+  if (publishedAt !== null && nowEpoch - publishedAt < NEW_VIDEO_STATUS_WAIT_SECONDS
+    && simulationOnRequest(observed) && !storedSimulationRequest(observed)) return "awaiting_simulation_request";
   const observedGrant = observed!.website_scene_sponsorship.authority_digest;
   return store.runTransaction<JobWindowSweepResult>(async transaction => {
     // Every read comes before the writes. The record is read again here, so a withdrawal, a
@@ -347,8 +355,13 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
   const keptOnFileAt = storedEpoch(observed![KEPT_ON_FILE_OWED_FIELD]);
   const newlyClocked = keptOnFileAt !== null ? !observedClock || observedClock.since_epoch < keptOnFileAt
     : !observedClock && observed!.site_task_scope?.supported === false;
+  // The first company to ask starts the wait again: until then nobody was waiting for anything to be built, so the days
+  // before the press are not Fullshift's. Once only: a later company's press does not move the first one's time.
+  const { storedSimulationRequest } = await import("./simulationRequest");
+  const askedAt = storedEpoch(storedSimulationRequest(observed)?.first_requested_at_iso);
   // A replacement recording is new site activity: the wait restarts from it, like a change of whose step it is.
-  const restart = newlyClocked || !observedClock || observedClock.waiting_on !== waitingOn
+  const restart = newlyClocked || (askedAt !== null && observedClock !== null && askedAt > observedClock.since_epoch)
+    || !observedClock || observedClock.waiting_on !== waitingOn
     || (observedClock.capture_id !== undefined && observedClock.capture_id !== identity.captureId);
   const askWrite = Boolean(ask && recordedAsk?.ask_digest !== ask.ask_digest) || staleAsk;
   if (!askWrite && !restart && noGrantClockEndsAtEpoch(observedClock!) > nowEpoch) return "waiting";
@@ -356,7 +369,8 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
   // since its latest site activity would have ended before this change: it is ended now, with no
   // email and no page. A job whose stored times cannot be read is taken as old, never as new.
   const windowSeconds = noGrantWaitWindowSeconds(waitingOn, websiteJobWindowSeconds());
-  const latestActivity = observedClock || newlyClocked ? undefined : await latestSiteActivityEpoch(requestId, observed!);
+  const siteActivity = observedClock || newlyClocked ? undefined : await latestSiteActivityEpoch(requestId, observed!);
+  const latestActivity = askedAt !== null && siteActivity !== undefined ? Math.max(siteActivity ?? 0, askedAt) : siteActivity;
   const backfill: WebsiteJobNoGrantEndingNotice | null = latestActivity === undefined ? null
     : latestActivity === null ? "none_age_unknown"
     : nowEpoch - latestActivity >= windowSeconds ? "none_waited_before_this_change" : null;
@@ -369,6 +383,8 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
     // The marker was read for one capture: a replacement that became active since is another video.
     if (siteWalkthroughIdentity(requestId, record!).captureId !== identity.captureId) return "changed";
     if (!sameClock(websiteJobNoGrantClock(record, requestId), observedClock)) return "changed";
+    // A company that asked since the read is given its own wait at the next pass.
+    if (storedEpoch(storedSimulationRequest(record)?.first_requested_at_iso) !== askedAt) return "changed";
     if (JSON.stringify(record![WEBSITE_LARGE_VIDEO_ASK_FIELD] ?? null) !== JSON.stringify(observed![WEBSITE_LARGE_VIDEO_ASK_FIELD] ?? null))
       return "changed";
     if (backfill) {
