@@ -268,6 +268,8 @@ export function installVisitMetrics(): (() => void) | undefined {
   }
   function sync() {
     const next = measurementPage(), choices = currentChoices();
+    // Not yet known is not a no: send nothing and forget nothing. The answer announces itself and runs this again.
+    if (choices.pending) return;
     if (!choices.analytics && (!initialized || analytics)) removeIdentifiers();
     initialized = true;
     const incoming = next ? getCampaignTags() : {};
