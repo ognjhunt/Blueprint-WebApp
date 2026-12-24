@@ -411,6 +411,14 @@ describe("deployment history and the site's count", () => {
     expect((await ft.deploymentHistoryOf(CO)).count).toBe(0);
   });
 
+  // The count on a site's cards is kept a few minutes (`agreedCounts`): the site that has just agreed sees it at once.
+  it("shows a deployment on the site's card as soon as it is agreed, though the count was read a moment before", async () => {
+    seed(); await send();
+    expect(await ft.deploymentsAgreedFor(CO)).toBeNull();
+    await agree();
+    expect(await ft.deploymentsAgreedFor(CO)).toMatchObject({ count: 1 });
+  });
+
   it("counts the same proven poster's deployments without naming the company", async () => {
     seed(); await send(); await agree();
     expect(await ft.siteAgreedCount(state.docs.get(JOB_KEY) as any)).toBe(1);
