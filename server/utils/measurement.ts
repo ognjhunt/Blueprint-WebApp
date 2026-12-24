@@ -15,7 +15,7 @@ import { isStaffQa } from "./staffQa";
 import { isStaffBrowser, isStaffNetwork, isStaffNetworkNow } from "./staffBrowser";
 import { originOf, placeOf, visitLocationOn } from "./visitOrigin";
 import { clientIp } from "./clientIp";
-import { MAX_EVENT_AGE, MAX_REPORT_ROWS, storedEvents } from "./measurementRows";
+import { MAX_EVENT_AGE, MAX_REPORT_EVENTS, MAX_REPORT_ROWS, REPORT_PAGE, storedEvents } from "./measurementRows";
 
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = 30;
@@ -274,8 +274,18 @@ export async function readMeasurementRange(from: number, end: number) {
   const now = end - 1;
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(end) || end <= from || end - from > RETENTION_DAYS * DAY_MS)
     throw new Error("Invalid measurement window");
-  const result = await collection().where("at", ">=", from).where("at", "<=", now + MAX_EVENT_AGE)
-    .orderBy("at", "desc").limit(MAX_REPORT_ROWS + 1).get();
-  const events = result.docs.slice(0, MAX_REPORT_ROWS).flatMap(doc => storedEvents(doc.data(), from, end));
-  return { events: await applyStaffClassifications(dbAdmin!, events), truncated: result.size > MAX_REPORT_ROWS };
+  const query = collection().where("at", ">=", from).where("at", "<=", now + MAX_EVENT_AGE).orderBy("at", "desc");
+  const events: MeasurementEvent[] = [];
+  let read = 0, size: number, truncated = false, page: FirebaseFirestore.QuerySnapshot | undefined;
+  do {
+    size = Math.min(REPORT_PAGE, MAX_REPORT_ROWS + 1 - read);
+    page = await (page ? query.startAfter(page.docs[page.size - 1]) : query).limit(size).get();
+    for (const doc of page.docs) {
+      truncated = read === MAX_REPORT_ROWS || events.length >= MAX_REPORT_EVENTS;
+      if (truncated) break;
+      read++;
+      events.push(...storedEvents(doc.data(), from, end));
+    }
+  } while (!truncated && page.size === size);
+  return { events: await applyStaffClassifications(dbAdmin!, events), truncated };
 }

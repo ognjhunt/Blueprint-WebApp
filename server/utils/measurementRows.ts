@@ -4,6 +4,13 @@ import type { MeasurementEvent } from "../../client/src/lib/measurementContract"
 
 /** The most stored documents one report reads. Above it, the report is a partial sample and says so. */
 export const MAX_REPORT_ROWS = 20_000;
+/**
+ * The most events the server takes out of those documents. Visits hold about two in each. Full documents of twenty would
+ * be 400,000 events and more memory than the web service has, and anybody can send those.
+ */
+export const MAX_REPORT_EVENTS = 60_000;
+/** Documents held at a time while the server reads. */
+export const REPORT_PAGE = 2_000;
 /** The longest an event is taken to have waited in the browser before it was sent. */
 export const MAX_EVENT_AGE = 120_000;
 

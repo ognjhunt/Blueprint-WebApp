@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => {
   const create = vi.fn();
   const get = vi.fn(async () => ({ empty: true, docs: [], size: 0 }));
   const query = { where: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
-    select: vi.fn().mockReturnThis(), get };
+    select: vi.fn().mockReturnThis(), startAfter: vi.fn().mockReturnThis(), get };
   const batch = { delete: vi.fn(), commit: vi.fn() };
   return { create, query, batch, db: { collection: vi.fn(() => ({ ...query, doc: () => ({ create }) })), batch: () => batch },
     forwardMeasurement: vi.fn(async () => {}), forwardMeta: vi.fn(async () => {}) };
@@ -109,7 +109,7 @@ describe("first-party measurement", () => {
     const now = Date.UTC(2026, 1, 10, 12);
     expect(await readMeasurementWindow(1, now)).toEqual({ events: [], truncated: false });
     expect(mocks.query.where).toHaveBeenCalledWith("at", ">=", Date.UTC(2026, 1, 10));
-    expect(mocks.query.limit).toHaveBeenCalledWith(20001);
+    expect(mocks.query.limit).toHaveBeenCalledWith(2000);
     mocks.query.get.mockResolvedValueOnce({ empty: false, docs: [{ ref: "ref", updateTime: 1 }], size: 1 } as never);
     await deleteExpiredMeasurements(now);
     expect(mocks.query.where).toHaveBeenCalledWith("at", "<=", now - 30 * 86400000);
@@ -389,11 +389,41 @@ describe("reading both stored shapes", () => {
     expect(mocks.query.where).toHaveBeenCalledWith("at", "<=", end - 1 + 120000);
   });
 
-  it("keeps the newest twenty thousand documents and says when there were more", async () => {
-    mocks.query.get.mockResolvedValueOnce(snapshot(Array.from({ length: 20001 }, (_, i) => ({ id: String(i), at: 5000 })))) ;
-    const sample = await readMeasurementRange(0, 6000);
-    expect(sample.events).toHaveLength(20000);
+  // Answers each read as Firestore would: the next `limit` documents after the last one seen.
+  function serve(rows: object[]) {
+    let at = 0, held = 0, size = 0;
+    mocks.query.limit.mockImplementation(function (this: unknown, n: number) { size = n; return this; });
+    mocks.query.get.mockImplementation(async () => {
+      if ((mocks.db.collection.mock.calls as unknown[][]).at(-1)![0] !== "websiteMeasurements") return snapshot([]);
+      const page = rows.slice(at, at + size);
+      at += page.length;
+      held = Math.max(held, page.length);
+      return snapshot(page);
+    });
+    return { most: () => held, read: () => at };
+  }
+  afterEach(() => {
+    mocks.query.limit.mockReset().mockReturnThis();
+    mocks.query.get.mockReset().mockResolvedValue(snapshot([]));
+  });
+
+  it.each([[20000, false], [20001, true]])("keeps the newest twenty thousand documents and says when there were more: %i", async (stored, truncated) => {
+    const store = serve(Array.from({ length: stored }, (_, i) => ({ id: String(i), at: 50000 - i })));
+    const sample = await readMeasurementRange(0, 60000);
+    expect(sample.events.map(e => e.id)).toEqual(Array.from({ length: 20000 }, (_, i) => String(i)));
+    expect(sample.truncated).toBe(truncated);
+    // The web service has 512 MB, so it never holds more than a page of raw documents.
+    expect(store.most()).toBe(2000);
+    expect(mocks.query.startAfter).toHaveBeenCalled();
+  });
+
+  it("stops at sixty thousand events, however many a hostile sender packs into each document", async () => {
+    const store = serve(Array.from({ length: 20000 }, (_, i) => ({ ...ctx, at: 50000 - i,
+      events: Array.from({ length: 20 }, (_, n) => ({ id: i + "-" + n, name: "click", target: "link", at: 50000 - i })) })));
+    const sample = await readMeasurementRange(0, 60000);
+    expect(sample.events).toHaveLength(60000);
     expect(sample.truncated).toBe(true);
+    expect(store.read()).toBeLessThanOrEqual(4000);
   });
 
   it("indexes nothing inside a flush, which no query reads", () => {

@@ -195,10 +195,12 @@ the same three kinds of visit, paid visits, places, observed signup paths and a
 suggested investigation. Ad results are read only where staff entered them for
 exactly that UTC day. It omits comparisons when
 either day is missing or truncated. Missing observations leave traffic unknown.
-The website and daily reports each read at most 20,000 stored documents. Above that the report keeps the newest,
-says it is a partial sample and shows a dash for the headline rates. That covers about 1,000 visits a day over seven
-days. Above that volume the next step is a daily roll-up: pack each finished UTC day into compact visit rows and have
-the report read those plus today's documents. It is not built.
+The website and daily reports each read at most 20,000 stored documents, and the website stops at 60,000 events, so
+that no sender can fill the web service's memory. Above either limit the report keeps the newest, says it is a partial
+sample and shows a dash for the headline rates. Over seven days that is room for about 950 one-minute visits a day, or
+about 300 a day of a mix with longer ones. For a busier week choose a shorter window. Above about 1,000 visits a day
+the next step is a daily roll-up: pack each finished UTC day into compact visit rows and have the report read those
+plus today's documents. It is not built.
 The script creates no schedule and its local tests cannot verify a scheduled run.
 
 For offline QA, use a local client build with website analytics enabled, advertising
