@@ -87,6 +87,10 @@ export function ResearchDesk({call}: {call: Call}) {
     say("");
     try {
       const result = await call(action, args);
+      if (result.status === 503 && (await result.json().catch(() => null))?.error === "mail_off") {
+        say("Private email is off, so nothing was sent. The test inbox is on or email isn’t set up.");
+        return;
+      }
       if (!result.ok) throw new Error();
       if (draft) { preview({ ...await result.json(), draft }); return; }
       const refresh = action === "research" ? result : await call("research", {});

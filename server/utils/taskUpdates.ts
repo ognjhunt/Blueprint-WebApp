@@ -631,8 +631,11 @@ async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: Re
   return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
 }
 
+// The live site with no way to send private mail: a test inbox is on, or email is not set up.
+export const privateMailOff = () => !demoUpdatesEnabled() && productionUpdatesEnabled() && !privateEmailAvailable();
+
 export async function reviewChange(id: string, change: Change, approval?: string, reviewer?: string) {
-  if (approval && taskMailPaused()) return null;
+  if (approval && (taskMailPaused() || privateMailOff())) return null;
   const store = database(), ref = store.collection(collection).doc(id);
   const result = await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
@@ -747,6 +750,11 @@ export async function deliverOne(id: string) {
   await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (row?.delivery?.lock !== lock) return;
+    // The letter is no longer wanted: drop it as the claim step does. A pause or an expired hour is left to that step.
+    if (result.withheld && !taskMailPaused() && productionUpdatesEnabled() && row.delivery.until > Date.now()) {
+      tx.set(ref, clearLetter(row));
+      return;
+    }
     const welcome = row.delivery.purpose === "welcome";
     const next = Date.now() + Math.min(30_000 * 2 ** row.delivery.attempts, 4 * HOUR);
     if (!result.sent && result.failure !== "permanent" && row.delivery.attempts < (welcome ? WELCOME : OTHER).attempts
@@ -766,8 +774,9 @@ export async function deliverOne(id: string) {
     }
     if (final.status !== "pending") {
       if (result.sent) Object.assign(final, delivered(final, claim.letter, claim.changeKey, claim.reportKey));
-      else if (claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
-      else if (claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
+      // Only a send the provider may have refused or taken is closed. One that never reached it can be approved again.
+      else if (result.failure !== "transient" && claim.changeKey) final.failed = [...(final.failed ?? []), claim.changeKey];
+      else if (result.failure !== "transient" && claim.reportKey) final.researchFailed = [...(final.researchFailed ?? []), claim.reportKey];
     }
     tx.set(ref, final);
   });
@@ -903,6 +912,7 @@ async function researchPreview(tx: FirebaseFirestore.Transaction, id: string, ro
 }
 
 export async function reviewReport(id: string, choice: DispatchChoice, approval?: { preview: string; reviewer: string }) {
+  if (approval && privateMailOff()) return;
   const store = database(), ref = store.collection(collection).doc(id);
   const result = await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;

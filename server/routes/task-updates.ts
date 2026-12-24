@@ -16,7 +16,7 @@ import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { candidatesFor, monthlyRoboticsReaders, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
+import { candidatesFor, monthlyRoboticsReaders, privateMailOff, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
 import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
@@ -204,6 +204,7 @@ router.post("/staff/research-preview", handle(async (req, res) => {
 }));
 router.post("/staff/research-approve", handle(async (req, res) => {
   const input = report.extend({ preview: revision, reviewed: z.literal(true) }).parse(req.body);
+  if (privateMailOff()) return res.status(503).json({ ok: false, error: "mail_off" });
   const result = await reviewReport(input.id, input.choice, { preview: input.preview, reviewer: res.locals.firebaseUser?.uid ?? "" });
   res.sendStatus(result ? 202 : 409);
 }));
@@ -243,6 +244,7 @@ const approve = (test: boolean) => handle(async (req, res) => {
   const { id, change, preview } = candidate.extend({
     preview: z.string().regex(/^[a-f0-9]{64}$/), comparableWork: z.literal(true),
   }).parse(req.body);
+  if (privateMailOff()) return res.status(503).json({ ok: false, error: "mail_off" });
   const queued = await reviewChange(id, change, preview, res.locals.firebaseUser?.uid);
   res.sendStatus(queued ? (test ? 204 : 202) : 409);
 });

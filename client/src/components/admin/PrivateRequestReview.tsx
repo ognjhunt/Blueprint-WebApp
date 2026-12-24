@@ -82,7 +82,9 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
     try {
       const response = await call(action, body);
       if (!response.ok) {
-        say(response.status === 409 ? "No eligible new match. Check the request and current terms."
+        const off = response.status === 503 && (await response.json().catch(() => null))?.error === "mail_off";
+        say(off ? "Private email is off, so nothing was sent. The test inbox is on or email isn’t set up."
+          : response.status === 409 ? "No eligible new match. Check the request and current terms."
           : response.status === 400 ? "Check the company link and any evidence." : "Couldn’t complete that request. Check your access and try again.");
         return;
       }

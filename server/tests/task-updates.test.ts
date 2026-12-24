@@ -1787,3 +1787,46 @@ it("tells the staff channel once when someone asks to meet, and tries again if i
     expect(sendEmail).not.toHaveBeenCalled();
   } finally { await stopRecovery(); vi.useRealTimers(); later.mockRestore(); }
 });
+
+/** The production test-inbox redirect, armed: private mail cannot go out. */
+function armRedirect() {
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT", "test-inbox@example.test");
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL", new Date(Date.now() + 60000).toISOString());
+}
+
+it("refuses an approval, with the reason, while private email is off", async () => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  const before = record()[1];
+  fakeProduction();
+  armRedirect();
+  const refused = await post("staff/send", { id, change, preview: preview!.preview, comparableWork: true }, "reviewer");
+  expect(refused).toMatchObject({ status: 503, body: { ok: false, error: "mail_off" } });
+  expect(await reviewChange(id, change, preview!.preview, "staff")).toBeNull();
+  expect(record()[1]).toEqual(before);
+});
+
+it.each([
+  ["private email is unavailable", { failure: "transient" as const }, true],
+  ["it was withheld at the last moment", { failure: "transient" as const, withheld: true }, false],
+])("records no failed offer when %s", async (_why, outcome, queued) => {
+  await post("waitlist", { request: waitlist });
+  const id = record()[0].split("/")[1], change = { offer: slug };
+  publish();
+  const preview = await reviewChange(id, change);
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue({ sent: false, provider: null, messageId: null, ...outcome });
+  await reviewChange(id, change, preview!.preview, "staff");
+  await vi.waitFor(() => expect(send).toHaveBeenCalled());
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(Boolean(record()[1].delivery)).toBe(queued);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    await retryUntilDropped(id, clock);
+    clock.mockRestore();
+    expect(record()[1]).not.toHaveProperty("failed");
+    expect(await reviewChange(id, change)).not.toBeNull();
+  } finally { clock.mockRestore(); }
+});
