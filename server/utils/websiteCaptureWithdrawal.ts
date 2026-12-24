@@ -273,10 +273,9 @@ export async function forwardWebsiteCaptureWithdrawals() {
         // cannot regress WebApp deletion progress recorded by the other worker.
         const next = { ...record.capture_withdrawal, ...progress };
         // Nothing more is owed once the Pipeline has verified its own files and the cloud copies gone, with no legal
-        // hold. Kept queued until the storage deletion worker has taken the record up, since it finds old ones here.
+        // hold, and this site's own files are deleted: until then its answer is how the deletion worker hears of a hold.
         const finished = receipt?.local_cleanup_verified === true && receipt.cloud_object_absence_verified === true
-          && receipt.legal_hold === false
-          && (record.captureDeletionPending !== undefined || Boolean(record.capture_withdrawal.webappDeletion));
+          && receipt.legal_hold === false && record.capture_withdrawal.webappDeletion?.phase === "deleted";
         // Unacknowledged: every minute. Acknowledged: hourly on the first day, then daily.
         const waitMs = !receipt ? 60_000 : Date.now() - Date.parse(next.requestedAtIso) < DAY_MS ? HOUR_MS : DAY_MS;
         tx.set(snapshot.ref, { capture_withdrawal: { ...next, ...deriveWebsiteWithdrawalState(next) },

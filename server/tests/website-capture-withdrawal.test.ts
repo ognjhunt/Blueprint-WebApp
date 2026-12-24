@@ -137,11 +137,11 @@ it("asks hourly on the first day and daily after it, and stops once local and cl
     expect(Math.round((stored("req1").captureWithdrawalOutbox.nextAttemptAtMs - Date.now()) / 60_000)).toBe(waitMs / 60_000);
   }
   // A legal hold keeps the record in the queue even with both cleanups verified.
-  seed("req1", {}, { nextAttemptAtMs: 0 });
+  seed("req1", { webappDeletion: { phase: "deleted" } }, { nextAttemptAtMs: 0 });
   transport.result = answerFor("req1", { ...absent, legal_hold: true, state: "cleanup_retained_legal_hold" });
   await forwardWebsiteCaptureWithdrawals();
   expect(stored("req1").captureWithdrawalPending).toBe(true);
-  seed("req1", {}, { nextAttemptAtMs: 0 });
+  seed("req1", { webappDeletion: { phase: "deleted" } }, { nextAttemptAtMs: 0 });
   transport.result = answerFor("req1", absent);
   await forwardWebsiteCaptureWithdrawals();
   expect(stored("req1")).toMatchObject({ captureWithdrawalPending: false, captureWithdrawalOutbox: { nextAttemptAtMs: null },
@@ -151,11 +151,19 @@ it("asks hourly on the first day and daily after it, and stops once local and cl
   expect(transport.calls).toHaveLength(0);
   expect(sharedFakeFirestoreState.reads).toBeLessThanOrEqual(2);
 });
-it("keeps a finished record queued until the storage deletion worker has taken it up", async () => {
-  transport.result = answerFor("req1", absent);
-  await forwardWebsiteCaptureWithdrawals();
-  expect(stored("req1").captureWithdrawalPending).toBe(true);
-});
+// Until then the Pipeline's answer is how the deletion worker hears of a legal hold, and an upload may still land.
+it.each([[undefined], ["pending"], ["awaiting_late_upload_sweep"]])(
+  "keeps asking about a finished record while this site's own files are not deleted (%s)", async phase => {
+    if (phase) seed("req1", { webappDeletion: { phase } });
+    transport.result = answerFor("req1", absent);
+    await forwardWebsiteCaptureWithdrawals();
+    expect(stored("req1").captureWithdrawalPending).toBe(true);
+    // A hold placed since the last answer reaches the record, so the deletion stops.
+    stored("req1").captureWithdrawalOutbox.nextAttemptAtMs = 0;
+    transport.result = answerFor("req1", { ...absent, legal_hold: true, state: "cleanup_retained_legal_hold" });
+    await forwardWebsiteCaptureWithdrawals();
+    expect(stored("req1").capture_withdrawal.legalHold).toBe(true);
+  });
 it("stamps and sends records written before the due time existed, and ones the old version writes during a deploy", async () => {
   sharedFakeFirestoreState.docs.clear();
   seed("old-untried");
