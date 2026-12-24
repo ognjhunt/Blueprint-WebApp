@@ -35,6 +35,20 @@ export async function browserCaptureProcessingCurrent(payload: CaptureIdentity):
   return !selected || selected === payload.captureId;
 }
 
+/**
+ * The answer on a "Send a new video" link whose job has since taken another new video: nothing sent through it can be
+ * used, so it is final and offers no retry. Null for every other link. Reads the job once, and only for such a link.
+ */
+export async function supersededCapture(payload: CaptureIdentity & { scope?: string; supplement?: { parent_capture_id: string } }) {
+  if (!dbAdmin || !payload.supplement) return null;
+  const selected = (await dbAdmin.collection("inboundRequests").doc(payload.requestId).get()).data()?.active_capture_id;
+  if (!selected || selected === payload.captureId || selected === payload.supplement.parent_capture_id) return null;
+  const error = `A newer video already replaced this one. ${payload.scope === "film"
+    ? "Ask whoever sent you this link for a new one." : "Open your job and choose Send a new video."}`;
+  return { status: 409, body: { code: "capture_update_superseded", error, message: error, detail: error,
+    processingRetryAvailable: false, retryAllowed: false } };
+}
+
 async function assertCurrent(payload: CaptureIdentity) {
   if (!await browserCaptureProcessingCurrent(payload)) throw new Error("capture_update_superseded");
 }
@@ -53,6 +67,9 @@ export async function currentObjectGeneration(bucket: ReturnType<NonNullable<typ
 export const processingPendingMessage = "Your video is saved. We could not confirm that processing started. You do not need to upload or record it again.";
 
 export async function retainedProcessingFailure(video: WrittenObject, retryAvailable: boolean, payload: CaptureIdentity) {
+  // Another new video was selected while this one was being sent: a retry could never use it.
+  const superseded = await supersededCapture(payload);
+  if (superseded) return superseded;
   let retained = false;
   try { retained = await verifiedStoredVideo(video); } catch { /* Retention stays unconfirmed. */ }
   const authorization = await authorizeCaptureUpload(payload.requestId);

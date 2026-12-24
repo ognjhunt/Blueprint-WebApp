@@ -235,7 +235,8 @@ type LinkState =
       selfCaptureSwitch?: boolean;
       recordingConsentAvailable?: boolean;
     }
-  | { status: "invalid"; message: string; textAlertsAvailable?: boolean };
+  /** `replaced`: a "Send a new video" link whose job has since taken a newer video; the owner can send another from here. */
+  | { status: "invalid"; message: string; textAlertsAvailable?: boolean; replaced?: boolean };
 
 type UploadState =
   | VideoUploadResult
@@ -656,6 +657,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             status: "invalid",
             message: data?.error || "This job link is not valid or has expired.",
             ...(data?.textAlertsAvailable === true ? { textAlertsAvailable: true } : {}),
+            ...(data?.code === "capture_update_superseded" ? { replaced: true } : {}),
           });
           return;
         }
@@ -1574,7 +1576,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {link.status === "invalid" && (
         <div>
           <p style={{ color: "var(--ms-muted)" }}>{link.message}</p>
-          {token && freshLink !== "sent" && (
+          {link.replaced && scope === "owner" && <>
+            <button type="button" className="ms-button" disabled={startingVideoUpdate} onClick={() => void updateVideo()}>
+              {startingVideoUpdate ? "Opening…" : NEW_VIDEO_LABEL}
+            </button>
+            {videoUpdateError && <p role="alert">{videoUpdateError}</p>}
+          </>}
+          {token && !link.replaced && freshLink !== "sent" && (
             <button
               type="button"
               className="ms-button"

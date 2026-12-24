@@ -161,6 +161,11 @@ export async function uploadSelfCaptureVideo(
           return;
         }
         const serverSentence = typeof parsed?.error === "string" && parsed.error.trim() ? parsed.error.trim() : undefined;
+        // A newer video replaced this link's: the same file can never be used here.
+        if (parsed?.code === "capture_update_superseded" && serverSentence) {
+          resolve({ status: "failed", message: serverSentence, final: true });
+          return;
+        }
         // Over the limit (413) or not a .mov or .mp4 video (415): the route refused the file itself.
         void reconcileUpload(token, serverSentence, (request.status === 413 && parsed?.code === "video_too_large") || request.status === 415)
           .then(resolve);

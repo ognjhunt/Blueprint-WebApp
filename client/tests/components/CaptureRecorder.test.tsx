@@ -589,3 +589,14 @@ it("offers to film again, not a Resume, when the whole video is over the size li
   expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
   expect(screen.getByRole("button", { name: "Open the camera" })).toBeVisible();
 });
+
+// Finding F7-5: an older new-video link, replaced by a newer video.
+it("offers no Resume once a newer video has replaced this link's", async () => {
+  await startRecording();
+  const sentence = "A newer video already replaced this one. Open your job and choose Send a new video.";
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/parts/complete") ? reply(409, { code: "capture_update_superseded", error: sentence }) : reply(200));
+  await press("Finish");
+  expect(screen.getByRole("alert")).toHaveTextContent(sentence);
+  expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
+});

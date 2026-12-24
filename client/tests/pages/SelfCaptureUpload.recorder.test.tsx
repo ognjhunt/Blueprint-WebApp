@@ -79,3 +79,25 @@ it("keeps the camera when the status arrives after filming started", async () =>
   expect(screen.getByRole("button", { name: "Finish" })).toBeVisible();
   expect(window.location.search).toBe("?step=video");
 });
+
+// Finding F7-5: an older "Send a new video" link whose job has since taken another video.
+it("says a newer video replaced an old link, and offers to send a new one right there", async () => {
+  const sentence = "A newer video already replaced this one. Open your job and choose Send a new video.";
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "/api/self-capture/uploads/tok-rec/status") return { ok: false, status: 409,
+      json: async () => ({ code: "capture_update_superseded", error: sentence }) };
+    if (url === "/api/csrf") return { ok: true, json: async () => ({ csrfToken: "t" }) };
+    if (url.endsWith("/supplement") && init?.method === "POST") return { ok: true,
+      json: async () => ({ ok: true, url: "/capture-upload/tok-new" }) };
+    return { ok: true, json: async () => url === "/api/site-task-brief/tok-rec"
+      ? { ready: true, scope: "owner", brief: { summary: "Stack cartons", captureMode: "self_capture", proposed: [], unresolved: [],
+        confirmedAtIso: "2026-12-03T10:00:00Z" } } : { ok: true, ready: false } };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<SelfCaptureUpload />);
+  expect(await screen.findByText(sentence, {}, { timeout: 10_000 })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Email me a new link" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Send a new video" }));
+  await vi.waitFor(() => expect(fetchMock.mock.calls.map(call => String(call[0]))).toContain("/api/self-capture/uploads/tok-rec/supplement"));
+});

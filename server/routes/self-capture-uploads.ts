@@ -94,7 +94,7 @@ import { ALLOWED_EXTENSIONS, resolveStoredObjectPath, verifiedStoredVideo,
   belongsToLink, describeBrowserUpload, intendedStoredVideo } from "../utils/websiteBrowserUploadStatus";
 
 import { currentObjectGeneration, finishStoredCapture, prepareBrowserUpload, processingPendingMessage,
-  retainedProcessingFailure, writeCompletionMarker } from "../utils/browserCaptureProcessing";
+  retainedProcessingFailure, supersededCapture, writeCompletionMarker } from "../utils/browserCaptureProcessing";
 import { parseVideoMetadata, type BrowserVideoMetadata } from "../utils/browserCaptureManifest";
 export { parseVideoMetadata, buildBrowserCaptureManifest } from "../utils/browserCaptureManifest";
 export type { BrowserVideoMetadata } from "../utils/browserCaptureManifest";
@@ -520,6 +520,9 @@ async function respondCaptureUploadStatus(req: Request, res: Response, recoverLe
         ...(textAlertsEnabled() ? { textAlertsAvailable: true } : {}) });
     }
 
+    const superseded = await supersededCapture(payload);
+    if (superseded) return res.status(superseded.status).json(superseded.body);
+
     const authorization = await authorizeCaptureUpload(payload.requestId);
     // Existing app/legacy consumers still recover through their status polling
     // contract. Modern browser receipts use the explicit retry route below.
@@ -732,6 +735,8 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
     catch { return res.status(409).json({ code: "capture_lineage_unverified", error: "Reopen your job to update its video." }); }
   }
   res.setHeader("Cache-Control", "no-store");
+  const superseded = await supersededCapture(payload).catch(() => null);
+  if (superseded) return res.status(superseded.status).json(superseded.body);
   const authorization = await authorizeCaptureUpload(payload.requestId);
   if (!authorization.allowed) return res.status(409).json({ state: "held", processingRetryAvailable: false,
     error: authorization.detail, code: authorization.holdReason });
@@ -895,6 +900,8 @@ function authorizeBeforeCaptureBody(kind: "walkthrough" | "part" | "item_image")
         try { await validateCaptureSupplement(payload); }
         catch { return res.status(409).json({ code: "capture_lineage_unverified", error: "Reopen your job to update its video." }); }
       }
+      const superseded = kind === "item_image" ? null : await supersededCapture(payload);
+      if (superseded) return res.status(superseded.status).json(superseded.body);
       const settle = await admitUploadRequest(req, res, kind, payload);
       if (!settle) return;
       let received = 0;
@@ -1251,6 +1258,9 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
     return res.status(400).json({ error: "We could not read that upload's details." });
   }
   if (await refuseIfAppBundle(payload, res)) return;
+  // A read that fails here is left to the finish's own check, which fails closed.
+  const superseded = await supersededCapture(payload).catch(() => null);
+  if (superseded) return res.status(superseded.status).json(superseded.body);
 
   const extension = parsed.data.extension.toLowerCase();
   if (!ALLOWED_EXTENSIONS.has(extension)) {

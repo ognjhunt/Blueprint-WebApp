@@ -587,7 +587,7 @@ export function CaptureRecorder(props: {
         status: "failed",
         message: error || "We could not finish your upload. What we have is saved — press resume to retry.",
         recoverable: ![400, 404, 413, 415, 422].includes(status)
-          && code !== "capture_already_saved" && code !== "recording_consent_withdrawn",
+          && code !== "capture_already_saved" && code !== "capture_update_superseded" && code !== "recording_consent_withdrawn",
         retryCamera: [413, 415, 422].includes(status),
       });
       return;
