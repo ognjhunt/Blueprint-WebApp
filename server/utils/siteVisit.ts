@@ -308,10 +308,11 @@ export function visitInviteLines(details: SiteVisitDetails, rules: SiteVisitRule
 /* -------------------------------------------------------------------------------------- the transaction */
 
 export type VisitRefusal = "invalid" | "not_met" | "withdrawn" | "past" | "wrong_state" | "not_offered" | "stale";
-export type VisitResult = { ok: true; rev: number; already?: true } | { ok: false; reason: VisitRefusal };
+/** `stands`: a "No" recorded beside the other side's "Yes", which leaves the visit as happened. */
+export type VisitResult = { ok: true; rev: number; already?: true; stands?: true } | { ok: false; reason: VisitRefusal };
 
 type Mail = { to: VisitSide; event: VisitEvent; ics?: "REQUEST" | "CANCEL"; recordedByOther?: boolean };
-type Decision = { ok: false; reason: VisitRefusal } | { ok: true; next: StoredSiteVisit; mail: Mail[]; introPatch?: Data; wait: "set" | "close" | "keep"; already?: true };
+type Decision = { ok: false; reason: VisitRefusal } | { ok: true; next: StoredSiteVisit; mail: Mail[]; introPatch?: Data; wait: "set" | "close" | "keep"; already?: true; stands?: true };
 interface Ctx { visit: StoredSiteVisit | null; intro: Data; record: Data; nowMs: number; atIso: string; companyId: string; requestId: string }
 
 const historyWith = (visit: StoredSiteVisit | null, item: HistoryItem): HistoryItem[] => [...(visit?.history ?? []), item].slice(-HISTORY_MAX);
@@ -364,7 +365,7 @@ async function transact(input: { requestId: string; companyId: string; actor: Vi
       tx.set(waitRef, { schemaVersion: 1, jobId: input.requestId, companyId: input.companyId, rev: next.rev, state: "open",
         remindAtIso: schedule.remindAtIso, followUpAtIso: schedule.followUpAtIso, zone: next.zone });
     } else if (decision.wait === "close" && waitSnap.exists) tx.set(waitRef, { state: "closed", closedAtIso: date.toISOString() }, { merge: true });
-    if (!decision.mail.length) return { ok: true, rev: next.rev };
+    if (!decision.mail.length) return { ok: true, rev: next.rev, ...(decision.stands ? { stands: true as const } : {}) };
     const letter = storedAliases(record)[input.companyId] ?? null;
     const siteUrl = withApplicantFirst(toSection(captureUploadUrlFor(input.requestId, "owner", { via: "email" }), SITE_RESPONSES_SECTION), letter)
       .replace(/#.*$/, `#${SITE_VISIT_SECTION}`);
@@ -567,6 +568,9 @@ export function answerVisitHappened(input: { requestId: string; companyId: strin
     const answers = { ...(visit.answers ?? {}), [input.side]: { a: input.answer, atIso: ctx.atIso } };
     const history = historyWith(visit, { atIso: ctx.atIso, by: input.side, event: input.answer === "yes" ? "happened" : "did_not_happen" });
     if (input.answer === "no") {
+      // The other side's "Yes" settles that it happened; one side's later "No" is kept, and does not overturn it.
+      if (visit.answers?.[input.side === "site" ? "company" : "site"]?.a === "yes")
+        return { ok: true, wait: "keep", mail: [], next: { ...visit, answers, history }, stands: true };
       const { options: _o, suggested: _s, ...rest } = visit;
       return { ok: true, wait: "close", mail: [], next: { ...rest, rev: visit.rev + 1, state: "cancelled", didNotHappen: true, cancelledBy: input.side,
         cancelledAtIso: ctx.atIso, answers, history } };

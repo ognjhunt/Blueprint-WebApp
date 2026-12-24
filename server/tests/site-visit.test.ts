@@ -454,6 +454,24 @@ describe("'Did the visit happen?'", () => {
     expect(visit()).toMatchObject({ state: "proposed", no: 2 });
   });
 
+  it("a no from the other side does not undo a yes: the visit stays, and the no is recorded", async () => {
+    for (const [first, second] of [["site", "company"], ["company", "site"]] as const) {
+      state.docs.clear(); await confirmed();
+      expect(await answer(first, "yes")).toMatchObject({ ok: true });
+      const { rev } = visit();
+      expect(await answer(second, "no", { rev })).toMatchObject({ ok: true, stands: true });
+      expect(visit()).toMatchObject({ state: "confirmed", rev, happened: { by: first }, answers: { [first]: { a: "yes" }, [second]: { a: "no" } } });
+      expect(visit()).not.toHaveProperty("didNotHappen");
+    }
+  });
+
+  it("the side that alone said yes may still take it back", async () => {
+    await confirmed();
+    await answer("site", "yes");
+    expect(await answer("site", "no")).toMatchObject({ ok: true });
+    expect(visit()).toMatchObject({ state: "cancelled", didNotHappen: true });
+  });
+
   it("a link for an earlier revision of the visit is stale", async () => {
     await confirmed();
     expect(await answer("site", "yes", { rev: 1 })).toEqual({ ok: false, reason: "stale" });
