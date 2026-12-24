@@ -29,14 +29,15 @@ function job(place: Record<string, unknown> = {}, grant: Record<string, unknown>
 }
 
 describe("the place a company sees", () => {
-  it("ships with the statement versions that show more than the country: v6 and v8, the city and state", () => {
-    // v8 (owner, 2026-11-30) is the add-video sentence: it names "the city and state it is in" as v6 does.
-    expect(RECORDING_VERSION_PLACE_LEVEL).toEqual({ "2026-11-23.v6": "city", "2026-11-30.v8": "city" });
+  it("ships with the statement versions that show more than the country: v6, v8 and v12, the city and state", () => {
+    // v8 (owner, 2026-11-30) is the add-video sentence: it names "the city and state it is in" as v6 does, and so does v12, v8
+    // without its simulation (owner, 2026-12-24).
+    expect(RECORDING_VERSION_PLACE_LEVEL).toEqual({ "2026-11-23.v6": "city", "2026-11-30.v8": "city", "2026-12-24.v12": "city" });
   });
 
-  it("with the shipped map, a job recorded under v8 shows exactly what a v6 job shows", async () => {
+  it.each(["2026-11-30.v8", "2026-12-24.v12"])("with the shipped map, a job recorded under %s shows exactly what a v6 job shows", async version => {
     const v6 = { ...sharedRecordingGrant(), statement_version: "2026-11-23.v6" };
-    const v8 = { ...sharedRecordingGrant(), statement_version: "2026-11-30.v8" };
+    const v8 = { ...sharedRecordingGrant(), statement_version: version };
     for (const place of [{}, { city: null }, { state: null }]) expect(await companyPlaceOf(job(place, v8))).toBe(await companyPlaceOf(job(place, v6)));
     expect(await companyPlaceOf(job({}, v8))).toBe("Austin, Texas, United States");
     expect(await companyPlaceOf(job({}, { ...v8, withdrawn_at_iso: "2026-11-30T12:00:00.000Z" }))).toBe("United States");

@@ -81,16 +81,37 @@ export const RECORDING_RIGHTS_STATEMENT_V8 =
 export const ADD_VIDEO_STATEMENT_V8 = true;
 
 /**
+ * v8 without its clause on a simulation (owner, 2026-12-24: "Switch simulation off"; the words need the owner's approval
+ * before they are shown). A job under it shares less than under v8: the video and the city and state, and no simulation. So a
+ * site that agreed to v8 is asked nothing new, and v8 stays valid, and sharing, for the records made under it. If simulations
+ * are ever switched on again, a job under v12 has not agreed to share one.
+ */
+export const RECORDING_RIGHTS_STATEMENT_V12_VERSION = "2026-12-24.v12";
+export const RECORDING_RIGHTS_STATEMENT_V12 =
+  "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
+  + "We share your job, including this video and the city and state it is in, with robot deployment companies we've approved.";
+
+/**
+ * The switch for v12, off until the owner approves its words and the Pipeline lists 2026-12-24.v12, for the reason v8 waited:
+ * the Pipeline refuses a capture recorded under a version it does not list. Off: the pages show and record v8. On: v12. The
+ * server accepts both either way.
+ */
+export const ADD_VIDEO_STATEMENT_V12: boolean = false;
+
+/**
  * The sentence "Add a video" shows above "Agree and continue", and the version its press records: one pair, never apart.
  * The older job's agreement on its page ("Agree and send my job", `SiteAnswer.tsx`) shows and records the same pair.
  */
-export function addVideoRecordingStatement(on: boolean = ADD_VIDEO_STATEMENT_V8): { version: RecordingRightsStatementVersion; text: string } {
-  return on ? { version: RECORDING_RIGHTS_STATEMENT_V8_VERSION, text: RECORDING_RIGHTS_STATEMENT_V8 }
-    : { version: RECORDING_RIGHTS_STATEMENT_V6_VERSION, text: RECORDING_RIGHTS_STATEMENT_V6 };
+export function addVideoRecordingStatement(on: boolean = ADD_VIDEO_STATEMENT_V8, noSimulation: boolean = ADD_VIDEO_STATEMENT_V12):
+  { version: RecordingRightsStatementVersion; text: string } {
+  if (!on) return { version: RECORDING_RIGHTS_STATEMENT_V6_VERSION, text: RECORDING_RIGHTS_STATEMENT_V6 };
+  return noSimulation ? { version: RECORDING_RIGHTS_STATEMENT_V12_VERSION, text: RECORDING_RIGHTS_STATEMENT_V12 }
+    : { version: RECORDING_RIGHTS_STATEMENT_V8_VERSION, text: RECORDING_RIGHTS_STATEMENT_V8 };
 }
 
 export const RECORDING_RIGHTS_STATEMENT_VERSIONS = ["2026-09-18.v1", RECORDING_RIGHTS_STATEMENT_VERSION, RECORDING_RIGHTS_STATEMENT_SHORT_VERSION,
-  RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION] as const;
+  RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION,
+  RECORDING_RIGHTS_STATEMENT_V12_VERSION] as const;
 export type RecordingRightsStatementVersion = (typeof RECORDING_RIGHTS_STATEMENT_VERSIONS)[number];
 
 export function isRecordingRightsStatementVersion(value: unknown): value is RecordingRightsStatementVersion {
@@ -99,7 +120,7 @@ export function isRecordingRightsStatementVersion(value: unknown): value is Reco
 
 /** The versions whose sentence says the job is shared with approved deployment companies: v4 and any later one. */
 export const SHARING_RECORDING_STATEMENT_VERSIONS: readonly RecordingRightsStatementVersion[] = [RECORDING_RIGHTS_STATEMENT_V4_VERSION,
-  RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION];
+  RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION, RECORDING_RIGHTS_STATEMENT_V12_VERSION];
 
 export function isSharingRecordingStatementVersion(value: unknown): boolean {
   return typeof value === "string" && (SHARING_RECORDING_STATEMENT_VERSIONS as readonly string[]).includes(value);
