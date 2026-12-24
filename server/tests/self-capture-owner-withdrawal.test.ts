@@ -60,6 +60,8 @@ it("withdraws through the shared effect and reports uploads stopped with deletio
   expect(stored()).toMatchObject({ consent_revoked: true, future_processing_allowed: false, workspace_task: { paused: true },
     deployment_shift_due_at_ms: 0,
     briefReviewPending: false, capture_coverage_pending: false, captureWithdrawalPending: true, captureDeletionPending: true,
+    // Due from the start of time: the forwarder reads by due time, so without one it would not be read at all.
+    captureWithdrawalOutbox: { nextAttemptAtMs: 0 },
     request: { consent_attestation: { granted: false } },
     capture_withdrawal: { requestedBy: "signed_owner_link", requestId: "fixture", sceneId: "site-fixture",
       captureId: "walkthrough-fixture", deletionConfirmed: false, webappDeletion: { phase: "pending" } } });
