@@ -6,6 +6,10 @@
  * failed. Against the fake Firestore with the real publication, activation, push and sweeps. Faked: the capture's source
  * and binding reads, the sharing rule's read, and the Pipeline's answers.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { sharedRecordingGrant } from "./helpers/sharedJob";
@@ -222,5 +226,29 @@ describe("a new video on a job whose simulation was asked for", () => {
     // A scan that failed built nothing and charged nothing: the job ends, and the company is told.
     seed({ active_capture_id: NEW, ...scan(FIRST, { status: "settled", outcome: "failed" }) }, {}, -1);
     expect(await sweepWebsiteJobWindow(ID, NOW)).toBe("ended_no_notice");
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): nothing is pushed or pushed again, and a waiting push is left as it is.
+describe("switched off", () => {
+  it.each([["publication", publishNewVideo], ["activation", () => activateCaptureSupplement({ requestId: ID, sceneId: `site-${ID}`,
+    captureId: NEW, supplement })]])("a new video writes no push (%s)", async (_name, swap) => {
+    seed();
+    setSimulationOnForTests(false);
+    const before = jobDoc()[S.SIMULATION_REQUEST_PUSH_FIELD];
+    await swap();
+    expect(await S.resendSimulationRequestForCurrentVideo(ID, jobDoc())).toBe(false);
+    expect(jobDoc()[S.SIMULATION_REQUEST_PUSH_FIELD]).toEqual(before);
+  });
+  it("sends nothing for a push still waiting, and leaves it waiting", async () => {
+    seed({}, { state: "pending", delivered_at_iso: undefined, attempts: 0 });
+    jobDoc()[S.SIMULATION_REQUEST_PUSH_DUE_FIELD] = NOW;
+    setSimulationOnForTests(false);
+    const before = structuredClone(jobDoc());
+    const { fetch } = pipeline();
+    expect(await queue(fetch)).toEqual({ processed: 0 });
+    expect(await S.deliverSimulationRequestPush(ID, { fetch, nowMs: NOW + 1000 })).toBe("skipped");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(jobDoc()).toEqual(before);
   });
 });

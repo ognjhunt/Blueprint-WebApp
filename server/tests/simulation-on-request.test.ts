@@ -17,6 +17,10 @@
  * - a waiting job is not a failure: no watch, no window ending, no no-grant ending, no staff alert, a true page line;
  *   every job that does not wait is acted on as before.
  */
+// The simulation is switched off (owner, 2026-12-24); these tests are of the feature, so they run with it on.
+import { setSimulationOnForTests } from "../../client/src/lib/simulationRequest";
+import { beforeEach as turnSimulationOn } from "vitest";
+turnSimulationOn(() => setSimulationOnForTests(true));
 import express from "express";
 import { createServer, type Server } from "node:http";
 import { createHash } from "node:crypto";
@@ -623,5 +627,26 @@ describe("the could-not-be-built email", () => {
     seedJob({}, 6, "job-unasked");
     expect(await N.sweepSimulationNotBuiltNotices()).toEqual({ examined: 1, queued: 1 });
     expect(await N.sweepSimulationNotBuiltNotices()).toMatchObject({ queued: 0 });
+  });
+});
+
+// Simulation switched off (owner, 2026-12-24): the press is refused and writes nothing, and no job asks for its own.
+describe("switched off", () => {
+  it("refuses the press with one plain sentence and writes nothing, even from a page still showing the button", async () => {
+    const north = seedCompany("north");
+    seedJob({}, 1);
+    setSimulationOnForTests(false);
+    const before = structuredClone([...state.docs.entries()]);
+    const answer = await press(north.email);
+    expect(answer.status).toBe(409);
+    expect(answer.body).toEqual({ error: W.SIMULATION_SWITCHED_OFF });
+    expect([...state.docs.entries()]).toEqual(before);
+  });
+  it("records no request for an internal test job", async () => {
+    seedJob({ internal_test: { schema_version: "internal_test_job.v1" } });
+    setSimulationOnForTests(false);
+    const before = structuredClone([...state.docs.entries()]);
+    expect(await S.recordInternalTestSimulationRequest(ID)).toBe(false);
+    expect([...state.docs.entries()]).toEqual(before);
   });
 });

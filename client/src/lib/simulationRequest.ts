@@ -76,6 +76,8 @@ export const SIMULATION_FROM_EARLIER_VIDEO = "The simulation was started from th
 export const SIMULATION_CANNOT_BE_ASKED = "A simulation can no longer be built for this job.";
 export const SIMULATION_NOT_ON_REQUEST = "This job's simulation is built without being asked for.";
 export const SIMULATION_ASK_NOT_SHARED = "This job is no longer shared, so a simulation can't be asked for.";
+/** A press from a page opened before the simulation was switched off. */
+export const SIMULATION_SWITCHED_OFF = "Simulations can't be asked for now.";
 export const SIMULATION_ASK_FAILED = "Your request could not be saved just now. Try again.";
 /** The company's page, and its one email, once a simulation that was asked for cannot be built (owner, 2026-12-02). */
 export const SIMULATION_NOT_BUILT_COMPANY = "The simulation of the site could not be built for this job.";
