@@ -11,6 +11,7 @@ import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic } from "./vite";
 import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
+import { shouldNoIndexPath } from "./utils/noIndexPaths";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
 import { logger, logSecurityEvent } from "./logger";
@@ -127,37 +128,6 @@ app.use((req, _res, next) => {
 const disableOpsAutomationScheduler =
   process.env.BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER === "1" ||
   process.env.VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH === "1";
-
-const noIndexPathPatterns = [
-  /^\/admin(?:\/|$)/,
-  /^\/dashboard(?:\/|$)/,
-  /^\/onboarding(?:\/|$)/,
-  /^\/settings(?:\/|$)/,
-  /^\/requests(?:\/|$)/,
-  /^\/portal(?:\/|$)/,
-  /^\/sign-in(?:\/|$)/,
-  /^\/login(?:\/|$)/,
-  /^\/forgot-password(?:\/|$)/,
-  /^\/signup(?:\/|$)/,
-  /^\/off-waitlist-signup(?:\/|$)/,
-  /^\/capture-app\/?$/,
-  /^\/world-models\/[^/]+\/(?:start|workspace)(?:\/|$)/,
-  // Private links and signed-in surfaces: a site's claim and capture links,
-  // shared result pages, the workspace, and ops/internal tooling.
-  /^\/claim(?:\/|$)/,
-  /^\/capture-upload(?:\/|$)/,
-  /^\/your-jobs(?:\/|$)/,
-  /^\/partners\/application(?:\/|$)/,
-  /^\/readiness-brief(?:\/|$)/,
-  /^\/app(?:\/|$)/,
-  /^\/ops(?:\/|$)/,
-  /^\/internal(?:\/|$)/,
-  /^\/beta\/capturer-guide(?:\/|$)/,
-];
-
-function shouldNoIndexPath(pathname: string) {
-  return noIndexPathPatterns.some((pattern) => pattern.test(pathname));
-}
 
 function captureRawBody(req: Request & { rawBody?: string }, _res: Response, buf: Buffer) {
   if (buf.length > 0) {
