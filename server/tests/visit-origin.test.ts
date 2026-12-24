@@ -12,6 +12,8 @@ const IN_APP = [
   "Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.6723.86 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0.0.63.82;IABMV/1;]",
   IPHONE + " Instagram 360.0.0.23.103 (iPhone14,5; iOS 18_1; en_US; en; scale=3.00; 1170x2532; 123456789)",
   "Mozilla/5.0 (Linux; Android 13; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0 Mobile Safari/537.36 Instagram 350.0.0.30.109 Android (33/13; 420dpi; 1080x2205; Google; Pixel 7; panther; en_US; 1)",
+  // Threads names itself Barcelona.
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 Barcelona 350.0.0.30.109 Android (34/14; 420dpi; 1080x2205; Google; Pixel 8; shiba; en_US; 1)",
 ];
 
 afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("../utils/mmdbReader"); vi.resetModules(); });
@@ -35,7 +37,7 @@ describe("originOf", () => {
     expect(originOf(request("73.162.0.1", IPHONE))).toBeUndefined();
   });
 
-  it("does not take Facebook's or Instagram's in-app browser for a bot", () => {
+  it("does not take Facebook's, Instagram's or Threads' in-app browser for a bot", () => {
     for (const agent of IN_APP) expect(originOf(request("73.162.0.1", agent)), agent).toBeUndefined();
   });
 
@@ -63,12 +65,19 @@ describe("placeOf", () => {
 
   it("keeps only plain place names, trimmed to 64 characters", async () => {
     const place = await withFile(ip => ip === "73.0.0.1"
-      ? { country_code: "JP", state1: "  東京都 ", city: "St. John's (Old-Town) " + "a".repeat(80) }
+      ? { country_code: "JP", state1: "  東京都 ", city: "St. John's-Old Town " + "a".repeat(80) }
       : ip === "73.0.0.2" ? { country_code: "United States", state1: "<script>", city: "12 Elm Street" }
       : ip === "73.0.0.3" ? { country_code: "US", state1: "Atlantis", city: "" } : undefined);
-    expect(place("73.0.0.1")).toEqual({ country: "JP", region: "東京都", city: ("St. John's (Old-Town) " + "a".repeat(80)).slice(0, 64) });
+    expect(place("73.0.0.1")).toEqual({ country: "JP", region: "東京都", city: ("St. John's-Old Town " + "a".repeat(80)).slice(0, 64) });
     expect(place("73.0.0.2")).toBeUndefined();
     expect(place("73.0.0.3")).toEqual({ country: "US" });
+  });
+
+  it("keeps the city and never the part of it, which the file gives for one US address in six", async () => {
+    const cities: Record<string, string> = { "73.0.0.1": "Los Angeles (Westwood, Los Angeles)", "73.0.0.2": "Houston (Northside/Northline)",
+      "73.0.0.3": "Cambridge (Area 2/MIT)", "73.0.0.4": "(Downtown)" };
+    const place = await withFile(ip => ({ country_code: "US", city: cities[ip] }));
+    expect(Object.keys(cities).map(ip => place(ip)?.city)).toEqual(["Los Angeles", "Houston", "Cambridge", undefined]);
   });
 
   it("falls back to Cloudflare's country header, and fails open without its files", async () => {

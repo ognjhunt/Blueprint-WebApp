@@ -65,7 +65,7 @@ import {
   isCaptureMode,
 } from "../../client/src/data/siteTaskQualification";
 import { upsertRobotTeamFromIntake } from "../utils/robotTeamRegistry";
-import { clientIp as resolveClientIp } from "../utils/clientIp";
+import { clientIpHash, clientIpRateLimitKey } from "../utils/clientIp";
 import { robotGateFieldsWithLegacyCoverage as robotGateFields } from "../../client/src/data/robotTeamQualification";
 import { INTERNAL_TEST_INTAKE_LOCAL, type InternalTestIntake } from "../utils/internalTestJob";
 
@@ -457,7 +457,7 @@ const DEV_INBOUND_REQUEST_LOG = path.join(
 /** Used only where no server secret is set: codes then differ between processes, and still cannot be reversed. */
 const PROCESS_CODE_KEY = crypto.randomBytes(32);
 
-/** The one-way code an IP or email address is stored, logged and rate-limited by. Never throws: a job can still be posted. */
+/** The one-way code a network or an email address is rate-limited and logged by. Never throws: a job can still be posted. */
 function addressCode(kind: "intake-ip" | "intake-email", value: string): string {
   try {
     return dailyCapSubjectKey(kind, value);
@@ -1085,8 +1085,8 @@ export function requestConfirmationText(params: { firstName: string; buyerType: 
  */
 export async function submitInboundRequest(req: Request, res: Response) {
   const startTime = Date.now();
-  const clientIp = resolveClientIp(req);
-  const ipHash = addressCode("intake-ip", clientIp);
+  const network = clientIpRateLimitKey(req);
+  const ipHash = clientIpHash(req);
 
   try {
     let payload = req.body as InboundRequestPayload;
@@ -1579,7 +1579,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     if (!internalTest) {
       const requestMember = memberCode(String(payload.requestId));
       const ipRateLimit = await checkRateLimit(
-        `${RATE_LIMIT_PREFIX}ip:${ipHash}`,
+        `${RATE_LIMIT_PREFIX}ip:${addressCode("intake-ip", network)}`,
         RATE_LIMIT_MAX_IP,
         requestMember,
       );
@@ -1869,7 +1869,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const capExempt = Boolean(res.locals.workspaceIntake?.workspace_evaluation);
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
-      const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
+      const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp: network, email: emailLower,
         failClosed: isProduction(), addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);

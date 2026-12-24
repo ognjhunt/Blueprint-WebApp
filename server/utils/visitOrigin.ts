@@ -38,15 +38,14 @@ export function isReservedAddress(ip: string) {
   return !family || reserved.check(ip, family === 6 ? "ipv6" : "ipv4");
 }
 
-// Opened on first use and kept. A file that cannot be opened answers "unknown" from then on.
-const require = createRequire(import.meta.url);
+// Opened on first use and kept. A file that cannot be found or opened answers "unknown" from then on.
 const files = new Map<string, Mmdb | null>();
 function lookup(name: string, ip: string): Record<string, unknown> | undefined {
   try {
     let file = files.get(name);
     if (file === undefined) {
       files.set(name, null);
-      file = openMmdb(require.resolve("@ip-location-db/" + name));
+      file = openMmdb(createRequire(import.meta.url).resolve("@ip-location-db/" + name));
       files.set(name, file);
     }
     return file?.lookup(ip) as Record<string, unknown> | undefined;
@@ -61,9 +60,9 @@ export function networkOf(ip: string): "meta" | "cloud" | undefined {
   return META_NETWORKS.has(network) ? "meta" : CLOUD_NETWORKS.has(network) ? "cloud" : undefined;
 }
 
-// Facebook's and Instagram's in-app browsers end with the app's own details, where a phone's maker can read as a bot
-// ("Google; Pixel 7"). The browser's part of the line is what is judged.
-const APP_DETAILS = / (?:Instagram \d|\[FB(?:AN|_IAB)\/).*$/;
+// Facebook's, Instagram's and Threads' (Barcelona) in-app browsers end with the app's own details, where a phone's maker
+// can read as a bot ("Google; Pixel 7"). The browser's part of the line is what is judged.
+const APP_DETAILS = / (?:(?:Instagram|Barcelona) \d|\[FB(?:AN|_IAB)\/).*$/;
 
 /** The strongest sign that this is not a person looking: it says it is a bot, a script drives it, or its network. */
 export function originOf(req: Request, automated?: boolean): VisitOrigin | undefined {
@@ -81,6 +80,8 @@ function placeName(value: unknown) {
   const name = value.trim().slice(0, 64).trim();
   return PLACE_NAME.test(name) ? name : undefined;
 }
+// The file names a part of some cities after them: "Los Angeles (Westwood, Los Angeles)". Only the city is ours to keep.
+const cityName = (value: unknown) => typeof value === "string" ? placeName(value.replace(/\s*\(.*$/, "")) : undefined;
 const countryCode = (value: unknown) =>
   typeof value === "string" && /^[A-Z]{2}$/.test(value) && value !== "XX" ? value : undefined;
 
@@ -93,6 +94,6 @@ export function placeOf(ip: string, cfCountry?: string): VisitPlace | undefined 
   if (!country) return;
   const fromFile = country === row?.country_code;
   const region = !fromFile ? undefined : country === "US" ? usStateCodeOf(row?.state1) ?? undefined : placeName(row?.state1);
-  const city = fromFile ? placeName(row?.city) : undefined;
+  const city = fromFile ? cityName(row?.city) : undefined;
   return { country, ...(region ? { region } : {}), ...(city ? { city } : {}) };
 }

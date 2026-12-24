@@ -71,7 +71,8 @@ vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (req: express.Req
 } }));
 vi.mock("../utils/email", () => ({ sendEmail: seams.sendEmail }));
 // The per-address limits would otherwise carry across tests from one test address.
-vi.mock("express-rate-limit", () => ({ default: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
+vi.mock("express-rate-limit", async importOriginal => ({ ...await importOriginal<typeof import("express-rate-limit")>(),
+  default: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
   savedWalkthrough: vi.fn(async () => ({ received: true, uploadState: "processing_ready" })) }));
 vi.mock("../utils/websiteScenePreview", async importOriginal => ({ ...await importOriginal<typeof import("../utils/websiteScenePreview")>(),

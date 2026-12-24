@@ -18,7 +18,6 @@ import errorsRouter from "../routes/errors";
 import healthRouter from "../routes/health";
 import { privateWorkLogPath } from "../utils/blueprintWorkLogPrivacy";
 import { createCaptureUploadToken } from "../utils/captureUploadToken";
-import { resolveClientIpConfig } from "../utils/clientIp";
 import { createApplicationStatusToken, createOwnerDecisionToken } from "../utils/companyApplicationLinks";
 import { createUnsubscribeToken } from "../utils/email-suppression";
 import { createJobOutcomeToken } from "../utils/jobOutcomeToken";
@@ -67,7 +66,6 @@ beforeAll(async () => {
   app.use(express.json());
   app.use(trackRequests({
     monitor: createServerErrorRateMonitor({ threshold: 1, minRatio: 0, alert: async (_key, message) => { alerts.push(message); } }),
-    clientIpConfig: resolveClientIpConfig(),
   }));
   const router = Router();
   router.use((req, res) => { res.status(Number(req.query.answer ?? 503)).json({}); });
@@ -139,7 +137,15 @@ describe("a request answered by a mounted router", () => {
     expect(await errors()).toBe(before + 1);
   });
 
-  it("writes no line for a visit measurement, which would hold the visitor's address, and still alerts on its errors", async () => {
+  it("names neither the sender's address nor their browser", async () => {
+    await ask("/api/public/live-jobs?answer=200", { headers: { "user-agent": "A Person's Browser/1.0",
+      "x-forwarded-for": "198.51.100.7, 172.70.1.1", "cf-connecting-ip": "198.51.100.7" } });
+    expect(requestLines()).toHaveLength(1);
+    expect(requestLines()[0]).not.toHaveProperty("ip");
+    expect(logged()).not.toMatch(/A Person|198\.51|172\.70|127\.0\.0\.1/);
+  });
+
+  it("writes no line for a visit measurement, and still alerts on its errors", async () => {
     for (const url of ["/api/measurement", "/API/Measurement/?answer=204"]) await ask(url, { method: "POST" });
     expect(requestLines()).toEqual([]);
     expect(alerts[0]).toContain("- Latest: /api/measurement");

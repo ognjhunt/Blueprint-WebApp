@@ -44,7 +44,8 @@ const companyCheck = vi.hoisted(() => vi.fn(async (record: { email: string }) =>
 }));
 vi.mock("../utils/companyCheck", () => ({ checkNewCompanyApplication: companyCheck }));
 // The per-address limit would otherwise carry across tests from one address.
-vi.mock("express-rate-limit", () => ({
+vi.mock("express-rate-limit", async importOriginal => ({
+  ...await importOriginal<typeof import("express-rate-limit")>(),
   default: () => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 

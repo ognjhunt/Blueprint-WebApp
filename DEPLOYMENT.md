@@ -133,11 +133,12 @@ video analysis works live. Service health alone does not prove a video was read.
 ## Client IP behind proxies
 
 Every per-IP rate limit (the global, auth and public job pages limiters in
-`server/index.ts`, the route-level limiters, and the inbound
-request's IP hash) and the `ip` field of every request log line use the
-address resolved by `server/utils/clientIp.ts`. `pinClientIp` makes `req.ip`
-that same address for the rest of the request, so a limiter on the default
-key and one using `clientIpRateLimitKey` agree.
+`server/index.ts`, the route-level limiters, the daily caps and the inbound
+request's own limit) uses the address resolved by `server/utils/clientIp.ts`.
+`pinClientIp` makes `req.ip` that same address for the rest of the request, so a
+limiter on the default key and one using `clientIpRateLimitKey` agree. A request
+log line holds no address and no user agent, and a job record keeps the address
+only as a keyed hash (`clientIpHash`).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -151,20 +152,20 @@ Cloudflare's published ranges (`server/utils/cloudflareNetworks.ts`), so a
 header sent by anyone else is ignored. The one hop stays the default. Confirm it
 once after deploy:
 
-1. From a machine whose public address you know (check it at any "what is my
-   IP" page), load any page on `https://tryblueprint.io` once.
+1. Load any page on `https://tryblueprint.io` once.
 2. In the Render web service logs, find the first `client_ip_resolution_sample`
    line after the deploy (one per process, from the first non-`/health`
-   request carrying `X-Forwarded-For`), or your own request's `ip` field.
+   request carrying `X-Forwarded-For`). It holds no address.
 3. Read it:
-   - `resolvedIp` equals your address: the setting is right. Nothing to do.
-   - `resolvedIsCloudflare` is true: `CF-Connecting-IP` was not read. If
-     Cloudflare's ranges have changed, update `cloudflareNetworks.ts`.
-   - `resolvedIp` is another proxy address and `forwardedForEntries` is 3 or
-     more: there is one more proxy than trusted. Set
-     `BLUEPRINT_TRUST_PROXY_HOPS` to the count that reaches the Cloudflare
-     peer (usually 2) and redeploy.
-4. Repeat steps 1–3 after any change to confirm `resolvedIp` is now yours.
+   - `cfConnectingIpMatchesResolved` is true: the limits count the visitor
+     Cloudflare names. Nothing to do.
+   - It is false: the peer the trusted hops give is not in Cloudflare's ranges.
+     With `forwardedForEntries` at 3 or more there may be one more proxy than
+     trusted: set `BLUEPRINT_TRUST_PROXY_HOPS` to the count that reaches the
+     Cloudflare peer (usually 2) and redeploy. Otherwise compare
+     `cloudflareNetworks.ts` with Cloudflare's published ranges.
+   - It is null: that request did not come through Cloudflare.
+4. Repeat steps 1–3 after any change.
 
 ## Environment Variables
 
