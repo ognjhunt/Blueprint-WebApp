@@ -66,8 +66,10 @@ export interface PastWorkEntry { kind: OfferJobType; robot: RobotKind; year: num
 export const pastWorkMonthsOk = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= PAST_WORK_MONTHS_MAX;
 
+/** The future starts after the latest calendar year anywhere on Earth (UTC+14), so a company's own 1 January is taken. */
 export const pastWorkYearOk = (year: unknown, now: Date = new Date()): year is number =>
-  typeof year === "number" && Number.isInteger(year) && year >= PAST_WORK_YEAR_MIN && year <= now.getUTCFullYear();
+  typeof year === "number" && Number.isInteger(year) && year >= PAST_WORK_YEAR_MIN
+  && year <= new Date(now.getTime() + 14 * 60 * 60 * 1000).getUTCFullYear();
 
 const hostWithoutWww = (host: string) => host.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
 

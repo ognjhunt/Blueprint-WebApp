@@ -17,6 +17,8 @@ export const VISIT_CONFIRM_BUTTON = "Record this answer";
 export const VISIT_THANKS_YES = "Thanks. We recorded that the site visit happened. The company can now send final terms from its job page.";
 export const VISIT_THANKS_NO = "Thanks. We recorded that the site visit did not happen. You can propose or record a new time on your job page.";
 
+export const VISIT_THANKS_STANDS = "Thanks. We recorded your answer. The other side said the visit happened.";
+
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Fullshift</title><style>
@@ -51,7 +53,7 @@ router.post("/:token", async (req, res) => {
         : result.reason === "past" ? "The visit has not started yet." : VISIT_LINK_NOT_WORKING_NEXT;
       return send(res, result.reason === "withdrawn" || result.reason === "not_met" ? 404 : 409, page(`<h1>${VISIT_LINK_NOT_WORKING}</h1><p>${next}</p>`));
     }
-    return send(res, 200, page(`<h1>${payload.a === "yes" ? VISIT_THANKS_YES : VISIT_THANKS_NO}</h1>`));
+    return send(res, 200, page(`<h1>${payload.a === "yes" ? VISIT_THANKS_YES : result.stands ? VISIT_THANKS_STANDS : VISIT_THANKS_NO}</h1>`));
   } catch (error) {
     logger.warn({ error }, "Could not record a site visit answer");
     return send(res, 503, page("<h1>We couldn't record that just now.</h1><p>Please open the link again shortly.</p>"));

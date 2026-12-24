@@ -36,6 +36,10 @@ describe("the baseline /api limit", () => {
     ["POST", "/self-capture/uploads/token/parts/complete"],
     ["GET", "/company-media/jobs/job-1/video.mp4?expires=1&signature=x"],
     ["POST", "/internal/pipeline/attachments"],
+    ["POST", "/fleet/stations"],
+    ["POST", "/fleet/live"],
+    ["POST", "/fleet/shifts"],
+    ["POST", "/fleet/submit"],
   ])("lets %s %s through 400 times, and the rest of the site is still open", async (method, url) => {
     const ask = await api();
     expect(await ask(url, 400, method)).toEqual({ 200: 400 });
@@ -46,7 +50,8 @@ describe("the baseline /api limit", () => {
     const ask = await api();
     expect(await ask("/inbound-request", 302, "POST")).toEqual({ 200: 300, 429: 2 });
     for (const url of ["/auth/x", "/job-check", "/workspace/tasks", "/self-capture/uploads/token", "/company-media-x",
-      "/site-worlds/sessions", "/task-evaluation-result-downloads/x"]) {
+      "/site-worlds/sessions", "/task-evaluation-result-downloads/x",
+      "/fleet/pair", "/fleet/job-pair", "/fleet/stations-x"]) {
       expect(await ask(url, 1), url).toEqual({ 429: 1 });
     }
     expect(await ask("/self-capture/uploads/token/parts/1", 1, "PUT")).toEqual({ 200: 1 });

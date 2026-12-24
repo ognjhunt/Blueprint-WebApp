@@ -152,6 +152,14 @@ describe("the company proposes, the site picks", () => {
     expect(await pick(T1, at(30 * DAY))).toEqual({ ok: false, reason: "past" });
   });
 
+  it("tells both pages which offered times have passed", async () => {
+    seed(); await propose();
+    const view = async (nowIso: string) => (await sv.companySiteVisitFor(REQ, CO, Date.parse(nowIso))).siteVisit!.visit;
+    expect(await view("2027-01-06T15:00:00.000Z")).not.toHaveProperty("past");
+    expect((await view(T1)).past).toEqual([T1]);
+    expect(sv.siteVisitForSite(intro(), { zone: "America/Chicago", rules: null, nowMs: Date.parse(T2) }).past).toEqual([T1, T2]);
+  });
+
   it("'None of these work': the site suggests up to three, the company picks one of those; a proposal can be made again", async () => {
     seed(); await propose();
     expect(await sv.suggestVisitTimes({ ...base, times: [T1, T2, T3, "2027-01-12T16:00:00.000Z"], now: at(0) })).toEqual({ ok: false, reason: "invalid" });
@@ -360,6 +368,18 @@ describe("the reminder the day before and the question the day after", () => {
     }
   });
 
+  it("calls it today when the reminder is only queued on the day, and sends none once the visit has started", async () => {
+    await confirmed();
+    expect(await sv.sweepSiteVisitWaits(Date.parse("2027-01-06T13:00:00.000Z"))).toBe(2);
+    const [row] = mail("site_visit_reminder");
+    expect(row.subject).toBe("Site visit today: Wed 6 Jan, 10:00–12:00 Central Time");
+    const current = (nowIso: string) => (sharedFakeFirestore as any).runTransaction((tx: any) =>
+      sv.siteVisitEmailIsCurrent(row, tx, () => Date.parse(nowIso))) as Promise<boolean>;
+    expect(await current("2027-01-06T15:59:00.000Z")).toBe(true);
+    expect(await current(T1)).toBe(false);
+    expect(await current("2027-01-07T16:00:00.000Z")).toBe(false);
+  });
+
   it("queues one question per side the day after, with signed yes and no links, and finishes the wait", async () => {
     await confirmed();
     await sv.sweepSiteVisitWaits(REMIND + 1000);
@@ -452,6 +472,26 @@ describe("'Did the visit happen?'", () => {
     expect(await propose(PROPOSAL, AFTER())).toMatchObject({ ok: false, reason: "past" });
     expect(await propose({ ...PROPOSAL, times: ["2027-02-03T16:00:00.000Z"] }, AFTER())).toMatchObject({ ok: true });
     expect(visit()).toMatchObject({ state: "proposed", no: 2 });
+  });
+
+  it("a no from the other side does not undo a yes: the visit stays, and the no is recorded", async () => {
+    for (const [first, second] of [["site", "company"], ["company", "site"]] as const) {
+      state.docs.clear(); await confirmed();
+      expect(await answer(first, "yes")).toMatchObject({ ok: true });
+      const { rev } = visit();
+      expect(await answer(second, "no", { rev })).toMatchObject({ ok: true, stands: true });
+      // The emailed link pressed again says the same: the visit still stands, so it must not say it did not happen.
+      expect(await answer(second, "no", { rev })).toMatchObject({ ok: true, already: true, stands: true });
+      expect(visit()).toMatchObject({ state: "confirmed", rev, happened: { by: first }, answers: { [first]: { a: "yes" }, [second]: { a: "no" } } });
+      expect(visit()).not.toHaveProperty("didNotHappen");
+    }
+  });
+
+  it("the side that alone said yes may still take it back", async () => {
+    await confirmed();
+    await answer("site", "yes");
+    expect(await answer("site", "no")).toMatchObject({ ok: true });
+    expect(visit()).toMatchObject({ state: "cancelled", didNotHappen: true });
   });
 
   it("a link for an earlier revision of the visit is stale", async () => {

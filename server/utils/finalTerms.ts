@@ -39,7 +39,7 @@ import {
 import type { CompanyRecord } from "../../client/src/lib/companyProfiles";
 import { earlierDue, OUTCOME_QUESTIONS_DUE_FIELD } from "./dueSweep";
 import { shiftSharingOf, shiftsOf } from "./deploymentShifts";
-import { latestOutcome } from "./jobOutcomes";
+import { saidNoSinceAgreeing } from "./introductionRecord";
 import { publishedOffersOf } from "./companyOffers";
 import { emailAddressBlocked } from "./email-suppression";
 
@@ -347,7 +347,7 @@ export async function markDeployment(input: { requestId: string; companyId: stri
     const deployment = await agreedDeploymentIn(tx, input);
     if (!deployment.ok) return deployment;
     const { intro, introRef } = deployment;
-    if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
+    if (saidNoSinceAgreeing(intro, input.side)) return { ok: false, reason: "closed" };
     const atIso = markTime(input.date, pressed, deploymentMarksOf(intro))!;
     const showsEnding = agreementShowsEnding(intro);
     const ended = showsEnding ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};

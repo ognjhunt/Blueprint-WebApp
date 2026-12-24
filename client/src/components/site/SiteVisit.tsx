@@ -8,7 +8,8 @@ import {
   VISIT_HAPPENED_QUESTION, VISIT_HAPPENED_YES, VISIT_CHOOSE_ZONE, VISIT_PICK_ZONE, VISIT_RECORD_AHEAD_MS, VISIT_RECORD_PAST_MS, VISIT_ZONE_CHECK_HINT, visitAddDays, VISIT_LENGTHS, VISIT_LENGTH_LABELS, VISIT_MAX_TIMES, VISIT_NAME_MAX, VISIT_NAMES_MAX,
   VISIT_PEOPLE_MAX, VISIT_PEOPLE_MIN, VISIT_RULE_CHOICES, VISIT_RULE_LABELS, VISIT_RULES_SAVED, VISIT_RULES_NOT_SAVED, VISIT_RULES_SETTINGS_LABEL,
   VISIT_RULES_SHARED_LINE, VISIT_TIME_ZONE_HINT, VISIT_ZONE_UNKNOWN_HINT, VISIT_ZONES, SITE_VISIT_REFUSALS, isVisitZone, sanitizeVisitAgreed,
-  sanitizeVisitProposal, sanitizeVisitTimes, type SiteVisitDetails, visitBringInWords, visitCancelledLine, visitDidNotHappenLine, visitInstantInWords, visitLine,
+  sanitizeVisitProposal, sanitizeVisitTimes, VISIT_PROPOSED_PASSED_COMPANY, VISIT_SUGGESTED_PASSED_COMPANY, VISIT_TIMES_PASSED_SITE,
+  visitSuggestedPassedSite, type SiteVisitDetails, visitBringInWords, visitCancelledLine, visitDidNotHappenLine, visitInstantInWords, visitLine,
   visitLocalParts, visitPeopleInWords, visitProposedLine, visitReplacesLine, visitRuleLines, visitWaitingForCompany, visitWaitingForSite, visitWhen,
   visitZonedToUtcIso, type SiteVisitRules, type SiteVisitView, type VisitBring, type VisitLength, type VisitRuleChoice, type VisitZone,
 } from "@/lib/siteVisit";
@@ -196,16 +197,21 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
     </>}
   </div>;
 
-  const proposeButton = (label: string) => reader === "company"
-    && <button type="button" className="site-job-progress-mark" aria-expanded={mode === "propose"} onClick={() => open("propose")}>{label}</button>;
+  // None of the times offered can still be picked: the next step leads, not the times.
+  const offered = view.state === "proposed" ? view.options : view.state === "suggested" ? view.suggested : undefined;
+  const past = new Set(view.past ?? []);
+  const allPassed = !!offered?.length && offered.every(time => past.has(time));
+  const inWords = (time: string) => `${visitInstantInWords(time, shownZone)}${past.has(time) ? " (passed)" : ""}`;
+  const proposeButton = (label: string, lead = false) => reader === "company"
+    && <button type="button" className={lead ? "ms-button" : "site-job-progress-mark"} aria-expanded={mode === "propose"} onClick={() => open("propose")}>{label}</button>;
   const recordButton = (label: string) => <button type="button" className="site-job-progress-mark" aria-expanded={mode === "record"} onClick={() => open("record")}>{label}</button>;
   const cancelButton = () => <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => void send("cancel", {})}>{CANCEL_VISIT_LABEL}</button>;
   // A time confirmed before stands no longer, and calendars still hold it until a new one is confirmed or it is cancelled.
   const replaced = view.replaces
     && <p className="ms-field-hint">{visitReplacesLine(visitWhen(view.replaces.start, view.replaces.lengthMinutes, shownZone))}</p>;
   const timeButtons = (times: readonly string[], action: "pick") => <div className="site-visit-times-buttons">
-    {times.map(time => <button key={time} type="button" className="ms-button" disabled={busy} onClick={() => void send(action, { start: time })}>
-      {visitInstantInWords(time, shownZone)}</button>)}
+    {times.map(time => past.has(time) ? <p key={time} className="ms-field-hint">{inWords(time)}</p>
+      : <button key={time} type="button" className="ms-button" disabled={busy} onClick={() => void send(action, { start: time })}>{inWords(time)}</button>)}
   </div>;
 
   return <section className="site-visit-card" id="site-visit" aria-label={`${SITE_VISIT_HEADING} with ${reader === "site" ? company : "the site"}`}
@@ -222,7 +228,7 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
 
     {view.state === "proposed" && view.options && <>
       {reader === "site" ? <>
-        <p role="status"><strong>{visitProposedLine(company)}</strong></p>
+        <p role="status"><strong>{allPassed ? VISIT_TIMES_PASSED_SITE : visitProposedLine(company)}</strong></p>
         {view.details && <ul className="site-visit-lines">
           <li>{VISIT_LENGTH_LABELS[view.details.lengthMinutes]}</li>
           {visitPeopleInWords(view.details) && <li>{visitPeopleInWords(view.details)}</li>}
@@ -231,25 +237,25 @@ export function VisitPanel({ reader, view, company, press, check, onChanged }: {
         </ul>}
         {timeButtons(view.options, "pick")}
         <div className="site-visit-buttons">
-          <button type="button" className="site-job-progress-mark" aria-expanded={mode === "suggest"} onClick={() => open("suggest")}>{NONE_OF_THESE_LABEL}</button>
+          <button type="button" className={allPassed ? "ms-button" : "site-job-progress-mark"} aria-expanded={mode === "suggest"} onClick={() => open("suggest")}>{NONE_OF_THESE_LABEL}</button>
           {recordButton(AGREED_ALREADY_LABEL)}
           {view.replaces && cancelButton()}
         </div>
       </> : <>
-        <p className="ms-field-hint" role="status">{visitWaitingForSite}</p>
-        <ul className="site-visit-lines">{view.options.map(time => <li key={time}>{visitInstantInWords(time, shownZone)}</li>)}</ul>
-        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL)}{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
+        <p className="ms-field-hint" role="status">{allPassed ? VISIT_PROPOSED_PASSED_COMPANY : visitWaitingForSite}</p>
+        <ul className="site-visit-lines">{view.options.map(time => <li key={time}>{inWords(time)}</li>)}</ul>
+        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL, allPassed)}{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
       </>}
     </>}
 
     {view.state === "suggested" && view.suggested && <>
       {reader === "company" ? <>
-        <p role="status"><strong>The site suggested these times. Pick one.</strong></p>
+        <p role="status"><strong>{allPassed ? VISIT_SUGGESTED_PASSED_COMPANY : "The site suggested these times. Pick one."}</strong></p>
         {timeButtons(view.suggested, "pick")}
-        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL)}{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
+        <div className="site-visit-buttons">{proposeButton(PROPOSE_VISIT_AGAIN_LABEL, allPassed)}{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
       </> : <>
-        <p className="ms-field-hint" role="status">{visitWaitingForCompany(company)}</p>
-        <ul className="site-visit-lines">{view.suggested.map(time => <li key={time}>{visitInstantInWords(time, shownZone)}</li>)}</ul>
+        <p className="ms-field-hint" role="status">{allPassed ? visitSuggestedPassedSite(company) : visitWaitingForCompany(company)}</p>
+        <ul className="site-visit-lines">{view.suggested.map(time => <li key={time}>{inWords(time)}</li>)}</ul>
         <div className="site-visit-buttons">{recordButton(AGREED_ALREADY_LABEL)}{view.replaces && cancelButton()}</div>
       </>}
     </>}

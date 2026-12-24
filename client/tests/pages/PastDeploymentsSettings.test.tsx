@@ -113,4 +113,26 @@ describe("the company's past deployments page", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(sentBody()).toEqual({ entries: [ENTRY] });
   });
+
+  it.each([["adds a line", "Moved totes."], ["leaves it blank over the new year", ""]])(
+    "takes the year the form filled in just after a local new year: %s", async (_label, line) => {
+      const zone = process.env.TZ;
+      process.env.TZ = "Europe/Berlin";
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(line ? "2026-12-31T23:30:00.000Z" : "2026-12-31T22:30:00.000Z") });
+      try {
+        fetchMock.mockResolvedValueOnce(answer({ page: true, slug: SLUG, entries: [ENTRY] }));
+        render(<PastDeploymentsSettings />);
+        const form = await screen.findByRole("form", { name: "Past deployments" });
+        fireEvent.click(within(form).getByRole("button", { name: "Add a past deployment" }));
+        const added = within(form).getByRole("group", { name: "Past deployment 2" });
+        if (line) fireEvent.change(within(added).getByRole("textbox", { name: "One line about the work" }), { target: { value: line } });
+        // The blank row was added at 23:30 on 31 December and is saved after midnight.
+        else vi.setSystemTime(new Date("2026-12-31T23:30:00.000Z"));
+        fetchMock.mockResolvedValueOnce(answer({ ok: true, view: { page: true, slug: SLUG, entries: [ENTRY] } }));
+        fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        expect(sentBody().entries.map((entry: { year: number }) => entry.year)).toEqual(line ? [2025, 2027] : [2025]);
+        if (line) expect(Object.keys(sentBody().entries[1])).not.toContain("addedYear");
+      } finally { vi.useRealTimers(); process.env.TZ = zone; if (zone === undefined) delete process.env.TZ; }
+    });
 });

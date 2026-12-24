@@ -937,19 +937,31 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const offerRead = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // The terms of the offer behind this job (the site's request, or the offer that fits), which the page already shows above.
+  const jobTerms = page.pilotRequest?.terms ?? page.pilotOfferFit?.terms;
   useEffect(() => {
     if (!applying || offerRead.current) return;
     offerRead.current = true;
-    (async () => {
-      const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(user) });
-      const terms = response.ok ? (await response.json().catch(() => null))?.offer : null;
-      if (!mounted.current || terms?.published !== true) return;
+    const take = (terms: { earliestStart?: string; afterPilot?: string } | undefined) => {
       // Each on its own: an offer need not state when it can start.
-      const chargeModel = (CHARGE_MODELS as readonly string[]).includes(terms.terms?.afterPilot) ? terms.terms.afterPilot : undefined;
-      const startWindow = (COMPANY_START_WINDOWS as readonly string[]).includes(terms.terms?.earliestStart) ? terms.terms.earliestStart : undefined;
+      const chargeModel = (CHARGE_MODELS as readonly string[]).includes(terms?.afterPilot ?? "") ? terms!.afterPilot as ChargeModel : undefined;
+      const startWindow = (COMPANY_START_WINDOWS as readonly string[]).includes(terms?.earliestStart ?? "") ? terms!.earliestStart as CompanyStartWindow : undefined;
       if (chargeModel || startWindow) setOfferTerms({ chargeModel, startWindow });
+    };
+    if (jobTerms) { take(jobTerms); return; }
+    (async () => {
+      const read = async (query: string) => {
+        const response = await fetch(`/api/site-worlds/pilot-offer${query}`, { headers: await withFirebaseAuthHeaders(user) });
+        return response.ok ? response.json().catch(() => null) : null;
+      };
+      const first = await read("");
+      // With no offer fitting this job, only a single published offer says which terms to start from.
+      const published = (first?.offers as Array<{ index: number; published: boolean }> | undefined)?.filter(line => line.published);
+      if (published && published.length !== 1) return;
+      const offer = published && published[0].index !== 1 ? (await read(`?offer=${published[0].index}`))?.offer : first?.offer;
+      if (mounted.current && offer?.published === true) take(offer.terms);
     })().catch(() => undefined);
-  }, [applying, user]);
+  }, [applying, user, jobTerms]);
   useEffect(() => {
     if (filledFromOffer.current || !offerTerms || !applying) return;
     filledFromOffer.current = true;

@@ -79,11 +79,13 @@ function WorkspaceSettings() {
             defaultValue={query.data?.profile.name}
           />
         </Field>
-        <Field label={robot ? "Company" : "Business name"}>
+        <Field label={robot ? "Company" : "Business name"}
+          hint={robot ? "This is the name sites see. To change it, write to hello@tryblueprint.io." : undefined}>
           <input
             name="organization"
             autoComplete="organization"
             required
+            readOnly={robot}
             maxLength={160}
             defaultValue={query.data?.profile.organization}
           />

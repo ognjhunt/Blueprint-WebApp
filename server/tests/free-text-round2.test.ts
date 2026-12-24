@@ -212,3 +212,12 @@ describe("a company's name, website and estimate carry no contact detail to the 
       expect(applicationSchema.safeParse({ name: "Ada", email: "ada@zed.example", company: "Zed Robotics", website }).success, website).toBe(true);
   });
 });
+
+describe("a refused email address on the application", () => {
+  const form = { name: "Bo", company: "Acme Robotics", website: "acme.example" };
+
+  it.each(["bob@acme", "bob@m\u00fcller.de", "bob"])("is named: %s", email => {
+    const parsed = applicationSchema.safeParse({ ...form, email });
+    expect(applicationRefusal(parsed.error!.issues)).toBe("Enter a valid email address, such as name@example.com.");
+  });
+});
