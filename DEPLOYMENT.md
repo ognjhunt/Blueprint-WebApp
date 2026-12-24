@@ -39,6 +39,11 @@ The rollback helper creates non-destructive revert commits, merged pull requests
 
 Prefer a fix forward over a rollback to a release from before 2026-12-24. On that older code, anyone who accepted the Terms and Privacy dated 2027-01-02.1 has to accept again, a page opened before the rollback has to be reloaded before it can post or sign up, and links in job-update emails sent in the last day stop working. After going forward again, delete the document `automationCursors/unpublished_video_due_backfill` once, so that a video uploaded on the older code and never sent on is still noticed.
 
+Simulation is switched off in code (`SIMULATION_ENABLED` in `client/src/lib/simulationRequest.ts`, 2026-12-24). Before a rollback past that switch, or before turning it on again:
+
+- Nothing it stopped starts again by itself, and those jobs would then tell their site that the simulation failed. List the `taskEvaluationSceneIntakes` whose `blocker` is `simulation_switched_off` and the jobs whose preparation ended as `budget_exhausted` while it was off, and decide for each.
+- The older code does not know the pictures kept at `taskThumbnails/{job}.simulation_render`, so a withdrawal it handles leaves them stored. After a rollback, delete the ones whose job is withdrawn.
+
 - Client build: Vite (`dist/public`)
 - Server build: esbuild bundle from `server/index.ts` (`dist/index.js`)
 - Runtime start command:
