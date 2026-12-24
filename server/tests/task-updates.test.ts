@@ -1673,3 +1673,46 @@ it("lets an offer that did arrive be accepted after the welcome failed", async (
   expect(record()[1].welcomeFailed).toBeFalsy();
   expect((await post("introduction", { requestIntroduction: true, token: access.editToken, version: access.offer.version })).status).toBe(200);
 });
+
+/** A waitlisted request with one delivered offer, opened from its inbox link. */
+async function offered(signup: UpdateRequest = { ...waitlist, details: { notes: "Fragile cartons" } }) {
+  await post("waitlist", { request: signup });
+  const id = record()[0].split("/")[1];
+  publish();
+  const draft = await reviewChange(id, { offer: slug });
+  await reviewChange(id, { offer: slug }, draft!.preview, "staff");
+  const access = (await post("open-edit", { token: editLink() })).body;
+  const answers = { token: access.editToken, city: access.city, state: access.state,
+    criterion: access.criterion, details: access.details };
+  return { id, access, answers };
+}
+const press = (access: any) => post("introduction", { requestIntroduction: true, token: access.editToken, version: access.offer.version });
+
+it("changes nothing when the same answers are saved again", async () => {
+  const { id, access, answers } = await offered();
+  const { qualifyUpdate } = await import("../utils/taskUpdates");
+  const [{ version }] = (await reviewUpdates({})).rows;
+  expect(await qualifyUpdate(id, version, { stage: "qualified", reason: "confirmed", responsibility: "confirmed",
+    evidence: ["item", "recurring", "volume", "workflow"], facility: "FS-1111222233334444", mechanism: "arm",
+    gain: "plan", horizon: "near", constraintsChecked: true })).toBeTruthy();
+  const before = record()[1];
+  const saved = await post("details", answers);
+  expect(saved.body).toEqual({ ok: true, changed: false });
+  expect(record()[1]).toEqual(before);
+  expect((await press(access)).status).toBe(200);
+});
+
+it("lets staff review and send an unanswered offer again after the answers change, and only then", async () => {
+  const { id, access, answers } = await offered();
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  const saved = await post("details", { ...answers, details: { notes: "Sturdy cartons" } });
+  expect(saved.body).toEqual({ ok: true, changed: true });
+  expect((await press(access)).status).toBe(409);
+  const draft = await reviewChange(id, { offer: slug });
+  expect(draft?.text).toContain("Example Robotics");
+  expect(await reviewChange(id, { offer: slug }, draft!.preview, "staff")).toBeTruthy();
+  const fresh = (await post("open-edit", { token: editLink() })).body;
+  expect(fresh.offer.company).toBe("Example Robotics");
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  expect((await press(fresh)).status).toBe(200);
+});

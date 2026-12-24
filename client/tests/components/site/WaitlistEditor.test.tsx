@@ -106,3 +106,16 @@ it("waits for a separate explicit introduction press after opening the inbox lin
   expect(screen.getByText("write to Fullshift").getAttribute("href")).toContain("FS-ABC");
   expect(screen.queryByText("Ask to meet")).toBeNull();
 });
+
+it.each([false, true])("keeps the offer on the page unless saving changed the answers (changed: %s)", async changed => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+    kind: "packing_kitting", task: "Pack mixed orders", editToken,
+    offer: { company: "Test Robotics", slug: "example", version: "reviewed", summary: "Public trial terms" },
+  }))).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, changed }))));
+  render(<WaitlistEditor token={token} />);
+  fireEvent.click(screen.getByText("Open saved answers"));
+  fireEvent.click(await screen.findByRole("button", { name: "Save details" }));
+  expect(await screen.findByText(/Your answers were saved\./)).toBeInTheDocument();
+  expect(screen.queryByText("Ask to meet") === null).toBe(changed);
+  expect(screen.queryByText(/earlier offer no longer applies/) !== null).toBe(changed);
+});

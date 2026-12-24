@@ -67,7 +67,7 @@ type RecordData = {
   returnedAt?: number;
   updates?: { key: string; at: number; channel: DispatchChoice["channel"] }[];
   researchFailed?: string[];
-  invitation?: { sealed: RecordData["sealed"]; revision: string };
+  invitation?: { sealed: RecordData["sealed"]; revision: string; key?: string };
   milestones?: { stage: Milestone; at: number; by?: string }[];
   reportLink?: { hash: string; until: number };
   internalTest?: true;
@@ -401,6 +401,8 @@ export async function editMatch(token: string, changes: Pick<UpdateRequest, "det
     const nextCity = changes.city === undefined ? city : changes.city ?? undefined;
     // The new answers passed today's rules on arrival. The words saved earlier are not judged again.
     const next = storedRequest.parse({ ...original, ...changes, city: nextCity });
+    // Saving the same answers changes nothing: the staff review and any offer still stand.
+    if (digest(next) === digest(await unseal(ref.id, row))) return "unchanged" as const;
     if (next.criterion?.barrier === "coverage" && !next.state) return false;
     if (await isEmailSuppressed(next.email, "optional_updates", tx)) return false;
     const sealed = await encryptBoundFieldValue(JSON.stringify(next), collection + "/" + ref.id);
@@ -600,7 +602,10 @@ function markSent(row: Subscription, key: string, link?: ReviewLink) {
 async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: RecordData, request: UpdateRequest, change: Change) {
   if (!active(row) || (row.milestones?.length && "offer" in change && !change.plain)) return null;
   const update = await readChange(tx, request, signupAt(row), change);
-  if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
+  if (!update || row.failed?.includes(update.key)) return null;
+  // Once, never twice. An unanswered offer the person's own edit ended may be reviewed and sent again.
+  const ended = !row.milestones?.length && row.invitation?.key === update.key && row.invitation.revision !== (row.matchRevision ?? "");
+  if (row.sent.includes(update.key) && !ended) return null;
   const subject = subjectFor(request);
   const text = update.text;
   return { subject, text, company: "company" in update ? update.company : undefined, summary:"summary" in update ? update.summary : undefined, key: update.key, preview: digest([id, row.nonce, update, subject, ...(row.matchRevision ? [row.matchRevision] : [])]) };
@@ -629,7 +634,7 @@ export async function reviewChange(id: string, change: Change, approval?: string
         const access = reportAccess(id, now);
         reportLink = access.link;
         invitation = { sealed: await encryptBoundFieldValue(JSON.stringify({ change, preview, company: update.company }), collection + "/" + id + "/invitation"),
-          revision: row.matchRevision ?? "" };
+          revision: row.matchRevision ?? "", key: update.key };
         if (!update.company || !update.summary) return null;
         design = { note:{type:"offer",company:update.company,summary:update.summary,url:appOrigin()+"/companies/"+change.offer},
           access:access.url,stop:stopCode(id,row.nonce) };

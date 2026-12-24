@@ -361,8 +361,10 @@ A provider-accepted email cannot be recalled.
 Local availability requires a state. Earlier requests missing it remain deletable
 and cannot trigger a coverage alert. Different tasks in the same category can
 receive separate codes. A duplicate waitlist submission leaves existing answers and preferences unchanged. A legacy code submission only changes the saved request after successful verification.
-Changing the answers starts a new review period and keeps the sent history.
-An unchanged repeat preserves the original verification and expiration dates.
+Changing the answers starts a new review period and keeps the sent history. An
+offer the person has not answered can then be reviewed and sent to them again.
+Saving or repeating the same answers changes nothing: the review, any offer and
+the original verification and expiration dates are preserved.
 
 A legacy challenge expires within 24 hours. Waitlist and verified requests expire after 365 days.
 The web process removes expired records every minute in bounded batches.

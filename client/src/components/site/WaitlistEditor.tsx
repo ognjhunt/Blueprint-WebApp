@@ -107,8 +107,11 @@ export function WaitlistEditor({ token }: { token: string }) {
       }
       if (response.status === 400) return setError("Check your answers and try again.");
       if (!response.ok) throw new Error();
-      setAnswers({ ...answers, offer: undefined });
-      setMessage("Your answers were saved.");
+      const { changed } = await response.json().catch(() => ({}));
+      // An offer is checked against the answers, so only a change to them ends it. A meeting already asked for stands.
+      const ended = changed !== false && !!answers.offer && !answers.offer.stage;
+      setAnswers({ ...answers, offer: ended ? undefined : answers.offer });
+      setMessage(ended ? "Your answers were saved. The earlier offer no longer applies to them." : "Your answers were saved.");
     } catch {
       setError("We couldn’t confirm that your answers were saved. Try again.");
     } finally {

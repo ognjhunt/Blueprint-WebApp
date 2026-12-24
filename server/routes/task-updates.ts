@@ -85,7 +85,7 @@ router.post("/verify", handle(async (req, res) => {
 router.post("/details", handle(async (req, res) => {
   const { token, ...changes } = editSchema.parse(req.body);
   const ok = await editMatch(token, changes);
-  res.status(ok ? 200 : 409).json({ ok });
+  res.status(ok ? 200 : 409).json(ok ? { ok: true, changed: ok !== "unchanged" } : { ok: false });
 }));
 router.post("/match", handle(async (req, res) => {
   const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
