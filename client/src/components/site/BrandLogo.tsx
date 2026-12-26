@@ -45,7 +45,7 @@ function useBrandMotion(motion: boolean) {
       // tab unmarked, so a later home page may try again.
       let BrandMotion: Overlay | null;
       try {
-        ({ BrandMotion } = await import("./BrandMotion"));
+        ({ BrandMotion } = await import("./BrandMotion.tsx"));
       } catch {
         return;
       }
