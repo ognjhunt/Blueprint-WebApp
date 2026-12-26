@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 /**
  * Package C1, in the browser, with the operator QA sign-in (`VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH=1`, as
@@ -29,6 +30,41 @@ async function blockOutside(page: Page): Promise<string[]> {
   });
   return errors;
 }
+
+test("staff can review a task before downloading it and save only a stop for a closed job", async ({ page }, info) => {
+  const errors = await blockOutside(page);
+  let held = false;
+  let reads = 0;
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/csrf") return route.fulfill({ json: { csrfToken: "fixture" } });
+    if (path === `/api/admin/jobs/${JOB}` && route.request().method() === "GET") {
+      reads++;
+      return route.fulfill({ json: held
+        ? { ...detail, standing: { ...detail.standing, phase: "ended_by_site", phrase: "Stopped by the site" } }
+        : detail });
+    }
+    return route.fulfill({ status: 503, json: { error: "Only the selected job is available." } });
+  });
+  const save = async (label: string, name: string) => {
+    const before = reads;
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: label }).click()]);
+    expect(reads).toBeGreaterThan(before);
+    const path = info.outputPath(name);
+    await download.saveAs(path);
+    return JSON.parse(await readFile(path, "utf8"));
+  };
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.goto(`/admin/jobs?job=${JOB}`);
+  await page.getByRole("button", { name: "Prepare task for internal use" }).click();
+  await page.getByRole("textbox", { name: /Task to save/ }).fill("Stack cartons.");
+  expect(await save("Download task", "task.json")).toEqual({ requestId: JOB, sentence: "Stack cartons." });
+  held = true;
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Download stop notice" })).toBeVisible();
+  expect(await save("Download stop notice", "stop.json")).toEqual({ requestId: JOB, phase: "on_hold" });
+  expect(errors).toEqual([]);
+});
 
 test("the operator sees the sends and answers on record and stops showing the job with a reason, on the job's Deployment companies panel", async ({ page }) => {
   const errors = await blockOutside(page);

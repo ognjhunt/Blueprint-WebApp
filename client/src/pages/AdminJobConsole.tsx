@@ -7,6 +7,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 
 import { BareBack, BareButton, BareLead, BareMenu, BareNotice, BareRows, BareScreen } from "@/components/bare/Bare";
 import { JobCompaniesConsole } from "@/components/admin/JobCompaniesConsole";
+import { JobDownload, jobDownloadKind } from "@/components/admin/JobDownload";
 import { AccountDeletionQueue } from "@/components/admin/AccountDeletionQueue";
 import { JobDashboard } from "@/components/admin/JobDashboard";
 import { HeadlineThree } from "@/components/admin/MarketplaceNumbers";
@@ -270,6 +271,7 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
       <StaffTool id={`${requestId}:companies`} label="Deployment companies">{() => <JobCompaniesConsole requestId={requestId} currentUser={api.currentUser}
         // A hold changes the sharing line, the stops and the events above: read them again.
         onChanged={() => void queryClient.invalidateQueries({ queryKey: ["admin-job-console", "detail", requestId] })} />}</StaffTool> }]} />}
+    {!detail.error && <JobDownload key={JSON.stringify([data.requestId, jobDownloadKind(data), job.sentence])} detail={data} />}
   </>;
 }
 
