@@ -109,7 +109,7 @@ describe("the header's animation", () => {
     const record = (reason: unknown) => { unhandled.push(reason); };
     process.on("unhandledRejection", record);
     // A network drop, or a tab left open across a deploy: the chunk is not there.
-    vi.doMock("@/components/site/BrandMotion", () => { throw new Error("Failed to fetch dynamically imported module"); });
+    vi.doMock("@/components/site/BrandMotion.tsx", () => { throw new Error("Failed to fetch dynamically imported module"); });
     try {
       const { container } = render(<BrandLogo motion />);
       await settle();
@@ -122,7 +122,7 @@ describe("the header's animation", () => {
       expect(window.sessionStorage.getItem(BRAND_MOTION_PLAYED_KEY)).toBeNull();
       expect(unhandled).toEqual([]);
     } finally {
-      vi.doUnmock("@/components/site/BrandMotion");
+      vi.doUnmock("@/components/site/BrandMotion.tsx");
       process.off("unhandledRejection", record);
     }
   });

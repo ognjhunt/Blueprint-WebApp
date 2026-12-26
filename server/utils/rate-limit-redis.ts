@@ -19,22 +19,24 @@ function commandTimeoutMs() {
  * `isRedisCommandReady()` / use the fail-open store below, which never wait
  * on a disconnected or slow Redis.
  */
-const rateLimitRedisClient: RedisClientType | null =
-  rateLimitRedisUrl && process.env.NODE_ENV === "production"
-    ? createClient({ url: rateLimitRedisUrl, socket: { connectTimeout: 5_000 } })
-    : null;
+let rateLimitRedisClient: RedisClientType | null = null;
 
-if (rateLimitRedisClient) {
-  rateLimitRedisClient.on("error", (error) => {
+// The worker imports the site-link email rules for message validation. It doesn't
+// serve HTTP requests. Open a shared socket only when a limiter actually asks for it.
+export function getRateLimitRedisClient(): RedisClientType | null {
+  if (rateLimitRedisClient || !rateLimitRedisUrl || process.env.NODE_ENV !== "production") {
+    return rateLimitRedisClient;
+  }
+  const client: RedisClientType = createClient({ url: rateLimitRedisUrl, socket: { connectTimeout: 5_000 } });
+  rateLimitRedisClient = client;
+  client.on("error", (error) => {
     logger.warn({ error }, "Redis rate limit store error");
   });
-  void rateLimitRedisClient.connect().catch((error) => {
+  void client.connect().catch((error) => {
     logger.error({ error }, "Redis rate limit store could not connect; rate limits fail open");
   });
+  return client;
 }
-
-export const getRateLimitRedisClient = (): RedisClientType | null =>
-  rateLimitRedisClient;
 
 /** True only while the shared client can answer now (not queued for reconnect). */
 export function isRedisCommandReady(client: { isReady?: boolean } | null | undefined = rateLimitRedisClient): boolean {
@@ -135,11 +137,13 @@ export function createFailOpenRateLimitStore(options: {
   };
 }
 
-export const createRateLimitRedisStore = (prefix: string): Store | undefined =>
-  rateLimitRedisClient
+export const createRateLimitRedisStore = (prefix: string): Store | undefined => {
+  const client = getRateLimitRedisClient();
+  return client
     ? createFailOpenRateLimitStore({
-        sendCommand: (...args: string[]) => rateLimitRedisClient.sendCommand(args),
+        sendCommand: (...args: string[]) => client.sendCommand(args),
         prefix,
-        isReady: () => rateLimitRedisClient.isReady,
+        isReady: () => client.isReady,
       })
     : undefined;
+};

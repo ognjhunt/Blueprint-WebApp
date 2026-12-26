@@ -385,6 +385,74 @@ describe("a job's page", () => {
     expect(screen.queryByRole("button", { name: "Download the simulation package" })).not.toBeInTheDocument();
   });
 
+  describe("a private download for staff", () => {
+    const ready: AdminJobDetail = { ...siteJob, stops: [], job: { ...siteJob.job,
+      sentence: "Pack the cartons at Dock 4.", siteCompany: { line: "staff notes", atIso: null,
+        looksOperating: true, placeMatches: "yes" } } };
+    function open(value: AdminJobDetail) {
+      const createObjectURL = vi.fn((_file: Blob) => "blob:task");
+      vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+      fetchMock.mockImplementation(async () => json(value));
+      window.history.replaceState(null, "", "/admin/jobs?job=job-a");
+      renderPage();
+      return { click, createObjectURL };
+    }
+
+    it("rechecks the job and saves only its reference and staff-reviewed task", async () => {
+      const { click, createObjectURL } = open(ready);
+      fireEvent.click(await screen.findByRole("button", { name: "Prepare task for internal use" }));
+      const task = screen.getByRole("textbox", { name: /Task to save/ });
+      expect(task).toHaveValue(ready.job.sentence);
+      fireEvent.change(task, { target: { value: "  Pack cartons. " } });
+      fireEvent.click(screen.getByRole("button", { name: "Download task" }));
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      const reads = fetchMock.mock.calls.filter(([path]) => path === "/api/admin/jobs/job-a");
+      expect(reads).toHaveLength(2);
+      expect(reads[1][1].headers).toMatchObject({ Authorization: "Bearer token" });
+      expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe("job-job-a.json");
+      const payload = await createObjectURL.mock.calls[0][0].text();
+      expect(JSON.parse(payload)).toEqual({ requestId: "job-a", sentence: "Pack cartons." });
+    });
+
+    it.each([
+      [siteJob, { phase: "on_hold" }],
+      [{ ...ready, standing: { ...ready.standing, phase: "ended_by_site" } }, { phase: "on_hold" }],
+      [{ ...ready, job: { ...ready.job, emailStopped: true } }, { emailStopped: true }],
+    ] as const)("keeps the sentence out of a stop file %#", async (detail, stop) => {
+      const { click, createObjectURL } = open(detail);
+      fireEvent.click(await screen.findByRole("button", { name: "Download stop notice" }));
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(await createObjectURL.mock.calls[0][0].text())).toEqual({ requestId: "job-a", ...stop });
+    });
+
+    it.each([
+      { ...ready, job: { ...ready.job, drafted: true } },
+      { ...ready, standing: { ...ready.standing, phase: null } },
+      { ...ready, standing: { ...ready.standing, phase: "waiting_on_site" as const } },
+    ])("omits unconfirmed or unreadable tasks %#", async (detail) => {
+      open(detail);
+      await screen.findByText("Job job-a");
+      expect(screen.queryByText("Prepare task for internal use")).toBeNull();
+      expect(screen.queryByText("Download stop notice")).toBeNull();
+    });
+
+    it.each([
+      () => json(siteJob),
+      () => json({ ...ready, job: { ...ready.job, sentence: "This task has changed." } }),
+      () => json(testJob),
+      () => json({ error: "unavailable" }, 403),
+    ])("cancels a stale download when the latest read changed or failed %#", async (next) => {
+      const { click, createObjectURL } = open(ready);
+      fireEvent.click(await screen.findByRole("button", { name: "Prepare task for internal use" }));
+      fetchMock.mockImplementation(async () => next());
+      fireEvent.click(screen.getByRole("button", { name: "Download task" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/job changed|Could not verify/);
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(click).not.toHaveBeenCalled();
+    });
+  });
+
   it("downloads the simulation package with the admin's sign-in once one is ready", async () => {
     const zip = "/api/admin/jobs/job-t/simulation.zip";
     const createObjectURL = vi.fn(() => "blob:package");
