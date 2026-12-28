@@ -10,9 +10,12 @@ import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDr
 import { homeJobCheck } from "@/lib/jobLink";
 import { JOB_EXAMPLES, MORE_TYPED_STARTERS, fullerTypedExample, parcelStarter, shelfStarter } from "@/lib/jobExamples";
 import { JOB_DETAIL_FIELDS } from "@/lib/jobDetails";
+import { SAMPLE_ANSWERS, sampleForExample, sampleHeadline, sampleJob, sampleText } from "@/lib/sampleAnswers";
 
 const sent = vi.hoisted(() => ({ videos: [] as string[] }));
 const posting = vi.hoisted(() => ({ open: true }));
+const measured = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/visitMetrics", async (original) => ({ ...(await original<typeof import("@/lib/visitMetrics")>()), measure: measured }));
 vi.mock("@/lib/client-env", async (original) => ({ ...(await original<typeof import("@/lib/client-env")>()),
   get POSTING_OPEN() { return posting.open; } }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: null, loading: false }) }));
@@ -178,6 +181,8 @@ it("previews a Tab-only example and holds its video until a real edit and check"
   expect(document.querySelector(".dj-job-visual img")).toBeNull();
   expect(checks()).toEqual([]);
   expect(sent.videos).toEqual([]);
+  expect(screen.getByRole("button", { name: "Check my own job" })).toBeEnabled();
+  expect(screen.getByText("Email me when there’s a match").closest("summary")).toHaveClass("dj-result-secondary");
   await press("Edit job");
   const edited = words + " Our parts weigh 2 pounds.";
   fireEvent.change(box(), { target: { value: edited } });
@@ -197,24 +202,112 @@ it("checks independently entered words even if they match a rotating starter", a
   expect(document.querySelector(".dj-result-nav .dj-example-label")).toBeNull();
 });
 
+// Owner, 2026-12-28: an untouched example's result is the answer the home card shows for it, not "No offers".
 it.each([
-  [shelfStarter, "pick_and_place", "Pick boxes from shelves"],
-  [parcelStarter, "sorting", "Feed parcels onto a sorter"],
-] as const)("keeps the %s example on its physical step until the visitor edits it", async (starter, kind, heading) => {
+  [JOB_EXAMPLES[0], "packing_kitting", "pack"],
+  [shelfStarter, "pick_and_place", "pick"],
+  [parcelStarter, "sorting", "parcels"],
+] as const)("shows the %s example's job and answer, and keeps it until the visitor edits it", async (starter, kind, sampleKey) => {
   const words = fullerTypedExample(starter.starter);
+  const sample = SAMPLE_ANSWERS[sampleKey];
   handOver(words);
   await open();
-  expect(screen.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: sampleHeadline(sample) })).toBeVisible();
+  expect(screen.getByText(`“${sampleJob(sample)}”`)).toBeVisible();
+  expect(screen.getByText(sampleText(sample))).toBeVisible();
+  expect(document.querySelector(".dj-result-nav .dj-example-label")).toHaveTextContent("Example");
+  expect(screen.getByRole("button", { name: "Check my own job" })).toBeEnabled();
+  expect(screen.getByText("Email me when there’s a match").closest("summary")).toHaveClass("dj-result-secondary");
   await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/public/job-offers?kind=" + kind));
+  expect(screen.queryByRole("heading", { name: /No offers|No confirmed match|Availability|Checking offers/ })).toBeNull();
   expect(checks()).toEqual([]);
   await press("Edit job");
   const ownWords = words + " We do 300 per shift.";
   fireEvent.change(box(), { target: { value: ownWords } });
   await settle();
-  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  expect(screen.queryByRole("heading", { name: sampleHeadline(sample) })).toBeNull();
   expect(checks()).toEqual([]);
   await press("Check my job");
   expect(checks()).toEqual([ownWords]);
+});
+
+it("shows the email button while an example's offers are still loading", async () => {
+  fetchMock.mockImplementation((url: string) => url.startsWith("/api/public/job-offers") ? new Promise(() => {})
+    : Promise.resolve({ ok: true, status: 200, json: async () => ({ features: [], rows: [], listings: [] }) }));
+  handOver(fullerTypedExample(JOB_EXAMPLES[0].starter));
+  await open();
+  expect(screen.getByText("Email me when there’s a match")).toBeVisible();
+});
+
+it("keeps an example's offers quiet and under its two buttons", async () => {
+  const company = { slug: "c-12345678901234567890", name: "Fixture Packing", robots: ["arm"], pastWorkOfKind: 0,
+    offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+      terms: { sitePays: { kind: "by_robot", setUp: 200 }, fleet: [{ kind: "arm", rates: { hour: 18 } }],
+        itemsPerHour: 60, siteProvides: [], afterPilot: "subscription" } } };
+  fetchMock.mockImplementation(async (url: string) => ({ ok: true, status: 200,
+    json: async () => url.startsWith("/api/public/job-offers") ? { companies: [company] } : { features: [], rows: [], listings: [] } }));
+  handOver(fullerTypedExample(JOB_EXAMPLES[0].starter));
+  await open();
+  await waitFor(() => expect(screen.getByText("View offer")).toBeVisible());
+  expect(screen.getByText("View offer").closest("summary")).toHaveClass("dj-result-secondary");
+  expect(screen.queryByRole("region", { name: "Availability" })).toBeNull();
+  const solid = document.querySelectorAll(".dj-result-button");
+  expect(solid).toHaveLength(1);
+  expect(solid[0]).toHaveTextContent("Check my own job");
+  const updates = document.querySelector(".dj-result-updates")!;
+  expect(updates.compareDocumentPosition(document.querySelector(".dj-offer-view")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+// There is no clip of sorting returns into bins, and the parcel clip is a different job.
+it("shows no picture for the sort example", async () => {
+  const words = fullerTypedExample(JOB_EXAMPLES.find(example => example.key === "sort")!.starter);
+  expect(sampleForExample(words)).toBe(SAMPLE_ANSWERS.sort);
+  handOver(words);
+  await open();
+  expect(screen.getByRole("heading", { level: 1, name: sampleHeadline(SAMPLE_ANSWERS.sort) })).toBeVisible();
+  expect(document.querySelector(".dj-job-visual")).toBeNull();
+});
+
+it("keeps a paid ad's tags in the address after Check my own job", async () => {
+  const tags = "?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=120252725164200564";
+  window.history.replaceState(homeJobCheck(fullerTypedExample(JOB_EXAMPLES[0].starter)), "", "/post" + tags);
+  await open();
+  await press("Check my own job");
+  expect(window.location.pathname + window.location.search).toBe("/post" + tags);
+});
+
+it("empties the box for the visitor's own job, keeps their outreach link, and a reload brings no example back", async () => {
+  window.__jobEmailLink = { token: "made-up-link", until: Date.now() + 60_000 };
+  try {
+    handOver(fullerTypedExample(JOB_EXAMPLES[0].starter));
+    const view = await open();
+    vi.mocked(window.scrollTo).mockClear();
+    await press("Check my own job");
+    // The empty editor is shorter than the example's page: from the bottom, focus alone leaves the box's label above the screen.
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(box()).toHaveValue("");
+    expect(box()).toBeVisible();
+    expect(box()).toHaveFocus();
+    expect(document.querySelector(".dj-example-label")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check my own job" })).toBeNull();
+    expect(window.__jobEmailLink?.token).toBe("made-up-link");
+    expect(window.history.state?.bpJob).toBeUndefined();
+    view.unmount();
+    await open();
+    expect(box()).toHaveValue("");
+    expect(text()).not.toContain(SAMPLE_ANSWERS.pack.work);
+    expect(checks()).toEqual([]);
+  } finally { delete window.__jobEmailLink; }
+});
+
+it("does not count an example button on this page as typing, and counts the visitor's own words", async () => {
+  await open();
+  measured.mockClear();
+  await press(JOB_EXAMPLES[0].title);
+  expect(box()).not.toHaveValue("");
+  expect(measured).not.toHaveBeenCalledWith("job_typing");
+  fireEvent.input(box(), { target: { value: "We box candles by hand." } });
+  expect(measured).toHaveBeenCalledWith("job_typing");
 });
 
 it("checks the home words alone when the draft also holds answers, and sends the video", async () => {

@@ -27,6 +27,7 @@
  * at `*Previous.tsx`, Terms 2026-12-16.1 at `TermsOlder.tsx`, Privacy 2026-12-23.1 at `PrivacyOlder.tsx`, Terms 2026-11-12.1
  * at `TermsPrimeval.tsx`, Privacy 2026-11-12.2 at `PrivacyArchaic.tsx`).
  * Privacy 2027-01-02.2 moves no page: 2027-01-02.1 never took effect and is kept at `PrivacyAnnouncedLocation.tsx`.
+ * Privacy 2026-12-28.1 moves none either: 2027-01-02.2 never took effect and is kept at `PrivacyAnnouncedVideo.tsx`.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -37,6 +38,7 @@ import { describe, expect, it } from "vitest";
 import Terms, { COMPANY_USE_SENTENCE, LIBRARY_MODEL_SENTENCE, OTHER_JOBS_SENTENCE, REPLACEMENT_SENTENCE, termsSections } from "@/pages/Terms";
 import Privacy, { betaRetentionSchedule, capturePrivacyAnnex, privacyPolicySections, privacySubprocessorCategories, rolePrivacyAnnex } from "@/pages/Privacy";
 import PrivacyAnnouncedLocation from "@/pages/PrivacyAnnouncedLocation";
+import PrivacyAnnouncedVideo from "@/pages/PrivacyAnnouncedVideo";
 import PrivacyPrevious from "@/pages/PrivacyPrevious";
 import PrivacyOlder from "@/pages/PrivacyOlder";
 import PrivacyFormer from "@/pages/PrivacyFormer";
@@ -72,7 +74,7 @@ import {
   DEFUNCT_PRIVACY_VERSION, DEFUNCT_TERMS_VERSION, ANTIQUATED_TERMS_VERSION, LAPSED_PRIVACY_VERSION, LAPSED_TERMS_VERSION,
   FORMER_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, ARCHAIC_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FORMER_TERMS_VERSION, BYGONE_PRIVACY_VERSION, BYGONE_TERMS_VERSION, PRIVACY_VERSION, OBSOLETE_PRIVACY_VERSION, OBSOLETE_TERMS_VERSION, TERMS_VERSION,
   OLDER_TERMS_VERSION, PRIMEVAL_TERMS_VERSION, WEBSITE_NOTICE_TERMS_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION, PREVIOUS_TERMS_VERSION, REGISTERED_NAME_VERSION,
-  POSTED_VIDEO_PRIVACY_VERSION,
+  POSTED_VIDEO_PRIVACY_VERSION, PERSONAL_LINKS_PRIVACY_VERSION,
 } from "@/lib/legalAcceptance";
 
 /** The library-model sentence as every Terms version before 2026-12-15.1 says it, under the name Blueprint, word for word. */
@@ -1725,8 +1727,8 @@ describe("legal pages are pinned to their versions", () => {
     // The kept pages read `COMPANY.legalName` when they are shown, which their digests cannot see: it stays the old name.
     expect([COMPANY.legalName, COMPANY.registeredName]).toEqual([WAS, NOW]);
     for (const file of Object.keys(LEGAL_PAGE_DIGESTS)) {
-      // The pages agreed under the registered name: both current ones, Privacy 2027-01-02.1 and both 2026-12-23.2.
-      const source = read(file), current = /\/(Terms|Privacy|TermsPrevious|PrivacyPrevious|PrivacyAnnouncedLocation)\.tsx$/.test(file);
+      // The pages agreed under the registered name: both current ones, Privacy 2027-01-02.1 and 2027-01-02.2, and both 2026-12-23.2.
+      const source = read(file), current = /\/(Terms|Privacy|TermsPrevious|PrivacyPrevious|PrivacyAnnouncedLocation|PrivacyAnnouncedVideo)\.tsx$/.test(file);
       expect(source.includes(current ? "COMPANY.legalName" : "COMPANY.registeredName"), file).toBe(false);
       expect(source.includes(current ? "COMPANY.registeredName" : "COMPANY.legalName"), file).toBe(true);
     }
@@ -1830,7 +1832,7 @@ describe("legal pages are pinned to their versions", () => {
     const NOW = "A video on a posted job is optional and is for deployment companies to look at.";
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
-    const current = read("client/src/pages/Privacy.tsx"), announced = read("client/src/pages/PrivacyAnnouncedLocation.tsx");
+    const current = read("client/src/pages/PrivacyAnnouncedVideo.tsx"), announced = read("client/src/pages/PrivacyAnnouncedLocation.tsx");
     expect(shell(announced).split(WAS)).toHaveLength(2);
     expect(shell(current)).toBe(shell(announced).replace(WAS, NOW));
     // Everything a person reads, from the opening sentence to the end of the page.
@@ -1839,14 +1841,46 @@ describe("legal pages are pinned to their versions", () => {
       return html.slice(html.indexOf("This policy explains how "));
     };
     expect(page(createElement(PrivacyAnnouncedLocation)).split(WAS)).toHaveLength(2);
-    expect(page(createElement(Privacy))).toBe(page(createElement(PrivacyAnnouncedLocation)).replace(WAS, NOW));
+    expect(page(createElement(PrivacyAnnouncedVideo))).toBe(page(createElement(PrivacyAnnouncedLocation)).replace(WAS, NOW));
     expect(renderToStaticMarkup(createElement(PrivacyAnnouncedLocation)))
       .toContain("Version 2027-01-02.1, announced for January 2, 2027. It never took effect.");
-    expect([PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([POSTED_VIDEO_PRIVACY_VERSION, REGISTERED_NAME_VERSION]);
+    expect(PREVIOUS_PRIVACY_VERSION).toBe(REGISTERED_NAME_VERSION);
     expect(POSTED_VIDEO_PRIVACY_VERSION).toBe("2027-01-02.2");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("January 2, 2027");
+    expect(legalEffectiveDate(POSTED_VIDEO_PRIVACY_VERSION)).toBe("January 2, 2027");
     expect(TERMS_VERSION).toBe("2027-01-02.1");
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/Terms.tsx"].sha256).toBe("e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71");
+  });
+
+  // Owner, 2026-12-28 (see who used an outreach link; in force the same day): the sentences in
+  // `docs/legal/privacy-2026-12-28-changes.md`, and nothing else. 2027-01-02.2 is frozen at `PrivacyAnnouncedVideo.tsx`.
+  it("Privacy 2026-12-28.1 changes only the listed sentences of 2027-01-02.2; the Terms do not change", () => {
+    const words = (node: ReturnType<typeof createElement>) => {
+      const html = renderToStaticMarkup(node).replace(/\s+/g, " ").replace(/&#x27;/g, "'");
+      return html.slice(html.indexOf("This policy explains how "));
+    };
+    const changes: ReadonlyArray<readonly [anchor: string, replacement: string]> = [
+      ["Stripe holds the records of payments made before the free beta. ", "Stripe holds the records of payments made before the free beta. When you check a job on our website, we keep your description, the result and any video you add, without its sound. No deployment company sees a check. "],
+      ["errors the website runs into. ", "errors the website runs into. When we email you a personal link to our website, we keep the address we sent it to and record when the link is first opened, when someone first types, presses the check button, sees a result or signs up on that visit, and when the link was last used. Our staff see this, so they know whether the link was used and whether to write to you again. We do not record what is typed before it is sent. If you forward the link, or an email security tool opens it, that shows as your link being used. "],
+      ["to set up your job or account; ", "to set up your job or account; to check a job you describe on our website, for which OpenAI reads your description and what your video shows, and Google Gemini reads the video; to learn from the job checks we keep what sites need, and to improve them; "],
+      ["so we can improve it; ", "so we can improve it; to see whether the personal links we email are used; "],
+      ["is the optional marketing cookies described below, which are off unless you turn them on.", "is Meta advertising measurement, described below. It starts on for visitors in the United States, and you can turn it off at any time."],
+      ["We leave out what you type, your email address, your video and private links. We do not record sessions.</p>", "Website analytics and Meta advertising measurement leave out what you type, your email address, your video and private links. We do not record sessions.</p><p>A personal link we email to one address is separate. While website analytics is on in the browser that opens it, we record the steps taken with that link, as \u201cWhat we collect\u201d says, beside the address we sent it to. We keep those records on our own servers and do not send them to Google Analytics, PostHog or Meta. \u201cTurn all off\u201d stops this. A job check you send from that page is still linked to the email the link came in.</p>"],
+      // Now in force before January 2, so the paragraph says when it starts.
+      ["<p>While website analytics is on, we use your IP address", "<p>From January 2, 2027, while website analytics is on, we use your IP address"],
+      ["<div><dt>Support and privacy requests</dt>", "<div><dt>Personal links we email</dt><dd>365 days after we made the link. The address we sent the link to, our own label for the message, and when the link was opened and used. We delete it sooner if you ask.</dd></div><div><dt>Job checks on our website</dt><dd>One year after the check. The description, the result, technical details and any video the check used, without its sound. A video no check used is deleted after one day. We delete a check sooner if you ask and we can find it.</dd></div><div><dt>Support and privacy requests</dt>"],
+    ];
+    let expected = words(createElement(PrivacyAnnouncedVideo));
+    for (const [anchor, replacement] of changes) {
+      expect(expected.split(anchor), anchor).toHaveLength(2);
+      expected = expected.replace(anchor, () => replacement);
+    }
+    expect(words(createElement(Privacy))).toBe(expected);
+    expect(renderToStaticMarkup(createElement(PrivacyAnnouncedVideo)))
+      .toContain("Version 2027-01-02.2, announced for January 2, 2027. It never took effect.");
+    expect([PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([PERSONAL_LINKS_PRIVACY_VERSION, REGISTERED_NAME_VERSION]);
+    expect(PERSONAL_LINKS_PRIVACY_VERSION).toBe("2026-12-28.1");
+    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 28, 2026");
+    expect(TERMS_VERSION).toBe("2027-01-02.1");
   });
 
   it("each digest was recorded against the version now in force for its page", () => {
@@ -1860,7 +1894,7 @@ describe("legal pages are pinned to their versions", () => {
       defunctPrivacy: DEFUNCT_PRIVACY_VERSION, outmodedPrivacy: OUTMODED_PRIVACY_VERSION, archaicPrivacy: ARCHAIC_PRIVACY_VERSION,
       outmodedTerms: OUTMODED_TERMS_VERSION, archaicTerms: ARCHAIC_TERMS_VERSION, antiquatedTerms: ANTIQUATED_TERMS_VERSION,
       ancientTerms: ANCIENT_TERMS_VERSION, primevalTerms: PRIMEVAL_TERMS_VERSION,
-      announced: ANNOUNCED_SUPERSEDED_VERSION, announcedLocationPrivacy: VISIT_LOCATION_PRIVACY_VERSION, earlierTerms: EARLIER_TERMS_VERSION, earlierPrivacy: EARLIER_PRIVACY_VERSION },
+      announced: ANNOUNCED_SUPERSEDED_VERSION, announcedLocationPrivacy: VISIT_LOCATION_PRIVACY_VERSION, announcedVideoPrivacy: POSTED_VIDEO_PRIVACY_VERSION, earlierTerms: EARLIER_TERMS_VERSION, earlierPrivacy: EARLIER_PRIVACY_VERSION },
       "a legal version changed without recording its page's new digest; a change needs a new version approved by the owner")
       .toEqual(LEGAL_PAGE_DIGEST_VERSIONS);
   });

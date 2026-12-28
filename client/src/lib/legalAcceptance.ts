@@ -1008,7 +1008,8 @@ export const REGISTERED_NAME_VERSION = "2026-12-23.2";
  *
  * On January 2, with no deploy: the notice goes away and the pages say the new versions replaced 2026-12-23.2. What new
  * acceptances record does not change (the published versions, from the day they are published), nobody is asked to agree
- * again, and every version that counted still counts.
+ * again, and every version that counted still counts. (Since 2026-12-28 what this note says of January 2 holds only
+ * for the Terms and for the place of a visit: Privacy 2026-12-28.1, PERSONAL_LINKS_PRIVACY_VERSION, is already in force.)
  *
  * Both chains move one place: the 2026-12-23.2 pages are frozen at `*Previous.tsx`, and every older page one slot down,
  * byte for byte, with `TermsPrimeval.tsx` (2026-11-12.1) and `PrivacyArchaic.tsx` (2026-11-12.2) the new last slots
@@ -1018,8 +1019,9 @@ export const REGISTERED_NAME_VERSION = "2026-12-23.2";
  * after tomorrow UTC, so until December 31 a job started under this version is blurred there: stricter, not looser.
  */
 /**
- * The id of the 2027-01-02 Privacy Policy (approximate location of a visit), and the one place
- * it is written in code and tests. It is also when the place of a visit starts to be collected. To move the date, change it
+ * The id of the first 2027-01-02 Privacy Policy (approximate location of a visit), and the one place
+ * it is written in code and tests. It is also when the place of a visit starts to be collected, which is still so although
+ * 2026-12-28.1 is now the published Privacy Policy. To move the date, change it
  * here; then the date in `MeasurementNotice.tsx` and `CookieConsent.tsx`, the date the Privacy Policy says simulations were
  * built before (and `AI_ROWS_2027_01_02`), and the dates the tests and `e2e/privacy-pages.spec.ts` expect the pages to print
  * ("January 2, 2027").
@@ -1033,14 +1035,26 @@ export const VISIT_LOCATION_PRIVACY_VERSION = "2027-01-02.1";
  *
  * 2027-01-02.1 was public for a few hours and new acceptances recorded it, so its page is not edited: its text is frozen at
  * `client/src/pages/PrivacyAnnouncedLocation.tsx` (not routed). It never took effect, so 2026-12-23.2 stays the previous
- * version and no other page moves. Unlike 2026-11-25.1, it still counts, and nobody is asked again. To move the date, change
- * both ids.
+ * version and no other page moves. Unlike 2026-11-25.1, it still counts, and nobody is asked again. It never took effect
+ * either: PERSONAL_LINKS_PRIVACY_VERSION replaced it on 2026-12-28. Its text is frozen at
+ * `client/src/pages/PrivacyAnnouncedVideo.tsx` (not routed), so this id does not move again.
  */
 export const POSTED_VIDEO_PRIVACY_VERSION = "2027-01-02.2";
-/** The id of the 2027-01-02 Terms: the same id and date as that Privacy Policy. */
+/**
+ * The id of the 2026-12-28 Privacy Policy (owner, 2026-12-28: see who used an outreach link; in force the same day). It
+ * adds what we record when a personal link we email is used, what we keep from a job check (owed since 2026-12-21), and it
+ * corrects one sentence about advertising measurement. It takes effect the day it is published, replacing 2027-01-02.2
+ * before that version took effect, and keeps everything that version said. 2026-12-23.2 stays the previous version and no
+ * page moves a slot; the 2027-01-02.2 page is frozen at `client/src/pages/PrivacyAnnouncedVideo.tsx`. The Terms do not
+ * change: 2027-01-02.1 still takes effect on January 2, so until then only the Terms are announced. Nobody is asked to
+ * agree again. The page says how an approximate place is worked out, but none is collected before
+ * VISIT_LOCATION_PRIVACY_VERSION's date (`server/utils/visitOrigin.ts`).
+ */
+export const PERSONAL_LINKS_PRIVACY_VERSION = "2026-12-28.1";
+/** The id of the 2027-01-02 Terms: the same id and date as Privacy 2027-01-02.1. */
 export const WEBSITE_NOTICE_TERMS_VERSION = VISIT_LOCATION_PRIVACY_VERSION;
 export const TERMS_VERSION = WEBSITE_NOTICE_TERMS_VERSION;
-export const PRIVACY_VERSION = POSTED_VIDEO_PRIVACY_VERSION;
+export const PRIVACY_VERSION = PERSONAL_LINKS_PRIVACY_VERSION;
 /**
  * Published ahead on 2026-11-11 for November 25 and replaced before it took effect. Acceptances recorded under it keep
  * it; its text is frozen at `client/src/pages/TermsAnnounced.tsx` and `PrivacyAnnounced.tsx` (not routed). It no
@@ -1059,7 +1073,7 @@ export const ANNOUNCED_SUPERSEDED_VERSION = "2026-11-25.1";
  */
 /** The Terms in force before 2027-01-02.1 are 2026-12-23.2. */
 export const PREVIOUS_TERMS_VERSION = REGISTERED_NAME_VERSION;
-/** The Privacy Policy in force before 2027-01-02.2 is 2026-12-23.2 (2027-01-02.1 never took effect). */
+/** The Privacy Policy in force before 2026-12-28.1 is 2026-12-23.2 (2027-01-02.1 and 2027-01-02.2 never took effect). */
 export const PREVIOUS_PRIVACY_VERSION = REGISTERED_NAME_VERSION;
 /** The Terms that were "previous" until 2027-01-02.1 (version 2026-12-16.1): kept byte for byte at
  * `client/src/pages/TermsOlder.tsx`, not routed. */
@@ -1161,10 +1175,11 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  */
 export const LEGAL_PAGE_DIGESTS = {
   "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "b3191d9e8e245adae769cc126b49849c4683bf46c5ff1ad57c38ffb7292c0d11" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "6a2fbabdfd544ea6816617e5667ef48c0ad9d1ac6b7476bb80dbff1f99376767" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
   "client/src/pages/PrivacyAnnouncedLocation.tsx": { version: VISIT_LOCATION_PRIVACY_VERSION, sha256: "da50b720f6b618a7cf6d8a6e01ce20679047d38dc432229f77866af30b161015" },
+  "client/src/pages/PrivacyAnnouncedVideo.tsx": { version: POSTED_VIDEO_PRIVACY_VERSION, sha256: "f2ed79bbf90f08b064c28e2d2b29264486d062b13be2200bf1b90033cada4b0d" },
   "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "4897106c350fc4c4a963a4b7d2f5ae3c0a1d42da2720083844609324a04f60a8" },
   "client/src/pages/TermsOlder.tsx": { version: OLDER_TERMS_VERSION, sha256: "fc42d157a5be8142e15f545a424ebc02c027aaeba310abfd0e0e1476d74c40c9" },
   "client/src/pages/TermsFormer.tsx": { version: FORMER_TERMS_VERSION, sha256: "add04a6b2f97dc64b91ce39fa5350be06a04252a15fc40e0584d7a998697bda1" },
@@ -1201,14 +1216,14 @@ export const LEGAL_PAGE_DIGESTS = {
 } as const;
 /** The versions the digests above were recorded against; a version bump without a new digest fails the same test. */
 export const LEGAL_PAGE_DIGEST_VERSIONS = {
-  terms: WEBSITE_NOTICE_TERMS_VERSION, privacy: POSTED_VIDEO_PRIVACY_VERSION, previousTerms: "2026-12-23.2", previousPrivacy: "2026-12-23.2",
+  terms: WEBSITE_NOTICE_TERMS_VERSION, privacy: PERSONAL_LINKS_PRIVACY_VERSION, previousTerms: "2026-12-23.2", previousPrivacy: "2026-12-23.2",
   olderTerms: "2026-12-16.1", olderPrivacy: "2026-12-23.1", formerTerms: "2026-12-15.1", formerPrivacy: "2026-12-15.1",
   priorTerms: "2026-12-09.1", priorPrivacy: "2026-12-09.1", pastTerms: "2026-12-08.1", pastPrivacy: "2026-12-01.1",
   bygoneTerms: "2026-12-01.2", bygonePrivacy: "2026-11-29.1", lapsedTerms: "2026-12-01.1", lapsedPrivacy: "2026-11-25.2",
   expiredTerms: "2026-11-29.1", expiredPrivacy: "2026-11-23.2", retiredTerms: "2026-11-25.2", retiredPrivacy: "2026-11-23.1",
   outdatedTerms: "2026-11-23.4", outdatedPrivacy: "2026-11-21.1", obsoleteTerms: "2026-11-23.3", obsoletePrivacy: "2026-11-19.1",
   defunctTerms: "2026-11-23.2", defunctPrivacy: "2026-11-17.1", outmodedTerms: "2026-11-21.1", outmodedPrivacy: "2026-11-13.1",
-  archaicTerms: "2026-11-19.1", antiquatedTerms: "2026-11-17.1", ancientTerms: "2026-11-12.2", primevalTerms: "2026-11-12.1", archaicPrivacy: "2026-11-12.2", announced: "2026-11-25.1", announcedLocationPrivacy: "2027-01-02.1",
+  archaicTerms: "2026-11-19.1", antiquatedTerms: "2026-11-17.1", ancientTerms: "2026-11-12.2", primevalTerms: "2026-11-12.1", archaicPrivacy: "2026-11-12.2", announced: "2026-11-25.1", announcedLocationPrivacy: "2027-01-02.1", announcedVideoPrivacy: "2027-01-02.2",
   earlierTerms: "2026-11-02.1", earlierPrivacy: "2026-11-02.1",
 } as const;
 
@@ -1344,6 +1359,14 @@ const EARLIER_PRIVACY_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly 
     FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION,
     COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION,
     "2026-11-13.1", "2026-11-12.2"],
+  // 2026-12-28.1 says what we record when a personal link we email is used and what a job check keeps (owner, 2026-12-28).
+  // It is about our website and our own outreach: it changes nothing a deployment company may do with a job, and recording
+  // a link's use rests on the visitor's own analytics choice, never on an acceptance. Every version that counted beside the
+  // current Terms before it still counts, 2027-01-02.1 and 2027-01-02.2 included, and nobody is asked again.
+  [PERSONAL_LINKS_PRIVACY_VERSION]: [POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, REGISTERED_NAME_VERSION,
+    US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
+    NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
+    NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
 };
 
 /**
@@ -1514,6 +1537,8 @@ export function shownVersionsCount(terms: unknown, privacy: unknown, nowMs = Dat
  */
 export const PAIRS_A_PAGE_SHOWED: readonly ShownLegalVersions[] = [
   { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION },
+  // Forms from Privacy 2027-01-02.2 until Privacy 2026-12-28.1.
+  { terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: POSTED_VIDEO_PRIVACY_VERSION },
   // Forms from 2027-01-02.1 until Privacy 2027-01-02.2.
   { terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: VISIT_LOCATION_PRIVACY_VERSION },
   // Forms from 2026-12-23.2 until 2027-01-02.1.

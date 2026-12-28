@@ -22,9 +22,11 @@ import { startFirebaseEarly } from "./contexts/AuthContext";
 import { startEarlyReads } from "./lib/earlyReads";
 
 import { installVisitMetrics } from "./lib/visitMetrics";
+import { installLinkActivity } from "./lib/linkActivity";
 
 installClientLogger();
 installVisitMetrics();
+installLinkActivity();
 // The site's job page (`/capture-upload/:token`) asks for its job now, while its code downloads and runs, and takes each
 // answer once when it mounts (`earlyReads.ts`): on a throttled phone those reads used to start only after the page's
 // chunk had run. Any other page reads nothing here.

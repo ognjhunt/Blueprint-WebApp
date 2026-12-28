@@ -9,6 +9,33 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-28: who used an outreach link, and an example answer on the home card (owner)
+
+The owner asked to see who opened a link we emailed, typed or left. Offered tagged
+links (how many per batch opened, finished and signed up, with no names), a count
+per batch that adds typed, pressed and saw a result, and a list per person, the
+owner chose the list per person.
+
+- **What is kept:** for each personal link, the address we sent it to, our own
+  label for the message, and when it was first opened, when someone first typed,
+  pressed the check button, saw a result or signed up on that visit, and when the
+  link was last used. What someone types is never recorded.
+- **Where and how long:** on our own servers, for 365 days after the link was
+  made. It does not go to Google Analytics, PostHog or Meta. It rests on the
+  browser's website analytics choice, and "Turn all off" stops it. A job
+  check sent from the page stays linked to its email either way, as before.
+- **Our own visits** are kept apart as "Our own test".
+- **Privacy 2026-12-28.1** says so and is in force the same day ("just change it to
+  today"). It replaces 2027-01-02.2 before that version took effect and keeps its
+  text, which is kept in `client/src/pages/PrivacyAnnouncedVideo.tsx`. It also
+  adds the job-check sentences owed since 2026-12-21 and corrects one sentence
+  about advertising measurement.
+- **The Terms do not change** (2027-01-02.1, from January 2), and the place of a
+  visit is still not collected before then. Nobody is asked to agree again.
+- **The home card:** the owner chose card A, so an example answer replaces the
+  example figures of 2026-12-16. The answers are our own check's, run that day on
+  the exact words shown.
+
 ## 2026-12-24: one clearer sentence about a video in the Privacy Policy (owner)
 
 The Privacy Policy said "A video is optional and is for deployment companies to
@@ -300,8 +327,8 @@ only to OpenAI and that only words are kept, which stopped being true when the
 video went live. The owner can cut them too; the page would then be wrong until
 the Privacy Policy says it.
 
-Owed to the Privacy Policy at its next version, which the owner approves: it
-has no sentence about job checks today. It should say what a check keeps (the
+Owed to the Privacy Policy, and done in 2026-12-28.1: before that version it had
+no sentence about job checks. This note asked it to say what a check keeps (the
 description, any video without its sound, the results), for how long (a year;
 a video no check used, a day), who reads it (OpenAI the words, Google the
 video, and what the video shows goes to OpenAI with the words), that no

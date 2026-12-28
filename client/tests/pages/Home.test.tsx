@@ -2,9 +2,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
-import { ClipEstimateRows, ExampleClipCard } from "@/components/site/ExampleClips";
-import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SHOWN_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATES } from "@/lib/exampleClips";
-import { EXAMPLE_PAY_BY_KIND } from "@/lib/jobEstimate";
+import { ExampleClipCard } from "@/components/site/ExampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SHOWN_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
+import { sampleForClip, sampleHeadline, sampleJob, sampleText } from "@/lib/sampleAnswers";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { HERO_FULLER_PLACEHOLDER_MEDIA, HERO_TAB_HINT_MEDIA } from "@/components/site/HeroJobBox";
@@ -37,11 +37,9 @@ describe("Site-led homepage", () => {
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
-    // No price, no invented test result, no model or product names. The example card's estimates are the one place with
-    // dollar figures (owner, 2026-12-16: example figures, labelled as examples); everything outside them has none.
-    const outside = container.cloneNode(true) as HTMLElement;
-    outside.querySelectorAll("[data-example-estimate]").forEach(block => block.remove());
-    expect(outside.textContent).not.toMatch(/\$\s?\d/);
+    // No price, no invented test result, no model or product names. The example card's costs are gone (owner,
+    // 2026-12-28): a real result has none.
+    expect(container.textContent).not.toMatch(/\$\s?\d/);
     expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|pilot|vendor|integrator|\bOEM\b/i);
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
@@ -615,9 +613,9 @@ describe("Site-led homepage", () => {
   const next = () => fireEvent.click(within(card()).getByRole("button", { name: "Next example" }));
   const shownPanel = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".bare-example-panel")].find(panel => !panel.hidden)!;
 
-  // Owner, 2026-12-16 ("Build the figures"): every one of the six examples has its own estimate under its title, worked
-  // out at run time from its own numbers. The answer rows are no longer on the home card.
-  it("shows the six clips of the example tiles in order, each marked as an example, each with its own estimate", () => {
+  // Card A (owner, 2026-12-28): under each title, the example job in a site's own words and the answer a real result
+  // would give. It replaced the cost rows of 2026-12-16.
+  it("shows the six clips of the example tiles in order, each marked as an example, each with its job and answer", () => {
     const { container } = render(<Home />);
     expect(within(card()).getByText("Example job")).toBeVisible();
     expect(within(card()).getByText("Computer-made, not a real site")).toBeVisible();
@@ -629,78 +627,18 @@ describe("Site-led homepage", () => {
       "Portion food into meal trays", "Move totes onto a conveyor", "Feed parcels onto a sorter"]);
     expect(within(card()).queryByText(/Computer-made examples, not real sites/)).toBeNull();
     expect(within(card()).getByText("1 of 6")).toBeVisible();
-    expect(container.querySelectorAll("[data-example-estimate]")).toHaveLength(6);
-    expect(HOME_CLIP_ESTIMATES.map(e => e.slug)).toEqual(HOME_CLIPS.map(c => c.slug));
     HOME_CLIPS.forEach((clip, index) => {
       const panel = shownPanel(card());
       expect(panels.indexOf(panel)).toBe(index);
       expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(clip.title);
-      expect(panel).toHaveTextContent(clip.line);
-      expect(panel).not.toHaveTextContent(/views|\d responses?|Sent its offer|Applied|Need more details/i);
+      const sample = sampleForClip(clip.slug)!;
+      expect([...panel.querySelectorAll("p")].map(line => line.textContent)).toEqual(
+        [`“${sampleJob(sample)}”`, "What you’d get back (example)", sampleHeadline(sample), sampleText(sample)]);
+      expect(panel).not.toHaveTextContent(/views|\d responses?|Sent its offer|Applied|Need more details|Company [ABC]|Saves|Costs/i);
       expect(panel).not.toHaveTextContent(/did best|AI robot|AI software|how sure|confidence|held|%|tries|Tested it|pilot/i);
-      expect(panel.querySelectorAll("[data-example-estimate]")).toHaveLength(1);
       next();
     });
     expect(within(card()).getByText("1 of 6")).toBeVisible();
-  });
-
-  // The figures the owner approved (2026-12-16), as the site's own maths works them out from each example's numbers.
-  const EXPECTED_ESTIMATES: Record<string, { rows: string[]; note: string }> = {
-    "pack-orders": { rows: ["Today$5,893 a month", "Company A · $14 an hourSaves $1,040 a month",
-      "Company B · $0.34 an orderSaves $1,179 a month", "Company C · 2 robots at $18 an hourCosts $6,587 more"],
-    note: "1 person packing 40 orders an hour, 80 hours a week at $17 an hour. Example figures." },
-    "fold-towels": { rows: ["Today$4,125 a month", "Company A · 2 robots at $14 an hourCosts $2,669 more",
-      "Company B · $0.13 a pieceSaves $971 a month", "Company C · 2 robots at $18 an hourCosts $4,611 more"],
-    note: "1 person folding 100 pieces an hour, 56 hours a week at $17 an hour. Example figures." },
-    palletize: { rows: ["Today$6,587 a month", "Company A · $14 an hourSaves $1,733 a month",
-      "Company B · $0.06 a caseSaves $1,387 a month", "Company C · $18 an hourSaves $347 a month"],
-    note: "1 person stacking 250 cases an hour, 80 hours a week at $19 an hour. Example figures." },
-    "portion-food": { rows: ["Today$5,893 a month", "Company A · $12 an hourSaves $1,733 a month",
-      "Company B · $0.01 a portionSaves $2,773 a month", "Company C · $16 an hourSaves $347 a month"],
-    note: "1 person making 900 portions an hour, 80 hours a week at $17 an hour. Example figures." },
-    "move-totes": { rows: ["Today$6,587 a month", "Company A · 2 robots at $2,500 a monthSaves $1,587 a month",
-      "Company B · $0.12 a tripSaves $1,595 a month", "Company C · 2 robots at $8,500 a monthCosts $10,413 more"],
-    note: "1 person making 120 trips an hour, 80 hours a week at $19 an hour. Example figures." },
-    "sort-parcels": { rows: ["Today$6,240 a month", "Company A · $2,500 a monthSaves $3,740 a month",
-      "Company B · $0.01 an itemSaves $2,080 a month", "Company C · 2 robots at $8,500 a monthCosts $10,760 more"],
-    note: "1 person feeding 1,200 items an hour, 80 hours a week at $18 an hour. Example figures." },
-  };
-
-  it("works out each example's estimate from its own numbers: today, three example companies, and says they are example figures", () => {
-    render(<Home />);
-    expect(Object.keys(EXPECTED_ESTIMATES)).toEqual(HOME_CLIPS.map(c => c.slug));
-    HOME_CLIPS.forEach(clip => {
-      const block = shownPanel(card()).querySelector<HTMLElement>("[data-example-estimate]")!;
-      const expected = EXPECTED_ESTIMATES[clip.slug];
-      const rows = within(block).getAllByRole("listitem");
-      expect(block).toHaveTextContent("We assumed the robot costs and speeds.");
-      expect(rows.map(row => row.textContent)).toEqual(expected.rows);
-      for (const row of rows) {
-        const value = row.querySelector("strong")!;
-        if (/^Costs /.test(value.textContent ?? "")) expect(value).toHaveClass("clip-estimate-costs");
-        else expect(value).not.toHaveClass("clip-estimate-costs");
-      }
-      // The note carries the job's pace, so the robot counts can be read from the card (owner, 2026-12-16).
-      expect(block.querySelector(".clip-estimate-note")?.textContent).toBe(expected.note);
-      next();
-    });
-  });
-
-  it("names the example companies A, B and C in every example, and pays the post page's starting pay for each kind", () => {
-    expect(HOME_CLIP_ESTIMATES).toHaveLength(6);
-    for (const estimate of HOME_CLIP_ESTIMATES) {
-      expect(estimate.companies.map(c => c.name)).toEqual(["Company A", "Company B", "Company C"]);
-      expect(estimate.numbers.payAnHour).toBe(EXAMPLE_PAY_BY_KIND[estimate.kind]);
-      expect(estimate.numbers.people).toBe(1);
-    }
-  });
-
-  it("with no pace, the note keeps its old form and no robot count is shown", () => {
-    const first = HOME_CLIP_ESTIMATES[0];
-    const estimate = { ...first, numbers: { ...first.numbers, perHour: null } };
-    const { container } = render(<ClipEstimateRows estimate={estimate} />);
-    expect(container.querySelector(".clip-estimate-note")).toHaveTextContent(/^1 person, 80 hours a week at \$17 an hour\. Example figures\.$/);
-    expect(container).not.toHaveTextContent(/robots at|Saves|Costs .* more/);
   });
 
   // Loading (owner, 2026-12-10: faster clips, most of all on a phone). One video per clip, stacked in one frame. The first has
@@ -1150,9 +1088,7 @@ it.each([
       expect(screen.getByRole("list", { name: "Example description" })).toHaveTextContent("bottles, tubes, jars and small boxes");
     }
     if (title === "Pick items") {
-      expect(card.queryByRole("list", { name: "Example estimate" })).toBeNull();
-      expect(card.getByText("What to test at your site")).toBeVisible();
-      expect(card.getAllByRole("listitem")).toHaveLength(3);
+      expect(card.getByText("Partly. Picking accessible boxes looks feasible.")).toBeVisible();
       fireEvent.click(card.getByRole("button", { name: "Next example" }));
       expect(card.getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
       fireEvent.click(card.getByRole("button", { name: "Previous example" }));

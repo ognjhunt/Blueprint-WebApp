@@ -1,6 +1,8 @@
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "./offerKinds";
 import { isRobotKind } from "./robotKinds";
 import { getCsrfToken } from "./csrf";
+import { linkStep } from "./linkActivity";
+import type { LinkStep } from "./linkActivityContract";
 import { clearPixel, firePixel } from "./metaPixel";
 import { measurementConfig } from "./client-env";
 import { META_CLICK_HEADER, META_CLICK_ID, META_CLICK_LIFETIME, META_NOTICE, recentMetaClick, MEASUREMENT_ID } from "./metaMeasurement";
@@ -255,7 +257,12 @@ function record(name: ClientEventName, page: MeasurePage, details: Details = {})
   if (!WAITS.has(name) || queue.length >= BATCH) send();
 }
 
+// The form's own steps, also kept for a private outreach link, whose page is never measured (`linkActivity.ts`).
+const LINK_STEP: Partial<Record<ClientEventName, LinkStep>> = { job_typing: "typed", check_clicked: "pressed", result_visible: "result" };
+
 export function measure(name: ClientEventName) {
+  const step = LINK_STEP[name];
+  if (step) linkStep(step);
   try {
     const page = measurementPage();
     if (page) record(name, page);

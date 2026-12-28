@@ -44,7 +44,7 @@ test("both home actions are reachable without scrolling on short screens", async
   }
 });
 
-// Also while the site-wide notice of updated Terms and Privacy sits above the page, until January 2, 2027.
+// Also while the site-wide notice of the updated Terms sits above the page, until January 2, 2027.
 for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone both entry points are visible before scrolling, on ${now.slice(0, 10)}`, async ({ page }) => {
   await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 640 });

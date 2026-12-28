@@ -23,6 +23,7 @@ import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
 import { listJobChecks, markCheckTest, readJobCheck } from "../utils/jobCheckArchive";
 import { createJobEmailLinks, linkRequest } from "../utils/jobEmailLinks";
+import { deleteLink, listLinks } from "../utils/linkActivity";
 
 const router = Router();
 
@@ -146,6 +147,17 @@ router.use("/staff", verifyFirebaseToken, requireExecutionRole, (_req, res, next
 const checkId = z.string().uuid();
 router.post("/staff/check-links", handle(async (req, res) => {
   res.status(201).json(await createJobEmailLinks(linkRequest.parse(req.body)));
+}));
+router.post("/staff/links", handle(async (req, res) => {
+  const { cursor } = z.strictObject({
+    cursor: z.strictObject({ id: z.string().regex(/^[a-f0-9]{64}$/), createdAt: z.number().int().positive().safe() }).optional(),
+  }).parse(req.body);
+  res.json(await listLinks(cursor));
+}));
+router.post("/staff/link-delete", handle(async (req, res) => {
+  const { id } = z.strictObject({ id: z.string().regex(/^[a-f0-9]{64}$/) }).parse(req.body);
+  const ok = await deleteLink(id);
+  res.status(ok ? 200 : 404).json({ ok });
 }));
 router.post("/staff/activity", handle(async (req, res) => {
   const { days, includeAds } = z.strictObject({

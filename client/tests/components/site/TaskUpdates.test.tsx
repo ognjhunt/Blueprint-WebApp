@@ -15,6 +15,9 @@ vi.mock("@/lib/visitMetrics", () => ({
   measurementHeaders: () => ({ "X-Fullshift-Visit": "visit" }),
 }));
 
+const links = vi.hoisted(() => ({ linkStep: vi.fn() }));
+vi.mock("@/lib/linkActivity", () => links);
+
 const received = () => new Response(JSON.stringify({ ok: true }), { status: 202 });
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
@@ -246,4 +249,15 @@ it("says to come back tomorrow only when a daily limit refused the signup", asyn
   expect(screen.getByRole("alert")).toHaveTextContent("We can’t take more signups from your network today. Please try again tomorrow.");
   await send();
   expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts. Wait a minute and try again.");
+});
+
+it("marks a private outreach link as signed up only on the waitlist’s receipt", async () => {
+  links.linkStep.mockClear();
+  form();
+  email();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await send();
+  expect(links.linkStep).not.toHaveBeenCalled();
+  await send();
+  expect(links.linkStep).toHaveBeenCalledWith("joined");
 });

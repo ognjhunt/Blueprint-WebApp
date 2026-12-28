@@ -67,6 +67,7 @@ import { TaskUpdates } from "./TaskUpdates";
 import { jobHeadline, MATCH_HEADING, type ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
+import { CHECK_MY_OWN_JOB, SAMPLE_ANSWERS, sampleForExample, sampleHeadline, sampleJob, sampleText } from "@/lib/sampleAnswers";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { JOB_DETAILS_LINE, JOB_DETAILS_TITLE, JOB_DETAIL_MAX_LENGTH, jobDetailFields, cleanJobDetails, composeJobDescription, composedLength, endsSentence, hasJobDetails, type JobDetails } from "@/lib/jobDetails";
@@ -466,11 +467,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     setReviewWords(words);
     setUpdate(true);
   }
-  function editSuggestion(clear: boolean) {
+  /** Puts the cursor in the description box; `clear` empties it first. `keepEmailLink`: the outreach link stays. */
+  function editSuggestion(clear: boolean, keepEmailLink = false) {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
     if (!box) return;
     if (clear) {
-      clearEmailLink();
+      if (!keepEmailLink) clearEmailLink();
       suggestion.current = null;
       clearDescribedJob();
       setDetails({});
@@ -480,7 +482,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       setResetVersion(value => value + 1);
       refocus.current = "start-task";
       const { bpSuggestion, bpJob, ...rest } = window.history.state ?? {};
-      window.history.replaceState({ ...rest, bpExploring: true }, "", window.location.pathname);
+      // Only the job leaves the address: a paid ad's tags stay, so a visit that starts again still credits the ad.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("job");
+      url.searchParams.delete("example");
+      window.history.replaceState({ ...rest, bpExploring: true }, "", url.pathname + url.search);
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "");
       box.dispatchEvent(new Event("input", { bubbles: true }));
     }
@@ -1078,6 +1084,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && (!!jobFromHandoff() || exampleChecked) && !fromLink));
   const shoes = review?.illustration === "shoe_sizes";
+  // An untouched example's own result (owner, 2026-12-28): the example's job and answer, never an availability heading.
+  const exampleResult = compact && exampleOnly && !review && !fallback;
+  const sample = exampleResult ? sampleForExample(reviewWords) : undefined;
   const starter = exampleOnly && !fromLink && !review && !reviewed ? starterPreview(allWords, tabStarter) : undefined;
   const relevant = !fallback && !shoes && (!starter || starter.kind === kind) && (!review || (review.related === true && !review.uncertain && review.kind === kind));
   const report = relatedExample(relevant ? kind : null);
@@ -1880,6 +1889,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
+  /** "Check my own job": the example leaves the box and the page, and the visitor's outreach link stays theirs. */
+  function checkOwnJob() {
+    setExampleChecked(false);
+    // The empty editor is shorter than the example's page: from the bottom, focus alone leaves the box's label above the screen.
+    window.scrollTo(0, 0);
+    editSuggestion(true, true);
+  }
   const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
@@ -1907,6 +1923,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>} />
   );
   const comparison = <>{estimate}{companies}</>;
+  const offerView = hasOffers && <details className="dj-offer-view">
+    <summary className={exampleResult ? "dj-result-secondary" : "dj-result-button"}>{offerLabel}<LineIcon name="next" /></summary>
+    {companies}
+  </details>;
   const evidence = <TaskEvidence compact={compact} kind={kind} steps={steps} bottleneck={choice || review?.facts?.bottlenecks.join(", ") || check.bottleneck} pace={goal === "output" && check.required ? check.required : numbers.perHour} />;
   return (
     <div key={resetVersion} className="bare-start-form dj-start">
@@ -1932,9 +1952,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
               <h1>{headline || MATCH_HEADING}</h1>
             </> : fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
-              starter ? <><h1>{starter.heading}</h1><p className="dj-result-source">{starter.question}</p></> :
+              sample ? <><p className="dj-example-job">“{sampleJob(sample)}”</p><h1>{sampleHeadline(sample)}</h1><p className="dj-result-source">{sampleText(sample)}</p></> :
+              starter?.heading ? <><h1>{starter.heading}</h1><p className="dj-result-source">{starter.question}</p></> :
               <ResultHeading headline={headline} kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
-            {exampleOnly && <StarterVisual kind={kind} poster={starter?.poster} />}
+            {/* Before the picture, so it is on a phone's first screen. */}
+            {exampleResult && <button type="button" className="dj-result-button dj-check-own" disabled={!ready} onClick={checkOwnJob}>{CHECK_MY_OWN_JOB}</button>}
+            {/* No clip shows sorting returns into bins; the parcel clip is a different job, so that example has no picture. */}
+            {exampleOnly && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
@@ -2007,7 +2031,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
-                if (length && !measuredTyping.current) {
+                // An example button fills the box by itself: nobody has typed yet.
+                if (length && !measuredTyping.current && !isUntouchedExample(event.currentTarget.value)) {
                   if (tabStarter || isUntouchedExample(reviewWords ?? "")) measure("example_edited");
                   measuredTyping.current = true;
                   measure("job_typing");
@@ -2234,21 +2259,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
-          {compact && !directUpdates && <section className="dj-availability" aria-label="Availability">
+          {compact && !directUpdates && !exampleResult && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
-            {hasOffers && <details className="dj-offer-view">
-              <summary className="dj-result-button">{offerLabel}<LineIcon name="next" /></summary>
-              {companies}
-            </details>}
+            {offerView}
           </section>}
-          <details hidden={compact && !broadOnly && showListings && offers.status === "loading"} className={directUpdates ? "dj-watch-updates" : compact ? "dj-result-updates" : "dj-inline-updates"}
+          <details hidden={compact && !exampleResult && !broadOnly && showListings && offers.status === "loading"} className={directUpdates ? "dj-watch-updates" : compact ? "dj-result-updates" : "dj-inline-updates"}
             open={!compact || directUpdates || undefined} onToggle={event => {
               if (compact && !directUpdates && event.currentTarget.open) measure("signup_opened");
               if (compact && !directUpdates && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
             }}>
-            <summary hidden={directUpdates} className={hasOffers ? "dj-result-secondary" : "dj-result-button"}>
-              <LineIcon name="mail" /><span>{hasOffers ? "Email me about new matches" : "Email me when there’s a match"}</span>
+            <summary hidden={directUpdates} className={hasOffers || exampleResult ? "dj-result-secondary" : "dj-result-button"}>
+              <LineIcon name="mail" /><span>{hasOffers && !exampleResult ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} task={inlineTask} suggested={suggestedCondition}
@@ -2262,6 +2284,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
               } : undefined} />
           </details>
+          {/* An example's offers follow its two buttons. */}
+          {exampleResult && offerView}
           {compact ? <>
             {!directUpdates && !hasOffers && <div className="dj-result-private">
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}

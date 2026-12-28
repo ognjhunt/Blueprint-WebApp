@@ -13,7 +13,7 @@ const oneJob = {
 };
 
 test.beforeEach(async ({ page }) => {
-  // The page as it is from January 2, 2027; until then the site-wide Privacy Policy notice sits above it.
+  // The page as it is from January 2, 2027; until then the site-wide notice of the updated Terms sits above it.
   await page.clock.setFixedTime(new Date("2027-01-03T12:00:00Z"));
   await mockExternalFonts({ page });
   await page.route("**/api/**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) }));

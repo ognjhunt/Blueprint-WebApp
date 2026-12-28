@@ -268,7 +268,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     filters: QueryFilter[],
     orders: QueryOrder[] = [],
     limitCount: number | null = null,
-    afterId: string | null = null,
+    afterId: string | unknown[] | null = null,
   ): any {
     function matching(): Array<{ id: string; data: StoredDoc }> {
       let entries = Array.from(state.docs.entries())
@@ -289,7 +289,14 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         });
       }
       // A document id, or (as Firestore also takes it) the snapshot the last page ended on.
-      if (typeof afterId === "string") entries = entries.filter(entry => entry.id > afterId);
+      if (Array.isArray(afterId)) entries = entries.filter(entry => {
+        for (const [index, order] of orders.entries()) {
+          const comparison = compareValues(order.field === "__name__" ? entry.id : fieldAt(entry.data, order.field), afterId[index]);
+          if (comparison) return (order.direction === "desc" ? -comparison : comparison) > 0;
+        }
+        return false;
+      });
+      else if (typeof afterId === "string") entries = entries.filter(entry => entry.id > afterId);
       else if (afterId) entries = entries.slice(entries.findIndex(entry => entry.id === (afterId as { id: string }).id) + 1);
       if (limitCount !== null) {
         entries = entries.slice(0, limitCount);
@@ -305,7 +312,8 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       limit: (count: number) => makeQuery(collectionName, filters, orders, count, afterId),
       /** The projection is ignored: the full data comes back. */
       select: (..._fields: string[]) => makeQuery(collectionName, filters, orders, limitCount, afterId),
-      startAfter: (id: string) => makeQuery(collectionName, filters, orders, limitCount, id),
+      // With more than one value, one for each `orderBy` in turn (`createdAt`, then the document id).
+      startAfter: (id: string, ...rest: unknown[]) => makeQuery(collectionName, filters, orders, limitCount, rest.length ? [id, ...rest] : id),
       get: async () => {
         const entries = matching();
         countRead(collectionName, entries.length);

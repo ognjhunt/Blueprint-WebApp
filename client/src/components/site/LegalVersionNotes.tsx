@@ -126,7 +126,7 @@ const pastVersions: Record<LegalDocument, ReadonlyArray<{ version: string; url?:
     { version: EARLIER_TERMS_VERSION },
   ],
   privacy: [
-    // 2026-12-23.2 is replaced on January 2, 2027.
+    // 2026-12-23.2 took effect on December 23 and was replaced on December 28.
     { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL },
     // 2026-12-23.1 was replaced by 2026-12-23.2 on the day it took effect.
     { version: OLDER_PRIVACY_VERSION, replacedSameDay: true },

@@ -60,6 +60,7 @@ import { registerRetiredCapturerRoutes } from "./utils/retiredCapturerRoutes";
 
 import { adminMeasurementRouter } from "./routes/admin-measurement";
 import { measurementRouter } from "./routes/measurement";
+import { linkActivityRouter } from "./routes/link-activity";
 
 export function registerRoutes(app: Express) {
   // Capturer money and account routes are switched off (owner, 2026-11-11).
@@ -69,6 +70,7 @@ export function registerRoutes(app: Express) {
   app.use(healthRouter);
 
   app.use("/api/measurement", csrfProtection, measurementRouter);
+  app.use("/api/link-activity", csrfProtection, linkActivityRouter);
   app.use("/api/admin/measurement", csrfProtection, verifyFirebaseToken, requireAdminRole, adminMeasurementRouter);
   // Public content summary for external tooling.
   app.use("/api/site-content", siteContentRouter);

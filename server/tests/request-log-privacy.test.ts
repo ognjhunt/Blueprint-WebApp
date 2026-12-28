@@ -71,7 +71,8 @@ beforeAll(async () => {
   router.use((req, res) => { res.status(Number(req.query.answer ?? 503)).json({}); });
   for (const mount of ["/api/site-task-brief", "/api/your-jobs", "/api/site-claim", "/api/job-facts", "/api/site-visit",
     "/api/job-outcomes", "/api/company-application", "/api/account-invitations", "/api/company-sign-in", "/api/growth/email",
-    "/api/public/live-jobs", "/api/unlisted", "/api/measurement", "/api/measurement-other"]) app.use(mount, router);
+    "/api/public/live-jobs", "/api/unlisted", "/api/measurement", "/api/measurement-other",
+    "/api/link-activity"]) app.use(mount, router);
   app.use("/api/errors", errorsRouter);
   app.use(healthRouter);
   server = createServer(app);
@@ -145,8 +146,8 @@ describe("a request answered by a mounted router", () => {
     expect(logged()).not.toMatch(/A Person|198\.51|172\.70|127\.0\.0\.1/);
   });
 
-  it("writes no line for a visit measurement, and still alerts on its errors", async () => {
-    for (const url of ["/api/measurement", "/API/Measurement/?answer=204"]) await ask(url, { method: "POST" });
+  it("writes no line for a visit measurement or a private link's step, and still alerts on its errors", async () => {
+    for (const url of ["/api/measurement", "/API/Measurement/?answer=204", "/api/link-activity?answer=204"]) await ask(url, { method: "POST" });
     expect(requestLines()).toEqual([]);
     expect(alerts[0]).toContain("- Latest: /api/measurement");
     await ask("/api/measurement-other?answer=200");

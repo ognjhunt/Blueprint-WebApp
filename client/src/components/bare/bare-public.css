@@ -202,13 +202,16 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 }
 .bare-example-content { display: flex; flex: 1 0 auto; flex-direction: column; }
 .bare-example-panels { display: grid; flex: 1 0 auto; }
-.bare-example-panel, .bare-example-panel[hidden] { display: flex; grid-area: 1 / 1; flex-direction: column; justify-content: space-between; min-width: 0; }
+.bare-example-panel, .bare-example-panel[hidden] { display: flex; grid-area: 1 / 1; flex-direction: column; min-width: 0; }
 .bare-example-panel[hidden] { visibility: hidden; }
-.bare-example-panel::before { content: ""; }
 .clip-legend { padding: 19px 0 14px; border-bottom: 1px solid var(--site-ink); }
 .bare-example-panel .bare-example-name { margin: 0 0 4px; color: var(--site-ink); font-size: clamp(21px, 1.7vw, 26px); font-weight: 700; line-height: 1.2;
   letter-spacing: -0.035em; text-wrap: balance; }
-.clip-card-line { margin: 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+.clip-card-line { margin: 0; color: var(--site-ink); font-size: 15px; line-height: 1.5; }
+/* The example's answer (owner, 2026-12-28, card A): a small label, the headline, then one paragraph. */
+.clip-answer .clip-answer-label { margin: 14px 0 2px; color: var(--site-muted); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.clip-answer .clip-answer-head { margin: 0 0 6px; color: var(--site-ink); font-size: 21px; font-weight: 700; line-height: 1.25; letter-spacing: -.03em; text-wrap: balance; }
+.clip-answer-text { margin: 0; padding-bottom: 14px; color: var(--site-ink); font-size: 15px; line-height: 1.5; }
 .bare-example-answers { display: grid; align-content: start; min-height: 132px; margin: 0; padding: 0; list-style: none; }
 .bare-example-answers > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; border-top: 1px solid var(--site-line);
   font-size: 15px; line-height: 1.5; }
@@ -243,6 +246,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .bare-example-answers > li { min-height: 40px; font-size: 14px; }
   .bare-example-status { font-size: 13px; }
   .clip-legend { padding: 15px 0 12px; }
+  .clip-answer .clip-answer-head { font-size: 19px; }
 }
 @media (max-width: 372px) {
   .bare-example-head { flex-wrap: wrap; }
@@ -691,22 +695,3 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   font-weight: 600;
 }
 
-/* The home card's example estimate (owner, 2026-12-16): the answer rows' look, a figure that costs more in rust, and a
-   small note under a rule. */
-.bare-example-panel:has(.clip-checks) { justify-content: flex-start; }
-.clip-checks { margin-top: 18px; }
-.clip-checks p { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
-.clip-checks .bare-example-answers > li { justify-content: flex-start; padding: 10px 0; }
-.clip-checks li::before { content: ""; flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--site-accent); }
-.clip-assumptions { margin: 8px 0; color: var(--site-muted); font-size: 14px; line-height: 1.4; }
-.clip-estimate .bare-example-answers { min-height: 0; }
-.clip-estimate .bare-example-answers > li { font-size: 15px; line-height: 1.5; }
-.clip-estimate-costs { color: var(--site-action-mid); }
-.clip-estimate-note { margin: 0; padding-top: 8px; border-top: 1px solid var(--site-line); color: var(--site-muted); font-size: 13px; line-height: 1.5; }
-/* On a phone each company's figure goes on its own line under the company, so no row breaks mid-phrase. */
-@media (max-width: 580px) {
-  .clip-estimate .bare-example-answers > li:not(:first-child) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
-    padding-block: 6px; }
-  /* A label too long for one line (the narrowest phones) splits into even halves, not "… $8,500 a" and "month". */
-  .clip-estimate .bare-example-answers > li > span { text-wrap: balance; }
-}

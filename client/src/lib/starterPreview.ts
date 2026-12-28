@@ -1,16 +1,11 @@
 import { warehouseStarter, type TabStarter } from "./jobExamples";
 import type { OfferJobType } from "./offerKinds";
 
-// Preview content stays on the result page. The question identifies a physical limit without promising a capability.
-const previews = {
-  pick: {
-    kind: "pick_and_place", poster: "pick-shelves", heading: "Pick boxes from shelves",
-    question: "When labels look alike, can the arm pick the right box from the back row without moving its neighbors?",
-  },
-  sort: {
-    kind: "sorting", poster: "sort-parcels", heading: "Feed parcels onto a sorter",
-    question: "When two mailers stick together, can the robot separate them and place just one on the moving belt?",
-  },
+// Preview content stays on the result page. A question identifies a physical limit without promising a capability.
+const previews: Record<TabStarter | "pick" | "sort", { kind: OfferJobType; poster: string | null; heading?: string; question?: string }> = {
+  // The two warehouse starters have an example answer of their own (`sampleAnswers.ts`): only the kind and picture here.
+  pick: { kind: "pick_and_place", poster: "pick-shelves" },
+  sort: { kind: "sorting", poster: "sort-parcels" },
   pharmacy: {
     kind: "pick_and_place", poster: "pharmacy", heading: "Pick pharmacy orders",
     question: "Can the robot distinguish similar boxes when one label faces the back of the shelf?",
@@ -35,7 +30,7 @@ const previews = {
     kind: "other", poster: null, heading: "Load parcels into a trailer",
     question: "When parcel sizes change, can the robot place the next box without shifting the stack below it?",
   },
-} satisfies Record<TabStarter | "pick" | "sort", { kind: OfferJobType; poster: string | null; heading: string; question: string }>;
+};
 
 export function starterPreview(words: string, tab?: TabStarter) {
   const key = tab ?? warehouseStarter(words)?.key;
