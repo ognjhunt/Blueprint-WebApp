@@ -93,7 +93,7 @@ function JobPreview({ entry, active, paused, togglePlayback, interact }: {
   </>;
 }
 
-export function SampleJob({ note }: { note?: ReactNode } = {}) {
+export function SampleJob({ note, accessLink }: { note?: ReactNode; accessLink?: ReactNode } = {}) {
   const [index, setIndex] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const last = SAMPLE_JOBS.length - 1;
@@ -162,5 +162,6 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
       </div>
     </div>
     <p className="fj-preferences"><strong>{SAMPLE_JOB.preferencesTitle}</strong> {SAMPLE_JOB.preferences}</p>
+    {accessLink}
   </section>;
 }
