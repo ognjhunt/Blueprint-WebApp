@@ -222,13 +222,12 @@ export const SAMPLE_JOB = {
 // Owner, 2026-12-15: less detail here, so the step does not spell out the place; the form beside the address field
 // still says what companies see. "Add a video any time." follows step 1 (`HOW_VIDEO_ASIDE`).
 export type HowStep = { key: string; title: string; fact?: string; line: string };
-// Owner, 2026-12-16 (the approved mockup): describe, estimate, browse. Each is what the post page does: no account and no
-// email to describe and estimate (`SiteCaptureStart`), the pay stays in the browser (`describedJob.ts`), and the
-// companies whose published offer takes the kind, each with its own terms and what they come to (`jobOffers.ts`).
+// Describe, see the answer, hear about a match. Each is what the check does: no account and no email to describe and be
+// answered (`SiteCaptureStart`). The second step named a cost until 2026-12-28 (owner): a result shows one only beside a
+// company's published rate, and the card above it now shows the answer.
 export const HOW_STEPS: readonly HowStep[] = [
   { key: "describe", title: "Describe your job", line: "Your own words. No account, no email." },
-  { key: "estimate", title: "See what’s possible and what it could cost",
-    line: "See examples of similar work. Add your hours and pay to check what it would take to break even. Companies don’t see your pay." },
+  { key: "answer", title: "See what’s possible", line: "What a robot could do with your job today, and what could get in the way." },
   POSTING_OPEN ? { key: "companies", title: "Find a company or get notified",
     line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." }
     : { key: "companies", title: "Hear when a company could help", line: "Get an email when there’s a match for your job." },
