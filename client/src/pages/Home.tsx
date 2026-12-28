@@ -14,7 +14,7 @@ import {
   FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
   I_DEPLOY_ROBOTS, SITE_ACTION, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
-import { HOME_CLIPS, HOME_CLIP_ESTIMATES, clipPoster } from "@/lib/exampleClips";
+import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 
 /** A title's closing full stop in the accent colour, as the Fullshift concept screen sets it. The text is unchanged. */
@@ -33,7 +33,8 @@ function Broken({ text, before }: { text: string; before: string }) {
  * The home page (2026-12-06 redesign, hero 2026-12-10, Bench look 2026-12-11): a two-sided job board in one look. The hero
  * says who it is for and holds the description box ("What do you do, and what would you like to improve?"), six example buttons (each with its drawn task) that fill it,
  * Continue and the company's way in; the example job card beside it plays six computer-made clips (owner, 2026-12-10)
- * and, under the pack-orders clip, the example estimate (owner, 2026-12-16), invented and saying so. Then the newest open job, How it works (the site's three steps or a
+ * each with an example job
+ * and the answer it would get (owner, 2026-12-28), and saying it is an example. Then the newest open job, How it works (the site's three steps or a
  * deployment company's three), three points on privacy, approval and cost, and the closing band with the two buttons again.
  * The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11). While the box has focus or holds
  * words the card stands still (site audit, 2026-12-17: "Pause motion while the user types"); see `holdMotion`.
@@ -74,7 +75,7 @@ export default function Home() {
               </div>
               <HeroJobBox paid={paid} starters={landing?.starters} onTypingChange={setTyping} />
             </div>
-            <ExampleClipCard key={clips[0].slug} clips={clips} showAnswers={false} estimates={HOME_CLIP_ESTIMATES} holdMotion={typing} />
+            <ExampleClipCard key={clips[0].slug} clips={clips} showAnswers={false} holdMotion={typing} />
           </div>
         </section>
 

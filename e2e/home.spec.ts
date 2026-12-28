@@ -57,22 +57,15 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(card.locator("video:not([aria-hidden])")).toHaveCount(1);
   await expect(card.locator("video:not([aria-hidden])")).toBeVisible();
   await expect(card).toContainText("1 of 6");
-  // Owner, 2026-12-16: under each clip, its own example estimate in place of the example answers, marked as such;
-  // still no count of views or responses, which the job page does not show.
-  const estimate = card.getByRole("list", { name: "Example estimate" });
-  await expect(estimate).toHaveCount(1);
-  await expect(estimate).toContainText("Today");
-  await expect(card).toContainText("Example figures.");
-  // The two robots and the job's pace are on the card (owner, 2026-12-16).
-  await expect(estimate).toContainText("Company C · 2 robots at $18 an hour");
-  await expect(card).toContainText("1 person packing 40 orders an hour, 80 hours a week at $17 an hour. Example figures.");
+  // Card A (owner, 2026-12-28): under each title, the example job and the answer a real result would give; no costs.
+  await expect(card).toContainText("What you’d get back (example)");
+  await expect(card).toContainText("Partly. Packing the bottles and tubes looks feasible.");
+  await expect(card).not.toContainText("$");
   await expect(card.getByRole("list", { name: "Example responses" })).toHaveCount(0);
   await expect(card).not.toContainText("views");
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
-  // The second example shows its own estimate (owner, 2026-12-16: "Build the figures").
-  await expect(estimate).toHaveCount(1);
-  await expect(estimate).toContainText("Company B · $0.13 a piece");
+  await expect(card).toContainText("Partly. Folding bath and hand towels looks feasible.");
   await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
 });
 
@@ -295,8 +288,10 @@ for (const [ad, kind, title, prompt] of [
       });
       await page.locator(".hero-box").getByRole("button", { name: "Check my job" }).click();
       const result = page.locator(".dj-result");
-      await expect(result.locator("h1")).toHaveText(kind === "pick" ? "Pick boxes from shelves" : "Feed parcels onto a sorter");
-      await expect(result).toContainText(kind === "pick" ? "labels look alike" : "mailers stick together");
+      await expect(result.locator("h1")).toHaveText(kind === "pick"
+        ? "Partly. Picking boxes at the front looks feasible." : "Partly. Feeding boxes onto the belt looks feasible.");
+      await expect(result).toContainText(kind === "pick" ? "labels that look alike" : "Mailers that stick together");
+      await expect(result.getByRole("button", { name: "Check my own job" })).toBeVisible();
       await expect(result.locator(".dj-job-visual img")).toHaveAttribute("src", `/example-clip-posters/${slug}.webp`);
       await result.getByRole("button", { name: "Edit job" }).click();
       await expect(page.locator("#start-task")).toHaveValue(words);

@@ -561,6 +561,9 @@
 .dj-result-nav .bench-ic, .dj-result-button .bench-ic, .dj-result-secondary .bench-ic { width: 18px; height: 18px; flex: none; }
 .bare-screen.dj-post.dj-result h1 { font-size: clamp(34px, 5vw, 52px); letter-spacing: -.045em; line-height: 1.08; }
 .dj-result .dj-post-side .dj-result-source { margin: 14px 0 0; color: var(--site-muted); font-size: 17px; text-wrap: pretty; }
+/* An untouched example (owner, 2026-12-28): the job in quotes above its headline, then the way to the visitor's own job. */
+.dj-result .dj-post-side .dj-example-job { margin: 0 0 14px; color: var(--site-ink); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
+.dj-result .dj-check-own { width: 100%; margin-top: 20px; border: 0; font: inherit; font-weight: 700; }
 .dj-result-source a { color: var(--site-ink); text-underline-offset: 3px; text-decoration: underline; }
 .dj-result .dj-post-form { margin-top: 0; gap: 0; }
 .dj-result .dj-advice { margin: 0; padding: 26px 0 0; border: 0; }
