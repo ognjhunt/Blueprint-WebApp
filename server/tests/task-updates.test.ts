@@ -166,6 +166,23 @@ it("issues one private link per email and associates only an accepted check with
   expect(recent).toHaveLength(1);
 });
 
+it("lists outreach links and deletes one only for verified staff", async () => {
+  await post("staff/check-links", { recipients: ["first@example.test"], label: "Invitation A", destination: "home" }, "reviewer");
+  for (const endpoint of ["staff/links", "staff/link-delete"]) {
+    expect((await post(endpoint, {})).status).toBe(401);
+    expect((await post(endpoint, {}, "company")).status).toBe(403);
+  }
+  expect((await post("staff/links", { email: request.email }, "reviewer")).status).toBe(400);
+  const list = await post("staff/links", {}, "reviewer");
+  expect(list.body).toMatchObject({ next: null, on: false, rows: [{ recipient: "first@example.test", label: "Invitation A" }] });
+  expect(list.raw).not.toMatch(/sealed|expires_at/);
+  const { id } = list.body.rows[0];
+  expect((await post("staff/link-delete", { id: "nope" }, "reviewer")).status).toBe(400);
+  expect((await post("staff/link-delete", { id }, "reviewer")).body).toEqual({ ok: true });
+  expect((await post("staff/link-delete", { id }, "reviewer")).status).toBe(404);
+  expect(state.docs.size).toBe(0);
+});
+
 it("keeps anonymous checks separate from leads and private until staff open a specific unexpired record", async () => {
   const task = "We pack fragile ornaments in Ohio. ".repeat(270) + "Final batch uses unusual inserts.";
   const advice = { kind: "packing_kitting", goal: "quality", siteState: "OH", question: null,

@@ -65,6 +65,7 @@ beforeEach(() => {
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/staff/checks")) return json({ rows: [], next: null });
+    if (url.endsWith("/staff/links")) return json({ rows: [], next: null, on: false });
     if (url === "/api/admin/jobs") return json({ jobs: [siteRow, testRow], nextCursor: null });
     if (url === "/api/admin/jobs/job-a") return json(siteJob);
     if (url === "/api/admin/jobs/job-t") return json(testJob);
@@ -110,7 +111,9 @@ describe("the job list", () => {
   it("creates a private link per outreach message and clears stale results when the recipients change", async () => {
     renderPage();
     await screen.findByText("No checks found.");
-    fireEvent.click(await screen.findByText("Create outreach links"));
+    fireEvent.click(await screen.findByText("Outreach links"));
+    // Opening it loads the list, before anything is created.
+    await screen.findByText("No links yet.");
     fireEvent.change(screen.getByLabelText("Message label"), { target: { value: "Message A" } });
     const recipients = screen.getByLabelText(/Recipients \(one per/);
     fireEvent.change(recipients, { target: { value: "one@example.test\ntwo@example.test" } });
@@ -120,10 +123,12 @@ describe("the job list", () => {
     fetchMock.mockResolvedValueOnce(json({ links }, 201));
     fireEvent.click(screen.getByRole("button", { name: "Create links" }));
     expect(await screen.findByLabelText("two@example.test")).toHaveValue(links[1]);
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/check-links", expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith("/api/task-updates/staff/check-links", expect.objectContaining({
       method: "POST", cache: "no-store", body: JSON.stringify({ label: "Message A", recipients: ["one@example.test", "two@example.test"],
         destination: "post", suggestion: "Inspect cartons." }),
     }));
+    // The new links are in the list at once.
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/links", expect.anything()));
     fireEvent.change(recipients, { target: { value: "new@example.test" } });
     expect(screen.queryByDisplayValue(links[0])).toBeNull();
     expect(JSON.stringify([window.localStorage, window.sessionStorage, window.location.href])).not.toContain("one@example.test");

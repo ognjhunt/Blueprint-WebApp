@@ -8,7 +8,7 @@ import { REMOVED, asWritten, identifyingDetailsRemoved, removeIdentifyingDetails
   from "../../client/src/lib/contactRedaction";
 import { knownSiteIdentity } from "./siteIdentity";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
-import { POSTED_VIDEO_PRIVACY_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
+import { PERSONAL_LINKS_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import { websiteJobPrivacyPolicyVersion } from "./siteConsentStatements";
 
 /**
@@ -60,11 +60,13 @@ export async function taskContextSiteIdentity(record: Record<string, any> | null
  * job under an earlier version leaves the field out and its context, and every digest bound to it, stays byte for byte
  * what it was. A version is `YYYY-MM-DD.n`, so the date compares as text. 2026-12-23.1 changes only how the website is
  * measured, 2026-12-23.2 only the company's registered name, 2027-01-02.1 only what a visit's record says about its
- * place and that we no longer build simulations, and 2027-01-02.2 only one sentence about a video; none names SpAItial, so a job under them leaves the field out too.
+ * place and that we no longer build simulations, 2027-01-02.2 only one sentence about a video, and 2026-12-28.1 only what a personal link and a job check record; none names
+ * SpAItial, so a job under them leaves the field out too.
  */
 export const TASK_CONTEXT_PRIVACY_VERSION_FROM = "2026-12-16";
 const VERSIONS_SINCE_WITHOUT_SPAITIAL: readonly string[] = [US_MEASUREMENT_PRIVACY_VERSION, REGISTERED_NAME_VERSION,
-  VISIT_LOCATION_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION];
+  VISIT_LOCATION_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION,
+  PERSONAL_LINKS_PRIVACY_VERSION];
 
 /** The Privacy Policy version the job's site accepted (`websiteJobPrivacyPolicyVersion`), when the context names it. */
 function taskContextPrivacyPolicyVersion(record: Record<string, any>): string | undefined {

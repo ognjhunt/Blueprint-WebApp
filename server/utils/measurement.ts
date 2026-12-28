@@ -152,7 +152,7 @@ function notLiveSite(req: Request) {
 }
 
 // Why a visit is ours, strongest first. A visit with no reason is a visitor's.
-function internalReason(req: Request, staffTest: boolean, staffNetwork: boolean): InternalReason | undefined {
+export function internalReason(req: Request, staffTest: boolean, staffNetwork: boolean): InternalReason | undefined {
   if (staffTest) return "staff_test";
   if (isStaffBrowser(req)) return "staff_browser";
   if (staffNetwork) return "staff_network";

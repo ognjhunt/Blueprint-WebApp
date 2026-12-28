@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
   DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION,
-  RATES_BEFORE_POSTING_TERMS_VERSION, REGISTERED_NAME_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, WEBSITE_NOTICE_TERMS_VERSION }
+  RATES_BEFORE_POSTING_TERMS_VERSION, REGISTERED_NAME_VERSION, PERSONAL_LINKS_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, WEBSITE_NOTICE_TERMS_VERSION }
   from "@/lib/legalAcceptance";
 
 import {
@@ -98,7 +98,7 @@ describe("terms for the free beta", () => {
     }
   });
 
-  it("publishes Terms 2027-01-02.1 and Privacy 2027-01-02.2 ahead; nobody who had accepted is asked again", () => {
+  it("publishes Terms 2027-01-02.1 ahead and Privacy 2026-12-28.1 in force; nobody who had accepted is asked again", () => {
     // Owner, 2026-11-12: sharing is the service (2026-11-12.1), then no limit on introductions (Terms 2026-11-12.2, the
     // same day). Owner decision 1 of 2026-11-13: Anthropic may process a new job like OpenAI (Privacy 2026-11-13.1). Owner,
     // 2026-11-17: no face blurring for a new job (Terms and Privacy 2026-11-17.1), effective at once, and earlier
@@ -140,8 +140,10 @@ describe("terms for the free beta", () => {
 // Owner, 2026-12-24: Terms and Privacy 2027-01-02.1 (approximate location of a website visit; a notice on the website in
     // place of an email before a material change) are published ahead of January 2, 2027, and nobody is asked again. Owner, the
     // same day ("Approve the new sentence"): Privacy 2027-01-02.2 replaces 2027-01-02.1 before that date, and it still counts.
+    // Owner, 2026-12-28 (see who used an outreach link): Privacy 2026-12-28.1 replaces 2027-01-02.2 before that took effect, is in
+    // force the same day, and it still counts too.
     expect(TERMS_VERSION).toBe(WEBSITE_NOTICE_TERMS_VERSION);
-    expect(PRIVACY_VERSION).toBe(POSTED_VIDEO_PRIVACY_VERSION);
+    expect(PRIVACY_VERSION).toBe(PERSONAL_LINKS_PRIVACY_VERSION);
     expect(ANNOUNCED_SUPERSEDED_VERSION).toBe("2026-11-25.1");
     expect(TERMS_VERSION).not.toBe(ANNOUNCED_SUPERSEDED_VERSION);
     // Since Privacy 2026-12-23.1 the Privacy slots moved one place down too.
@@ -173,7 +175,7 @@ describe("terms for the free beta", () => {
       [FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION], [DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION],
       [FULLSHIFT_NAME_VERSION, FULLSHIFT_NAME_VERSION], [RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION],
       [RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION], [REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION], [REGISTERED_NAME_VERSION, VISIT_LOCATION_PRIVACY_VERSION], [WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION],
-      [WEBSITE_NOTICE_TERMS_VERSION, POSTED_VIDEO_PRIVACY_VERSION]])
+      [WEBSITE_NOTICE_TERMS_VERSION, POSTED_VIDEO_PRIVACY_VERSION], [WEBSITE_NOTICE_TERMS_VERSION, PERSONAL_LINKS_PRIVACY_VERSION]])
       expect(acceptedVersionsAreCurrent(termsVersion, privacyVersion, now), `${termsVersion} ${privacyVersion}`).toBe(true);
     // What was already asked again stays asked: Terms 2026-11-12.1 and older, with any Privacy version.
     expect(acceptedVersionsAreCurrent("2026-11-12.1", "2026-11-12.1", now)).toBe(false);
@@ -183,7 +185,7 @@ describe("terms for the free beta", () => {
     expect(acceptedVersionsAreCurrent("2026-11-12.2", "2026-11-02.1", now)).toBe(false);
     expect(acceptedVersionsAreCurrent(LAUNCH_COPY_VERSION, "2026-11-12.1", now)).toBe(false);
     expect(legalEffectiveDate(TERMS_VERSION)).toBe("January 2, 2027");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("January 2, 2027");
+    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 28, 2026");
     expect(legalUpdatePending(legalEffectiveAtMs(VISIT_LOCATION_PRIVACY_VERSION))).toBe(false);
   });
 

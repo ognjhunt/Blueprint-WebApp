@@ -149,6 +149,6 @@ export function JobCheckArchive({ onRefresh }: { onRefresh: () => void }) {
     <p className="activity-hint">Ad IDs appear for up to 30 days with analytics consent. Unattributed means no usable source was recorded or the link expired.</p>
     {page?.next && <button type="button" className="bare-quiet-button" disabled={busy}
       onClick={() => void load({ cursor: page.next! })}>Show older checks</button>}
-    <JobEmailLinks create={input => post("check-links", input)} />
+    <JobEmailLinks post={post} />
   </section>;
 }

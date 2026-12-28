@@ -6,6 +6,7 @@ import { apiRateLimiters, createRateLimiter } from "./utils/globalRateLimitPolic
 
 import { registerRoutes } from "./routes";
 import { measurementRequestGuard } from "./routes/measurement";
+import { linkActivityRequestGuard } from "./routes/link-activity";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic, SPECULATION_RULES_PATH } from "./vite";
@@ -235,6 +236,8 @@ app.use("/api/auth", authLimiter);
 const defaultBodyLimit = env.API_BODY_LIMIT || "1mb";
 // Bound even chunked measurement bodies and avoid retaining a second, raw copy.
 app.post("/api/measurement", ...measurementRequestGuard);
+// The same for a private link's steps: the general parser's errors would log the link.
+app.post("/api/link-activity", ...linkActivityRequestGuard);
 app.use(captureOwnerRawBody);
 app.use(websitePreparationRawBody);
 const defaultJsonBody = express.json({ limit: defaultBodyLimit, verify: captureRawBody });

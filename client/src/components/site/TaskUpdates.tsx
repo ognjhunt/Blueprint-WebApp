@@ -1,4 +1,5 @@
 import { useMeasuredView } from "@/lib/useMeasuredView";
+import { linkStep } from "@/lib/linkActivity";
 import { REVIEW_PERMISSION } from "@/lib/paidSource";
 import { CHOICES_CHANGED } from "@/lib/measurementConsent";
 import { measure, measurementHeaders, reviewAd } from "@/lib/visitMetrics";
@@ -189,6 +190,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
             setEdit({ token: receipt.editToken, watch, suggested });
           }
           accepted = true;
+          linkStep("joined");
           setDone(true);
           break;
         }

@@ -16,7 +16,7 @@ export const linkRequest = z.strictObject({
   suggestion: z.string().trim().max(1000).refine(screened).optional(),
 }).refine(input => !input.suggestion || input.destination === "post");
 
-const linkKey = (token: string) => createHash("sha256").update(token).digest("hex");
+export const linkKey = (token: string) => createHash("sha256").update(token).digest("hex");
 const binding = (id: string) => jobLinkCollection + "/" + id;
 
 // One random link per intended delivery, even for two messages to the same
@@ -56,10 +56,15 @@ export async function resolveJobEmailLink(token?: string) {
   return await activeLink(emailRef) ? { emailRef, viaEmail: true } : {};
 }
 
+// The sealed half of a link's record, for staff reads only.
+export async function linkDetails(id: string, sealed: Parameters<typeof decryptBoundFieldValue>[0]): Promise<{ recipient: string; label: string }> {
+  const { recipient, label } = JSON.parse(await decryptBoundFieldValue(sealed, binding(id)));
+  return { recipient, label };
+}
+
 // Only verified staff opening one check can make this join.
 export async function originalRecipient(id: string) {
   const link = await activeLink(id);
   if (!link) return null;
-  const details = JSON.parse(await decryptBoundFieldValue(link.sealed, binding(id)));
-  return { recipient: details.recipient, label: details.label, createdAt: link.createdAt, reference: id.slice(0, 12) };
+  return { ...await linkDetails(id, link.sealed), createdAt: link.createdAt, reference: id.slice(0, 12) };
 }

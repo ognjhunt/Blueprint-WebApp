@@ -130,3 +130,52 @@
   .activity-grid svg { display: none; }
   .activity-source small { overflow-wrap: anywhere; }
 }
+
+/* The outreach links (owner, 2026-12-28): each message with its totals, its recipients under it, a tick for each step seen.
+   On a phone a recipient is a block that names only the steps seen. */
+.activity-request.link-panel { margin-top: 22px; }
+.activity-request.link-panel > div, .activity-request.link-panel > form { max-width: none; }
+.link-panel summary { font-weight: 650; }
+.link-panel > :not(summary) { margin-inline: 22px; }
+.link-panel > div { padding: 0 0 6px; }
+.job-dashboard .link-panel h3 { margin-block: 0; font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.link-panel > h3 { border-top: 1px solid var(--line); margin-inline: 22px; padding-top: 20px; }
+.link-panel label { display: block; margin-top: 14px; }
+.link-panel summary > span:first-child { width: auto; }
+.link-list .activity-tools h3 { margin-right: auto; }
+.link-panel form { padding-bottom: 22px; }
+.link-table { width: 100%; border-collapse: collapse; font-variant-numeric: normal; }
+.link-table th, .link-table td { padding: 12px 8px; text-align: center; border-top: 1px solid var(--line); vertical-align: middle; }
+.link-table th:first-child { text-align: left; padding-left: 20px; overflow-wrap: anywhere; }
+.link-table td:last-child { padding-right: 14px; }
+.link-table thead th { border-top: 0; padding-block: 11px; font-size: 13px; font-weight: 600; color: var(--muted); background: var(--soft); }
+.link-table tbody th { font-weight: 500; }
+.link-table .link-message > * { background: #fdf8f2; font-weight: 700; }
+.link-table .link-message small { display: inline; margin-left: 9px; font-weight: 500; }
+.link-table td { color: var(--muted); }
+.link-table .link-message td { color: var(--site-ink); }
+.link-table .link-done { color: var(--green); }
+.link-table .link-ours .link-done { color: var(--muted); }
+.link-table td svg { display: inline; vertical-align: middle; }
+.link-table .link-when { white-space: nowrap; font-size: 14px; }
+.job-dashboard .link-delete { min-width: 40px; min-height: 40px; border: 0; background: none; color: var(--muted); border-radius: 7px; }
+.job-dashboard .link-delete:hover { background: #ffede7; color: #a23121; }
+@media (max-width: 800px) {
+  .link-panel > :not(summary), .link-panel > h3 { margin-inline: 12px; }
+  .activity-request.link-panel summary { flex-wrap: nowrap; font-size: 15px; }
+  .activity-request.link-panel summary > span:first-child { width: auto; }
+  .link-table, .link-table tbody, .link-table th { display: block; }
+  .link-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .link-table tbody tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 13px 54px 13px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+  .link-table tbody tr:first-child { border-top: 0; }
+  .link-table .link-message { background: #fdf8f2; padding-right: 14px; }
+  .link-table tbody th, .link-table tbody td, .link-table td:last-child { padding: 0; border: 0; text-align: left; }
+  .link-table tbody th:first-child { width: 100%; padding-left: 0; }
+  .link-table tbody td:not(.link-done, .link-when, :last-child) { display: none; }
+  .link-table .link-message td[data-label] { display: block; font-weight: 500; font-size: 13px; }
+  .link-table td[data-label]::after { content: " " attr(data-label); }
+  .link-table .link-message td[data-label]::after { text-transform: lowercase; }
+  .link-table .link-message td:not([data-label]) { display: none; }
+  .link-table .link-when { font-size: 13px; }
+  .link-table tbody tr:not(.link-message) td:last-child { position: absolute; top: 6px; right: 6px; }
+}

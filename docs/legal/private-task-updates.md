@@ -139,7 +139,7 @@ file, then the document, then the check.
 
 ### Personalized outreach links
 
-In **Admin → Jobs → Job checks → Create outreach links**, enter a
+In **Admin → Jobs → Job checks → Outreach links**, enter a
 message label and up to 25 distinct recipients, one per line. Choose the
 homepage or the job form. A suggested job is optional on the form. Use
 generic text suitable for sharing since anyone with the link can read it.
@@ -159,7 +159,7 @@ message labels stay out of URLs, analytics, AI inputs and check documents.
 The page removes the fragment before the app boots and shows an invitation
 notice by the check button. The in-memory reference lasts up to 30 minutes
 in the loaded page, including the homepage handoff, retries and clarifications.
-Starting over or reloading the cleaned page drops it. No archive write occurs
+Starting over or reloading the cleaned page drops it. No check is archived
 on a visit alone. A submitted check can reference a valid link via its digest.
 The staff list shows **Email link**. Opening that check resolves the original
 recipient, label and link reference. Forwarded links carry the same attribution.
@@ -167,10 +167,26 @@ This indicates which link was used. It cannot establish delivery, identify
 the submitter, authorize outreach or verify a subscription. Ordinary links
 and existing mail remain unattributed.
 
+**Who used a link.** Recording follows Privacy Policy 2026-12-28.1, which ships
+in the same release, and is on from 08:00 UTC on December 28, 2026. The link's
+own record keeps when it was first `opened`, `typed` in, `pressed`, shown a
+`result` and `joined` the waitlist, and when it was last used. Nothing typed is
+sent, and none of this enters website analytics, a vendor or a log. Nothing is
+recorded when website analytics is off for that browser, or for declared bots
+and scripted browsers. What someone did before allowing analytics is not sent
+afterwards. Steps from a staff browser, a staff network or a copy of the site
+are kept apart as `ours`: the panel shows them as **Our own test** while the
+recipient has done nothing, and totals never count them. **Nothing seen yet** means nothing
+was recorded, not that nothing happened. An open from a hosting network with
+nothing after it shows as possibly an email scanner. The panel has a tick for
+each step under each message, with totals, 50 links at a time, and a delete button
+(`POST /api/task-updates/staff/links` and `/staff/link-delete`).
+
 The mapping expires 365 days after creation, independently of any check. To
-remove it earlier for an approved privacy request, delete the corresponding
-`privateJobEmailLinks` document using the check's `emailRef`. This ends the
-lookup for all uses of that link. Handle requests to delete checks separately.
+remove it earlier for an approved privacy request, delete it in the panel, or
+delete the corresponding `privateJobEmailLinks` document using the check's
+`emailRef`. This ends the lookup for all uses of that link, and removes its
+recorded steps. Handle requests to delete checks separately.
 
 ## Match alerts and saved answers
 

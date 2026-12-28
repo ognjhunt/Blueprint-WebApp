@@ -119,7 +119,7 @@ describe("the Numbers page", () => {
     const sites = await within(section).findByRole("group", { name: "Sites" });
     expect(rowsOf(sites)).toEqual([
       ["Job checks", "140 (21 in the last 7 days)"],
-      // Whether outreach is producing checks: the ones that came through a link made with "Create outreach links".
+      // Whether outreach is producing checks: the ones that came through a link made with "Outreach links".
       ["Checks from an outreach link", "30 (4 in the last 7 days)"],
       ["Waitlist joins", "5 (3 in the last 7 days)"],
       ["Historical verified requests", "9 (2 in the last 7 days)"],

@@ -28,7 +28,9 @@ export function MeasurementNotice() {
         with the visit record for 30 days, and we do not keep the IP address with it. For up to 30 days, Fullshift staff can see the first paid ad recorded for your visit
         alongside your private job check, even if you never sign up. Your description and assessment stay out of analytics.
         We schedule our event records for deletion after 30 days. Deletion can take longer.
-        This schedule does not cover data Meta has already received.</p>
+        This schedule does not cover data Meta has already received.
+        If you open a personal link we emailed you, we also record when it is opened and used, beside the address we
+        sent it to, for 365 days.</p>
       <p><strong>Ad results at Fullshift.</strong> With website analytics on, you can separately let us count whether a signup
         qualifies for a robot at your facility. For up to 30 days after signup, we can connect its staff review
         to the ad that brought you here. We count a facility once per report. We never send this review or its facility code to advertisers.
