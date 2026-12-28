@@ -206,8 +206,11 @@ The script creates no schedule and its local tests cannot verify a scheduled run
 For offline QA, use a local client build with website analytics enabled, advertising
 disabled and posting closed. Run `node scripts/qa/campaign-paths.mjs` with Playwright
 Chromium installed. `CLIENT_BUILD` and `CHROMIUM_PATH` can select local paths.
-The script intercepts requests and uses simulated responses for checks, requests,
-code errors and verification. It never submits the fixture to a live service.
+The script intercepts requests and uses simulated responses for checks, waitlist
+submissions, retries and saved details. It checks the direct, example and after-check
+paths with consent granted, delayed or declined. A receipt can also acknowledge an
+existing request. Only the server records a new `waitlist_joined` outcome.
+The script never sends a fixture to a live service.
 
 
 For loopback checks against a prerendered build with analytics on, run

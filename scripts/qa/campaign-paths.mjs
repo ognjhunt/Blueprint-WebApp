@@ -14,7 +14,8 @@ async function journey(mode, width, height) {
     reducedMotion: "reduce", offline: true, serviceWorkers: "block" });
   const events = [], visits = [], issues = [], requests = [];
   const city = ["checked", "late-direct"].includes(mode) ? "San José" : undefined;
-  let checks = 0, verifications = 0;
+  let checks = 0, attempts = 0;
+  const retry = mode === "checked" || mode === "decline";
   await context.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url()), path = url.pathname;
@@ -30,6 +31,7 @@ async function journey(mode, width, height) {
     if (path === "/api/csrf") return route.fulfill({ json: { csrfToken: "fixture" } });
     if (path === "/api/public/job-offers") return route.fulfill({ json: { companies: [] } });
     if (path === "/api/job-check" || path.startsWith("/api/task-updates/")) {
+      if (request.method() !== "POST") issues.push("unexpected method at " + path);
       visits.push(JSON.parse(request.headers()["x-fullshift-visit"] ?? "null"));
       if (path === "/api/job-check") {
         checks++;
@@ -39,9 +41,14 @@ async function journey(mode, width, height) {
             bottlenecks: [], secondary: [], future: [], retained: null } } });
       }
       requests.push(request.postDataJSON());
-      if (path.endsWith("/verify")) {
-        if (++verifications === 1) return route.fulfill({ status: 400, json: { ok: false } });
-        return route.fulfill({ json: { ok: true, editToken: "fixture" } });
+      if (path === "/api/task-updates/waitlist") {
+        attempts++;
+        if (retry && attempts === 1) return route.fulfill({ status: 503, json: { ok: false } });
+        return route.fulfill({ status: 202, json: { ok: true, editToken: "fixture" } });
+      }
+      if (path !== "/api/task-updates/details") {
+        issues.push("unexpected update path: " + path);
+        return route.fulfill({ status: 409, json: { ok: false } });
       }
       return route.fulfill({ json: { ok: true } });
     }
@@ -61,6 +68,43 @@ async function journey(mode, width, height) {
       await page.screenshot({ path: resolve(process.env.QA_SCREENSHOT_DIR, "V1-" + name + ".png"), animations: "disabled" });
     }
   };
+  function assertPrivate() {
+    const address = decodeURIComponent(page.url());
+    const measured = JSON.stringify([visits, events]);
+    assert(!address.includes("fs_example"));
+    assert(!JSON.stringify([visits, events, requests]).includes("fs_example"));
+    for (const value of [task, email, "San José", "Austin", "responsible", "facility-outcome-v1", "fixture"]) {
+      assert(!measured.includes(value));
+      assert(!address.includes(value));
+    }
+  }
+  // A 202 receipt can also mean the request was already saved. Only the server
+  // knows whether this was a new waitlist join. No email code is required.
+  async function joinWaitlist(form, button) {
+    const receipt = form.getByRole("heading", { name: "Thanks for your request!" });
+    await button.click();
+    if (retry) {
+      await expect(form.getByRole("alert")).toContainText("temporarily unavailable");
+      await expect(receipt).toHaveCount(0);
+      await expect(form.locator("input[name=email]")).toHaveValue(email);
+      await expect(form.locator("input[name=city]")).toHaveValue(city ?? "");
+      assert.equal(attempts, 1);
+      await snap("retry");
+      await button.click();
+    }
+    await expect(receipt).toBeVisible();
+    await expect(form.locator("input[name=code]")).toHaveCount(0);
+    await snap("receipt");
+    assert.equal(attempts, retry ? 2 : 1);
+    assert.equal(requests.length, attempts);
+    if (retry) assert.deepEqual(requests[1], requests[0]);
+    const { request, reviewPermission } = requests[0];
+    assert.equal(request.email, email);
+    if (mode !== "example") assert.equal(request.task, task);
+    assert.equal(request.city, city);
+    assert.equal(request.consent, "task-waitlist-2026-12-23.v2");
+    assert.equal(reviewPermission, mode === "checked" ? "facility-outcome-v1" : undefined);
+  }
   const ad = mode === "checked" ? "120252725030760564" : mode === "example" ? "6789123456" : "120252725164200564";
   const hint = mode === "example" ? "&fs_example=pick" : "";
   await page.goto(origin + "/?utm_source=ig&utm_medium=paid_social&utm_campaign=120252725030740564&utm_content=" + ad + hint + "&utm_term=120252725030750564");
@@ -90,18 +134,12 @@ async function journey(mode, width, height) {
     await page.locator(".hero-box button[type=submit]").click();
     const form = page.locator(".dj-updates").first();
     await form.locator("input[name=email]").fill(email);
-    await form.locator('[data-measure-target="email_updates"]').first().click();
-    await expect(form.locator("input[name=code]")).toBeVisible();
     await expect(form.locator("input[name=reviewPermission]")).toHaveCount(0);
-    for (const code of ["000000", "111111"]) {
-      await form.locator("input[name=code]").fill(code);
-      await form.locator('[data-measure-target="verify_email"]').click();
-      if (code === "000000") await expect(form.getByRole("alert")).toBeVisible();
-    }
-    await expect(form.getByText("Email verified", { exact: true })).toBeVisible();
-    assert.equal(requests.at(-1).reviewPermission, undefined);
+    await joinWaitlist(form, form.locator('[data-measure-target="email_updates"]').first());
+    assert.equal(checks, 1);
     assert(visits.every(v => v === null));
     assert.deepEqual(events, []);
+    assertPrivate();
     assert.deepEqual(issues, []);
     console.log("Passed optional measurement declined, video preview and removal", width);
     await context.close();
@@ -147,48 +185,24 @@ async function journey(mode, width, height) {
   await expect(location).toHaveValue("");
   await snap("result");
   await address.scrollIntoViewIfNeeded();
-  await expect.poll(() => events.some(e => e.name === "signup_shown")).toBe(true);
+  await expect.poll(() => events.some(e => e.name === "waitlist_shown")).toBe(true);
   await address.fill(email);
   if (city) await location.fill(city);
-  if (mode === "checked") {
-    await form.locator(".dj-match-fields > summary").click();
-    const buttons = form.locator('[data-measure-target="email_updates"]');
-    await expect(buttons).toHaveText(["Notify me when there’s a match", "Notify me when there’s a match"]);
-    await buttons.last().click();
-  } else await form.locator('[data-measure-target="email_updates"]').first().click();
-  const code = form.locator("input[name=code]");
-  await expect(code).toBeVisible();
-  await snap("verify");
-  if (mode === "checked") {
-    await form.getByRole("button", { name: "Review answers or retry" }).click();
-    await expect(location).toHaveValue(city);
-    await address.fill(email);
-    await form.locator('[data-measure-target="email_updates"]').first().click();
-    await expect(code).toBeVisible();
-    await expect.poll(() => events.some(e => e.name === "verification_retry")).toBe(true);
-  }
   const credit = form.locator("input[name=reviewPermission]");
   await expect(credit).toBeVisible();
   await expect(credit).not.toBeChecked();
-  if (mode === "checked") await credit.check();
-  await code.fill("000000");
-  await form.locator('[data-measure-target="verify_email"]').click();
-  await expect(form.getByRole("alert")).toBeVisible();
-  await code.fill("111111");
-  await form.locator('[data-measure-target="verify_email"]').click();
-  await expect(form.getByText("Email verified", { exact: true })).toBeVisible();
-  await snap("verified");
+  const buttons = form.locator('[data-measure-target="email_updates"]');
+  if (mode === "checked") {
+    await credit.check();
+    await form.locator(".dj-match-fields > summary").click();
+    await expect(buttons).toHaveText(["Notify me when there’s a match", "Notify me when there’s a match"]);
+    await joinWaitlist(form, buttons.last());
+  } else await joinWaitlist(form, buttons.first());
   assert.equal(checks, mode === "example" || direct ? 0 : 1);
-  assert.equal(verifications, 2);
-  assert.equal(requests[0].reviewPermission, undefined);
-  assert.equal(requests.at(-1).reviewPermission, mode === "checked" ? "facility-outcome-v1" : undefined);
-  assert.equal(requests[0].city, city);
-  assert.equal(requests.at(-1).request.city, city);
-  await expect.poll(() => events.filter(e => e.name === "verification_started").length).toBe(1);
-  assert.equal(visits.at(-1).tags.ad, ad);
+  for (const visit of visits.slice(-attempts)) assert.equal(visit.tags.ad, ad);
   if (mode === "late") assert.equal(visits[0], null);
-  for (const name of ["email_started", "verification_failed", mode === "example" ? "example_signup" : direct ? "direct_signup" : "result_signup"]) {
-    assert(events.some(e => e.name === name), name);
+  for (const name of ["email_started", mode === "example" ? "example_signup" : direct ? "direct_signup" : "result_signup"]) {
+    await expect.poll(() => events.some(e => e.name === name), { message: name }).toBe(true);
   }
   if (mode === "checked") {
     const fields = form.locator(".dj-match-fields");
@@ -199,14 +213,15 @@ async function journey(mode, width, height) {
     await location.fill("Austin");
     await form.getByRole("button", { name: "Save details" }).click();
     await expect(form.getByText("Your matching details are saved.")).toBeVisible();
+    assert.equal(requests.length, attempts + 1);
+    assert.equal(visits.at(-1), null);
     assert.equal(requests.at(-1).city, "Austin");
     assert.equal(requests.at(-1).details.role, "responsible");
   }
-  assert(!page.url().includes("fs_example"));
-  assert(!JSON.stringify([visits, events, requests]).includes("fs_example"));
-  const measured = JSON.stringify([visits, events]);
-  for (const value of [task, email, "San José", "Austin", "responsible", "facility-outcome-v1", '"000000"', '"111111"']) assert(!measured.includes(value));
-  assert(!page.url().includes("Austin") && !decodeURIComponent(page.url()).includes("San José"));
+  const obsolete = ["signup_shown", "verification_started", "verification_retry", "verification_failed"];
+  const serverOnly = ["waitlist_joined", "email_verified", "email_requested", "check_completed", "check_started", "check_failed", "job_posted", "video_uploaded"];
+  assert(!events.some(e => obsolete.includes(e.name) || serverOnly.includes(e.name)));
+  assertPrivate();
   assert.deepEqual(issues, []);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   console.log("Passed", mode, width, events.map(e => e.name).join(", "));
