@@ -84,3 +84,40 @@ test("the first-screen form submits the provider request and shows the receipt",
   });
   await expect(page.getByRole("heading", { name: "Your request is saved." })).toBeFocused();
 });
+
+test("a sample reply leads back to the existing access form without applying", async ({ page }) => {
+  const applications: unknown[] = [];
+  await page.route("**/api/csrf", route => route.fulfill({ json: { csrfToken: "local-token" } }));
+  await page.route("**/api/robot-team-access/apply", route => {
+    applications.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { status: "applied" } });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/jobs?ref=example");
+  const form = page.getByRole("form", { name: "Deployment company access request" });
+  const name = form.getByLabel("Your name");
+  await name.fill("Alex Example");
+  await page.getByRole("link", { name: "See example jobs" }).click();
+  const sample = page.getByRole("region", { name: "Example jobs" });
+  const access = sample.getByRole("link", { name: "Request access for your company" });
+  await expect(access).toHaveAttribute("href", "#partner-application");
+  await sample.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(sample.getByRole("status")).toContainText("Nothing sent");
+  await expect(sample.getByRole("region", { name: "The job" }).getByRole("link")).toHaveCount(0);
+  await access.click();
+  await expect(page).toHaveURL(/\/jobs\?ref=example#partner-application$/);
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#partner-application")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Alex Example");
+  expect(applications).toHaveLength(0);
+
+  await form.getByLabel("Work email").fill("alex@example.com");
+  await form.getByLabel("Company", { exact: true }).fill("Example Robotics");
+  await form.getByLabel("Company website").fill("example.com");
+  await form.getByRole("button", { name: "Request access" }).click();
+  await expect(page.getByRole("heading", { name: "Your request is saved." })).toBeFocused();
+  expect(applications).toHaveLength(1);
+  await expect(access).toBeHidden();
+});

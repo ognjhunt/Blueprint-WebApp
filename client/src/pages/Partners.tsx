@@ -98,7 +98,7 @@ export default function Partners() {
           <p className="fj-lead">{PARTNERS_LEAD}</p>
           <ExamplePreview holdMotion={typing} />
         </div>
-        <div id="partner-application" className="fj-panel" onFocus={event => setTyping(event.target.matches("input, textarea, select"))}
+        <div id="partner-application" className="fj-panel" tabIndex={-1} onFocus={event => setTyping(event.target.matches("input, textarea, select"))}
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setTyping(false); }}>
           <PartnerApplication intro={PARTNERS_SMALL_PRINT} />
           {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
@@ -110,7 +110,12 @@ export default function Partners() {
       {/* The open jobs, one row and one public page each (owner, 2026-12-08 and 2026-12-10); read after the page loads. */}
       {SHOW_OPEN_JOBS && <PublicJobsList onEmptyChange={setNoOpenJobs} />}
 
-      <SampleJob note={SHOW_OPEN_JOBS && noOpenJobs ? <p className="fj-empty" role="status">{OPEN_JOBS_NONE_LINE}</p> : null} />
+      <SampleJob
+        note={SHOW_OPEN_JOBS && noOpenJobs ? <p className="fj-empty" role="status">{OPEN_JOBS_NONE_LINE}</p> : null}
+        accessLink={!signedIn && <a className="fj-return" href="#partner-application">
+          Request access for your company<span aria-hidden="true"> ↑</span>
+        </a>}
+      />
     </div>
   </>;
 }
