@@ -59,13 +59,13 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(card).toContainText("1 of 6");
   // Card A (owner, 2026-12-28): under each title, the example job and the answer a real result would give; no costs.
   await expect(card).toContainText("What you’d get back (example)");
-  await expect(card).toContainText("Partly. Packing the bottles and tubes looks feasible.");
+  await expect(card).toContainText("Partly. Placing items in orders looks feasible.");
   await expect(card).not.toContainText("$");
   await expect(card.getByRole("list", { name: "Example responses" })).toHaveCount(0);
   await expect(card).not.toContainText("views");
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
-  await expect(card).toContainText("Partly. Folding bath and hand towels looks feasible.");
+  await expect(card).toContainText("Partly. Folding separated towels looks feasible.");
   await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
 });
 
@@ -289,8 +289,8 @@ for (const [ad, kind, title, prompt] of [
       await page.locator(".hero-box").getByRole("button", { name: "Check my job" }).click();
       const result = page.locator(".dj-result");
       await expect(result.locator("h1")).toHaveText(kind === "pick"
-        ? "Partly. Picking boxes at the front looks feasible." : "Partly. Feeding boxes onto the belt looks feasible.");
-      await expect(result).toContainText(kind === "pick" ? "labels that look alike" : "Mailers that stick together");
+        ? "Partly. Picking accessible boxes looks feasible." : "Partly. Feeding easy-to-separate parcels looks feasible.");
+      await expect(result).toContainText(kind === "pick" ? "look-alike labels and boxes hidden behind others" : "Stuck mailers can come up together");
       await expect(result.getByRole("button", { name: "Check my own job" })).toBeVisible();
       await expect(result.locator(".dj-job-visual img")).toHaveAttribute("src", `/example-clip-posters/${slug}.webp`);
       await result.getByRole("button", { name: "Edit job" }).click();

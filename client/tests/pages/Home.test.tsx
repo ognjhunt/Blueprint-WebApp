@@ -1088,7 +1088,7 @@ it.each([
       expect(screen.getByRole("list", { name: "Example description" })).toHaveTextContent("bottles, tubes, jars and small boxes");
     }
     if (title === "Pick items") {
-      expect(card.getByText("Partly. Picking boxes at the front looks feasible.")).toBeVisible();
+      expect(card.getByText("Partly. Picking accessible boxes looks feasible.")).toBeVisible();
       fireEvent.click(card.getByRole("button", { name: "Next example" }));
       expect(card.getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
       fireEvent.click(card.getByRole("button", { name: "Previous example" }));

@@ -33,7 +33,7 @@ owner chose the list per person.
 - **The Terms do not change** (2027-01-02.1, from January 2), and the place of a
   visit is still not collected before then. Nobody is asked to agree again.
 - **The home card:** the owner chose card A, so an example answer replaces the
-  example figures of 2026-12-16. The answers must come from our own check, run on
+  example figures of 2026-12-16. The answers are our own check's, run that day on
   the exact words shown.
 
 ## 2026-12-24: one clearer sentence about a video in the Privacy Policy (owner)

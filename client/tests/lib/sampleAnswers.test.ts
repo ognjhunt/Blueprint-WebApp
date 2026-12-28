@@ -39,13 +39,19 @@ describe("the example answers (owner, 2026-12-28)", () => {
     expect(sampleForExample("")).toBeUndefined();
   });
 
-  it("makes each headline the way a real result's is made, and the text from the approach and the limitation", () => {
-    for (const sample of samples) {
-      expect(sampleHeadline(sample)).toBe(jobHeadline({ ...sample.advice, question: null }));
-      expect(sampleHeadline(sample)).toMatch(/^Partly\. .+ looks feasible\.$/);
-      expect(sampleText(sample)).toBe(`${sample.advice.approach} ${sample.advice.limitation}`);
-    }
-    expect(sampleHeadline(SAMPLE_ANSWERS.pack)).toBe("Partly. Packing the bottles and tubes looks feasible.");
+  it("makes each headline the way a real result's is made", () => {
+    for (const sample of samples) expect(sampleHeadline(sample)).toBe(jobHeadline({ ...sample.advice, question: null }));
+    // The check's own verdicts of 2026-12-28: they differ, and one asks for more.
+    expect(Object.fromEntries(Object.entries(SAMPLE_ANSWERS).map(([key, sample]) => [key, sampleHeadline(sample)]))).toEqual({
+      pack: "Partly. Placing items in orders looks feasible.",
+      fold: "Partly. Folding separated towels looks feasible.",
+      palletize: "Yes, stacking sealed cases looks feasible.",
+      portion: "Yes, portioning food into trays looks feasible.",
+      totes: "We need more detail about your heaviest full totes.",
+      sort: "Partly. Sorting clear-cut returns looks feasible.",
+      pick: "Partly. Picking accessible boxes looks feasible.",
+      parcels: "Partly. Feeding easy-to-separate parcels looks feasible.",
+    });
   });
 
   // The limits our check is given for a scope (`server/agents/job-advice-instructions.ts`).
@@ -54,7 +60,7 @@ describe("the example answers (owner, 2026-12-28)", () => {
       expect(scope.split(" ").length, scope).toBeGreaterThanOrEqual(2);
       expect(scope.split(" ").length, scope).toBeLessThanOrEqual(5);
       expect(scope.length, scope).toBeLessThanOrEqual(48);
-      expect(scope).toMatch(/^[A-Za-z ]+$/);
+      expect(scope).toMatch(/^[A-Za-z -]+$/);
     }
   });
 
