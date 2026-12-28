@@ -8,9 +8,8 @@
  * match that page's markup, and loads the whole stylesheet without blocking
  * (`deferStylesheets`). A page whose chunk brings stylesheets of its own
  * (`client/src/components/site/jobListStyles.ts`) is matched against those
- * too, and they load the same way after the site's. main.tsx waits for every
- * stylesheet before React replaces the prerendered markup, so nothing the
- * client draws is unstyled.
+ * too, and they load the same way after the site's. main.tsx waits for the
+ * stylesheets up to the route preload timeout.
  *
  * Matching errs toward keeping a rule: a selector the DOM cannot evaluate is
  * kept, and so is one that would match once hovered or focused (its dynamic
@@ -69,9 +68,12 @@ function animationNames(value: string): string[] {
  */
 function pruneUnmatched(root: Root, document: Document): void {
   const usedAnimations = new Set<string>();
+  // The browser decides whether to show the cookie notice. On a slow landing
+  // it can mount before the full CSS and push the form down under a tap.
+  const home = document.querySelector(".home-hero") !== null;
   root.walkRules((rule: Rule) => {
     if (rule.parent?.type === "atrule" && /keyframes$/i.test((rule.parent as AtRule).name)) return;
-    const kept = rule.selectors.filter((selector) => selectorMatches(document, selector));
+    const kept = rule.selectors.filter(selector => (home && selector.includes(".ms-measure-notice")) || selectorMatches(document, selector));
     if (!kept.length) {
       rule.remove();
       return;

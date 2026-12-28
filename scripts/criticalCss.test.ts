@@ -59,6 +59,14 @@ describe("criticalCss", () => {
     expect(criticalCss(".title:not(:hover){color:red}", page)).toContain(".title:not(:hover)");
   });
 
+  it("positions the optional notice before the full stylesheet arrives on a landing page", () => {
+    const css = ".ms-measure-notice{position:fixed}body:has(.ms-measure-notice){padding-bottom:8rem}" +
+      "@media (max-width:580px){.ms-measure-notice button{min-height:44px}.other{display:flex}}";
+    const home = page.replace("bare-page", "home-hero paid-landing");
+    expect(criticalCss(css, home)).toBe(css.replace(".other{display:flex}", ""));
+    expect(criticalCss(css, page)).toBe("");
+  });
+
   it("keeps font faces and only the keyframes a kept rule names", () => {
     const css = [
       "@font-face{font-family:Barlow;src:url(/a.woff2)}",

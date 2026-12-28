@@ -23,6 +23,27 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
   }
 });
 
+test("both home actions are reachable without scrolling on short screens", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
+  for (const [width, height] of [[320, 568], [375, 800], [390, 720], [890, 720], [1280, 720], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(page.locator(".legal-update-banner")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const hero = page.locator(".hero-box");
+    const check = hero.getByRole("button", { name: "Check my job" });
+    const provider = hero.getByRole("link", { name: "I deploy robots" });
+    for (const action of [check, provider]) {
+      await expect(action, `${width} x ${height}`).toBeInViewport({ ratio: 1 });
+      // Intersection alone misses a fixed panel covering the button.
+      expect(await action.evaluate(el => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return [2, height / 2, height - 2].every(y => el.contains(document.elementFromPoint(left + width / 2, top + y)));
+      }), `${width} x ${height}`).toBe(true);
+    }
+  }
+});
+
 // Also while the site-wide notice of updated Terms and Privacy sits above the page, until January 2, 2027.
 for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone both entry points are visible before scrolling, on ${now.slice(0, 10)}`, async ({ page }) => {
   await page.clock.setFixedTime(new Date(now));

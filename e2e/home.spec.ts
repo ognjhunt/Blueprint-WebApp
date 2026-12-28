@@ -133,7 +133,7 @@ test("the job form stays close to the subtitle even with a tall example card", a
 });
 
 // Owner, 2026-12-17: Tab in the empty box takes the example the placeholder shows, adds what the site wants to improve,
-// and stays in the box; the next Tab moves on. It goes in as typing, so Control+Z empties the box again.
+// and stays in the box. The next Tab moves on. Native undo empties the box again.
 test("Tab in the empty hero box takes the example shown, and the next Tab moves on", async ({ page }) => {
   const fuller = TYPED_STARTERS.map(fullerTypedExample);
   // A video can be read here (the test server says it cannot, and the box then drops "Add video" once it is idle).
@@ -160,7 +160,7 @@ test("Tab in the empty hero box takes the example shown, and the next Tab moves 
   await box.focus();
   await page.keyboard.press("Tab");
   expect(fuller).toContain(await box.inputValue());
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(box).toHaveValue("");
   await expect(box).toBeFocused();
 });
