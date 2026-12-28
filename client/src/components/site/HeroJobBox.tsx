@@ -65,26 +65,34 @@ function useMedia(media: string) {
   return matches;
 }
 
+type ExampleFill = "tab" | "button" | null;
+
+/** Use the browser's undo history where available. The native setter and input event also work without insertText. */
+function fillExample(box: HTMLTextAreaElement, words: string, source: NonNullable<ExampleFill>, filling: MutableRefObject<ExampleFill>) {
+  box.focus();
+  box.select();
+  filling.current = source;
+  try {
+    const inserted = document.activeElement === box && typeof document.execCommand === "function" && document.execCommand("insertText", false, words);
+    if (!inserted || box.value !== words) {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, words);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  } finally { filling.current = null; }
+  box.setSelectionRange(words.length, words.length);
+}
+
+// Lead with tasks where the mix of items or how they sit changes between repetitions.
+const campaignExamples = [...JOB_EXAMPLES].sort((a, b) => Number(a.key === "palletize") - Number(b.key === "palletize"));
 /**
  * The six example buttons (Bench's starters): a 3x2 grid, each with its drawn task. A press fills the box with the starter
  * and what that site wants to improve (`fullerTypedExample`, owner, 2026-12-17: "make the example buttons add the second
  * sentence too"), the same words Tab takes, and puts the cursor at its end.
  */
-type ExampleFill = "tab" | "button" | null;
-// Lead with tasks where the mix of items or how they sit changes between repetitions.
-const campaignExamples = [...JOB_EXAMPLES].sort((a, b) => Number(a.key === "palletize") - Number(b.key === "palletize"));
 function HeroExamples({ textareaId, filling, starters }: { starters: AdStarters | typeof JOB_EXAMPLES; textareaId: string; filling: MutableRefObject<ExampleFill> }) {
   function fill(words: string) {
     const box = document.getElementById(textareaId);
-    if (!(box instanceof HTMLTextAreaElement)) return;
-    // React tracks the value it last set; the native setter and an input event make it see this as typed text.
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, words);
-    filling.current = "button";
-    try {
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-    } finally { filling.current = null; }
-    box.focus();
-    box.setSelectionRange(words.length, words.length);
+    if (box instanceof HTMLTextAreaElement) fillExample(box, words, "button", filling);
   }
   return <div className="hero-examples" role="group" aria-label={JOB_EXAMPLES_TITLE}>
     <ul>
@@ -163,6 +171,16 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   // Heard once by a screen reader after Tab fills the box; any other change to the words clears it.
   const [added, setAdded] = useState(false);
   const filling = useRef<ExampleFill>(null);
+  // Keep only the visitor's last text while they try one or more examples. Never put it in storage or the handoff.
+  const fromExample = useRef(false);
+  const [replaced, setReplaced] = useState<string | null>(null);
+  function restoreText() {
+    if (replaced === null) return;
+    setText(replaced);
+    setReplaced(null);
+    fromExample.current = false;
+    box.current?.focus();
+  }
   // Set by a press with an empty box, or with too few letters to check; cleared once the box holds enough, so it shows only
   // after a press.
   const [emptyPress, setEmptyPress] = useState<false | "empty" | "short">(false);
@@ -204,6 +222,24 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
       .then(answer => { if (answer?.available === false) { setVideoOffered(false); removeVideo(); } })
       .catch(() => undefined);
   }), []);
+  function onChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
+    const next = event.target.value;
+    const undo = replaced !== null && (event.nativeEvent as InputEvent).inputType === "historyUndo";
+    if (filling.current === "button" && !fromExample.current && text.trim()) setReplaced(text);
+    // Native undo can step back through several examples before reaching the original text.
+    fromExample.current = filling.current !== null || (undo && next !== replaced && isUntouchedExample(next));
+    if (!fromExample.current) setReplaced(null);
+    if (!undo && !filling.current && next.trim()) {
+      if (isUntouchedExample(text)) measure("example_edited");
+      if (!typed.current) {
+        typed.current = true;
+        measure("job_typing");
+      }
+    }
+    setText(next);
+    if (filling.current !== "tab") setAdded(false);
+    if (emptyPress === "short" ? enoughToCheck(next) : next.trim()) setEmptyPress(false);
+  }
   function onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return;
     const el = event.currentTarget;
@@ -212,16 +248,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
     if (!shown) return;
     const sentence = fullerTypedExample(shown);
     event.preventDefault();
-    filling.current = "tab";
-    try {
-      // As typing, so the browser's undo takes it back; where that is missing, the same path as an example button.
-      const typed = typeof document.execCommand === "function" && document.execCommand("insertText", false, sentence);
-      if (!typed || el.value !== sentence) {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, sentence);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    } finally { filling.current = null; }
-    el.setSelectionRange(sentence.length, sentence.length);
+    fillExample(el, sentence, "tab", filling);
     setAdded(true);
   }
   // The box starts at its own height (2 rows on a phone, more on a desktop, by CSS) and grows with the words, up to six rows.
@@ -261,13 +288,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
       </div>
       <div className={video ? "hero-box-field has-video" : "hero-box-field"}>
         <textarea id={boxId} ref={box} rows={2} value={text} aria-errormessage={overLimit ? boxId + "-error" : undefined}
-          onChange={event => {
-            if (!filling.current && isUntouchedExample(text) && event.target.value.trim()) measure("example_edited");
-            if (!typed.current && !filling.current && event.target.value.trim()) {
-              typed.current = true;
-              measure("job_typing");
-            }
-            setText(event.target.value); if (filling.current !== "tab") setAdded(false); if (emptyPress === "short" ? enoughToCheck(event.target.value) : event.target.value.trim()) setEmptyPress(false); }}
+          onChange={onChange}
           onFocus={() => { setFocused(true); getReady(); }} onBlur={() => { setFocused(false); setAdded(false); }} onKeyDown={onKeyDown}
           aria-describedby={described} aria-invalid={overLimit || !!emptyPress || undefined} />
         {/* Inside the box, at its bottom left, as the Tab hint is at its bottom right (owner, 2026-12-21). The box keeps
@@ -280,6 +301,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
               <LineIcon name="clip" />{ADD_VIDEO}
             </button>}
         </>}
+        {replaced && <button className="hero-box-restore" type="button" onClick={restoreText}>Restore my text</button>}
         {hint && <span className="hero-box-tab-hint" id={hintId}>
           <span className="sr-only">{HERO_TAB_HINT_PRESS} </span><kbd>{HERO_TAB_HINT_KEY}</kbd> {HERO_TAB_HINT}
         </span>}
