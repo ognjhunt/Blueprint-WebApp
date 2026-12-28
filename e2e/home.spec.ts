@@ -93,6 +93,35 @@ test("the hero's example button fills the box and Continue opens /post with thos
   await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire. Hotel laundry.");
 });
 
+test("trying examples keeps the description recoverable until the visitor edits again", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const hero = page.locator(".hero-box");
+  const box = hero.getByRole("textbox");
+  const examples = hero.locator(".hero-starter");
+  const restore = hero.getByRole("button", { name: "Restore my text" });
+  const task = "We load 450 cases a shift.\n  Some boxes arrive crushed.";
+  await examples.first().click();
+  await expect(restore).toHaveCount(0);
+  await box.fill(task);
+  await examples.first().click();
+  await expect(box).not.toHaveValue(task);
+  await examples.last().click();
+  await restore.click();
+  await expect(box).toHaveValue(task);
+  await expect(box).toBeFocused();
+  await expect(restore).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+
+  await examples.first().click();
+  await box.press("ControlOrMeta+z");
+  await expect(box).toHaveValue(task);
+  await expect(restore).toHaveCount(0);
+  await examples.last().click();
+  await box.pressSequentially(" Twice daily.");
+  await expect(restore).toHaveCount(0);
+});
+
 // Owner, 2026-12-17: "why is 'check my job' enabled with just placeholder text/without my own input?" (then "Build all
 // three"). An empty box stays on the home page and says what to do; the closing band's link opens the empty form.
 test("Check my job with an empty box stays here and says what to do; the closing band's link opens the empty form", async ({ page }) => {

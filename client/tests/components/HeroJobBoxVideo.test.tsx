@@ -45,6 +45,24 @@ it("counts typed words once and keeps examples, filenames and text out of the ev
   expect(metrics.measure.mock.calls).toEqual([["example_edited"], ["job_typing"], ["video_selected"], ["check_clicked"]]);
 });
 
+it("restoring text keeps the selected video and does not submit or measure another edit", async () => {
+  const task = "We pack jars in cartons, 250 a day.";
+  const file = clip();
+  render(<HeroJobBox />);
+  fireEvent.change(box(), { target: { value: task } });
+  await choose(file);
+  fireEvent.click(screen.getByRole("button", { name: "Fold towels" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restore my text" }));
+  expect(box()).toHaveFocus();
+  expect(box()).toHaveValue(task);
+  expect(window.location.pathname).toBe("/");
+  expect(window.history.state?.bpJob).toBeUndefined();
+  expect(metrics.measure.mock.calls).toEqual([["job_typing"], ["video_selected"]]);
+  fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
+  expect(takeHomeCheck()).toBe(task);
+  expect(takeHomeVideo()).toBe(file);
+});
+
 // A video on the home page's box (owner, 2026-12-20). Optional: the box works exactly as before without one.
 describe("the home box's Add video", () => {
   // Owner, 2026-12-21: "can we not put the add video button in the bottom left of the actual text box container (like how
