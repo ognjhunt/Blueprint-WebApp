@@ -392,10 +392,36 @@ it("checks full numbers and preserves upper and lower limits on a shared unit", 
   expect(review.metrics).toMatchObject([{ current: 12, target: 2, bound: "<" }, { current: 16, target: 8, bound: "≤" }]);
 });
 
+it("keeps a site's maximum error rate and minimum uptime when the model quotes only the amounts", async () => {
+  const input = "Pack jars into boxes. Cut errors from 5% to not more than 2%. We need uptime of not less than 97%.";
+  const review = await getJobAdvice(input, signal, vi.fn().mockResolvedValue(answer({
+    limitation, question: null, metrics: [
+      { label: "Errors", goal: "quality", unit: "percent", currentQuote: "5%", targetQuote: "2%" },
+      { label: "Uptime", goal: "output", unit: "percent", currentQuote: null, targetQuote: "97%" },
+    ],
+  })));
+  expect(review.metrics).toMatchObject([{ current: 5, target: 2, bound: "≤" }, { target: 97, bound: "≥" }]);
+});
+
+it("drops a short quote that occurs with opposite limits", async () => {
+  const { readMeasures } = await import("../utils/jobMeasures");
+  const task = "Today we have more than 2% errors. Our goal is not more than 2%.";
+  const measure = { label: "Errors", goal: "quality", unit: "percent", currentQuote: null, targetQuote: "2%" };
+  expect(readMeasures(task, [measure], () => true)).toEqual({ metrics: [], quotes: [] });
+});
+
 it.each([
   ["3 interventions or fewer per shift", "≤"],
   ["3 trained operators per shift or more", "≥"],
   ["no fewer than 3 people", "≥"],
+  ["not fewer than 3 people", "≥"],
+  ["no greater than 3 errors", "≤"],
+  ["NOT OVER 3 errors", "≤"],
+  ["not above 3 errors", "≤"],
+  ["not under 3 people", "≥"],
+  ["not below 3 people", "≥"],
+  ["more than 3 people", ">"],
+  ["less than 3 errors", "<"],
   ["3 employees. Handle 20 units or more.", ""],
 ])("preserves the scope and direction of limits for %s", async (targetQuote, expected) => {
   const { readMeasures } = await import("../utils/jobMeasures");

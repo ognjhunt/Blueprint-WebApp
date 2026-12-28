@@ -10,8 +10,11 @@ export const measure = z.strictObject({
 });
 
 function bound(before: string, after: string): JobMeasure["bound"] {
-  if (/(?:<=|≤|at most|at or below|no more than|up to|maximum of)\s*$/i.test(before)) return "≤";
-  if (/(?:>=|≥|at least|at or above|no (?:less|fewer) than|minimum of)\s*$/i.test(before)) return "≥";
+  if (/(?:<=|≤|at most|at or below|up to|maximum of)\s*$/i.test(before)) return "≤";
+  if (/(?:>=|≥|at least|at or above|minimum of)\s*$/i.test(before)) return "≥";
+  // Read the whole negated phrase before its strict suffix ("not more than" includes equality).
+  if (/\b(?:no|not)\s+(?:(?:more|greater)\s+than|over|above)\s*$/i.test(before)) return "≤";
+  if (/\b(?:no|not)\s+(?:(?:less|fewer)\s+than|under|below)\s*$/i.test(before)) return "≥";
   if (/(?:<|\bbelow|\bunder|less than|fewer than)\s*$/i.test(before)) return "<";
   if (/(?:>|\babove|\bover|more than|greater than)\s*$/i.test(before)) return ">";
   // The unit or a short count phrase may sit between the number and
