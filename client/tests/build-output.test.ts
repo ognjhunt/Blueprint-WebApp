@@ -104,7 +104,7 @@ describe("build output", () => {
   it("prerenders How it works, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
-    // The site's three steps (owner, 2026-12-16: describe, estimate, browse), each still what the code does (publicCopy.ts, HOW_STEPS).
+    // The site's three steps (describe, see the answer, hear about a match), each still what the code does (publicCopy.ts, HOW_STEPS).
     expect(html).toContain("Your own words. No account, no email.");
     expect(html).toContain("Get an email when there’s a match for your job.");
     expect(html).toContain("Add a video any time.");
