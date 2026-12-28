@@ -10,6 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const task = "Move sealed cartons from the conveyor to pallets every shift. The sizes vary.";
 const email = "review@example.test";
 async function journey(mode, width, height) {
+  let selectedTask = task;
   const context = await browser.newContext({ timezoneId: "Europe/London", viewport: { width, height }, isMobile: true, hasTouch: true,
     reducedMotion: "reduce", offline: true, serviceWorkers: "block" });
   const events = [], visits = [], issues = [], requests = [];
@@ -73,7 +74,7 @@ async function journey(mode, width, height) {
     const measured = JSON.stringify([visits, events]);
     assert(!address.includes("fs_example"));
     assert(!JSON.stringify([visits, events, requests]).includes("fs_example"));
-    for (const value of [task, email, "San José", "Austin", "responsible", "facility-outcome-v1", "fixture"]) {
+    for (const value of [task, selectedTask, email, "San José", "Austin", "responsible", "facility-outcome-v1", "fixture"]) {
       assert(!measured.includes(value));
       assert(!address.includes(value));
     }
@@ -100,7 +101,8 @@ async function journey(mode, width, height) {
     if (retry) assert.deepEqual(requests[1], requests[0]);
     const { request, reviewPermission } = requests[0];
     assert.equal(request.email, email);
-    if (mode !== "example") assert.equal(request.task, task);
+    assert.equal(request.task, selectedTask);
+    if (mode === "example") assert.equal(request.kind, "pick_and_place");
     assert.equal(request.city, city);
     assert.equal(request.consent, "task-waitlist-2026-12-23.v2");
     assert.equal(reviewPermission, mode === "checked" ? "facility-outcome-v1" : undefined);
@@ -165,8 +167,11 @@ async function journey(mode, width, height) {
     await page.locator(".home-end a[href='/post']").first().click();
     await page.locator("#start-task").fill(task);
   } else {
-    if (mode === "example") await page.locator(".hero-starter").first().click();
-    else await page.locator(".hero-box textarea").fill(task);
+    if (mode === "example") {
+      await page.locator(".hero-starter").first().click();
+      selectedTask = await page.locator(".hero-box textarea").inputValue();
+      assert.match(selectedTask, /^Pick boxed items from shelves/);
+    } else await page.locator(".hero-box textarea").fill(task);
     await btn.click();
   }
   await expect(page).toHaveURL(/\/post/);

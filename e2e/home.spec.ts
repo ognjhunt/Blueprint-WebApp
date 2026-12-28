@@ -93,6 +93,35 @@ test("the hero's example button fills the box and Continue opens /post with thos
   await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. We're short staffed and cannot find people to hire. Hotel laundry.");
 });
 
+test("an unchanged Tab-only starter opens a preview and an edit can be checked", async ({ page }) => {
+  const checks: string[] = [];
+  await page.route("**/api/job-check", route => {
+    checks.push(route.request().postDataJSON().task);
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const box = page.locator(".hero-box textarea");
+  const words = fullerTypedExample(TYPED_STARTERS[1]);
+  // Clearing the box advances to the next placeholder, held still while focused.
+  for (let i = 0; i < TYPED_STARTERS.length; i++) {
+    await box.press("Tab");
+    if (await box.inputValue() === words) break;
+    await box.fill("");
+  }
+  await expect(box).toHaveValue(words);
+  await page.locator(".hero-box button[type=submit]").click();
+  await expect(page.locator(".dj-example-label")).toHaveText("Example");
+  await expect(page.locator(".dj-result h1")).toHaveText("Pick pharmacy orders");
+  await page.getByRole("button", { name: "Edit job" }).click();
+  const task = words + " Our shelves are 20 inches deep.";
+  await page.locator("#start-task").fill(task);
+  expect(checks).toEqual([]);
+  await page.locator('.dj-advice [data-measure-target="check_job"]').click();
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  expect(checks).toEqual([task]);
+});
+
 test("trying examples keeps the description recoverable until the visitor edits again", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
@@ -257,6 +286,22 @@ for (const [ad, kind, title, prompt] of [
     await page.locator(".hero-starter").first().click();
     await expect(page.locator("#home-summary")).toHaveText(summary!);
     await expect(box).toHaveValue(new RegExp(prompt));
+    if (kind === "pick" || kind === "sort") {
+      const words = await box.inputValue();
+      const checks: string[] = [];
+      await page.route("**/api/job-check", route => {
+        checks.push(route.request().postDataJSON().task);
+        return route.fulfill({ status: 503, json: {} });
+      });
+      await page.locator(".hero-box").getByRole("button", { name: "Check my job" }).click();
+      const result = page.locator(".dj-result");
+      await expect(result.locator("h1")).toHaveText(kind === "pick" ? "Pick boxes from shelves" : "Feed parcels onto a sorter");
+      await expect(result).toContainText(kind === "pick" ? "labels look alike" : "mailers stick together");
+      await expect(result.locator(".dj-job-visual img")).toHaveAttribute("src", `/example-clip-posters/${slug}.webp`);
+      await result.getByRole("button", { name: "Edit job" }).click();
+      await expect(page.locator("#start-task")).toHaveValue(words);
+      expect(checks).toEqual([]);
+    }
     expect(errors).toEqual([]);
   });
 }
