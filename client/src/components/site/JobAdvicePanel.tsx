@@ -8,8 +8,8 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { fetchRetryingCsrf } from "@/lib/csrfFetch";
 import { reviewBudgetMs, ADVICE_VERSION, enoughToCheck, noContactShapes, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
 import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
-import { isUntouchedExample } from "@/lib/jobExamples";
-import { dropHomeVideo, heldHomeVideo, homeCheck, homeVideoLost, takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
+import { isUntouchedExample, type TabStarter } from "@/lib/jobExamples";
+import { dropHomeVideo, heldHomeVideo, homeCheck, homeTabStarter, homeVideoLost, takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
 import { CHECKING_WITH_VIDEO, CHECK_WITH_VIDEO, CHECK_WITH_VIDEO_FAILED, REMOVE_VIDEO, jobCheckVideoLine, type JobCheckVideoProblem, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { Check } from "@/lib/jobCheck";
@@ -55,11 +55,14 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   const answered = useRef<{ input: string; revision: string; withVideo: boolean } | null>(null);
   const live = useRef({ revision, onReviewed, enabled });
   live.current = { revision, onReviewed, enabled };
-  const exampleOnly = task === description && isUntouchedExample(words);
+  const [tabPreview, setTabPreview] = useState<{ key: TabStarter; revision: string }>();
+  const tabStarter = tabPreview?.revision === revision ? tabPreview.key : undefined;
+  const exampleOnly = task === description && (!!tabStarter || isUntouchedExample(words));
   const checking = status === "busy" || status === "slow";
   useLayoutEffect(() => {
     setStatus("idle");
     setAdding("no");
+    setTabPreview(previous => previous?.revision === revision ? previous : undefined);
     return () => {
       active.current?.abort();
       active.current = null;
@@ -82,6 +85,11 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     offered.current = true;
     if (home !== typed.trim()) return;
     // An untouched example is never sent: its words are in the box to add to, and a video waits for that check.
+    const key = homeTabStarter();
+    if (key) {
+      if (home === words.trim()) setTabPreview({ key, revision });
+      return void takeHomeCheck();
+    }
     if (isUntouchedExample(home)) return void takeHomeCheck();
     void check(home === words.trim() ? description : home.replace(/\s+/g, " "), "home");
   }, [ready, enabled, typed]);
@@ -278,7 +286,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
       if (active.current === controller) active.current = null;
     }
   }
-  return { status, refused, checking, exampleOnly, video, checkAgain, removeVideo, forgetWaitingVideo,
+  return { status, refused, checking, exampleOnly, tabStarter, video, checkAgain, removeVideo, forgetWaitingVideo,
     run: () => void check(task, status === "failed" || status === "timeout" ? "retry" : "post"),
     send: (source: CheckSource) => void check(task, source) };
 }

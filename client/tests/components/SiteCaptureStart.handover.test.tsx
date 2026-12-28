@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { homeJobCheck } from "@/lib/jobLink";
-import { JOB_EXAMPLES, fullerTypedExample } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, MORE_TYPED_STARTERS, fullerTypedExample, parcelStarter, shelfStarter } from "@/lib/jobExamples";
 import { JOB_DETAIL_FIELDS } from "@/lib/jobDetails";
 
 const sent = vi.hoisted(() => ({ videos: [] as string[] }));
@@ -165,6 +165,56 @@ it("sends nothing for an untouched example without a video", async () => {
   await open();
   expect(checks()).toEqual([]);
   expect(text()).not.toMatch(/your video/i);
+});
+
+it("previews a Tab-only example and holds its video until a real edit and check", async () => {
+  const words = fullerTypedExample(MORE_TYPED_STARTERS["machine-tending"]);
+  const state = homeJobCheck(words, clip(), "machine-tending");
+  expect(Object.keys(state).sort()).toEqual(["bpJob", "bpReview", "bpVideo"]);
+  window.history.replaceState(state, "", "/post");
+  await open();
+  expect(document.querySelector(".dj-result-nav .dj-example-label")).toHaveTextContent("Example");
+  expect(screen.getByRole("heading", { name: "Load and unload a CNC machine" })).toBeVisible();
+  expect(document.querySelector(".dj-job-visual img")).toBeNull();
+  expect(checks()).toEqual([]);
+  expect(sent.videos).toEqual([]);
+  await press("Edit job");
+  const edited = words + " Our parts weigh 2 pounds.";
+  fireEvent.change(box(), { target: { value: edited } });
+  await settle();
+  expect(checks()).toEqual([]);
+  expect(sent.videos).toEqual([]);
+  await press("Check my job");
+  expect(checks()).toEqual([edited]);
+  await waitFor(() => expect(sent.videos).toEqual(["clip.mp4"]));
+});
+
+it("checks independently entered words even if they match a rotating starter", async () => {
+  const words = fullerTypedExample(MORE_TYPED_STARTERS["machine-tending"]);
+  handOver(words);
+  await open();
+  expect(checks()).toEqual([words]);
+  expect(document.querySelector(".dj-result-nav .dj-example-label")).toBeNull();
+});
+
+it.each([
+  [shelfStarter, "pick_and_place", "Pick boxes from shelves"],
+  [parcelStarter, "sorting", "Feed parcels onto a sorter"],
+] as const)("keeps the %s example on its physical step until the visitor edits it", async (starter, kind, heading) => {
+  const words = fullerTypedExample(starter.starter);
+  handOver(words);
+  await open();
+  expect(screen.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+  await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/public/job-offers?kind=" + kind));
+  expect(checks()).toEqual([]);
+  await press("Edit job");
+  const ownWords = words + " We do 300 per shift.";
+  fireEvent.change(box(), { target: { value: ownWords } });
+  await settle();
+  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  expect(checks()).toEqual([]);
+  await press("Check my job");
+  expect(checks()).toEqual([ownWords]);
 });
 
 it("checks the home words alone when the draft also holds answers, and sends the video", async () => {

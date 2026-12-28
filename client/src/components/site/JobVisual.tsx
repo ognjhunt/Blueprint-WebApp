@@ -20,8 +20,7 @@ const posters: Partial<Record<OfferJobType, string>> = {
   packing_kitting: "pack-orders", transport: "move-totes", laundry_folding: "fold-towels",
   sorting: "sort-parcels", palletizing: "palletize", food_portioning: "portion-food",
 };
-export function StarterVisual({ kind }: { kind: OfferJobType | null }) {
-  const poster = kind && posters[kind];
+export function StarterVisual({ kind, poster = kind && posters[kind] }: { kind: OfferJobType | null; poster?: string | null }) {
   return poster ? <figure className="dj-job-visual">
     <img src={"/example-clip-posters/" + poster + ".webp"} alt="" />
     <figcaption>Illustration of the example job</figcaption>

@@ -4,7 +4,7 @@
  * are only put in the box: nothing is posted until the person presses the button themselves.
  */
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
-import { JOB_EXAMPLES } from "./jobExamples";
+import { JOB_EXAMPLES, type TabStarter } from "./jobExamples";
 
 /** The words a link's query carries in `job`, trimmed; null when it carries none, or more than a description may hold. */
 export function jobFromLink(search: string): string | null {
@@ -41,10 +41,10 @@ export function suggestionSearch(): string {
 // holds nothing of it beyond that there was one (`bpVideo`), so a reload or a shared link never sends one.
 // Neither is used up by being looked at: the press when its words are checked or are in the box for the person to go on
 // with (`takeHomeCheck`), the video when it is sent (`takeHomeVideo`) or let go (`dropHomeVideo`).
-let pendingCheck: { id: string; words: string; video?: File } | undefined;
+let pendingCheck: { id: string; words: string; video?: File; tabStarter?: TabStarter } | undefined;
 let handedVideo: File | undefined;
-export function homeJobCheck(words: string, video?: File) {
-  pendingCheck = { id: crypto.randomUUID(), words, video };
+export function homeJobCheck(words: string, video?: File, tabStarter?: TabStarter) {
+  pendingCheck = { id: crypto.randomUUID(), words, video, tabStarter };
   handedVideo = undefined;
   return { [HERO_HANDOFF_KEY]: words, bpReview: pendingCheck.id, ...(video ? { bpVideo: true } : {}) };
 }
@@ -64,6 +64,11 @@ function ownPress() {
 /** The words of this page's press, not used yet. */
 export function homeCheck() {
   return ownPress()?.words;
+}
+
+/** This press accepted a rotating starter unchanged. No link, saved draft or reload can supply this marker. */
+export function homeTabStarter() {
+  return ownPress()?.tabStarter;
 }
 
 /** The words of a press not used yet, a reload included: the page's memory of it may be gone, history's is not. */

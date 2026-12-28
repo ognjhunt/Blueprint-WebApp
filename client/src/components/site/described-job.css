@@ -551,6 +551,7 @@
 .dj-result .dj-post-side { position: static; display: block; }
 .dj-result-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: clamp(16px, 3vw, 28px); }
 .dj-result-nav .bare-back { margin: 0; }
+.dj-example-label { color: var(--site-muted); font-size: 14px; font-weight: 700; }
 .dj-result-edit, .dj-result-secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   background: none; border: 0; padding: 0; min-height: 44px; color: var(--site-ink); cursor: pointer;

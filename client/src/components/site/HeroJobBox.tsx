@@ -9,7 +9,7 @@ import { VideoAttachment } from "./VideoAttachment";
 import { videoSeconds } from "@/lib/videoSeconds";
 import { afterIdle } from "@/lib/afterIdle";
 import { FIND_JOBS_PATH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, JOB_CHECK_NEEDS_WORDS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, parcelStarter, isUntouchedExample, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, parcelStarter, isUntouchedExample, TYPED_STARTERS, fullerTypedExample, acceptedTabStarter } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
 import { warmCsrfToken } from "@/lib/csrf";
@@ -172,13 +172,13 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   const [added, setAdded] = useState(false);
   const filling = useRef<ExampleFill>(null);
   // Keep only the visitor's last text while they try one or more examples. Never put it in storage or the handoff.
-  const fromExample = useRef(false);
+  const fromExample = useRef<ExampleFill>(null);
   const [replaced, setReplaced] = useState<string | null>(null);
   function restoreText() {
     if (replaced === null) return;
     setText(replaced);
     setReplaced(null);
-    fromExample.current = false;
+    fromExample.current = null;
     box.current?.focus();
   }
   // Set by a press with an empty box, or with too few letters to check; cleared once the box holds enough, so it shows only
@@ -225,12 +225,13 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
   function onChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
     const next = event.target.value;
     const undo = replaced !== null && (event.nativeEvent as InputEvent).inputType === "historyUndo";
-    if (filling.current === "button" && !fromExample.current && text.trim()) setReplaced(text);
+    const wasExample = fromExample.current;
+    if (filling.current === "button" && !wasExample && text.trim()) setReplaced(text);
     // Native undo can step back through several examples before reaching the original text.
-    fromExample.current = filling.current !== null || (undo && next !== replaced && isUntouchedExample(next));
+    fromExample.current = filling.current ?? (undo && next !== replaced && isUntouchedExample(next) ? "button" : null);
     if (!fromExample.current) setReplaced(null);
     if (!undo && !filling.current && next.trim()) {
-      if (isUntouchedExample(text)) measure("example_edited");
+      if (wasExample || isUntouchedExample(text)) measure("example_edited");
       if (!typed.current) {
         typed.current = true;
         measure("job_typing");
@@ -274,11 +275,12 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
       return;
     }
     measure("check_clicked");
-    if (isUntouchedExample(words)) measure("example_preview");
+    const tabStarter = fromExample.current === "tab" ? acceptedTabStarter(words) : undefined;
+    if (tabStarter || isUntouchedExample(words)) measure("example_preview");
     const tagged = withArrivalTags(POST_PATH, window.location.origin, currentArrivalSource(false));
     const url = new URL(tagged, window.location.origin);
     const to = checkDestination(url);
-    navigate(to, { state: homeJobCheck(words, video ?? undefined) });
+    navigate(to, { state: homeJobCheck(words, video ?? undefined, tabStarter) });
   }
   const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}${paid ? "home-summary" : "home-free"} home-us`;
   return (

@@ -69,8 +69,8 @@ export const JOB_EXAMPLES: readonly JobExample[] = [
 ] as const;
 
 /**
- * More sentences the home box types (owner, 2026-12-11), keyed by job. Typed only: they are not example buttons, they fill
- * nothing, and they change neither JOB_EXAMPLES, the /post form's examples nor hints. Each is a job a company in
+ * More sentences the home box types (owner, 2026-12-11), keyed by job. They appear only in the placeholder,
+ * where Tab can accept them. They do not change JOB_EXAMPLES, the /post form's examples or its hints. Each is a job a company in
  * docs/reference/ai-robot-deployment-companies.md says it does at a customer's site today (company and its status there):
  * pharmacy, Galbot (pharmacies in China; press report); machine-tending, Standard Bots (machine tending; confirmed);
  * hospital-carts, Collaborative Robotics / Proxie (cart moving in hospitals; confirmed); grocery-restock, Theseus Robotics
@@ -85,6 +85,7 @@ export const MORE_TYPED_STARTERS = {
   "hotel-rooms": "Reset hotel rooms between guests: make the beds and swap the towels.",
   "trailer-loading": "Load parcels from the conveyor into a trailer, stacked floor to ceiling.",
 } as const;
+export type TabStarter = keyof typeof MORE_TYPED_STARTERS;
 
 /** The twelve sentences the home box types, in turn: each hero example's starter, then one of the more, alternating so the settings vary. */
 export const TYPED_STARTERS: readonly string[] = JOB_EXAMPLES.flatMap((example, index) => [example.starter, Object.values(MORE_TYPED_STARTERS)[index]]);
@@ -134,6 +135,17 @@ export function fullerTypedExample(sentence: string): string {
   return key ? `${sentence} ${TYPED_IMPROVEMENTS[key]}` : sentence;
 }
 
+/** Only a Tab acceptance can identify a typed-only example. Never use this to replace a draft or classify free text. */
+export function acceptedTabStarter(words: string): TabStarter | undefined {
+  return (Object.keys(MORE_TYPED_STARTERS) as TabStarter[]).find(key => fullerTypedExample(MORE_TYPED_STARTERS[key]) === words);
+}
+
+/** The exact warehouse starters have their own steps. A tote in the destination does not make shelf picking a cart move. */
+export function warehouseStarter(words: string) {
+  const trimmed = words.trim();
+  return [shelfStarter, parcelStarter].find(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
+}
+
 /**
  * Whether the words are one of the six examples, untouched: its starter, or the starter with what its site wants to improve
  * (2026-12-17: the home buttons, Tab and the placeholder hand over the fuller text; an untouched example is still an
@@ -144,7 +156,7 @@ export function isUntouchedExample(words: string): boolean {
   // Existing saved requests can still contain either version of the original ad starter.
   const oldShelf = "Pick bagged shirts from shelves and put them in order totes.";
   if (trimmed === oldShelf || trimmed === oldShelf + " We want fewer picking mistakes when sizes look alike.") return true;
-  return [shelfStarter, parcelStarter, ...JOB_EXAMPLES].some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
+  return !!warehouseStarter(trimmed) || JOB_EXAMPLES.some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
 }
 
 /** The example with this key, or null. */

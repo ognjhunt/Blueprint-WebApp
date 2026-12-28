@@ -58,8 +58,9 @@ import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, Bare
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
-import { exampleFromLink, heldHomeVideo, homeCheck, homeVideoLost, jobFromHandoff, jobFromLink, suggestionSearch, takeHomeCheck, unusedHomeWords } from "@/lib/jobLink";
+import { exampleFromLink, heldHomeVideo, homeCheck, homeTabStarter, homeVideoLost, jobFromHandoff, jobFromLink, suggestionSearch, takeHomeCheck, unusedHomeWords } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
+import { starterPreview } from "@/lib/starterPreview";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
@@ -654,7 +655,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     return putLinkWords(base, words, linked, shared !== null);
   }
   function putLinkWords(base: SiteCaptureRecovery, words: string, linked: string | null, shared: boolean): boolean {
-    const kind = reviewed?.kind ?? (linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words));
+    const starter = !shared && !reviewed && homeCheck() === words ? starterPreview(words, homeTabStarter()) : undefined;
+    const kind = reviewed?.kind ?? starter?.kind ?? (linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words));
     const { example: _example, kind: _kind, kindByHand: _byHand, ...kept } = base.draft;
     const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...kept, task: words, ...(linked ? { example: linked } : {}), ...(kind ? { kind } : {}) } };
     if (!siteCaptureRecoveryFits(next)) return false;
@@ -1068,7 +1070,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = checkOnly && !pending && !taskEmpty && !pickedShown;
   const canCheck = showPostChoice && ready && !reviewed && !taskError;
-  const { status, refused, checking, exampleOnly, send, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
+  const { status, refused, checking, exampleOnly, tabStarter, send, video: checkVideo, checkAgain, removeVideo: removeCheckVideo,
     forgetWaitingVideo } = useJobReview(ready, canCheck, allWords, revision, assessment.reviewTask, assessment.reviewDescription, applyReview, reviewWords);
   const [editingJob, setEditingJob] = useState(false);
   /** An untouched example checked here: its own picture and answer, with nothing sent, as from the home page. */
@@ -1076,7 +1078,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const fallback = status === "local" || status === "failed" || status === "timeout";
   const compact = canCheck && !editingJob && !checking && (!!review?.facts || fallback || (exampleOnly && (!!jobFromHandoff() || exampleChecked) && !fromLink));
   const shoes = review?.illustration === "shoe_sizes";
-  const relevant = !fallback && !shoes && (!review || (review.related === true && !review.uncertain && review.kind === kind));
+  const starter = exampleOnly && !fromLink && !review && !reviewed ? starterPreview(allWords, tabStarter) : undefined;
+  const relevant = !fallback && !shoes && (!starter || starter.kind === kind) && (!review || (review.related === true && !review.uncertain && review.kind === kind));
   const report = relatedExample(relevant ? kind : null);
   // A category-only offer cannot establish a fit for inspection or other
   // specialized work. Keep broad offers available separately from the answer.
@@ -1917,6 +1920,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         <div className="dj-post-side">
           <div className={hideEditor ? "dj-result-nav" : "contents"}>
             <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
+            {hideEditor && exampleOnly && <span className="dj-example-label">Example</span>}
             {hideEditor && <button type="button" className="dj-result-edit" onClick={() => {
               flushSync(() => setEditingJob(true));
               document.getElementById("start-task")?.focus();
@@ -1928,8 +1932,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
               <h1>{headline || MATCH_HEADING}</h1>
             </> : fallback ? <h1>{status === "timeout" ? "The review took too long." : "We couldn’t finish the check."}</h1> :
+              starter ? <><h1>{starter.heading}</h1><p className="dj-result-source">{starter.question}</p></> :
               <ResultHeading headline={headline} kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
-            {exampleOnly && <StarterVisual kind={kind} />}
+            {exampleOnly && <StarterVisual kind={kind} poster={starter?.poster} />}
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
@@ -2003,7 +2008,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
                 if (length && !measuredTyping.current) {
-                  if (isUntouchedExample(reviewWords ?? "")) measure("example_edited");
+                  if (tabStarter || isUntouchedExample(reviewWords ?? "")) measure("example_edited");
                   measuredTyping.current = true;
                   measure("job_typing");
                 }
