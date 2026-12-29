@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import { askForCode, confirmReview, manageReview, allowedReview, reviewQueue, actOnReview } from "../utils/firstRobotReviews";
+import { askForCode, confirmReview, manageReview, allowedReview, demandForOffice, reviewQueue, actOnReview } from "../utils/firstRobotReviews";
 import { firstRequest } from "../utils/taskUpdateInput";
 import { checkSetups, clipId, managedKey, readClip, robotWork } from "../utils/managedOffice";
 import { demandFilters } from "../utils/deploymentPreferences";
+import { contractVersion } from "../../client/src/lib/managedContract";
 import { steps } from "../../client/src/lib/researchDesk";
 import { importSchema } from "../utils/staffResearch";
 import { rulingSchema } from "../utils/weeklyResearch";
@@ -62,12 +63,19 @@ const robotRevision = z.number().int().safe().positive();
 
 // Server-to-server only, outside browser authentication. A negative or unavailable
 // answer freezes the corresponding V2 case. This route never returns customer data.
-export const managedPermission = handle(async (req,res)=>{
+function privateOffice(req: Request, res: Response) {
   res.set("Cache-Control","no-store");
   const key=managedKey();
   const expected=Buffer.from("Bearer "+key), supplied=Buffer.from(req.get("Authorization")??"");
-  if(!key || !productionUpdatesEnabled() || supplied.length!==expected.length || !timingSafeEqual(supplied,expected))
-    return res.sendStatus(403);
+  return !!key && productionUpdatesEnabled() && supplied.length===expected.length && timingSafeEqual(supplied,expected);
+}
+export const managedDemand = handle(async (req,res)=>{
+  if(!privateOffice(req,res)) return res.sendStatus(403);
+  z.strictObject({version:z.literal(contractVersion)}).parse(req.body);
+  res.json(await demandForOffice());
+});
+export const managedPermission = handle(async (req,res)=>{
+  if(!privateOffice(req,res)) return res.sendStatus(403);
   const {reference,revision}=z.strictObject({reference:z.string().regex(/^FR-[a-f0-9]{40}$/),revision:robotRevision}).parse(req.body);
   res.json({active:await allowedReview(reference.slice(3),revision)});
 });
@@ -76,8 +84,8 @@ router.post("/robot/check",handle(async(req,res)=>{
   res.json((await checkSetups([work]))[0]);
 }));
 router.post("/robot/clip",handle(async(req,res)=>{
-  const {work,id}=z.strictObject({work:robotWork,id:clipId}).parse(req.body);
-  const {format,bytes}=await readClip(work,id);
+  const {work,id,poster}=z.strictObject({work:robotWork,id:clipId,poster:z.boolean().optional()}).parse(req.body);
+  const {format,bytes}=await readClip(work,id,poster);
   res.set("Content-Type",format).set("X-Content-Type-Options","nosniff").send(bytes);
 }));
 router.post("/robot/code",handle(async(req,res)=>{
@@ -191,8 +199,11 @@ router.post("/staff/robot-reviews",handle(async(req,res)=>{
   res.json(await reviewQueue(cursor));
 }));
 router.post("/staff/robot-decision",handle(async(req,res)=>{
-  const {id,revision,op}=z.strictObject({id:robotId,revision:robotRevision,op:z.enum(["transfer","notify"]),reviewed:z.literal(true)}).parse(req.body);
-  const ok=await actOnReview(id,revision,op,res.locals.firebaseUser!.uid);
+  const {id,revision,op,business}=z.strictObject({
+    id:robotId,revision:robotRevision,op:z.enum(["transfer","notify","identify"]),reviewed:z.literal(true),
+    business:z.union([z.literal("new"),z.literal("later"),robotId]).optional(),
+  }).parse(req.body);
+  const ok=await actOnReview(id,revision,op,res.locals.firebaseUser!.uid,business);
   res.status(ok?200:409).json({ok});
 }));
 const checkId = z.string().uuid();

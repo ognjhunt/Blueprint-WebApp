@@ -217,5 +217,5 @@
 .fr-desk label { display: block; margin: 14px 0; }
 .fr-desk dl > div, .fr-commands { display: flex; flex-wrap: wrap; gap: 12px; }
 .fr-desk dd { margin-left: auto; }
-.fr-desk :is(button,select) { padding: 9px 15px; border-radius: 10px; color: inherit; border: 1px solid #b0bdb7; cursor: pointer; }
+.fr-desk :is(button,select) { max-width: 100%; padding: 9px 15px; border-radius: 10px; color: inherit; border: 1px solid #b0bdb7; cursor: pointer; }
 .fr-desk button:disabled { opacity: .5; cursor: default; }

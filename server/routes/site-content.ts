@@ -60,12 +60,18 @@ const pages = [
   },
 ];
 
-const queryThemes = [
+const queryThemes = POSTING_OPEN ? [
   "could a robot do this job",
   "robot deployment companies",
   "automate a repetitive job with a robot",
   "find work your robots can do",
   "simulation of a site for robot deployment",
+] : [
+  "could a robot handle this task",
+  "buying your first AI robot",
+  "robot task accuracy and good units per hour",
+  "robot cost compared with avoidable labor",
+  "robot equipment payback and managed operation",
 ];
 
 const privateOrNoindex = [
@@ -111,7 +117,10 @@ router.get("/", (_req: Request, res: Response) => {
     definitions: simulationOn() ? definitions : definitions.map(entry => ({ ...entry, definition: entry.definition.replace(
       ", any video the site added without sound, and a simulation when a deployment company asks for one on a job with a video.",
       " and any video the site added without sound.") })),
-    pages,
+    pages: POSTING_OPEN ? pages : pages
+      .filter(page => page.path !== "/contact/robot-team")
+      .map(page => page.path === "/jobs" ? { ...page, title: "Earlier job posts",
+        description: "Public summaries of earlier posts. A new private check never appears here." } : page),
     queryThemes: simulationOn() ? queryThemes : queryThemes.filter(theme => !theme.startsWith("simulation")),
     privateOrNoindex,
     safety: captureGroundedPublicCopy.apiSafety,

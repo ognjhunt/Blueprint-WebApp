@@ -170,6 +170,19 @@ it("sends nothing for an untouched example without a video", async () => {
   expect(text()).not.toMatch(/your video/i);
 });
 
+// Only the earlier posting path can offer a marketplace introduction. An example
+// cannot opt someone in to a deployment review or trigger a benchmark request.
+function checkExampleActions() {
+  if (open_) {
+    expect(screen.getByText("Email me when there’s a match").closest("summary")).toHaveClass("dj-result-secondary");
+  } else {
+    expect(screen.queryByText("Email me when there’s a match")).toBeNull();
+    expect(screen.queryByRole("button", { name: /request (a )?(deployment )?review/i })).toBeNull();
+    expect(document.querySelector('input[type="email"]')).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => /job-offers|task-updates\/robot/.test(String(url)))).toBe(false);
+  }
+}
+
 it("previews a Tab-only example and holds its video until a real edit and check", async () => {
   const words = fullerTypedExample(MORE_TYPED_STARTERS["machine-tending"]);
   const state = homeJobCheck(words, clip(), "machine-tending");
@@ -182,7 +195,7 @@ it("previews a Tab-only example and holds its video until a real edit and check"
   expect(checks()).toEqual([]);
   expect(sent.videos).toEqual([]);
   expect(screen.getByRole("button", { name: "Check my own job" })).toBeEnabled();
-  expect(screen.getByText("Email me when there’s a match").closest("summary")).toHaveClass("dj-result-secondary");
+  checkExampleActions();
   await press("Edit job");
   const edited = words + " Our parts weigh 2 pounds.";
   fireEvent.change(box(), { target: { value: edited } });
@@ -217,8 +230,8 @@ it.each([
   expect(screen.getByText(sampleText(sample))).toBeVisible();
   expect(document.querySelector(".dj-result-nav .dj-example-label")).toHaveTextContent("Example");
   expect(screen.getByRole("button", { name: "Check my own job" })).toBeEnabled();
-  expect(screen.getByText("Email me when there’s a match").closest("summary")).toHaveClass("dj-result-secondary");
-  await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/public/job-offers?kind=" + kind));
+  checkExampleActions();
+  if (open_) await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/public/job-offers?kind=" + kind));
   expect(screen.queryByRole("heading", { name: /No offers|No confirmed match|Availability|Checking offers/ })).toBeNull();
   expect(checks()).toEqual([]);
   await press("Edit job");
@@ -231,15 +244,16 @@ it.each([
   expect(checks()).toEqual([ownWords]);
 });
 
-it("shows the email button while an example's offers are still loading", async () => {
+it("keeps the example ready to edit even when marketplace offers never resolve", async () => {
   fetchMock.mockImplementation((url: string) => url.startsWith("/api/public/job-offers") ? new Promise(() => {})
     : Promise.resolve({ ok: true, status: 200, json: async () => ({ features: [], rows: [], listings: [] }) }));
   handOver(fullerTypedExample(JOB_EXAMPLES[0].starter));
   await open();
-  expect(screen.getByText("Email me when there’s a match")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Check my own job" })).toBeVisible();
+  checkExampleActions();
 });
 
-it("keeps an example's offers quiet and under its two buttons", async () => {
+it("shows example offers only in the earlier posting flow", async () => {
   const company = { slug: "c-12345678901234567890", name: "Fixture Packing", robots: ["arm"], pastWorkOfKind: 0,
     offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
       terms: { sitePays: { kind: "by_robot", setUp: 200 }, fleet: [{ kind: "arm", rates: { hour: 18 } }],
@@ -248,6 +262,13 @@ it("keeps an example's offers quiet and under its two buttons", async () => {
     json: async () => url.startsWith("/api/public/job-offers") ? { companies: [company] } : { features: [], rows: [], listings: [] } }));
   handOver(fullerTypedExample(JOB_EXAMPLES[0].starter));
   await open();
+  if (!open_) {
+    checkExampleActions();
+    expect(screen.queryByText("View offer")).toBeNull();
+    expect(screen.queryByText("Fixture Packing")).toBeNull();
+    expect(document.querySelector(".dj-result-button")).toHaveTextContent("Check my own job");
+    return;
+  }
   await waitFor(() => expect(screen.getByText("View offer")).toBeVisible());
   expect(screen.getByText("View offer").closest("summary")).toHaveClass("dj-result-secondary");
   expect(screen.queryByRole("region", { name: "Availability" })).toBeNull();

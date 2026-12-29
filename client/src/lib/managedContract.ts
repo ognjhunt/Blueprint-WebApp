@@ -5,6 +5,8 @@ export const activeRate = 3
 export const workLabels = {
   task: {
     tray: 'Fill a tray or kit',
+    clearTable: 'Clear a table onto a tray',
+    microwave: 'Remove a bowl from a microwave',
     pack: 'Pack an order',
     transfer: 'Pick and place',
     size: 'Sort by size',
@@ -17,15 +19,28 @@ export const workLabels = {
     portion: 'Portion',
     insert: 'Assemble or insert',
     label: 'Apply a label',
+    sweep: 'Sweep a surface',
+    drawer: 'Put away in a drawer',
+    route: 'Route a cable',
+    fasten: 'Fasten a part',
+    wipe: 'Wipe a surface',
     other: 'Another physical task',
   },
   item: {
     bag: 'Flexible packs or bags',
+    setting: 'Tableware and utensils',
     box: 'Boxes',
     block: 'Rigid parts',
     round: 'Round parts',
     sheet: 'Flat sheets',
     bottle: 'Bottles',
+    bowl: 'Bowls',
+    cup: 'Cups or mugs',
+    tray: 'Trays',
+    screw: 'Screws or fasteners',
+    cable: 'Cables',
+    tool: 'Hand tools',
+    garment: 'Garments',
     tote: 'Totes',
     fabric: 'Fabric',
     bulk: 'Loose material',
@@ -38,11 +53,15 @@ export const workLabels = {
     pile: 'In a pile',
     nest: 'Fixed positions',
     hopper: 'Hopper',
+    table: 'On a work surface',
+    appliance: 'Inside an appliance',
     other: 'Another presentation',
   },
   variation: {
+    fixed: 'Nothing changes',
     pose: 'Position or orientation',
-    mix: 'Product or size',
+    mix: 'Known products or sizes',
+    unseen: 'New products the robot hasn’t seen',
     packaging: 'Packaging or appearance',
     shape: 'Shape or folds',
     scene: 'Layout or surroundings',
@@ -59,6 +78,10 @@ export const workLabels = {
     sealed: 'Pack sealed',
     count: 'Correct quantity',
     folded: 'Correct fold',
+    upright: 'Standing upright',
+    stable: 'Stable stack',
+    clear: 'Surface is clear',
+    closed: 'Drawer or door closed',
     other: 'Another requirement',
   },
   unit: {
@@ -70,6 +93,7 @@ export const workLabels = {
     box: 'Boxes',
     pack: 'Packs',
     cycle: 'Cycles',
+    table: 'Tables',
     other: 'Another unit',
   },
 } as const
@@ -85,6 +109,15 @@ export type Work = {
   units: number | null
   windowHours: number | null
   minimumSuccess: number | null
+}
+// Anonymous, transient counts. Earlier public posts are suggestions only.
+// No raw job text, private costs, identifiers or contact details in these groups.
+export type DemandGroup = { source: 'review' | 'watch' | 'posted'; work: Work; count: number }
+export type Demand = {
+  version: typeof contractVersion
+  groups: DemandGroup[]
+  partial: boolean
+  postsUnavailable: boolean
 }
 export type Economics = {
   monthlyLaborHours: number | null
@@ -122,7 +155,12 @@ export function missingWork(w: Work) {
   if (!w.task || w.task === 'other') fields.push('task')
   if (!w.item || w.item === 'other') fields.push('item')
   if (!w.feed || w.feed === 'other') fields.push('presentation')
-  if (!w.variation.length || w.variation.includes('other')) fields.push('what changes')
+  if (
+    !w.variation.length ||
+    w.variation.includes('other') ||
+    (w.variation.includes('fixed') && w.variation.length > 1)
+  )
+    fields.push('what changes')
   if (!w.finish.length || w.finish.includes('other')) fields.push('what counts as finished')
   if (!w.unit || w.unit === 'other') fields.push('unit')
   if (!w.units || !w.windowHours) fields.push('output and deadline')
@@ -138,6 +176,7 @@ export type RunClip = {
   format: 'video/mp4' | 'video/webm' | 'image/gif'
 }
 export type PublicRun = {
+  setup?: string
   source: string
   href: string
   arms: string[]
@@ -151,6 +190,12 @@ export type PublicRun = {
 export type Answer = { reason: MatchReason; run?: PublicRun }
 // Only incremental contribution from orders outside the payroll saving belongs here.
 // Avoided hours are the actual net payroll reduction after residual staff work.
+// Use the same conservative rounding in the estimate, quote and buyer view.
+// Keep the raw fractional months for decisions.
+export function paybackMonths(months: number) {
+  return Math.ceil(months * 10 - 1e-9) / 10
+}
+
 export function businessCase(e: Economics, installed?: number) {
   const {
     monthlyLaborHours: team,
@@ -173,11 +218,27 @@ export function businessCase(e: Economics, installed?: number) {
   const ceiling = monthly !== null && months ? Math.max(0, monthly * months) : null
   const breakEvenHours =
     recurring !== null && extra !== null && wage ? Math.max(0, (recurring - extra) / wage) : null
+  const targetHours =
+    installed !== undefined && installed > 0 && months && wage && recurring !== null && extra !== null
+      ? Math.max(0, (recurring + installed / months - extra) / wage)
+      : null
   const payback =
     installed !== undefined && installed > 0 && monthly !== null && monthly > 0 ? installed / monthly : null
-  return { labor, inference, fees, recurring, avoided, monthly, ceiling, breakEvenHours, payback }
+  return {
+    labor,
+    inference,
+    fees,
+    recurring,
+    avoided,
+    monthly,
+    ceiling,
+    breakEvenHours,
+    targetHours,
+    payback,
+  }
 }
 export type Referral = {
+  shownSetup?: string
   version: typeof contractVersion
   reference: string
   revision: number

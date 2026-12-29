@@ -114,8 +114,9 @@ const firstCosts = z.strictObject({
 const never=z.never().optional();
 export const firstRequest = screenedRequest.safeExtend({
   consent:z.literal(FIRST_ROBOT_VERSION),intent:z.enum(["review","watch"]),firstRobot:z.literal(true),
-  details:never,criterion:never,city:never,state:never,progress:never,roundup:never,
+  details:never,criterion:never,city:cityName.optional(),state:never,progress:never,roundup:never,
+  shownSetup:z.string().regex(/^run-[0-9a-f]{16}$/).optional(),
   work:robotWork,payment:z.enum(["buy","finance","unknown"]),
   economics:firstCosts.optional(),shareNumbers:z.literal(true).optional(),
 }).refine(r=>!!r.shareNumbers===!!r.economics && !outside(r.task) &&
-  (r.intent==="review" || (!r.economics && r.payment==="unknown")));
+  (r.intent==="review" || (!r.economics && !r.shownSetup && r.payment==="unknown")));

@@ -104,13 +104,13 @@ describe("build output", () => {
   it("prerenders How it works, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     expect(html).toContain("Start with a private job check today.");
-    expect(html).toContain("Choose the equipment");
-    expect(html).toContain("coordinate installation and a trial");
-    expect(html).toContain("track output and errors each shift");
+    expect(html).toContain("Check the evidence");
+    expect(html).toContain("After installation, check each agreed shift with us before paid service starts.");
+    expect(html).toContain("checks output and errors");
     expect(html).toContain("Add a video any time.");
     // The privacy promise stays on the home page: "Your check stays private" (TRUST_CARDS).
     expect(html).toContain("Your check stays private");
-    expect(html).toContain("Your name and contact details go only to companies you agree to meet.");
+    expect(html).toContain("Ask Fullshift for a private review, or save a job for a future setup.");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
@@ -327,9 +327,9 @@ describe("build output", () => {
     // Posting is off until both sides are ready (owner, 2026-12-21): both files say what a site can do now, what happens
     // to a job posted earlier, and nothing of what a new posted job would get.
     for (const text of [llms, llmsFull]) {
-      expect(text).toContain("The answer draws on published examples of similar work; it is not a test at the site and never certifies performance or safety.");
-      expect(text).toContain("A site can ask for a private email when a company could help.");
-      expect(text).toContain("Sites cannot post a job yet.");
+      expect(text).toContain("A benchmark does not certify site performance or safety.");
+      expect(text).toContain("A setup alert is optional.");
+      expect(text).toContain("The earlier marketplace is separate.");
       expect(text).toContain("Once a site and a company agree to meet, each gets the other's name and contact details.");
       expect(text).not.toMatch(/job packet|shares the description|sends each job|publish a deployment offer/i);
       expect(text).not.toMatch(/required video|films one job|pilot offer|early trial|Tested it/i);
@@ -339,7 +339,7 @@ describe("build output", () => {
     // The home page's words (owner, 2026-11-12 ~19:15Z: the outcome, not "job packet"). No early trial is described (dropped 2026-11-14).
     expect(llms).toContain("Could a robot handle this task?");
     expect(llms).not.toMatch(/early trial|openly available robot software/i);
-    expect(llms).toContain("Free for everyone.");
+    expect(llms).toContain("The check is free.");
     expect(llms).not.toMatch(/top AI robots|which did best|Which robot could do your job/);
     expect(llms).not.toMatch(/compare delivery proposals|full scoring|join by invitation|invited evaluation/);
     expect(llms).not.toMatch(/\$99\b|top-ups remain|\bmatch(?:ed|es|ing)?\b/);
@@ -354,11 +354,11 @@ describe("build output", () => {
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Could a robot handle this task?");
     expect(homeHtml).not.toMatch(/data-open-now|See open jobs/);
-    expect(homeHtml).toContain("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
+    expect(homeHtml).toContain("Buying your first robot? See if AI can handle the work and what it would need to save.");
     expect(homeHtml).toContain("What does your team do by hand, and what makes it tricky?");
     expect(homeHtml).toContain("You own the robot.");
     expect(homeHtml).toContain("We manage it");
-    expect(homeHtml).toContain("A service we’re exploring");
+    expect(homeHtml).toContain("Your first AI robot");
     expect(homeHtml).not.toContain("Post a job");
     expect(homeHtml).toContain("The job check is free");
     expect(homeHtml).toContain("Start from an example");
@@ -449,7 +449,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
+    expect(browserJavaScript).toContain("Buying your first robot? See if AI can handle the work and what it would need to save.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
@@ -683,8 +683,8 @@ describe("build output", () => {
       ["terms/index.html", []],
       ["companies/index.html", ["styles-job-lists"]],
       // Post a job draws the job page's form styles, not the company workspace's (Find jobs, a page of its own).
-      ["post/index.html", ["styles-job-lists", "styles-job"]],
-      ["contact/site-operator/index.html", ["styles-job-lists", "styles-job"]],
+      ["post/index.html", ["PostJob", "styles-job-lists", "styles-job"]],
+      ["contact/site-operator/index.html", ["PostJob", "styles-job-lists", "styles-job"]],
       ["contact/robot-team/index.html", ["styles-job-lists", "styles-job", "styles-workspace"]],
     ];
     for (const [file, sets] of pages) {

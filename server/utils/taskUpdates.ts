@@ -871,15 +871,15 @@ export function startTaskUpdateRecovery() {
   }
   async function cleanUp() {
     const store = database();
-    for (const name of [collection, "privateRobotReviews", "privateRobotReviewCodes"]) {
-    const records = store.collection(name);
-    const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
-    for (const doc of expired.docs) {
-      await store.runTransaction(async tx => {
-        const current = await tx.get(doc.ref);
-        if (current.exists && current.updateTime?.isEqual(doc.updateTime)) tx.delete(doc.ref);
-      });
-    }
+    for (const name of [collection, "privateRobotReviews", "privateRobotReviewCodes", "privateRobotReviewStops"]) {
+      const records = store.collection(name);
+      const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
+      for (const doc of expired.docs) {
+        await store.runTransaction(async tx => {
+          const current = await tx.get(doc.ref);
+          if (current.exists && current.updateTime?.isEqual(doc.updateTime)) tx.delete(doc.ref);
+        });
+      }
     }
   }
   let nextWatch = 0;

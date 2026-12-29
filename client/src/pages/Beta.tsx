@@ -66,7 +66,7 @@ export default function Beta() {
     { id: "scope", title: "For sites", rows: [
       { key: "cost", label: "Cost of a job check", value: FREE_FOR_EVERYONE },
       { key: "ownership", label: "Could Fullshift manage a robot for me?",
-        value: "Yes. You buy or finance the equipment. We choose the setup and AI, arrange installation and keep the work on track. The job check is free. Usage and management are separate from the equipment. Service starts after both sides accept the agreed production shifts." },
+        value: "Yes. You buy or finance the equipment. We choose the setup and AI, arrange installation and keep the work on track. The free check doesn’t apply for financing, place an order or book a trial. Usage and management are separate from the equipment. Service starts after both sides accept the agreed production shifts." },
       { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
       POSTING_OPEN ? { key: "where", label: "Where", value: "We post jobs from sites in the United States." }
         : { key: "where", label: "Where", value: `${HOME_US_ONLY}.` },

@@ -24,7 +24,7 @@ async function stopServer(server: Server) {
   await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
 }
 
-type SiteContent = { summary: string; pages: Array<{ path: string; title: string }>; definitions: Array<{ term: string; definition: string }>; safety: string };
+type SiteContent = { summary: string; queryThemes: string[]; pages: Array<{ path: string; title: string }>; definitions: Array<{ term: string; definition: string }>; safety: string };
 
 describe("site-content route", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
@@ -36,14 +36,18 @@ describe("site-content route", () => {
     const { server, baseUrl } = await startServer();
     try {
       const payload = (await (await fetch(`${baseUrl}/api/site-content`)).json()) as SiteContent;
-      expect(payload.summary).toContain("checks privately whether a robot could do it");
-      expect(payload.summary).toContain("Sites cannot post a job yet.");
+      expect(payload.summary).toContain("measured AI robot runs and compare labor and operating costs");
+      expect(payload.summary).toContain("free, needs no email or account and stays private");
+      expect(payload.summary).toContain("cannot certify performance or safety on site");
       expect(payload.definitions.map(({ term }) => term)).toEqual(["Fullshift", "Site sign-up"]);
+      expect(payload.definitions[1].definition).toContain("A request never posts the job.");
       expect(payload.pages.find(page => page.path === "/post")?.title).toBe("Check my job");
-      expect(payload.summary).toContain("Fullshift is exploring a service");
-      expect(payload.summary).toContain("Sharing equipment preferences and interest in a trial is optional.");
-      expect(payload.summary).toContain("It does not book a trial or authorize a purchase.");
-      expect(JSON.stringify(payload)).not.toMatch(/job packet|can post a job|\bpilot\b|trial available|\$\s?\d/i);
+      expect(payload.pages.find(page => page.path === "/jobs")?.title).toBe("Earlier job posts");
+      expect(payload.pages.some(page => page.path === "/contact/robot-team")).toBe(false);
+      expect(payload.queryThemes).toContain("robot cost compared with avoidable labor");
+      expect(payload.summary).toContain("The business buys or finances equipment.");
+      expect(payload.summary).toContain("A private review or setup alert never authorizes a purchase.");
+      expect(JSON.stringify(payload)).not.toMatch(/job packet|can post a job|\bpilot\b|trial available|find work your robots|robot deployment companies|\$\s?\d/i);
     } finally {
       await stopServer(server);
     }

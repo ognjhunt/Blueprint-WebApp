@@ -1,4 +1,4 @@
-import { FirstRobotResult } from "./FirstRobotResult";
+import { ClarifyWork, FirstRobotResult } from "./FirstRobotResult";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
@@ -1954,18 +1954,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           {managedResult && inlineTask ? <FirstRobotResult key={revision} task={inlineTask} advice={review}
             capacityBlocked={!!assessment.limit?.exceeds} extra={<>
-              {review?.question && <details className="fr-expand">
-                <summary>{review.question}</summary>
-                <label className="fr-field">Add an answer to your description
-                  <input aria-label={review.question} placeholder="I don’t know" maxLength={300}
-                    onKeyDown={e=>{if(e.key==="Enter" && e.currentTarget.value.trim())clarify(e.currentTarget.value.trim());}} />
-                </label>
-                <button type="button" className="dj-chip" onClick={e=>{
-                  const value=e.currentTarget.parentElement?.querySelector("input")?.value.trim();
-                  if(value){const error=clarify(value);if(error)setTaskError(error);}
-                }}>Update answer</button>
-                <p>Updating runs the private job check again.</p>
-              </details>}
+              {review?.question && <ClarifyWork key={review.question} question={review.question} clarify={clarify} />}
               {checkVideo && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain}/>}
             </>}/> : hideEditor ? compact && <>
             {directUpdates ? <>
@@ -1977,6 +1966,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <ResultHeading headline={headline} kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
             {/* Before the picture, so it is on a phone's first screen. */}
             {exampleResult && <button type="button" className="dj-result-button dj-check-own" disabled={!ready} onClick={checkOwnJob}>{CHECK_MY_OWN_JOB}</button>}
+            {!canPost && exampleResult && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
             {exampleOnly && !exampleResult && <StarterVisual kind={kind} poster={starter?.poster} />}
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}

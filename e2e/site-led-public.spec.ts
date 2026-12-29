@@ -186,12 +186,12 @@ test("ownership and how it works keep the job in progress on phones and desktop"
 test("the public pages show how a site checks a job and how companies review jobs", async ({ page }) => {
   await page.goto("/");
   const siteSteps = page.getByRole("list", { name: "How it works for sites" });
-  await expect(siteSteps).toContainText("Check your job");
-  await expect(siteSteps).toContainText("Choose the equipment");
-  await expect(siteSteps).toContainText("Try it at your site");
+  await expect(siteSteps).toContainText("Show us one job");
+  await expect(siteSteps).toContainText("Check the evidence");
+  await expect(siteSteps).toContainText("Check each shift");
   await expect(siteSteps).toContainText("Keep it running");
   await expect(page.getByRole("list", { name: "What you can count on" }))
-    .toContainText("Your name and contact details go only to companies you agree to meet.");
+    .toContainText("Ask Fullshift for a private review, or save a job for a future setup.");
 
   await page.goto("/how-it-works");
   await expect(page).toHaveURL(/\/#how-it-works$/);
@@ -207,7 +207,7 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await expect(page).toHaveURL(/\/questions\?source=legacy-review#scope$/);
   await expect(page.locator("h1")).toHaveText("Questions");
   await expect(page.locator("main")).toContainText("Free for everyone.");
-  await expect(page.getByText("Not yet. Check it, then ask for an email when a company could help.")).toBeVisible();
+  await expect(page.getByText("No. You can request a private review with Fullshift.")).toBeVisible();
   await expect(page.locator("main .bare-button")).toHaveCount(1);
   await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
   await expect(page.locator("main")).not.toContainText("$2,500");

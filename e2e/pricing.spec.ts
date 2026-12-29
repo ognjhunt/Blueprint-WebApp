@@ -8,7 +8,7 @@ test("historical pricing leads to the free beta page with one action", async ({ 
   await expect(page).toHaveURL(/\/questions$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Questions");
   await expect(page.locator("#scope")).toContainText("Free for everyone.");
-  await expect(page.getByText("Not yet. Check it, then ask for an email when a company could help.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No. You can request a private review with Fullshift.", { exact: true })).toBeVisible();
   await expect(page.locator("main .bare-button")).toHaveCount(1);
   await expect(page.locator("main")).not.toContainText("$2,500");
   await expect(page.locator("main")).not.toContainText("$99");
