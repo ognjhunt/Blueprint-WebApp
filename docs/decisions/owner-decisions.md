@@ -9,6 +9,20 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: the line about saving a check comes off the button (owner)
+
+"We save your check privately for one year to improve job checks" is gone from
+under the home page's box and from the check page: "not needed to show".
+
+- **What is kept has not changed.** The Privacy Policy (2026-12-28.1, in force)
+  and the Questions page say it, with how long and how to have it deleted.
+- **The record stays true.** A check records the notice it was sent under, so
+  checks now carry `job-advice-2026-12-29.1`, a version with no text.
+- **Still shown:** to a visitor from a link we emailed, that the check can be
+  linked to that email; with a chosen video, that filming must be allowed.
+- **Replaces** the 2026-12-21 choice to keep a short line there. The question
+  noted then, whether the policy alone is enough, is still one for a lawyer.
+
 ## 2026-12-29: "Service only" comes off the site (owner)
 
 The owner did not know the site offered a robot without owning one, and it does

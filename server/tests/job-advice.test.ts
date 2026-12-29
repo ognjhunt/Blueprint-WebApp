@@ -18,9 +18,11 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, approach: null, match: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  // The notice was cut to its shortest words on 2026-12-21 (owner), under a new version.
-  const body = { task, consent: "job-advice-2026-12-21.1" };
+  // No line is shown beside the button since 2026-12-29 (owner), under a version of its own.
+  const body = { task, consent: "job-advice-2026-12-29.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
+  // The last line shown (2026-12-21): a page still open from then is taken.
+  expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-21.1" }).success).toBe(true);
   // The notice of the day before named the video outright: a page still open from then is taken, with or without one.
   expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-20.1" }).success).toBe(true);
   expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-20.1", video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" }).success).toBe(true);

@@ -45,7 +45,7 @@ export default function Beta() {
     // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
     // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
     // staff after signup, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
-    // the job check sends screened task text on the visitor’s press (`ADVICE_NOTICE`);
+    // the job check sends screened task text on the visitor’s press (`ADVICE_VERSION`);
     // a stop code from any email at /post#stop-updates deletes the request; active requests last 365 days.
     { id: "checking", title: "Checking a job", rows: [
       { key: "posts", label: "Does checking post my job?",

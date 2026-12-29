@@ -118,7 +118,7 @@ test("starting over drops an outreach link before a different job", async ({ pag
   await page.goto("/post?job=Inspect+boxes+before+packing#job-email=" + "cd".repeat(24));
   await page.getByRole("button", { name: "Start over", exact: true }).click();
   await page.locator("#start-task").fill("Move small plastic trays from a rack into the washer.");
-  await expect(page.locator("#ai-notice")).not.toContainText("original email invitation");
+  await expect(page.locator("#ai-notice")).toHaveCount(0);
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body).not.toHaveProperty("emailLink");
@@ -587,13 +587,12 @@ test("a custom job check shares just the screened task after a press and stays s
   await page.locator("#start-pay").fill("29.89");
   await page.getByLabel("Work email").fill("private@example.test");
   await expect(page.locator(".dj-advice")).not.toContainText(work);
-  await expect(page.locator("#ai-notice")).toContainText("privately for one year");
-  await expect(page.locator("#ai-notice")).not.toContainText("OpenAI");
+  await expect(page.locator("#ai-notice")).toHaveCount(0);
   expect(requests).toEqual([]);
   await page.getByRole("button", { name: "Check my job" }).press("Enter");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".dj-advice")).toContainText("What stains");
-  const expected = { body: { consent: "job-advice-2026-12-21.1", task: work + " We pay $26.35 an hour." }, referrer: undefined };
+  const expected = { body: { consent: "job-advice-2026-12-29.1", task: work + " We pay $26.35 an hour." }, referrer: undefined };
   expect(requests).toEqual([{ ...expected, source: "post" }, { ...expected, source: "retry" }]);
   await expect(page.getByLabel("Work email")).toHaveValue("private@example.test");
   await page.screenshot({ path: info.outputPath("ai-review.png"), fullPage: true });
@@ -748,8 +747,7 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
   });
   await page.goto("/");
   const typed = task + " We pay $23.50 an hour.";
-  await expect(page.locator("#home-check")).toContainText("privately for one year");
-  await expect(page.locator("#home-check")).not.toContainText("OpenAI");
+  await expect(page.locator("#home-check")).toBeEmpty();
   await page.locator(".hero-box textarea").fill(typed);
   expect(requests).toEqual([]);
   await page.getByRole("button", { name: "Check my job" }).click();
