@@ -31,7 +31,28 @@ export type DeployableSetup = {
   cleared: string;
 };
 
-export const deployableSetups: readonly DeployableSetup[] = [];
+export const deployableSetups: readonly DeployableSetup[] = [
+  {
+    id: "setup-clear-table-to-tray",
+    scope: "Pick up a few loose, light items from a table, such as cutlery, a small lid and a paper cup, and put them on a tray",
+    title: "Clearing a table onto a tray",
+    tests: [{
+      by: "RoboColosseum",
+      href: "https://huggingface.co/datasets/RoboColosseum/RoboColosseum-25K/tree/main/fine-tune/bimanual-yam-tray-pi05-evals",
+      // Their file says 25. The video of try 4 ends with the cup still on the table.
+      right: 24, tries: 25, unitsPerHour: 185,
+      clip: "/setups/tray.mp4", poster: "/setups/tray.webp",
+      clipPermission: "Apache License 2.0, client/public/licenses/setups/README.txt",
+      checked: "2026-12-29",
+    }],
+    equipment: [
+      { name: "I2RT YAM robot arm with gripper", count: 2 },
+      { name: "Intel RealSense D435 camera, above the table" },
+      { name: "Intel RealSense D405 camera, one on each wrist", count: 2 },
+    ],
+    cleared: "2026-12-29",
+  },
+];
 
 const DAY = 86_400_000;
 const fresh = (checked: string, now: number) => {
