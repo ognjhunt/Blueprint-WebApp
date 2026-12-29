@@ -129,3 +129,21 @@ it("reports offline changes and retries the latest answers without repeating sig
   await leave();
   expect(body().details.estimate.daysPerWeek).toBe(5);
 });
+
+it("keeps obvious contact and pay details out of notes without blocking unrelated answers", async () => {
+  await join();
+  click("Skip to summary");
+  fireEvent.click(screen.getByText("Job and location"));
+  const notes = "What varies or slows the team down?";
+  for (const text of ["Email me at staff@fixture.example", "Pay is $18 per hour", "Call 512-555-0199"]) {
+    change(notes, text);
+    expect(screen.getByText(/Remove contact details/)).toBeVisible();
+    change("Your role", "team");
+    await leave();
+    expect(body().details.role).toBe("team");
+    expect(body().details.notes).toBeUndefined();
+  }
+  change(notes, "The packages vary in size.");
+  await leave();
+  expect(body().details.notes).toBe("The packages vary in size.");
+});

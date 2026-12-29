@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { setupForJob, trayDailyLimit } from "@/data/deployableSetups";
 import { reviewCopy, successGoal, type publishedAssessment } from "@/lib/firstRobot";
-import type { JobAdvice } from "@/lib/jobAdvice";
+import { noContactShapes, type JobAdvice } from "@/lib/jobAdvice";
 import { dailyHours, projectSchedule, scheduleFor, type Schedule } from "@/lib/jobSavings";
 import { usd } from "@/lib/jobEstimate";
 import { paybackMonths } from "@/lib/managedContract";
@@ -19,7 +19,6 @@ import {
 import { cleanCity, validCity, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { hasMoney } from "@/lib/jobMoney";
-import { containsContactDetails, identifyingDetailsRemoved } from "@/lib/contactRedaction";
 import { useDeploymentFields } from "./DeploymentFields";
 import { EquipmentDetails, installationRange, SetupVideo } from "./SetupVideo";
 import { FullshiftService } from "./RobotOffer";
@@ -75,12 +74,9 @@ function Select<K extends string>({
 }
 function note(value?: string) {
   const text = value?.trim().replace(/\s+/g, " ");
-  return text &&
-    !hasMoney(text) &&
-    !containsContactDetails(text) &&
-    !identifyingDetailsRemoved(text, { names: [], contacts: [], addresses: [] })
-    ? text
-    : undefined;
+  // Use the same browser-safe check as the job entry form. The server
+  // applies the full identity and address checks before every write.
+  return text && !hasMoney(text) && noContactShapes(text) ? text : undefined;
 }
 
 function useExtraAnswers({ review, initialState, initialCity, suggested }: Props) {
