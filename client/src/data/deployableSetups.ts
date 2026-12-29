@@ -15,7 +15,7 @@ export type DeployableSetup = {
     href: `https://${string}`;
     right: number;
     tries: number;
-    /** Good units an hour, misses and retries counted. */
+    /** Good units an hour from one start to the next, so with misses and with putting the next one ready. */
     unitsPerHour: number;
     /** An unedited run from the tries counted above. */
     clip: `https://${string}` | `/${string}`;
@@ -40,7 +40,8 @@ export const deployableSetups: readonly DeployableSetup[] = [
       by: "RoboColosseum",
       href: "https://huggingface.co/datasets/RoboColosseum/RoboColosseum-25K/tree/main/fine-tune/bimanual-yam-tray-pi05-evals",
       // Their file says 25. The video of try 4 ends with the cup still on the table.
-      right: 24, tries: 25, unitsPerHour: 185,
+      // A try took 18.6 seconds. From one start to the next it was 37, as a person laid the table again.
+      right: 24, tries: 25, unitsPerHour: 93,
       clip: "/setups/tray.mp4", poster: "/setups/tray.webp",
       clipPermission: "Apache License 2.0, client/public/licenses/setups/README.txt",
       checked: "2026-12-29",
