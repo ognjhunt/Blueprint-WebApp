@@ -1,3 +1,4 @@
+import { jobEvidenceContext } from "../agents/taskSota";
 import { workLabels } from "../../client/src/lib/managedContract";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { createHash } from "node:crypto";
@@ -281,7 +282,10 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
   const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video));
-  const { fixed, extra } = instructions;
+  const { fixed } = instructions;
+  const context = await jobEvidenceContext(task, budget);
+  budget.throwIfAborted();
+  const extra = [instructions.extra, context].filter(Boolean).join("\n");
   if (telemetry) telemetry.promptHash = createHash("sha256")
     .update(JSON.stringify([extra ? fixed + "\n" + extra : fixed, schema])).digest("hex");
   const developer = (text: string) => ({ role: "developer", content: [{ type: "input_text", text }] });
