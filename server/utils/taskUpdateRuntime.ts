@@ -15,6 +15,13 @@ export function productionUpdatesEnabled(env = process.env) {
     && env.VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH !== "1";
 }
 
+// One server switch changes new intake and the answer UI together. It does not
+// turn off an existing customer's right to stop a review. An Office outage after
+// launch must never reactivate the previous list of public examples.
+export function managedIntakeEnabled(env = process.env) {
+  return demoUpdatesEnabled(env) || (productionUpdatesEnabled(env) && env.FULLSHIFT_FIRST_ROBOT === "1");
+}
+
 // A research-only rollout fails closed unless task delivery is explicitly allowed.
 export function taskMailPaused(env = process.env) {
   return env.FULLSHIFT_TASK_MAIL_PAUSED === "1"

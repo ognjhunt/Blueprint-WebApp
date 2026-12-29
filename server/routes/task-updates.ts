@@ -21,14 +21,14 @@ import { logger } from "../logger";
 import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
 import { clientIpRateLimitKey } from "../utils/clientIp";
 import { changeSchema } from "../utils/taskUpdateChanges";
-import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
+import { demoUpdatesEnabled, managedIntakeEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
 import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { waitlistDemand, candidatesFor, monthlyRoboticsReaders, privateMailOff, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
-  verifyForEditing, editMatch, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
-import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
+  verifyForEditing, editMatch, saveDestination, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
+import { destinationSchema, editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
 import { listJobChecks, markCheckTest, readJobCheck } from "../utils/jobCheckArchive";
 import { createJobEmailLinks, linkRequest } from "../utils/jobEmailLinks";
@@ -78,6 +78,12 @@ export const managedPermission = handle(async (req,res)=>{
   if(!privateOffice(req,res)) return res.sendStatus(403);
   const {reference,revision}=z.strictObject({reference:z.string().regex(/^FR-[a-f0-9]{40}$/),revision:robotRevision}).parse(req.body);
   res.json({active:await allowedReview(reference.slice(3),revision)});
+});
+// A release of the website alone cannot start collecting new review records or
+// sending codes. Keep /saved and /stop available during a rollback.
+router.use(["/robot", "/staff/robot-decision"], (_req, res, next) => {
+  if (!managedIntakeEnabled()) return res.sendStatus(404);
+  next();
 });
 router.post("/robot/check",handle(async(req,res)=>{
   const {work}=z.strictObject({work:robotWork}).parse(req.body);
@@ -138,6 +144,11 @@ router.post("/details", handle(async (req, res) => {
   const { token, ...changes } = editSchema.parse(req.body);
   const ok = await editMatch(token, changes);
   res.status(ok ? 200 : 409).json(ok ? { ok: true, changed: ok !== "unchanged" } : { ok: false });
+}));
+router.post("/destination", handle(async (req, res) => {
+  const { token, destination } = destinationSchema.parse(req.body);
+  const ok = await saveDestination(token, destination);
+  res.status(ok ? 200 : 409).json({ ok });
 }));
 router.post("/match", handle(async (req, res) => {
   const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);

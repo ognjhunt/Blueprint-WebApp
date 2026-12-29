@@ -364,6 +364,20 @@ function Request({
 // The agent suggests facts. A current, server-checked configuration is the only
 // way onto the positive path. Keep a previous answer off screen as soon as any
 // condition changes, even before an in-flight lookup finishes.
+// The local comparison is also useful before private Office intake opens.
+// No input from this calculator is ever attached to a published setup inquiry.
+export function PublishedEconomics({ advice }: { advice: JobAdvice }) {
+  const [prices, costs] = useState(() => firstNumbers(advice));
+  return (
+    <details className="dj-describe-more">
+      <summary>Compare labor and robot costs</summary>
+      <div className="fr-result">
+        <RobotEconomics value={prices} onChange={costs} availableWeekly={advice.preferences?.robotHours} />
+      </div>
+    </details>
+  );
+}
+
 export function FirstRobotResult({
   task,
   advice,

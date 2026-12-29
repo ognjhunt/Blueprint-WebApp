@@ -2,7 +2,13 @@
 
 **Scope.** A business describes one real job, starting on the unchanged “Could a robot handle this task?” home page or from a saved check at `/post`. It wants Fullshift to arrange and manage its first AI robot. It buys or finances the equipment directly. No account, contact details, purchase or testing kit is needed to see an assessment.
 
-## The path a customer sees
+## Releasing the front door first
+
+The server keeps Office intake off by default. A regular website release retains the published setup inquiry and its separately consented delivery details. The comparison is local. Only a current, eligible published example can support a positive answer. When the job has no known pace, show the run as an example. The table-clearing run has 24 successful trials out of 25 at about 93 trays per hour with manual resets. Filling shipping trays is a different job.
+
+Set `FULLSHIFT_FIRST_ROBOT=1` on V1 after the Office, callback, access, email and retention checks below. The server marks new checks for the Office path. The emulator can exercise this in isolation. After activation the Office catalog is authoritative. An outage or withdrawal never falls back to a public example. Removing the flag closes new managed intake and staff transfers while leaving withdrawal available. The read-only research tool uses separate credentials and can be connected independently.
+
+## The path a customer sees after activation
 
 1. The existing job reader suggests a task, material, presentation, sources of variation, finish conditions, units and deadline. A customer can correct them. A classifier can decline work outside scope. The reader cannot declare a setup available. No existing-fleet, equipment-only or conventional automation funnel is added.
 2. A complete check sends the structured work fields to the private Office catalog. It returns one reviewed match, a specific shortfall, a request for missing facts or a temporary outage. The interface clears the previous answer and clip immediately when a requirement changes. It compares good units per window and honors higher quality requirements.

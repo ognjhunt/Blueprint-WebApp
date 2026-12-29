@@ -39,6 +39,14 @@ export const MATCH_INVITE = "Be among the first to know";
 export const SETUP_INVITE = "Talk to us about it";
 export const SETUP_LINE = "Leave your email and we’ll write to you about this setup for your job.";
 export const SETUP_BUTTON = "Ask about this setup";
+// Who receives the setup and where it goes, asked once somebody has asked about it. The one place where a private request
+// may hold a name, a phone and a street address, so it has its own permission, saved with the answers.
+export const DESTINATION_PERMISSION = "setup-destination-v1";
+export const DESTINATION_NOTICE = "When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.";
+export type Destination = {
+  name: string; contact: string; address: string; hours: string; spot: string;
+  doorInches?: number; power?: boolean; internet?: boolean; permission: typeof DESTINATION_PERMISSION;
+};
 export const UPDATE_PRIVACY = "Unsubscribe anytime.";
 
 export const CITY_MAX = 80;
@@ -76,5 +84,8 @@ export type UpdateRequest = UpdateTask & {
   details?: import("./matchDetails").MatchDetails;
   progress?: typeof PROGRESS_VERSION;
   roundup?: typeof ROUNDUP_VERSION;
+  /** The id of the setup shown with the "yes" when they asked about it (`deployableSetups.ts`). */
+  setup?: string;
+  destination?: Destination;
   email: string; state?: string; city?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION | typeof WAITLIST_VERSIONS[number];
 };

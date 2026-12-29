@@ -1,4 +1,5 @@
-import { ClarifyWork, FirstRobotResult } from "./FirstRobotResult";
+import { ClarifyWork, FirstRobotResult, PublishedEconomics } from "./FirstRobotResult";
+import { outside, publishedMatch } from "@/lib/firstRobot";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
@@ -1089,7 +1090,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shoes = review?.illustration === "shoe_sizes";
   // An untouched example's own result (owner, 2026-12-28): the example's job and answer, never an availability heading.
   const exampleResult = compact && exampleOnly && !review && !fallback;
-  const managedResult = !canPost && compact && !exampleOnly && !!review?.facts && !fallback;
+  // A server switch launches Office intake. A failed live lookup must never
+  // fall back to a setup that has since been withdrawn in Office.
+  const newCheck = !canPost && compact && !exampleOnly && !!review?.facts && !fallback;
+  const managedResult = newCheck && (review?.managedReview === true || outside(allWords, review));
+  const publishedResult = newCheck && !managedResult;
   const sample = exampleResult ? sampleForExample(reviewWords) : undefined;
   const starter = exampleOnly && !fromLink && !review && !reviewed ? starterPreview(allWords, tabStarter) : undefined;
   const relevant = !fallback && !shoes && (!starter || starter.kind === kind) && (!review || (review.related === true && !review.uncertain && review.kind === kind));
@@ -1105,7 +1110,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
   const hasOffers = offerCount > 0 && !broadOnly;
   const directUpdates = compact && !needsTask && !hasOffers && !fallback && !!review?.facts &&
-    (broadOnly || !showListings || offers.status === "ready");
+    (publishedResult || broadOnly || !showListings || offers.status === "ready");
   const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
   const comparable = hasOffers && offers.rows.some(row => publishedRate(row.offer.terms));
   // Use the review immediately, before the calculator's local draft catches up.
@@ -1114,7 +1119,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const hours = overrides.weekHours ?? check.figures.weekHours;
   const work = review?.focus?.trim();
   const sameJob = review?.kind === kind;
-  const headline = sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
+  const paceNeeded = assessment.targetPace ?? check.figures.perHour;
+  const setup = !compact || needsTask || fallback || !sameJob || assessment.limit?.exceeds ? null
+    : canPost ? setupForJob(review, paceNeeded)
+    : publishedResult && review ? publishedMatch(allWords, review, paceNeeded) : null;
+  const headline = publishedResult && review?.verdict === "likely" && !assessment.limit?.exceeds && !review.uncertain
+    ? !setup ? MATCH_HEADING : paceNeeded ? "Yes, this is possible now" : "A similar task has been demonstrated"
+    : sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
   const siteCity = review?.siteState === assessment.state ? review?.siteCity : undefined;
   const jobPlace = [siteCity, place].filter(Boolean).join(", ");
   const matchContext = [work && work[0].toUpperCase() + work.slice(1), jobPlace].filter(Boolean).join(" · ");
@@ -1900,7 +1911,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     window.scrollTo(0, 0);
     editSuggestion(true, true);
   }
-  const setup = canPost && compact && !needsTask && !fallback && review?.kind === kind ? setupForJob(review, assessment.targetPace ?? check.figures.perHour) : null;
   const relatedDemo = !setup && compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
@@ -2139,7 +2149,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>}
           {canPost && match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
             <p className="dj-outlook"><strong>{headline ? "We think that could change soon." : "What’s changing?"}</strong> {review.outlook}</p>}
-          {canPost && (setup ? <SetupVideo match={setup} /> : !directUpdates && relatedDemo)}
+          {setup ? <SetupVideo match={setup} /> : canPost && !directUpdates && relatedDemo}
           {canPost && (!directUpdates || assessment.limit?.exceeds) && goals}
           {canPost && !checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
@@ -2267,16 +2277,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </SteadySection>}
         </fieldset>
         </form>
-        {canPost && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
+        {(canPost || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
           {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {offerView}
           </section>}
-          <div hidden={compact && !exampleResult && !setup && !broadOnly && showListings && offers.status === "loading"}
+          <div hidden={canPost && compact && !exampleResult && !setup && !broadOnly && showListings && offers.status === "loading"}
             className={directUpdates ? "dj-watch-updates" : undefined}>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} preferences={sameJob ? review?.preferences : undefined} task={inlineTask} suggested={suggestedCondition}
-              setup={Boolean(setup)} emailToggle={compact && !directUpdates && !setup ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
+              setup={setup?.setup.id} emailToggle={compact && !directUpdates && !setup ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
               invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ?
                 { match, benefit: review?.benefit, clause: directUpdates ? review?.invitation : undefined } : undefined}
               watch={directUpdates ? {
@@ -2287,6 +2297,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
               } : undefined} />
           </div>
+          {publishedResult && review && <PublishedEconomics key={revision} advice={review} />}
           {/* The example’s main action stays focused on checking the visitor’s own job. */}
           {exampleResult && offerView}
           {/* The parcel clip does not illustrate sorting returns. */}
@@ -2296,7 +2307,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private.{POSTING_OPEN && " Nothing gets posted."}{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
-            {directUpdates && review && <>
+            {canPost && directUpdates && review && <>
               <JobVisual review={review} example={report.current && report.example || undefined} />
               {relatedDemo}
               {!assessment.limit?.exceeds && goals}

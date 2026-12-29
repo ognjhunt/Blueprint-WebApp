@@ -2072,6 +2072,118 @@ it("keeps private deployment answers encrypted, editable and filterable by staff
   expect(await lookup({ answeredOnly: true })).toHaveLength(1);
 });
 
+it("tells staff which setup somebody asked about, and takes nothing but a setup's id", async () => {
+  for (const setup of ["", "tray", "setup-", "setup-<b>", "setup-Tray", "setup-" + "a".repeat(80), 7])
+    expect((await post("waitlist", { request: { ...waitlist, setup } })).status, String(setup)).toBe(400);
+  const signup = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect(signup.status, signup.raw).toBe(202);
+  expect(JSON.stringify(record()[1])).not.toContain("setup-clear-table");
+  const asked = async () => (await post("staff/review", {}, "reviewer")).body.rows[0].setup;
+  expect(await asked()).toBe("setup-clear-table");
+  // Changing the details later must not lose it.
+  expect((await post("details", { token: signup.body.editToken, details: { notes: "Two shifts" } })).status).toBe(200);
+  expect(await asked()).toBe("setup-clear-table");
+});
+
+const destination = { name: "Sam Rivera", contact: "(555) 010-4477", address: "500 Example Street, Fort Worth, TX 76102", hours: "Weekdays, 8 am to 3 pm",
+  spot: "Packing area, next to the second table", doorInches: 34.5, power: true, internet: false, permission: "setup-destination-v1" };
+
+it("saves where a setup would go without touching anything else, shows it to staff alone and deletes it with the request", async () => {
+  const signup = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  const token = signup.body.editToken;
+  const { id, version } = (await reviewUpdates({})).rows[0];
+  expect((await post("staff/qualify", { id, version, decision: { stage: "credible", reason: "unknown", responsibility: "unknown",
+    evidence: ["recurring", "item"] } }, "reviewer")).status).toBe(200);
+  const before = record()[1], shown = async () => (await post("staff/review", {}, "reviewer")).body.rows[0];
+  const { destination: none, ...answers } = await shown();
+  expect(none).toBeUndefined();
+  const saved = await post("destination", { token, destination });
+  expect(saved.raw).toBe(JSON.stringify({ ok: true }));
+  // Only the sealed answers changed: the staff review, any offer and the edit permission stand.
+  expect({ ...record()[1], sealed: null }).toEqual({ ...before, sealed: null });
+  expect(await shown()).toEqual({ ...answers, destination });
+  expect(JSON.stringify([...state.docs])).not.toMatch(/Rivera|010-4477|Example Street|second table/);
+  expect((await post("staff/review", {}, "company")).status).toBe(403);
+  // Neither a later edit of the job's details nor a second signup loses it, and a correction replaces it.
+  expect((await post("details", { token, details: { notes: "Two shifts" } })).status).toBe(200);
+  await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect((await shown()).destination).toEqual(destination);
+  const { doorInches, power, internet, ...least } = { ...destination, contact: "sam@example.test" };
+  expect((await post("destination", { token, destination: least })).status).toBe(200);
+  expect((await shown()).destination).toEqual(least);
+  expect((await post("withdraw-new", { token })).status).toBe(200);
+  expect(record()).toBeUndefined();
+  expect((await post("destination", { token, destination })).status).toBe(409);
+});
+
+it("takes a destination only from whoever just asked about a setup, one line a field and with its permission", async () => {
+  // A signup cannot carry one: it has its own button and its own permission.
+  expect((await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table", destination } })).status).toBe(400);
+  const plain = await post("waitlist", { request: waitlist });
+  expect((await post("destination", { token: plain.body.editToken, destination })).status).toBe(409);
+  state.docs.clear();
+  const token = (await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } })).body.editToken;
+  for (const patch of [{ name: "" }, { name: "x".repeat(101) }, { contact: "call me" }, { contact: "a@b" }, { address: "500 Example Street\nFort Worth" },
+    { address: undefined }, { address: "x".repeat(301) }, { spot: "By the door\u0000" }, { hours: "\u2028" }, { doorInches: 0 }, { doorInches: 501 }, { power: "yes" },
+    { permission: undefined }, { permission: "private-matching-wage-v1" }, { note: "more" }])
+    expect((await post("destination", { token, destination: { ...destination, ...patch } })).status, JSON.stringify(patch)).toBe(400);
+  expect((await post("destination", { token: "a".repeat(40) + "." + "b".repeat(64), destination })).status).toBe(409);
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60_000);
+  try { expect((await post("destination", { token, destination })).status).toBe(409); }
+  finally { later.mockRestore(); }
+  expect((await post("staff/review", {}, "reviewer")).body.rows[0]).not.toHaveProperty("destination");
+});
+
+it("saves a setup that somebody asks about after signing up for the same job, tells staff, and lets the page show no difference", async () => {
+  const first = await post("waitlist", { request: waitlist });
+  const [, before] = record();
+  const again = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect(again.status).toBe(first.status);
+  expect(Object.keys(again.body).sort()).toEqual(Object.keys(first.body).sort());
+  const [, after] = record();
+  expect({ ...after, sealed: 0 }).toEqual({ ...before, sealed: 0 });
+  const row = async () => (await post("staff/review", {}, "reviewer")).body.rows;
+  expect((await row()).map((r: { setup?: string }) => r.setup)).toEqual(["setup-clear-table"]);
+  // The new page's word opens nothing of the earlier request.
+  expect((await post("destination", { token: again.body.editToken, destination })).status).toBe(409);
+  // Asking for the same setup once more changes nothing.
+  await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect(record()[1]).toEqual(after);
+});
+
+it("tells the staff channel once when somebody asks about a setup, and never lets that note cost the request", async () => {
+  fakeProduction();
+  vi.stubEnv("SLACK_INBOUND_WEBHOOK_URL", "https://hooks.example.test/staff");
+  const slack = vi.mocked(sendSlackMessage).mockRejectedValueOnce(new Error("Slack is down"));
+  const signup = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table-to-tray" } });
+  expect(signup.status, signup.raw).toBe(202);
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(1));
+  const [message, webhook] = slack.mock.calls[0];
+  expect(webhook).toBe("https://hooks.example.test/staff");
+  expect(message).toMatch(/^:package: Fullshift: somebody asked about a setup: Clearing a table onto a tray\. State: TX\.\nOpen it under Waitlist and requests: https?:\/\/\S+\/admin\/jobs$/);
+  // The first try failed, so it is sent again later, and only until it arrives.
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    for (let pass = 0; pass < 3; pass++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(slack).toHaveBeenCalledTimes(2);
+    expect(slack.mock.calls[1][0]).toBe(message);
+    expect(record()[1]).not.toHaveProperty("noticeAt");
+  } finally { await stopRecovery(); vi.useRealTimers(); later.mockRestore(); }
+  // Nobody is told about a plain signup, or about the same one again.
+  await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table-to-tray" } });
+  await post("waitlist", { request: { ...waitlist, email: "another@example.test" } });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(slack).toHaveBeenCalledTimes(2);
+  // Somebody who had signed up for the same job before and now asks about a setup is news.
+  await post("waitlist", { request: { ...waitlist, email: "another@example.test", setup: "setup-clear-table-to-tray" } });
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(3));
+});
+
 it("rejects invalid limits, foreign requirements and unrelated permission flags", async () => {
   for (const preferences of [{ monthlyBudget: -1 }, { robotHours: 169 }, { nextStep: "book" }, { contact: true }, { fromDescription: ["payment"] }])
     expect((await post("waitlist", { request: { ...waitlist, details: { preferences } } })).status).toBe(400);
@@ -2127,6 +2239,35 @@ const firstJob={
   work:{task:"tray",item:"bag",feed:"separate",variation:["pose"],finish:["single","up"],unit:"tray",units:600,windowHours:8,minimumSuccess:98},
   requirements:{steps:["Place one pack"],constraints:["label facing up"],exceptions:[],bottlenecks:[],quantities:[],future:[],secondary:[],retained:null},
 };
+it("keeps a published setup inquiry and its delivery permission out of a managed review", async () => {
+  for (const extra of [{ setup: "setup-clear-table-to-tray" }, { destination: { address: "Do not copy" } }]) {
+    expect((await post("robot/code", { request: { ...firstJob, ...extra } })).status).toBe(400);
+  }
+  expect([...state.docs.keys()].some(key => key.startsWith("privateRobot"))).toBe(false);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+it("leaves managed intake closed on a regular production release, even with a forged check", async () => {
+  const runtime = await import("../utils/taskUpdateRuntime");
+  const production = { NODE_ENV:"production", RENDER_SERVICE_ID:"example" } as NodeJS.ProcessEnv;
+  expect(runtime.managedIntakeEnabled(production)).toBe(false);
+  expect(runtime.managedIntakeEnabled({ ...production, FULLSHIFT_FIRST_ROBOT:"1" })).toBe(true);
+  expect(runtime.managedIntakeEnabled({ ...production, FULLSHIFT_FIRST_ROBOT:"1", IS_PULL_REQUEST:"true" })).toBe(false);
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("RENDER_SERVICE_ID", "example");
+  vi.stubEnv("FIRESTORE_EMULATOR_HOST", "");
+  vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "");
+  vi.stubEnv("BLUEPRINT_E2E", "");
+  vi.stubEnv("VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH", "");
+  vi.stubEnv("IS_PULL_REQUEST", "");
+  vi.stubEnv("BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER", "");
+  vi.stubEnv("FULLSHIFT_FIRST_ROBOT", "");
+  expect(runtime.productionUpdatesEnabled()).toBe(true);
+  expect((await post("robot/check",{work:firstJob.work})).status).toBe(404);
+  expect((await post("robot/code",{request:firstJob})).status).toBe(404);
+  expect((await post("robot/confirm",{request:firstJob,code:"123456"})).status).toBe(404);
+  expect([...state.docs.keys()].some(key => key.startsWith("privateRobot"))).toBe(false);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
 it("keeps a verified managed review separate, binds consent and pay to inbox proof, and supports immediate stopping",async()=>{
   const r={...firstJob,economics:{...blankEconomics(),hourlyCost:26},shareNumbers:true};
   const submit=async(req:unknown)=>post("robot/code",{request:req});

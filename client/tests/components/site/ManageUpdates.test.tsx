@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ManageUpdates, savedCondition } from "@/components/site/ManageUpdates";
+import { ManageUpdates } from "@/components/site/ManageUpdates";
+import { savedCondition } from "@/lib/matchDetails";
 
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
 vi.mock("@/lib/csrf", () => ({

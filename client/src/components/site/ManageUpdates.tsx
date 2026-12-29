@@ -3,8 +3,8 @@ import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
-import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
-import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
+import type { Criterion } from "@/lib/taskUpdates";
+import { detailLines, savedCondition, type MatchDetails } from "@/lib/matchDetails";
 
 type Waitlisted = { waitlisted: true; managed?: boolean; verified: false; until: number; progress?: string; roundup?: string };
 type Saved = Waitlisted | { waitlisted?: false; details?: MatchDetails; progress?: string; roundup?: string; kind: OfferJobType; task: string; state?: string; city?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
@@ -16,20 +16,6 @@ async function api(action: "saved" | "stop-progress" | "stop" | "stop-roundup" |
     headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
     body: JSON.stringify({ token }),
   });
-}
-
-/** What the customer asked to hear about, in their words. */
-export function savedCondition(c: Criterion): string {
-  if (c.barrier === "price") {
-    return [
-      c.maximum && `${BARRIERS.price} · up to ${formatLimit(c.maximum.value)} ${c.maximum.unit === "usd_item" ? "a completed item" : "a robot-hour"}`,
-      c.minimum && `At least ${c.minimum.value} good units an hour`,
-      c.setupMaximum && `Setup up to ${formatLimit(c.setupMaximum)}`,
-    ].filter(Boolean).join(" · ") || BARRIERS.price;
-  }
-  if (c.barrier === "pace" && c.minimum) return `At least ${c.minimum.value} good units an hour`;
-  if (c.barrier === "step" && c.step) return `Proof it handles this step · ${c.step}`;
-  return BARRIERS[c.barrier];
 }
 
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });

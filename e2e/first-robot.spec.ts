@@ -50,6 +50,7 @@ async function check(page: Page, origin: string, scenario: "matched" | "outside"
     if (path === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
     if (path === "/api/job-check")
       return send({
+        managedReview: true,
         kind: "packing_kitting",
         related: true,
         uncertain: false,

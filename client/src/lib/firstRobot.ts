@@ -1,5 +1,6 @@
 import { blankEconomics, emptyWork, workLabels, type Answer, type Economics, type Work } from "./managedContract";
 import type { JobAdvice } from "./jobAdvice";
+import { setupForJob } from "../data/deployableSetups";
 import type { UpdateTask } from "./taskUpdates";
 
 // Separate from a job check, an offer alert and the newsletter. The selected
@@ -148,6 +149,36 @@ export function firstReading(task: string, advice?: JobAdvice): Work {
   );
   if (quality && quality.target > 0 && quality.target <= 100) w.minimumSuccess = quality.target;
   return w;
+}
+// Preserve the public filmed example during the staged release. An ID from a
+// model cannot override explicit differences in the work, pace or quality.
+export function publishedMatch(words: string, advice: JobAdvice, pace?: number | null, now = Date.now()) {
+  if (advice.managedReview || outside(words, advice) || advice.firstRobot?.scope === "unclear") return null;
+  const work = firstReading(words, advice);
+  const fromTarget = work.units && work.windowHours ? work.units / work.windowHours : 0;
+  const match = setupForJob(advice, Math.max(pace ?? 0, fromTarget), now);
+  if (!match) return null;
+  if (match.setup.id === "setup-clear-table-to-tray") {
+    const reading = advice.firstRobot;
+    if (
+      /\b(?:shipping|kitting|packs?|sachets?|pouches?|conveyor|cartons?)\b/i.test(words) ||
+      !/\b(?:table(?:top)?s?|work surfaces?)\b/i.test(words) ||
+      !/\btrays?\b/i.test(words) ||
+      !/\b(?:cutlery|silverware|spoons?|forks?|utensils?|paper cups?|small lids?|tableware)\b/i.test(words) ||
+      (reading?.task && reading.task !== "clearTable") ||
+      (reading?.item && !["setting", "cup"].includes(reading.item)) ||
+      (reading?.feed && !["table", "separate"].includes(reading.feed)) ||
+      (work.unit && !["table", "tray"].includes(work.unit)) ||
+      work.variation.some((v) => !["mix", "pose", "fixed"].includes(v)) ||
+      work.finish.some((v) => !["clear", "place"].includes(v))
+    ) return null;
+    // The published station's starting envelope is four operating hours per day.
+    const period = advice.target?.period;
+    if (work.units && (period === "day" || period === "shift") && work.units > 4 * match.tests[0].unitsPerHour)
+      return null;
+  }
+  const tests = match.tests.filter((t) => t.right * 100 >= Math.max(work.minimumSuccess ?? 0, 95) * t.tries);
+  return tests.length ? { setup: match.setup, tests } : null;
 }
 // A quote about wages may have been removed from the separate review copy.
 // Never reattach it through the agent's requirement list.

@@ -9,6 +9,10 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: what to buy, and where it goes (owner)
+
+2026-12-29 (owner): show what to buy, with the makers' own amounts, and ask who receives it and where it goes. The site buys from the makers directly; no payment goes through Fullshift.
+
 ## 2026-12-29: a blank visit to the check page opens the home page (owner)
 
 "why do we have this page instead of just directing them back to home page?"

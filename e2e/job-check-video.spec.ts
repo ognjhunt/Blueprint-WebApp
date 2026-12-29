@@ -11,7 +11,7 @@ const task = "Sort returns by condition in Columbus, Ohio. Flag unreadable label
 // The first bytes of an MP4 and filler: enough to be a file, not a film. This browser cannot open it, so its length is
 // left to the server, as for a phone's own format on another machine.
 const clip = { name: "returns line.mp4", mimeType: "video/mp4", buffer: Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(4096)]) };
-const advice = (capability: string) => ({ kind: "sorting", goal: "quality", related: true, capability, question: null,
+const advice = (capability: string) => ({ managedReview: true, kind: "sorting", goal: "quality", related: true, capability, question: null,
   facts: { steps: ["Sort returns by condition"], constraints: [], quantities: [], exceptions: ["Flag unreadable labels for a person."],
     bottlenecks: [], secondary: [], future: [], retained: null } });
 const FROM_WORDS = "flag unreadable labels for a person without stopping the line";

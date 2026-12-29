@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FirstRobotResult } from "@/components/site/FirstRobotResult";
 import { businessCase, type PublicRun } from "@/lib/managedContract";
-import { firstNumbers, firstReading, outside, reviewCopy } from "@/lib/firstRobot";
+import { firstNumbers, firstReading, outside, publishedMatch, reviewCopy } from "@/lib/firstRobot";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import type { UpdateTask } from "@/lib/taskUpdates";
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: unknown) => h }));
@@ -53,6 +53,34 @@ afterEach(() => {
 });
 const input = (name: RegExp, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+describe("published examples before Office intake is enabled", () => {
+  const words = "Clear cutlery and paper cups from the table onto a tray.";
+  const now = Date.parse("2026-12-29T18:00:00Z");
+  const listed: JobAdvice = {
+    demoId: "setup-clear-table-to-tray", question: null, verdict: "likely",
+    firstRobot: { task: "clearTable", item: "setting", feed: "table", finish: ["clear"], unit: "tray",
+      variation: ["pose"], scope: "first_robot" },
+  };
+  it("keeps the licensed example and uses the reset-inclusive rate and corrected count", () => {
+    expect(publishedMatch(words, listed, 93, now)?.tests[0]).toMatchObject({
+      right: 24, tries: 25, unitsPerHour: 93, clip: "/setups/tray.mp4",
+    });
+    expect(publishedMatch(words, listed, 93.1, now)).toBeNull();
+    expect(publishedMatch(words, { ...listed, target: { value: 373, unit: "trays", period: "shift", quote: "373 trays" },
+      basis: { shiftHours: 8, payroll: "unknown" } }, 47, now)).toBeNull();
+    expect(publishedMatch(words, { ...listed, metrics: [{ label: "success rate", goal: "quality", unit: "percent",
+      target: 97, bound: "≥" }] }, 90, now)).toBeNull();
+  });
+  it("cannot override task differences, a withdrawal, or a live catalog decision", () => {
+    expect(publishedMatch(words, { ...listed, managedReview: true }, 75, now)).toBeNull();
+    expect(publishedMatch(words, { ...listed, firstRobot: advice.firstRobot }, 75, now)).toBeNull();
+    expect(publishedMatch(words, { ...listed, demoId: "setup-retired" }, 75, now)).toBeNull();
+    expect(publishedMatch(words, listed, 75, Date.parse("2028-01-01"))).toBeNull();
+    expect(publishedMatch("Put one cutlery pack from the table into each shipping tray.", listed, 75, now)).toBeNull();
+    expect(publishedMatch("Move motor parts to a tray.", listed, 75, now)).toBeNull();
+  });
+});
 
 describe("first physical AI robot", () => {
   it("separates monthly payroll, hourly use, management and upkeep until an installed quote exists", () => {
