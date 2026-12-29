@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, preferenceLabels, type Preferences, type PreferenceKey } from "@/lib/deploymentPreferences";
+import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, preferenceLabels, retiredPayment, withoutRetiredSuggestion, type Preferences, type PreferenceKey } from "@/lib/deploymentPreferences";
 
 export function deploymentFields(form: FormData): Preferences | undefined {
   const input = (key: PreferenceKey) => String(form.get(key) ?? "");
@@ -32,7 +32,8 @@ const shortChoices = {
   nextStep: { proof: "See proof", trial: "On-site trial", proposal: "See a proposal", discuss: "Talk it over", alerts: "Just notify me" },
 } satisfies { [K in "payment" | "nextStep"]: Record<keyof typeof choices[K], string> };
 
-export function useDeploymentFields(initial?: Preferences) {
+export function useDeploymentFields(given?: Preferences) {
+  const initial = withoutRetiredSuggestion(given);
   // A correction (including clearing an answer) wins over a later suggestion.
   const [edits, setEdits] = useState<Partial<Record<PreferenceKey | "management", string>>>({});
   const suggested = preferenceKeys.filter(k => initial?.fromDescription?.includes(k));
@@ -63,7 +64,9 @@ export function useDeploymentFields(initial?: Preferences) {
             max={key === "monthlyBudget" ? 1000000 : 168} /> :
           <select className="bare-select" name={key} value={value} onChange={e => change(e.target.value)}>
             <option value="">{quick && value ? "Clear choice" : prompt}</option>
-            {Object.entries(quick ? shortChoices[key] : choices[key]).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            {Object.entries(quick ? shortChoices[key] : choices[key])
+              // A retired choice shows only to someone who saved it, so that saving other changes keeps their answer.
+              .filter(([v]) => key !== "payment" || !retiredPayment(v) || v === initial?.payment).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>}
       </label>
       {key === "robotHours" && <small>Count time with work ready for one robot, even if several people do it today.</small>}
@@ -89,8 +92,7 @@ export function useDeploymentFields(initial?: Preferences) {
       </label>
       <small>You’d own the robot. Fullshift could handle setup, monitor the work and coordinate repairs.</small>
     </div>}
-    {payment === "service" && <small>You’d pay for service without owning the equipment.</small>}
-    {payment === "flexible" && <small>You’d prefer whichever option costs less overall.</small>}
+    {retiredPayment(payment) && <small>You chose this earlier. We don’t offer it.</small>}
     {nextStep === "trial" && <small>This doesn’t book a trial or commit you to buy.</small>}
     {nextStep === "proposal" && <small>You’d like a deployment plan with estimated costs.</small>}
   </div>;

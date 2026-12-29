@@ -19,13 +19,13 @@ describe("Site-led homepage", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
     expect(HOME_SUB_LINE).toBe("Buying your first robot? See if AI can handle the work and what it would need to save.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
-    // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
-    // check while posting is off (owner, 2026-12-21).
+    // The hero holds the box and Continue (2026-12-10); the closing band's link names the check while posting is off
+    // (owner, 2026-12-21) and goes up to that box (owner, 2026-12-29).
     expect(screen.getByRole("button", { name: "Check my job" }).closest(".pp-hero")).not.toBeNull();
     expect(screen.queryByRole("link", { name: /^Post / })).toBeNull();
     const posts = screen.getAllByRole("link", { name: "Check my job" });
     expect(posts).toHaveLength(1);
-    expect(posts[0]).toHaveAttribute("href", "/post");
+    expect(posts[0]).toHaveAttribute("href", "#" + screen.getByRole("textbox").id);
     expect(posts[0].closest(".pp-hero")).toBeNull();
     expect(screen.queryByRole("link", { name: /deploy robots|robot providers/i })).toBeNull();
     expect(container.querySelectorAll("select, input:not([type=file])")).toHaveLength(0);
@@ -38,7 +38,7 @@ describe("Site-led homepage", () => {
     // 2026-12-28): a real result has none.
     expect(container.textContent).not.toMatch(/\$\s?\d/);
     expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|pilot|guaranteed|vendor|integrator|\bOEM\b/i);
-    expect(container).toHaveTextContent("Your first AI robot");
+    expect(container).toHaveTextContent("Not available yet");
   });
 
   // The description search engines read (site audit, 2026-12-17): the private check, and what comes after it.
@@ -522,16 +522,14 @@ describe("Site-led homepage", () => {
     });
   });
 
-  it("leads with one managed offer for a first-time buyer", () => {
+  it("explains ownership before any signup, with no way offered to use a robot without owning it", () => {
     render(<Home />);
     const ownership = screen.getByRole("region", { name: "You own the robot. We manage it." });
     expect(ownership).toBeVisible();
     expect(ownership.closest("details")).toBeNull();
-    expect(ownership).toHaveTextContent("Your first AI robot");
-    expect(ownership).toHaveTextContent("buy or finance the equipment");
-    expect(ownership).not.toHaveTextContent("service only");
-    expect(ownership).toHaveTextContent("real robot runs");
-    expect(ownership).toHaveTextContent("verify the work and handle ongoing support");
+    expect(ownership).toHaveTextContent("Not available yet");
+    expect(ownership).toHaveTextContent("You’d buy the robot or finance it. We’d set it up, watch its work and get it fixed when something breaks.");
+    expect(document.body).not.toHaveTextContent(/service only/i);
   });
 
   it("explains the check, equipment, on-site pilot and ongoing service in one visible sequence", () => {
@@ -555,11 +553,10 @@ describe("Site-led homepage", () => {
     expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
   });
 
-  it("shows the three cards on privacy, approval and cost", () => {
-    render(<Home />);
-    const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
-    expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your check stays private", "You decide what’s next", "The job check is free"]);
+  it("goes from How it works straight to the closing band, with no cards between (owner, 2026-12-29)", () => {
+    const { container } = render(<Home />);
+    expect(screen.queryByText(/What you can/)).toBeNull();
+    expect(container.querySelector("#trust")).toBeNull();
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies

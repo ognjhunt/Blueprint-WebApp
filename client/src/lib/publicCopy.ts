@@ -208,26 +208,6 @@ export const HOW_STEPS: readonly HowStep[] = [
   { key: "manage", title: "Keep it running", line: "Fullshift manages the AI, checks output and errors, and coordinates repairs." },
 ] as const;
 
-/**
- * The home page's three points (2026-12-06 redesign; Bench's words, 2026-12-11): privacy, approval and cost, each as the
- * code has it. The name, street address and contact details go out only with an introduction, which both sides agree to
- * (`requestIntroduction`); a company sees a job's packet only once approved and past the Terms (`companyCheck.ts`,
- * `companyTerms.ts`); nothing is charged and no account is asked to post (`SiteCaptureStart`).
- */
-export const TRUST_CARDS = POSTING_OPEN ? [
-  { key: "private", title: "Your identity stays private",
-    line: "Your name and contact details go only to companies you agree to meet." },
-  // Site audit, 2026-12-17: some companies shown on /companies come from outside research and have not joined, so the
-  // card says who sees a posted job, not that every company shown is approved.
-  { key: "approved", title: "Only approved companies see your job",
-    line: "Only approved companies see your full posted job." },
-  { key: "free", title: "Free for sites and for deployment companies.",
-    line: "No account needed to post." },
-] as const : [
-  { key: "private", title: "Your check stays private", line: "Companies can’t see it." },
-  { key: "approved", title: "You decide what’s next", line: "Ask Fullshift for a private review, or save a job for a future setup." },
-  { key: "free", title: "The job check is free", line: "No account or email needed. You choose whether to get updates." },
-] as const;
 /** Beside "Describe the job" on the home page (Bench, 2026-12-11): jobs are shown to companies only from U.S. sites for now. */
 export const HOME_US_ONLY = "U.S. sites only for now";
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */

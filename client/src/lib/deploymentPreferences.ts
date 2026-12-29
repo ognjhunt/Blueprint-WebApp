@@ -5,6 +5,15 @@ export const paymentChoices = {
   service: "Pay for service without owning equipment", flexible: "Whichever costs less overall",
   exploring: "Just exploring",
 };
+// Not offered (owner, 2026-12-29): the business owns the robot. The two labels above stay so that an answer someone
+// already saved can still be read, filtered and edited. Never offer or suggest them.
+export const retiredPayment = (payment?: string) => payment === "service" || payment === "flexible";
+/** A check kept in the browser may still hold a suggestion of one. It was never the person's own answer, so it goes. */
+export function withoutRetiredSuggestion(p?: Preferences): Preferences | undefined {
+  if (!p?.fromDescription?.includes("payment") || !retiredPayment(p.payment)) return p;
+  const { payment: _retired, ...rest } = p;
+  return { ...rest, fromDescription: p.fromDescription.filter(k => k !== "payment") };
+}
 // This follow-up can only be answered by the requester. Never infer it from payment or job text.
 export const managementChoices = { fullshift: "Fullshift", team: "Our team", unsure: "Not sure yet" };
 export const prefersOwnership = (payment?: string) => payment === "buy" || payment === "finance";

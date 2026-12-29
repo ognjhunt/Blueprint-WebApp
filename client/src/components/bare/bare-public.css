@@ -476,6 +476,8 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .hero-box-video-note { margin: 0 0 10px; color: var(--site-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .hero-box-video-error { margin: 0 0 10px; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .hero-box .hero-free { font-size: 13px; }
+/* The closing band's button comes up to the box with the headline above it still in view. */
+.hero-box textarea { scroll-margin-top: 60vh; }
 
 /* Under the hero: the newest open job (Bench's `.open`), on the pale ground between two rules. The strip keeps one height
    whether or not the job has arrived (it is read after the page loads), so nothing below it moves; a long title is cut. */
@@ -491,7 +493,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .open-now-all:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 
-/* Ownership, steps and trust share the same text columns. */
+/* Ownership, steps and an ad visitor's example share the same text columns. */
 .home-feature { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--site-gap); align-items: start;
   padding-block: clamp(56px, 6.7vw, 108px); }
 .home-feature + .home-feature { border-top: 1px solid var(--site-line); }
@@ -499,7 +501,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-ownership .home-feature { align-items: center; padding-block: clamp(36px, 5vw, 76px); }
 .ownership-label { border-left: 4px solid var(--site-accent); padding-left: 10px; font-size: 15px; font-weight: 700; margin-bottom: 16px; }
 .ownership-copy { font-size: clamp(17px, 1.4vw, 21px); line-height: 1.5; letter-spacing: -.015em; }
-.ownership-copy p + p { margin-top: 16px; }
 .how-intro { max-width: 33ch; margin-top: 16px; color: var(--site-muted); font-size: 17px; }
 /* The steps (Bench's `.list`): "01" in light numerals, the title, the line; a rule between them. */
 .pp-step { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }
@@ -507,7 +508,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp-step:last-child { padding-bottom: 0; border-bottom: 0; }
 .pp-step-number { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; }
 .pp-step-line { margin-top: 8px; color: var(--site-muted); }
-/* The three points (Bench's `.trust .facts`): a title and a line each, a rule between them. */
+/* An ad visitor's example description (Bench's `.trust .facts`): a title and a line each, a rule between them. */
 .home-trust .pp-card { display: block; padding: 22px 0; border-top: 1px solid var(--site-line); }
 .home-trust .pp-card:first-child { padding-top: 0; border-top: 0; }
 .pp .home-trust .pp-card h3 { font-size: var(--site-sub); line-height: 1.2; letter-spacing: -0.03em; }
@@ -549,7 +550,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-box textarea { min-height: 112px; }
   .home-feature { grid-template-columns: minmax(0, 1fr); padding-block: 44px; }
   .home-trust h2 { max-width: 10ch; }
-  .home-trust h2 br, .home-end h2 br { display: none; }
+  .home-end h2 br { display: none; }
   .home-end-row { flex-direction: column; align-items: flex-start; }
   .pp .home-end h2 { font-size: 36px; }
   .home-end .pp-actions { gap: 9px; }
@@ -580,7 +581,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .pp-step-line { font-size: 16px; }
   /* Bench sets the points' titles in its small row-label size on a phone. */
   .pp .home-trust .pp-card h3 { font-size: 14px; }
-  .home-trust h2 br { display: initial; }
 }
 @media (max-width: 372px) {
   .hero-describe small { max-width: 105px; }

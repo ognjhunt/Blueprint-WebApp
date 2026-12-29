@@ -14,9 +14,9 @@ describe("the questions page", () => {
     const sites = screen.getByRole("region", { name: "For sites" });
     expect(sites).toHaveAttribute("id", "scope");
     expect(sites).toHaveTextContent(/Cost of a job check\s*Free for everyone\./);
-    expect(sites).toHaveTextContent("You buy or finance the equipment. We choose the setup and AI");
+    expect(sites).toHaveTextContent("We’re exploring a service where you buy or finance the robot");
     expect(sites).toHaveTextContent("Service starts after both sides accept the agreed production shifts.");
-    expect(sites).not.toHaveTextContent("service without ownership");
+    expect(sites).not.toHaveTextContent("without ownership");
     expect(sites).toHaveTextContent("doesn’t apply for financing, place an order or book a trial");
     expect(sites).toHaveTextContent(/Jobs\s*Repetitive physical work where AI has to adapt, like packing items that arrive in different positions\./);
     expect(sites).toHaveTextContent(/Where\s*U\.S\. sites only for now\./);

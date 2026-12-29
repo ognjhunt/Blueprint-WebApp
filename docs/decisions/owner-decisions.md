@@ -9,6 +9,58 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: a blank visit to the check page opens the home page (owner)
+
+"why do we have this page instead of just directing them back to home page?"
+Then: "Send them home". The home page's box is the same check, so `/post` and its
+older address open only when they have something to show (`blankCheck.ts`).
+
+- **Goes home,** with the address's tags: a visit with nothing in it, from our
+  own "Check my job" links, old addresses, sign-up and "Check a job" in emails.
+- **Stays:** a press on the home page's box and its results, a link that carries
+  a job, every personal, edit, stop or offer link we email, and a check or job
+  this browser still keeps. With posting switched on, it is the posting form.
+- **The home page's closing "Check my job"** goes back up to the box and keeps
+  what was typed there. It used to open the blank form and leave the words behind.
+- **Replaces** the 2026-12-17 choice that the header's button opens the plain form.
+
+## 2026-12-29: the line about saving a check comes off the button (owner)
+
+"We save your check privately for one year to improve job checks" is gone from
+under the home page's box and from the check page: "not needed to show".
+
+- **What is kept has not changed.** The Privacy Policy (2026-12-28.1, in force)
+  and the Questions page say it, with how long and how to have it deleted.
+- **The record stays true.** A check records the notice it was sent under, so
+  checks now carry `job-advice-2026-12-29.1`, a version with no text.
+- **Still shown:** to a visitor from a link we emailed, that the check can be
+  linked to that email; with a chosen video, that filming must be allowed.
+- **Replaces** the 2026-12-21 choice to keep a short line there. The question
+  noted then, whether the policy alone is enough, is still one for a lawyer.
+
+## 2026-12-29: "Service only" comes off the site (owner)
+
+The owner did not know the site offered a robot without owning one, and it does
+not: the business owns the robot. "Remove it everywhere."
+
+- **Gone:** the home page's "Prefer to pay for service only?", the Questions
+  page's sentence on it, and "Service only" and "Lowest cost" in the equipment
+  menu. A description that mentions renting no longer suggests either.
+- **Kept:** an answer someone already saved. They still see it when they edit
+  their request, and staff can still read, count and filter it.
+- **The home page's ownership section** now says "Not available yet" and, in one
+  paragraph, who buys the robot and what Fullshift would do.
+- **Still open:** the trial before a purchase ("Try it at your site", "On-site
+  trial") is worded as before. Who pays if an installed robot does not pass is
+  not decided.
+
+## 2026-12-29: "What you can count on" comes off the home page (owner)
+
+The owner removed the section and its three cards (the check stays private, you
+choose who to meet, the check is free). Only the words left the page: who sees a
+site's details has not changed, and the Privacy page and the job pages still say
+it. A visitor from an ad still sees "Example description" in that place.
+
 ## 2026-12-29: no separate robot owner; the business owns the robot (owner)
 
 The owner dropped the third party that would have bought the robots and hired

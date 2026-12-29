@@ -784,6 +784,10 @@ it("loads ownership from its staff link, withholds incomplete rates and switches
   const summary = await screen.findByLabelText("Share of saved requests");
   expect(summary).toHaveTextContent("66.7%");
   expect(summary).toHaveTextContent("33.3%");
+  // An earlier answer that is not offered any more is counted while someone holds it, and not listed at zero.
+  const equipment = screen.getByRole("table", { name: "Equipment preference" });
+  expect(equipment).toHaveTextContent("Service only (not offered)");
+  expect(equipment).not.toHaveTextContent("Lowest cost");
   expect(screen.getByRole("table", { name: "Who should manage it?" })).toHaveTextContent("50%");
   expect(screen.getByRole("table", { name: "Among interested requests" })).toHaveTextContent("100%");
   expect(screen.getByText(/Website conversion rates are unavailable/)).toBeVisible();

@@ -45,7 +45,7 @@ export default function Beta() {
     // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
     // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
     // staff after signup, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
-    // the job check sends screened task text on the visitor’s press (`ADVICE_NOTICE`);
+    // the job check sends screened task text on the visitor’s press (`ADVICE_VERSION`);
     // a stop code from any email at /post#stop-updates deletes the request; active requests last 365 days.
     { id: "checking", title: "Checking a job", rows: [
       { key: "posts", label: "Does checking post my job?",
@@ -66,7 +66,7 @@ export default function Beta() {
     { id: "scope", title: "For sites", rows: [
       { key: "cost", label: "Cost of a job check", value: FREE_FOR_EVERYONE },
       { key: "ownership", label: "Could Fullshift manage a robot for me?",
-        value: "Yes. You buy or finance the equipment. We choose the setup and AI, arrange installation and keep the work on track. The free check doesn’t apply for financing, place an order or book a trial. Usage and management are separate from the equipment. Service starts after both sides accept the agreed production shifts." },
+        value: "We’re exploring a service where you buy or finance the robot and Fullshift sets it up, monitors its work and coordinates repairs. The free check doesn’t apply for financing, place an order or book a trial. Usage and management are separate from the equipment. Service starts after both sides accept the agreed production shifts." },
       { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
       POSTING_OPEN ? { key: "where", label: "Where", value: "We post jobs from sites in the United States." }
         : { key: "where", label: "Where", value: `${HOME_US_ONLY}.` },

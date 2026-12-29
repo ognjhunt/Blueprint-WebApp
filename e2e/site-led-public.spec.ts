@@ -148,14 +148,33 @@ test("old marketing links resolve to the minimal website without losing source c
     await expect(page).toHaveURL(new RegExp(`${to.replaceAll("/", "\\/")}\\?source=legacy-review`));
     await expect(page.locator(".minimal-site h1")).toBeVisible();
   }
-  await page.goto("/contact");
-  await expect(page).toHaveURL(/\/post/);
+  await page.goto("/contact?source=legacy-review");
+  await expect(page).toHaveURL(url => url.pathname + url.search === "/?source=legacy-review");
+});
+
+// Owner, 2026-12-29: "Send them home". The home page's box is the same check, so its page opens only with something to show.
+test("a visit to the check page with nothing to show opens the home page; a link's job and an emailed link stay", async ({ page }) => {
+  const home = "Could a robot handle this task?";
+  await page.goto("/questions");
+  for (const address of ["/post?utm_source=newsletter", "/contact/site-operator?utm_source=newsletter"]) {
+    await page.goto(address);
+    await expect(page).toHaveURL(url => url.pathname + url.search === "/?utm_source=newsletter");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(home);
+    await expect(page.locator(".hero-box textarea")).toBeEditable();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/");
+  }
+  await page.goto("/post?job=Fold+towels");
+  await expect(page.getByRole("form", { name: "Check your job" })).toBeVisible();
+  await expect(page.locator("#start-task")).toHaveValue("Fold towels");
+  await page.goto("/post#stop-updates");
+  await expect(page).toHaveURL(/\/post#stop-updates$/);
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(home);
 });
 
 test("the site page is the start form alone, on a phone too", async ({ page }) => {
   for (const viewport of [{ width: 1536, height: 1024 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    await page.goto("/contact/site-operator");
+    await page.goto("/contact/site-operator?job=Fold+towels");
     await expect(page.getByRole("form", { name: "Check your job" })).toBeVisible();
     await expect(page.getByText("How this works", { exact: true })).toHaveCount(0);
     await expect(page.locator("#gate-sceneStability")).toHaveCount(0);
@@ -190,8 +209,7 @@ test("the public pages show how a site checks a job and how companies review job
   await expect(siteSteps).toContainText("Check the evidence");
   await expect(siteSteps).toContainText("Check each shift");
   await expect(siteSteps).toContainText("Keep it running");
-  await expect(page.getByRole("list", { name: "What you can count on" }))
-    .toContainText("Ask Fullshift for a private review, or save a job for a future setup.");
+  await expect(page.getByText("What you can count on")).toHaveCount(0);
 
   await page.goto("/how-it-works");
   await expect(page).toHaveURL(/\/#how-it-works$/);

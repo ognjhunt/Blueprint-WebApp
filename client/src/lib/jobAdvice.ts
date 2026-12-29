@@ -7,11 +7,14 @@ import { CALLED_NEARBY, withoutAmountRanges, withoutPlainFigures } from "./amoun
 // new notice and version. Only the reviewed task goes to the model, and beside
 // it what a video the person added shows (`jobCheckVideo.ts`). The
 // optional email link belongs to the private archive, never the model input.
-// 2026-12-21.1 (owner, 2026-12-21, "cut it to the minimum"): the shortest words that still say it. "Your check" is
-// the description, any video added to it and the results. The pair is pinned in
-// `client/tests/recordedStatements.guard.test.ts`, with the two before it.
-export const ADVICE_VERSION = "job-advice-2026-12-21.1";
-export const ADVICE_NOTICE = "We save your check privately for one year to improve job checks.";
+// 2026-12-29.1 (owner, 2026-12-29, "not needed to show"): no line is shown beside the button. The Privacy Policy and the
+// Questions page say what a check keeps and for how long. The version says so on the record: it has no text, so a check
+// made under it never claims that its sender read one.
+export const ADVICE_VERSION = "job-advice-2026-12-29.1";
+// The last line shown, and the two before it, pinned in `client/tests/recordedStatements.guard.test.ts`. A page still open
+// from then is taken and recorded under the version pressed. "Your check" is the description, any video and the results.
+export const ADVICE_VERSION_2026_12_21 = "job-advice-2026-12-21.1";
+export const ADVICE_NOTICE_2026_12_21 = "We save your check privately for one year to improve job checks.";
 // The notice of 2026-12-20, the first under which a check could carry a video, which it named outright. A page still
 // open from then presses under it; its words cover a check with or without a video, so that check is taken and
 // recorded under the version pressed (owner, 2026-12-02: an earlier press stands while its words cover what happens).

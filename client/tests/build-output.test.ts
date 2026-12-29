@@ -108,9 +108,8 @@ describe("build output", () => {
     expect(html).toContain("After installation, check each agreed shift with us before paid service starts.");
     expect(html).toContain("checks output and errors");
     expect(html).toContain("Add a video any time.");
-    // The privacy promise stays on the home page: "Your check stays private" (TRUST_CARDS).
-    expect(html).toContain("Your check stays private");
-    expect(html).toContain("Ask Fullshift for a private review, or save a job for a future setup.");
+    // The "What you can count on" cards are off the home page (owner, 2026-12-29).
+    expect(html).not.toContain("Your check stays private");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
@@ -358,9 +357,9 @@ describe("build output", () => {
     expect(homeHtml).toContain("What does your team do by hand, and what makes it tricky?");
     expect(homeHtml).toContain("You own the robot.");
     expect(homeHtml).toContain("We manage it");
-    expect(homeHtml).toContain("Your first AI robot");
+    expect(homeHtml).toContain("Not available yet");
     expect(homeHtml).not.toContain("Post a job");
-    expect(homeHtml).toContain("The job check is free");
+    expect(homeHtml).toContain("Free. No email needed to check.");
     expect(homeHtml).toContain("Start from an example");
     expect(homeHtml).not.toMatch(/I deploy robots|For deployment companies|Respond to a job/);
     expect(homeHtml.match(/href="\/jobs"/g)).toHaveLength(1);

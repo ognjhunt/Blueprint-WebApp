@@ -1,9 +1,10 @@
 import { useLandingExample } from "@/lib/useLandingExample";
 import { adLanding } from "@/lib/adLanding";
 import { useMemo, useState } from "react";
-import { HeroJobBox } from "@/components/site/HeroJobBox";
+import { HERO_BOX_ID, HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
+import { POSTING_OPEN } from "@/lib/client-env";
 import { SHOW_OPEN_JOBS } from "@/lib/publicJobs";
 import { OpenNowStrip } from "@/components/site/OpenNowStrip";
 import { PublicButton, PublicCards } from "@/components/site/PublicParts";
@@ -12,7 +13,7 @@ import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
 import {
   HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
-  SITE_ACTION, POST_PATH, TRUST_CARDS,
+  SITE_ACTION, POST_PATH,
 } from "@/lib/publicCopy";
 import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
@@ -71,12 +72,11 @@ export default function Home() {
         <section className="home-ownership" id="ownership" tabIndex={-1} aria-labelledby="ownership-heading">
           <div className="home-width home-feature">
             <div>
-              <p className="ownership-label">Your first AI robot</p>
+              <p className="ownership-label">Not available yet</p>
               <h2 id="ownership-heading">You own the robot. <br />We manage it.</h2>
             </div>
             <div className="ownership-copy">
-              <p>Show us one job that changes from item to item. We’ll check it against real robot runs and help you work out how much equipment your savings could cover.</p>
-              <p><strong>You buy or finance the equipment.</strong> We select the robot and AI, coordinate installation, verify the work and handle ongoing support.</p>
+              <p>You’d buy the robot or finance it. We’d set it up, watch its work and get it fixed when something breaks.</p>
             </div>
           </div>
         </section>
@@ -84,10 +84,10 @@ export default function Home() {
         <div className="home-width">
           <HowItWorks />
 
-          <section className="home-feature home-trust" id="trust" aria-labelledby="trust-heading">
-            <div><h2 id="trust-heading">{paid ? "Example description" : <>What you can <br />count on</>}</h2></div>
-            <PublicCards cards={paid ? landing?.cards ?? campaignExamples : TRUST_CARDS} label={paid ? "Example description" : "What you can count on"} />
-          </section>
+          {paid && <section className="home-feature home-trust" id="trust" aria-labelledby="trust-heading">
+            <div><h2 id="trust-heading">Example description</h2></div>
+            <PublicCards cards={landing?.cards ?? campaignExamples} label="Example description" />
+          </section>}
         </div>
 
         <section className="pp-section pp-band home-end" id="get-started" aria-labelledby="get-started-heading">
@@ -95,7 +95,8 @@ export default function Home() {
             <div>
               <h2 id="get-started-heading"><Broken text={HOME_CLOSING_TITLE} before="do every" /></h2>
               <div className="pp-actions">
-                <PublicButton href={POST_PATH}>{SITE_ACTION}</PublicButton>
+                {/* The box above is the check, and keeps what was typed in it; with posting open there is a form to open. */}
+                <PublicButton href={POSTING_OPEN ? POST_PATH : `#${HERO_BOX_ID}`} measureAs="post_job">{SITE_ACTION}</PublicButton>
               </div>
             </div>
             <AssemblyPlate />
