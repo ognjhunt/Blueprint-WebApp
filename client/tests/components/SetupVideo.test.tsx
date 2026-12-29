@@ -115,7 +115,7 @@ it("asks about the setup and stops saying we are still looking for a match", () 
   expect(screen.getByRole("heading", { name: "Talk to us about it" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Ask about this setup" })).toBeVisible();
   expect(container).toHaveTextContent("we’ll write to you about this setup");
-  expect(container).not.toHaveTextContent(/No match on Fullshift yet|Be among the first|Notify me when|Improve your match|before there’s a match|On-site trial/);
+  expect(container).not.toHaveTextContent(/No match on Fullshift yet|Be among the first|Notify me when|Add job details|before there’s a match|On-site trial/);
   // The notice of what is saved and who may write stays with the press.
   expect(container).toHaveTextContent("When you sign up, Fullshift staff can review this request and email you");
 });

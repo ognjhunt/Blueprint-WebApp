@@ -785,7 +785,7 @@ it("rechecks suppressions, expiry and deletion when building a monthly audience"
 
 it("describes the useful change without inventing a budget or promising availability", () => {
   const example = matchPromise("cut down on rework");
-  expect(example).toContain("when we find a team that can cut down on rework.");
+  expect(example).toContain("when we’ve verified that a robot can cut down on rework.");
   expect(example).not.toMatch(/guarantee|available now|in stock|budget/i);
 });
 

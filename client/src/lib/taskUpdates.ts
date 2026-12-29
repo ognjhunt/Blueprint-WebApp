@@ -33,8 +33,8 @@ export function jobHeadline(advice?: JobAdvice, exceedsCapacity = false) {
     case "longer_term": return scope ? `Probably not soon for ${scope}.` : "Probably not anytime soon.";
   }
 }
-export const MATCH_BUTTON = "Notify me when there’s a match";
-export const MATCH_INVITE = "Be among the first to know";
+export const MATCH_BUTTON = "Email me when a setup fits";
+export const MATCH_INVITE = "Get updates on this job";
 // With a setup we can deploy (deployableSetups.ts). The signup notice already covers questions about the job.
 export const SETUP_INVITE = "Talk to us about it";
 export const SETUP_LINE = "Leave your email and we’ll write to you about this setup for your job.";
@@ -57,11 +57,12 @@ export const validCity = (value: string) => value.length <= CITY_MAX &&
   /^\p{L}(?:[\p{L}\p{M} ’'‐‑-]|\.(?= |$))*$/u.test(value);
 export const UPDATE_BUTTON = "Get updates";
 
-export function matchPromise(match?: string | false | null, place?: string, benefit?: string, invitation?: string) {
-  const where = place ? " serving " + place : "";
-  if (match && invitation) return `We’ll email you when a team${where} can ${invitation}.`;
-  const lead = benefit && match ? `Want to ${benefit}?` : "No match on Fullshift yet.";
-  return `${lead} We’ll email you when we find a team${where} that can ${match || "handle this job"}.`;
+export function matchPromise(match?: string | false | null, _place?: string, benefit?: string, invitation?: string) {
+  // A site's location is part of its private requirements. It is never a search for a local provider.
+  if (match && invitation) return `We’ll email you when we can ${invitation}.`;
+  if (!match) return "We haven’t verified a robot setup for this job yet. We’ll email you when we have one that fits.";
+  const lead = benefit ? `Want to ${benefit}? ` : "";
+  return `${lead}We’ll email you when we’ve verified that a robot can ${match}.`;
 }
 
 export const BARRIERS = {

@@ -71,13 +71,17 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(failedCheck.headers.has("X-Fullshift-Conversion")).toBe(false);
     expect(provider).toHaveBeenCalledTimes(1);
     expect(vi.mocked(logger.warn).mock.calls).toEqual([[
-      { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429 }, "Job review unavailable",
+      { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429,
+        evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review unavailable",
     ]]);
     const response = await check("retry");
     expect(response.status).toBe(200);
     expect(JSON.parse(response.headers.get("X-Fullshift-Conversion")!)).toEqual({
       name: "check_completed", id: expect.stringMatching(/^[a-f0-9]{40}$/),
     });
+    for (const r of [failedCheck, response]) {
+      expect(r.headers.get("server-timing")).toMatch(/^evidence;dur=\d+, model;dur=\d+, review;dur=\d+$/);
+    }
     const review = await response.json();
     expect(provider).toHaveBeenCalledTimes(2);
     expect(review).toMatchObject({ basis: { pay: 21 }, siteState: null, approach: model.approach });
@@ -86,7 +90,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(review.flags).toBeUndefined();
     expect(vi.mocked(logger.info).mock.calls).toEqual([[
       { event: "job_review_completed", flags: ["target", "service_limit", "match"], clarification: false,
-        overTenSeconds: false }, "Job review completed",
+        overTenSeconds: false, evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review completed",
     ]]);
     await vi.waitFor(() => expect([...state.docs.values()].map(r => r.status).sort()).toEqual(["completed", "failed"]));
     expect([...state.docs.keys()].every(path => path.startsWith("privateJobChecks/"))).toBe(true);

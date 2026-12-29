@@ -32,7 +32,9 @@ export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;
 // Long, multi-step descriptions need more generation time. Both sides cancel
 // abandoned work. The browser adds time for CSRF, attestation and transport.
 export const detailedJob = (task: string) => task.length >= 1200;
-export const reviewBudgetMs = (task: string) => detailedJob(task) ? 15000 : 10000;
+// One attempt only. Leave a little room for a cold model request instead of
+// forcing a second paid check as soon as the old ten-second limit expires.
+export const reviewBudgetMs = (task: string) => detailedJob(task) ? 20_000 : 15_000;
 export const goalValues = ["output", "cost", "nights", "staffing", "quality"] as const;
 export const factLabels = {
   steps: "Work in order", bottlenecks: "Where work slows down", constraints: "Requirements",

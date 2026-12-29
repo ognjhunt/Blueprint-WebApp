@@ -363,7 +363,7 @@ test("one email field is enough to confirm a suggested job and request a match",
   expect(writes).toEqual([]);
   await email.press("Enter");
   await expect(joined(page)).toBeFocused();
-  await expect(form.getByRole("status")).toHaveText("We’ll email you when there’s a match for this job. Past unsubscribes still apply.");
+  await expect(form.getByRole("status")).toHaveText("We’ll email you when we’ve verified a robot setup for your job. Past unsubscribes still apply.");
   expect(writes).toEqual([{ path: waitlistPath, body: { request: { email: "fold@example.test", kind: "laundry_folding",
     task: JOB_EXAMPLES.find(job => job.key === "fold")!.starter, source: "accepted", consent: WAITLIST_VERSION } } }]);
   const persisted = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
@@ -794,7 +794,7 @@ test("Pack orders shows optional choices before email and keeps them private unt
   await hero.getByRole("button", { name: "Pack orders" }).click();
   await hero.getByRole("button", { name: "Check my job" }).click();
   await expect(page.getByRole("button", { name: "Check my own job" })).toBeInViewport();
-  const choices = page.getByRole("group", { name: "Equipment and trial preferences" });
+  const choices = page.getByRole("group", { name: "Your preferences" });
   const payment = choices.getByLabel("How would you prefer to pay?");
   const pilot = choices.getByLabel("What would help you decide?");
   for (const field of [payment, pilot]) {
@@ -856,8 +856,9 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByText(/We haven’t confirmed whether a robot can spot torn towels/)).toBeVisible();
   await expect(page.getByText("What to test")).toHaveCount(0);
   await expect(page.locator(".dj-outlook")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Be among the first to know" })).toBeVisible();
-  await expect(page.locator(".dj-match-card")).toContainText("No match on Fullshift yet.");
+  await expect(page.getByRole("heading", { name: "Get updates on this job" })).toBeVisible();
+  await expect(page.locator(".dj-match-card")).toContainText("We haven’t verified a robot setup for this job yet.");
+  await expect(page.locator(".dj-match-card")).not.toContainText(/find a team|team serving|No match on Fullshift/i);
   await expect(page.locator(".dj-watch-privacy")).toHaveText("Use a private inbox for your updates. Unsubscribe anytime.");
   await expect(page.locator(".dj-watch-updates")).not.toContainText("6 to 18 months");
   await expect(page.getByLabel("How would you prefer to pay?")).toBeInViewport({ ratio: 1 });
@@ -865,7 +866,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByLabel("Monthly limit", { exact: false })).toBeHidden();
   await expect(page.getByLabel("Work email")).toBeVisible();
   await expect(page.locator('[name="roundup"]')).not.toBeChecked();
-  const action = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
+  const action = page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" });
   await expect(action).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("no-offer.png"), fullPage: true });
   await expect(page.getByLabel("Work email")).not.toBeFocused();
@@ -883,7 +884,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.locator('[name="minimum"]')).toHaveValue("");
   expect(writes).toEqual([]);
   await page.getByLabel("Work email").fill("example@example.test");
-  await page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" }).click();
+  await page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
   expect(writes[0].body.request).toMatchObject({ task, state: "TX", criterion: { barrier: "step", step: "Keep torn ones separate." } });
   expect(writes[0].body.request.roundup).toBeUndefined();
@@ -892,7 +893,7 @@ test("without an offer the result leads to a private email request, with details
   await action.click();
   await expect(joined(page)).toBeVisible();
   expect(writes[1].body.request.roundup).toBe("robotics-monthly-2026-12-18.v1");
-  await expect(page.getByRole("status").filter({ hasText: "We’ll email you when there’s a match" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "We’ll email you when we’ve verified a robot setup" })).toBeVisible();
   expect(writes.map(write => write.path)).toEqual([waitlistPath, waitlistPath]);
 });
 
@@ -926,7 +927,7 @@ test("one clarification rechecks the complete job and carries the answer to upda
   const complete = [task, question, answer].join(" ");
   expect(requests).toEqual([task, complete]);
   await page.getByLabel("Work email").fill("towels@example.test");
-  await page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" }).click();
+  await page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
   expect(writes[0].body.request).toMatchObject({ task: complete, kind: "laundry_folding", state: "TX" });
 });
@@ -1008,7 +1009,7 @@ test("a long inspection job stays intact through results, pricing and waitlist s
   await expect(page.getByLabel("Job state")).toHaveValue("KY");
   await expect(page.getByLabel("Job state")).toBeHidden();
   await page.getByLabel("Work email").fill("returns@example.test");
-  const send = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
+  const send = page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" });
   await send.click();
   await expect(page.getByRole("alert")).toContainText("try again");
   await send.click();
@@ -1094,7 +1095,7 @@ test("a greenhouse job with retained staff reaches review and keeps quality, cap
   await expect(page.locator('[name="setupMaximum"]')).toHaveValue("25000");
   await expect(page.locator('[name="maximum"]')).toHaveValue("38");
   await page.getByLabel("Work email").fill("grower@example.test");
-  const send = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
+  const send = page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" });
   await send.click();
   await expect(page.getByRole("alert")).toContainText("The waitlist is temporarily unavailable");
   await expect(page.getByLabel("Work email")).toHaveValue("grower@example.test");
@@ -1219,7 +1220,7 @@ test("reviewed payroll and limits survive calculator corrections and waitlist si
   await expect(page.locator('[name="setupMaximum"]')).toHaveValue("18000");
   await expect(page.locator('[name="maximum"]')).toHaveValue("32");
   await page.getByLabel("Work email").fill("synthetic@example.test");
-  const send = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
+  const send = page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" });
   await send.click();
   await expect(page.getByRole("alert")).toContainText("The waitlist is temporarily unavailable");
   await send.click();
@@ -1282,7 +1283,7 @@ test("a daily workload needs no invented shift or wage, and one optional answer 
   const complete = [task, question, "3 hours"].join(" ");
   expect(calls).toEqual([task, complete]);
   await page.getByLabel("Work email").fill("kits@example.test");
-  await page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" }).click();
+  await page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" }).click();
   await expect(page.getByRole("alert")).toContainText("try again");
   expect(writes[0].body.request).toMatchObject({ task: complete, requirements: {
     primary: "staffing", quantities: [baseline.quote, "3 hours"],
@@ -1388,7 +1389,7 @@ test("a job-specific answer suggests the stated site city and respects a correct
   await expect(city).toHaveValue("Ontario");
   await city.clear();
   await page.getByLabel("Work email").fill("updates@example.test");
-  const action = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
+  const action = page.locator(".dj-match-card").getByRole("button", { name: "Email me when a setup fits" });
   await action.click();
   await expect(page.getByRole("alert")).toContainText("try again");
   expect(writes[0].body.request).not.toHaveProperty("city");

@@ -1,4 +1,5 @@
 import { jobEvidenceContext } from "../agents/taskSota";
+import { POSTING_OPEN } from "../../client/src/lib/client-env";
 import { workLabels } from "../../client/src/lib/managedContract";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { createHash } from "node:crypto";
@@ -81,7 +82,15 @@ const firstRobot = z.strictObject({
   task: label("task").nullable(), item: label("item").nullable(), feed: label("feed").nullable(),
   variation: z.array(label("variation")), finish: z.array(label("finish")), unit: label("unit").nullable(),
 });
-const schema = z.toJSONSchema(job.extend({
+// Only generate fields the buyer path uses. Old submissions and the separate
+// posting flow still support the older visual, forecast and invitation fields.
+const checkSchema = z.toJSONSchema(job.extend({
+  firstRobot, priorityQuote: z.string().nullable(), deployment: deploymentReading, basis: basisSchema.required().nullable(),
+  baseline: output, target: output, capacity: capacitySchema, metrics: z.array(measure), focus, demo,
+  ...decision.pick({ verdict: true, scope: true, siteCity: true }).shape,
+  ...assessment.pick({ related: true, approach: true, question: true }).shape,
+}));
+const postingSchema = z.toJSONSchema(job.extend({
   firstRobot,
   priorityQuote: z.string().nullable(), deployment: deploymentReading, basis: basisSchema.required(), baseline: output, target: output,
   capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...decision.shape, ...assessment.shape, invitation,
@@ -253,6 +262,8 @@ export type ReviewFlag = "baseline" | "target" | "capacity" | "metric" | "state"
 export const reviewModel = { model: "gpt-6.2-sol", reasoning: { effort: "low" } } as const;
 export type ReviewTelemetry = {
   promptHash?: string;
+  evidenceMs?: number;
+  modelMs?: number;
   inputTokens?: number;
   cachedTokens?: number;
   cacheWriteTokens?: number;
@@ -272,7 +283,7 @@ const usageSchema = z.object({ usage: z.object({
  * the task, never inside it: every quote and figure below is still checked against the task alone.
  */
 export async function getJobAdvice(task: string, signal: AbortSignal, call = callApi, flags?: Set<ReviewFlag>, telemetry?: ReviewTelemetry,
-  video?: string): Promise<JobAdvice> {
+  video?: string, posting = POSTING_OPEN): Promise<JobAdvice> {
   if (!takenTask(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
@@ -281,15 +292,18 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const stop = AbortSignal.timeout(reviewBudgetMs(task));
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
-  const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video));
+  const schema = posting ? postingSchema : checkSchema;
+  const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video), posting);
   const { fixed } = instructions;
+  const evidenceStart = performance.now();
   const context = await jobEvidenceContext(task, budget);
+  if (telemetry) telemetry.evidenceMs = Math.round(performance.now() - evidenceStart);
   budget.throwIfAborted();
   const extra = [instructions.extra, context].filter(Boolean).join("\n");
   if (telemetry) telemetry.promptHash = createHash("sha256")
     .update(JSON.stringify([extra ? fixed + "\n" + extra : fixed, schema])).digest("hex");
   const developer = (text: string) => ({ role: "developer", content: [{ type: "input_text", text }] });
-  const raw = await call("responses", {
+  const body = {
     ...reviewModel, store: false, max_output_tokens: detailedJob(task) ? 2400 : 1500,
     text: { format: { type: "json_schema", name: "job_review", strict: true, schema } },
     // This model never caches top-level `instructions`, so the fixed words lead the input as a developer message that ends
@@ -300,7 +314,18 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
       ...(extra ? [developer(extra)] : []),
       { role: "user", content: "Return JSON. Task: " + JSON.stringify(video ? { task, video } : { task }) },
     ],
-  }, budget);
+  };
+  const modelStart = performance.now();
+  let raw: unknown;
+  try {
+    raw = await call("responses", body, budget);
+  } catch (error) {
+    // A body read can fail with AbortError even when the deadline fired.
+    budget.throwIfAborted();
+    throw error;
+  } finally {
+    if (telemetry) telemetry.modelMs = Math.round(performance.now() - modelStart);
+  }
   if (telemetry) {
     const usage = usageSchema.safeParse(raw).data?.usage;
     if (usage) {
@@ -316,7 +341,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const text = message?.content?.find(c => c.type === "output_text")?.text;
   const { firstRobot: rawWork, verdict: rawVerdict, scope, benefit, invitation: rawInvitation, siteCity: rawCity, progress: rawProgress,
     deployment, capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
-  const parsed = extraction.parse(review);
+  const parsed = extraction.parse(posting ? review : { match: null, ...review });
   const work = firstRobot.safeParse(rawWork).data;
   // Quotes can travel to a match request. Keep only excerpts that also
   // exist in its wage-free copy, even if the model repeats a price.
@@ -477,7 +502,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
     if (!parsed.uncertain) {
       if (!approach) flags.add("approach");
       if (parsed.limitation && !limitation) flags.add("limitation");
-      if (!match) flags.add("match");
+      if (!match && (posting || Object.hasOwn(review, "match"))) flags.add("match");
     }
   }
   return { ...result, ...(work ? { firstRobot: { ...work, variation: [...new Set(work.variation)], finish: [...new Set(work.finish)] } } : {}), ...(verdict ? { verdict } : {}), ...(scopeLabel ? { scope: scopeLabel } : {}),

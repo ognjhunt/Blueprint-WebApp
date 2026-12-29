@@ -85,10 +85,10 @@ export function MatchFields({ watch, suggested, stateField, consent, busy, editi
   const buttonLabel = editing ? (busy ? "Saving…" : "Save details") : (busy ? "Joining…" : MATCH_BUTTON);
   const maxHours = Number(people) > 0 ? Math.min(1000000, Number(people) * 168) : 1000000;
   return <details className="dj-match-fields dj-preferences" open={defaultExpanded}>
-    <summary><span>Improve your match<small>Budget, robot hours and job details</small></span>
+    <summary><span>Add job details<small>Budget, robot hours and job details</small></span>
       <Plus aria-hidden="true" /><Minus aria-hidden="true" /></summary>
     <div className="dj-match-body">
-      <p>Optional details help Fullshift staff find a better match.</p>
+      <p>These details help Fullshift check whether a robot can do the work at your site.</p>
       {planning ?? <DeploymentFields initial={savedDetails?.preferences ?? watch.preferences} />}
       <label>How are you involved in this job?
         <select className="bare-select" name="role" defaultValue={savedDetails?.role}>

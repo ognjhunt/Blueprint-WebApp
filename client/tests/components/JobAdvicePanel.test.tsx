@@ -2,15 +2,17 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { JobAdvicePanel, useJobReview } from "@/components/site/JobAdvicePanel";
+import { withCsrfHeader } from "@/lib/csrf";
+import { withAppCheckHeader } from "@/lib/appCheck";
 import { homeJobCheck } from "@/lib/jobLink";
 import { ADVICE_VERSION, type JobAdvice } from "@/lib/jobAdvice";
 import { removeJobCheckVideo, sendJobCheckVideo } from "@/lib/jobCheckVideoSend";
 
 const metrics = vi.hoisted(() => ({ measure: vi.fn(), measurementHeaders: () => ({ "X-Fullshift-Visit": "test-context" }), measureResponse: vi.fn() }));
 vi.mock("@/lib/visitMetrics", () => metrics);
-vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: HeadersInit) => h }));
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: vi.fn(async (h: HeadersInit) => h) }));
 vi.mock("@/lib/jobCheckVideoSend", () => ({ sendJobCheckVideo: vi.fn(), removeJobCheckVideo: vi.fn() }));
-vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (h: HeadersInit) => h }));
+vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: vi.fn(async (h: HeadersInit) => h) }));
 afterEach(() => {
   window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
@@ -33,6 +35,32 @@ function Panel({ text = task, ready = true, context = " Prior draft.", press = f
 }
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+it("starts both protections together on submit, then sends one check with both headers", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(withCsrfHeader).mockImplementationOnce(async headers => {
+    await pending;
+    return { ...headers, "X-CSRF-Token": "csrf" };
+  });
+  vi.mocked(withAppCheckHeader).mockResolvedValueOnce({ "X-Firebase-AppCheck": "token" });
+  const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ capability: "fold towels", question: "Which sizes?" }) });
+  vi.stubGlobal("fetch", request);
+  window.history.replaceState(homeJobCheck(task), "", "/post");
+  const view = render(<Panel ready={false} />);
+  expect(withAppCheckHeader).not.toHaveBeenCalled();
+  expect(withCsrfHeader).not.toHaveBeenCalled();
+  view.rerender(<Panel />);
+  await vi.waitFor(() => expect(withAppCheckHeader).toHaveBeenCalledOnce());
+  expect(withCsrfHeader).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+  await act(async () => release());
+  expect(await screen.findByText("Which sizes?")).toBeVisible();
+  expect(request).toHaveBeenCalledOnce();
+  expect(request.mock.calls[0][1].headers).toMatchObject({
+    "X-CSRF-Token": "csrf", "X-Firebase-AppCheck": "token", "Content-Type": "application/json",
+  });
+});
+
 it("checks only the submitted description, shows progress, times out and retries", async () => {
   await import("@/lib/contactRedaction");
   vi.useFakeTimers();
@@ -47,7 +75,7 @@ it("checks only the submitted description, shows progress, times out and retries
   expect(screen.queryByText(/Still checking/)).toBeNull();
   await advance(1);
   expect(screen.getByText(/Still checking/)).toBeVisible();
-  await advance(8999);
+  await advance(13999);
   expect(screen.getByText(/Still checking/)).toBeVisible();
   await advance(1);
   expect(screen.queryByText(/Still checking/)).toBeNull();

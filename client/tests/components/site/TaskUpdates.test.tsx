@@ -62,7 +62,7 @@ it("asks where the setup would go once somebody has asked about it, under its ow
   // What it is for, who sees it and how to delete it, right by the button.
   expect(screen.getByText(DESTINATION_NOTICE)).toBeVisible();
   // The setup is found, so nothing here is about a match any more.
-  expect(screen.queryByText("Improve your match")).toBeNull();
+  expect(screen.queryByText("Add job details")).toBeNull();
   for (const [label, value] of [["Who receives it?", " Sam Rivera "], ["Their phone or email", "(555) 010-4477"], ["Delivery address", "500 Example Street, Fort Worth, TX 76102"],
     ["When can it be delivered?", "Weekdays, 8 am to 3 pm"], ["Where exactly will it stand?", "Packing area"], ["Power outlet there?", "yes"]]) change(label, value);
   expect(screen.getByLabelText("Narrowest door on the way in, in inches (optional)")).not.toBeRequired();
@@ -107,7 +107,7 @@ it("joins the waitlist in one step and normalizes an edited description", async 
   expect(sent()).toEqual({ request: { kind: "palletizing", task: "Stack sealed cases. Wrap each pallet.", source: "edited",
     email: "me@fixture.example", consent: WAITLIST_VERSION } });
   expect(screen.getByRole("heading", { name: "Thanks for your request!" })).toHaveFocus();
-  expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when there’s a match for this job. Past unsubscribes still apply.");
+  expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when we’ve verified a robot setup for your job. Past unsubscribes still apply.");
   expect(screen.queryByLabelText("Verification code")).toBeNull();
   expect(screen.queryByLabelText("Work email")).toBeNull();
   expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
@@ -137,7 +137,7 @@ it("accepts a blank city and explains how to correct invalid input", async () =>
 
 it("retains optional matching details and sends roundup and pay only when selected", async () => {
   watch();
-  fireEvent.click(screen.getByText("Improve your match"));
+  fireEvent.click(screen.getByText("Add job details"));
   change("How are you involved in this job?", "team");
   fireEvent.click(screen.getByRole("checkbox", { name: "Monthly roundup of new robot demos" }));
   expect(screen.getByRole("checkbox", { name: /pay/i })).not.toBeChecked();
@@ -145,7 +145,7 @@ it("retains optional matching details and sends roundup and pay only when select
   email();
   await send();
   expect(sent().request).toMatchObject({ roundup: ROUNDUP_VERSION, details: { role: "team", wage: { hourly: 25, permission: PAY_PERMISSION } } });
-  expect(screen.queryByText("Improve your match")).toBeNull();
+  expect(screen.queryByText("Add job details")).toBeNull();
 });
 
 it("keeps the pay estimate and roundup out of an ordinary signup", async () => {
@@ -213,7 +213,7 @@ it("keeps an old response from replacing the form for a different job", async ()
 it("edits matching details in the same tab without verifying or sending email again", async () => {
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 }));
   watch();
-  fireEvent.click(screen.getByText("Improve your match"));
+  fireEvent.click(screen.getByText("Add job details"));
   change("How are you involved in this job?", "team");
   email();
   await send();
@@ -224,7 +224,7 @@ it("edits matching details in the same tab without verifying or sending email ag
   expect(fetchMock.mock.calls[1][0]).toBe("/api/task-updates/details");
   expect(sent(1)).toMatchObject({ token: "local-edit", city: "Boise", details: { role: "team" } });
   expect(sent(1)).not.toHaveProperty("email");
-  expect(screen.getByText("Your matching details are saved.")).toBeInTheDocument();
+  expect(screen.getByText("Your job details are saved.")).toBeInTheDocument();
 
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }));
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save details" })); });
@@ -237,7 +237,7 @@ it("keeps the submitted question and answer when a late review changes the match
   fetchMock.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
   const firstQuestion = "Which boxes?";
   const view = render(<TaskUpdates task={job} compact watch={{ question: firstQuestion, clarify: vi.fn() }} />);
-  fireEvent.click(screen.getByText("Improve your match"));
+  fireEvent.click(screen.getByText("Add job details"));
   change(firstQuestion, "The blue boxes.");
   email();
   await send();
@@ -317,7 +317,7 @@ it.each([
   ["buy", "proof"], ["finance", "trial"], ["exploring", "proposal"], ["buy", "discuss"], ["exploring", "alerts"],
 ])("shows %s and %s before email signup and sends them only on request", async (payment, nextStep) => {
   render(<TaskUpdates task={job} compact emailToggle="example" />);
-  const group = screen.getByRole("group", { name: "Equipment and trial preferences" });
+  const group = screen.getByRole("group", { name: "Your preferences" });
   expect(group).toBeVisible();
   expect(group.closest("details")).toBeNull();
   expect(screen.getByLabelText("Work email")).not.toBeVisible();

@@ -74,6 +74,14 @@ router.post("/", async (req, res) => {
   res.once("close", () => controller.abort());
   const { flags, telemetry } = check;
   const start = performance.now();
+  // Numeric durations only. Never log a prompt, result, token or task identifier.
+  function timings() {
+    const reviewMs = Math.round(performance.now() - start);
+    const { evidenceMs = 0, modelMs = 0 } = telemetry;
+    if (!res.headersSent && !res.destroyed)
+      res.set("Server-Timing", `evidence;dur=${evidenceMs}, model;dur=${modelMs}, review;dur=${reviewMs}`);
+    return { evidenceMs, modelMs, reviewMs };
+  }
   let advice;
   countPaidCheck();
   try {
@@ -85,7 +93,7 @@ router.post("/", async (req, res) => {
     void check.finish({ failure });
     if (controller.signal.aborted) return;
     const timeout = failure.reason === "timeout";
-    logger.warn({ event: "job_review_failed", timeout, ...failure }, "Job review unavailable");
+    logger.warn({ event: "job_review_failed", timeout, ...failure, ...timings() }, "Job review unavailable");
     if (failure.reason === "quota" || failure.reason === "credits") tellOps("job_check_provider_exhausted",
       `:rotating_light: Fullshift job check is down for every visitor: OpenAI says ${failure.reason}. Check the project's limits and credit at OpenAI.`);
     return res.sendStatus(timeout ? 504 : 503);
@@ -93,7 +101,7 @@ router.post("/", async (req, res) => {
   void check.finish({ advice });
   if (controller.signal.aborted) return;
   logger.info({ event: "job_review_completed", flags: [...flags], clarification: !!advice.uncertain,
-    overTenSeconds: performance.now() - start >= 10_000 }, "Job review completed");
+    overTenSeconds: performance.now() - start >= 10_000, ...timings() }, "Job review completed");
   if (measured) recordOutcome(req, res, "check_completed", check.id);
   // Only this server chooses the active catalog. Never take a mode from the model,
   // the visitor, local storage or a failed check of the private service.

@@ -15,6 +15,16 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
+// Both protections are required independently. Only start these reads on an
+// actual submission, after the contact checks, never while the user is typing.
+async function reviewHeaders(source: CheckSource) {
+  const [csrf, attestation] = await Promise.all([
+    withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": source }),
+    withAppCheckHeader({}),
+  ]);
+  return { ...csrf, ...attestation };
+}
+
 type Status = "idle" | "busy" | "slow" | "failed" | "timeout" | "local" | "short" | "done";
 /**
  * What the server says it did with the video a check was sent (`X-Job-Check-Video`): made the answer with it ("used"),
@@ -144,7 +154,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     let failed = false;
     const timeout = window.setTimeout(() => controller.abort(), reviewBudgetMs(input) + 3000);
     try {
-      const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json", "X-Job-Check-Source": "video" }));
+      const headers = await reviewHeaders("video");
       if (controller.signal.aborted) return;
       failed = true;
       const response = await fetchRetryingCsrf("/api/job-check", {
@@ -243,9 +253,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
         setStatus("local");
         return;
       }
-      const headers = await withAppCheckHeader(await withCsrfHeader({
-        "Content-Type": "application/json", "X-Job-Check-Source": source,
-      }));
+      const headers = await reviewHeaders(source);
       // A video that has been read goes with this check, by its id. None, and the request is as it always was.
       const sentVideo = videoId.current;
       if (signal.aborted) return;

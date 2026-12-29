@@ -96,11 +96,11 @@ it("keeps advice that repeats the owner's own plain number and drops invented or
 
 it("makes the no-match status and email trigger explicit without promising a solution date", () => {
   expect(MATCH_HEADING).toBe("What’s possible today");
-  expect(MATCH_BUTTON).toBe("Notify me when there’s a match");
-  expect(matchPromise("stack mixed cases", "Oregon")).toBe("No match on Fullshift yet. We’ll email you when we find a team serving Oregon that can stack mixed cases.");
-  expect(matchPromise(null)).toBe("No match on Fullshift yet. We’ll email you when we find a team that can handle this job.");
+  expect(MATCH_BUTTON).toBe("Email me when a setup fits");
+  expect(matchPromise("stack mixed cases", "Oregon")).toBe("We’ll email you when we’ve verified that a robot can stack mixed cases.");
+  expect(matchPromise(null)).toBe("We haven’t verified a robot setup for this job yet. We’ll email you when we have one that fits.");
   const prompt = jobAdviceInstructions([], {}, undefined).fixed;
-  expect(prompt).toContain("We’ll email you when we find a team that can");
+  expect(prompt).not.toMatch(/find a team|team serving|invitation:|draft, then edited/);
   expect(prompt).toContain("Return null when the evidence is weak");
   expect(prompt).not.toMatch(/6 to 18|within months/);
   // The answer says whether a robot can do the job today, in two sentences. It is not advice on running the business.
