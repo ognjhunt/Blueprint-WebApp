@@ -640,9 +640,14 @@
 .dj-setup .dj-buy { padding: 0; list-style: none; border-top: 1px solid var(--site-line); }
 .dj-setup .dj-buy li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: baseline; margin: 0; padding: 11px 0; border-bottom: 1px solid var(--site-line); }
 .dj-buy a { color: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.dj-buy strong, .dj-buy-total strong { font-variant-numeric: tabular-nums; }
 .dj-buy small { grid-column: 1 / -1; font-size: 14px; line-height: 1.45; color: var(--site-muted); }
-.dj-setup .dj-buy-total { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 18px; }
+.dj-setup .dj-match-groups { border-top: 1px solid var(--site-line); }
+.dj-setup .dj-match-groups summary { gap: 16px; min-height: 44px; cursor: pointer; }
+.dj-setup .dj-match-groups summary small { display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--site-muted); }
+.dj-setup .dj-match-groups summary strong { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.dj-setup .dj-match-groups details > .dj-buy { margin: 0; padding: 0; }
+.dj-setup .dj-match-groups .dj-buy li:last-child { border-bottom: 0; }
+.dj-setup .dj-buy-total { display: flex; justify-content: space-between; margin: 16px 0 6px; font-size: 18px; }
 .dj-setup .dj-buy-notes { font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 /* The manager's own hours and wages are context for the cost row under them, so they read quieter than the row. */
 .dj-stakes { margin: 14px 0 10px; font-size: 15px; line-height: 1.45; color: var(--site-muted); overflow-wrap: anywhere; text-wrap: pretty; }

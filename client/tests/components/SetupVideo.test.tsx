@@ -85,15 +85,15 @@ it("shows the clips with their source, then what to buy", () => {
   expect(screen.getAllByRole("link", { name: /See the test/ })[1]).toHaveAttribute("href", setup.tests[1].href);
   const items = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map(li => li.textContent);
   expect(items("The equipment in the video")).toEqual(["2 × Example robot arm$2,000$1,000 each. Ships in a week.", "Overhead camera$99.50"]);
-  expect(items("The closed box")).toEqual(["Clear box$700.50"]);
-  expect(items("Spare parts")).toEqual(["Gripper$200"]);
+  expect(items("The closed box, its lock and its buttons")).toEqual(["Clear box$700.50"]);
+  expect(items("Spare parts, so one broken piece doesn’t stop the work")).toEqual(["Gripper$200"]);
   expect(screen.getByRole("link", { name: "2 × Example robot arm" })).toHaveAttribute("href", "https://arms.example/arm");
 });
 
 // Cutting the power makes the arms fall, so an opened door must never be sold as what makes them safe (owner, 2026-12-29).
 it("says plainly how the arms are guarded and how long they should run", () => {
   const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
-  expect(container).toHaveTextContent("the robot may only work inside a closed clear box, with a door that stays locked until the arms are down and their power is off");
+  expect(container).toHaveTextContent("The robot may only work inside a closed clear box, with a door that stays locked until the arms are down and their power is off");
   expect(container).toHaveTextContent("Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The maker warns against heavy daily use of these arms.");
   expect(container.textContent + JSON.stringify(deployableSetups)).not.toMatch(/safe to touch|collaborative|certified|YAM Box|ABC Box/i);
 });
