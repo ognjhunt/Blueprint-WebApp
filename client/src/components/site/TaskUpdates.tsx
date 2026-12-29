@@ -50,6 +50,7 @@ type TaskUpdatesProps = {
   /** The answer is "yes" and shows this setup, so nothing here may say we are still looking for one. */
   setup?: string;
   preferences?: Preferences;
+  setupGap?: string;
   invitation?: { match: string; benefit?: string; clause?: string };
   route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean;
   task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string; initialCity?: string;
@@ -69,7 +70,7 @@ export function TaskUpdates(props: TaskUpdatesProps) {
     release={() => setBinding(current => current.revision === binding.revision ? { revision: current.revision } : current)} />;
 }
 
-function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
+function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
@@ -355,24 +356,24 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
   const addressForm = (
     <div className={watch ? "dj-match-card" : "dj-update-body"}>
       <h3 id="updates-title" className={compact && !watch && !done && !setup ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
-        {done ? "Thanks for your request!" : setup ? SETUP_INVITE : watch ? MATCH_INVITE : compact ? "Private updates" : "Email me when there’s a match"}
+        {done ? "Thanks for your request!" : setup ? SETUP_INVITE : compact && !watch ? "Private updates" : MATCH_INVITE}
       </h3>
       {done ? <>
         {pausedLease ? <>
           <p role="status">Email is paused. You won’t get a welcome message. You can delete a new request here for 30 minutes or contact privacy@tryblueprint.io later.</p>
           <button type="button" disabled={busy} className="bare-inline-link" onClick={withdraw}>Delete this new request</button>
           {!edit && error && <p role="alert">{error}</p>}
-        </> : <p role="status">{setup ? "We’ll write to you about this setup for your job." : "We’ll email you when there’s a match for this job."} Past unsubscribes still apply.</p>}
+        </> : <p role="status">{setup ? "We’ll write to you about this setup for your job." : "We’ll email you when we’ve verified a robot setup for your job."} Past unsubscribes still apply.</p>}
         {edit && !setup && <p>You can edit a new request here for 30 minutes.</p>}
       </> : <>
         {!compact && <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
           {!editing && brief !== jobKindLabel(task.kind) && <><br />{brief}</>}</p>}
         <fieldset disabled={busy}>
           {!compact && taskFields}
-          {setup ? <p>{SETUP_LINE}</p> : (watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
+          {setup ? <p>{SETUP_LINE}</p> : setupGap ? <p>{setupGap} We’ll email you when a setup meets your requirements.</p> : (watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
           {watch && compact && !setup && interest}
           {pendingDetails && !(setup && watch) && <small className="dj-interest-note" data-measure-ignore="">
-            We’ll save suggested details with your request. Review them under {watch ? "Improve your match" : compact ? "Edit job details" : "your optional details"}.
+            We’ll save suggested details with your request. Review them under {watch ? "Add job details" : compact ? "Edit job details" : "your optional details"}.
           </small>}
           <div className="dj-update-address">
             <label>Work email
@@ -432,7 +433,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
         : <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
           consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />}
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
-      {saved && <p role="status">{setup ? "Saved. You can change this here until 30 minutes after you asked." : "Your matching details are saved."}</p>}
+      {saved && <p role="status">{setup ? "Saved. You can change this here until 30 minutes after you asked." : "Your job details are saved."}</p>}
     </fieldset>}
     {close && <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>}
   </form>;

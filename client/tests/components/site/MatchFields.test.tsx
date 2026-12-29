@@ -26,7 +26,7 @@ it("prefills saved answers and keeps pay behind the explicit checkbox when editi
   }}>
     <MatchFields watch={watch} savedDetails={savedDetails} busy={false} editing defaultExpanded stateField={null} consent={null} />
   </form>);
-  expect(screen.getByText("Improve your match").closest("details")).toHaveAttribute("open");
+  expect(screen.getByText("Add job details").closest("details")).toHaveAttribute("open");
   expect(screen.getByLabelText("How are you involved in this job?")).toHaveValue("team");
   expect(screen.getByLabelText("Who should manage the robot?")).toHaveValue("fullshift");
   expect(screen.getByLabelText("When would you start?")).toHaveValue(savedDetails.timeline);

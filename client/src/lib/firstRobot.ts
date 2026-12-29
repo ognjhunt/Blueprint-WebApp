@@ -162,11 +162,14 @@ export function firstReading(task: string, advice?: JobAdvice): Work {
 }
 // Preserve the public filmed example during the staged release. An ID from a
 // model cannot override explicit differences in the work, pace or quality.
-export function publishedMatch(words: string, advice: JobAdvice, pace?: number | null, now = Date.now()) {
+export function publishedAssessment(words: string, advice: JobAdvice, pace?: number | null, now = Date.now()):
+  { match: ReturnType<typeof setupForJob>; gap?: string } | null {
   if (advice.managedReview || outside(words, advice) || advice.firstRobot?.scope === "unclear") return null;
   const work = firstReading(words, advice);
   const fromTarget = work.units && work.windowHours ? work.units / work.windowHours : 0;
-  const match = setupForJob(advice, Math.max(pace ?? 0, fromTarget), now);
+  const required = Math.max(pace ?? 0, fromTarget);
+  // Check task identity and freshness before using even a negative comparison.
+  const match = setupForJob(advice, null, now);
   if (!match) return null;
   if (match.setup.id === "setup-clear-table-to-tray") {
     const reading = advice.firstRobot;
@@ -185,21 +188,35 @@ export function publishedMatch(words: string, advice: JobAdvice, pace?: number |
     ) return null;
     // The published station's starting envelope is four operating hours per day.
     const period = advice.target?.period;
-    const perDay = 4 * match.tests[0].unitsPerHour;
-    if (work.units && (period === "day" || period === "shift") && work.units > perDay) return null;
+    const bestPace = Math.max(...match.tests.map(t => t.unitsPerHour));
+    const perDay = 4 * bestPace;
+    const tooMany = { match: null, gap: `At about ${bestPace} trays an hour, this setup falls short of your target within its four-hour daily limit.` };
+    if (required > bestPace) {
+      const target = period === "hour" && work.units === required ? ` You need ${required} an hour.` : " Your job needs a faster pace.";
+      return { match: null, gap: `The tested setup cleared about ${bestPace} trays an hour, including time for someone to reset the table.${target}` };
+    }
+    if (work.units && (period === "day" || period === "shift") && work.units > perDay) return tooMany;
     if (work.units && period === "week") {
       const { weekHours, dailyHours } = advice.basis ?? {};
       // Use a stated regular schedule when it resolves to a whole number
       // of days. Even with no schedule a week never has more than seven.
       const days = weekHours && dailyHours ? weekHours / dailyHours : 7;
-      if (work.units > perDay * (Number.isInteger(days) && days > 0 ? Math.min(days, 7) : 7)) return null;
+      if (work.units > perDay * (Number.isInteger(days) && days > 0 ? Math.min(days, 7) : 7)) return tooMany;
     }
   }
   const goal = successGoal(advice);
-  const tests = match.tests.filter((t) => t.right * 100 >= 95 * t.tries && (!goal ||
+  const atPace = match.tests.filter((t) => t.unitsPerHour >= required);
+  const tests = atPace.filter((t) => t.right * 100 >= 95 * t.tries && (!goal ||
     (goal.strict ? t.right * 100 > goal.target * t.tries : t.right * 100 >= goal.target * t.tries)
   ));
-  return tests.length ? { setup: match.setup, tests } : null;
+  if (tests.length) return { match: { setup: match.setup, tests } };
+  if (!goal || !atPace.length) return null;
+  const best = atPace.reduce((a, b) => a.right * b.tries >= b.right * a.tries ? a : b);
+  return { match: null, gap: `The setup got ${best.right} of ${best.tries} attempts right. Your job requires ${goal.strict ? "more than" : "at least"} ${goal.target}% success.` };
+}
+
+export function publishedMatch(words: string, advice: JobAdvice, pace?: number | null, now = Date.now()) {
+  return publishedAssessment(words, advice, pace, now)?.match ?? null;
 }
 // A quote about wages may have been removed from the separate review copy.
 // Never reattach it through the agent's requirement list.

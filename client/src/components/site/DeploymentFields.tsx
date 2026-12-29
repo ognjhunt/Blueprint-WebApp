@@ -74,8 +74,8 @@ export function useDeploymentFields(given?: Preferences) {
   }
   const payment = edits.payment ?? initial?.payment;
   const nextStep = edits.nextStep ?? initial?.nextStep;
-  const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Equipment and trial preferences">
-    <div className="dj-interest-title">Equipment and trial options <small>Optional</small></div>
+  const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Your preferences">
+    <div className="dj-interest-title">Your preferences <small>Optional</small></div>
     <div className="dj-interest-pair">{field("payment")}{field("nextStep")}</div>
     {quickPending.length > 0 && <small>Suggested from your description. Change or clear as needed.{" "}
       <button type="button" className="bare-inline-link" onClick={() => confirmSuggestions(quickPending)}>

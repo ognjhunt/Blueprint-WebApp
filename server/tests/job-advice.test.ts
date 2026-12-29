@@ -94,12 +94,16 @@ it("uses a single low-effort review and no stored response", async () => {
   expect(inputOf(call.mock.calls[0][1])).toBe("Return JSON. Task: " + JSON.stringify({ task }));
   const schema = call.mock.calls[0][1].text.format.schema.properties;
   const order = Object.keys(schema);
-  for (const field of ["facts", "basis", "baseline", "target", "capacity", "metrics", "verdict", "scope", "benefit", "progress", "siteCity"]) {
+  for (const field of ["facts", "basis", "baseline", "target", "capacity", "metrics", "verdict", "scope", "siteCity"]) {
     expect(order).toContain(field);
     expect(order.indexOf(field)).toBeLessThan(order.indexOf("approach"));
   }
   expect(order.indexOf("baseline")).toBeLessThan(order.indexOf("target"));
-  expect(schema).toMatchObject({ approach: {}, match: {}, visual: { properties: { split: {} } } });
+  expect(schema).toMatchObject({ approach: {}, firstRobot: {}, demo: {}, question: {} });
+  for (const field of ["match", "visual", "benefit", "progress", "outlook", "invitation"])
+    expect(schema).not.toHaveProperty(field);
+  expect(instructionsOf(call.mock.calls[0][1]).length).toBeLessThan(12_000);
+  expect(call.mock.calls[0][1]).not.toHaveProperty("tools");
   // The answer is two sentences. The model has no field for a second pair, though an older recorded reply with one still reads.
   expect(schema).not.toHaveProperty("limitation");
   expect(instructionsOf(call.mock.calls[0][1])).toContain("packing_kitting");
@@ -622,15 +626,16 @@ it("does not promote an unsupported yes or treat a partial step as a full soluti
   expect((await run("likely", true)).verdict).toBe("likely");
 });
 
-it("writes and screens the invitation in the same review without changing the match", async () => {
+it("still screens the invitation and diagram in the separate posting flow", async () => {
   const match = "pack shirts into mailers";
   const edited = "show how one person could finish packing shirts without adding another packer";
   const base = { approach: "An arm could pack the shirts.", match, question: null, verdict: "partial" };
   const run = (text: unknown, changes = {}, input = task) => {
     const call = vi.fn().mockResolvedValue(answer({ ...base, invitation: { draft: "unpublished copy", edited: text }, ...changes }));
-    return getJobAdvice(input, signal, call).then(review => {
+    return getJobAdvice(input, signal, call, undefined, undefined, undefined, true).then(review => {
       expect(call).toHaveBeenCalledTimes(1);
       expect(call.mock.calls[0][1].text.format.schema.required).toContain("invitation");
+      expect(call.mock.calls[0][1].text.format.schema.properties.visual).toMatchObject({ properties: { split: {} } });
       expect(JSON.stringify(review)).not.toContain("unpublished copy");
       return review;
     });

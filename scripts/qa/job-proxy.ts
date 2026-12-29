@@ -177,7 +177,7 @@ export function renderPage(s: Scenario, attempt: Attempt): Page {
   const answer = [a.focus, US_STATE_NAMES[state], MATCH_HEADING, [a.approach, a.limitation].filter(Boolean).join(" "),
     match && a.outlook && "What’s changing? " + a.outlook, limit?.exceeds && goals, MATCH_INVITE,
     matchPromise(match, US_STATE_NAMES[state]), "[Your email] [" + MATCH_BUTTON + "]", UPDATE_PRIVACY,
-    "[Improve your match, optional]", demo, !limit?.exceeds && goals].filter(Boolean).join("\n");
+    "[Add job details, optional]", demo, !limit?.exceeds && goals].filter(Boolean).join("\n");
   if (s.outreach?.current && !answer.replaceAll(",", "").includes(String(s.outreach.current[0]))) missed.push("displayed workload");
   return { ...base, mode: "reviewed", calculator, visible: { answer, diagram }, saved };
 }

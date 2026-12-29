@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FirstRobotResult } from "@/components/site/FirstRobotResult";
 import { businessCase, type PublicRun } from "@/lib/managedContract";
-import { firstNumbers, firstReading, outside, publishedMatch, reviewCopy } from "@/lib/firstRobot";
+import { firstNumbers, firstReading, outside, publishedAssessment, publishedMatch, reviewCopy } from "@/lib/firstRobot";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import type { UpdateTask } from "@/lib/taskUpdates";
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: unknown) => h }));
@@ -67,6 +67,13 @@ describe("published examples before Office intake is enabled", () => {
       right: 24, tries: 25, unitsPerHour: 93, clip: "/setups/tray.mp4",
     });
     expect(publishedMatch(words, listed, 93.1, now)).toBeNull();
+    const faster = { ...listed, target: { value: 94, period: "hour" as const, unit: "trays", quote: "94 trays per hour" } };
+    expect(publishedAssessment(words, faster, 94, now)).toEqual({ match: null, gap: expect.stringMatching(/93 trays an hour.*reset.*94 an hour/) });
+    expect(publishedAssessment("Fill shipping trays with cutlery packs from a table.", faster, 94, now)).toBeNull();
+    expect(publishedAssessment(words, { ...faster, managedReview: true }, 94, now)).toBeNull();
+    expect(publishedAssessment(words, faster, 94, Date.parse("2028-01-01"))).toBeNull();
+    expect(publishedAssessment(words, { ...listed, metrics: [{ label: "success rate", goal: "quality", unit: "percent",
+      target: 97, bound: "≥" }] }, 90, now)).toMatchObject({ match: null, gap: expect.stringMatching(/24 of 25.*97%/) });
     expect(publishedMatch(words, { ...listed, target: { value: 373, unit: "trays", period: "shift", quote: "373 trays" },
       basis: { shiftHours: 8, payroll: "unknown" } }, 47, now)).toBeNull();
     expect(publishedMatch(words, { ...listed, metrics: [{ label: "success rate", goal: "quality", unit: "percent",

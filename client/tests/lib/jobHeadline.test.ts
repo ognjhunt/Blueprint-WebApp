@@ -15,7 +15,7 @@ describe("the answer for this job", () => {
   });
   it("connects the stated goal to the capability the alert requires", () => {
     expect(matchPromise("pack mixed orders", "California", "avoid hiring a third packer"))
-      .toBe("Want to avoid hiring a third packer? We’ll email you when we find a team serving California that can pack mixed orders.");
+      .toBe("Want to avoid hiring a third packer? We’ll email you when we’ve verified that a robot can pack mixed orders.");
     expect(matchPromise(false, undefined, "avoid hiring a third packer")).not.toContain("third packer");
   });
 });
@@ -23,7 +23,7 @@ describe("the answer for this job", () => {
 it("renders one demonstration alert for a reviewed job and keeps the generic fallback", () => {
   const clause = "show how to pack mixed orders with two people including the handoff to the tape machine";
   expect(matchPromise("pack mixed orders", "California", "avoid hiring a third packer", clause))
-    .toBe(`We’ll email you when a team serving California can ${clause}.`);
-  expect(matchPromise("pack mixed orders", undefined, undefined, clause)).toBe(`We’ll email you when a team can ${clause}.`);
+    .toBe(`We’ll email you when we can ${clause}.`);
+  expect(matchPromise("pack mixed orders", undefined, undefined, clause)).toBe(`We’ll email you when we can ${clause}.`);
   expect(matchPromise(false, "California", undefined, clause)).toBe(matchPromise(false, "California"));
 });

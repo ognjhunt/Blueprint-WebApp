@@ -71,13 +71,17 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(failedCheck.headers.has("X-Fullshift-Conversion")).toBe(false);
     expect(provider).toHaveBeenCalledTimes(1);
     expect(vi.mocked(logger.warn).mock.calls).toEqual([[
-      { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429 }, "Job review unavailable",
+      { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429,
+        evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review unavailable",
     ]]);
     const response = await check("retry");
     expect(response.status).toBe(200);
     expect(JSON.parse(response.headers.get("X-Fullshift-Conversion")!)).toEqual({
       name: "check_completed", id: expect.stringMatching(/^[a-f0-9]{40}$/),
     });
+    for (const r of [failedCheck, response]) {
+      expect(r.headers.get("server-timing")).toMatch(/^evidence;dur=\d+, model;dur=\d+, review;dur=\d+$/);
+    }
     const review = await response.json();
     expect(provider).toHaveBeenCalledTimes(2);
     expect(review).toMatchObject({ basis: { pay: 21 }, siteState: null, approach: model.approach });
@@ -86,7 +90,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(review.flags).toBeUndefined();
     expect(vi.mocked(logger.info).mock.calls).toEqual([[
       { event: "job_review_completed", flags: ["target", "service_limit", "match"], clarification: false,
-        overTenSeconds: false }, "Job review completed",
+        overTenSeconds: false, evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review completed",
     ]]);
     await vi.waitFor(() => expect([...state.docs.values()].map(r => r.status).sort()).toEqual(["completed", "failed"]));
     expect([...state.docs.keys()].every(path => path.startsWith("privateJobChecks/"))).toBe(true);
@@ -152,6 +156,21 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     await vi.waitFor(async () => expect((await listJobChecks()).rows)
       .toContainEqual(expect.objectContaining({ status: "completed", ad: packingAd })));
     expect(JSON.stringify(provider.mock.calls)).not.toContain(packingAd);
+
+    // The short-check deadline used to discard slow replies. A real timeout
+    // reports the stages and never starts a second inference on its own.
+    const before = provider.mock.calls.length;
+    provider.mockRejectedValueOnce(new DOMException(task, "TimeoutError"));
+    const timeout = await check();
+    expect(timeout.status).toBe(504);
+    expect(timeout.headers.get("server-timing")).toMatch(/^evidence;dur=\d+, model;dur=\d+, review;dur=\d+$/);
+    expect(provider).toHaveBeenCalledTimes(before + 1);
+    expect(logger.warn).toHaveBeenCalledWith({
+      event: "job_review_failed", timeout: true, reason: "timeout",
+      evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number),
+    }, "Job review unavailable");
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(task);
+
     for (const [key, event] of state.docs) if (key.startsWith("websiteMeasurements/")) {
       expect(event).not.toHaveProperty("checkAdNotice");
       expect(JSON.stringify(event)).not.toContain("ceramic tiles");

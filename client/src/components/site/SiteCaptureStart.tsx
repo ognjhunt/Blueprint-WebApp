@@ -1,5 +1,5 @@
 import { ClarifyWork, FirstRobotResult, PublishedEconomics } from "./FirstRobotResult";
-import { outside, publishedMatch } from "@/lib/firstRobot";
+import { outside, publishedAssessment } from "@/lib/firstRobot";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
@@ -1120,9 +1120,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const work = review?.focus?.trim();
   const sameJob = review?.kind === kind;
   const paceNeeded = assessment.targetPace ?? check.figures.perHour;
-  const setup = !compact || needsTask || fallback || !sameJob || assessment.limit?.exceeds ? null
-    : canPost ? setupForJob(review, paceNeeded)
-    : publishedResult && review ? publishedMatch(allWords, review, paceNeeded) : null;
+  const eligible = compact && !needsTask && !fallback && sameJob && !assessment.limit?.exceeds;
+  const published = eligible && publishedResult && review ? publishedAssessment(allWords, review, paceNeeded) : null;
+  const setup = eligible && canPost ? setupForJob(review, paceNeeded) : published?.match ?? null;
   const headline = publishedResult && review?.verdict === "likely" && !assessment.limit?.exceeds && !review.uncertain
     ? !setup ? MATCH_HEADING : paceNeeded ? "Yes, this is possible now" : "A similar task has been demonstrated"
     : sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
@@ -1935,7 +1935,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={canPost ? choice => { setUpdate(false); setPicked(choice); } : undefined}
           needsProof={needsProof} target={assessment.targetPace} noHiring={check.noHiring}
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
-            {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
+            {emphasizeUpdates && <div><strong>Want to know when a robot can do this job?</strong>
               <p>Just your email.{POSTING_OPEN && " Nothing gets posted."}</p></div>}
             <button type="button" id="request-updates" data-measure-target="email_updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
               disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
@@ -2295,7 +2295,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           <div hidden={canPost && compact && !exampleResult && !setup && !broadOnly && showListings && offers.status === "loading"}
             className={directUpdates ? "dj-watch-updates" : undefined}>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} preferences={sameJob ? review?.preferences : undefined} task={inlineTask} suggested={suggestedCondition}
-              setup={setup?.setup.id} emailToggle={compact && !directUpdates && !setup ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
+              setup={setup?.setup.id} setupGap={published?.gap} emailToggle={compact && !directUpdates && !setup ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
               invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ?
                 { match, benefit: review?.benefit, clause: directUpdates ? review?.invitation : undefined } : undefined}
               watch={directUpdates ? {
@@ -2312,8 +2312,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {compact ? <>
             {exampleResult && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
             {!exampleResult && !directUpdates && !hasOffers && !setup && <div className="dj-result-private">
-              {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
-              <p>Private.{POSTING_OPEN && " Nothing gets posted."}{!match && place ? " We’ll look in " + place + "." : ""}</p>
+              {match && <p>We’ll check whether a robot can {match}.</p>}
+              <p>Your request stays private.{POSTING_OPEN && " Nothing gets posted."}</p>
             </div>}
             {canPost && directUpdates && review && <>
               <JobVisual review={review} example={report.current && report.example || undefined} />

@@ -36,3 +36,43 @@ it("offers the model a listed setup by id and scope alone, and accepts it as a y
   expect(review).toMatchObject({ demoId: "setup-fixture", verdict: "likely" });
 });
 
+
+it.each([
+  [75, 96, null],
+  [94, 96, "You need 94 an hour"],
+  [75, 97, "at least 97% success"],
+] as const)("validates the compact review for %i trays/hour at %i%% before showing a setup", async (pace, quality, gap) => {
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const { getJobAdvice } = await import("../utils/jobAdvice");
+  const { publishedAssessment } = await import("../../client/src/lib/firstRobot");
+  const task = `Clear cutlery, small lids and paper cups from the table onto a tray in Texas. We need ${pace} trays per hour with ${quality}% success.`;
+  const result = {
+    kind: "other", uncertain: false, goal: "output", siteState: "Texas", siteCity: null,
+    facts: { steps: ["Clear cutlery", "onto a tray"], constraints: [], exceptions: [], quantities: [],
+      bottlenecks: [], future: [], secondary: ["quality"], retained: null },
+    firstRobot: { scope: "first_robot", task: "clearTable", item: "setting", feed: "table", unit: "tray",
+      variation: ["mix"], finish: ["clear"] },
+    priorityQuote: null, deployment: null, basis: null, baseline: null, capacity: null,
+    target: { quote: `${pace} trays per hour`, unit: "trays", value: pace, period: "hour" },
+    metrics: [{ label: "success rate", goal: "quality", unit: "percent", currentQuote: null, targetQuote: `${quality}% success` }],
+    focus: { label: "clearing a table", quote: "from the table" },
+    demo: { id: "setup-clear-table-to-tray", stepQuote: "Clear cutlery" }, verdict: "likely",
+    scope: { label: "loading a tray", quote: "onto a tray" }, related: false,
+    approach: "Two arms could put the items on a tray. Someone still resets the table.", question: null,
+  };
+  const call = vi.fn().mockResolvedValue({ status: "completed", output: [
+    { type: "message", content: [{ type: "output_text", text: JSON.stringify(result) }] },
+  ] });
+  const flags = new Set<import("../utils/jobAdvice").ReviewFlag>();
+  const review = await getJobAdvice(task, AbortSignal.timeout(5000), call, flags, undefined, undefined, false);
+  expect(call).toHaveBeenCalledOnce();
+  const request = call.mock.calls[0][1];
+  expect(request.tools).toBeUndefined();
+  expect([...request.text.format.schema.required].sort()).toEqual(Object.keys(result).sort());
+  expect([...flags]).toEqual([]);
+  expect(review).toMatchObject({ demoId: result.demo.id, verdict: "likely", siteState: "TX",
+    target: { value: pace }, metrics: [{ target: quality, bound: "" }] });
+  const comparison = publishedAssessment(task, review, null, now);
+  if (gap) expect(comparison).toEqual({ match: null, gap: expect.stringContaining(gap) });
+  else expect(comparison?.match?.tests[0]).toMatchObject({ right: 24, tries: 25, unitsPerHour: 93 });
+});

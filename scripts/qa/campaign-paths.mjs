@@ -203,7 +203,7 @@ async function journey(mode, width, height) {
   if (mode === "checked") {
     await credit.check();
     await form.locator(".dj-match-fields > summary").click();
-    await expect(buttons).toHaveText(["Notify me when there’s a match", "Notify me when there’s a match"]);
+    await expect(buttons).toHaveText(["Email me when a setup fits", "Email me when a setup fits"]);
     await joinWaitlist(form, buttons.last());
   } else await joinWaitlist(form, buttons.first());
   assert.equal(checks, mode === "example" ? 0 : 1);
@@ -220,7 +220,7 @@ async function journey(mode, width, height) {
     await expect(location).toHaveValue(city);
     await location.fill("Austin");
     await form.getByRole("button", { name: "Save details" }).click();
-    await expect(form.getByText("Your matching details are saved.")).toBeVisible();
+    await expect(form.getByText("Your job details are saved.")).toBeVisible();
     assert.equal(requests.length, attempts + 1);
     assert.equal(visits.at(-1), null);
     assert.equal(requests.at(-1).city, "Austin");
