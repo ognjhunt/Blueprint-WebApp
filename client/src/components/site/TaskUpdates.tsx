@@ -1,3 +1,4 @@
+import type { EstimateReceipt, SavedAnswers } from "./useEstimateSave";
 import { DestinationFields, destinationFrom } from "./DestinationFields";
 import { deploymentFields, useDeploymentFields } from "./DeploymentFields";
 import type { Preferences } from "@/lib/deploymentPreferences";
@@ -12,6 +13,7 @@ import { hasMoney } from "@/lib/jobCheck";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
+import { fetchRetryingCsrf } from "@/lib/csrfFetch";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
@@ -21,10 +23,11 @@ import { MatchFields, matchingFields, openInvalidSections, type Watch } from "./
 import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, SETUP_BUTTON, SETUP_INVITE, SETUP_LINE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
-async function api(action: "waitlist" | "match" | "details" | "destination" | "withdraw-new", body: () => object) {
-  const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }));
-  return fetch(`/api/task-updates/${action}`, {
-    method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
+async function api(action: "waitlist" | "match" | "details" | "destination" | "withdraw-new", body: () => object, prepared?: Record<string, string>) {
+  const headers = prepared ?? await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }));
+  const send = prepared ? fetchRetryingCsrf : fetch;
+  return send(`/api/task-updates/${action}`, {
+    method: "POST", keepalive: !!prepared, referrerPolicy: "no-referrer", cache: "no-store",
     headers: { ...headers, ...(action === "waitlist" ? measurementHeaders("conversion") : {}) },
     body: JSON.stringify(body()),
   });
@@ -46,6 +49,15 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 }
 
 type TaskUpdatesProps = {
+  guided?: {
+    answers: SavedAnswers;
+    showDestination: boolean;
+    joined: (receipt: EstimateReceipt) => void;
+    paused: () => void;
+    withdrawn: () => void;
+    message: string;
+    onBusy: (pending: boolean) => void;
+  };
   emailToggle?: "example" | "offers" | "match";
   /** The answer is "yes" and shows this setup, so nothing here may say we are still looking for one. */
   setup?: string;
@@ -70,7 +82,7 @@ export function TaskUpdates(props: TaskUpdatesProps) {
     release={() => setBinding(current => current.revision === binding.revision ? { revision: current.revision } : current)} />;
 }
 
-function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
+function WaitlistForm({ guided, setup, setupGap, emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
@@ -142,7 +154,7 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
     setError("");
     setSaved(false);
     const fields = new FormData(event.currentTarget);
-    const jobCity = cleanCity(String(fields.get("city") ?? ""));
+    const jobCity = cleanCity(guided ? guided.answers.city ?? "" : String(fields.get("city") ?? ""));
     if (jobCity && !validCity(jobCity)) {
       measure("validation_failed");
       return setError("Enter just the city name, or leave it blank.");
@@ -183,23 +195,27 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
     if (!brief.trim() || brief.length > JOB_DESCRIPTION_MAX_LENGTH) return setError(`Describe this task in ${JOB_DESCRIPTION_MAX_LENGTH} characters or fewer.`);
     if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
       return setError("Leave pay out of written answers. Enter service prices in the budget fields.");
-    const answers = !watch && deploymentFields(fields);
+    const answers = !guided && !watch && deploymentFields(fields);
     const request: UpdateRequest = { kind: task.kind, task: brief.trim().replace(/\s+/g, " "), source,
       ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
       email, ...(jobCity ? { city: jobCity } : {}), ...(fields.has("progress") ? { progress: PROGRESS_VERSION } : {}), ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
       ...(setup ? { setup } : {}),
       // With a setup the match questions are not on the page, so their empty answers must not replace what was read from the job.
-      ...(watch ? setup ? suggested ? { criterion: suggested } : {} : matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields), ...(answers ? { details: { preferences: answers } } : {}) }), consent: WAITLIST_VERSION };
+      ...(guided ? { details: guided.answers.details, criterion: guided.answers.criterion } : watch ? setup ? suggested ? { criterion: suggested } : {} : matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields), ...(answers ? { details: { preferences: answers } } : {}) }), consent: WAITLIST_VERSION };
     inFlight.current = true;
     setBusy(true);
     bind();
+    guided?.onBusy(true);
     let accepted = false;
     try {
       if (route) measure(route);
+      // Keep the protected write headers for same-tab saves, including a
+      // synchronous keepalive dispatch when a tab is being closed.
+      const prepared = guided ? await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" })) : undefined;
       const response = await api("waitlist", () => ({
         request,
         ...(ad && fields.has("reviewPermission") && reviewAd() === ad ? { reviewPermission: REVIEW_PERMISSION } : {}),
-      }));
+      }), prepared);
       switch (response.status) {
         case 202: {
           const receipt = await response.json();
@@ -209,6 +225,11 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
             setCity(jobCity);
             setArea(area);
             setEdit({ token: receipt.editToken, watch: formWatch, suggested });
+          }
+          if (guided && prepared) {
+            if (receipt.mailPaused) guided.paused();
+            guided.joined({ token: typeof receipt.editToken === "string" ? receipt.editToken : "",
+              headers: prepared, initial: JSON.stringify(guided.answers) });
           }
           accepted = true;
           linkStep("joined");
@@ -237,6 +258,7 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
     } catch {
       setError("We couldn’t confirm your request. Check your connection and try again.");
     } finally {
+      guided?.onBusy(false);
       if (!accepted) release();
       inFlight.current = false;
       setBusy(false);
@@ -348,11 +370,51 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
       setPausedLease("");
       setEdit(undefined);
       setWithdrawn(true);
+      guided?.withdrawn();
     } catch {
       setError("We couldn’t delete a new request here. Contact privacy@tryblueprint.io for help.");
     } finally { setBusy(false); }
   }
   if (withdrawn) return <p role="status">Your new request was deleted.</p>;
+  if (guided) {
+    if (done) return <>
+      {pausedLease && <p className="ge-note">Email is paused. You can delete a new request here for 30 minutes.{" "}
+        <button type="button" className="bare-inline-link" disabled={busy} onClick={withdraw}>Delete this new request</button></p>}
+      {setup && edit && <form hidden={!guided.showDestination} method="post" onSubmit={submit} onChange={() => setSaved(false)}>
+        <details className="ro-destination"><summary>Optional site and delivery details</summary>
+          <DestinationFields busy={busy} />
+        </details>
+        {saved && <p role="status">Site details saved.</p>}
+      </form>}
+      {error && <p role="alert">{error}</p>}
+    </>;
+    return <form className="dj-updates ge-signup" method="post" onSubmit={submit} onInvalid={() => measure("validation_failed")} aria-label={setup ? SETUP_INVITE : MATCH_INVITE}>
+      <p>{guided.message}</p>
+      <label>Work email
+        <input ref={emailField} type="email" name="email" autoComplete="email" required maxLength={320}
+          placeholder="you@company.com" disabled={busy} onInput={() => {
+            if (!emailStarted.current) { emailStarted.current = true; measure("email_started"); }
+          }} />
+      </label>
+      <label className="ge-check"><input type="checkbox" required disabled={busy} />
+        <span>Save my job and optional answers privately for up to a year. Email me about {setup ? "this review" : "a match"}. Unsubscribe anytime.</span>
+      </label>
+      {reviewPermission}
+      <button type="submit" disabled={busy} data-measure-target="email_updates" className="ge-primary">
+        <LineIcon name="mail" />{busy ? "Saving…" : setup ? SETUP_BUTTON : "Notify me when it’s ready"}
+      </button>
+      {error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
+      <details className="ge-privacy"><summary>What we save{!setup && " and email preferences"}</summary>
+        <p>{WAITLIST_CONSENT}</p>
+        <p>{brief} {task.context}</p>
+        <p>We save your email, job requirements and location when you submit. Optional answers save as you go. Hourly pay stays in this browser unless you choose to share it. Use a private inbox. Anyone with your edit link can access your answers.</p>
+        {!setup && <>
+          <label className="ge-check"><input type="checkbox" name="progress" disabled={busy} />{PROGRESS_CONSENT}</label>
+          <label className="ge-check"><input type="checkbox" name="roundup" disabled={busy} />{ROUNDUP_CONSENT}</label>
+        </>}
+      </details>
+    </form>;
+  }
   const addressForm = (
     <div className={watch ? "dj-match-card" : "dj-update-body"}>
       <h3 id="updates-title" className={compact && !watch && !done && !setup ? "sr-only" : undefined} ref={heading} tabIndex={-1}>

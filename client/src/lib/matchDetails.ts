@@ -19,7 +19,19 @@ export const timelines = {
   now: "As soon as possible", quarter: "Within 3 months", year: "Within a year", exploring: "Just exploring",
 };
 export const periods = { hour: "Per hour", shift: "Per shift", day: "Per day", week: "Per week" };
+// An incomplete work schedule is useful even before there is enough
+// information to calculate team hours. Never put a wage in this object.
+export type EstimateAnswers = {
+  dailyHours?: number;
+  daysPerWeek?: number;
+  weeklyHours?: number;
+  additional?: { value: number; period: keyof typeof periods; unit?: string };
+  attended?: boolean;
+  paidSupport?: boolean;
+  objective?: "reduce" | "capacity" | "redeploy";
+};
 export type MatchDetails = {
+  estimate?: EstimateAnswers;
   preferences?: Preferences;
   role?: keyof typeof jobRoles;
   followUp?: { question: string; answer: string };
@@ -57,6 +69,13 @@ export function savedCondition(c: Criterion): string {
 export function detailLines(d: MatchDetails) {
   return [
     ...preferenceLines(d.preferences),
+    d.estimate?.objective && ["Estimate goal", { reduce: "Reduce paid hours", capacity: "Add capacity", redeploy: "Free staff time" }[d.estimate.objective]],
+    d.estimate?.dailyHours && ["Hours per day", String(d.estimate.dailyHours)],
+    d.estimate?.daysPerWeek && ["Days per week", String(d.estimate.daysPerWeek)],
+    d.estimate?.weeklyHours && ["Hours per week", String(d.estimate.weeklyHours)],
+    d.estimate?.additional && ["Extra output needed", `${d.estimate.additional.value} ${d.estimate.additional.unit || "units"} ${periods[d.estimate.additional.period].toLowerCase()}`],
+    d.estimate?.attended !== undefined && ["Continuous supervision", d.estimate.attended ? "Yes" : "No"],
+    d.estimate?.paidSupport !== undefined && ["Additional paid help", d.estimate.paidSupport ? "Yes" : "No"],
     d.role && ["Role at the site", jobRoles[d.role]],
     d.followUp && [d.followUp.question, d.followUp.answer],
     d.volume && ["Current output", `${d.volume.value} ${d.volume.unit || "units"} ${periods[d.volume.period].toLowerCase()}`],

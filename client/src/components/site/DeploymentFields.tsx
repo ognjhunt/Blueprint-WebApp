@@ -113,7 +113,25 @@ export function useDeploymentFields(given?: Preferences) {
     </details>}
     <small>This helps us check fit. You’re not applying for credit or agreeing to buy anything.</small>
   </div>;
-  return { interest, details, pending };
+  // Serialize the same fields from state for the guided estimate. This keeps
+  // answers intact while a later step has the controls unmounted.
+  const values = new FormData();
+  let invalidPreference = "";
+  for (const key of [...preferenceKeys, "management" as const]) {
+    const value = edits[key] ?? initial?.[key];
+    if (value === undefined || value === "") continue;
+    if (key === "monthlyBudget" && (!Number.isInteger(+value) || +value < 0 || +value > 1e6)) {
+      invalidPreference = "Use a whole monthly budget from 0 to 1,000,000.";
+      continue;
+    }
+    if (key === "robotHours" && !(+value > 0 && +value <= 168)) {
+      invalidPreference = "Enter up to 168 robot hours a week.";
+      continue;
+    }
+    values.set(key, String(value));
+  }
+  for (const key of pending) values.set("read-" + key, "1");
+  return { interest, details, pending, invalidPreference, preferences: deploymentFields(values) };
 }
 
 export function DeploymentFields({ initial }: { initial?: Preferences }) {

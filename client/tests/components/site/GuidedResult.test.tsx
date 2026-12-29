@@ -1,0 +1,131 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { GuidedResult } from "@/components/site/GuidedResult";
+import { PAY_NOTICE, PAY_PERMISSION } from "@/lib/matchDetails";
+
+vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: object) => headers }));
+vi.mock("@/lib/visitMetrics", () => ({
+  measure: vi.fn(),
+  measureResponse: vi.fn(),
+  reviewAd: vi.fn(),
+  measurementHeaders: () => ({}),
+}));
+vi.mock("@/lib/linkActivity", () => ({ linkStep: vi.fn() }));
+
+const token = "b".repeat(40) + "." + "c".repeat(64);
+const writes = vi.fn<typeof fetch>();
+const reply = (status = 200) => new Response(JSON.stringify({ ok: status < 300, editToken: token }), { status });
+beforeEach(() => {
+  writes.mockReset().mockImplementation(async (url) => reply(String(url).endsWith("waitlist") ? 202 : 200));
+  vi.stubGlobal("fetch", writes);
+  render(
+    <GuidedResult
+      task={{ kind: "palletizing", task: "Stack cases.", source: "accepted" }}
+      review={{ goal: "staffing", question: null }}
+      assessment={null}
+    >
+      <h1>Not yet</h1>
+    </GuidedResult>,
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+const body = (n = -1) => JSON.parse(String(writes.mock.calls.at(n)?.[1]?.body));
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const leave = async () =>
+  act(async () => {
+    window.dispatchEvent(new Event("pagehide"));
+  });
+const join = async () => {
+  change("Work email", "person@fixture.example");
+  fireEvent.click(screen.getByLabelText(/Save my job and optional answers/));
+  await act(async () => {
+    click("Notify me when it’s ready");
+  });
+};
+
+it("offers the whole estimate privately, then saves earlier answers on signup without a private rate", async () => {
+  click("Continue estimate without email");
+  click("Reduce paid hours");
+  change("Hours on this task per day", "4");
+  change("Days per week", "5");
+  change("People doing it together", "1");
+  click("Continue to labor costs");
+  change("Labor cost per hour ($)", "25");
+  click("Show my estimate");
+  expect(screen.getByText("$2,167/month")).toBeVisible();
+  await leave();
+  expect(writes).not.toHaveBeenCalled();
+  click("Notify me when it’s ready");
+  await join();
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(body().request.details).toMatchObject({
+    teamHours: 20,
+    estimate: { objective: "reduce", dailyHours: 4, daysPerWeek: 5 },
+  });
+  expect(body().request.details.wage).toBeUndefined();
+  expect(screen.getByText("Alert requested")).toBeVisible();
+});
+
+it("requires an accepted signup before asking for optional answers and allows retry without any hours", async () => {
+  writes.mockResolvedValueOnce(reply(503));
+  await join();
+  expect(screen.getByRole("alert")).toHaveTextContent(/temporarily unavailable/);
+  expect(screen.queryByText("Alert requested")).toBeNull();
+  expect(screen.getByLabelText("Work email")).toHaveValue("person@fixture.example");
+  await act(async () => {
+    click("Notify me when it’s ready");
+  });
+  expect(screen.getByText("Finish your optional estimate")).toBeVisible();
+  expect(body().request.email).toBe("person@fixture.example");
+  expect(body().request.details.estimate.dailyHours).toBeUndefined();
+  expect(writes.mock.calls[1][1]?.keepalive).toBe(true);
+});
+
+it("flushes each partial answer on exit and honors both granting and withdrawing wage permission", async () => {
+  await join();
+  click("Free time for other work");
+  change("Days per week", "3");
+  await leave();
+  expect(writes).toHaveBeenCalledTimes(2);
+  expect(writes.mock.calls[1][0]).toBe("/api/task-updates/estimate");
+  expect(writes.mock.calls[1][1]?.keepalive).toBe(true);
+  expect(body()).toMatchObject({ token, details: { estimate: { objective: "redeploy", daysPerWeek: 3 } } });
+  expect(body().email).toBeUndefined();
+  const sequence = body().sequence;
+  click("Continue to labor costs");
+  change("Labor cost per hour ($)", "25");
+  await leave();
+  expect(writes).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByLabelText(PAY_NOTICE));
+  await leave();
+  expect(body().details.wage).toEqual({ hourly: 25, permission: PAY_PERMISSION });
+  expect(body().sequence).toBeGreaterThan(sequence);
+  click("Show my estimate");
+  fireEvent.click(screen.getByLabelText(PAY_NOTICE));
+  await leave();
+  expect(body().details.wage).toBeUndefined();
+  expect(body().details.estimate.daysPerWeek).toBe(3);
+});
+
+it("reports offline changes and retries the latest answers without repeating signup", async () => {
+  await join();
+  writes.mockRejectedValueOnce(new Error("offline"));
+  click("Add capacity without hiring");
+  await leave();
+  expect(screen.getByText(/Latest changes unsaved/)).toBeVisible();
+  await act(async () => {
+    click("Retry save");
+  });
+  expect(screen.getByText(/Answers saved/)).toBeVisible();
+  expect(body().details.estimate.objective).toBe("capacity");
+  expect(writes.mock.calls.filter(([url]) => String(url).endsWith("waitlist"))).toHaveLength(1);
+  writes.mockResolvedValueOnce(reply(409));
+  change("Days per week", "5");
+  await leave();
+  expect(screen.getByText(/can’t save more answers/)).toBeVisible();
+  change("Days per week", "6");
+  await leave();
+  expect(body().details.estimate.daysPerWeek).toBe(5);
+});

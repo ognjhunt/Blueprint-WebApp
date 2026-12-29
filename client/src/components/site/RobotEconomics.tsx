@@ -216,6 +216,7 @@ export function RobotEconomics({
   run,
   range,
   localOnly = false,
+  guided = false,
 }: {
   schedule: Schedule;
   set: (s: Schedule) => void;
@@ -223,6 +224,7 @@ export function RobotEconomics({
   run?: ProductionRun;
   range?: readonly [number, number];
   localOnly?: boolean;
+  guided?: boolean;
 }) {
   const [hasQuote, quoteReady] = useState(false);
   const [installed, quote] = useState<number | null>(null);
@@ -377,7 +379,7 @@ export function RobotEconomics({
         )}
         <small>
           Use the hourly cost per person, including benefits if known.{" "}
-          {localOnly
+          {guided ? "Schedule and workload changes save with your job. Cost scenarios stay private. Your hourly rate is shared only if you chose to include it." : localOnly
             ? "Your answers stay in this browser."
             : "These figures stay here unless you choose to share them."}
         </small>
