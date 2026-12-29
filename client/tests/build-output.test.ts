@@ -108,9 +108,8 @@ describe("build output", () => {
     expect(html).toContain("coordinate installation and a trial");
     expect(html).toContain("track output and errors each shift");
     expect(html).toContain("Add a video any time.");
-    // The privacy promise stays on the home page: "Your check stays private" (TRUST_CARDS).
-    expect(html).toContain("Your check stays private");
-    expect(html).toContain("Your name and contact details go only to companies you agree to meet.");
+    // The "What you can count on" cards are off the home page (owner, 2026-12-29).
+    expect(html).not.toContain("Your check stays private");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
@@ -360,7 +359,7 @@ describe("build output", () => {
     expect(homeHtml).toContain("We manage it");
     expect(homeHtml).toContain("A service we’re exploring");
     expect(homeHtml).not.toContain("Post a job");
-    expect(homeHtml).toContain("The job check is free");
+    expect(homeHtml).toContain("Free. No email needed to check.");
     expect(homeHtml).toContain("Start from an example");
     expect(homeHtml).not.toMatch(/I deploy robots|For deployment companies|Respond to a job/);
     expect(homeHtml.match(/href="\/jobs"/g)).toHaveLength(1);

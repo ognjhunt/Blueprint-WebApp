@@ -12,7 +12,7 @@ import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
 import {
   HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
-  SITE_ACTION, POST_PATH, TRUST_CARDS,
+  SITE_ACTION, POST_PATH,
 } from "@/lib/publicCopy";
 import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
@@ -84,10 +84,10 @@ export default function Home() {
         <div className="home-width">
           <HowItWorks />
 
-          <section className="home-feature home-trust" id="trust" aria-labelledby="trust-heading">
-            <div><h2 id="trust-heading">{paid ? "Example description" : <>What you can <br />count on</>}</h2></div>
-            <PublicCards cards={paid ? landing?.cards ?? campaignExamples : TRUST_CARDS} label={paid ? "Example description" : "What you can count on"} />
-          </section>
+          {paid && <section className="home-feature home-trust" id="trust" aria-labelledby="trust-heading">
+            <div><h2 id="trust-heading">Example description</h2></div>
+            <PublicCards cards={landing?.cards ?? campaignExamples} label="Example description" />
+          </section>}
         </div>
 
         <section className="pp-section pp-band home-end" id="get-started" aria-labelledby="get-started-heading">

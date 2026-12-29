@@ -491,7 +491,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .open-now-all:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 
-/* Ownership, steps and trust share the same text columns. */
+/* Ownership, steps and an ad visitor's example share the same text columns. */
 .home-feature { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--site-gap); align-items: start;
   padding-block: clamp(56px, 6.7vw, 108px); }
 .home-feature + .home-feature { border-top: 1px solid var(--site-line); }
@@ -507,7 +507,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp-step:last-child { padding-bottom: 0; border-bottom: 0; }
 .pp-step-number { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; }
 .pp-step-line { margin-top: 8px; color: var(--site-muted); }
-/* The three points (Bench's `.trust .facts`): a title and a line each, a rule between them. */
+/* An ad visitor's example description (Bench's `.trust .facts`): a title and a line each, a rule between them. */
 .home-trust .pp-card { display: block; padding: 22px 0; border-top: 1px solid var(--site-line); }
 .home-trust .pp-card:first-child { padding-top: 0; border-top: 0; }
 .pp .home-trust .pp-card h3 { font-size: var(--site-sub); line-height: 1.2; letter-spacing: -0.03em; }
@@ -549,7 +549,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-box textarea { min-height: 112px; }
   .home-feature { grid-template-columns: minmax(0, 1fr); padding-block: 44px; }
   .home-trust h2 { max-width: 10ch; }
-  .home-trust h2 br, .home-end h2 br { display: none; }
+  .home-end h2 br { display: none; }
   .home-end-row { flex-direction: column; align-items: flex-start; }
   .pp .home-end h2 { font-size: 36px; }
   .home-end .pp-actions { gap: 9px; }
@@ -580,7 +580,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .pp-step-line { font-size: 16px; }
   /* Bench sets the points' titles in its small row-label size on a phone. */
   .pp .home-trust .pp-card h3 { font-size: 14px; }
-  .home-trust h2 br { display: initial; }
 }
 @media (max-width: 372px) {
   .hero-describe small { max-width: 105px; }

@@ -555,11 +555,10 @@ describe("Site-led homepage", () => {
     expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
   });
 
-  it("shows the three cards on privacy, approval and cost", () => {
-    render(<Home />);
-    const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
-    expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your check stays private", "You choose who to meet", "The job check is free"]);
+  it("goes from How it works straight to the closing band, with no cards between (owner, 2026-12-29)", () => {
+    const { container } = render(<Home />);
+    expect(screen.queryByText(/What you can/)).toBeNull();
+    expect(container.querySelector("#trust")).toBeNull();
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies

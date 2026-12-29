@@ -190,8 +190,7 @@ test("the public pages show how a site checks a job and how companies review job
   await expect(siteSteps).toContainText("Choose the equipment");
   await expect(siteSteps).toContainText("Try it at your site");
   await expect(siteSteps).toContainText("Keep it running");
-  await expect(page.getByRole("list", { name: "What you can count on" }))
-    .toContainText("Your name and contact details go only to companies you agree to meet.");
+  await expect(page.getByText("What you can count on")).toHaveCount(0);
 
   await page.goto("/how-it-works");
   await expect(page).toHaveURL(/\/#how-it-works$/);

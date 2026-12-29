@@ -9,6 +9,13 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: "What you can count on" comes off the home page (owner)
+
+The owner removed the section and its three cards (the check stays private, you
+choose who to meet, the check is free). Only the words left the page: who sees a
+site's details has not changed, and the Privacy page and the job pages still say
+it. A visitor from an ad still sees "Example description" in that place.
+
 ## 2026-12-29: no separate robot owner; the business owns the robot (owner)
 
 The owner dropped the third party that would have bought the robots and hired
