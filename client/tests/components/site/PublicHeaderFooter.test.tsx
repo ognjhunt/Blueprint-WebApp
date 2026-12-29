@@ -41,8 +41,9 @@ describe("Header", () => {
     render(<Frame />);
 
     const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["For robot providers"]);
-    expect(nav.getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
+    expect(nav.getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")]))
+      .toEqual([["Robot ownership", "/#ownership"], ["How it works", "/#how-it-works"]]);
+    expect(nav.queryByRole("link", { name: "For robot providers" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Sign up|Robot team|Site operator|Task Evaluation Run|pilot|Choose access path|Explore|Signed in as/);
   });
@@ -100,7 +101,7 @@ describe("Header", () => {
   it("draws a visitor's links from the first render in a browser with no saved session, while the sign-in is checked", () => {
     authStateMock.loading = true;
     render(<Frame />);
-    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
+    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Robot ownership" })).toHaveAttribute("href", "/#ownership");
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   });
 
@@ -134,10 +135,9 @@ describe("Footer", () => {
 
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      // Find jobs, so a deployment company on a phone, whose header has no room for it, can reach it (2026-12-09).
-      ["For robot providers", "/jobs"],
       ["Questions", "/questions"],
       ["About", "/questions#who-we-are"],
+      ["For robot providers", "/jobs"],
       ["Privacy", "/privacy"],
       ["Terms", "/terms"],
     ]);

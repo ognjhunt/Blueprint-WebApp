@@ -77,9 +77,9 @@ describe("the home box's Add video", () => {
     const order = [...document.querySelectorAll(".hero-box textarea, .hero-box button, .hero-box a")];
     expect(order.indexOf(add)).toBe(order.indexOf(box()) + 1);
     expect(order[order.indexOf(add) + 1]).toHaveClass("hero-starter");
-    // The button row is the two it always was.
+    // The check is the only action in the row.
     const row = screen.getByRole("button", { name: "Check my job" }).parentElement!;
-    expect([...row.querySelectorAll("button, a")].map(control => control.textContent)).toEqual(["Check my job", "I deploy robots"]);
+    expect([...row.querySelectorAll("button, a")].map(control => control.textContent)).toEqual(["Check my job"]);
     // The picker offers the two kinds a phone records, and is not itself a tab stop or a camera request.
     expect(picker()).toHaveAttribute("accept", JOB_CHECK_VIDEO_ACCEPT);
     expect(picker()).toHaveAttribute("tabindex", "-1");
@@ -176,7 +176,7 @@ describe("the home box's Add video", () => {
     expect(screen.queryByLabelText("Choose a video")).toBeNull();
     // The rest of the row is as it was.
     expect(screen.getByRole("button", { name: "Check my job" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "I deploy robots" })).toBeVisible();
+    expect(screen.getByText("Free. No email needed to check.")).toBeVisible();
   });
 
   it.each([

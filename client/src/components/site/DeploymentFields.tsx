@@ -23,7 +23,14 @@ const prompts = {
 };
 const choices = { nextStep: nextSteps, payment: paymentChoices, authority: approvalRoles };
 
-export function DeploymentFields({ initial }: { initial?: Preferences }) {
+// Results put these two answers ahead of the email form. Keep all fields in one
+// edit state so corrections and suggestion provenance survive signup and edits.
+const shortChoices = {
+  payment: { buy: "Buy outright", finance: "Finance", service: "Service only", flexible: "Lowest cost", exploring: "Exploring" },
+  nextStep: { proof: "See proof", trial: "Try a pilot", proposal: "See a proposal", discuss: "Talk it over", alerts: "Just notify me" },
+} satisfies { [K in "payment" | "nextStep"]: Record<keyof typeof choices[K], string> };
+
+export function useDeploymentFields(initial?: Preferences) {
   // A correction (including clearing an answer) wins over a later suggestion.
   const [edits, setEdits] = useState<Partial<Record<PreferenceKey, string>>>({});
   const suggested = preferenceKeys.filter(k => initial?.fromDescription?.includes(k));
@@ -31,45 +38,66 @@ export function DeploymentFields({ initial }: { initial?: Preferences }) {
   function confirmSuggestions() {
     setEdits(previous => ({ ...previous, ...Object.fromEntries(pending.map(k => [k, String(initial?.[k])])) }));
   }
-  const missing = preferenceKeys.filter(k => k !== "nextStep" && !suggested.includes(k));
+  const other = preferenceKeys.filter(k => k !== "nextStep" && k !== "payment");
+  const missing = other.filter(k => !suggested.includes(k));
+  const inferred = other.filter(k => suggested.includes(k));
   function field(key: PreferenceKey) {
     const value = edits[key] ?? String(initial?.[key] ?? "");
     const change = (v: string) => setEdits(prev => ({ ...prev, [key]: v }));
     const known = suggested.includes(key);
+    const quick = key === "payment" || key === "nextStep";
+    const prompt = key === "payment" ? "Buy or finance?" : key === "nextStep" ? "Try a pilot?" : "Not sure yet";
     return <div key={key}>
       {known && edits[key] === undefined && <input type="hidden" name={"read-" + key} value="1" />}
-      <label>{known ? preferenceLabels[key] : prompts[key]}
+      <label>
+        <span className={quick ? "sr-only" : undefined}>{known ? preferenceLabels[key] : prompts[key]}</span>
         {key === "monthlyBudget" || key === "robotHours" ?
           <input className="bare-input" type="number" name={key} value={value} placeholder="Not sure yet"
             inputMode={key === "monthlyBudget" ? "numeric" : "decimal"} onChange={e => change(e.target.value)}
             step={key === "monthlyBudget" ? 1 : "any"} min={key === "monthlyBudget" ? 0 : 0.0001}
             max={key === "monthlyBudget" ? 1000000 : 168} /> :
           <select className="bare-select" name={key} value={value} onChange={e => change(e.target.value)}>
-            <option value="">Not sure yet</option>
-            {Object.entries(choices[key]).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            <option value="">{quick && value ? "Clear choice" : prompt}</option>
+            {Object.entries(quick ? shortChoices[key] : choices[key]).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>}
       </label>
       {key === "robotHours" && <small>Count time with work ready for one robot, even if several people do it today.</small>}
     </div>;
   }
-  return <div className="dj-planning" data-measure-ignore="">
-    {!suggested.includes("nextStep") && field("nextStep")}
-    {(edits.nextStep ?? initial?.nextStep) === "trial" && <small>We’ll record that you need a test. This doesn’t book a trial or commit you to a purchase.</small>}
+  const payment = edits.payment ?? initial?.payment;
+  const nextStep = edits.nextStep ?? initial?.nextStep;
+  const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Equipment and pilot preferences">
+    <div className="dj-interest-title">Equipment and pilot options <small>Optional</small></div>
+    <div className="dj-interest-pair">{field("payment")}{field("nextStep")}</div>
+    {pending.some(k => k === "payment" || k === "nextStep") &&
+      <small>Suggested from your description. Change or clear as needed.</small>}
+    {(payment === "buy" || payment === "finance") && <small>You’d own the robot and Fullshift would manage it.</small>}
+    {payment === "service" && <small>You’d pay for service without owning the equipment.</small>}
+    {payment === "flexible" && <small>You’d prefer whichever option costs less overall.</small>}
+    {nextStep === "trial" && <small>This doesn’t book a pilot or commit you to buy.</small>}
+    {nextStep === "proposal" && <small>You’d like a deployment plan with estimated costs.</small>}
+  </div>;
+  const details = <div className="dj-planning" data-measure-ignore="">
     {missing.length > 0 && <details>
-      <summary>Equipment, budget and hours <small>Optional</small></summary>
+      <summary>Budget, robot hours and purchase approval <small>Optional</small></summary>
       <div>
-        {missing.includes("payment") && <p>We’re exploring a new option. <strong>Own the robot. We’ll handle the rest.</strong> You’d buy the equipment or apply for financing. Fullshift would manage setup, AI, monitoring and repair coordination.</p>}
         {missing.map(field)}
       </div>
     </details>}
     {suggested.length > 0 && <details>
       <summary>From your description · {pending.length ? "Review answers" : "Reviewed"}</summary>
-      <small>We’ll save these suggestions privately with your request. Edit or clear any that look wrong.</small>
+      <small>Check the suggested answers, including any shown above. Edit or clear any that look wrong.</small>
       <div>
-        {suggested.map(field)}
+        {inferred.map(field)}
         {pending.length > 0 && <button type="button" className="bare-inline-link" onClick={confirmSuggestions}>These answers look right</button>}
       </div>
     </details>}
     <small>This helps us check fit. You’re not applying for credit or agreeing to buy anything.</small>
   </div>;
+  return { interest, details, pending };
+}
+
+export function DeploymentFields({ initial }: { initial?: Preferences }) {
+  const { interest, details } = useDeploymentFields(initial);
+  return <>{interest}{details}</>;
 }

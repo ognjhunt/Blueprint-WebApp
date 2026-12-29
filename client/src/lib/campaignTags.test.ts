@@ -18,6 +18,17 @@ it("retains numeric ad IDs through the public check handoff for a later choice, 
   expect(getCampaignTags().ad).toBeUndefined();
 });
 
+it("preserves the campaign through public home section links only", () => {
+  const tags = "?utm_source=ig&utm_medium=paid_social&utm_campaign=123456";
+  for (const hash of ["#ownership", "#how-it-works", "#ownership=private", "#private"]) {
+    history.replaceState({}, "", "/" + tags + "&utm_content=123456789" + hash);
+    const path = checkDestination(new URL("/post" + tags, location.origin));
+    expect(path.includes("utm_content=123456789")).toBe(hash === "#ownership" || hash === "#how-it-works");
+    expect(path).not.toContain("#");
+  }
+  history.replaceState({}, "", "/");
+});
+
 it("never forwards new ad keys into private, cross-origin or independently tagged destinations", () => {
   const tags = "?utm_source=ig&utm_medium=paid_social&utm_campaign=123456";
   history.replaceState({}, "", "/" + tags + "&utm_content=123456789");

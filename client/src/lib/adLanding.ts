@@ -29,7 +29,7 @@ export function adLanding(first: AdExample) {
   const { summary, sample } = copy[first];
   const { work, volume, exceptions } = SAMPLE_ANSWERS[sample];
   return {
-    summary: summary + " Free. No email needed.",
+    summary: summary + " Explore how Fullshift could manage a robot you own.",
     clips: jobs.map(job => job.clip),
     starters: jobs.map(job => job.starter),
     cards: [

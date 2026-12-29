@@ -135,7 +135,7 @@ test("the button is taken away when the server says no video can be read right n
   await expect(page.getByRole("button", { name: "Add video" })).toHaveCount(0);
   await expect(page.getByLabel("Choose a video")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Check my job" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "I deploy robots" }).first()).toBeVisible();
+  await expect(page.locator(".hero-box #home-free")).toBeVisible();
   await shot(page, "home-video-off");
 });
 
@@ -179,8 +179,7 @@ test("Remove video takes the video out of later checks and asks the server to de
 });
 
 // Owner, 2026-12-21: "Add video" belongs in the bottom left of the text box itself, as the Tab hint is in its bottom right.
-// It was in the button row, where between about 800 and 1035 pixels wide it pushed "I deploy robots" onto a second line.
-test("Add video sits in the bottom left of the text box at every width, and the two buttons keep their line", async ({ page, baseURL }) => {
+test("Add video stays inside the box and the free check stays on one row at every width", async ({ page, baseURL }) => {
   await server(page, baseURL!);
   for (const [width, height] of [[320, 640], [375, 667], [390, 844], [580, 900], [581, 900], [768, 1024], [820, 1180], [1024, 768], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width, height });
@@ -198,10 +197,10 @@ test("Add video sits in the bottom left of the text box at every width, and the 
     // The box keeps that strip clear: its own padding is at least as tall as the button's place in it, so words never run under.
     const reserved = await hero.getByRole("textbox").evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
     expect(reserved, `strip kept clear ${at}`).toBeGreaterThanOrEqual(text.y + text.height - add.y - 2);
-    // The two buttons share their line, as they did before there was a video.
+    // The reassurance stays next to the action.
     const check = (await hero.getByRole("button", { name: "Check my job" }).boundingBox())!;
-    const deploy = (await hero.getByRole("link", { name: "I deploy robots" }).boundingBox())!;
-    expect(Math.abs((check.y + check.height / 2) - (deploy.y + deploy.height / 2)), `one line ${at}`).toBeLessThanOrEqual(2);
+    const free = (await hero.locator("#home-free").boundingBox())!;
+    expect(Math.abs((check.y + check.height / 2) - (free.y + free.height / 2)), `one line ${at}`).toBeLessThanOrEqual(2);
     expect(await fits(page), `nothing runs off the side ${at}`).toBe(true);
     if (width === 390 || width === 1280) await shot(page, `home-in-box-${width}`);
   }

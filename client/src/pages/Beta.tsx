@@ -64,7 +64,9 @@ export default function Beta() {
         value: <>Every email has a stop code. Enter it at <a href={`${POST_PATH}#stop-updates`}>{`${POST_PATH}#stop-updates`}</a> to stop progress reports, leave the monthly roundup or delete the request. We keep active requests for one year unless you delete them sooner.</> },
     ] },
     { id: "scope", title: "For sites", rows: [
-      { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },
+      { key: "cost", label: "Cost of a job check", value: FREE_FOR_EVERYONE },
+      { key: "ownership", label: "Could Fullshift manage a robot for me?",
+        value: "We’re exploring a service where you buy or finance the robot and Fullshift sets it up, monitors its work and coordinates repairs. You can also tell us if you’d prefer service without ownership. Sharing a preference doesn’t apply for financing, place an order or book a pilot." },
       { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
       POSTING_OPEN ? { key: "where", label: "Where", value: "We post jobs from sites in the United States." }
         : { key: "where", label: "Where", value: `${HOME_US_ONLY}.` },

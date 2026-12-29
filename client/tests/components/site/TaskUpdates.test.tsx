@@ -262,6 +262,40 @@ it("marks a private outreach link as signed up only on the waitlist’s receipt"
   expect(links.linkStep).toHaveBeenCalledWith("joined");
 });
 
+it.each([
+  ["buy", "proof"], ["finance", "trial"], ["service", "proposal"], ["flexible", "discuss"], ["exploring", "alerts"],
+])("shows %s and %s before email signup and sends them only on request", async (payment, nextStep) => {
+  render(<TaskUpdates task={job} compact emailToggle="example" />);
+  const group = screen.getByRole("group", { name: "Equipment and pilot preferences" });
+  expect(group).toBeVisible();
+  expect(group.closest("details")).toBeNull();
+  expect(screen.getByLabelText("Work email")).not.toBeVisible();
+  change("How would you prefer to pay?", payment);
+  change("What would help you decide?", nextStep);
+  expect(screen.getByLabelText("Work email")).not.toBeVisible();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Email me when there’s a match"));
+  email();
+  await send();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(sent().request.details).toEqual({ preferences: { payment, nextStep } });
+  expect(sent().request.roundup).toBeUndefined();
+  expect(sent().request.progress).toBeUndefined();
+  expect(sent().reviewPermission).toBeUndefined();
+});
+
+it("clears suggested choices without turning them into an answer or asking anything extra", async () => {
+  render(<TaskUpdates task={job} compact watch={{ clarify: vi.fn() }}
+    preferences={{ payment: "service", nextStep: "trial", fromDescription: ["payment", "nextStep"] }} />);
+  expect(screen.getByText(/Suggested from your description/)).toBeVisible();
+  change("Equipment preference", "");
+  change("Preferred next step", "");
+  expect(screen.queryByText(/Suggested from your description/)).toBeNull();
+  email();
+  await send();
+  expect(sent().request.details?.preferences).toBeUndefined();
+});
+
 it("asks for missing answers only, preserves corrections and keeps a trial separate from consent", async () => {
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 }));
   render(<TaskUpdates task={job} compact watch={{ clarify: vi.fn(), pay: 25 }}

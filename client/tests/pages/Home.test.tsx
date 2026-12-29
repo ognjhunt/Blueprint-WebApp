@@ -5,7 +5,7 @@ import Home from "@/pages/Home";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_SHOWN_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
 import { sampleForClip, sampleHeadline, sampleJob, sampleText } from "@/lib/sampleAnswers";
-import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
+import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_IMPROVEMENTS, TYPED_STARTERS, fullerTypedExample } from "@/lib/jobExamples";
 import { HERO_FULLER_PLACEHOLDER_MEDIA, HERO_TAB_HINT_MEDIA } from "@/components/site/HeroJobBox";
 import { jobFromHandoff } from "@/lib/jobLink";
@@ -14,12 +14,10 @@ import { HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 
 describe("Site-led homepage", () => {
-  // The 2026-12-06 redesign: one sentence for who it is for, "Post a job" and "I deploy robots", the money line and
-  // the United States line under them. "AI robots" names the companies that answer (owner's focus, 2026-12-06).
-  it("says the outcome and offers the site's button and the company's way in", () => {
+  it("leads with a free check and introduces management without adding qualification questions", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
-    expect(HOME_SUB_LINE).toBe("Describe one task. See what a robot could do today and what could get in the way.");
+    expect(HOME_SUB_LINE).toBe("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
     // check while posting is off (owner, 2026-12-21).
@@ -29,10 +27,9 @@ describe("Site-led homepage", () => {
     expect(posts).toHaveLength(1);
     expect(posts[0]).toHaveAttribute("href", "/post");
     expect(posts[0].closest(".pp-hero")).toBeNull();
-    const deploys = screen.getAllByRole("link", { name: /I deploy robots/ });
-    expect(deploys).toHaveLength(2);
-    for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
-    expect(deploys[0].closest(".pp-hero")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /deploy robots|robot providers/i })).toBeNull();
+    expect(container.querySelectorAll("select, input:not([type=file])")).toHaveLength(0);
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
     expect(screen.getByText("Free. No email needed to check.").closest(".pp-hero")).not.toBeNull();
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
@@ -40,15 +37,15 @@ describe("Site-led homepage", () => {
     // No price, no invented test result, no model or product names. The example card's costs are gone (owner,
     // 2026-12-28): a real result has none.
     expect(container.textContent).not.toMatch(/\$\s?\d/);
-    expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|pilot|vendor|integrator|\bOEM\b/i);
+    expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|book a pilot|guaranteed|vendor|integrator|\bOEM\b/i);
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
 
   // The description search engines read (site audit, 2026-12-17): the private check, and what comes after it.
   // `client/index.html` says the same.
   it("says the home page's promise in the search description", () => {
-    expect(HOME_SEO_DESCRIPTION).toBe("Describe a repetitive job and check privately whether a robot could do it. "
-      + "Ask for an email when a company could help. Free for everyone.");
+    expect(HOME_SEO_DESCRIPTION).toContain("Fullshift could help you choose, set up and manage a robot you own");
+    expect(HOME_SEO_DESCRIPTION).toContain("Free check, no email needed.");
   });
 
   const box = () => screen.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" }) as HTMLTextAreaElement;
@@ -525,85 +522,44 @@ describe("Site-led homepage", () => {
     });
   });
 
-  // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.
-  it("shows the site's three steps, each with its title and line, and the video aside", () => {
-    const { container } = render(<Home />);
-    expect(document.getElementById("how-it-works")).not.toBeNull();
-    const items = within(screen.getByRole("list", { name: "How it works for sites" })).getAllByRole("listitem");
-    expect(items).toHaveLength(3);
-    HOW_STEPS.forEach((step, index) => {
-      // Numerals 01, 02, 03, as Bench draws them (2026-12-11).
-      expect(items[index].querySelector(".pp-step-number")).toHaveTextContent(new RegExp(`^0${index + 1}$`));
-      expect(items[index]).toHaveTextContent(step.title);
-      // Bench's site steps have a title and a line, no separate fact (2026-12-11).
-      expect(step.fact).toBeUndefined();
-      expect(items[index]).toHaveTextContent(step.line);
-    });
-    expect(document.getElementById("how-it-works")).toHaveTextContent("Add a video any time.");
-    expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
-    // A deployment company's three are behind the switch, not shown until it is chosen.
-    for (const step of HOW_COMPANY_STEPS) expect(screen.queryByText(step.line)).not.toBeVisible();
+  it("explains ownership and service-only interest before any signup", () => {
+    render(<Home />);
+    const ownership = screen.getByRole("region", { name: "You own the robot. We manage it." });
+    expect(ownership).toBeVisible();
+    expect(ownership.closest("details")).toBeNull();
+    expect(ownership).toHaveTextContent("A service we’re exploring");
+    expect(ownership).toHaveTextContent("buy the equipment outright or apply for financing");
+    expect(ownership).toHaveTextContent("service only");
+    expect(ownership).toHaveTextContent("try a pilot first");
+    expect(ownership).toHaveTextContent("monitor its work and coordinate repairs");
   });
 
-  // The "How it works" switch (owner, 2026-12-10): the site's three steps (default) or a deployment company's three.
-  describe("the How it works switch", () => {
-    const tab = (name: string) => screen.getByRole("tab", { name });
-    it("shows the site's steps first, with the video line, and no company step", () => {
-      render(<Home />);
-      expect(screen.getAllByRole("tab").map(t => t.textContent)).toEqual(["For sites", "For deployment companies"]);
-      expect(tab("For sites")).toHaveAttribute("aria-selected", "true");
-      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "false");
-      expect(screen.getByRole("tabpanel", { name: "For sites" })).toHaveTextContent("Add a video any time.");
-      expect(screen.getByRole("list", { name: "How it works for sites" })).toBeVisible();
+  it("explains the check, equipment, on-site pilot and ongoing service in one visible sequence", () => {
+    render(<Home />);
+    const section = screen.getByRole("region", { name: "How it works" });
+    expect(section).toHaveAttribute("id", "how-it-works");
+    expect(section).toHaveTextContent("a managed service could work");
+    expect(within(section).queryByRole("tablist")).toBeNull();
+    const items = within(screen.getByRole("list", { name: "How it works for sites" })).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    HOW_STEPS.forEach((step, index) => {
+      expect(items[index]).toBeVisible();
+      expect(items[index].querySelector(".pp-step-number")).toHaveTextContent(new RegExp(`^0${index + 1}$`));
+      expect(items[index]).toHaveTextContent(step.title);
+      expect(items[index]).toHaveTextContent(step.line);
     });
-    it("switches to the company's three steps, unchanged, with the Request access link and no video line", () => {
-      render(<Home />);
-      fireEvent.click(tab("For deployment companies"));
-      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
-      const panel = screen.getByRole("tabpanel", { name: "For deployment companies" });
-      const items = within(within(panel).getByRole("list", { name: "How it works for deployment companies" })).getAllByRole("listitem");
-      expect(items).toHaveLength(3);
-      HOW_COMPANY_STEPS.forEach((step, i) => {
-        expect(items[i]).toHaveTextContent(step.title);
-        expect(items[i]).toHaveTextContent(step.fact!);
-        expect(items[i]).toHaveTextContent(step.line);
-      });
-      expect(within(panel).getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs#partner-application");
-      expect(panel).not.toHaveTextContent("Add a video any time.");
-      expect(screen.queryByRole("list", { name: "How it works for sites" })).toBeNull();
-      fireEvent.click(tab("For sites"));
-      expect(screen.getByRole("tabpanel", { name: "For sites" })).toHaveTextContent("Add a video any time.");
-    });
-    it("moves between the two with the arrow keys, Home and End, the selected tab alone in the tab order", () => {
-      render(<Home />);
-      act(() => tab("For sites").focus());
-      fireEvent.keyDown(tab("For sites"), { key: "ArrowRight" });
-      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
-      expect(tab("For deployment companies")).toHaveFocus();
-      expect(tab("For deployment companies")).toHaveAttribute("tabindex", "0");
-      expect(tab("For sites")).toHaveAttribute("tabindex", "-1");
-      fireEvent.keyDown(tab("For deployment companies"), { key: "ArrowRight" });
-      expect(tab("For sites")).toHaveAttribute("aria-selected", "true");
-      fireEvent.keyDown(tab("For sites"), { key: "ArrowLeft" });
-      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
-      fireEvent.keyDown(tab("For deployment companies"), { key: "Home" });
-      expect(tab("For sites")).toHaveAttribute("aria-selected", "true");
-      fireEvent.keyDown(tab("For sites"), { key: "End" });
-      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
-    });
-    it("keeps both panels in the page, one shown, so the section keeps its height", () => {
-      const { container } = render(<Home />);
-      const panels = [...container.querySelectorAll<HTMLElement>(".how-panel")];
-      expect(panels).toHaveLength(2);
-      expect(panels.filter(panel => !panel.hidden)).toHaveLength(1);
-    });
+    expect(items[0]).toHaveTextContent("Add a video any time.");
+    expect(items[1]).toHaveTextContent("pick a robot and tools");
+    expect(items[2]).toHaveTextContent("coordinate installation and a pilot");
+    expect(items[3]).toHaveTextContent("track output and errors");
+    expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
   });
 
   it("shows the three cards on privacy, approval and cost", () => {
     render(<Home />);
     const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
     expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your check stays private", "You choose who to meet", "Free for sites and for deployment companies."]);
+      .toEqual(["Your check stays private", "You choose who to meet", "The job check is free"]);
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies
@@ -1063,7 +1019,7 @@ it.each([
     history.replaceState({}, "", adLink + ad);
     const view = render(<Home />);
     const summary = view.container.querySelector("#home-summary");
-    expect(summary).toHaveTextContent(/^See if a robot could .+ Free\. No email needed\.$/);
+    expect(summary).toHaveTextContent(/^See if a robot could .+ Explore how Fullshift could manage a robot you own\.$/);
     if (title === "Feed parcels") expect(summary).toHaveTextContent("feed parcels onto your sorter");
     if (title === "Move totes") expect(summary).toHaveTextContent("move totes onto your conveyor");
     if (title === "Pack orders") expect(summary).toHaveTextContent("busiest packing shift");
@@ -1079,7 +1035,8 @@ it.each([
     expect(starters[0]).toHaveTextContent(title);
     const card = within(screen.getByRole("region", { name: "Example job" }));
     expect(card.getByRole("heading", { name })).toBeVisible();
-    expect(screen.getByText("Hear when there’s a match")).toBeVisible();
+    expect(screen.getByRole("region", { name: "You own the robot. We manage it." })).toBeVisible();
+    expect(screen.getByText("Free. No email needed to check.")).toBeVisible();
     const slug = { "Feed parcels": "sort-parcels", "Move totes": "move-totes", "Pick items": "pick-shelves", "Stack cases": "palletize", "Pack orders": "pack-orders", "Fold towels": "fold-towels" }[title];
     const video = view.container.querySelector(".clip-media video:not([aria-hidden])");
     expect(video).toHaveAttribute("poster", `/example-clip-posters/${slug}.webp`);

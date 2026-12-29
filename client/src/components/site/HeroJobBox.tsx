@@ -8,7 +8,7 @@ import { ADD_VIDEO, JOB_CHECK_VIDEO_ACCEPT, JOB_CHECK_VIDEO_MAX_SECONDS, JOB_CHE
 import { VideoAttachment } from "./VideoAttachment";
 import { videoSeconds } from "@/lib/videoSeconds";
 import { afterIdle } from "@/lib/afterIdle";
-import { FIND_JOBS_PATH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, JOB_CHECK_NEEDS_WORDS, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EMPTY_PRESS_PHONE, HERO_EMPTY_PRESS_TAB, HERO_EXAMPLE_SHORT_TITLES, HERO_TAB_ADDED, HERO_TAB_HINT, HERO_TAB_HINT_KEY, HERO_TAB_HINT_PRESS, JOB_CHECK_NEEDS_WORDS, HOME_US_ONLY, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, parcelStarter, isUntouchedExample, TYPED_STARTERS, fullerTypedExample, acceptedTabStarter } from "@/lib/jobExamples";
 import { JobCheckNotice } from "./JobCheckNotice";
 import { homeJobCheck } from "@/lib/jobLink";
@@ -282,7 +282,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
     const to = checkDestination(url);
     navigate(to, { state: homeJobCheck(words, video ?? undefined, tabStarter) });
   }
-  const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}${paid ? "home-summary" : "home-free"} home-us`;
+  const described = `${emptyPress ? `${emptyId} ` : ""}${hint ? `${hintId} ` : ""}home-free home-us`;
   return (
     <form className="hero-box" onSubmit={submit}>
       <div className="hero-box-describe">
@@ -314,7 +314,7 @@ export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean;
       <HeroExamples starters={starters ?? (paid ? campaignExamples : JOB_EXAMPLES)} textareaId={boxId} filling={filling} />
       <div className="hero-box-row">
         <button type="submit" data-measure-target="check_job" className="pp-button" aria-describedby="home-check">{HERO_BOX_CONTINUE}</button>
-        {!paid && <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>}
+        <span id="home-free">{FREE_FOR_BOTH}</span>
       </div>
       {video && <p className="hero-box-video-note" id={videoNoteId}>Video added: {video.name}. {JOB_CHECK_VIDEO_STATEMENT}</p>}
       {videoProblem && <p className="hero-box-video-error" role="alert">{videoProblem}</p>}

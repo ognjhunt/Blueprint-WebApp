@@ -9,6 +9,20 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29 — Managed automation on the public website (owner)
+
+Keep “Could a robot handle this task?” and a simple first check. Explain the
+service Fullshift is exploring before visitors sign up. A business could buy
+or finance the equipment and have Fullshift help choose, install and manage
+it. Explain how a pilot would work and what ongoing management would cover.
+Leave a pricing calculator until the economics have been validated.
+
+The homepage gives ownership its own section. The public header links to
+ownership and the four steps. Providers can still reach the jobs page from
+the footer. Results expose optional equipment and pilot preferences before
+email signup. Choosing an option alone does not send a request, apply for
+financing, book a pilot or authorize additional email.
+
 ## 2026-12-28: who used an outreach link, and an example answer on the home card (owner)
 
 The owner asked to see who opened a link we emailed, typed or left. Offered tagged

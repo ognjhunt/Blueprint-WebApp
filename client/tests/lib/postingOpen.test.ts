@@ -13,15 +13,15 @@ async function wording(value: string | undefined) {
 it.each([undefined, "", "0", "true", "yes", " 1"])("is off when VITE_POSTING_OPEN is %j", async value => {
   expect(await wording(value)).toEqual({
     open: false, action: "Check my job",
-    steps: ["Describe your job", "See what’s possible", "Hear when a company could help"],
-    cards: ["Your check stays private", "You choose who to meet", "Free for sites and for deployment companies."],
+    steps: ["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"],
+    cards: ["Your check stays private", "You choose who to meet", "The job check is free"],
   });
 });
 
 it("brings back posting and its own words when it is \"1\"", async () => {
   expect(await wording("1")).toEqual({
     open: true, action: "Post a job",
-    steps: ["Describe your job", "See what’s possible", "Find a company or get notified"],
+    steps: ["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"],
     cards: ["Your identity stays private", "Only approved companies see your job", "Free for sites and for deployment companies."],
   });
 });

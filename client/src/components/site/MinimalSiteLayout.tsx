@@ -36,7 +36,11 @@ function SiteMenu({ links, signOut, current }: { links: NavLink[]; signOut?: () 
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    const closed = () => { setOpen(false); button.current?.focus(); };
+    const closed = () => {
+      setOpen(false);
+      // After a section link, keep focus and scroll at the destination.
+      if (document.activeElement === document.body) button.current?.focus({ preventScroll: true });
+    };
     element.addEventListener("close", closed);
     return () => element.removeEventListener("close", closed);
   }, []);
@@ -53,7 +57,7 @@ function SiteMenu({ links, signOut, current }: { links: NavLink[]; signOut?: () 
           <button type="button" className="site-iconbtn" aria-label="Close menu" onClick={close}><LineIcon name="close" /></button>
         </div>
         <nav className="site-dialog-body" aria-labelledby={`${MENU_ID}-title`}>
-          {links.map(link => <a key={link.label} className="site-rowlink" href={link.href} aria-current={current?.(link)}>{link.label}</a>)}
+          {links.map(link => <a key={link.label} className="site-rowlink" href={link.href} onClick={close} aria-current={current?.(link)}>{link.label}</a>)}
           {signOut && <button type="button" className="site-rowlink" onClick={async () => {
             setSignOutError("");
             try { await signOut(); } catch { setSignOutError("Could not sign out. Please try again."); }
@@ -82,6 +86,8 @@ export function MinimalSiteLayout({ children, signInHref, browseCurrent = false,
   const onPostingForm = onActionPage(path);
   const buyerType = auth?.userData?.buyerType;
   const links = headerLinks(signedIn, signInHref, onPostingForm, buyerType);
+  // A same-page section link must preserve the visitor’s draft and campaign query.
+  const localize = (link: NavLink) => path === "/" && link.href.startsWith("/#") ? { ...link, href: link.href.slice(1) } : link;
   const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href) ? "page" : undefined;
   return (
     <div className="minimal-site">
@@ -94,14 +100,14 @@ export function MinimalSiteLayout({ children, signInHref, browseCurrent = false,
           <div className="bare-site-links" key={accountPending ? "pending" : "known"}>
             {!accountPending && <>
               <nav className="bare-site-nav" aria-label="Main navigation">
-                {links.main.map(link => <a key={link.label} className="bare-site-head-link bare-site-wide" href={link.href} aria-current={current(link)}>{link.label}</a>)}
+                {links.main.map(localize).map(link => <a key={link.label} className="bare-site-head-link bare-site-wide" href={link.href} aria-current={current(link)}>{link.label}</a>)}
               </nav>
               {(links.post || links.account.length > 0) && <nav className="bare-site-account" aria-label="Account">
                 {links.account.map(link => <a key={link.label} className={`bare-site-head-link bare-site-navlink${!signedIn && !links.post ? " bare-site-keep" : ""}`}
                   href={link.href} aria-current={current(link)}>{link.label}</a>)}
                 {links.post && <a className="bare-site-head-post" href={links.post.href}>{links.post.label}</a>}
               </nav>}
-              <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} signOut={signedIn ? auth?.logout : undefined} current={current} />
+              <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType).map(localize)} signOut={signedIn ? auth?.logout : undefined} current={current} />
             </>}
           </div>
         </div>
