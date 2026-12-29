@@ -14,6 +14,34 @@ async function openExample(page: Page, key: string) {
   await page.goto(example(key));
   await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === key)!.starter);
 }
+
+// Vite adds an eight-hex-digit cache key to its local dependency scripts. It can
+// contain the fixture's monthly pay (4333) before the visitor has typed anything.
+// Strip just that version, keeping the entire path, other queries and referrer.
+function exposesPrivateData(url: URL, origin: string, script: boolean, referrer = "") {
+  const localModule = script && url.origin === origin &&
+    /^\/@fs\/.*\/work\/site-reliability\/vite-cache\/deps\/[^/]+\.js$/.test(url.pathname);
+  const target = localModule && /^\?v=[a-f0-9]{8}$/.test(url.search)
+    ? url.href.replace(url.search, "") : url.href;
+  return /updates%40|19\.73|payAnHour|4333|0\.50/.test(target) || /job=|example=/.test(referrer);
+}
+
+test("a Vite version can contain 4333, while private URLs and referrers still fail", ({ baseURL }) => {
+  const asset = "/@fs/project/work/site-reliability/vite-cache/deps/react.js";
+  const version = "?v=ac4333ef";
+  const check = (path: string, script = true, referrer = "") =>
+    exposesPrivateData(new URL(path, baseURL), baseURL!, script, referrer);
+  expect(check(asset + version)).toBe(false);
+  expect(check(asset + version, false)).toBe(true);
+  expect(check(asset + version, true, "/post?job=private")).toBe(true);
+  expect(check("https://other.invalid" + asset + version)).toBe(true);
+  expect(check("/api/job-check" + version)).toBe(true);
+  expect(check(asset + "?v=4333")).toBe(true);
+  expect(check(asset + "?data=" + version)).toBe(true);
+  expect(check(asset + "?v=00000000&pay=4333")).toBe(true);
+  expect(check(asset.replace("react", "4333") + version)).toBe(true);
+});
+
 async function fixtures(page: Page, origin: string, failFirstJoin = true) {
   const writes: { path: string; body: any }[] = [];
   const analytics: string[] = [], leaks: string[] = [];
@@ -23,7 +51,7 @@ async function fixtures(page: Page, origin: string, failFirstJoin = true) {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const send = (json: unknown, status = 200) => route.fulfill({ json, status });
     if (/analytics|gtag|pixel/.test(path)) analytics.push(path);
-    if (/updates%40|19\.73|payAnHour|4333|0\.50/.test(url.href) || /job=|example=/.test(request.headers().referer || "")) leaks.push(path);
+    if (exposesPrivateData(url, origin, request.method() === "GET" && request.resourceType() === "script", request.headers().referer)) leaks.push(path);
     if (url.origin !== origin) return send({});
     if (request.method() === "POST") {
       const body = request.postDataJSON();
@@ -610,7 +638,9 @@ test("hotel coverage and the chosen intervention survive an actual opt-in payloa
   await page.locator("#start-task").fill(hotel);
   await page.getByLabel("Who can step in").selectOption("No one until morning");
   const form = page.locator(".dj-updates");
-  await expect(form.locator("summary").first()).toContainText("TX");
+  const condition = form.locator(".dj-preferences > summary");
+  await expect(condition).toBeVisible();
+  await expect(condition).toContainText("TX");
   await form.getByLabel("Work email").fill("hotel@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
@@ -637,7 +667,16 @@ test("a service cap reaches AI and no avoidable hours means no replacement savin
   await expect.poll(() => sent).toContain("Pack boxes");
   expect(sent).toContain("We pay $25 an hour. We would pay up to $18 an hour for a robot.");
   const form = page.locator(".dj-updates");
-  await page.locator(".dj-result-updates > summary").click();
+  const emailToggle = form.locator(".dj-result-updates > summary");
+  await expect(emailToggle).toBeVisible();
+  // The fallback uses a filled button. The form’s ordinary link color would hide its text.
+  expect(await emailToggle.evaluate(el => {
+    const style = getComputedStyle(el);
+    return style.color !== style.backgroundColor;
+  })).toBe(true);
+  await expect(form.getByLabel("How would you prefer to pay?")).toBeVisible();
+  await expect(form.getByLabel("What would help you decide?")).toBeVisible();
+  await emailToggle.click();
   await expect(form.getByLabel("Maximum service price")).toHaveValue("18");
   await form.getByLabel("Work email").fill("cost@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
@@ -747,6 +786,53 @@ for (const width of [390, 1440]) test(`one press checks a home job and carries t
   expect(requests).toEqual([typed]);
 });
 
+test("Pack orders shows optional choices before email and keeps them private until signup", async ({ page, baseURL }) => {
+  const { waitlistSchema } = await import("../server/utils/taskUpdateInput");
+  const { writes, leaks, analytics } = await fixtures(page, baseURL!, false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const hero = page.locator(".hero-box");
+  await hero.getByRole("button", { name: "Pack orders" }).click();
+  await hero.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByRole("button", { name: "Check my own job" })).toBeInViewport();
+  const choices = page.getByRole("group", { name: "Equipment and trial preferences" });
+  const payment = choices.getByLabel("How would you prefer to pay?");
+  const pilot = choices.getByLabel("What would help you decide?");
+  for (const field of [payment, pilot]) {
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await expect(field).toHaveValue("");
+    await expect(field).not.toHaveAttribute("required");
+  }
+  await expect(page.getByLabel("Work email")).toBeHidden();
+  await payment.selectOption("finance");
+  await pilot.selectOption("trial");
+  await expect(choices).toContainText("doesn’t book a trial");
+  await expect(page.getByLabel("Work email")).toBeHidden();
+  await expect(page.getByLabel("Monthly limit", { exact: false })).toBeHidden();
+  expect(writes).toEqual([]);
+  expect(page.url()).not.toMatch(/finance|trial|nextStep|payment/);
+  const toggle = page.locator(".dj-result-updates > summary");
+  await toggle.click();
+  await expect(page.getByLabel("Work email")).toBeFocused();
+  await toggle.click();
+  await expect(page.getByLabel("Work email")).toBeHidden();
+  await expect(payment).toHaveValue("finance");
+  await payment.selectOption("service");
+  await toggle.click();
+  await page.getByLabel("Work email").fill("pack@example.test");
+  expect(writes).toEqual([]);
+  await page.getByRole("button", { name: "Get updates" }).click();
+  await expect(joined(page)).toBeVisible();
+  expect(writes.map(w => w.path)).toEqual([waitlistPath]);
+  const request = waitlistSchema.parse(writes[0].body.request);
+  expect(request.details?.preferences).toEqual({ payment: "service", nextStep: "trial" });
+  expect(request.progress).toBeUndefined();
+  expect(request.roundup).toBeUndefined();
+  expect(writes[0].body.reviewPermission).toBeUndefined();
+  expect(leaks).toEqual([]);
+  expect(analytics).toEqual([]);
+});
+
 test("without an offer the result leads to a private email request, with details available on demand", async ({ page, baseURL }, info) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -767,6 +853,9 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.locator(".dj-match-card")).toContainText("No match on Fullshift yet.");
   await expect(page.locator(".dj-watch-privacy")).toHaveText("Use a private inbox for your updates. Unsubscribe anytime.");
   await expect(page.locator(".dj-watch-updates")).not.toContainText("6 to 18 months");
+  await expect(page.getByLabel("How would you prefer to pay?")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("What would help you decide?")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Monthly limit", { exact: false })).toBeHidden();
   await expect(page.getByLabel("Work email")).toBeVisible();
   await expect(page.locator('[name="roundup"]')).not.toBeChecked();
   const action = page.locator(".dj-match-card").getByRole("button", { name: "Notify me when there’s a match" });
@@ -791,6 +880,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByRole("alert")).toContainText("try again");
   expect(writes[0].body.request).toMatchObject({ task, state: "TX", criterion: { barrier: "step", step: "Keep torn ones separate." } });
   expect(writes[0].body.request.roundup).toBeUndefined();
+  expect(writes[0].body.request.details?.preferences).toBeUndefined();
   await page.getByRole("checkbox", { name: /monthly roundup/i }).check();
   await action.click();
   await expect(joined(page)).toBeVisible();

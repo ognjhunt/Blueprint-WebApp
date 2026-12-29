@@ -13,7 +13,10 @@ describe("the questions page", () => {
     expect(screen.getByRole("region", { name: "Checking a job" })).toHaveAttribute("id", "checking");
     const sites = screen.getByRole("region", { name: "For sites" });
     expect(sites).toHaveAttribute("id", "scope");
-    expect(sites).toHaveTextContent(/Cost\s*Free for everyone\./);
+    expect(sites).toHaveTextContent(/Cost of a job check\s*Free for everyone\./);
+    expect(sites).toHaveTextContent("We’re exploring a service where you buy or finance the robot");
+    expect(sites).toHaveTextContent("service without ownership");
+    expect(sites).toHaveTextContent("doesn’t apply for financing, place an order or book a trial");
     expect(sites).toHaveTextContent(/Jobs\s*Any job someone does over and over, like moving boxes, loading a cart or sorting items\./);
     expect(sites).toHaveTextContent(/Where\s*U\.S\. sites only for now\./);
     // Launch copy (2026-11-20): no promised reply time, and no refunds link beside the only money sentence.

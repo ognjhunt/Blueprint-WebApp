@@ -400,7 +400,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 }
 
 /* The home hero's job box (Bench's `.begin`, 2026-12-11): the label, the box, the six example buttons (Bench's starters,
-   each with its drawn task) three to a row, Continue and "I deploy robots", then the "free" line. The label has the whole
+   each with its drawn task) three to a row, Check my job and the free check note. The label has the whole
    row; "U.S. sites only for now" is the last sentence of the "free" line, so neither wraps beside the other (2026-12-17).
    The box starts at Bench's height and grows with the words (`HeroJobBox`), up to six rows. */
 .hero-box { min-width: 0; }
@@ -428,7 +428,9 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .hero-starter:hover { border-color: var(--site-action); }
 .hero-starter:active { transform: translateY(1px); }
 .hero-starter .hero-starter-icon { width: 25px; height: 28px; }
-.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 13px; }
+.hero-box-row { display: flex; align-items: center; gap: 16px; margin: 20px 0 13px; }
+.hero-box-row #home-free { font-size: 15px; line-height: 1.35; text-wrap: pretty; }
+.hero-box-row .pp-button { flex: none; }
 .hero-box-row .pp-button { min-width: 156px; }
 /* "Add video" sits inside the box at its bottom left, as the Tab hint sits at its bottom right (owner, 2026-12-21: "like how
    tab to fill is bottom right"; it was first in the button row). The box keeps one line at its bottom clear for the two
@@ -489,44 +491,35 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .open-now-all:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 
-/* How it works and What you can count on (Bench's `.feature`): the heading on the left (with the switch under it), the
-   body on the right; a rule between the two sections. */
+/* Ownership, steps and trust share the same text columns. */
 .home-feature { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--site-gap); align-items: start;
   padding-block: clamp(56px, 6.7vw, 108px); }
 .home-feature + .home-feature { border-top: 1px solid var(--site-line); }
-/* The switch (Bench's `.tabs`): two tabs over a rule, the chosen one ink with a ink underline. */
-.how-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; width: fit-content; max-width: 100%; margin-top: 24px; border-bottom: 1px solid var(--site-line); }
-.how-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 48px; margin-bottom: -1px; padding: 0;
-  border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted); font: inherit; font-size: 15px; font-weight: 700;
-  line-height: 1.25; text-align: left; cursor: pointer; transition: color var(--site-speed), border-color var(--site-speed); }
-.how-tabs [role="tab"]:hover, .how-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--site-action); color: var(--site-link); }
-.how-panels { display: grid; }
-.how-panel { grid-area: 1 / 1; min-width: 0; }
-.how-panel[hidden] { display: block; visibility: hidden; }
+.home-ownership { background: var(--site-panel); border-block: 1px solid var(--site-line); }
+.home-ownership .home-feature { align-items: center; padding-block: clamp(36px, 5vw, 76px); }
+.ownership-label { border-left: 4px solid var(--site-accent); padding-left: 10px; font-size: 15px; font-weight: 700; margin-bottom: 16px; }
+.ownership-copy { font-size: clamp(17px, 1.4vw, 21px); line-height: 1.5; letter-spacing: -.015em; }
+.ownership-copy p + p { margin-top: 16px; }
+.how-intro { max-width: 33ch; margin-top: 16px; color: var(--site-muted); font-size: 17px; }
 /* The steps (Bench's `.list`): "01" in light numerals, the title, the line; a rule between them. */
 .pp-step { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }
 .pp-step:first-child { padding-top: 0; }
 .pp-step:last-child { padding-bottom: 0; border-bottom: 0; }
 .pp-step-number { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; }
 .pp-step-line { margin-top: 8px; color: var(--site-muted); }
-/* A deployment company's first step, "Apply", is the link to its application: the title in ink, underlined. */
-.how-apply { display: inline-block; padding-block: calc((46px - 1.2em) / 2); margin-block: calc((1.2em - 46px) / 2); color: var(--site-link); text-decoration: underline; text-decoration-thickness: 1px;
-  text-underline-offset: 4px; }
-.how-apply:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 /* The three points (Bench's `.trust .facts`): a title and a line each, a rule between them. */
 .home-trust .pp-card { display: block; padding: 22px 0; border-top: 1px solid var(--site-line); }
 .home-trust .pp-card:first-child { padding-top: 0; border-top: 0; }
 .pp .home-trust .pp-card h3 { font-size: var(--site-sub); line-height: 1.2; letter-spacing: -0.03em; }
 .home-trust .pp-card p { margin-top: 8px; color: var(--site-muted); }
 
-/* The closing band (Bench's `.endcap`): full-bleed ink, a white heading, a white button and an outlined one, the plate
+/* The closing band (Bench's `.endcap`): full-bleed ink, a white heading, a white button and the plate
    drawn in white at the right. It meets the footer. */
 .pp .home-end { background: var(--site-action); color: #fff; }
 .home-end-row { display: flex; align-items: center; justify-content: space-between; gap: 38px; padding-block: 44px; }
 .pp .home-end h2 { color: #fff; font-size: clamp(36px, 4vw, 65px); }
 .home-end .pp-actions { margin-top: 30px; }
 .home-end .pp-button, .minimal-site .home-end a.pp-button { border-color: var(--site-action); background: #fff; color: var(--site-link); }
-.home-end .pp-button-quiet, .minimal-site .home-end a.pp-button-quiet { border-color: #ffffff9c; background: transparent; color: #fff; }
 .home-end .pp-button:hover, .minimal-site .home-end a.pp-button:hover { border-color: var(--site-action); background: var(--site-panel); color: var(--site-link); }
 .home-end .bench-plate { --plate-sheet: var(--site-action); --plate-shade: #3a3d3b; --plate-accent: var(--site-accent); width: 30%; max-width: 320px; margin-inline: auto 6vw; color: #fff; }
 
@@ -537,7 +530,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .open-now-row { gap: 15px; }
   .open-now-meta { font-size: 13px; }
   .open-now-job, .open-now-all { font-size: 15px; }
-  .how-tabs { row-gap: 0; }
 }
 @media (max-width: 960px) {
   .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -556,7 +548,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .home-hero .pp-hero-sub { margin-top: 18px; font-size: 18px; }
   .hero-box textarea { min-height: 112px; }
   .home-feature { grid-template-columns: minmax(0, 1fr); padding-block: 44px; }
-  .how-tabs { margin-top: 18px; }
   .home-trust h2 { max-width: 10ch; }
   .home-trust h2 br, .home-end h2 br { display: none; }
   .home-end-row { flex-direction: column; align-items: flex-start; }
@@ -571,8 +562,10 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-box-describe label { font-size: 16px; }
   .hero-starter { gap: 8px; min-height: 46px; padding: 7px; font-size: 14px; }
   .hero-starter .hero-starter-icon { width: 25px; height: 25px; }
-  .hero-box-row { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 8px; margin: 15px 0 12px; }
-  .hero-box-row .pp-button { min-width: 0; gap: 6px; padding-inline: 7px; font-size: 15px; }
+  .hero-box-row { gap: 12px; margin: 15px 0 12px; }
+  .hero-box-row #home-free { font-size: 14px; }
+  .how-intro { margin-top: 12px; max-width: none; }
+  .hero-box-row .pp-button { min-width: 0; padding-inline: 16px; font-size: 15px; }
   /* A phone's box had no line to spare for "Add video": one line taller, 112 px and 23. */
   .hero-box textarea { min-height: 135px; }
   .hero-box-video-note { font-size: 14px; }
@@ -581,8 +574,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .open-now-job { grid-area: 2 / 1 / 3 / -1; font-size: 17px; }
   .open-now-all { font-size: 14px; }
   .open-now-meta { font-size: 13px; }
-  .how-tabs { gap: 0 16px; }
-  .how-tabs [role="tab"] { border-bottom-width: 2px; font-size: 14px; }
   .home-feature { gap: 24px; }
   .pp-step { grid-template-columns: 32px minmax(0, 1fr); }
   .pp-step-number { font-size: 21px; }
@@ -599,10 +590,10 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 /* The campaign has a single call to action and keeps all six examples. */
 .paid-landing .home-hero-grid { padding-top: clamp(22px, 4vw, 60px); }
 .paid-landing .pp-hero-sub { margin-top: 16px; }
-.paid-landing .hero-box-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 12px 0 8px; }
+.paid-landing .hero-box-row { margin: 12px 0 8px; }
 .paid-landing .hero-free { margin: 0; }
 
-/* Leave room for both entry points on a laptop, including during a site notice. */
+/* Keep the job check in view on a laptop, including during a site notice. */
 @media (min-width: 1080px) and (max-height: 830px) {
   .minimal-site:has(.home-hero) .bare-site-row { min-height: 68px; }
   .home-hero .home-hero-grid { padding-top: clamp(16px, 25vh - 164px, 40px); }
@@ -615,7 +606,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 }
 @media (max-width: 580px) {
   .paid-landing .hero-box textarea { min-height: 124px; }
-  .paid-landing .hero-box .pp-button { width: 100%; }
 }
 @media (max-width: 580px), (max-width: 1079px) and (max-height: 960px) {
   .minimal-site:has(.home-hero) .bare-site-row { min-height: 56px; }
@@ -651,7 +641,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .paid-landing .hero-starter { font-size: 13px; padding-inline: 6px; }
   .paid-landing .hero-box textarea { min-height: 110px; }
 }
-/* Keep the full buttons clear of the optional cookie notice, without moving them when it appears. */
+/* Keep the check button clear of the optional cookie notice. */
 @media (max-width: 580px) and (max-height: 670px) {
   .pp .home-hero h1 { font-size: 32px; }
   .home-hero .pp-hero-sub { line-height: 1.3; font-size: 15px; margin-top: 6px; }

@@ -4,14 +4,13 @@ import { test, expect } from "@playwright/test";
 
 test.beforeEach(mockExternalFonts);
 
-test("homepage explains the offer and shows both paths and a labeled example", async ({ page }) => {
+test("homepage explains managed automation and offers a check without a signup", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Could a robot handle this task?");
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   const main = page.locator("main");
-  await expect(main).toContainText("Describe one task. See what a robot could do today and what could get in the way.");
-  // The hero (2026-12-10): the description box, six example buttons, Continue and "I deploy robots".
+  await expect(main.locator("#home-summary")).toHaveText("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
   // Posting is off until both sides are ready (owner, 2026-12-21): nothing on the page offers it. The box is the check, so
   // the header has no second button for it here; the closing band has the one link.
   await expect(page.getByRole("link", { name: /^Post / })).toHaveCount(0);
@@ -19,34 +18,28 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const starts = main.getByRole("link", { name: "Check my job", exact: true });
   await expect(starts).toHaveCount(1);
   await expect(starts.first()).toHaveAttribute("href", "/post");
-  await expect(main.getByRole("link", { name: "I deploy robots" }).first()).toHaveAttribute("href", "/jobs");
+  await expect(main.locator('a[href="/jobs"]')).toHaveCount(0);
   const hero = main.locator(".pp-hero");
   await expect(hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" })).toBeVisible();
   await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button")).toHaveCount(6);
   await expect(hero.getByRole("button", { name: "Check my job" })).toBeVisible();
   await expect(main).not.toContainText("For now, jobs are shown to deployment companies only from sites in the United States.");
   const steps = main.getByRole("list", { name: "How it works for sites" }).getByRole("listitem");
-  await expect(steps).toHaveCount(3);
-  // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
-  // Owner, 2026-12-16: describe, estimate, browse.
-  await expect(steps).toContainText(["Describe your job", "See what’s possible", "Hear when a company could help"]);
-  await expect(steps.nth(0)).toContainText("Your own words. No account, no email.");
-  // The company's three steps are behind the switch (2026-12-10), with a link to the application on Find jobs.
-  await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
+  await expect(hero.locator("#home-free")).toHaveText("Free. No email needed to check.");
+  await expect(hero.locator('select, input[type="email"]')).toHaveCount(0);
+  const ownership = main.getByRole("region", { name: "You own the robot. We manage it." });
+  await expect(ownership).toBeVisible();
+  await expect(ownership).toContainText("A service we’re exploring");
+  await expect(ownership).toContainText("Prefer to pay for service only?");
+  await expect(steps).toHaveCount(4);
+  await expect(steps).toContainText(["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"]);
+  await expect(steps).toContainText(["what still needs testing", "fit your space", "installation and a trial", "coordinate repairs"]);
   await expect(main).toContainText("Add a video any time.");
-  await main.getByRole("tab", { name: "For deployment companies" }).click();
-  const companySteps = main.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem");
-  await expect(companySteps).toHaveCount(3);
-  await expect(companySteps).toContainText(["Request access", "We verify your company", "Respond to a job"]);
-  await expect(main.getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
-  await expect(main.getByText("Add a video any time.")).toBeHidden();
-  await main.getByRole("tab", { name: "For sites" }).click();
-  await expect(steps).toHaveCount(3);
-  // The header (2026-12-09): the companies' page where there is room, no "How it works"; the footer carries it too.
-  // Site audit, 2026-12-17: signed out it is "For robot providers".
+  await expect(main.getByRole("tab")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
-  await expect(page.locator("header").getByRole("link", { name: "How it works" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Robot ownership" })).toHaveAttribute("href", "#ownership");
+  await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#how-it-works");
+  await expect(header.locator('a[href="/jobs"]')).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" })).toHaveAttribute("href", "/jobs");
   // Owner, 2026-12-10: the hero's example card plays six computer-made clips, with example company answers.
   const card = main.getByRole("region", { name: "Example job" });
@@ -66,7 +59,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
   await expect(card).toContainText("Partly. Folding separated towels looks feasible.");
-  await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
+  await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|pricing calculator|vendor|integrator/);
 });
 
 test("the hero's example button fills the box and Continue opens /post with those words, not in the address", async ({ page }) => {
@@ -260,7 +253,8 @@ for (const [ad, kind, title, prompt] of [
     const html = await response!.text();
     expect(html).toContain(`data-home-example="${kind}"`);
     const summary = html.match(/id="home-summary"[^>]*>([^<]+)/)?.[1];
-    expect(summary).toMatch(/^See if a robot could .+ Free\. No email needed\.$/);
+    expect(summary).toMatch(/^See if a robot could .+ Explore how Fullshift could manage a robot you own\.$/);
+    await expect(page.locator("#home-free")).toHaveText("Free. No email needed to check.");
     expect(html.match(/class="hero-example-title">([^<]+)/)?.[1]).toBe(title);
     expect(html.match(/class="bare-example-name">([^<]+)/)?.[1]).toContain(title);
     const box = page.locator(".hero-box textarea");

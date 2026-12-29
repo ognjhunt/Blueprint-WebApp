@@ -6,13 +6,13 @@ import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
 import { SHOW_OPEN_JOBS } from "@/lib/publicJobs";
 import { OpenNowStrip } from "@/components/site/OpenNowStrip";
-import { PublicButton, PublicCards, PublicSteps } from "@/components/site/PublicParts";
+import { PublicButton, PublicCards } from "@/components/site/PublicParts";
 import { AssemblyPlate } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
 import {
-  FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
-  I_DEPLOY_ROBOTS, SITE_ACTION, POST_PATH, TRUST_CARDS,
+  HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
+  SITE_ACTION, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
 import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
@@ -29,21 +29,7 @@ function Broken({ text, before }: { text: string; before: string }) {
   return <>{text.slice(0, at).trimEnd()} <br /><Stop text={text.slice(at)} /></>;
 }
 
-/**
- * The home page (2026-12-06 redesign, hero 2026-12-10, Bench look 2026-12-11): a two-sided job board in one look. The hero
- * says who it is for and holds the description box ("What do you do, and what would you like to improve?"), six example buttons (each with its drawn task) that fill it,
- * Continue and the company's way in; the example job card beside it plays six computer-made clips (owner, 2026-12-10)
- * each with an example job
- * and the answer it would get (owner, 2026-12-28), and saying it is an example. Then the newest open job, How it works (the site's three steps or a
- * deployment company's three), three points on privacy, approval and cost, and the closing band with the two buttons again.
- * The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11). While the box has focus or holds
- * words the card stands still (site audit, 2026-12-17: "Pause motion while the user types"); see `holdMotion`.
- */
-const campaignSteps = [
-  { key: "describe", title: "Describe one job", line: "Tell us what your team handles, how often, and what makes some items harder." },
-  { key: "check", title: "See your results", line: "See what a robot arm could do today and what still needs testing at your site." },
-  { key: "updates", title: "Hear when there’s a match", line: "Leave your email and we’ll let you know when we find a team for your task." },
-];
+// Campaigns keep the task and prompt from the ad. The service and steps are the same for every visitor.
 const campaignExamples = [
   { key: "work", title: "What do you do by hand?", line: "We pick bagged shirts from shelves and pack them in mailers." },
   { key: "volume", title: "How often?", line: "We pack about 300 orders per shift." },
@@ -71,7 +57,7 @@ export default function Home() {
             <div className="home-hero-left">
               <div className="home-headline">
                 <h1 id="home-title"><Broken text={HOME_TITLE} before="handle this" /></h1>
-                <p id="home-summary" className="pp-hero-sub">{paid ? landing?.summary ?? "See what a robot could handle today. Free check. No email needed." : <>{HOME_SUB_LINE} <span id="home-free">{FREE_FOR_BOTH}</span></>}</p>
+                <p id="home-summary" className="pp-hero-sub">{landing?.summary ?? HOME_SUB_LINE}</p>
               </div>
               <HeroJobBox paid={paid} starters={landing?.starters} onTypingChange={setTyping} />
             </div>
@@ -82,11 +68,21 @@ export default function Home() {
         {/* The newest open job, read once the page is idle; its box keeps one height either way (2026-12-11). */}
         {SHOW_OPEN_JOBS && <OpenNowStrip />}
 
+        <section className="home-ownership" id="ownership" tabIndex={-1} aria-labelledby="ownership-heading">
+          <div className="home-width home-feature">
+            <div>
+              <p className="ownership-label">A service we’re exploring</p>
+              <h2 id="ownership-heading">You own the robot. <br />We manage it.</h2>
+            </div>
+            <div className="ownership-copy">
+              <p>You’d buy the equipment outright or apply for financing. Fullshift would handle setup, manage the robot’s software, monitor its work and coordinate repairs.</p>
+              <p><strong>Prefer to pay for service only?</strong> You can tell us on your results page, along with whether you’d like to test the robot on your own work first.</p>
+            </div>
+          </div>
+        </section>
+
         <div className="home-width">
-          {paid ? <section className="home-feature pp-how" id="how-it-works" aria-labelledby="how-it-works-heading">
-            <h2 id="how-it-works-heading">How it works</h2>
-            <PublicSteps steps={campaignSteps} label="How it works for sites" />
-          </section> : <HowItWorks />}
+          <HowItWorks />
 
           <section className="home-feature home-trust" id="trust" aria-labelledby="trust-heading">
             <div><h2 id="trust-heading">{paid ? "Example description" : <>What you can <br />count on</>}</h2></div>
@@ -97,10 +93,9 @@ export default function Home() {
         <section className="pp-section pp-band home-end" id="get-started" aria-labelledby="get-started-heading">
           <div className="home-width home-end-row">
             <div>
-              <h2 id="get-started-heading">{paid ? <Broken text="What does your team do every shift?" before="do every" /> : <Broken text={HOME_CLOSING_TITLE} before="or " />}</h2>
+              <h2 id="get-started-heading"><Broken text={HOME_CLOSING_TITLE} before="do every" /></h2>
               <div className="pp-actions">
                 <PublicButton href={POST_PATH}>{SITE_ACTION}</PublicButton>
-                {!paid && <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>}
               </div>
             </div>
             <AssemblyPlate />

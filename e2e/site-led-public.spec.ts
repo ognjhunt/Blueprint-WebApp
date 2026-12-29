@@ -23,7 +23,7 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
   }
 });
 
-test("both home actions are reachable without scrolling on short screens", async ({ page }) => {
+test("the check button and email reassurance are visible without scrolling on short screens", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
   for (const [width, height] of [[320, 568], [375, 800], [390, 720], [890, 720], [1280, 720], [1366, 768]]) {
     await page.setViewportSize({ width, height });
@@ -32,8 +32,7 @@ test("both home actions are reachable without scrolling on short screens", async
     await page.evaluate(() => document.fonts.ready);
     const hero = page.locator(".hero-box");
     const check = hero.getByRole("button", { name: "Check my job" });
-    const provider = hero.getByRole("link", { name: "I deploy robots" });
-    for (const action of [check, provider]) {
+    for (const action of [check, hero.locator("#home-free")]) {
       await expect(action, `${width} x ${height}`).toBeInViewport({ ratio: 1 });
       // Intersection alone misses a fixed panel covering the button.
       expect(await action.evaluate(el => {
@@ -45,19 +44,17 @@ test("both home actions are reachable without scrolling on short screens", async
 });
 
 // Also while the site-wide notice of the updated Terms sits above the page, until January 2, 2027.
-for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone both entry points are visible before scrolling, on ${now.slice(0, 10)}`, async ({ page }) => {
+for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone the check is visible before scrolling and providers can use the footer, on ${now.slice(0, 10)}`, async ({ page }) => {
   await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
   // The hero's box with its button is a site's way in; the header has no second one here while posting is off (owner,
   // 2026-12-21).
   const start = page.locator("main .pp-hero").getByRole("button", { name: "Check my job" });
-  // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
-  // 2026-12-09; it is in the footer).
-  const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();
+  const companies = page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "For robot providers" });
   await expect(page.locator(".legal-update-banner")).toHaveCount(now < "2027" ? 1 : 0);
   await expect(start).toBeInViewport({ ratio: 1 });
-  await expect(companies).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("main .pp-hero a[href='/jobs']")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.locator("main .pp-hero").getByRole("textbox").fill("Stack each sealed carton on the pallet by the dock door");
@@ -98,7 +95,7 @@ for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a s
 
 // The phone header (Bench, 2026-12-11): one row, the brand, the site's button and the menu button; the menu, a modal panel,
 // has every link. The site's steps are on the home page, a deployment company's on Find jobs.
-test("on a phone the header is one row with a menu, Find jobs is in the menu and the footer, and examples follow signup", async ({ page }) => {
+test("on a phone the menu leads with ownership and providers can use the footer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const header = page.locator("header.bare-site-head");
   // On the home page the box is the check, so the site's button is not in the header; on every other page it is.
@@ -106,7 +103,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(header.getByRole("button", { name: "Open menu" })).toBeVisible();
   await expect(header.getByRole("link", { name: "Check my job", exact: true })).toHaveCount(0);
   await page.goto("/questions");
-  await expect(header.getByRole("link", { name: "How it works" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "How it works" })).toBeHidden();
   await expect(header.getByRole("link", { name: "For robot providers" })).toBeHidden();
   await expect(header.getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
   const menuButton = header.getByRole("button", { name: "Open menu" });
@@ -126,7 +123,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(menu).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("link")).toHaveText(["Home", "For robot providers", "Check my job", "Questions"]);
+  await expect(menu.getByRole("link")).toHaveText(["Home", "Robot ownership", "How it works", "Check my job", "Questions"]);
   await expect(menu.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Escape");
@@ -166,13 +163,33 @@ test("the site page is the start form alone, on a phone too", async ({ page }) =
   }
 });
 
+test("ownership and how it works keep the job in progress on phones and desktop", async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const draft = page.locator(".hero-box textarea");
+    const words = "Pack orders and check for leaks.";
+    await draft.fill(words);
+    for (const [link, id] of [["Robot ownership", "ownership"], ["How it works", "how-it-works"]]) {
+      const menu = page.getByRole("dialog", { name: "Menu" });
+      if (width === 390) await page.getByRole("button", { name: "Open menu" }).click();
+      const nav = width === 390 ? menu : page.getByRole("navigation", { name: "Main navigation" });
+      await nav.getByRole("link", { name: link }).click();
+      await expect(menu).toBeHidden();
+      await expect(page).toHaveURL(new RegExp("#" + id + "$"));
+      await expect(page.locator("#" + id + " h2")).toBeInViewport();
+      await expect(draft).toHaveValue(words);
+    }
+  }
+});
+
 test("the public pages show how a site checks a job and how companies review jobs", async ({ page }) => {
   await page.goto("/");
   const siteSteps = page.getByRole("list", { name: "How it works for sites" });
-  await expect(siteSteps).toContainText("Describe your job");
-  // Owner, 2026-12-16 (describe, estimate, browse); the privacy promise is the first of "What you can count on".
-  await expect(siteSteps).toContainText("Your own words. No account, no email.");
-  await expect(siteSteps).toContainText("Get an email when there’s a match for your job.");
+  await expect(siteSteps).toContainText("Check your job");
+  await expect(siteSteps).toContainText("Choose the equipment");
+  await expect(siteSteps).toContainText("Try it at your site");
+  await expect(siteSteps).toContainText("Keep it running");
   await expect(page.getByRole("list", { name: "What you can count on" }))
     .toContainText("Your name and contact details go only to companies you agree to meet.");
 

@@ -7,14 +7,13 @@ import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 
 export type NavLink = { href: string; label: string };
 
-/**
- * The header's link beside the account: signed out, "For robot providers", the page with the application (site audit,
- * 2026-12-17: named for who it is for); signed in, "Find jobs", the job list. "How it works" left the header on
- * 2026-12-09 (it only jumped down the home page); on a phone the header keeps the brand, "Post a job" and the menu, and
- * the menu and the footer carry this link.
- */
+// The business journey leads public navigation. Providers still have a direct link in the footer.
+const PROVIDER_LINK = { href: FIND_JOBS_PATH, label: FOR_ROBOT_PROVIDERS_LABEL };
 export function primaryNavLinks(signedIn: boolean): NavLink[] {
-  return [signedIn ? { href: BROWSE_JOBS_PATH, label: FIND_JOBS } : { href: FIND_JOBS_PATH, label: FOR_ROBOT_PROVIDERS_LABEL }];
+  return signedIn ? [{ href: BROWSE_JOBS_PATH, label: FIND_JOBS }] : [
+    { href: "/#ownership", label: "Robot ownership" },
+    { href: "/#how-it-works", label: "How it works" },
+  ];
 }
 
 /** Signed in, every account's home: /app takes each account to its own place. A site's is its list of jobs. */
@@ -72,9 +71,10 @@ export function menuLinks(signedIn: boolean, signInHref: string | undefined, onP
 
 export function footerLinks(signedIn: boolean): NavLink[] {
   return [
-    ...primaryNavLinks(signedIn),
+    ...(signedIn ? primaryNavLinks(true) : []),
     QUESTIONS_LINK,
     { href: `${QUESTIONS_PATH}#who-we-are`, label: "About" },
+    ...(!signedIn ? [PROVIDER_LINK] : []),
     { href: "/privacy", label: "Privacy" },
     { href: "/terms", label: "Terms" },
   ];

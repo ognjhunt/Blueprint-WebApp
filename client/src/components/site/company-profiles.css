@@ -284,8 +284,10 @@
 .dj-updates .dj-chip { justify-content: center; }
 .dj-updates .dj-skip { justify-self: start; }
 .dj-updates fieldset:not([hidden]) { display: grid; gap: 16px; min-width: 0; border: 0; padding: 0; margin: 0; }
-.dj-updates summary { cursor: pointer; color: var(--site-link); text-decoration: underline; text-underline-offset: 3px; }
+.dj-updates summary:where(:not(.dj-result-button)) { cursor: pointer; color: var(--site-link); text-decoration: underline; text-underline-offset: 3px; }
 .dj-updates details { font-size: 15px; }
+.dj-updates > .dj-inline-updates { font-size: inherit; }
+.dj-update-body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .dj-preferences-fields { display: grid; gap: 14px; margin-top: 12px; }
 .dj-consent { font-size: 14px; line-height: 1.5; }
 .dj-consent p { margin: 0 0 5px; }
@@ -309,14 +311,20 @@
 .dj-updates .dj-update-address { display: grid; gap: 12px; min-width: 0; }
 .dj-watch-updates .dj-match-card .bare-input { background: var(--site-sheet); min-height: 48px; }
 .dj-match-card .dj-chip, .dj-match-body .dj-chip { gap: 9px; font-size: 16px; min-height: 50px; padding-inline: 10px; }
-@media (min-width: 600px) {
-  .dj-match-card .dj-update-address { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: end; }
+@media (min-width: 375px) {
+  .dj-match-card .dj-update-address { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: end; }
   .dj-match-card .dj-update-address .dj-chip { grid-column: 1 / -1; }
 }
 @media (max-width: 599px) {
   .dj-watch-updates .dj-match-card, .dj-match-card .dj-update-address { gap: 10px; }
   .dj-match-card fieldset:not([hidden]) { gap: 12px; }
   .dj-match-card p { line-height: 1.38; }
+}
+@media (min-width: 375px) and (max-width: 599px) {
+  .dj-match-card .dj-update-address label { min-width: 0; }
+  .dj-match-card .dj-update-address .bare-input { padding-inline: 9px; }
+  .dj-match-card .dj-city span { position: absolute; clip-path: inset(50%); }
+  .dj-match-card .dj-city::first-letter { text-transform: uppercase; }
 }
 .dj-match-card .bench-ic { width: 20px; height: 20px; flex: none; }
 .dj-match-card .dj-watch-privacy { text-align: center; font-size: 14px; color: var(--site-muted); }
@@ -353,7 +361,45 @@
   .dj-match-card .dj-chip { font-size: 15px; }
 }
 
-/* Optional planning stays inside the private matching form. */
+/* Shared result actions and the disclosure around the private email form. */
+.dj-result-edit, .dj-result-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: none; border: 0; padding: 0; min-height: 44px; color: var(--site-ink); cursor: pointer;
+  font: inherit; font-size: 15px; font-weight: 650;
+}
+.dj-result-edit:hover, .dj-result-secondary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.dj-result-nav .bench-ic, .dj-result-button .bench-ic, .dj-result-secondary .bench-ic { width: 18px; height: 18px; flex: none; }
+.dj-result-button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 10px 16px; font-weight: 700; color: var(--site-sheet); background: var(--site-action); border-radius: var(--site-radius); cursor: pointer; list-style: none; text-align: center; }
+.dj-result-button:hover { opacity: .9; }
+.dj-result-button::-webkit-details-marker, .dj-result-secondary::-webkit-details-marker { display: none; }
+.dj-result-secondary { display: flex; list-style: none; min-height: 60px; }
+.dj-expanded-label, .dj-result-updates[open] > summary > span:not(.dj-expanded-label) { display: none; }
+.dj-result-updates[open] > summary {
+  justify-content: flex-start; gap: 8px; min-height: 44px; padding: 0; font-size: 18px;
+  background: transparent; color: var(--site-ink); font-weight: 700;
+}
+.dj-result-updates[open] .dj-expanded-label { display: inline; }
+.dj-result-updates[open] > summary::after { content: "−"; margin-left: auto; font-size: 22px; }
+.dj-updates.dj-result-signup { padding: 0; border: 0; background: transparent; gap: 0; }
+.dj-result-signup > fieldset:not([hidden]) { gap: 6px; }
+.dj-result-updates[open] .dj-update-body { margin-block: 10px; }
+.dj-result-updates[open] .dj-consent p { margin-top: 10px; }
+.dj-result-updates:has(> .dj-result-button) { padding-top: 12px; }
+
+/* Two optional choices on the result. Longer questions stay under the job details. */
+.dj-interest { min-width: 0; display: grid; gap: 7px; container-type: inline-size; }
+.dj-interest-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; font-size: 16px; font-weight: 650; }
+.dj-interest small, .dj-interest-note { font-size: 14px; line-height: 1.4; color: var(--site-muted); font-weight: 400; }
+.dj-interest-pair { display: grid; gap: 10px; grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); }
+.dj-interest-pair > div { min-width: 0; }
+.dj-interest .dj-interest-pair .bare-select {
+  min-width: 0; max-width: 100%; margin: 0; min-height: 46px; padding: 9px 27px 9px 10px; cursor: pointer;
+  background-position: calc(100% - 15px) 50%, calc(100% - 9px) 50%;
+}
+@container (max-width: 310px) {
+  .dj-interest-pair { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
 .dj-planning, .dj-planning details > div, .dj-planning label {
   display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr);
 }

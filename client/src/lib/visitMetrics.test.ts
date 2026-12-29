@@ -291,7 +291,7 @@ it("has no link of its own that stops measurement of the page it opens", () => {
 it("keeps measuring at the site's own named sections and at no other fragment", () => {
   saveChoices({ ...declined, analytics: true });
   stop = installVisitMetrics();
-  for (const [link, page] of [["/#main-content", "home"], ["/#how-it-works", "home"], ["/post#main-content", "post"],
+  for (const [link, page] of [["/#main-content", "home"], ["/#how-it-works", "home"], ["/#ownership", "home"], ["/post#main-content", "post"],
     ["/questions#who-we-are", "questions"], ["/beta#checking", "beta"], ["/jobs#partner-application", "jobs"],
     ["/jobs?claim=ultra#partner-application", "jobs"], ["/jobs#sample-job", "jobs"], ["/companies#cd-not-joined-title", "companies"]]) {
     navigate(link);

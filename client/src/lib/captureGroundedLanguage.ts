@@ -6,7 +6,9 @@ import { EVERYDAY_ANSWERS, FIRST_LOOK_WHEN_READY, HOME_SEO_DESCRIPTION } from ".
 export const CHECK_SUMMARY = "A site in the United States describes one repetitive job and checks privately whether a robot could do it. "
   + "Checking needs no account or email, and companies cannot see a check. The answer draws on published examples of similar work; "
   + "it is not a test at the site and never certifies performance or safety. A site can ask for a private email when a company could help. "
-  + "Sites cannot post a job yet. Companies that deploy robots can request access, and Fullshift approves each one. Free for everyone.";
+  + "Fullshift is exploring a service where a business buys or finances a robot and Fullshift sets it up, monitors its work and coordinates repairs. "
+  + "Sharing equipment preferences and interest in a trial is optional. It does not book a trial or authorize a purchase. "
+  + "Sites cannot post a job yet. Companies that deploy robots can request access, and Fullshift approves each one. The job check is free.";
 
 export const captureGroundedPublicCopy = {
   // Read where it is used: simulation is switched off (owner, 2026-12-24), and a test can turn it on.

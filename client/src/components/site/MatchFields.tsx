@@ -67,8 +67,8 @@ function Group({ title, summary, children }: { title: string; summary?: string; 
   </details>;
 }
 
-export function MatchFields({ watch, suggested, stateField, consent, busy, editing, savedDetails, defaultExpanded }: {
-  watch: Watch; suggested?: Criterion; stateField: ReactNode; consent: ReactNode; busy: boolean; editing: boolean; savedDetails?: MatchDetails; defaultExpanded?: boolean;
+export function MatchFields({ watch, suggested, stateField, consent, busy, editing, savedDetails, defaultExpanded, planning }: {
+  planning?: ReactNode; watch: Watch; suggested?: Criterion; stateField: ReactNode; consent: ReactNode; busy: boolean; editing: boolean; savedDetails?: MatchDetails; defaultExpanded?: boolean;
 }) {
   const [hours, setHours] = useState(String(watch.teamHours && watch.teamHours <= 1_000_000 &&
     (!watch.people || watch.teamHours <= watch.people * 168) ? watch.teamHours : ""));
@@ -85,11 +85,11 @@ export function MatchFields({ watch, suggested, stateField, consent, busy, editi
   const buttonLabel = editing ? (busy ? "Saving…" : "Save details") : (busy ? "Joining…" : MATCH_BUTTON);
   const maxHours = Number(people) > 0 ? Math.min(1000000, Number(people) * 168) : 1000000;
   return <details className="dj-match-fields dj-preferences" open={defaultExpanded}>
-    <summary><span>Improve your match<small>What you need to see first, equipment and budget</small></span>
+    <summary><span>Improve your match<small>Budget, robot hours and job details</small></span>
       <Plus aria-hidden="true" /><Minus aria-hidden="true" /></summary>
     <div className="dj-match-body">
       <p>Optional details help Fullshift staff find a better match.</p>
-      <DeploymentFields initial={savedDetails?.preferences ?? watch.preferences} />
+      {planning ?? <DeploymentFields initial={savedDetails?.preferences ?? watch.preferences} />}
       <label>How are you involved in this job?
         <select className="bare-select" name="role" defaultValue={savedDetails?.role}>
           <option value="">Choose a role (optional)</option>{options(jobRoles)}

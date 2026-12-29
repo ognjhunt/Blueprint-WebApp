@@ -1957,8 +1957,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <ResultHeading headline={headline} kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
             {/* Before the picture, so it is on a phone's first screen. */}
             {exampleResult && <button type="button" className="dj-result-button dj-check-own" disabled={!ready} onClick={checkOwnJob}>{CHECK_MY_OWN_JOB}</button>}
-            {/* No clip shows sorting returns into bins; the parcel clip is a different job, so that example has no picture. */}
-            {exampleOnly && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
+            {exampleOnly && !exampleResult && <StarterVisual kind={kind} poster={starter?.poster} />}
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
@@ -2264,16 +2263,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {offerView}
           </section>}
-          <details hidden={compact && !exampleResult && !broadOnly && showListings && offers.status === "loading"} className={directUpdates ? "dj-watch-updates" : compact ? "dj-result-updates" : "dj-inline-updates"}
-            open={!compact || directUpdates || undefined} onToggle={event => {
-              if (compact && !directUpdates && event.currentTarget.open) measure("signup_opened");
-              if (compact && !directUpdates && event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name="email"]:enabled')?.focus();
-            }}>
-            <summary hidden={directUpdates} className={hasOffers || exampleResult ? "dj-result-secondary" : "dj-result-button"}>
-              <LineIcon name="mail" /><span>{hasOffers && !exampleResult ? "Email me about new matches" : "Email me when there’s a match"}</span>
-              {compact && <span className="dj-expanded-label">Email updates</span>}
-            </summary>
+          <div hidden={compact && !exampleResult && !broadOnly && showListings && offers.status === "loading"}
+            className={directUpdates ? "dj-watch-updates" : undefined}>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} preferences={sameJob ? review?.preferences : undefined} task={inlineTask} suggested={suggestedCondition}
+              emailToggle={compact && !directUpdates ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
               invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ?
                 { match, benefit: review?.benefit, clause: directUpdates ? review?.invitation : undefined } : undefined}
               watch={directUpdates ? {
@@ -2283,11 +2276,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 people: staff, teamHours: staff && hours ? staff * hours : undefined,
                 pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
               } : undefined} />
-          </details>
-          {/* An example's offers follow its two buttons. */}
+          </div>
+          {/* The example’s main action stays focused on checking the visitor’s own job. */}
           {exampleResult && offerView}
+          {/* The parcel clip does not illustrate sorting returns. */}
           {compact ? <>
-            {!directUpdates && !hasOffers && <div className="dj-result-private">
+            {exampleResult && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
+            {!exampleResult && !directUpdates && !hasOffers && <div className="dj-result-private">
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private.{POSTING_OPEN && " Nothing gets posted."}{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}

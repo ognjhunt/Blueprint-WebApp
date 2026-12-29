@@ -1,4 +1,4 @@
-import { DeploymentFields, deploymentFields } from "./DeploymentFields";
+import { deploymentFields, useDeploymentFields } from "./DeploymentFields";
 import type { Preferences } from "@/lib/deploymentPreferences";
 import { useMeasuredView } from "@/lib/useMeasuredView";
 import { linkStep } from "@/lib/linkActivity";
@@ -44,6 +44,7 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 }
 
 type TaskUpdatesProps = {
+  emailToggle?: "example" | "offers" | "match";
   preferences?: Preferences;
   invitation?: { match: string; benefit?: string; clause?: string };
   route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean;
@@ -64,7 +65,7 @@ export function TaskUpdates(props: TaskUpdatesProps) {
     release={() => setBinding(current => current.revision === binding.revision ? { revision: current.revision } : current)} />;
 }
 
-function WaitlistForm({ preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
+function WaitlistForm({ emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
@@ -107,6 +108,8 @@ function WaitlistForm({ preferences, bind, release, task, route, compact, watch,
   // The suggestions belong to the reviewed text, never a replacement job.
   const plan = !omit && brief === task.task ? preferences : undefined;
   const formWatch = edit?.watch ?? (watch && { ...watch, preferences: plan });
+  const { interest, details: planning, pending } = useDeploymentFields(formWatch?.preferences ?? plan);
+  const pendingDetails = pending.some(key => !compact || (key !== "nextStep" && key !== "payment"));
   const [ad, setAd] = useState<string>();
   useEffect(() => {
     if (done) return;
@@ -227,7 +230,7 @@ function WaitlistForm({ preferences, bind, release, task, route, compact, watch,
       setBusy(false);
     }
   }
-  const cityField = <label>Job site city (optional)
+  const cityField = <label className="dj-city"><span>Job site </span>city (optional)
     <input className="bare-input" name="city" value={city} onChange={e => setCity(e.target.value)}
       autoComplete="off" autoCapitalize="words" maxLength={CITY_MAX} />
   </label>;
@@ -298,7 +301,8 @@ function WaitlistForm({ preferences, bind, release, task, route, compact, watch,
           </select>}
         </div>}
         {knownState && stateField}
-        <DeploymentFields initial={plan} />
+        {!compact && interest}
+        {planning}
       </div>
     </details>
   </>;
@@ -336,12 +340,8 @@ function WaitlistForm({ preferences, bind, release, task, route, compact, watch,
     } finally { setBusy(false); }
   }
   if (withdrawn) return <p role="status">Your new request was deleted.</p>;
-  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onChange={() => setSaved(false)}
-    onInvalid={event => {
-      measure("validation_failed");
-      openInvalidSections(event);
-    }} autoComplete="off" method="post">
-    <div className={watch ? "dj-match-card" : "contents"}>
+  const addressForm = (
+    <div className={watch ? "dj-match-card" : "dj-update-body"}>
       <h3 id="updates-title" className={compact && !watch && !done ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
         {done ? "Thanks for your request!" : watch ? MATCH_INVITE : compact ? "Private updates" : "Email me when there’s a match"}
       </h3>
@@ -358,7 +358,10 @@ function WaitlistForm({ preferences, bind, release, task, route, compact, watch,
         <fieldset disabled={busy}>
           {!compact && taskFields}
           {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
-          {!!plan?.fromDescription?.length && <p data-measure-ignore="">We’ll save suggested answers from your description privately. You can review or clear them under {watch ? "Improve your match" : compact ? "Edit job details" : "your optional details"}.</p>}
+          {watch && compact && interest}
+          {pendingDetails && <small className="dj-interest-note" data-measure-ignore="">
+            We’ll save suggested details with your request. Review them under {watch ? "Improve your match" : compact ? "Edit job details" : "your optional details"}.
+          </small>}
           <div className="dj-update-address">
             <label>Work email
               <input ref={emailField} onInput={() => {
@@ -387,9 +390,33 @@ function WaitlistForm({ preferences, bind, release, task, route, compact, watch,
         {error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
       </>}
     </div>
+  );
+  return <form className={emailToggle ? "dj-updates dj-result-signup" : "dj-updates"} aria-labelledby="updates-title"
+    onSubmit={submit} onChange={() => setSaved(false)}
+    onInvalid={event => {
+      measure("validation_failed");
+      openInvalidSections(event);
+    }} autoComplete="off" method="post">
+    {compact && !watch && !done && <fieldset disabled={busy}>
+      {interest}
+      <small className="dj-interest-note">Saved privately only if you request email updates.</small>
+    </fieldset>}
+    {/* Keep the address and consent controls mounted through edits and retries. */}
+    <details className={emailToggle ? "dj-result-updates" : "dj-inline-updates"} open={!emailToggle || undefined} onToggle={event => {
+      if (emailToggle && event.currentTarget.open && !done) {
+        measure("signup_opened");
+        emailField.current?.focus();
+      }
+    }}>
+      <summary hidden={!emailToggle} className={emailToggle && (emailToggle === "match" ? "dj-result-button" : "dj-result-secondary")}>
+        <LineIcon name="mail" /><span>{emailToggle === "offers" ? "Email me about new matches" : "Email me when there’s a match"}</span>
+        <span className="dj-expanded-label">Email updates</span>
+      </summary>
+      {addressForm}
+    </details>
     {formWatch && (!done || edit) && <fieldset disabled={busy}>
       <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
-        consent={consent} busy={busy} editing={done} />
+        consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
       {saved && <p role="status">Your matching details are saved.</p>}
     </fieldset>}
