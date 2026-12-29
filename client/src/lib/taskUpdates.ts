@@ -36,8 +36,8 @@ export function jobHeadline(advice?: JobAdvice, exceedsCapacity = false) {
 export const MATCH_BUTTON = "Email me when a setup fits";
 export const MATCH_INVITE = "Get updates on this job";
 // With a setup we can deploy (deployableSetups.ts). The signup notice already covers questions about the job.
-export const SETUP_INVITE = "Could this work at your site?";
-export const SETUP_LINE = "We’ll email you to review your job, check what might differ at your site and work out a full price. No purchase commitment.";
+export const SETUP_INVITE = "Get your personalized deployment plan";
+export const SETUP_LINE = "We’ll email you to check your daily volume and what work stays with your team. Then we’ll estimate the number of stations, installed cost and payback for your site. No purchase commitment.";
 export const SETUP_BUTTON = "Request a deployment review";
 // Who receives the setup and where it goes, asked once somebody has asked about it. The one place where a private request
 // may hold a name, a phone and a street address, so it has its own permission, saved with the answers.

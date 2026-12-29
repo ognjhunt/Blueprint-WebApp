@@ -1,4 +1,11 @@
-import { useRef, useState } from "react";
+import {
+  dailyHours,
+  requiredActiveHours,
+  type Schedule,
+  type ProductionRun,
+  type projectSchedule,
+} from "@/lib/jobSavings";
+import { useState } from "react";
 import { activeRate, businessCase, paybackMonths, type Economics } from "@/lib/managedContract";
 
 const money = (n: number | null) =>
@@ -65,26 +72,30 @@ export function costError(e: Economics) {
     return "Choose a whole number of months from 1 to 600.";
 }
 
-// A separate illustration, never copied to a private job or a real quote.
-const example = {
-  monthlyLaborHours: 100,
-  hourlyCost: 25,
-  avoidedHours: 40,
-  activeHours: 40,
-  management: 300,
-  upkeep: 80,
-  extraContribution: 0,
-  months: 12,
-} satisfies Economics;
+type Projection = ReturnType<typeof projectSchedule>;
+const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const dollars = (n: number) => money(Math.round(n));
+const roundUp = (n: number) => Math.ceil(n * 10 - 1e-9) / 10;
+const periodName = { hour: "hour", shift: "shift", day: "day", week: "week" };
 
-function MonthlySummary({ values, estimate, remaining, total, sample }: {
-  values: Economics;
-  estimate: ReturnType<typeof businessCase>;
-  remaining: number | null;
-  total: number | null;
-  sample: boolean;
+function MonthlySummary({
+  schedule: s,
+  estimate,
+  run,
+}: {
+  schedule: Schedule;
+  estimate: Projection;
+  run: ProductionRun;
 }) {
-  const { labor, fees, monthly } = estimate;
+  const { coverage, time, scenario, values } = estimate;
+  if (!coverage) return null;
+  const { demand, covered, split, active } = coverage;
+  const { labor, recurring, monthly, avoided } = scenario;
+  const paired = !s.growth && s.staffing === "oneForOne";
+  const breakEvenHours = paired ? requiredActiveHours(values) : scenario.breakEvenHours;
+  const conditional = values.avoidedHours === null || s.staffing === "oneForOne";
+  const total =
+    labor !== null && recurring !== null && scenario.avoided !== null ? labor - scenario.avoided + recurring : null;
   const peak = Math.max(1, labor ?? 0, total ?? 0);
   const row = (label: string, value: number) => (
     <div className="ro-cost-line">
@@ -92,261 +103,391 @@ function MonthlySummary({ values, estimate, remaining, total, sample }: {
       <span className="ro-track" aria-hidden>
         <i style={{ width: (value / peak) * 100 + "%" }} />
       </span>
-      <strong>{money(value)}</strong>
+      <strong>{dollars(value)}</strong>
     </div>
   );
+  const payroll = !s.growth && s.staffing === "unchanged";
   return (
-    <div className="ro-month" aria-live="polite" aria-atomic="true">
-      <div className="ro-total">
-        <span>{sample ? "Example month" : "Your monthly estimate"}</span>
-        {monthly !== null && (
-          <strong className={monthly < 0 ? "ro-negative" : ""}>
-            {monthly === 0
-              ? "Break-even"
-              : money(Math.abs(monthly)) +
-                (monthly < 0 ? " more" : values.extraContribution ? " net benefit" : " saved")}
-          </strong>
-        )}
-      </div>
-      {labor !== null && row("Labor today", labor)}
-      {total !== null && row("Labor + robot", total)}
-      {monthly !== null ? (
-        <p>
-          {remaining !== null && `Remaining labor at ${money(values.hourlyCost)}/hour costs ${money(remaining)}. `}
-          Fullshift costs {money(fees)} and upkeep costs {money(values.upkeep)}. Equipment and financing are separate.
-          {!!values.extraContribution &&
-            ` Net benefit also includes ${money(values.extraContribution)} from extra orders.`}
-        </p>
-      ) : (
-        <p>
-          {fees !== null ? `Fullshift costs ${money(fees)} a month at this usage. ` : ""}
-          To calculate savings, enter paid hours, labor rate, hours saved, active robot time and upkeep.
-        </p>
+    <div aria-live="polite" aria-atomic="true" className="ro-projection">
+      <p className={covered < demand ? "ro-warning" : undefined}>
+        One station could handle about{" "}
+        <strong>
+          {count(covered)} of {count(demand)} {run.unit} a day
+        </strong>
+        .
+        {covered < demand &&
+          (s.growth
+            ? " We only compare the volume this station can handle."
+            : " Your team would still handle the rest.")}
+        {!time && <> That’s about {count(active)} active robot hours per day.</>}
+      </p>
+      {time && (
+        <div className="ro-month">
+          <div className="ro-total">
+            <span>{s.growth ? "Extra labor equivalent each month" : "Monthly team time freed"}</span>
+            <strong>{count(time.freed)} hours</strong>
+          </div>
+          {s.growth ? (
+            <>
+              <p>
+                One active robot hour stands in for one hour of additional labor. Your current payroll stays the same.
+              </p>
+              {time.help > 0 && (
+                <p>
+                  Allow {count(time.help)} hours a month for {s.attended ? "supervision" : "resets"}.
+                  {s.payForHelp
+                    ? " We’ve included this extra labor at your hourly rate."
+                    : " We assume your team can cover this within existing shifts."}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p>
+                Of {count(time.team)} team hours today, about {count(time.remaining)} would remain for{" "}
+                {time.uncovered > 0 ? "uncovered work, " : ""}supervision and handling.
+              </p>
+              {s.staffing === "oneForOne" && (
+                <p>We assume one active robot hour replaces one paid hour, up to the work your team can hand off.</p>
+              )}
+              {payroll && <p>Moving people to other work keeps payroll the same. We’ve counted zero labor savings.</p>}
+              {values.avoidedHours === null && <p>The figures below assume every freed hour cuts paid time.</p>}
+              {s.staffing === "overtime" && values.avoidedHours !== null && (
+                <p>Only {count(values.avoidedHours)} hours of overtime count toward savings at the rate you entered.</p>
+              )}
+            </>
+          )}
+          {monthly !== null && (
+            <div className="ro-total ro-net">
+              <span>
+                {s.growth
+                  ? "Monthly difference vs. hiring"
+                  : conditional && monthly > 0
+                    ? "Estimated monthly savings"
+                    : "Monthly impact"}
+              </span>
+              <strong className={monthly < 0 ? "ro-negative" : ""}>
+                {Math.abs(monthly) < 0.5
+                  ? "Break-even"
+                  : dollars(Math.abs(monthly)) +
+                    (monthly < 0 ? " more" : s.growth ? " less" : s.extra ? " net benefit" : " saved")}
+              </strong>
+            </div>
+          )}
+          {labor !== null && row(s.growth ? "Extra labor" : "Labor today", labor)}
+          {total !== null && row(s.growth ? "With robot" : "Labor + robot", total)}
+          {recurring !== null && (
+            <p>
+              {!s.growth && avoided !== null && avoided > 0 && <>{dollars(avoided)} in avoided labor less </>}
+              {dollars(recurring)} a month to run the station, before equipment and financing.
+              {!s.growth && breakEvenHours !== null && (
+                <>
+                  {" "}
+                  Break-even takes{" "}
+                  <strong>
+                    {roundUp(breakEvenHours)} {paired ? "active hours" : "paid hours saved"}
+                  </strong>{" "}
+                  a month{values.extraContribution ? " after extra orders" : ""}.
+                </>
+              )}
+              {!!values.extraContribution && (
+                <> Net benefit includes {money(values.extraContribution)} in additional profit.</>
+              )}
+            </p>
+          )}
+          {s.wage === null && !payroll && <p>Add your labor cost to see the dollar impact.</p>}
+        </div>
       )}
+      {!s.growth && split && !s.attended && (
+        <small>
+          We allow {count(split.cycleSeconds - split.activeSeconds)} seconds of staff time between attempts, like the
+          test. Short gaps may be hard to turn into payroll savings.
+        </small>
+      )}
+      {!s.growth && s.attended && <small>We allow one person to stay with the station during production.</small>}
     </div>
   );
 }
 
 export function RobotEconomics({
-  value,
-  onChange,
-  availableWeekly,
-  localOnly = false,
-  matched = false,
+  schedule: s,
+  set,
+  estimate,
+  run,
   range,
+  localOnly = false,
 }: {
-  availableWeekly?: number;
-  localOnly?: boolean;
-  matched?: boolean;
-  /** Listed hardware plus the published low/high allowances for the paired tray station. */
+  schedule: Schedule;
+  set: (s: Schedule) => void;
+  estimate: Projection;
+  run?: ProductionRun;
   range?: readonly [number, number];
-  value: Economics;
-  onChange: (value: Economics) => void;
+  localOnly?: boolean;
 }) {
-  const [exampleHours, setExampleHours] = useState(example.avoidedHours);
-  const [sample, showSample] = useState(
-    () =>
-      value.monthlyLaborHours === null &&
-      value.hourlyCost === null &&
-      value.avoidedHours === null &&
-      value.activeHours === null &&
-      !availableWeekly,
-  );
-  const previewOnly = !range && !matched && sample;
-  const firstField = useRef<HTMLDivElement>(null);
-  const e = sample ? { ...example, avoidedHours: exampleHours } : value;
   const [hasQuote, quoteReady] = useState(false);
   const [installed, quote] = useState<number | null>(null);
-  const error =
-    costError(e) ||
-    (range && e.activeHours !== null && e.activeHours > 4 * 31
-      ? "This setup is limited to four hours a day. Even a 31-day month allows only 124 hours."
-      : undefined);
-  const estimate = businessCase(e, !sample && hasQuote && installed && installed <= 1e9 ? installed : undefined);
-  const amount = (
-    key: keyof Economics,
-    label: string,
-    help?: string,
-    props?: { min?: number; max?: number; integer?: boolean },
-  ) => <Quantity label={label} value={e[key]} set={(n) => onChange({ ...e, [key]: n })} help={help} {...props} />;
-  const remaining = estimate.labor !== null && estimate.avoided !== null ? estimate.labor - estimate.avoided : null;
-  const needs = estimate.breakEvenHours;
-  const totalCost = remaining !== null && estimate.recurring !== null ? remaining + estimate.recurring : null;
+  const { coverage, time, values, scenario, error } = estimate;
+  const { monthly, labor, fees, inference } = scenario;
+  const valid = hasQuote && installed && installed > 0 && installed <= 1e9 ? installed : null;
+  const budget = hasQuote ? (valid ? [valid, valid] : null) : range;
+  const payback = !error && time && monthly !== null ? budget : null;
+  const paired = !s.growth && s.staffing === "oneForOne";
+  const target = (price: number) =>
+    paired ? requiredActiveHours(values, price) : businessCase(values, price).targetHours;
+  const lowHours = payback ? target(payback[0]) : null;
+  const highHours = payback ? target(payback[1]) : null;
+  const output = s.growth ? s.additional : s.volume;
+  const frequency = s.growth ? s.additionalPeriod : s.period;
+  const [givenOutput] = useState(s.volume !== null);
+  const [givenSchedule] = useState(!!(s.days && s.people && dailyHours(s) && s.wage));
+  const conditional = values.avoidedHours === null || s.staffing === "oneForOne";
+  const update = (patch: Partial<Schedule>) => set({ ...s, ...patch });
+  const hours = dailyHours(s);
+  const unit = run?.unit ?? "units";
+  const outputLabel = unit[0].toUpperCase() + unit.slice(1);
+  const volume = run && (
+    <div className="fr-grid">
+      <Quantity
+        label={(s.growth ? "Extra " + unit : outputLabel) + " per " + periodName[frequency]}
+        min={0.01}
+        value={output}
+        set={(n) => update(s.growth ? { additional: n } : { volume: n, fromTarget: false })}
+      />
+      <label className="fr-field">
+        <span>How work arrives</span>
+        <select
+          value={frequency}
+          onChange={(event) => {
+            const period = event.target.value as Schedule["period"];
+            update(
+              s.growth ? { additionalPeriod: period, additional: null } : { period, volume: null, fromTarget: false },
+            );
+          }}
+        >
+          <option value="hour">Steady hourly pace</option>
+          <option value="day">Daily batch</option>
+          <option value="shift">One shift a day</option>
+          <option value="week">Weekly total</option>
+        </select>
+      </label>
+      <small className="ro-wide">
+        {frequency === "week"
+          ? "We spread the total evenly over your workdays."
+          : frequency === "hour"
+            ? "We assume work arrives throughout the day."
+            : "We assume the full batch is ready at the start of the day."}{" "}
+        The test reached about {count(run.unitsPerHour)} good {unit} per hour.
+      </small>
+    </div>
+  );
+  const scheduleFields = (
+    <div className="fr-grid">
+      <Quantity
+        label={s.growth ? "Hours available per day" : "Hours on this task per day"}
+        value={hours}
+        min={0.01}
+        max={24}
+        set={(n) => update({ hours: n, weekly: null, fromShift: false })}
+      />
+      <Quantity label="Days per week" integer min={1} max={7} value={s.days} set={(n) => update({ days: n })} />
+      {s.weekly && (
+        <small className="ro-wide">Using your {s.weekly} hours per week, divided evenly across workdays.</small>
+      )}
+      {s.fromShift && (
+        <small className="ro-wide">We started with one shift a day. Adjust the hours to count just this task.</small>
+      )}
+      {!s.growth && (
+        <Quantity
+          label="People doing it together"
+          value={s.people}
+          min={1}
+          max={1000}
+          integer
+          set={(n) => update({ people: n })}
+        />
+      )}
+      <Quantity
+        label={s.growth ? "Cost of extra labor per hour ($)" : "Labor cost per hour ($)"}
+        value={s.wage}
+        min={0.01}
+        max={10000}
+        set={(n) => update({ wage: n })}
+      />
+    </div>
+  );
   return (
     <>
       <section className="fr-section ro-economics" aria-labelledby="fr-case-title">
         <h2 tabIndex={-1} id="fr-case-title">
-          How much could you save?
+          {run
+            ? s.growth
+              ? "What would extra help cost?"
+              : "How much could you save?"
+            : "What does this work cost today?"}
         </h2>
-        {previewOnly && (
-          <p>
-            We can’t estimate savings for this job yet. To see what a future setup would need to save, compare your
-            labor cost with Fullshift’s fees.
-          </p>
+        {run && (
+          <div className="ro-toggle" role="group" aria-label="Compare your options">
+            <button type="button" aria-pressed={!s.growth} onClick={() => update({ growth: false })}>
+              Cut labor costs
+            </button>
+            <button type="button" aria-pressed={s.growth} onClick={() => update({ growth: true })}>
+              Add capacity
+            </button>
+          </div>
         )}
-        {!sample && (
-          <>
-            <p>
-              Use one month of work.{" "}
-              {localOnly ? "These figures stay in this browser." : "Numbers stay here unless you choose to share them."}
-            </p>
-            {!!availableWeekly && (
-              <p>
-                You mentioned {availableWeekly} available hours a week. Only count the time the robot actually works.
-              </p>
-            )}
-            <div className="fr-grid" ref={firstField}>
-              {amount("monthlyLaborHours", "Paid team hours today", "Everyone doing this task, combined.")}
-              {amount("hourlyCost", "Labor cost per hour ($)", "Include payroll taxes and benefits.")}
-              {amount(
-                "avoidedHours",
-                "Paid hours you’d actually save",
-                "Keep loading, resets and checks. Use zero for reassigned time.",
-              )}
-              {amount("activeHours", "Hours the robot would work", "Exclude setup, waiting and downtime.", {
-                max: 744,
-              })}
-              {amount("upkeep", "Upkeep and other costs ($)", "Power, supplies, repairs and insurance.")}
-              {amount("management", "Station management ($)", "Example $300. Enter $100–$500, or zero if included.")}
-            </div>
-            <details className="fr-expand">
-              <summary>Payback target and extra orders</summary>
-              <div className="fr-grid">
-                {amount("months", "Target payback (months)", "12 is an example.", { min: 1, max: 600, integer: true })}
-                {amount(
-                  "extraContribution",
-                  "Profit from extra orders ($)",
-                  "Only orders you could actually ship, net of costs. Don’t count the same labor twice.",
-                )}
-              </div>
+        {run && s.growth ? (
+          <p>Compare one station with hiring extra help. Enter only the additional work you need.</p>
+        ) : run ? (
+          !givenSchedule && (
+            <p>Tell us about a typical day. We’ll use the robot test to estimate how much time you could free up.</p>
+          )
+        ) : (
+          <p>We need a matching robot test to estimate time saved. You can still check your current labor cost.</p>
+        )}
+        {run &&
+          (givenOutput && !s.growth ? (
+            <details className="fr-expand ro-basis">
+              <summary>
+                {s.fromTarget ? "Using your target" : "Team output"} · {s.volume ? count(s.volume) : "?"} {unit} per{" "}
+                {s.period} · Edit
+              </summary>
+              {volume}
             </details>
+          ) : (
+            volume
+          ))}
+        {run && !s.growth && s.fromTarget && (
+          <small>We assume your team handles this volume today. Adjust it if your current workload differs.</small>
+        )}
+        {!!s.availableWeekly && (
+          <small>
+            You mentioned {s.availableWeekly} available hours a week. Only count the time available for this task.
+          </small>
+        )}
+        {givenSchedule && !s.growth ? (
+          <details className="fr-expand">
+            <summary>
+              {s.people ?? "?"} on the task · {hours ? count(hours) : "?"} h/day · {s.days ?? "?"} days/week ·{" "}
+              {money(s.wage)}/h · Edit
+            </summary>
+            {scheduleFields}
+          </details>
+        ) : (
+          scheduleFields
+        )}
+        <small>
+          Use the hourly cost per person, including benefits if known.{" "}
+          {localOnly
+            ? "Your answers stay in this browser."
+            : "These figures stay here unless you choose to share them."}
+        </small>
+        {run && (time || error) && !s.growth && (
+          <>
+            <label className="fr-field">
+              <span>What would change for your team?</span>
+              <select
+                value={s.staffing}
+                onChange={(event) => update({ staffing: event.target.value as Schedule["staffing"] })}
+              >
+                <option value="oneForOne">One paid hour per active robot hour</option>
+                <option value="unknown">I’m not sure yet</option>
+                <option value="unchanged">Reassign people at the same pay</option>
+                <option value="overtime">Reduce overtime</option>
+                <option value="flexible">Cut paid shifts or temporary labor</option>
+              </select>
+            </label>
+            {s.staffing === "overtime" && (
+              <Quantity
+                label="Monthly overtime on this task (hours)"
+                value={s.overtime}
+                set={(n) => update({ overtime: n })}
+                help="Use your overtime rate above. Leave this blank for an upper estimate."
+              />
+            )}
           </>
         )}
-        {previewOnly ? (
-          <p className="ro-fee-line">
-            For example, {e.activeHours} active hours at {money(activeRate)} plus {money(e.management)} for management
-            costs {money(estimate.fees)} a month. At {money(e.hourlyCost)} an hour, you’d need to cut{" "}
-            {Math.ceil(((example.management + example.activeHours * activeRate) / example.hourlyCost) * 10) / 10} paid
-            hours just to cover the service.
-          </p>
-        ) : error ? (
+        {error ? (
           <p role="alert">{error}</p>
+        ) : run ? (
+          <>
+            <MonthlySummary schedule={s} estimate={estimate} run={run} />
+            {!time && (
+              <p className="ro-fee-line">
+                Add{" "}
+                {[
+                  !output && "output",
+                  !hours && !s.weekly && "daily hours",
+                  !s.days && "workdays",
+                  !s.growth && !s.people && "team size",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}{" "}
+                to see monthly hours. You can leave the labor cost blank.
+              </p>
+            )}
+          </>
         ) : (
           <>
-            {sample && (
-              <label className="ro-slider">
-                <span>
-                  Example · Paid hours cut{" "}
-                  <strong>
-                    {exampleHours} of {example.monthlyLaborHours}
-                  </strong>
-                </span>
+            <div className="ro-month" role="status">
+              <div className="ro-total">
+                <span>Current monthly labor</span>
+                <strong>{labor === null ? "—" : dollars(labor)}</strong>
+              </div>
+              {values.monthlyLaborHours ? (
+                <p>{count(values.monthlyLaborHours)} team hours a month.</p>
+              ) : (
+                <p>Add your schedule, team size and hourly cost to total your labor.</p>
+              )}
+            </div>
+            <p>
+              Fullshift charges {money(activeRate)} per active hour for AI plus {money(100)}–{money(500)} per month for
+              management if a setup qualifies.
+            </p>
+          </>
+        )}
+        {run && (time || error) && (
+          <>
+            <label className="fr-check">
+              <input
+                type="checkbox"
+                checked={s.attended}
+                onChange={(event) => update({ attended: event.target.checked })}
+              />
+              Someone must stay with the station throughout production.
+            </label>
+            {s.growth ? (
+              <label className="fr-check">
                 <input
-                  type="range"
-                  min={0}
-                  max={example.monthlyLaborHours}
-                  step={1}
-                  value={exampleHours}
-                  aria-label="Paid hours eliminated in the example month"
-                  aria-valuetext={`${exampleHours} of ${example.monthlyLaborHours} paid hours eliminated`}
-                  onChange={(event) => setExampleHours(event.currentTarget.valueAsNumber)}
+                  type="checkbox"
+                  checked={s.payForHelp}
+                  onChange={(event) => update({ payForHelp: event.target.checked })}
                 />
+                We’d pay extra for help with the station.
               </label>
-            )}
-            <MonthlySummary values={e} estimate={estimate} remaining={remaining} total={totalCost} sample={sample} />
-            {sample && (
-              <p className="ro-fee-line">
-                Fullshift in this example
-                <br />
-                {e.activeHours} active hours × {money(activeRate)} + {money(e.management)} management ={" "}
-                <strong>{money(estimate.fees)}</strong>
-              </p>
-            )}
-            {sample && needs !== null && (
-              <p className="ro-fee-line">
-                Saving <strong>{Math.ceil(needs * 10) / 10} paid hours</strong> covers the monthly fees and upkeep.
-              </p>
-            )}
-            {!sample && needs !== null && (
-              <p>
-                Covering ongoing costs takes <strong>{Math.ceil(needs * 10) / 10} paid hours saved a month</strong> at
-                your labor rate.
-              </p>
-            )}
-            {estimate.monthly !== null && estimate.monthly <= 0 && (
-              <p>There’s no payback for equipment at these assumptions.</p>
-            )}
-            {!sample && (
+            ) : (
               <details className="fr-expand">
-                <summary>Monthly cost breakdown</summary>
-                <div className="fr-receipt">
-                  <dl>
-                    <div>
-                      <dt>Current labor</dt>
-                      <dd>{money(estimate.labor)}</dd>
-                    </div>
-                    <div>
-                      <dt>Remaining labor</dt>
-                      <dd>{money(remaining)}</dd>
-                    </div>
-                    <div>
-                      <dt>AI usage · {money(activeRate)} per active station-hour</dt>
-                      <dd>{money(estimate.inference)}</dd>
-                    </div>
-                    <div>
-                      <dt>Station management</dt>
-                      <dd>{money(e.management)}</dd>
-                    </div>
-                    <div className="fr-subtotal">
-                      <dt>Monthly Fullshift estimate</dt>
-                      <dd>{money(estimate.fees)}</dd>
-                    </div>
-                    <div>
-                      <dt>Upkeep and other costs</dt>
-                      <dd>{money(e.upkeep)}</dd>
-                    </div>
-                    {totalCost !== null && (
-                      <div className="fr-subtotal">
-                        <dt>Labor + Fullshift + upkeep</dt>
-                        <dd>{money(totalCost)}</dd>
-                      </div>
-                    )}
-                    {e.extraContribution !== 0 && (
-                      <div>
-                        <dt>Extra order contribution</dt>
-                        <dd>{money(e.extraContribution)}</dd>
-                      </div>
-                    )}
-                    <div className="fr-subtotal">
-                      <dt>Monthly benefit before equipment</dt>
-                      <dd>{money(estimate.monthly)}</dd>
-                    </div>
-                  </dl>
-                </div>
+                <summary>How we counted remaining work</summary>
+                <Quantity
+                  label="People who must stay on this task all day"
+                  value={s.retained}
+                  integer
+                  min={0}
+                  max={s.people ?? 1000}
+                  set={(n) => update({ retained: n })}
+                  help="Optional. Includes anyone handling resets and exceptions."
+                />
+                {time && (
+                  <p>
+                    We keep {count(time.uncovered)} hours for work outside the station’s capacity and {count(time.help)}{" "}
+                    hours for help with the station. We also keep at least the staff you specified.
+                  </p>
+                )}
               </details>
             )}
           </>
         )}
-        {sample && (
-          <button
-            className="ro-customize"
-            type="button"
-            onClick={() => {
-              showSample(false);
-              requestAnimationFrame(() => firstField.current?.querySelector("input")?.focus());
-            }}
-          >
-            Use my numbers <span aria-hidden>→</span>
-          </button>
-        )}
-        {!sample && !range && !matched && (
-          <p>
-            Fullshift charges {money(activeRate)} per active hour for AI plus {money(100)}–{money(500)} per month for
-            management if a setup qualifies.
-          </p>
-        )}
       </section>
-      {!previewOnly && (
+      {run && (
         <section className="fr-section ro-starter" aria-labelledby="ro-start-title">
           <h2 id="ro-start-title">What would it cost to get started?</h2>
           {range ? (
@@ -355,93 +496,186 @@ export function RobotEconomics({
                 About {roughBudget(range[0])}–{roughBudget(range[1])}
               </p>
               <p>
-                Estimated equipment, safeguards, spares, delivery and installation. A computer, camera stand and any
-                financing costs are extra. We’ll confirm a full price before you order.
-              </p>
-              {!hasQuote && !error && estimate.monthly !== null && estimate.monthly > 0 && (
-                <p className="ro-payback">
-                  At {sample ? "the example savings of " : ""}
-                  {money(estimate.monthly)} a month, allow{" "}
-                  <strong>
-                    {paybackMonths(range[0] / estimate.monthly)}–{paybackMonths(range[1] / estimate.monthly)} months
-                  </strong>{" "}
-                  to recover this amount. The extras extend payback.
-                </p>
-              )}
-              <p className="ro-limit">
-                <strong>Starting limit</strong> &middot; Up to four hours a day with light items, about half a pound
-                each. The arm maker advises against heavy daily use.
+                Estimated equipment, safeguards, spares, delivery and installation. A computer, camera stand and
+                financing are extra. We’ll confirm a full price before you order.
               </p>
             </>
           ) : (
-            <>
-              <p>
-                {matched
-                  ? "We’ll confirm the equipment, safeguards and installation cost for your site before you order."
-                  : "We need a verified setup to price equipment and installation for this job."}
-              </p>
-            </>
+            <p>We’ll confirm the equipment, safeguards and installation cost for your site before you order.</p>
           )}
-          {!sample && !hasQuote && !error && estimate.ceiling !== null && estimate.ceiling > 0 && (
-            <p>
-              The {e.months}-month payback target allows up to <strong>{money(Math.floor(estimate.ceiling))}</strong> for the
-              installed setup before financing.
-              {range && (estimate.ceiling < range[0]
-                ? ` Even the low end of the estimate (${money(range[0])}) exceeds that budget.`
-                : estimate.ceiling < range[1]
-                  ? " Only part of the estimated range fits, before extras."
-                  : " The estimated range fits. We still need to price the extras.")}
-            </p>
-          )}
-          {!sample && (
-            <>
-              <label className="fr-check">
-                <input type="checkbox" checked={hasQuote} onChange={(e) => quoteReady(e.target.checked)} />I have an
-                installed equipment quote
-              </label>
-              {hasQuote && (
-                <div>
-                  <Quantity
-                    label="All-in quote ($)"
-                    value={installed}
-                    set={quote}
-                    min={0.01}
-                    help="Include freight, safeguards and installation. Exclude loan interest."
-                  />
-                  {installed !== null && (installed <= 0 || installed > 1e9) && (
-                    <p role="alert">Enter a positive installed quote.</p>
-                  )}
-                  {!error && estimate.targetHours !== null && (
-                    <div className="fr-rate" aria-live="polite">
-                      <strong>{Math.ceil(estimate.targetHours * 10) / 10} paid hours to save each month</strong>
-                      <p>
-                        To cover the quote in {e.months} months, including ongoing costs and crediting any extra order
-                        contribution.
-                      </p>
-                      {e.monthlyLaborHours !== null && estimate.targetHours > e.monthlyLaborHours ? (
-                        <p>
-                          That exceeds all the paid hours on this job. This quote misses your target even if the entire
-                          labor cost goes away.
-                        </p>
-                      ) : e.avoidedHours !== null && e.avoidedHours < estimate.targetHours ? (
-                        <p>
-                          Your estimate falls short by {Math.ceil((estimate.targetHours - e.avoidedHours) * 10) / 10}{" "}
-                          hours a month.
-                        </p>
-                      ) : null}
-                    </div>
-                  )}
-                  {!error && estimate.payback !== null && (
-                    <p role="status">
-                      Estimated simple payback with this quote ·{" "}
-                      <strong>{paybackMonths(estimate.payback)} months</strong>
+          {payback && time && monthly !== null && (
+            <div className="ro-payback" role="status">
+              {monthly > 0 ? (
+                <p>
+                  {conditional ? "Possible payback" : "Estimated payback"}
+                  {hasQuote ? " on your quote" : " before extras"} ·{" "}
+                  <strong>
+                    {paybackMonths(payback[0] / monthly)}
+                    {payback[0] !== payback[1] && "–" + paybackMonths(payback[1] / monthly)} months
+                  </strong>
+                  .
+                  {s.growth
+                    ? " Compared with paying for the same extra work."
+                    : conditional && " This assumes all freed time replaces paid work."}
+                  {!hasQuote && " Extras extend payback."}
+                </p>
+              ) : (
+                <p>There’s no payback for equipment at these assumptions.</p>
+              )}
+              {!s.growth && lowHours !== null && highHours !== null && (
+                <>
+                  <p>
+                    For {s.months}-month payback, you’d need{" "}
+                    <strong>
+                      {roundUp(lowHours)}
+                      {payback[0] !== payback[1] && "–" + roundUp(highHours)}{" "}
+                      {paired ? "active hours a month" : "paid hours saved a month"}
+                    </strong>{" "}
+                    {paired ? "at one paid hour saved per active hour" : "at this level of robot use"}
+                    {values.extraContribution ? ", including additional profit" : ""}.
+                    {time.freed < lowHours && " That exceeds the time this station could free up on this job."}
+                  </p>
+                  {scenario.ceiling !== null && scenario.ceiling > 0 && (
+                    <p>
+                      At this return your {s.months}-month budget is {money(Math.floor(scenario.ceiling))}.
+                      {scenario.ceiling < payback[0]
+                        ? " Even the low end exceeds that budget."
+                        : scenario.ceiling < payback[1]
+                          ? " Only part of the range fits."
+                          : " The amount fits before financing."}
                     </p>
                   )}
-                  {!error && installed !== null && estimate.monthly !== null && estimate.monthly <= 0 && (
-                    <p>No payback at these assumptions.</p>
-                  )}
+                </>
+              )}
+            </div>
+          )}
+          {!payback && range && !error && !hasQuote && monthly === null && (
+            <p className="ro-payback">Add your workload and hourly cost to compare payback with your target.</p>
+          )}
+          <h3>Estimated monthly running costs</h3>
+          <div className="ro-scenarios">
+            <span>Monthly management estimate</span>
+            <div className="ro-toggle" role="group" aria-label="Monthly management scenarios">
+              {[0, 100, 300, 500].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={s.management === n}
+                  onClick={() => update({ management: n })}
+                >
+                  {money(n)}
+                </button>
+              ))}
+            </div>
+            <small>
+              {s.management === 0
+                ? "Hypothetical only. Our proposed management plan starts at " + money(100) + " a month."
+                : "The zero option models a waiver for comparison only."}
+            </small>
+          </div>
+          <div className="fr-receipt">
+            <dl>
+              <div>
+                <dt>
+                  AI · {money(activeRate)} × {values.activeHours !== null ? count(values.activeHours) : "your"} active
+                  hours
+                </dt>
+                <dd>{inference !== null ? dollars(inference) : "Depends on use"}</dd>
+              </div>
+              <div>
+                <dt>Station management{values.management === 0 && " (what if)"}</dt>
+                <dd>{money(values.management)}</dd>
+              </div>
+              <div className="fr-subtotal">
+                <dt>Fullshift</dt>
+                <dd>{fees === null ? "—" : dollars(fees)}</dd>
+              </div>
+              <div>
+                <dt>Upkeep allowance</dt>
+                <dd>{money(values.upkeep)}</dd>
+              </div>
+              {s.growth && s.payForHelp && time && (
+                <div>
+                  <dt>Extra staff support</dt>
+                  <dd>{s.wage ? dollars(time.help * s.wage) : "—"}</dd>
                 </div>
               )}
+              <div className="fr-subtotal">
+                <dt>Total before equipment</dt>
+                <dd>{scenario.recurring === null ? "—" : dollars(scenario.recurring)}</dd>
+              </div>
+            </dl>
+            {values.activeHours !== null && values.activeHours > 0 && scenario.recurring !== null && (
+              <small>
+                At this workload, monthly costs average {money(scenario.recurring / values.activeHours)} per active
+                hour.
+              </small>
+            )}
+            <small>
+              Management and upkeep are estimates you can change. We average 52 weeks over 12 months and round the
+              totals for display.
+            </small>
+            {coverage && (
+              <small>
+                {coverage.split
+                  ? "Each attempt took about " +
+                    count(coverage.split.activeSeconds) +
+                    " seconds of robot work in a " +
+                    count(coverage.split.cycleSeconds) +
+                    "-second cycle. The test rate includes misses and resets. We exclude resets from AI usage."
+                  : "The test doesn’t separate moving and waiting. We budget the full run time as an upper estimate. Only active hours are billed."}
+              </small>
+            )}
+          </div>
+          <details className="fr-expand">
+            <summary>Adjust costs and payback target</summary>
+            <div className="fr-grid">
+              <Quantity
+                label="Station management ($)"
+                min={0}
+                max={500}
+                value={s.management}
+                set={(n) => update({ management: n })}
+                help="Use $100–$500 a month."
+              />
+              <Quantity
+                label="Upkeep and other costs ($)"
+                value={s.upkeep}
+                set={(n) => update({ upkeep: n })}
+                help="Monthly power, supplies and repairs."
+              />
+              <Quantity
+                label="Target payback (months)"
+                min={1}
+                max={600}
+                integer
+                value={s.months}
+                set={(n) => update({ months: n })}
+              />
+              {!s.growth && (
+                <Quantity
+                  label="Profit from extra orders ($)"
+                  value={s.extra}
+                  set={(n) => update({ extra: n })}
+                  help="Monthly profit after costs. Exclude labor already counted."
+                />
+              )}
+            </div>
+          </details>
+          <label className="fr-check">
+            <input type="checkbox" checked={hasQuote} onChange={(event) => quoteReady(event.target.checked)} />I have an
+            installed equipment quote
+          </label>
+          {hasQuote && (
+            <>
+              <Quantity
+                label="All-in quote ($)"
+                value={installed}
+                set={quote}
+                min={0.01}
+                help="Include freight, safeguards and installation. Exclude loan interest."
+              />
+              {installed !== null && !valid && <p role="alert">Enter a positive installed quote.</p>}
             </>
           )}
           <small>

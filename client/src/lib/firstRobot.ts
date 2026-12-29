@@ -1,6 +1,6 @@
 import { blankEconomics, emptyWork, workLabels, type Answer, type Economics, type Work } from "./managedContract";
 import type { JobAdvice } from "./jobAdvice";
-import { setupForJob } from "../data/deployableSetups";
+import { setupForJob, trayDailyLimit } from "../data/deployableSetups";
 import type { UpdateTask } from "./taskUpdates";
 
 // Separate from a job check, an offer alert and the newsletter. The selected
@@ -189,7 +189,7 @@ export function publishedAssessment(words: string, advice: JobAdvice, pace?: num
     // The published station's starting envelope is four operating hours per day.
     const period = advice.target?.period;
     const bestPace = Math.max(...match.tests.map(t => t.unitsPerHour));
-    const perDay = 4 * bestPace;
+    const perDay = trayDailyLimit * bestPace;
     const tooMany = { match: null, gap: `At about ${bestPace} trays an hour, this setup falls short of your target within its four-hour daily limit.` };
     if (required > bestPace) {
       const target = period === "hour" && work.units === required ? ` You need ${required} an hour.` : " Your job needs a faster pace.";

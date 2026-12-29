@@ -60,8 +60,10 @@ export function SetupVideo({
                 {test.right} of {test.tries} successful attempts
               </strong>
               {tray && test.right === 24 && test.tries === 25 ? ". One cup was left behind." : "."}
-              {tray && " The rate includes manual table resets. Count that time as remaining labor."} We still need to
-              confirm performance over a full shift at your site.
+              {requirements.goal && test.right * 100 === requirements.goal.target * test.tries &&
+                " One more miss would have put the test below your target."}
+              {tray && " The rate includes manual resets. Fullshift limits initial use to four hours a day with light items."}
+              {" "}We’ll check the pace and help needed at your site.
             </p>
           </figure>
         ))}

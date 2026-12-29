@@ -2287,11 +2287,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {(canPost || linkedExample || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
-          {publishedResult && review && (setup
-            ? <SetupVideo match={setup} requirements={{
-                pace: published?.required, goal: published?.goal, unit: published?.unit, current: published?.current,
-              }} compare={range => <PublishedEconomics key={revision} matched advice={review} range={range} />} />
-            : <PublishedEconomics key={revision} advice={review} />)}
+          {publishedResult && review && <PublishedEconomics key={revision} match={setup} advice={review} requirements={{
+            pace: published?.required, goal: published?.goal, unit: published?.unit, current: published?.current,
+          }} />}
           {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}

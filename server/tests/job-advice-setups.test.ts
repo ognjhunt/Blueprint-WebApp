@@ -95,6 +95,7 @@ it("does not invent a pace or round a strict requirement into a pass", async () 
     "Sort shirts. We want 75 units per operator per hour.", "Ship boxes for $7 each.",
     "Put one item into each box.", "We pay twenty per hour.", "Someone has to stay with the crew.",
     "Clear the table. We want to finance it.", "Do it without hiring.", "Sort a pile. We want a trial.",
+    "Clear the table on weekdays.", "Clear the table Monday through Friday.",
     "We only need monitoring.", "Reassign the workers to another shift.",
     "Someone clears the table.", "Place fifteen cups on the table.", "Clear forty light cups.",
     "An operator stacks the bowls.", "A quarter of the trays will be damaged.",
