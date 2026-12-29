@@ -328,6 +328,7 @@
 }
 .dj-match-card .bench-ic { width: 20px; height: 20px; flex: none; }
 .dj-match-card .dj-watch-privacy { text-align: center; font-size: 14px; color: var(--site-muted); }
+.dj-match-body .dj-watch-privacy { text-align: left; }
 .dj-watch-updates .dj-match-fields { border-block: 1px solid var(--site-line); }
 .dj-watch-updates .dj-match-fields > summary {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;

@@ -628,7 +628,8 @@ it("reviews one private criterion and clears approval when the company changes",
     if (action === "review") {
       expect(body).toEqual({ state: "TX" });
       return json({ rows: [{ id: "request", task: "Pack bottles", kind: "packing_kitting", state: "TX", email: "manager@fixture.example", waitlistedAt: 1, welcomeFailed: true, matchesOnly: true, alerts: 0, failed: 0,
-        criterion: { barrier: "pace", minimum: { unit: "good_units_hour", value: 200 } } }], cursor: null });
+        criterion: { barrier: "pace", minimum: { unit: "good_units_hour", value: 200 } }, setup: "setup-clear-table-to-tray",
+        destination: { name: "Sam Rivera", contact: "sam@fixture.example", address: "500 Example Street", hours: "Weekdays", spot: "Packing area", internet: false, permission: "setup-destination-v1" } }], cursor: null });
     }
     expect(body.change).toEqual({ offer: slug, proof: { source: "https://fixture.example/test", goodUnitsPerHour: 220 } });
     if (action === "preview") return json({ subject: "An update", text: "220 good units", preview: "digest" });
@@ -649,6 +650,9 @@ it("reviews one private criterion and clears approval when the company changes",
   expect(screen.getByText("Welcome email failed.")).toBeInTheDocument();
   expect(screen.getByText("Email · manager@fixture.example · Not confirmed")).toBeInTheDocument();
   expect(screen.getByText("Agreed to match emails only. Don’t send questions or progress updates.")).toBeInTheDocument();
+  for (const line of ["Asked about a setup · Clearing a table onto a tray", "Receives it · Sam Rivera", "Phone or email · sam@fixture.example", "Delivery address · 500 Example Street",
+    "Deliveries accepted · Weekdays", "Exact spot · Packing area", "Narrowest door · Not answered", "Power outlet there · Not answered", "Internet there · No"])
+    expect(screen.getByText(line)).toBeInTheDocument();
   expect(screen.queryByText(/^Email verified /)).toBeNull();
   fireEvent.click(screen.getByText("Check a company"));
   await fill("Fullshift company link", "https://tryblueprint.io/companies/" + slug);

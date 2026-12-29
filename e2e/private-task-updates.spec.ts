@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { JOB_EXAMPLES, isUntouchedExample, jobExampleHref } from "../client/src/lib/jobExamples";
-import { WAITLIST_VERSION } from "../client/src/lib/taskUpdates";
+import { DESTINATION_PERMISSION, WAITLIST_VERSION } from "../client/src/lib/taskUpdates";
+import { deployableSetups } from "../client/src/data/deployableSetups";
 import { pickSitePlace } from "./helpers/sitePlace";
 
 const example = (key: string) => jobExampleHref(JOB_EXAMPLES.find(job => job.key === key)!);
@@ -1421,3 +1422,51 @@ test("a related offer preserves the assessment and a personal reason to hear abo
   await expect(page.getByText(/No match on Fullshift yet/)).toHaveCount(0);
   expect(writes).toEqual([]);
 });
+
+for (const width of [390, 1280]) {
+  test(`a listed setup shows what to buy, then asks where it would go, at ${width}px`, async ({ page, baseURL }, info) => {
+    const { writes, leaks } = await fixtures(page, baseURL!, false);
+    await page.setViewportSize({ width, height: 900 });
+    const setup = deployableSetups[0];
+    await page.route("**/api/job-check", route => route.fulfill({ json: {
+      kind: "other", related: false, uncertain: false, focus: "clearing the table", verdict: "likely",
+      scope: "putting these items on a tray", siteState: "TX", goal: "staffing", demoId: setup.id,
+      approach: "Two arms can pick up loose, light items and put them on a tray.", question: null,
+      facts: { steps: [], constraints: [], quantities: [], exceptions: [], bottlenecks: [], secondary: [], future: [], retained: null },
+    } }));
+    await page.goto("/");
+    await page.locator(".hero-box textarea").fill("Clear cutlery, small lids and paper cups from a table in Texas onto a tray.");
+    await page.getByRole("button", { name: "Check my job" }).click();
+    const wanted = page.getByRole("region", { name: "Want this setup?" });
+    await wanted.screenshot({ path: info.outputPath("setup.png") });
+    // The two folded lists open from the keyboard.
+    for (const summary of await wanted.locator("summary").all()) await summary.press("Enter");
+    await expect(wanted.getByRole("listitem").filter({ has: page.getByRole("link") })).toHaveCount(setup.equipment.length);
+    await expect(wanted.getByText("Not in this total:")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await wanted.screenshot({ path: info.outputPath("setup-open.png") });
+    const form = page.locator("form.dj-updates");
+    await form.getByLabel("Work email").fill("manager@example.test");
+    await page.keyboard.press("Enter");
+    await expect(joined(page)).toBeFocused();
+    // From the keyboard alone, straight on from the thanks.
+    await page.keyboard.press("Tab");
+    await expect(form.getByLabel("Who receives it?")).toBeFocused();
+    await page.keyboard.type("Sam Rivera");
+    for (const words of ["sam@example.test", "500 Example Street, Fort Worth, TX 76102", "Weekdays, 8 am to 3 pm", "Packing area"]) {
+      await page.keyboard.press("Tab");
+      await page.keyboard.type(words);
+    }
+    await form.getByLabel("Power outlet there?").selectOption("yes");
+    await form.screenshot({ path: info.outputPath("where-it-goes.png") });
+    await form.getByLabel("Where exactly will it stand?").press("Enter");
+    await expect(form.getByText("Saved. You can change this here until 30 minutes after you asked.")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(writes.at(-2)).toMatchObject({ path: waitlistPath, body: { request: { setup: setup.id } } });
+    expect(writes.at(-1)).toEqual({ path: "/api/task-updates/destination", body: { token: editToken, destination: { name: "Sam Rivera", contact: "sam@example.test",
+      address: "500 Example Street, Fort Worth, TX 76102", hours: "Weekdays, 8 am to 3 pm", spot: "Packing area", power: true, permission: DESTINATION_PERMISSION } } });
+    expect(leaks).toEqual([]);
+    const persisted = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
+    expect(persisted).not.toMatch(/Rivera|Example Street|sam@example/);
+  });
+}

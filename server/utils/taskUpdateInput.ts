@@ -7,7 +7,7 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilo
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
-import { CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, ROUNDUP_VERSION, WAITLIST_VERSION, UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
+import { CITY_MAX, cleanCity, validCity, DESTINATION_PERMISSION, PROGRESS_VERSION, ROUNDUP_VERSION, WAITLIST_VERSION, UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
 
 // A record is read by its shape alone. The rules on its words apply when a person writes them: a rule
 // tightened later must not make a saved request unreadable to staff, the roundup or its owner.
@@ -55,6 +55,8 @@ function fields(task: Words, answer: Words) {
     source: z.enum(["accepted", "edited", "self"]), consent: z.enum([UPDATE_VERSION, ...WAITLIST_VERSIONS]),
     progress: z.literal(PROGRESS_VERSION).optional(),
     roundup: z.literal(ROUNDUP_VERSION).optional(),
+    // Only its form is checked: a setup can leave the list while a page is open, or while a request is kept.
+    setup: z.string().max(80).regex(/^setup-[a-z0-9]+(-[a-z0-9]+)*$/).optional(),
     criterion: z.discriminatedUnion("barrier", [
       z.object({ barrier: z.literal("price"), setupMaximum: amount.optional(), minimum, maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
       z.object({ barrier: z.literal("pace"), minimum }).strict(),
@@ -64,7 +66,17 @@ function fields(task: Words, answer: Words) {
   };
 }
 
-export const storedRequest = z.object(fields(shape, shape)).strict();
+// Who receives a setup and where it goes. The checks on every other written answer turn away the very phone and address
+// this asks for, so these have their own: one line each, and nothing but these fields. No signup can carry them.
+const destination = (line: Words, contact: Words) => z.strictObject({
+  name: line(100), contact: contact(120), address: line(300), hours: line(200), spot: line(300),
+  doorInches: z.number().finite().positive().max(500).optional(), power: z.boolean().optional(), internet: z.boolean().optional(),
+  permission: z.literal(DESTINATION_PERMISSION),
+});
+const singleLine = (max: number) => z.string().trim().min(1).max(max).refine(s => !/[\p{Cc}\u2028\u2029]/u.test(s));
+const reachable: Words = max => singleLine(max).refine(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) || s.replace(/\D/g, "").length >= 7);
+
+export const storedRequest = z.object({ ...fields(shape, shape), destination: destination(shape, shape).optional() }).strict();
 
 // A line break typed in the description box is a space, as it is in every other box. Also here, for a page
 // that was already open when the box began to do it.
@@ -96,7 +108,9 @@ export const waitlistSchema = screenedRequest.safeExtend({ consent: z.enum(WAITL
 
 // A short-lived edit can replace only matching preferences. It cannot change
 // the mailbox, original job, verification, expiry or newsletter permission.
+const editToken = z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/);
+export const destinationSchema = z.strictObject({ token: editToken, destination: destination(singleLine, reachable) });
 export const editSchema = writtenRequest.pick({ details: true, state: true, criterion: true }).extend({
   city: cityName.nullable().optional(),
-  token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/),
+  token: editToken,
 }).strict().refine(({ criterion }) => criterion?.barrier !== "step" || !hasMoney(criterion.step ?? ""));
