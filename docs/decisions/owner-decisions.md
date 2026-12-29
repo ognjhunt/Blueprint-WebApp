@@ -9,6 +9,26 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: no separate robot owner; the business owns the robot (owner)
+
+The owner dropped the third party that would have bought the robots and hired
+them out to sites: it added complexity the customer's problem does not need.
+
+- **The model now:** the business buys or finances its own robot. Fullshift
+  picks the equipment and the AI, coordinates installation, checks the work and
+  manages it. The customer has one point of contact.
+- **What it replaces:** the marketplace, in which a site posts a job, deployment
+  companies apply and Fullshift introduces them, as the description of what
+  Fullshift does. The 2026-12-20 entry that parked V2 is replaced too: V2 is
+  where the service is delivered, and this website stays the front door.
+- **Agreements already made** stay as they were signed.
+- **Asked to fix the instruction files,** the agent rewrote the top of
+  `AGENTS.md`. "Build nothing new on the marketplace" there is the agent's
+  reading of this decision.
+- **Not changed by this entry:** any page, any recorded statement, the Terms,
+  the posting switch or any code. The Terms, the signup promise and the shared
+  blocks of `VISION.md` and `PLATFORM_CONTEXT.md` still describe the marketplace.
+
 ## 2026-12-29 — Managed automation on the public website (owner)
 
 Keep “Could a robot handle this task?” and a simple first check. Explain the

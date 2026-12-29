@@ -1,7 +1,10 @@
 # Blueprint-WebApp
 
-A site posts a job for robots, approved deployment companies answer, and
-Fullshift introduces the two when both have pressed.
+A business checks privately whether a robot could do its job. If so, the
+business owns the robot and Fullshift picks, sets up and manages it (owner,
+2026-12-29). Job posts, company accounts, offers and introductions are the
+earlier marketplace: keep them safe for past users, build nothing new on them.
+Where another guide disagrees, this is right.
 
 - `npm run check` typechecks. `npx vitest run <paths>` runs the tests for
   what you changed. `npm run test:e2e` runs Playwright.
@@ -26,6 +29,5 @@ Fullshift introduces the two when both have pressed.
   who may post a job or apply.
 - The most capable model plans and analyses; the working goes to the next
   model down.
-- Fullshift V2, the next version of this site, is a private prototype and is
-  parked while this site comes first. The entry dated 2026-12-20 in
-  `docs/decisions/owner-decisions.md` says why, and what V2 needs first.
+- Fullshift V2 (private) delivers the service; Station checks the work. This
+  site is the front door. Log: `docs/decisions/owner-decisions.md`.
