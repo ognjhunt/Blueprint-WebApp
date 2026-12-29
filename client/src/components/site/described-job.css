@@ -625,6 +625,16 @@
 .dj-demo-preview img[hidden] { display: none; }
 .dj-demo-preview > span { display: grid; place-items: center; position: relative; background: rgb(0 0 0 / 72%); color: white; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid white; }
 .dj-demo-preview svg { margin-left: 2px; }
+.dj-setup { margin-top: 20px; color: var(--site-ink); }
+.dj-setup figure { margin: 0 0 20px; }
+.dj-setup video { display: block; width: 100%; max-height: 60vh; border-radius: 12px; background: var(--site-ink); }
+.dj-setup figcaption { display: grid; gap: 4px; margin-top: 10px; font-size: 14px; line-height: 1.45; color: var(--site-muted); }
+.dj-setup figcaption strong { font-size: 16px; color: var(--site-ink); }
+.dj-setup figcaption a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; width: fit-content; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.dj-setup h2 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
+.dj-setup p { margin: 0 0 10px; }
+.dj-setup ul { margin: 0 0 16px; padding-left: 20px; list-style: disc; }
+.dj-setup li { margin-bottom: 4px; }
 /* The manager's own hours and wages are context for the cost row under them, so they read quieter than the row. */
 .dj-stakes { margin: 14px 0 10px; font-size: 15px; line-height: 1.45; color: var(--site-muted); overflow-wrap: anywhere; text-wrap: pretty; }
 .dj-goals-summary h2 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; margin: 18px 0 10px; }

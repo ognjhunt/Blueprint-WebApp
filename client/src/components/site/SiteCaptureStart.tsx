@@ -61,6 +61,8 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, heldHomeVideo, homeCheck, homeTabStarter, homeVideoLost, jobFromHandoff, jobFromLink, suggestionSearch, takeHomeCheck, unusedHomeWords } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
+import { SetupVideo } from "./SetupVideo";
+import { setupForJob } from "@/data/deployableSetups";
 import { starterPreview } from "@/lib/starterPreview";
 import { relatedExample } from "@/data/companiesNotJoined";
 import { ResultHeading, supportedHeading, TaskEvidence, workSteps } from "./TaskEvidence";
@@ -1898,7 +1900,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     window.scrollTo(0, 0);
     editSuggestion(true, true);
   }
-  const relatedDemo = compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
+  const setup = canPost && compact && !needsTask && !fallback && review?.kind === kind ? setupForJob(review, assessment.targetPace ?? check.figures.perHour) : null;
+  const relatedDemo = !setup && compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
   const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} refused={refused} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); pressCheck(); }}
@@ -2146,7 +2149,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>}
           {canPost && match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
             <p className="dj-outlook"><strong>{headline ? "We think that could change soon." : "What’s changing?"}</strong> {review.outlook}</p>}
-          {canPost && !directUpdates && relatedDemo}
+          {canPost && (setup ? <SetupVideo match={setup} /> : !directUpdates && relatedDemo)}
           {canPost && (!directUpdates || assessment.limit?.exceeds) && goals}
           {canPost && !checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
@@ -2275,15 +2278,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {canPost && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
-          {compact && !directUpdates && !exampleResult && <section className="dj-availability" aria-label="Availability">
+          {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {offerView}
           </section>}
-          <div hidden={compact && !exampleResult && !broadOnly && showListings && offers.status === "loading"}
+          <div hidden={compact && !exampleResult && !setup && !broadOnly && showListings && offers.status === "loading"}
             className={directUpdates ? "dj-watch-updates" : undefined}>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} preferences={sameJob ? review?.preferences : undefined} task={inlineTask} suggested={suggestedCondition}
-              emailToggle={compact && !directUpdates ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
+              setup={Boolean(setup)} emailToggle={compact && !directUpdates && !setup ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
               invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ?
                 { match, benefit: review?.benefit, clause: directUpdates ? review?.invitation : undefined } : undefined}
               watch={directUpdates ? {
@@ -2299,7 +2302,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {/* The parcel clip does not illustrate sorting returns. */}
           {compact ? <>
             {exampleResult && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
-            {!exampleResult && !directUpdates && !hasOffers && <div className="dj-result-private">
+            {!exampleResult && !directUpdates && !hasOffers && !setup && <div className="dj-result-private">
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private.{POSTING_OPEN && " Nothing gets posted."}{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
