@@ -80,6 +80,18 @@ it("asks where the setup would go once somebody has asked about it, under its ow
   expect(screen.getByRole("alert")).toHaveTextContent("We can’t save this here anymore.");
 });
 
+it("asks where the setup would go beside a robot offer too, where nothing is asked about a match", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 }));
+  render(<TaskUpdates task={job} compact setup="setup-fixture" initialState="TX" />);
+  email();
+  await send();
+  for (const [label, value] of [["Who receives it?", "Sam Rivera"], ["Their phone or email", "(555) 010-4477"], ["Delivery address", "500 Example Street, Fort Worth, TX 76102"],
+    ["When can it be delivered?", "Weekdays"], ["Where exactly will it stand?", "Packing area"]]) change(label, value);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save these details" })); });
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/task-updates/destination");
+  expect(sent(1)).toMatchObject({ token: "local-edit", destination: { name: "Sam Rivera" } });
+});
+
 it("joins the waitlist in one step and normalizes an edited description", async () => {
   form();
   fireEvent.click(screen.getByRole("button", { name: "Edit update description" }));

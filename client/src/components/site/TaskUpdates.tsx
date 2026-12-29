@@ -107,7 +107,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
   const [done, setDone] = useState(false);
   const [pausedLease, setPausedLease] = useState("");
   const [withdrawn, setWithdrawn] = useState(false);
-  const [edit, setEdit] = useState<{ token: string; watch: Watch; suggested?: Criterion }>();
+  const [edit, setEdit] = useState<{ token: string; watch?: Watch; suggested?: Criterion }>();
   const [saved, setSaved] = useState(false);
   // The suggestions belong to the reviewed text, never a replacement job.
   const plan = !omit && brief === task.task ? preferences : undefined;
@@ -150,8 +150,9 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
       inFlight.current = true;
       setBusy(true);
       try {
-        const response = setup ? await api("destination", () => ({ token: edit.token, destination: destinationFrom(fields) }))
-          : await api("details", () => ({ token: edit.token, city: jobCity || null, ...matchingFields(fields, edit.watch, edit.suggested) }));
+        const { token, watch: matched } = edit;
+        const response = setup || !matched ? await api("destination", () => ({ token, destination: destinationFrom(fields) }))
+          : await api("details", () => ({ token, city: jobCity || null, ...matchingFields(fields, matched, edit.suggested) }));
         if (response.ok) {
           if (!setup) setCity(jobCity);
           setSaved(true);
@@ -203,7 +204,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
           const receipt = await response.json();
           if (receipt?.ok !== true) throw new Error("Invalid waitlist receipt");
           if (receipt.mailPaused && typeof receipt.editToken === "string") setPausedLease(receipt.editToken);
-          if (formWatch && typeof receipt.editToken === "string" && receipt.editToken) {
+          if ((formWatch || setup) && typeof receipt.editToken === "string" && receipt.editToken) {
             setCity(jobCity);
             setArea(area);
             setEdit({ token: receipt.editToken, watch: formWatch, suggested });
@@ -426,8 +427,8 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
       {addressForm}
     </details>
     {/* The match questions are for a job still waiting for a robot. With a setup, the question left is where it would go. */}
-    {setup && watch && !done ? <fieldset disabled={busy}>{consent}</fieldset> : formWatch && (!done || edit) && <fieldset disabled={busy}>
-      {setup && done ? <DestinationFields busy={busy} />
+    {setup && watch && !done ? <fieldset disabled={busy}>{consent}</fieldset> : (formWatch || (setup && done)) && (!done || edit) && <fieldset disabled={busy}>
+      {setup && done || !formWatch ? <DestinationFields busy={busy} />
         : <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
           consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />}
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
