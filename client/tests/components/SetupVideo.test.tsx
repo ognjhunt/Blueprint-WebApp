@@ -15,7 +15,12 @@ const setup: DeployableSetup = {
     { by: "Bench Two", href: "https://two.example/runs", right: 58, tries: 60, unitsPerHour: 60, clip: "https://two.example/run.mp4", poster: "/two.webp",
       clipPermission: "Email of 2026-12-22", checked: "2026-12-22" },
   ],
-  equipment: [{ name: "Example robot arm", count: 2 }, { name: "Overhead camera" }],
+  equipment: [
+    { name: "Example robot arm", count: 2, href: "https://arms.example/arm", listUsd: 1000, seen: "2026-12-22", note: "Ships in a week." },
+    { name: "Overhead camera", href: "https://cameras.example/one", listUsd: 99.5, seen: "2026-12-20" },
+    { name: "Clear box", part: "guard", href: "https://guards.example/box", listUsd: 700.5, seen: "2026-12-22" },
+    { name: "Gripper", part: "spare", href: "https://arms.example/gripper", listUsd: 200, seen: "2026-12-22" },
+  ],
   cleared: "2026-12-22",
 };
 const yes = { verdict: "likely", demoId: setup.id };
@@ -40,7 +45,13 @@ describe("the owner's bar", () => {
     for (const real of deployableSetups) {
       const checked = Math.max(...real.tests.map(test => Date.parse(test.checked)));
       expect(passingTests(real, checked), real.id).toHaveLength(real.tests.length);
-      expect(real.equipment.length, real.id).toBeGreaterThan(0);
+      // The arms are never listed without the closed box they need, and no amount is older than the setup's own last check.
+      for (const part of [undefined, "guard", "spare"]) expect(real.equipment.some(item => item.part === part), `${real.id} ${part}`).toBe(true);
+      for (const { name, listUsd, seen, href } of real.equipment) {
+        expect(listUsd, name).toBeGreaterThan(0);
+        expect(seen >= real.cleared && Date.parse(seen) <= checked, name).toBe(true);
+        expect(href, name).toMatch(/^https:\/\//);
+      }
       expect(Object.keys(real).sort(), real.id).toEqual(["cleared", "equipment", "id", "scope", "tests", "title"]);
       for (const { clip, poster } of real.tests) for (const file of [clip, poster].filter(path => path.startsWith("/")))
         expect(existsSync("client/public" + file), file).toBe(true);
@@ -61,7 +72,7 @@ describe("when it is shown", () => {
   });
 });
 
-it("shows the clips with their source, then the equipment", () => {
+it("shows the clips with their source, then what to buy", () => {
   const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
   const videos = [...container.querySelectorAll("video")];
   expect(videos.map(v => v.getAttribute("src"))).toEqual(setup.tests.map(test => test.clip));
@@ -72,8 +83,30 @@ it("shows the clips with their source, then the equipment", () => {
   }
   expect(screen.getByText(/Bench One tested this setup\. It got 20 of 20 right, at about 90 an hour\. This isn’t your site\./)).toBeVisible();
   expect(screen.getAllByRole("link", { name: /See the test/ })[1]).toHaveAttribute("href", setup.tests[1].href);
-  const section = screen.getByRole("region", { name: "Want this setup?" });
-  expect(within(section).getAllByRole("listitem").map(li => li.textContent)).toEqual(["2 × Example robot arm", "Overhead camera"]);
+  const items = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map(li => li.textContent);
+  expect(items("The equipment in the video")).toEqual(["2 × Example robot arm$2,000$1,000 each. Ships in a week.", "Overhead camera$99.50"]);
+  expect(items("The closed box")).toEqual(["Clear box$700.50"]);
+  expect(items("Spare parts")).toEqual(["Gripper$200"]);
+  expect(screen.getByRole("link", { name: "2 × Example robot arm" })).toHaveAttribute("href", "https://arms.example/arm");
+});
+
+// Cutting the power makes the arms fall, so an opened door must never be sold as what makes them safe (owner, 2026-12-29).
+it("says plainly how the arms are guarded and how long they should run", () => {
+  const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
+  expect(container).toHaveTextContent("the robot may only work inside a closed clear box, with a door that stays locked until the arms are down and their power is off");
+  expect(container).toHaveTextContent("Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The maker warns against heavy daily use of these arms.");
+  expect(container.textContent + JSON.stringify(deployableSetups)).not.toMatch(/safe to touch|collaborative|certified|YAM Box|ABC Box/i);
+});
+
+it("adds up the sellers' amounts, dates them by the oldest one and takes no order", () => {
+  const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
+  expect(container).toHaveTextContent("Total $3,000");
+  expect(container).toHaveTextContent("Spread over 36 months, that’s about $83 a month before interest.");
+  expect(container).toHaveTextContent("Not in this total: sales tax, shipping, putting the box together, small parts and wiring, and an installer. Our own rough estimate for these is $2,000 to $5,000 more.");
+  expect(container).toHaveTextContent("The amounts in the list are the sellers’ own, seen on December 20, 2026. They can change.");
+  expect(container).toHaveTextContent("No payment goes through Fullshift.");
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("spinbutton")).toBeNull();
 });
 
 it("asks about the setup and stops saying we are still looking for a match", () => {
