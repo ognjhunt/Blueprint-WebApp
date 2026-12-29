@@ -25,6 +25,7 @@ import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { privateEmailAvailable, sendEmail } from "./email";
 import { sendRateLimitedOpsAlert } from "./opsProcessAlerts";
+import { tellStaffOfReview } from "./firstRobotReviews";
 import { sendSlackMessage } from "./slack";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "./taskUpdateRuntime";
 import { purgeJobChecks } from "./jobCheckArchive";
@@ -893,6 +894,7 @@ export function startTaskUpdateRecovery() {
   async function notify() {
     const due = (await database().collection(collection).where("noticeAt", "<=", Date.now()).limit(1).get()).docs[0];
     if (due) await tellStaffOfRequest(due.id);
+    await tellStaffOfReview();
   }
   async function cleanUp() {
     const store = database();
