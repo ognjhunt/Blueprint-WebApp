@@ -267,7 +267,7 @@ The welcome email gives a reference for replies. It does not ask for a role or c
 
 When the answer shows a setup and somebody has pressed **Ask about this setup**, the page asks one more, optional question: **Where would it go?** It takes the name of the person who receives it, their phone or email, the delivery address, when deliveries are accepted, the exact spot, the narrowest door in inches, and whether there is a power outlet and internet there. The other written answers turn a phone number or street address away. These fields are the one exception, so they have their own permission, `setup-destination-v1`, saved with the answers. The notice above the button reads
 
-> When you save, Fullshift staff can see these details and use them to check that the setup fits and can be delivered. We don’t pass them to the makers or to any other company. We keep them with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.
+> When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.
 
 It is not an order. The site buys from the makers itself and no payment goes through Fullshift.
 
