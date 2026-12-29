@@ -6,7 +6,7 @@ import { US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 
-type Waitlisted = { waitlisted: true; verified: false; until: number; progress?: string; roundup?: string };
+type Waitlisted = { waitlisted: true; managed?: boolean; verified: false; until: number; progress?: string; roundup?: string };
 type Saved = Waitlisted | { waitlisted?: false; details?: MatchDetails; progress?: string; roundup?: string; kind: OfferJobType; task: string; state?: string; city?: string; criterion?: Criterion; verified: boolean; until?: number; unreadable?: boolean };
 
 // The stop code is typed or pasted and kept in memory only: never read from or written to the address.
@@ -126,7 +126,7 @@ export function ManageUpdates() {
       </details>}
       {!saved.unreadable && <p>{saved.verified && saved.until ? `Saved until ${day(saved.until)}` : "Not verified yet"}</p>}
     </>}
-    {(saved.waitlisted || (saved.verified && saved.until && !saved.unreadable)) &&
+    {(saved.waitlisted && !saved.managed || (saved.verified && saved.until && !saved.unreadable)) &&
       <button type="button" className="dj-skip" disabled={busy} onClick={() => void sendEditLink()}>Email me a new edit link</button>}
     {saved.progress && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(false, true)}>Stop progress updates for this job</button>}
     {saved.roundup && <button type="button" className="dj-skip" disabled={busy} onClick={() => void remove(true)}>Stop the monthly roundup</button>}

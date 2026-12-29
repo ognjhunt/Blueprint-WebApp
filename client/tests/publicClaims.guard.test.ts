@@ -202,9 +202,11 @@ const RULES: Rule[] = [
   { name: "the old frame's \"top AI robots\"", test: sentence => /\btop AI robots?\b/i.test(sentence) },
   // The owner's focus of 2026-12-06 is the companies that deploy AI robots (`docs/reference/ai-robot-deployment-companies.md`),
   // and the 2026-12-06 redesign says so: "companies that deploy AI robots" / "companies deploying AI robots" names who
-  // answers, not anything Fullshift runs. Every other "AI robot" is still the old frame's.
+  // answers. The first-robot check also names AI and measured benchmarks.
+  // Keep unsupported claims to have run a robot on the reader's specific job out.
   { name: "the old frame's \"AI robot\"", test: sentence => /\bAI robots?\b/i.test(sentence
-    .replace(/\bcompanies (?:that deploy|deploying) AI robots\b/gi, "")) },
+    .replace(/\bcompanies (?:that deploy|deploying) AI robots\b/gi, "")
+    .replace(/\b(?:your first AI robot|measured AI robot runs|check privately if an AI robot could do your work)\b/gi, "")) },
   { name: "the old frame's \"paper check\"", test: sentence => /\bpaper checks?\b/i.test(sentence) },
   // Allowed only in the recorded statement, word for word (by path, in `allowedIn` below).
   { name: "the old frame's \"your answer\"", test: sentence => /\byour answer\b/i.test(sentence) },
@@ -251,7 +253,7 @@ describe("public words claim only what the code does", () => {
     expect(publicClaimFindings(file => fs.readFileSync(path.join(ROOT, file), "utf8"))).toEqual([]);
   });
 
-  it("lets a sentence name the companies that deploy AI robots, and still catches any other AI robot", () => {
+  it("permits benchmarked AI robot checks and keeps unsupported claims out", () => {
     const allowed = "export const S = \"Companies that deploy AI robots can tell you if they would take it.\";";
     expect(publicClaimFindings(file => (file === FILES[0] ? allowed : ""))).toEqual([]);
     const caught = "export const S = \"We run AI robots on your job.\";";

@@ -70,6 +70,7 @@ export type JobBasis = {
 export const jobVerdicts = ["likely", "partial", "not_yet", "longer_term", "unclear"] as const;
 export type JobVerdict = typeof jobVerdicts[number];
 export type JobAdvice = {
+  firstRobot?: import("./firstRobot").Reading;
   verdict?: JobVerdict;
   scope?: string;
   benefit?: string;

@@ -1,3 +1,4 @@
+import { RobotReviews } from "./RobotReviews";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Factory, ListPlus, MailCheck } from "lucide-react";
 import type { ActivityPeriod, JobActivity } from "@/types/jobActivity";
@@ -8,7 +9,7 @@ import { PrivateRequestReview } from "./PrivateRequestReview";
 import { useStaffRecords } from "./useStaffRecords";
 import "./jobDashboard.css";
 
-const views = ["Job checks", "Ownership and pilots", "Waitlist and requests", "Ad performance", "Posted jobs"] as const;
+const views = ["Deployment reviews", "Job checks", "Ownership and pilots", "Waitlist and requests", "Ad performance", "Posted jobs"] as const;
 const metrics = [
   ["checks", "Job checks", ClipboardCheck],
   ["waitlisted", "Waitlist joins", ListPlus],
@@ -18,7 +19,7 @@ const metrics = [
 
 export function JobDashboard({ posted, children }: { posted: boolean; children: ReactNode }) {
   const [view, setView] = useState<typeof views[number]>(() => posted ? "Posted jobs" :
-    new URLSearchParams(window.location.search).get("view") === "demand" ? "Ownership and pilots" : "Job checks");
+    new URLSearchParams(window.location.search).get("view") === "demand" ? "Ownership and pilots" : "Deployment reviews");
   function show(label: typeof views[number]) {
     setView(label);
     const url = new URL(window.location.href);
@@ -59,6 +60,7 @@ export function JobDashboard({ posted, children }: { posted: boolean; children: 
     {error && <p role="alert">Totals unavailable. <button type="button" className="bare-inline-link" onClick={() => refresh(v => v + 1)}>Try again</button></p>}
     <nav className="activity-views" aria-label="Job views">{views.map(label =>
       <button type="button" key={label} aria-pressed={view === label} onClick={() => show(label)}>{label}</button>)}</nav>
+    {view === "Deployment reviews" && <RobotReviews />}
     {view === "Job checks" && <JobCheckArchive onRefresh={() => refresh(v => v + 1)} />}
     {view === "Ownership and pilots" && <OwnershipDemand key={days} days={days} onRefresh={() => refresh(v => v + 1)} />}
     {view === "Waitlist and requests" && <PrivateRequestReview onReview={() => refresh(v => v + 1)} />}

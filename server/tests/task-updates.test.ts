@@ -2117,3 +2117,76 @@ it("reports only aggregate current choices to verified staff and never guesses w
   state.docs.delete(key);
   expect((await report()).waitlist.jobs.requests).toBe(0);
 });
+
+const {FIRST_ROBOT_VERSION}=await import("../../client/src/lib/firstRobot");
+const {blankEconomics}=await import("../../client/src/lib/managedContract");
+const firstJob={
+  kind:"packing_kitting",task:"Place one pack in each tray with the label facing up.",source:"self",email:"first@example.test",
+  consent:FIRST_ROBOT_VERSION,firstRobot:true,intent:"review",payment:"buy",
+  work:{task:"tray",item:"bag",feed:"separate",variation:["pose"],finish:["single","up"],unit:"tray",units:600,windowHours:8,minimumSuccess:98},
+  requirements:{steps:["Place one pack"],constraints:["label facing up"],exceptions:[],bottlenecks:[],quantities:[],future:[],secondary:[],retained:null},
+};
+it("keeps a verified managed review separate, binds consent and pay to inbox proof, and supports immediate stopping",async()=>{
+  const r={...firstJob,economics:{...blankEconomics(),hourlyCost:26},shareNumbers:true};
+  const submit=async(req:unknown)=>post("robot/code",{request:req});
+  for(const patch of [{shareNumbers:false},{intent:"watch"},{consent:WAITLIST_VERSION},{roundup:ROUNDUP_VERSION},{task:"Pack for bob@example.com"},{work:{...r.work,model:"ours"}},{firstRobot:false}])
+    expect((await submit({...r,...patch})).status).toBe(400);
+  expect((await post("waitlist",{request:r})).status).toBe(400);
+  expect((await submit(r)).status).toBe(202);
+  const otp=code(),token=mail().match(/[a-f0-9]{40}\.[a-f0-9]{64}/)![0];
+  expect(mail()).not.toContain("label facing up");
+  expect((await post("staff/robot-reviews",{},"ops")).body.items).toHaveLength(0);
+  const confirm=(request:unknown)=>post("robot/confirm",{request,code:otp});
+  expect((await confirm({...r,economics:{...r.economics,hourlyCost:72}})).status).toBe(400);
+  expect((await confirm(r)).status).toBe(200);
+  expect((await confirm(r)).status).toBe(400);
+  const saved=[...state.docs.entries()].find(([key])=>key.startsWith("privateRobotReviews/"))!;
+  expect(JSON.stringify(saved)).not.toMatch(/label facing up|hourlyCost|first@example/);
+  expect((await reviewUpdates({})).rows).toHaveLength(0);
+  expect((await post("staff/robot-reviews",{},"company")).status).toBe(403);
+  const staff=(await post("staff/robot-reviews",{},"ops")).body;
+  expect(staff.items).toMatchObject([{request:r,ready:false,outcome:"offline"}]);
+  const {id,revision}=staff.items[0];
+  expect((await post("staff/robot-decision",{id,revision,op:"transfer",reviewed:true},"ops")).status).toBe(409);
+  expect((await post("saved",{token})).raw).not.toMatch(/first@example|hourlyCost|label facing up/);
+  expect((await post("stop",{token})).status).toBe(200);
+  expect(state.docs.has(saved[0])).toBe(false);
+  expect((await post("saved",{token})).status).toBe(404);
+  expect(sendEmail).not.toHaveBeenCalled();
+},15000);
+
+it("hands one screened job to Office, invalidates a corrected version and only alerts separately opted-in jobs once",async()=>{
+  const api=await import("../utils/managedOffice");
+  const runtime=await import("../utils/taskUpdateRuntime");
+  const ok=vi.spyOn(runtime,"productionUpdatesEnabled").mockReturnValue(true);
+  const checks=vi.spyOn(api,"checkSetups").mockImplementation(async rows=>rows.map(()=>({reason:"matched"})));
+  const handoff=vi.spyOn(api,"handoff").mockImplementation(async p=>({reference:p.reference,revision:p.revision,caseId:"case-1234567890abcdef"}));
+  const withdraw=vi.spyOn(api,"withdrawReferral").mockResolvedValue({ok:true});
+  const {allowedReview}=await import("../utils/firstRobotReviews");
+  const verified=async(request:unknown)=>{
+    expect((await post("robot/code",{request})).status).toBe(202);
+    expect((await post("robot/confirm",{request,code:code()})).status).toBe(200);
+    return (await post("staff/robot-reviews",{},"ops")).body.items[0];
+  };
+  try{
+    const row=await verified(firstJob);
+    const decision={id:row.id,revision:row.revision,reviewed:true,op:"transfer"};
+    expect(await allowedReview(row.id,row.revision)).toBe(false);
+    expect((await post("staff/robot-decision",{...decision,op:"notify"},"ops")).status).toBe(409);
+    expect((await post("staff/robot-decision",decision,"ops")).status).toBe(200);
+    expect(await allowedReview(row.id,row.revision)).toBe(true);
+    expect(handoff).toHaveBeenCalledTimes(1);
+    expect(handoff.mock.calls[0][0]).toMatchObject({requirements:["label facing up","Place one pack"],work:firstJob.work,task:firstJob.task});
+    expect(JSON.stringify(handoff.mock.calls)).not.toMatch(/email|first@example|economics|video/i);
+    const updated=await verified({...firstJob,intent:"watch",payment:"unknown"});
+    expect(updated.revision).toBeGreaterThan(row.revision);
+    expect(await allowedReview(row.id,row.revision)).toBe(false);
+    expect(withdraw).toHaveBeenCalledTimes(1);
+    expect((await post("staff/robot-decision",decision,"ops")).status).toBe(409);
+    const next={...decision,revision:updated.revision};
+    expect((await post("staff/robot-decision",next,"ops")).status).toBe(409);
+    expect((await post("staff/robot-decision",{...next,op:"notify"},"ops")).status).toBe(200);
+    expect((await post("staff/robot-decision",{...next,op:"notify"},"ops")).status).toBe(409);
+    expect(mail()).toContain("A reviewed robot setup");
+  }finally{ok.mockRestore();checks.mockRestore();handoff.mockRestore();withdraw.mockRestore();}
+},15000);

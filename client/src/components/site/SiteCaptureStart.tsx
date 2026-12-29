@@ -1,3 +1,4 @@
+import { FirstRobotResult } from "./FirstRobotResult";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
@@ -1055,7 +1056,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
   }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, review?.basis, kindByHand]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
-  const listings = useJobOffers(kind);
+  const listings = useJobOffers(kind, canPost);
   const summary = jobOfferSummary(listings.rows, assessment.state, check.maximum,
     assessment.limit?.exceeds ? undefined : assessment.targetPace, check.setupMaximum);
   const offers = review?.facts && checkOnly ? { ...listings, rows: summary.rows } : listings;
@@ -1086,6 +1087,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shoes = review?.illustration === "shoe_sizes";
   // An untouched example's own result (owner, 2026-12-28): the example's job and answer, never an availability heading.
   const exampleResult = compact && exampleOnly && !review && !fallback;
+  const managedResult = !canPost && compact && !exampleOnly && !!review?.facts && !fallback;
   const sample = exampleResult ? sampleForExample(reviewWords) : undefined;
   const starter = exampleOnly && !fromLink && !review && !reviewed ? starterPreview(allWords, tabStarter) : undefined;
   const relevant = !fallback && !shoes && (!starter || starter.kind === kind) && (!review || (review.related === true && !review.uncertain && review.kind === kind));
@@ -1947,7 +1949,22 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             }}><LineIcon name="edit" />Edit job</button>}
           </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          {hideEditor ? compact && <>
+          {managedResult && inlineTask ? <FirstRobotResult key={revision} task={inlineTask} advice={review}
+            capacityBlocked={!!assessment.limit?.exceeds} extra={<>
+              {review?.question && <details className="fr-expand">
+                <summary>{review.question}</summary>
+                <label className="fr-field">Add an answer to your description
+                  <input aria-label={review.question} placeholder="I don’t know" maxLength={300}
+                    onKeyDown={e=>{if(e.key==="Enter" && e.currentTarget.value.trim())clarify(e.currentTarget.value.trim());}} />
+                </label>
+                <button type="button" className="dj-chip" onClick={e=>{
+                  const value=e.currentTarget.parentElement?.querySelector("input")?.value.trim();
+                  if(value){const error=clarify(value);if(error)setTaskError(error);}
+                }}>Update answer</button>
+                <p>Updating runs the private job check again.</p>
+              </details>}
+              {checkVideo && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain}/>}
+            </>}/> : hideEditor ? compact && <>
             {directUpdates ? <>
               {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
               <h1>{headline || MATCH_HEADING}</h1>
@@ -2113,8 +2130,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             </div>
           </div>
           </div>
-          {panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
-            checkAgain={review ? checkAgain : undefined} />)}
+          {!managedResult && (panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
+            checkAgain={review ? checkAgain : undefined} />))}
           {/* Posting off: the page's one button, as in the home box, before there is a job of the person's own to check. */}
           {!canPost && (taskEmpty || (exampleOnly && !compact && !editingJob)) && <div className="dj-check-start">
             <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} data-measure-target="check_job" onClick={() => {
@@ -2127,11 +2144,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               document.getElementById("start-task")?.focus();
             }}>{HERO_BOX_CONTINUE}</button>
           </div>}
-          {match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
+          {canPost && match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
             <p className="dj-outlook"><strong>{headline ? "We think that could change soon." : "What’s changing?"}</strong> {review.outlook}</p>}
-          {!directUpdates && relatedDemo}
-          {(!directUpdates || assessment.limit?.exceeds) && goals}
-          {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
+          {canPost && !directUpdates && relatedDemo}
+          {canPost && (!directUpdates || assessment.limit?.exceeds) && goals}
+          {canPost && !checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
             {!review && reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
@@ -2146,7 +2163,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
-        {!checking && !inlineTask && (canPost || !taskEmpty) && comparison}</>}
+        {canPost && !checking && !inlineTask && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. The offers load above it, so it keeps its place while it is filled in. */}
         {canPost && <SteadySection id="post-details" onInput={beginPost} hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
@@ -2257,7 +2274,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </SteadySection>}
         </fieldset>
         </form>
-        {inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
+        {canPost && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
           {compact && !directUpdates && !exampleResult && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}

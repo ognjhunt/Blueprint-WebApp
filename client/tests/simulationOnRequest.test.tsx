@@ -102,7 +102,7 @@ describe("the site's job page", () => {
 describe("the how-it-works steps", () => {
   // Describe and post (owner, 2026-11-29): no step says a video is needed or that a simulation always comes.
   it("says no simulation comes to every job, and that a video is optional", () => {
-    expect(HOW_STEPS.map(step => step.title)).toEqual(["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"]);
+    expect(HOW_STEPS.map(step => step.title)).toEqual(["Show us one job", "Check the evidence", "Check each shift", "Keep it running"]);
     for (const step of HOW_STEPS) expect(`${step.fact} ${step.line}`).not.toMatch(/simulation|film|video/i);
     expect(HOW_VIDEO_ASIDE).toBe("Add a video any time.");
   });

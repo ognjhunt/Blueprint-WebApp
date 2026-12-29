@@ -395,7 +395,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refuse
   </div>;
   return <div className="dj-advice">
     {failed && <JobSnapshot check={check} />}
-    {failed && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
+    {failed && <p role="status">Your description is saved in this tab. Try again to check the job against measured runs.</p>}
     <button className={POSTING_OPEN ? "dj-chip" : "dj-chip dj-chip-solid"} type="button" aria-describedby="ai-notice" data-measure-target="check_job" onClick={run}>
       {failed ? "Try again" : "Check my job"}
     </button>

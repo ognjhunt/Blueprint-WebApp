@@ -1,10 +1,10 @@
 # Fullshift
 
-> Could a robot handle this task? A site in the United States describes one repetitive job and checks privately whether a robot could do it. Checking needs no account or email, and companies cannot see a check. The answer draws on published examples of similar work; it is not a test at the site and never certifies performance or safety. A site can ask for a private email when a company could help. Free for everyone.
+> Could a robot handle this task? U.S. businesses can check a physical job privately against measured AI robot runs, explore break-even costs and request a Fullshift review. No account or email is required to check. A benchmark does not certify site performance or safety.
 
-Fullshift is exploring a service where a business buys or finances a robot and Fullshift sets it up, monitors its work and coordinates repairs. Sharing equipment preferences and interest in a trial is optional. It does not book a trial or authorize a purchase.
+Fullshift helps a business buy or finance its first robot, selects the AI, coordinates installation and manages the work. The check is free. A separate agreement covers paid service after accepted shifts. A setup alert is optional.
 
-Sites cannot post a job yet. Jobs posted earlier have public pages at tryblueprint.io/jobs, with the site's name, address and contact details left out; the list is at tryblueprint.io/jobs.json. A company answers "Apply", "Not a fit" or "Need more details". Once a site and a company agree to meet, each gets the other's name and contact details. Any work is agreed between the site and the company. Nothing is charged today.
+The earlier marketplace is separate. Jobs posted earlier have public pages at tryblueprint.io/jobs, with the site's name, address and contact details left out; the list is at tryblueprint.io/jobs.json. A company answers "Apply", "Not a fit" or "Need more details". Once a site and a company agree to meet, each gets the other's name and contact details. Any work is agreed between the site and the company. These arrangements keep their existing terms.
 
 ## Public pages
 

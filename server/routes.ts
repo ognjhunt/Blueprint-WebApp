@@ -22,7 +22,7 @@ import jobWorkflowRouter from "./routes/job-workflow";
 import internalJobEvidenceRouter from "./routes/internal-job-evidence";
 import emailPreferencesRouter from "./routes/email-preferences";
 import inboundRequestRouter from "./routes/inbound-request";
-import taskUpdatesRouter from "./routes/task-updates";
+import taskUpdatesRouter, { managedPermission } from "./routes/task-updates";
 import jobAdviceRouter from "./routes/job-advice";
 import jobDemoPreviewRouter from "./routes/job-demo-preview";
 import adminRobotTeamsRouter from "./routes/admin-robot-teams";
@@ -151,6 +151,7 @@ export function registerRoutes(app: Express) {
   // Inbound request (lead pipeline) - public submission endpoint
   // App Check is staged by BLUEPRINT_APP_CHECK_MODE (off | monitor | enforce).
   app.use("/api/inbound-request", csrfProtection, requireAppCheck("inbound_intake"), inboundRequestRouter);
+  app.post("/api/managed-permission", managedPermission);
   app.use("/api/task-updates", csrfProtection, requireAppCheck("inbound_intake"), taskUpdatesRouter);
   app.use("/api/job-check", csrfProtection, requireAppCheck("inbound_intake"), jobAdviceRouter);
   // The robot-team registry and its review queue. Operator-only: accepting a

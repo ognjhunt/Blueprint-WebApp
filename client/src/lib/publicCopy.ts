@@ -6,7 +6,7 @@
  *
  * While posting is off, businesses can check a job and request private updates.
  * Explain the proposed managed service separately from what the check does today.
- * The ownership and trial questions collect preferences only. No price is set.
+ * An estimate never books a trial or authorizes spending.
  */
 
 import { POSTING_OPEN } from "./client-env";
@@ -14,7 +14,7 @@ import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 // Lead with a repeatable task. The check is a first look, independent of whether a team is available.
 export const HOME_TITLE = "Could a robot handle this task?";
-export const HOME_SUB_LINE = "See what’s possible today. Explore how Fullshift could set up and manage a robot you own.";
+export const HOME_SUB_LINE = "Buying your first robot? See if AI can handle the work and what it would need to save.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -202,13 +202,10 @@ export const SAMPLE_JOB = {
 // The private assessment is live. The other steps describe the service under consideration.
 export type HowStep = { key: string; title: string; fact?: string; line: string };
 export const HOW_STEPS: readonly HowStep[] = [
-  { key: "describe", title: "Check your job", line: "Describe the work. See which steps a robot could handle and what still needs testing." },
-  { key: "equipment", title: "Choose the equipment",
-    line: "We’d help you pick a robot and tools that fit your space, the items you handle and your pace." },
-  { key: "setup", title: "Try it at your site",
-    line: "We’d coordinate installation and a trial with your team. You’d check speed and quality on real work before deciding whether to go ahead." },
-  { key: "manage", title: "Keep it running",
-    line: "Fullshift would track output and errors each shift, update the software and coordinate repairs." },
+  { key: "describe", title: "Show us one job", line: "Tell us what changes, what counts as done and how much work needs to be finished." },
+  { key: "equipment", title: "Check the evidence", line: "We compare your job with measured runs and show what your savings could cover. Ask for one setup and an installed quote." },
+  { key: "setup", title: "Check each shift", line: "Review the purchase protections first. After installation, check each agreed shift with us before paid service starts." },
+  { key: "manage", title: "Keep it running", line: "Fullshift manages the AI, checks output and errors, and coordinates repairs." },
 ] as const;
 
 /**
@@ -228,7 +225,7 @@ export const TRUST_CARDS = POSTING_OPEN ? [
     line: "No account needed to post." },
 ] as const : [
   { key: "private", title: "Your check stays private", line: "Companies can’t see it." },
-  { key: "approved", title: "You choose who to meet", line: "Your name and contact details go only to companies you agree to meet." },
+  { key: "approved", title: "You decide what’s next", line: "Ask Fullshift for a private review, or save a job for a future setup." },
   { key: "free", title: "The job check is free", line: "No account or email needed. You choose whether to get updates." },
 ] as const;
 /** Beside "Describe the job" on the home page (Bench, 2026-12-11): jobs are shown to companies only from U.S. sites for now. */
@@ -258,11 +255,11 @@ export const COMPANY_APPLICATION_PATH = "/jobs#partner-application";
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
 
 /** The Questions page's "Jobs" row: Fullshift takes every job (owner, 2026-11-17), so the line says what kind of job to post. */
-export const JOBS_THAT_FIT = "Any job someone does over and over, like moving boxes, loading a cart or sorting items.";
+export const JOBS_THAT_FIT = "Repetitive physical work where AI has to adapt, like packing items that arrive in different positions.";
 
 export const HOME_SEO_TITLE = `Fullshift | ${HOME_TITLE}`;
 // Also used in the static metadata in client/index.html.
-export const HOME_SEO_DESCRIPTION = "Check privately what a robot could do for your business. Explore how Fullshift could help you choose, set up and manage a robot you own. Free check, no email needed.";
+export const HOME_SEO_DESCRIPTION = "Check privately if an AI robot could do your work and what it would need to save. Fullshift helps you buy, set up and manage your first robot. Free check, no email needed.";
 
 /**
  * The home page's moving example card: what a site sees on its job page once companies answer. Everything on it is
@@ -271,6 +268,6 @@ export const HOME_SEO_DESCRIPTION = "Check privately what a robot could do for y
 export const EXAMPLE_TAG = "Example job";
 export const HOW_SEO_DESCRIPTION = "Start with a free job check. See how Fullshift could help you choose equipment, try it at your site and manage it day to day.";
 export const QUESTIONS_SEO_DESCRIPTION = "How a job check works, what stays private, what Fullshift costs a site, and who we are.";
-export const START_SEO_DESCRIPTION = "Describe what repeats in your own words and check privately whether a robot could do it. Free for everyone.";
+export const START_SEO_DESCRIPTION = "Check one job privately against measured robot runs. Explore what it would need to save. No email or account required.";
 export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: request access to real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

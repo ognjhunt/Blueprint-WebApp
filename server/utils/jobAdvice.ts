@@ -1,3 +1,4 @@
+import { workLabels } from "../../client/src/lib/managedContract";
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { createHash } from "node:crypto";
 import { capacitySchema, readCapacity } from "./jobCapacity";
@@ -69,7 +70,17 @@ const decision = z.strictObject({
 const extraction = job.extend({ target: output, ...assessment.shape, outlook: assessment.shape.outlook.optional(),
   limitation: z.string().nullable().optional() });
 const invitation = z.strictObject({ draft: z.string(), edited: line }).nullable();
+const label = <K extends keyof typeof workLabels>(key: K) => {
+  type Value = keyof typeof workLabels[K] & string;
+  return z.enum(Object.keys(workLabels[key]) as [Value, ...Value[]]);
+};
+const firstRobot = z.strictObject({
+  scope: z.enum(["first_robot", "out_of_scope", "unclear"]),
+  task: label("task").nullable(), item: label("item").nullable(), feed: label("feed").nullable(),
+  variation: z.array(label("variation")), finish: z.array(label("finish")), unit: label("unit").nullable(),
+});
 const schema = z.toJSONSchema(job.extend({
+  firstRobot,
   priorityQuote: z.string().nullable(), deployment: deploymentReading, basis: basisSchema.required(), baseline: output, target: output,
   capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...decision.shape, ...assessment.shape, invitation,
 }));
@@ -297,9 +308,10 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
-  const { verdict: rawVerdict, scope, benefit, invitation: rawInvitation, siteCity: rawCity, progress: rawProgress,
+  const { firstRobot: rawWork, verdict: rawVerdict, scope, benefit, invitation: rawInvitation, siteCity: rawCity, progress: rawProgress,
     deployment, capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
+  const work = firstRobot.safeParse(rawWork).data;
   // Quotes can travel to a match request. Keep only excerpts that also
   // exist in its wage-free copy, even if the model repeats a price.
   const shareable = withoutPay(task);
@@ -462,7 +474,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
       if (!match) flags.add("match");
     }
   }
-  return { ...result, ...(verdict ? { verdict } : {}), ...(scopeLabel ? { scope: scopeLabel } : {}),
+  return { ...result, ...(work ? { firstRobot: { ...work, variation: [...new Set(work.variation)], finish: [...new Set(work.finish)] } } : {}), ...(verdict ? { verdict } : {}), ...(scopeLabel ? { scope: scopeLabel } : {}),
     ...(invitationText ? { invitation: invitationText } : {}), ...(outcome ? { benefit: outcome } : {}),
     ...(siteCity ? { siteCity } : {}), ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related, ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     ...(preferences ? { preferences } : {}), facts, uncertain: parsed.uncertain };

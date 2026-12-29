@@ -17,7 +17,7 @@ describe("Site-led homepage", () => {
   it("leads with a free check and introduces management without adding qualification questions", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
-    expect(HOME_SUB_LINE).toBe("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
+    expect(HOME_SUB_LINE).toBe("Buying your first robot? See if AI can handle the work and what it would need to save.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
     // check while posting is off (owner, 2026-12-21).
@@ -38,13 +38,13 @@ describe("Site-led homepage", () => {
     // 2026-12-28): a real result has none.
     expect(container.textContent).not.toMatch(/\$\s?\d/);
     expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|pilot|guaranteed|vendor|integrator|\bOEM\b/i);
-    expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
+    expect(container).toHaveTextContent("Your first AI robot");
   });
 
   // The description search engines read (site audit, 2026-12-17): the private check, and what comes after it.
   // `client/index.html` says the same.
   it("says the home page's promise in the search description", () => {
-    expect(HOME_SEO_DESCRIPTION).toContain("Fullshift could help you choose, set up and manage a robot you own");
+    expect(HOME_SEO_DESCRIPTION).toContain("Fullshift helps you buy, set up and manage your first robot");
     expect(HOME_SEO_DESCRIPTION).toContain("Free check, no email needed.");
   });
 
@@ -522,16 +522,16 @@ describe("Site-led homepage", () => {
     });
   });
 
-  it("explains ownership and service-only interest before any signup", () => {
+  it("leads with one managed offer for a first-time buyer", () => {
     render(<Home />);
     const ownership = screen.getByRole("region", { name: "You own the robot. We manage it." });
     expect(ownership).toBeVisible();
     expect(ownership.closest("details")).toBeNull();
-    expect(ownership).toHaveTextContent("A service we’re exploring");
-    expect(ownership).toHaveTextContent("buy the equipment outright or apply for financing");
-    expect(ownership).toHaveTextContent("service only");
-    expect(ownership).toHaveTextContent("test the robot on your own work first");
-    expect(ownership).toHaveTextContent("monitor its work and coordinate repairs");
+    expect(ownership).toHaveTextContent("Your first AI robot");
+    expect(ownership).toHaveTextContent("buy or finance the equipment");
+    expect(ownership).not.toHaveTextContent("service only");
+    expect(ownership).toHaveTextContent("real robot runs");
+    expect(ownership).toHaveTextContent("verify the work and handle ongoing support");
   });
 
   it("explains the check, equipment, on-site pilot and ongoing service in one visible sequence", () => {
@@ -549,9 +549,9 @@ describe("Site-led homepage", () => {
       expect(items[index]).toHaveTextContent(step.line);
     });
     expect(items[0]).toHaveTextContent("Add a video any time.");
-    expect(items[1]).toHaveTextContent("pick a robot and tools");
-    expect(items[2]).toHaveTextContent("coordinate installation and a trial");
-    expect(items[3]).toHaveTextContent("track output and errors");
+    expect(items[1]).toHaveTextContent("one setup and an installed quote");
+    expect(items[2]).toHaveTextContent("each agreed shift");
+    expect(items[3]).toHaveTextContent("checks output and errors");
     expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
   });
 
@@ -559,7 +559,7 @@ describe("Site-led homepage", () => {
     render(<Home />);
     const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
     expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your check stays private", "You choose who to meet", "The job check is free"]);
+      .toEqual(["Your check stays private", "You decide what’s next", "The job check is free"]);
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies

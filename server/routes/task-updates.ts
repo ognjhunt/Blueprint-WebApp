@@ -1,3 +1,7 @@
+import { timingSafeEqual } from "node:crypto";
+import { askForCode, confirmReview, manageReview, allowedReview, reviewQueue, actOnReview } from "../utils/firstRobotReviews";
+import { firstRequest } from "../utils/taskUpdateInput";
+import { checkSetups, clipId, managedKey, readClip, robotWork } from "../utils/managedOffice";
 import { demandFilters } from "../utils/deploymentPreferences";
 import { steps } from "../../client/src/lib/researchDesk";
 import { importSchema } from "../utils/staffResearch";
@@ -53,6 +57,40 @@ async function padded<T>(action: Promise<T>) {
   const [result] = await Promise.all([action, new Promise(resolve => setTimeout(resolve, 500))]);
   return result;
 }
+const robotId = z.string().regex(/^[a-f0-9]{40}$/);
+const robotRevision = z.number().int().safe().positive();
+
+// Server-to-server only, outside browser authentication. A negative or unavailable
+// answer freezes the corresponding V2 case. This route never returns customer data.
+export const managedPermission = handle(async (req,res)=>{
+  res.set("Cache-Control","no-store");
+  const key=managedKey();
+  const expected=Buffer.from("Bearer "+key), supplied=Buffer.from(req.get("Authorization")??"");
+  if(!key || !productionUpdatesEnabled() || supplied.length!==expected.length || !timingSafeEqual(supplied,expected))
+    return res.sendStatus(403);
+  const {reference,revision}=z.strictObject({reference:z.string().regex(/^FR-[a-f0-9]{40}$/),revision:robotRevision}).parse(req.body);
+  res.json({active:await allowedReview(reference.slice(3),revision)});
+});
+router.post("/robot/check",handle(async(req,res)=>{
+  const {work}=z.strictObject({work:robotWork}).parse(req.body);
+  res.json((await checkSetups([work]))[0]);
+}));
+router.post("/robot/clip",handle(async(req,res)=>{
+  const {work,id}=z.strictObject({work:robotWork,id:clipId}).parse(req.body);
+  const {format,bytes}=await readClip(work,id);
+  res.set("Content-Type",format).set("X-Content-Type-Options","nosniff").send(bytes);
+}));
+router.post("/robot/code",handle(async(req,res)=>{
+  const {request}=z.strictObject({request:firstRequest}).parse(req.body);
+  await padded(askForCode(request,clientIpRateLimitKey(req),isQaRequest(req)));
+  res.status(202).json({ok:true});
+}));
+router.post("/robot/confirm",handle(async(req,res)=>{
+  const {request,code}=z.strictObject({request:firstRequest,code:z.string().regex(/^\d{6}$/)}).parse(req.body);
+  const ok=await padded(confirmReview(request,code,isQaRequest(req)));
+  res.status(ok?200:400).json({ok});
+}));
+
 const waitlist = z.strictObject({ request: waitlistSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional() });
 router.post("/waitlist", handle(async (req, res) => {
   const { request, reviewPermission } = waitlist.parse(req.body);
@@ -117,7 +155,7 @@ router.post("/open-edit", handle(async (req, res) => {
 }));
 router.post("/saved", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
-  const saved = await savedUpdate(token);
+  const saved = await savedUpdate(token) ?? await manageReview(token);
   res.status(saved ? 200 : 404).json(saved);
 }));
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -138,7 +176,7 @@ router.post("/stop-roundup", handle(async (req, res) => {
 }));
 router.post("/stop", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
-  const ok = await stopUpdate(token);
+  const ok = await stopUpdate(token) || !!await manageReview(token,true);
   res.status(ok ? 200 : 400).json({ ok });
 }));
 
@@ -148,6 +186,15 @@ router.use("/staff", verifyFirebaseToken, requireExecutionRole, (_req, res, next
   if (!user?.uid || user.localRouteProof || !user.email_verified) return res.sendStatus(403);
   next();
 });
+router.post("/staff/robot-reviews",handle(async(req,res)=>{
+  const {cursor}=z.strictObject({cursor:robotId.optional()}).parse(req.body);
+  res.json(await reviewQueue(cursor));
+}));
+router.post("/staff/robot-decision",handle(async(req,res)=>{
+  const {id,revision,op}=z.strictObject({id:robotId,revision:robotRevision,op:z.enum(["transfer","notify"]),reviewed:z.literal(true)}).parse(req.body);
+  const ok=await actOnReview(id,revision,op,res.locals.firebaseUser!.uid);
+  res.status(ok?200:409).json({ok});
+}));
 const checkId = z.string().uuid();
 router.post("/staff/check-links", handle(async (req, res) => {
   res.status(201).json(await createJobEmailLinks(linkRequest.parse(req.body)));

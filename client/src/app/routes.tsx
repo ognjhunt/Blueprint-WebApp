@@ -84,13 +84,13 @@ const Login = lazyRoute(() => import("../pages/Login"));
 const ForgotPassword = lazyRoute(() => import("../pages/ForgotPassword"));
 // The legal pages keep their files byte for byte (a digest pins each version); Bench's docs layout, with the index of
 // their sections, is drawn around them (`LegalDocs.tsx`, 2026-12-11).
-const legalRoute = (loader: () => Promise<{ default: ComponentType }>, showMeasurementNotice = false) =>
+const legalRoute = (loader: () => Promise<{ default: ComponentType }>, showMeasurementNotice = false, managed?: "terms" | "privacy") =>
   lazyRoute<{}>(async () => {
     const [page, docs] = await Promise.all([loader(), import("../components/site/LegalDocs")]);
-    return { default: docs.withLegalIndex(page.default, showMeasurementNotice) };
+    return { default: docs.withLegalIndex(page.default, showMeasurementNotice, managed) };
   });
-const Privacy = legalRoute(() => import("../pages/Privacy"), true);
-const Terms = legalRoute(() => import("../pages/Terms"));
+const Privacy = legalRoute(() => import("../pages/Privacy"), true, "privacy");
+const Terms = legalRoute(() => import("../pages/Terms"), false, "terms");
 const PrivacyPrevious = legalRoute(() => import("../pages/PrivacyPrevious"));
 const TermsPrevious = legalRoute(() => import("../pages/TermsPrevious"));
 // The pages that read through React Query: the company workspace (`useWorkspace`), Settings and the staff consoles. Each

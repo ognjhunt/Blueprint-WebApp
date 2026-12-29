@@ -181,6 +181,8 @@ service cloud.firestore {
     match /privateJobCheckAds/{id} { allow read, write: if false; }
     match /privateJobChecks/{id} { allow read, write: if false; }
     match /privateJobEmailLinks/{id} { allow read, write: if false; }
+    match /privateRobotReviews/{id} { allow read, write: if false; }
+    match /privateRobotReviewCodes/{id} { allow read, write: if false; }
     match /privateTaskUpdates/{id} { allow read, write: if false; }
     match /privateTaskUpdateTestMail/{id} { allow read, write: if false; }
 

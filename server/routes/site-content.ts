@@ -26,7 +26,7 @@ const definitions = POSTING_OPEN ? [
   },
 ] : [
   { term: "Fullshift", definition: captureGroundedPublicCopy.productSummary },
-  { term: "Site sign-up", definition: "None is needed: anyone at a site in the United States can check a job. Sites cannot post a job yet. Deployment companies request access, and Fullshift approves each company." },
+  { term: "Site sign-up", definition: "Businesses in the United States can check one job without an account and request a private Fullshift review. A request never posts the job." },
 ];
 
 // The public pages, in the words the pages themselves use (client/src/lib/publicCopy.ts).
