@@ -2026,20 +2026,29 @@ describe("a link that carries the job", () => {
     const handOver = (words: unknown) => window.history.replaceState({ bpJob: words }, "", "/post");
 
     it("fills the box, keeps them as the draft across a reload, and posts nothing", async () => {
-      handOver("We fold towels from a laundry cart and stack them by size.");
-      const first = await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
-      // Our own home page's words are the person's own: "Filled in from your link" is only for a shared ?job= link.
-      expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
-      const key = siteCaptureDraftKey(null, "default");
-      await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("We fold towels from a laundry cart and stack them by size."));
-      expect(window.location.search).toBe("");
-      expect(fetchMock).not.toHaveBeenCalled();
-      // A full reload: the address and history state are gone, the saved draft is not.
-      first.unmount();
-      window.history.replaceState(null, "", "/post");
-      await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
+      // Posting is enabled in this suite. Reload just before the category lookup
+      // and confirm unmount cancels it, even on a slow test runner.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        handOver("We fold towels from a laundry cart and stack them by size.");
+        const first = await renderReady(<SiteCaptureStart />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(JOB_OFFERS_PAUSE_MS - 1); });
+        expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size.");
+        // Our own home page's words are the person's own: "Filled in from your link" is only for a shared ?job= link.
+        expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+        const key = siteCaptureDraftKey(null, "default");
+        expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("We fold towels from a laundry cart and stack them by size.");
+        expect(window.location.search).toBe("");
+        expect(fetchMock).not.toHaveBeenCalled();
+        // A full reload: the address and history state are gone, the saved draft is not.
+        first.unmount();
+        window.history.replaceState(null, "", "/post");
+        const reloaded = await renderReady(<SiteCaptureStart />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size.");
+        reloaded.unmount();
+      } finally { vi.useRealTimers(); }
     });
 
     // Owner, 2026-12-17: "but the user never wrote anything earlier so why are they seeing that button...like its a new tab
