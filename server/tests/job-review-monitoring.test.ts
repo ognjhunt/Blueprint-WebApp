@@ -156,6 +156,21 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     await vi.waitFor(async () => expect((await listJobChecks()).rows)
       .toContainEqual(expect.objectContaining({ status: "completed", ad: packingAd })));
     expect(JSON.stringify(provider.mock.calls)).not.toContain(packingAd);
+
+    // The short-check deadline used to discard slow replies. A real timeout
+    // reports the stages and never starts a second inference on its own.
+    const before = provider.mock.calls.length;
+    provider.mockRejectedValueOnce(new DOMException(task, "TimeoutError"));
+    const timeout = await check();
+    expect(timeout.status).toBe(504);
+    expect(timeout.headers.get("server-timing")).toMatch(/^evidence;dur=\d+, model;dur=\d+, review;dur=\d+$/);
+    expect(provider).toHaveBeenCalledTimes(before + 1);
+    expect(logger.warn).toHaveBeenCalledWith({
+      event: "job_review_failed", timeout: true, reason: "timeout",
+      evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number),
+    }, "Job review unavailable");
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(task);
+
     for (const [key, event] of state.docs) if (key.startsWith("websiteMeasurements/")) {
       expect(event).not.toHaveProperty("checkAdNotice");
       expect(JSON.stringify(event)).not.toContain("ceramic tiles");

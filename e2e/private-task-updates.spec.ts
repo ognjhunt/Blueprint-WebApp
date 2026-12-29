@@ -1316,7 +1316,9 @@ for (const width of [390, 1440, 320]) test(`a private match can be improved befo
   await expect(page.getByRole("heading", { name: "What’s possible today" })).toBeVisible();
   await expect(page.getByText("Compare costs")).toHaveCount(0);
   await expect(page.getByLabel(question)).toBeHidden();
-  await expect(page.locator(".dj-match-card")).toContainText("serving Ohio");
+  await expect(page.locator(".dj-match-context")).toContainText("Ohio");
+  await expect(page.locator(".dj-match-card")).toContainText("we’ve verified that a robot can center wicks and label both jar sizes at your pace");
+  await expect(page.locator(".dj-match-card")).not.toContainText("serving Ohio");
   if (width >= 390) await expect(cta).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => document.fonts.ready);
   // The bold lead-in must flow in the same paragraph even on a narrow phone.

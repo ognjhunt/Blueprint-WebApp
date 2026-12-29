@@ -38,7 +38,7 @@ test("production lets a site explore a suggestion and choose private email updat
   await expect(page.getByRole("button", { name: "Check my job", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: /^(Post|Ask to meet)/ })).toHaveCount(0);
   await expect(page.locator("#post-details, #start-location, #start-email")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Email me when there’s a match" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get updates on this job" })).toBeVisible();
   await expect(page.getByLabel("Work email")).toBeVisible();
   await page.goto("/post#stop-updates");
   await expect(page.getByRole("button", { name: /^Post/ })).toHaveCount(0);

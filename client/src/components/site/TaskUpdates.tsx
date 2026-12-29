@@ -356,7 +356,7 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
   const addressForm = (
     <div className={watch ? "dj-match-card" : "dj-update-body"}>
       <h3 id="updates-title" className={compact && !watch && !done && !setup ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
-        {done ? "Thanks for your request!" : setup ? SETUP_INVITE : watch ? MATCH_INVITE : compact ? "Private updates" : "Get updates on this job"}
+        {done ? "Thanks for your request!" : setup ? SETUP_INVITE : compact && !watch ? "Private updates" : MATCH_INVITE}
       </h3>
       {done ? <>
         {pausedLease ? <>
