@@ -384,8 +384,13 @@ export function RobotEconomics({
           )}
           {!sample && !hasQuote && !error && estimate.ceiling !== null && estimate.ceiling > 0 && (
             <p>
-              To get your investment back in {e.months} months, keep the installed cost at or below{" "}
-              <strong>{money(Math.floor(estimate.ceiling))}</strong> before financing.
+              The {e.months}-month payback target allows up to <strong>{money(Math.floor(estimate.ceiling))}</strong> for the
+              installed setup before financing.
+              {range && (estimate.ceiling < range[0]
+                ? ` Even the low end of the estimate (${money(range[0])}) exceeds that budget.`
+                : estimate.ceiling < range[1]
+                  ? " Only part of the estimated range fits, before extras."
+                  : " The estimated range fits. We still need to price the extras.")}
             </p>
           )}
           {!sample && (

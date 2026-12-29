@@ -248,6 +248,7 @@ for (const width of [320, 390, 1280])
     await page.getByLabel("Paid hours you’d actually save").fill("60");
     await page.getByLabel("Upkeep and other costs").fill("5");
     await expect(page.getByText("13.1–16.1 months", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Even the low end of the estimate .*exceeds that budget/)).toContainText("$12,000");
     await page.getByLabel("Hours the robot would work").fill("125");
     await expect(page.getByText(/31-day month/)).toBeVisible();
     await expect(page.getByText("13.1–16.1 months", { exact: true })).toHaveCount(0);

@@ -73,7 +73,6 @@
   border-radius: 14px;
   background: var(--site-panel);
   padding: clamp(15px, 4vw, 24px);
-  font-variant-numeric: tabular-nums;
 }
 .ro-total, .ro-cost-line {
   display: flex;
@@ -93,8 +92,8 @@
 }
 .ro-total .ro-negative { color: #94380d; }
 .ro-cost-line { margin: 7px 0; font-size: 15px; }
-.ro-cost-line > span:first-child { width: 94px; }
-.ro-cost-line strong { min-width: 78px; text-align: right; }
+.ro-cost-line > span:first-child { width: 7.2em; }
+.ro-cost-line strong { min-width: 78px; text-align: right; font-variant-numeric: tabular-nums; }
 .ro-track { flex: 1; border-radius: 5px; background: #e5e3da; overflow: hidden; }
 .ro-track i { display: block; height: 10px; background: #595e59; border-radius: inherit; }
 .ro-cost-line + .ro-cost-line .ro-track i { background: #28775c; }
@@ -163,7 +162,6 @@
   .ro-compare thead th { font-size: 13px; }
   .ro-pass { padding: 1px; margin-left: 4px; }
   .ro-cost-line { gap: 4px 8px; font-size: 14px; }
-  .ro-cost-line > span:first-child { width: 88px; }
   .ro-cost-line strong { min-width: 61px; }
   .ro-customize { justify-self: stretch; }
   .ro-service li { gap: 10px; }

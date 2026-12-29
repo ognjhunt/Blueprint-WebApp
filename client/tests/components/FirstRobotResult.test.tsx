@@ -139,6 +139,25 @@ describe("first physical AI robot", () => {
     expect(screen.queryByText(/saved$/)).toBeNull();
   });
 
+  it("compares the payback budget with both ends of the unrounded setup range", () => {
+    render(<PublishedEconomics advice={{} as JobAdvice} range={[13016.50, 16016.50]} />);
+    press(/Use my numbers/);
+    input(/Paid team hours today/, "100");
+    input(/Labor cost per hour/, "25");
+    input(/Paid hours you’d actually save/, "60");
+    input(/Hours the robot would work/, "65");
+    input(/Upkeep and other costs/, "5");
+    expect(screen.getByText(/Even the low end/)).toHaveTextContent("12-month payback target allows up to $12,000");
+    input(/Target payback/, "13");
+    expect(screen.getByText(/Even the low end/)).toHaveTextContent("$13,000");
+    input(/Target payback/, "14");
+    expect(screen.getByText(/Only part of the estimated range fits/)).toHaveTextContent("$14,000");
+    input(/Target payback/, "17");
+    expect(screen.getByText(/The estimated range fits/)).toHaveTextContent("$17,000");
+    input(/Paid hours you’d actually save/, "0");
+    expect(screen.queryByText(/payback allows/)).toBeNull();
+  });
+
   it("withholds an illustrative return without a matching setup and honors unchanged payroll", () => {
     const { rerender } = render(<PublishedEconomics advice={{} as JobAdvice} />);
     expect(screen.getByText(/16.8 paid hours/)).toBeVisible();
