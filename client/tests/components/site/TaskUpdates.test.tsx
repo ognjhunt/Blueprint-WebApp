@@ -273,7 +273,7 @@ it("marks a private outreach link as signed up only on the waitlist’s receipt"
 });
 
 it.each([
-  ["buy", "proof"], ["finance", "trial"], ["service", "proposal"], ["flexible", "discuss"], ["exploring", "alerts"],
+  ["buy", "proof"], ["finance", "trial"], ["exploring", "proposal"], ["buy", "discuss"], ["exploring", "alerts"],
 ])("shows %s and %s before email signup and sends them only on request", async (payment, nextStep) => {
   render(<TaskUpdates task={job} compact emailToggle="example" />);
   const group = screen.getByRole("group", { name: "Equipment and trial preferences" });
@@ -296,7 +296,7 @@ it.each([
 
 it("clears suggested choices without turning them into an answer or asking anything extra", async () => {
   render(<TaskUpdates task={job} compact watch={{ clarify: vi.fn() }}
-    preferences={{ payment: "service", nextStep: "trial", fromDescription: ["payment", "nextStep"] }} />);
+    preferences={{ payment: "finance", nextStep: "trial", fromDescription: ["payment", "nextStep"] }} />);
   expect(screen.getByText(/Suggested from your description/)).toBeVisible();
   change("Equipment preference", "");
   change("Preferred next step", "");
@@ -357,7 +357,7 @@ it("asks ownership and management separately, leaves management blank and clears
   change(payment, "finance");
   expect(screen.getByLabelText(manager)).toHaveValue("");
   change(manager, "team");
-  change(payment, "service");
+  change(payment, "exploring");
   expect(screen.queryByLabelText(manager)).toBeNull();
   change(payment, "buy");
   expect(screen.getByLabelText(manager)).toHaveValue("");

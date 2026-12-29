@@ -118,19 +118,19 @@ for (const type of ["site_operator", "robot_team"] as const) {
     }
     await expect(page).toHaveURL(
       type === "site_operator"
-        ? /\/post$/
+        ? url => url.pathname === "/"
         : /\/contact\/robot-team$/,
     );
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Check your job" : "Request access",
+        name: type === "site_operator" ? "Could a robot handle this task?" : "Request access",
         exact: true,
       }),
     ).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Check your job" : "Request access",
+        name: type === "site_operator" ? "Could a robot handle this task?" : "Request access",
         exact: true,
       }),
     ).toBeVisible();

@@ -17,7 +17,7 @@ test("homepage explains managed automation and offers a check without a signup",
   await expect(header.getByRole("link", { name: "Check my job" })).toHaveCount(0);
   const starts = main.getByRole("link", { name: "Check my job", exact: true });
   await expect(starts).toHaveCount(1);
-  await expect(starts.first()).toHaveAttribute("href", "/post");
+  await expect(starts.first()).toHaveAttribute("href", "#check-job");
   await expect(main.locator('a[href="/jobs"]')).toHaveCount(0);
   const hero = main.locator(".pp-hero");
   await expect(hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" })).toBeVisible();
@@ -29,8 +29,8 @@ test("homepage explains managed automation and offers a check without a signup",
   await expect(hero.locator('select, input[type="email"]')).toHaveCount(0);
   const ownership = main.getByRole("region", { name: "You own the robot. We manage it." });
   await expect(ownership).toBeVisible();
-  await expect(ownership).toContainText("A service we’re exploring");
-  await expect(ownership).toContainText("Prefer to pay for service only?");
+  await expect(ownership).toContainText("Not available yet");
+  await expect(main).not.toContainText(/service only/i);
   await expect(steps).toHaveCount(4);
   await expect(steps).toContainText(["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"]);
   await expect(steps).toContainText(["what still needs testing", "fit your space", "installation and a trial", "coordinate repairs"]);
@@ -138,8 +138,9 @@ test("trying examples keeps the description recoverable until the visitor edits 
 });
 
 // Owner, 2026-12-17: "why is 'check my job' enabled with just placeholder text/without my own input?" (then "Build all
-// three"). An empty box stays on the home page and says what to do; the closing band's link opens the empty form.
-test("Check my job with an empty box stays here and says what to do; the closing band's link opens the empty form", async ({ page }) => {
+// three"). An empty box stays on the home page and says what to do; the closing band's link
+// comes back up to the box (owner, 2026-12-29).
+test("Check my job with an empty box stays here and says what to do; the closing band's link comes back up to the box and what was typed", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator("main .pp-hero");
   const box = hero.getByRole("textbox", { name: "What does your team do by hand, and what makes it tricky?" });
@@ -155,9 +156,16 @@ test("Check my job with an empty box stays here and says what to do; the closing
   await box.press("Tab");
   await expect(box).not.toHaveValue("");
   await expect(hero.getByRole("alert")).toHaveCount(0);
-  await page.locator("main").getByRole("link", { name: "Check my job", exact: true }).click();
-  await expect(page).toHaveURL(/\/post$/);
-  await expect(page.locator("#start-task")).toHaveValue("");
+  await box.fill("Pack orders and check for leaks.");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.locator("main").getByRole("link", { name: "Check my job", exact: true }).click();
+    await expect(page).toHaveURL(/\/#check-job$/);
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("Pack orders and check for leaks.");
+    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test("the job form stays close to the subtitle even with a tall example card", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, type Preferences } from "../../client/src/lib/deploymentPreferences";
+import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, retiredPayment, type Preferences } from "../../client/src/lib/deploymentPreferences";
 import type { UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { amount } from "./jobEconomics";
 
@@ -44,7 +44,7 @@ export function readPreferences(text: string, reading?: z.infer<typeof deploymen
   const { payment, authority, nextStep, monthlyBudget, robotHours } = reading;
   const p: Preferences = {};
   const how = evidence(task, payment?.quote);
-  if (payment && how && ({
+  if (payment && how && !retiredPayment(payment.value) && ({
     buy: /\b(buy|purchase|outright|upfront|cash)\b/, finance: /\b(financ\w*|loan|installments?)\b/,
     service: /\b(rent\w*|raas|service.only|subscription)\b/, flexible: /\b(cheape\w*|costs? less|either|flexible)\b/,
     exploring: /\b(explor\w*|research\w*)\b/,

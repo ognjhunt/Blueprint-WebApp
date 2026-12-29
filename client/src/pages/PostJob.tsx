@@ -4,6 +4,7 @@
  * board's code and the company workspace's styles too.
  */
 import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 
 import type { ReviewedTask } from "@/lib/taskUpdates";
 import { MatchReview } from "@/components/site/TaskUpdates";
@@ -12,11 +13,16 @@ import { WaitlistEditor } from "@/components/site/WaitlistEditor";
 import { SEO } from "@/components/SEO";
 import { loadCaptureLiveStatus } from "@/components/site/CaptureLiveStatusLater";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { blankCheckVisit } from "@/lib/blankCheck";
 import { schedulePostLoadIdleTask } from "@/lib/idleTask";
 import { SITE_ACTION, POST_PATH, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import "@/components/site/jobPageStyles";
 
 export default function PostJob() {
+  // A link inside the app that opens this page with nothing to show; a page load is sent home before it gets here.
+  const [blank] = useState(blankCheckVisit);
+  const [, navigate] = useLocation();
+  useEffect(() => { if (blank) navigate("/" + window.location.search, { replace: true }); }, [blank, navigate]);
   // The saved screen's live status line comes apart from the form's code; it is fetched at idle once the page has loaded,
   // so a saved job's screen draws it at once.
   useEffect(() => {
@@ -55,6 +61,7 @@ export default function PostJob() {
   // The screens an email link opens name themselves in the tab; the form names its own.
   const title = stop ? "Your saved request" : editToken !== undefined ? "Your saved answers"
     : token && !reviewed ? "A new offer for your task" : heading;
+  if (blank) return null;
   return (
     <>
       <SEO title={`${title} | Fullshift`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />

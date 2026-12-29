@@ -198,11 +198,12 @@ export function collectBannedCopyHits(text: string): string[] {
 // content — the route stays in this sweep to keep verifying the redirect
 // itself (HTTP status, console health, no broken links) still works.
 const canonicalPublicQaRoutes: PublicQaRoute[] = [
-  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: SITE_ACTION, hrefStartsWith: "/post" }] },
+  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: SITE_ACTION, hrefStartsWith: "#check-job" }] },
   { label: "Questions", path: "/questions", canonicalPath: "/questions", expectedHeading: "Questions", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
-  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: SITE_ACTION, hrefStartsWith: "/post" }] },
+  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: SITE_ACTION, hrefStartsWith: "#check-job" }] },
   { label: "Find jobs", path: "/jobs", canonicalPath: "/jobs", expectedHeading: PARTNERS_TITLE, requiredCtas: [{ label: REQUEST_ACCESS, hrefStartsWith: "#partner-application" }, { label: SITE_ACTION, hrefStartsWith: "/post" }] },
-  { label: "Post a job", path: "/post", canonicalPath: "/post", expectedHeading: "Post a job", requiredCtas: [] },
+  // With nothing to show, the check page opens the home page (owner, 2026-12-29).
+  { label: "Check page, blank", path: "/post", canonicalPath: "/", expectedHeading: HOME_TITLE, requiredCtas: [{ label: SITE_ACTION, hrefStartsWith: "#check-job" }] },
   { label: "Robot team job library", path: "/contact/robot-team", canonicalPath: "/contact/robot-team", expectedHeading: REQUEST_ACCESS, requiredCtas: [{ label: SITE_ACTION, hrefStartsWith: "/post" }] },
   { label: "Privacy", path: "/privacy", canonicalPath: "/privacy", expectedHeading: "Privacy Policy", requiredCtas: [] },
   { label: "Terms", path: "/terms", canonicalPath: "/terms", expectedHeading: "Terms of Service", requiredCtas: [] },
@@ -213,7 +214,7 @@ const canonicalPublicQaRoutes: PublicQaRoute[] = [
 
 const canonicalRoute = (path: string): PublicQaRoute => canonicalPublicQaRoutes.find((route) => route.path === path)!;
 
-/** `/signup` hands a site straight to the posting form. */
+/** `/signup` hands a site straight to the check. */
 const signupRedirectRoute: PublicQaRoute = { ...canonicalRoute("/post"), label: "/signup (redirect)", path: "/signup" };
 
 /**

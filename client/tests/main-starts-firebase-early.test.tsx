@@ -102,7 +102,7 @@ describe("main.tsx at boot", () => {
     try {
       let chunkLoaded: () => void = () => {};
       boot.preloadMatchedRoute.mockReturnValue(new Promise<void>((resolve) => { chunkLoaded = resolve; }));
-      await bootAt("/post", "<main>Check your job</main>", true);
+      await bootAt("/jobs", "<main>Find jobs</main>", true);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(boot.hydrateRoot).not.toHaveBeenCalled();
       chunkLoaded();
@@ -116,7 +116,7 @@ describe("main.tsx at boot", () => {
       const all = document.querySelectorAll.bind(document);
       vi.spyOn(document, "querySelectorAll").mockImplementation(((selector: string) =>
         selector.includes('href^="/assets/"') ? [document.createElement("link")] : all(selector)) as typeof all);
-      await bootAt("/post", "<main>Check your job</main>", true);
+      await bootAt("/jobs", "<main>Find jobs</main>", true);
       await vi.advanceTimersByTimeAsync(2_900);
       expect(boot.hydrateRoot).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(200);
@@ -125,6 +125,30 @@ describe("main.tsx at boot", () => {
       vi.useRealTimers();
       vi.restoreAllMocks();
     }
+  });
+
+  // Owner, 2026-12-29 ("Send them home"): the home page's box is the same check (`blankCheck.ts`).
+  it("opens the home page for a visit to the check page with nothing to show, keeping the address's tags", async () => {
+    let chunkLoaded: () => void = () => {};
+    boot.preloadMatchedRoute.mockReturnValue(new Promise<void>((resolve) => { chunkLoaded = resolve; }));
+    await bootAt("/post?utm_source=newsletter", "<main>Check your job</main>", true);
+    expect(window.location.pathname + window.location.search).toBe("/?utm_source=newsletter");
+    expect(boot.preloadMatchedRoute).toHaveBeenCalledWith("/");
+    // The form built at the old address stays on screen until the home page's code is in, and takes no words meanwhile.
+    const root = document.getElementById("root")!;
+    expect(root.inert).toBe(true);
+    chunkLoaded();
+    await vi.waitFor(() => expect(boot.createRoot).toHaveBeenCalledTimes(1));
+    expect(boot.hydrateRoot).not.toHaveBeenCalled();
+    expect(root.inert).toBe(false);
+  });
+
+  it("opens the check page as it is for a job handed over from the home page", async () => {
+    boot.preloadMatchedRoute.mockReturnValue(Promise.resolve());
+    await bootAt("/post?job=Fold+towels", "<main>Check your job</main>", true);
+    await vi.waitFor(() => expect(boot.hydrateRoot).toHaveBeenCalledTimes(1));
+    expect(window.location.pathname).toBe("/post");
+    expect(document.getElementById("root")!.inert).toBe(false);
   });
 
   it("draws an email link's page afresh instead of hydrating the form built at that address", async () => {

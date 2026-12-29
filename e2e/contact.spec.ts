@@ -59,7 +59,8 @@ test("prerendered intake can be typed in, and sends nothing while its scripts ar
   await page.route("**/*", route => route.request().resourceType() === "script"
     ? route.abort()
     : route.continue());
-  await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
+  // From another site: a first visit with nothing to show is otherwise sent home before the form is drawn (blankCheck.ts).
+  await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded", referer: "https://partner.example/" });
   await expect(page.getByRole("form", { name: "Check your job" })).toBeVisible();
   await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
   await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
@@ -80,7 +81,8 @@ test("what is typed before the page's script runs is kept and saved once it runs
   const released = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/assets/*.js", async route => { await released; await route.continue(); });
   // The page's scripts are held, so the document never finishes loading until they are let go.
-  await page.goto("/contact/site-operator", { waitUntil: "commit" });
+  // From another site, as above; words typed by the time the app starts keep the page.
+  await page.goto("/contact/site-operator", { waitUntil: "commit", referer: "https://partner.example/" });
   await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
   release();
   await expect(page.getByRole("button", { name: "Check my job", exact: true })).toBeEnabled();
@@ -259,8 +261,8 @@ test("robot teams get the application before approval, and the way back to it on
   await expect(page.locator("main").getByRole("link", { name: "Check my job", exact: true })).toBeVisible();
 });
 
-test("the retired duplicate intake joins the capture flow and preserves context", async ({ page }) => {
+test("the retired duplicate intake opens the check and preserves context", async ({ page }) => {
   await page.goto("/app/tasks/new?source=workspace");
-  await expect(page).toHaveURL(/\/post\?source=workspace/);
-  await expect(page.getByRole("heading", { level: 1, name: "Check your job" })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname + url.search === "/?source=workspace");
+  await expect(page.getByRole("heading", { level: 1, name: "Could a robot handle this task?" })).toBeVisible();
 });

@@ -18,9 +18,11 @@ const answer = (value: object) => ({ status: "completed", output: [
   { type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify({ kind: "packing_kitting", goal: "output", uncertain: false, siteState: null, related: true, facts, target: null, approach: null, match: null, ...value }) }] },
 ] });
 it("only accepts the reviewed text and its separate current consent", () => {
-  // The notice was cut to its shortest words on 2026-12-21 (owner), under a new version.
-  const body = { task, consent: "job-advice-2026-12-21.1" };
+  // No line is shown beside the button since 2026-12-29 (owner), under a version of its own.
+  const body = { task, consent: "job-advice-2026-12-29.1" };
   expect(adviceRequest.safeParse(body).success).toBe(true);
+  // The last line shown (2026-12-21): a page still open from then is taken.
+  expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-21.1" }).success).toBe(true);
   // The notice of the day before named the video outright: a page still open from then is taken, with or without one.
   expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-20.1" }).success).toBe(true);
   expect(adviceRequest.safeParse({ ...body, consent: "job-advice-2026-12-20.1", video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" }).success).toBe(true);
@@ -694,6 +696,15 @@ it("discards speculative, negated and conflicting preferences without losing the
   const result = await getJobAdvice(work, signal, vi.fn().mockResolvedValue(answer({ deployment, question: null, facts: { ...facts, steps: ["Pack glass bottles"] } })));
   expect(result.preferences).toBeUndefined();
   expect(result.facts?.items).toEqual(["glass bottles"]);
+});
+
+it("suggests buying or financing from the description, never the choices that are not offered", async () => {
+  const { readPreferences } = await import("../utils/deploymentPreferences");
+  const read = (value: "finance" | "service" | "flexible", quote: string) => readPreferences(quote + ".", { items: [], presentation: [],
+    acceptance: [], payment: { value, quote }, authority: null, nextStep: null, monthlyBudget: null, robotHours: null });
+  expect(read("finance", "We want financing")).toEqual({ payment: "finance", fromDescription: ["payment"] });
+  expect(read("service", "We want to rent a robot")).toBeUndefined();
+  expect(read("flexible", "Whatever is cheaper")).toBeUndefined();
 });
 
 it("keeps the scale on monthly budgets and rejects ranges, partial costs, daily and impossible hours", async () => {

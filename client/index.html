@@ -32,7 +32,19 @@
         }
         var query = new URLSearchParams(location.search);
         var job = query.get("job") || suggestion;
-        if (!job) return;
+        if (!job) {
+          // Nothing to show here: the home page, before anything is drawn. Only what is plain from here; the app settles the
+          // rest, and a visit from another site, whose name this would lose (client/src/lib/blankCheck.ts).
+          var held = history.state || {}, page = document.documentElement;
+          if (page.hasAttribute("data-check-only") && !window.__jobEmailLink && !location.hash && !query.has("example") &&
+              !query.has("authoring") && !held.bpJob && !held.bpSuggestion && !held.bpCheck &&
+              (!document.referrer || document.referrer.indexOf(location.origin + "/") === 0) &&
+              !Object.keys(localStorage).some(function (key) { return key.indexOf("bp-site-capture:v1:") === 0; })) {
+            page.setAttribute("data-leaving", "");
+            location.replace("/" + location.search);
+          }
+          return;
+        }
         var state = Object.assign({}, history.state);
         state.bpSuggestion = new URLSearchParams({ job: job, example: query.get("example") || "" }).toString();
         history.replaceState(state, "", location.pathname + location.hash);
@@ -40,7 +52,7 @@
     })();</script>
     <!-- Presses made before the app runs, held and made once when it is live: see client/src/app/earlyPresses.tsx. The style
          hides the form built at /post while a link from an email opens a page of its own there. -->
-    <style>html[data-own-page] #root{visibility:hidden}html[data-own-page] body::before{content:"Opening your link\2026";position:fixed;top:40%;left:0;right:0;text-align:center}</style>
+    <style>html[data-leaving],html[data-own-page] #root{visibility:hidden}html[data-own-page] body::before{content:"Opening your link\2026";position:fixed;top:40%;left:0;right:0;text-align:center}</style>
     <script>(function () {
       var held = null, note = null, failed = false, types = ["click", "submit", "input"];
       var page = document.documentElement;
