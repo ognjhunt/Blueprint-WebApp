@@ -14,6 +14,34 @@ async function openExample(page: Page, key: string) {
   await page.goto(example(key));
   await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === key)!.starter);
 }
+
+// Vite adds an eight-hex-digit cache key to its local dependency scripts. It can
+// contain the fixture's monthly pay (4333) before the visitor has typed anything.
+// Strip just that version, keeping the entire path, other queries and referrer.
+function exposesPrivateData(url: URL, origin: string, script: boolean, referrer = "") {
+  const localModule = script && url.origin === origin &&
+    /^\/@fs\/.*\/work\/site-reliability\/vite-cache\/deps\/[^/]+\.js$/.test(url.pathname);
+  const target = localModule && /^\?v=[a-f0-9]{8}$/.test(url.search)
+    ? url.href.replace(url.search, "") : url.href;
+  return /updates%40|19\.73|payAnHour|4333|0\.50/.test(target) || /job=|example=/.test(referrer);
+}
+
+test("a Vite version can contain 4333, while private URLs and referrers still fail", ({ baseURL }) => {
+  const asset = "/@fs/project/work/site-reliability/vite-cache/deps/react.js";
+  const version = "?v=ac4333ef";
+  const check = (path: string, script = true, referrer = "") =>
+    exposesPrivateData(new URL(path, baseURL), baseURL!, script, referrer);
+  expect(check(asset + version)).toBe(false);
+  expect(check(asset + version, false)).toBe(true);
+  expect(check(asset + version, true, "/post?job=private")).toBe(true);
+  expect(check("https://other.invalid" + asset + version)).toBe(true);
+  expect(check("/api/job-check" + version)).toBe(true);
+  expect(check(asset + "?v=4333")).toBe(true);
+  expect(check(asset + "?data=" + version)).toBe(true);
+  expect(check(asset + "?v=00000000&pay=4333")).toBe(true);
+  expect(check(asset.replace("react", "4333") + version)).toBe(true);
+});
+
 async function fixtures(page: Page, origin: string, failFirstJoin = true) {
   const writes: { path: string; body: any }[] = [];
   const analytics: string[] = [], leaks: string[] = [];
@@ -23,7 +51,7 @@ async function fixtures(page: Page, origin: string, failFirstJoin = true) {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const send = (json: unknown, status = 200) => route.fulfill({ json, status });
     if (/analytics|gtag|pixel/.test(path)) analytics.push(path);
-    if (/updates%40|19\.73|payAnHour|4333|0\.50/.test(url.href) || /job=|example=/.test(request.headers().referer || "")) leaks.push(path);
+    if (exposesPrivateData(url, origin, request.method() === "GET" && request.resourceType() === "script", request.headers().referer)) leaks.push(path);
     if (url.origin !== origin) return send({});
     if (request.method() === "POST") {
       const body = request.postDataJSON();
