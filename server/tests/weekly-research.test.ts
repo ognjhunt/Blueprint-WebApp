@@ -64,6 +64,15 @@ it("makes bounded, task-specific drafts only from dated and reviewed findings", 
   await decide(db,{id:s.id,decision:"demo",kind:r.kind,action:0,published:"2027-01-10",verified:true},first+week);
   const valid = await readWatch(db);
   const draft = composeResearch(choice,valid,r,first,first+week)!;
+  const { renderNote } = await import("../utils/fieldNoteEmail");
+  for (const content of [draft.text, renderNote(draft.note)]) {
+    expect(content).toContain("We still need to check whether these results apply to your job.");
+    expect(content).not.toMatch(/looking for a provider|meet the team|robot offers|830 cartons|Cedar Hill/);
+  }
+  for (const barrier of ["minimum", "coverage", "timing"] as const) {
+    const update = composeResearch(choice, valid, { ...r, criterion: { barrier } }, first, first+week)!;
+    expect(update.text).not.toMatch(/provider|a team/i);
+  }
   expect(draft.text).toContain("same crew");
   expect(draft.text).toContain("switching grips");
   expect(draft.text).not.toMatch(/830|900|Cedar Hill|Private 830|@/);

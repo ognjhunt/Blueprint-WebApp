@@ -175,10 +175,12 @@ const editLease = (token: string, now: number) => ({ hash: digest(token), until:
 
 // The welcome email has no task, pay, contact, or site data. Opening its fragment
 // never consumes it. Only an explicit, protected POST can exchange it for a lease.
-async function managementLetter(id: string, nonce: string, email: string, now: number, welcome: boolean) {
+async function managementLetter(id: string, nonce: string, email: string, now: number, intent: "setup" | "updates" | "manage") {
+  const welcome = intent !== "manage";
+  const aboutSetup = intent === "setup";
   const token = id + "." + randomBytes(32).toString("hex");
   const intro = welcome
-    ? welcomeText + "\n\nReply reference " + reference(nonce) + ". Remove the quoted message to keep your private link and stop code out of your reply."
+    ? welcomeText(aboutSetup) + "\n\nReply reference " + reference(nonce) + ". Remove the quoted message to keep your private link and stop code out of your reply."
     : "You asked for a new link to manage your Fullshift request.";
   const text = appendCommercialEmailFooter({ email, scope: "optional_updates",
     text: [intro, "This private link works once and expires in 24 hours. Don’t forward it.",
@@ -189,7 +191,7 @@ async function managementLetter(id: string, nonce: string, email: string, now: n
     ...await enqueue(id, randomBytes(24).toString("hex"), {
       subject: welcome ? welcomeSubject : "Your private Fullshift edit link",
       text, purpose: welcome ? "welcome" : "manage",
-    }, now, welcome ? {note:{type:"welcome",reference:reference(nonce)}, access:appOrigin() + "/post#edit-updates=" + token,
+    }, now, welcome ? {note:{type:"welcome",reference:reference(nonce),aboutSetup}, access:appOrigin() + "/post#edit-updates=" + token,
       stop:stopCode(id, nonce)} : undefined) };
 }
 
@@ -249,7 +251,7 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
   const later = mailFull ? await laterPlace() : undefined;
   // No room within a week leaves the welcome given up: any later letter clears that, and so does signing up again.
   const welcome = async (id: string, nonce: string, now: number) => mailFull && !later
-    ? { welcomeFailed: true, welcomeRetry: true as const } : managementLetter(id, nonce, r.email, later ?? now, true);
+    ? { welcomeFailed: true, welcomeRetry: true as const } : managementLetter(id, nonce, r.email, later ?? now, r.setup ? "setup" : "updates");
   const joined = await database().runTransaction(async tx => {
     const { ref, row } = await recordFor(tx, r);
     const now = Date.now();
@@ -313,7 +315,7 @@ export async function requestEditLink(token: string, ip: string) {
   const queued = await store.runTransaction(async tx => {
     const current = (await tx.get(ref)).data() as RecordData | undefined;
     if (!active(current) || current.nonce !== row.nonce || current.delivery || await isEmailSuppressed(email, "optional_updates", tx)) return false;
-    tx.update(ref, await managementLetter(id, current.nonce, email, Date.now(), false));
+    tx.update(ref, await managementLetter(id, current.nonce, email, Date.now(), "manage"));
     return true;
   });
   if (queued) await dispatch(id);

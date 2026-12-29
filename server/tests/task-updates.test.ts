@@ -1298,6 +1298,25 @@ it("never re-enrolls suppressed or bounced addresses or overwrites an existing v
   expect((await post("details",{token:response.body.editToken,city:"Austin"})).status).toBe(409);
 });
 
+it.each([
+  [undefined, "We’ll email you when we’ve verified a setup that fits."],
+  ["setup-clear-table-to-tray", "We’ll check whether this setup fits your job"],
+] as const)("confirms the request without a marketplace invitation or private job details · %s", async (setup, expected) => {
+  fakeProduction();
+  const send = vi.mocked(sendEmail).mockResolvedValue(accepted);
+  const signup = await post("waitlist", { request: { ...waitlist, ...(setup ? { setup } : {}) } });
+  expect(signup.status).toBe(202);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const { text, html, subject } = send.mock.calls[0][0];
+  expect(subject).toBe("Fullshift received your request");
+  for (const part of [text, html]) {
+    expect(part).toContain(expected);
+    expect(part).toContain("Unsubscribe");
+    expect(part).not.toMatch(/waitlist|meet the team|robot offers|looking for a provider|Fragile cartons|Stack sealed cases|Fort Worth|setup-clear-table/i);
+    if (setup) expect(part).not.toContain("when we’ve verified");
+  }
+});
+
 it("sends every request email under the Fullshift name, logo and company, with a text part that has no layout marks", async () => {
   fakeProduction();
   const send = vi.mocked(sendEmail).mockResolvedValue(accepted);

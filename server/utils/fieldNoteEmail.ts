@@ -11,11 +11,14 @@ export type Story = {
 export type Note =
   | { type: "progress"; story: Story }
   | { type: "roundup"; month: string; items: Story[] }
-  | { type: "welcome"; reference: string }
+  | { type: "welcome"; reference: string; aboutSetup: boolean }
   | { type: "offer"; company: string; url: string; summary: string };
 
-export const welcomeIntro = "We’ll check new robot offers against your job. If we find a fit, you’ll see the terms before you decide whether to meet the team.";
-export const stillLooking = "We’re still looking for a provider for your job.";
+// The same copy goes in both formats. No job, location or equipment details in the inbox.
+export const welcomeIntro = (aboutSetup: boolean) => aboutSetup
+  ? "We’ll check whether this setup fits your job and email you about next steps."
+  : "We’ll compare your job with results from real robot tests. We’ll email you when we’ve verified a setup that fits.";
+export const progressLimit = "We still need to check whether these results apply to your job.";
 export const offerCaution = "Confirm staffing, minimums, local availability and output with the company. These are published terms, not a quote.";
 export const privateNotice = "This private link works once for 24 hours. Don’t forward it.";
 const { ink, deep, accent } = BRAND.colors;
@@ -53,7 +56,7 @@ export function renderNote(note: Note, delivery?: {
   const art = (name: keyof typeof imageAlt) =>
     `<img width="560" alt="${imageAlt[name]}" src="${origin}/brand/notes/${name}.png" style="width:100%;display:block;height:auto;border:0;color:${muted};font:14px/20px ${font}">`;
   const access = delivery?.access ?? "#";
-  const label = {progress:"Job update",roundup:"Monthly roundup",welcome:"Waitlist",offer:"Provider offer"}[note.type];
+  const label = {progress:"Job update",roundup:"Monthly roundup",welcome:"Private request",offer:"Provider offer"}[note.type];
   const block = (body:string, pad = "22px 30px") => `<tr><td class="pad" style="padding:${pad};overflow-wrap:anywhere">${body}</td></tr>`;
   const picture = (name: keyof typeof imageAlt) => `<tr><td>${art(name)}</td></tr>`;
   const source = (s: Story) => small(link(s.url,"Read the source") + " &nbsp;·&nbsp; " + esc(s.date));
@@ -65,11 +68,11 @@ export function renderNote(note: Note, delivery?: {
       body = picture(s.image) + block(
         eyebrow(grade(s)) + title(s.heading) + '<div style="height:12px"></div>' + line(s.finding) + source(s)
         + aside("What to test next", s.why + " " + s.question)
-        + small(esc(stillLooking)) + button(access,"Review saved answers") + small(privateNotice));
+        + small(esc(progressLimit)) + button(access,"Review saved answers") + small(privateNotice));
       break;
     }
     case "welcome": {
-      body = picture("welcome") + block(title("You’re on the list.") + '<div style="height:12px"></div>' + line(welcomeIntro)
+      body = picture("welcome") + block(title("We’ve saved your request.") + '<div style="height:12px"></div>' + line(welcomeIntro(note.aboutSetup))
         + button(access,"View or edit your answers") + small(privateNotice)
         + small("If you reply, include reference " + esc(note.reference) + " and remove the quoted email first."));
       break;

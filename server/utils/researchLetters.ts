@@ -2,10 +2,10 @@ import { observations, type Finding, type DispatchChoice } from "../../client/sr
 import type { UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { edition, findings, type Watch } from "./weeklyResearch";
 import { appOrigin } from "./appOrigin";
-import { welcomeIntro, stillLooking, type Note, type Story } from "./fieldNoteEmail";
+import { welcomeIntro, progressLimit, type Note, type Story } from "./fieldNoteEmail";
 
 export const privateButton = "[Open private answers]";
-export const welcomeSubject = "You’re on the Fullshift waitlist";
+export const welcomeSubject = "Fullshift received your request";
 export const welcomeText = welcomeIntro;
 
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -33,9 +33,9 @@ function story(f: Finding, r?: UpdateRequest): Story {
 export function question(r: UpdateRequest, f: Finding) {
   const barrier = r.criterion?.barrier;
   if (barrier === "price" || r.details?.priority === "cost") return "What would a finished unit cost once setup, supervision and rework are included?";
-  if (barrier === "minimum") return "Would the provider’s minimum hours fit the shifts you need to cover?";
-  if (barrier === "coverage") return "Can a team install and support the robot in your area?";
-  if (barrier === "timing") return "When could a team actually run a trial at your facility?";
+  if (barrier === "minimum") return "Would the required operating hours fit your shifts?";
+  if (barrier === "coverage") return "Can Fullshift arrange installation and support at your site?";
+  if (barrier === "timing") return "When would you need to see the robot working at your site?";
   if (barrier === "reliability" || r.details?.priority === "quality") return "How often does a person have to step in to prevent a mistake?";
   if (r.details?.priority === "staffing" || r.details?.priority === "redeploy")
     return r.kind === "packing_kitting" && f.action === 0
@@ -64,7 +64,7 @@ export function composeResearch(choice: DispatchChoice, watch: Watch, r: UpdateR
     const note: Note = {type:"progress", story:item};
     return { subject: item.heading, note, text: [
       item.finding, "Read the source (" + item.date + ")\n" + item.url,
-      "What to test next\n" + item.why + " " + item.question, stillLooking,
+      "What to test next\n" + item.why + " " + item.question, progressLimit,
       "Review saved answers:\n" + privateButton,
     ].join("\n\n"), ids: [f.id] };
   }
