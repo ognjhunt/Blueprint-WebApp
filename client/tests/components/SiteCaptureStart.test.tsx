@@ -9,6 +9,7 @@ import { act, fireEvent, cleanup, render as renderView, screen, waitFor, within 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
+import { JOB_OFFERS_PAUSE_MS } from "@/components/site/PostEstimate";
 
 import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, RESTORED_DRAFT_LINE, RESTORED_DRAFT_START_OVER, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE, fullerTypedExample } from "@/lib/jobExamples";
@@ -3348,13 +3349,23 @@ describe("example jobs on the posting form", () => {
     await renderReady(<SiteCaptureStart />);
     const examples = screen.getByRole("group", { name: JOB_EXAMPLES_TITLE });
     expect(within(examples).getAllByRole("button").map(button => button.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
-    fireEvent.click(within(examples).getByRole("button", { name: "Fold towels and linens" }));
-    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter));
-    expect(document.activeElement).toBe(document.querySelector("#start-task"));
-    await waitFor(() => expect(screen.queryByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeNull());
-    expect(fetchMock).not.toHaveBeenCalled();
-    describeTask("");
-    await waitFor(() => expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument());
+    // A slow DOM query can outlast the pause on the posting-enabled form. Check
+    // the immediate edit and the later category-only GET on a controlled clock.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(within(examples).getByRole("button", { name: "Fold towels and linens" }));
+      expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter);
+      expect(document.activeElement).toBe(document.querySelector("#start-task"));
+      expect(screen.queryByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(JOB_OFFERS_PAUSE_MS - 1); });
+      expect(fetchMock).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith("/api/public/job-offers?kind=laundry_folding",
+        { headers: { Accept: "application/json" }, credentials: "same-origin" });
+      describeTask("");
+      expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it("sets only the job sentence in the box, with that job's hints in the fields under it", async () => {
