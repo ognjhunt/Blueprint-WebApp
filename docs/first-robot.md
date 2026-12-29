@@ -1,6 +1,6 @@
 # A private check for a first AI robot
 
-**Scope.** A business describes one real job, starting on the unchanged “Could a robot handle this task?” home page or at `/post`. It wants Fullshift to arrange and manage its first AI robot. It buys or finances the equipment directly. No account, contact details, purchase or testing kit is needed to see an assessment.
+**Scope.** A business describes one real job, starting on the unchanged “Could a robot handle this task?” home page or from a saved check at `/post`. It wants Fullshift to arrange and manage its first AI robot. It buys or finances the equipment directly. No account, contact details, purchase or testing kit is needed to see an assessment.
 
 ## The path a customer sees
 
@@ -27,6 +27,12 @@ Open **Job dashboard → Deployment reviews** with an authorized, verified staff
 An authenticated Office operator can request a one-time comparison of physical task targets. V1 groups active, confirmed setup alerts and review requests by their structured task and deadline. Tests, suppressions, previously transferred requests, pending notifications and expired requests are excluded. For publicly listed jobs the input is only the existing screened `publicJobIndex().open` summary. A narrow reader accepts one explicit unit and deadline, marks ambiguity and leaves unknowns blank. Older public postings are provisional research leads. They never create a review or authorize contact.
 
 This report sends only typed work fields, the source class and counts. No raw description, identity, email, city, business key, video or costs travel in it. The report covers up to 1,000 review records and 1,000 open public posts and identifies a partial result or an unavailable public index. Use the paginated V1 review queue for individual decisions. A public post may refer to a later request, so do not total these as unique businesses. A known product assortment and previously unseen items are separate conditions. Only explicit confirmation that nothing changes can identify an invariant presentation. An unanswered question stays open.
+
+## Evidence for agents
+
+Use `getTaskSota` and `taskSotaTool` from `server/agents/taskSota.ts` only on trusted servers. The same `get_task_sota` function is available to internal MCP clients. Its HTTP route is `POST /agent/task-sota` on the configured Office origin. It accepts structured work fields and no free text. The input, dated evidence, missing facts and next check are returned together. Research links and partial matches cannot grant permission to show a positive answer.
+
+Set `FULLSHIFT_SOTA_KEY` to a separate 32 random bytes in unpadded base64url on the two servers to enable the lookup. Never reuse a write credential. Before the existing job reading, a local projection can recognize common tasks. When configured, V1 spends up to 800 ms fetching one summary. The separate uncached context contains numeric outcomes and controlled labels. It omits model identities, links, prices, credentials and raw evidence. A failure skips this context. It adds no model call. The check against corrected requirements remains authoritative. See `operations/TASK-SOTA.md` in V2 for agent instructions, refresh behavior and the standalone adapter.
 
 ## Connecting the servers
 
