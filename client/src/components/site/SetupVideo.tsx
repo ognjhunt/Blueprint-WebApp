@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { workLabels, type PublicRun, type Work, type RunClip } from "@/lib/managedContract";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { setupForJob } from "@/data/deployableSetups";
+import { RunComparison, FullshiftService, type Requirements } from "./RobotOffer";
 import { usd, usdCents } from "@/lib/jobEstimate";
 
-const amount = (value: number) => value % 1 ? usdCents(value) : usd(value);
+const amount = (value: number) => (value % 1 ? usdCents(value) : usd(value));
 const longDate = (day: string) => new Date(day).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 // Our own rough estimate of what a seller's page can't tell: sales tax, shipping, putting it together, small parts and
@@ -12,68 +13,168 @@ const longDate = (day: string) => new Date(day).toLocaleDateString("en-US", { da
 // either way.
 const EXTRA_USD = [2000, 5000] as const;
 
-/**
- * A "yes" with the robot doing it (owner, 2026-12-29): the benchmark's own clip, who filmed it and how it did, then what to
- * buy, from whom, and what the place needs. The site buys from the makers itself. The email form that asks about it comes
- * right after (`setup` on TaskUpdates). The words around the list are true of the one setup listed today: a setup with other
- * arms or another box needs its own. `preload="none"`: nothing is asked of the publisher until the visitor presses play.
- */
-export function SetupVideo({ match, compare }: {
-  match: NonNullable<ReturnType<typeof setupForJob>>;
-  compare?: (range: readonly [number, number]) => ReactNode;
+type Match = NonNullable<ReturnType<typeof setupForJob>>;
+const sum = (items: Match["setup"]["equipment"]) =>
+  items.reduce((total, item) => total + item.listUsd * (item.count ?? 1), 0);
+
+// Only this reviewed station has installation allowances and operating limits.
+// A future setup must supply its own before we show a starter budget.
+export function SetupVideo({
+  match,
+  compare,
+  requirements = {},
+}: {
+  match: Match;
+  requirements?: Requirements;
+  compare?: (range?: readonly [number, number]) => ReactNode;
 }) {
   const { setup, tests } = match;
-  const sum = (items: typeof setup.equipment) => items.reduce((total, item) => total + item.listUsd * (item.count ?? 1), 0);
+  const tray = setup.id === "setup-clear-table-to-tray";
+  const total = sum(setup.equipment);
+  const range = tray ? ([total + EXTRA_USD[0], total + EXTRA_USD[1]] as const) : undefined;
+  return (
+    <>
+      <section className="dj-setup ro-evidence" aria-label="Demonstrated performance">
+        {tests.slice(0, 3).map((test) => (
+          <figure key={test.clip}>
+            <video
+              controls
+              muted
+              playsInline
+              preload="none"
+              poster={test.poster}
+              src={test.clip}
+              aria-label={`${setup.title}, filmed by ${test.by}`}
+            />
+            <figcaption>
+              <strong>{setup.title}</strong>
+              <a href={test.href} target="_blank" rel="noopener noreferrer">
+                See the test at {test.by}
+                <ArrowUpRight aria-hidden="true" size={15} />
+              </a>
+            </figcaption>
+            <RunComparison requirements={requirements} right={test.right} tries={test.tries} rate={test.unitsPerHour} />
+            <p className="ro-test-note">
+              We counted{" "}
+              <strong>
+                {test.right} of {test.tries} successful attempts
+              </strong>
+              {tray && test.right === 24 && test.tries === 25 ? ". One cup was left behind." : "."}
+              {tray && " The rate includes manual table resets. Count that time as remaining labor."} We still need to
+              confirm performance over a full shift at your site.
+            </p>
+          </figure>
+        ))}
+      </section>
+      {compare?.(range)}
+      {compare && <FullshiftService />}
+      {!compare && <EquipmentDetails setup={setup} />}
+    </>
+  );
+}
+
+// This disclosure goes after the request form, outside its submission boundary.
+export function EquipmentDetails({ setup }: { setup: Match["setup"] }) {
+  const tray = setup.id === "setup-clear-table-to-tray";
   const total = sum(setup.equipment);
   // The oldest day an amount was seen, so the date is true of every line.
-  const seen = setup.equipment.map(item => item.seen).sort()[0];
-  const of = (part?: "guard" | "spare") => setup.equipment.filter(item => item.part === part);
-  const list = (label: string, items: typeof setup.equipment) => <ul className="dj-buy" aria-label={label}>
-    {items.map(({ name, count = 1, href, listUsd, note }) => <li key={name}>
-      <a href={href} target="_blank" rel="noopener noreferrer">{count > 1 && `${count} × `}{name}</a>
-      <strong>{amount(listUsd * count)}</strong>
-      {(count > 1 || note) && <small>{[count > 1 && `${amount(listUsd)} each.`, note].filter(Boolean).join(" ")}</small>}
-    </li>)}
-  </ul>;
-  const folded = (label: string, items: typeof setup.equipment) => <details>
-    <summary><span>{label}<small>{items.length} items</small></span><strong>{amount(sum(items))}<ChevronDown aria-hidden="true" /></strong></summary>
-    {list(label, items)}
-  </details>;
-  return <section className="dj-setup" aria-labelledby="setup-title">
-    {tests.slice(0, 3).map(test => <figure key={test.clip}>
-      <video controls muted loop playsInline preload="none" poster={test.poster} src={test.clip} aria-label={`${setup.title}, filmed by ${test.by}`} />
-      <figcaption>
-        <strong>{setup.title}</strong>
-        <span>{test.by} tested this setup. It got {test.right} of {test.tries} right, at about {Math.floor(test.unitsPerHour).toLocaleString("en-US")} an hour. This isn’t your site.</span>
-        <a href={test.href} target="_blank" rel="noopener noreferrer">See the test<ArrowUpRight aria-hidden="true" size={15} /></a>
-      </figcaption>
-    </figure>)}
-    {setup.id === "setup-clear-table-to-tray" && <p>Someone reset the table between attempts. Include that time in the labor you’ll still need.</p>}
-    {compare?.([total + EXTRA_USD[0], total + EXTRA_USD[1]])}
-    <h2 id="setup-title">Want this setup?</h2>
-    <p>For equipment, you pay the suppliers directly. Fullshift bills its service separately.</p>
-    <p>Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The maker warns against heavy daily use of these arms.</p>
-    <h3>What to buy</h3>
-    <p>The equipment in the video:</p>
-    {list("The equipment in the video", of())}
-    <p>Nobody should be able to reach the arms while they move, and they fall when their power is cut. How you keep people away is up to you. One way is a closed clear box with a stop button and a door that stays locked until the arms are down, like the one linked here. You’d buy it from the shops yourself.</p>
-    <div className="dj-match-groups">
-      {folded("A clear box you could use, with its lock and buttons", of("guard"))}
-      {folded("Spare parts, so one broken piece doesn’t stop the work", of("spare"))}
-    </div>
-    <p className="dj-buy-total"><strong>Total with this box and the spare parts</strong> <strong>{amount(total)}</strong></p>
-    <p>Spread over 36 months, that’s about {usd(total / 36)} a month before interest.</p>
-    <p><strong>Not in this total:</strong> sales tax, shipping, putting it together, small parts and wiring, and an installer. Our own rough estimate for these is {usd(EXTRA_USD[0])} to {usd(EXTRA_USD[1])} more.</p>
-    <p>You also need a small computer and a stand for the top camera. We have no confirmed amount for them. The arms don’t come with the software that does this job, so ask us about it before you order.</p>
-    <p className="dj-buy-notes">The amounts in the list are the sellers’ own, seen on {longDate(seen)}. They can change.</p>
-    <h3>What your place needs</h3>
-    <ul>
-      <li>A sturdy table of about 6 by 4 feet, or the space for one</li>
-      <li>A power outlet</li>
-      <li>Internet</li>
-      <li>Someone to receive the deliveries</li>
+  const seen = setup.equipment.map((item) => item.seen).sort()[0];
+  const of = (part?: "guard" | "spare") => setup.equipment.filter((item) => item.part === part);
+  const list = (label: string, items: typeof setup.equipment) => (
+    <ul className="dj-buy" aria-label={label}>
+      {items.map(({ name, count = 1, href, listUsd, note }) => (
+        <li key={name}>
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            {count > 1 && `${count} × `}
+            {name}
+          </a>
+          <strong>{amount(listUsd * count)}</strong>
+          {(count > 1 || note) && (
+            <small>{[count > 1 && `${amount(listUsd)} each.`, note].filter(Boolean).join(" ")}</small>
+          )}
+        </li>
+      ))}
     </ul>
-  </section>;
+  );
+  const folded = (label: string, items: typeof setup.equipment) => (
+    <details>
+      <summary>
+        <span>
+          {label}
+          <small>{items.length} items</small>
+        </span>
+        <strong>
+          {amount(sum(items))}
+          <ChevronDown aria-hidden="true" />
+        </strong>
+      </summary>
+      {list(label, items)}
+    </details>
+  );
+  return (
+    <details className="dj-setup ro-technical">
+      <summary>
+        Equipment and technical details
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      <p>For equipment, you pay the suppliers directly. Fullshift bills its service separately.</p>
+      {tray && (
+        <p>
+          Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The
+          maker warns against heavy daily use of these arms.
+        </p>
+      )}
+      <h3>Equipment in the video</h3>
+      {list("The equipment in the video", of())}
+      {tray && (
+        <>
+          <h3>Safety and installation</h3>
+          <p>
+            Nobody should be able to reach the arms while they move, and they fall when their power is cut. Fullshift
+            coordinates a site assessment and safety planning with qualified professionals before installation.
+          </p>
+          <p>
+            One option to evaluate is a clear enclosure with a stop button and a door that stays locked until the arms
+            are down. The parts below are an example. The installer must verify the safeguards at your site before
+            operation.
+          </p>
+        </>
+      )}
+      <div className="dj-match-groups">
+        {folded("A clear box you could use, with its lock and buttons", of("guard"))}
+        {folded("Spare parts, so one broken piece doesn’t stop the work", of("spare"))}
+      </div>
+      <p className="dj-buy-total">
+        <strong>Total with this box and the spare parts</strong> <strong>{amount(total)}</strong>
+      </p>
+      <p>Spread over 36 months, that’s about {usd(total / 36)} a month before interest.</p>
+      {tray && (
+        <>
+          <p>
+            Allow another {usd(EXTRA_USD[0])} to {usd(EXTRA_USD[1])} for sales tax, shipping, assembly, small parts,
+            wiring and installation. This is our rough estimate.
+          </p>
+          <p>
+            A computer and camera stand still need prices. The arms ship without the task software. We confirm the
+            software and complete equipment list with you before you order.
+          </p>
+        </>
+      )}
+      <p className="dj-buy-notes">
+        The amounts in the list are the sellers’ own, seen on {longDate(seen)}. They can change.
+      </p>
+      {tray && (
+        <>
+          <h3>What your site needs</h3>
+          <ul>
+            <li>A sturdy table of about 6 by 4 feet, or the space for one</li>
+            <li>A power outlet and internet</li>
+            <li>Someone to receive the deliveries</li>
+          </ul>
+        </>
+      )}
+    </details>
+  );
 }
 
 type FetchClip = (id: string, poster: boolean, signal: AbortSignal) => Promise<Response>;
@@ -204,10 +305,9 @@ function Attempt({ clip, fetchClip }: { clip: RunClip; fetchClip: FetchClip }) {
 export function ReviewedSetup({ run, work, fetchClip }: { run: PublicRun; work: Work; fetchClip: FetchClip }) {
   const [index, select] = useState(0);
   const clip = run.clips[index] ?? run.clips[0];
-  const arms = run.arms.length === 2 && run.arms[0] === run.arms[1] ? ["2 × " + run.arms[0]] : run.arms;
-  const pace = Math.floor((run.successes * 36000) / run.elapsedSeconds) / 10;
+  const pace = (run.successes * 3600) / run.elapsedSeconds;
   return (
-    <section className="dj-setup fr-evidence" aria-labelledby="fr-setup-title">
+    <section className="dj-setup fr-evidence" aria-label="Demonstrated performance">
       {clip && (
         <figure>
           {run.clips.length > 1 && (
@@ -229,24 +329,41 @@ export function ReviewedSetup({ run, work, fetchClip }: { run: PublicRun; work: 
           </figcaption>
         </figure>
       )}
-      <p>
-        {run.successes} of {run.attempts} attempts succeeded independently, averaging {pace} good{" "}
-        {work.unit && workLabels.unit[work.unit].toLowerCase()} per hour including misses.{" "}
+      <RunComparison
+        requirements={{
+          pace: work.units && work.windowHours ? work.units / work.windowHours : null,
+          unit: work.unit ? workLabels.unit[work.unit].toLowerCase() : undefined,
+          goal: work.minimumSuccess ? { target: work.minimumSuccess, strict: false } : null,
+        }}
+        right={run.successes}
+        tries={run.attempts}
+        rate={pace}
+      />
+      <p className="ro-test-note">
+        {run.successes} of {run.attempts} attempts succeeded independently. The hourly rate includes misses. Your first
+        normal shifts determine acceptance at your site.{" "}
         <a href={run.href} target="_blank" rel="noopener noreferrer">
           See the test at {run.source}
         </a>
       </p>
-      <h2 id="fr-setup-title">Want this setup?</h2>
-      <p>
-        Here’s the equipment in {clip ? "this run" : "the benchmark"}. Fullshift coordinates installation and manages
-        the AI.
-      </p>
+    </section>
+  );
+}
+
+export function ReviewedEquipment({ run }: { run: PublicRun }) {
+  const arms = run.arms.length === 2 && run.arms[0] === run.arms[1] ? ["2 × " + run.arms[0]] : run.arms;
+  return (
+    <details className="dj-setup ro-technical">
+      <summary>
+        Equipment and technical details
+        <ChevronDown aria-hidden="true" />
+      </summary>
       <ul>
         {[...arms, run.gripper, run.cameras].map((label, i) => (
           <li key={i}>{label}</li>
         ))}
       </ul>
-      <small>Your first normal shifts determine acceptance at your site.</small>
-    </section>
+      <p>We’ll check the installation requirements and safeguards with qualified professionals at your site.</p>
+    </details>
   );
 }

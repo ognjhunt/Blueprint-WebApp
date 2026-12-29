@@ -57,6 +57,8 @@ it("asks where the setup would go once somebody has asked about it, under its ow
   expect(screen.queryByText("Where would it go?")).toBeNull();
   email();
   await send();
+  expect(screen.getByLabelText("Who receives it?")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Optional site and delivery details"));
   const group = screen.getByRole("group", { name: "Where would it go?" });
   expect(group).toHaveTextContent("Optional. It helps us check that the setup fits. This isn’t an order.");
   // What it is for, who sees it and how to delete it, right by the button.
@@ -85,6 +87,7 @@ it("asks where the setup would go beside a robot offer too, where nothing is ask
   render(<TaskUpdates task={job} compact setup="setup-fixture" initialState="TX" />);
   email();
   await send();
+  fireEvent.click(screen.getByText("Optional site and delivery details"));
   for (const [label, value] of [["Who receives it?", "Sam Rivera"], ["Their phone or email", "(555) 010-4477"], ["Delivery address", "500 Example Street, Fort Worth, TX 76102"],
     ["When can it be delivered?", "Weekdays"], ["Where exactly will it stand?", "Packing area"]]) change(label, value);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save these details" })); });

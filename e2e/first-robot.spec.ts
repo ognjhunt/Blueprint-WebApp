@@ -116,8 +116,11 @@ for (const width of [390, 1280])
     await page.setViewportSize({ width, height: 880 });
     const { clips, writes, errors } = await check(page, baseURL!);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await expect(page.locator("h1:visible")).toHaveText("Yes, this is possible now");
+    await expect(page.locator("h1:visible")).toHaveText("Yes, a robot has done this.");
+    await expect(page.getByText("2 × Example arm")).toBeHidden();
+    await page.getByText("Equipment and technical details").press("Enter");
     await expect(page.getByText("2 × Example arm")).toBeVisible();
+    await page.getByText("Equipment and technical details").press("Enter");
     await expect(page.getByText(/No match on Fullshift yet/)).toHaveCount(0);
     await expect(button("Watch a successful run")).toBeVisible();
     await expect(page.getByText(/95 of 100 attempts/)).toBeVisible();
@@ -140,8 +143,8 @@ for (const width of [390, 1280])
         await page.screenshot({ path: `${process.env.FULLSHIFT_UI_PROOF}/no-${width}.png`, fullPage: true });
     } else {
       await button("Check the economics").click();
-      await expect(page.getByRole("heading", { name: "Would it pay for itself?" })).toBeFocused();
-      await button("Request a review").click();
+      await expect(page.getByRole("heading", { name: "How much could you save?" })).toBeFocused();
+      await button("Request a deployment review").click();
       await page.getByLabel("Work email").fill("buyer@example.org");
       await page.getByLabel(/My business wants/).check();
       await button("Send me a code").click();
@@ -175,9 +178,10 @@ test("outside scope does not collect email, promote equipment or show a calculat
 
 // The public site can deploy before the private service. Exercise that real
 // build separately from the older VITE_POSTING_OPEN fixture suite.
-for (const width of [390, 1280])
-  test(`published setup · a private comparison stays out of the delivery inquiry at ${width}px`, async ({ page, baseURL }) => {
+for (const width of [320, 390, 1280])
+  test(`published setup · a private comparison stays out of the deployment review at ${width}px`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height: 900 });
+    const withTargets = width !== 320;
     // Keep the dated public review within its validity window in this test.
     await page.clock.setFixedTime(new Date("2026-12-29T18:00:00Z"));
     const writes: { path: string; body: any }[] = [];
@@ -192,6 +196,10 @@ for (const width of [390, 1280])
       if (path === "/api/job-check") return send({
         kind: "other", related: false, uncertain: false, focus: "clearing the table", verdict: "likely",
         scope: "putting these items on a tray", siteState: "TX", goal: "staffing", demoId: "setup-clear-table-to-tray",
+        ...(withTargets && {
+          target: { quote: "75 trays per hour", value: 75, period: "hour", unit: "trays" },
+          metrics: [{ label: "success rate", goal: "quality", target: 96, bound: "", unit: "percent" }],
+        }),
         approach: "Two arms can pick up loose, light items and put them on a tray.", question: null,
         facts: { steps: [], constraints: [], quantities: [], exceptions: [], bottlenecks: [], secondary: [], future: [], retained: null },
         firstRobot: { scope: "first_robot", task: "clearTable", item: "setting", feed: "table", unit: "tray",
@@ -204,17 +212,37 @@ for (const width of [390, 1280])
       return route.continue();
     });
     await page.goto("/");
-    await page.locator(".hero-box textarea").fill("Clear cutlery, small lids and paper cups from a table in Texas onto a tray.");
+    await page.locator(".hero-box textarea").fill("Clear cutlery, small lids and paper cups from the table onto a tray in Texas." +
+      (withTargets ? " We need 75 trays per hour with 96% success." : ""));
     await page.getByRole("button", { name: "Check my job" }).click();
-    await expect(page.locator("h1:visible")).toHaveText("A similar task has been demonstrated");
-    const wanted = page.getByRole("region", { name: "Want this setup?" });
+    await expect(page.locator("h1:visible")).toHaveText(withTargets ? "Yes, a robot has done this." : "A similar task has been demonstrated");
+    const wanted = page.getByRole("region", { name: "Demonstrated performance" });
     await expect(wanted.locator("video")).toHaveAttribute("src", "/setups/tray.mp4");
-    await expect(wanted).toContainText("24 of 25 right, at about 93 an hour");
-    await expect(wanted).toContainText("2 × I2RT YAM");
-    await page.getByText("Compare labor and robot costs").click();
+    await expect(wanted).toContainText("24 of 25 successful attempts");
+    await expect(wanted).toContainText("~93");
+    await expect(wanted.getByText("Not given")).toHaveCount(withTargets ? 0 : 2);
+    await expect(wanted.getByText("Target met")).toHaveCount(withTargets ? 2 : 0);
+    if (withTargets) {
+      await expect(wanted.getByRole("cell", { name: "75", exact: true })).toBeVisible();
+      await expect(wanted.getByRole("cell", { name: "96%", exact: true })).toBeVisible();
+      await expect(page.getByText(/beat your speed target by about 18 trays an hour.*matched your 96% success target exactly/)).toBeVisible();
+    }
+    await expect(page.getByText(/2 × I2RT YAM/)).toBeHidden();
+    await expect(page.getByText("$500 saved")).toBeVisible();
+    const slider = page.getByRole("slider", { name: "Paid hours eliminated in the example month" });
+    await slider.press("Home");
+    await expect(page.getByText("$500 more")).toBeVisible();
+    await expect(page.getByText("26.1–32.1 months")).toHaveCount(0);
+    await slider.press("ArrowRight");
+    await expect(page.getByText("$475 more")).toBeVisible();
+    await expect(page.getByRole("link", { name: "For robot providers" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Use my numbers" }).click();
+    await expect(page.getByLabel("Paid team hours today")).toBeFocused();
+    await expect(page.getByLabel("Paid team hours today")).toHaveValue("");
+    await expect(page.getByText("$500 saved")).toHaveCount(0);
     await page.getByLabel("Hours the robot would work").fill("65");
     await expect(page.getByText("$3 per active hour", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Equipment and setup estimate/)).toContainText("$13,016.50–$16,016.50");
+    await expect(page.getByText("About $13,000–$16,000", { exact: true })).toBeVisible();
     await page.getByLabel("Paid team hours today").fill("100");
     await page.getByLabel("Labor cost per hour").fill("25");
     await page.getByLabel("Paid hours you’d actually save").fill("60");
@@ -228,10 +256,13 @@ for (const width of [390, 1280])
     expect(writes).toEqual([]);
     if (process.env.FULLSHIFT_UI_PROOF)
       await page.screenshot({ path: `${process.env.FULLSHIFT_UI_PROOF}/published-${width}.png`, fullPage: true });
-    await page.getByText("Compare labor and robot costs").click();
+    await expect(page.getByRole("button", { name: "Request a deployment review" })).toBeVisible();
     const form = page.locator("form.dj-updates");
     await form.getByLabel("Work email").fill("manager@example.test");
     await form.getByLabel("Work email").press("Enter");
+    await expect(form.getByRole("heading", { name: "Deployment review requested" })).toBeFocused();
+    await expect(form.getByLabel("Who receives it?")).toBeHidden();
+    await form.getByText("Optional site and delivery details").click();
     await expect(form.getByLabel("Who receives it?")).toBeVisible();
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ path: "/api/task-updates/waitlist", body: { request: { setup: "setup-clear-table-to-tray" } } });

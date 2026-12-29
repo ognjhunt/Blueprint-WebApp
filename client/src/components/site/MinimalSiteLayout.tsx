@@ -116,7 +116,7 @@ export function MinimalSiteLayout({ children, signInHref, browseCurrent = false,
       <footer className="bare-site-foot">
         <div className="bare-site-foot-row">
           <nav aria-label="Footer navigation">
-            {footerLinks(signedIn).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
+            {footerLinks(signedIn, path).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
             <button type="button" onClick={openCookieSettings}>{COOKIE_SETTINGS_LABEL}</button>
           </nav>
           {/* A page built in one year is taken up in the next: the printed year stands, and is no mismatch. */}

@@ -160,7 +160,7 @@ test("a second check that fails leaves the first answer and everything under it 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
   await expect(page.getByText(/couldn’t finish the check|Try again/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Request a review", exact: true }).click();
+  await page.getByRole("button", { name: "Request a deployment review", exact: true }).click();
   await expect(page.getByLabel("Work email")).toBeVisible();
   await shot(page, "post-second-check-failed", true);
 });

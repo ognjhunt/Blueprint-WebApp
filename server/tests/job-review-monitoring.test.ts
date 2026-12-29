@@ -71,7 +71,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(failedCheck.headers.has("X-Fullshift-Conversion")).toBe(false);
     expect(provider).toHaveBeenCalledTimes(1);
     expect(vi.mocked(logger.warn).mock.calls).toEqual([[
-      { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429,
+      { event: "job_review_failed", timeout: false, reason: "credits", providerStatus: 429, compactReview: false,
         evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review unavailable",
     ]]);
     const response = await check("retry");
@@ -90,7 +90,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(review.flags).toBeUndefined();
     expect(vi.mocked(logger.info).mock.calls).toEqual([[
       { event: "job_review_completed", flags: ["target", "service_limit", "match"], clarification: false,
-        overTenSeconds: false, evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review completed",
+        overTenSeconds: false, compactReview: false, evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number) }, "Job review completed",
     ]]);
     await vi.waitFor(() => expect([...state.docs.values()].map(r => r.status).sort()).toEqual(["completed", "failed"]));
     expect([...state.docs.keys()].every(path => path.startsWith("privateJobChecks/"))).toBe(true);
@@ -166,7 +166,7 @@ it("recovers after exhausted credits and logs only fixed labels for discarded in
     expect(timeout.headers.get("server-timing")).toMatch(/^evidence;dur=\d+, model;dur=\d+, review;dur=\d+$/);
     expect(provider).toHaveBeenCalledTimes(before + 1);
     expect(logger.warn).toHaveBeenCalledWith({
-      event: "job_review_failed", timeout: true, reason: "timeout",
+      event: "job_review_failed", timeout: true, reason: "timeout", compactReview: false,
       evidenceMs: expect.any(Number), modelMs: expect.any(Number), reviewMs: expect.any(Number),
     }, "Job review unavailable");
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(task);

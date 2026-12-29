@@ -163,7 +163,7 @@ export function firstReading(task: string, advice?: JobAdvice): Work {
 // Preserve the public filmed example during the staged release. An ID from a
 // model cannot override explicit differences in the work, pace or quality.
 export function publishedAssessment(words: string, advice: JobAdvice, pace?: number | null, now = Date.now()):
-  { match: ReturnType<typeof setupForJob>; gap?: string } | null {
+  { match: ReturnType<typeof setupForJob>; gap?: string; required?: number; goal?: ReturnType<typeof successGoal>; unit?: string; current?: boolean } | null {
   if (advice.managedReview || outside(words, advice) || advice.firstRobot?.scope === "unclear") return null;
   const work = firstReading(words, advice);
   const fromTarget = work.units && work.windowHours ? work.units / work.windowHours : 0;
@@ -209,10 +209,41 @@ export function publishedAssessment(words: string, advice: JobAdvice, pace?: num
   const tests = atPace.filter((t) => t.right * 100 >= 95 * t.tries && (!goal ||
     (goal.strict ? t.right * 100 > goal.target * t.tries : t.right * 100 >= goal.target * t.tries)
   ));
-  if (tests.length) return { match: { setup: match.setup, tests } };
+  if (tests.length) return {
+    match: { setup: match.setup, tests }, required, goal,
+    current: !!(required && !advice.target && advice.baseline),
+    unit: work.unit ? workLabels.unit[work.unit].toLowerCase() : match.setup.id === "setup-clear-table-to-tray" ? "trays" : "units",
+  };
   if (!goal || !atPace.length) return null;
   const best = atPace.reduce((a, b) => a.right * b.tries >= b.right * a.tries ? a : b);
   return { match: null, gap: `The setup got ${best.right} of ${best.tries} attempts right. Your job requires ${goal.strict ? "more than" : "at least"} ${goal.target}% success.` };
+}
+
+// Explain the first visible run. Its rate and success must come from the
+// same test, including when different tests excel at different things.
+export function publishedExplanation(result: ReturnType<typeof publishedAssessment>) {
+  if (!result?.match) return result?.gap;
+  const { match, required, goal, unit, current } = result;
+  const run = match.tests[0];
+  const lines = [match.setup.id === "setup-clear-table-to-tray"
+    ? "Two robot arms cleared cutlery, small lids and paper cups from a table onto a tray."
+    : match.setup.title + "."];
+  if (!required) {
+    lines.push("We need your required pace to check whether this setup can keep up.");
+  } else {
+    const difference = Math.floor(run.unitsPerHour - required);
+    const reference = current ? "current pace" : "speed target";
+    lines.push(difference >= 2 && unit && unit !== "another unit"
+      ? `The test beat your ${reference} by about ${difference} ${unit} an hour.`
+      : `The test met your ${reference}.`);
+  }
+  if (goal) {
+    const exact = run.right * 100 === goal.target * run.tries;
+    lines.push(exact
+      ? `It matched your ${goal.target}% success target exactly.`
+      : `It exceeded your ${goal.target}% success threshold.`);
+  }
+  return lines.join(" ");
 }
 
 export function publishedMatch(words: string, advice: JobAdvice, pace?: number | null, now = Date.now()) {

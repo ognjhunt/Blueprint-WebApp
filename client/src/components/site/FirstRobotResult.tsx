@@ -1,4 +1,5 @@
-import { ReviewedSetup } from "./SetupVideo";
+import { ReviewedSetup, ReviewedEquipment } from "./SetupVideo";
+import { FullshiftService } from "./RobotOffer";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -241,7 +242,9 @@ function Request({
     );
   return (
     <section className={matched ? "fr-next" : "fr-section"}>
-      {!matched && (
+      {matched ? (
+        <><h2>Could this work at your site?</h2><p>We’ll check your site requirements and the full cost with you before you buy.</p></>
+      ) : (
         <>
           <h2>{review ? "Want Fullshift to review your job?" : "Want to know when this changes?"}</h2>
           <p>
@@ -253,7 +256,7 @@ function Request({
       )}
       {!open ? (
         <button type="button" className="dj-chip dj-chip-solid fr-action" onClick={() => expand(true)}>
-          {review ? "Request a review" : "Tell me when it’s possible"}
+          {review ? "Request a deployment review" : "Tell me when it’s possible"}
         </button>
       ) : (
         <form
@@ -364,15 +367,14 @@ function Request({
 
 // The local comparison is also useful before private Office intake opens.
 // No input from this calculator is ever attached to a published setup inquiry.
-export function PublishedEconomics({ advice, range }: { advice: JobAdvice; range?: readonly [number, number] }) {
+export function PublishedEconomics({ advice, range, matched }: {
+  advice: JobAdvice; range?: readonly [number, number]; matched?: boolean;
+}) {
   const [prices, costs] = useState(() => firstNumbers(advice));
   return (
-    <details className="dj-describe-more fr-published">
-      <summary>Compare labor and robot costs</summary>
-      <div className="fr-result">
-        <RobotEconomics localOnly range={range} value={prices} onChange={costs} availableWeekly={advice.preferences?.robotHours} />
-      </div>
-    </details>
+    <div className="fr-result fr-published">
+      <RobotEconomics localOnly matched={matched} range={range} value={prices} onChange={costs} availableWeekly={advice.preferences?.robotHours} />
+    </div>
   );
 }
 
@@ -441,7 +443,7 @@ export function FirstRobotResult({
       : reason === "offline"
         ? "Benchmark check unavailable"
         : reason === "matched"
-          ? "Yes, this is possible now"
+          ? "Yes, a robot has done this."
           : reason === "missing" && !capacityBlocked
             ? "A few more details"
             : "Not yet";
@@ -486,7 +488,9 @@ export function FirstRobotResult({
               fetchClip={(id, poster, signal) => post("clip", { id, work, poster }, signal)}
             />
           )}
-          {answer?.run && (
+          {answer?.run && <>
+            <RobotEconomics value={prices} onChange={costs} matched availableWeekly={advice?.preferences?.robotHours} />
+            <FullshiftService />
             <Request
               intent="review"
               work={work}
@@ -496,7 +500,8 @@ export function FirstRobotResult({
               matched
               shownSetup={answer.run.setup}
             />
-          )}
+            <ReviewedEquipment run={answer.run} />
+          </>}
           {!answer?.run &&
             !checking &&
             (advice?.approach || advice?.limitation ? (
@@ -560,7 +565,7 @@ export function FirstRobotResult({
               payment={advice?.preferences?.payment}
             />
           )}
-          <RobotEconomics value={prices} onChange={costs} availableWeekly={advice?.preferences?.robotHours} />
+          {!answer?.run && <RobotEconomics value={prices} onChange={costs} availableWeekly={advice?.preferences?.robotHours} />}
         </>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { ClarifyWork, FirstRobotResult, PublishedEconomics } from "./FirstRobotResult";
-import { outside, publishedAssessment } from "@/lib/firstRobot";
+import { outside, publishedAssessment, publishedExplanation } from "@/lib/firstRobot";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
@@ -62,7 +62,7 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, heldHomeVideo, homeCheck, homeTabStarter, homeVideoLost, jobFromHandoff, jobFromLink, suggestionSearch, takeHomeCheck, unusedHomeWords } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
-import { SetupVideo } from "./SetupVideo";
+import { SetupVideo, EquipmentDetails } from "./SetupVideo";
 import { setupForJob } from "@/data/deployableSetups";
 import { starterPreview } from "@/lib/starterPreview";
 import { relatedExample } from "@/data/companiesNotJoined";
@@ -1108,7 +1108,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const hideEditor = compact || (checking && !editingJob);
   const offerCount = showListings && offers.status === "ready" ? offers.rows.length : 0;
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
-  const hasOffers = offerCount > 0 && !broadOnly;
+  const hasOffers = !publishedResult && offerCount > 0 && !broadOnly;
   const directUpdates = compact && !needsTask && !hasOffers && !fallback && !!review?.facts &&
     (publishedResult || broadOnly || !showListings || offers.status === "ready");
   const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
@@ -1124,8 +1124,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const published = eligible && publishedResult && review ? publishedAssessment(allWords, review, paceNeeded) : null;
   const setup = eligible && canPost ? setupForJob(review, paceNeeded) : published?.match ?? null;
   const headline = publishedResult && review?.verdict === "likely" && !assessment.limit?.exceeds && !review.uncertain
-    ? !setup ? MATCH_HEADING : paceNeeded ? "Yes, this is possible now" : "A similar task has been demonstrated"
+    ? published?.gap ? "Not yet at your target" : !setup ? MATCH_HEADING : published?.required ? "Yes, a robot has done this." : "A similar task has been demonstrated"
     : sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
+  // The comparison is computed from the run that qualifies, never from
+  // generated prose. Keep the original review (and any follow-up) intact.
+  const resultSummary = publishedExplanation(published);
   const siteCity = review?.siteState === assessment.state ? review?.siteCity : undefined;
   const jobPlace = [siteCity, place].filter(Boolean).join(", ");
   const matchContext = [work && work[0].toUpperCase() + work.slice(1), jobPlace].filter(Boolean).join(" · ");
@@ -1918,7 +1921,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const relatedDemo = !setup && compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
-  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} refused={refused} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); pressCheck(); }}
+  const panel = canCheck && !exampleOnly && !(editingJob && review) && <JobAdvicePanel key={revision} resultSummary={resultSummary} video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain} check={check} refused={refused} clarify={directUpdates && !clarifyFirst ? undefined : clarify} status={status} run={() => { setEditingJob(false); pressCheck(); }}
     advice={review} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />;
   const stakes = review?.facts && !fallback ? [jobStakes({ people: touched.people ? numbers.people : null, weekHours: touched.weekHours ? numbers.weekHours : null,
               pay: touched.payAnHour ? numbers.payAnHour : null, dailyHours: check.dailyHours, costGoal: goal === "cost", gainGoal: goal === "output" || goal === "quality", after: review.basis?.after, 
@@ -1952,7 +1955,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       {waiting && <div className="bare-screen dj-advice" role="status"><strong className="dj-thinking">Checking your job…</strong></div>}
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
-      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? directUpdates ? "dj-post dj-result dj-unmatched" : "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
+      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? publishedResult && setup ? "dj-post dj-result dj-unmatched ro-ready" : directUpdates ? "dj-post dj-result dj-unmatched" : "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
         {/* Bench (2026-12-11): the page's side column, Back, the heading, the three steps, the United States line and who
             sees the site's details; the form beside it. On a phone the column comes first and the details panel after the
             form, so "Post my job" stays on the first screen (e2e/site-journey-fold-390.spec.ts). */}
@@ -2285,7 +2288,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </form>
         {(canPost || linkedExample || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
           {publishedResult && review && (setup
-            ? <SetupVideo match={setup} compare={range => <PublishedEconomics key={revision} advice={review} range={range} />} />
+            ? <SetupVideo match={setup} requirements={{
+                pace: published?.required, goal: published?.goal, unit: published?.unit, current: published?.current,
+              }} compare={range => <PublishedEconomics key={revision} matched advice={review} range={range} />} />
             : <PublishedEconomics key={revision} advice={review} />)}
           {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
@@ -2306,6 +2311,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
               } : undefined} />
           </div>
+          {publishedResult && setup && <EquipmentDetails setup={setup.setup} />}
           {/* The example’s main action stays focused on checking the visitor’s own job. */}
           {exampleResult && offerView}
           {/* The parcel clip does not illustrate sorting returns. */}

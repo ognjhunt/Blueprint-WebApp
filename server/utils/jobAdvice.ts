@@ -1,3 +1,4 @@
+import { shortJob } from "./shortJob";
 import { jobEvidenceContext } from "../agents/taskSota";
 import { POSTING_OPEN } from "../../client/src/lib/client-env";
 import { workLabels } from "../../client/src/lib/managedContract";
@@ -90,6 +91,43 @@ const checkSchema = z.toJSONSchema(job.extend({
   ...decision.pick({ verdict: true, scope: true, siteCity: true }).shape,
   ...assessment.pick({ related: true, approach: true, question: true }).shape,
 }));
+// The wire format for a straightforward job avoids repeating the same
+// excerpt as a heading, scope, and demo selection, and generating a long
+// set of empty preference, cost and schedule fields. The public contract
+// and the validation path below are shared with the detailed reading.
+const simpleReading = z.strictObject({
+  kind: job.shape.kind, goal: job.shape.goal, firstRobot,
+  steps: snippets,
+  notes: z.array(z.strictObject({
+    field: z.enum(["items", "presentation", "acceptance", "constraints", "bottlenecks", "exceptions", "retained", "future"]),
+    quote: z.string(),
+  })),
+  siteState: job.shape.siteState, siteCity: decision.shape.siteCity, focus: z.string().nullable(),
+  demoId: demo.unwrap().shape.id.nullable(), related: assessment.shape.related, verdict: decision.shape.verdict,
+  approach: assessment.shape.approach, question: assessment.shape.question,
+});
+const simpleSchema = z.toJSONSchema(simpleReading);
+
+function expandReading(data: unknown, simple: NonNullable<ReturnType<typeof shortJob>>) {
+  const { steps, notes, focus, demoId, ...rest } = simpleReading.parse(data);
+  const quotes = (key: typeof notes[number]["field"]) => notes.filter(n => n.field === key).map(n => n.quote);
+  const lead = steps[0];
+  const uncertain = rest.verdict === "unclear" || rest.firstRobot.scope === "unclear";
+  return {
+    ...rest, ...simple, uncertain,
+    facts: {
+      steps, constraints: quotes("constraints"), exceptions: quotes("exceptions"), future: quotes("future"),
+      quantities: [], bottlenecks: quotes("bottlenecks"), retained: quotes("retained")[0] ?? null,
+      secondary: simple.metrics.length && rest.goal !== "quality" ? ["quality"] : [],
+    },
+    deployment: {
+      payment: null, authority: null, nextStep: null, monthlyBudget: null, robotHours: null,
+      items: quotes("items"), acceptance: quotes("acceptance"), presentation: quotes("presentation"),
+    },
+    focus: focus && lead ? { label: focus, quote: lead } : null,
+    demo: demoId && lead ? { id: demoId, stepQuote: lead } : null,
+  };
+}
 const postingSchema = z.toJSONSchema(job.extend({
   firstRobot,
   priorityQuote: z.string().nullable(), deployment: deploymentReading, basis: basisSchema.required(), baseline: output, target: output,
@@ -261,6 +299,7 @@ export type ReviewFlag = "baseline" | "target" | "capacity" | "metric" | "state"
 
 export const reviewModel = { model: "gpt-6.2-sol", reasoning: { effort: "low" } } as const;
 export type ReviewTelemetry = {
+  compactReview?: boolean;
   promptHash?: string;
   evidenceMs?: number;
   modelMs?: number;
@@ -292,8 +331,10 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const stop = AbortSignal.timeout(reviewBudgetMs(task));
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
-  const schema = posting ? postingSchema : checkSchema;
-  const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video), posting);
+  const simple = !posting && !video && !answered ? shortJob(task) : undefined;
+  if (telemetry) telemetry.compactReview = !!simple;
+  const schema = posting ? postingSchema : simple ? simpleSchema : checkSchema;
+  const instructions = jobAdviceInstructions(demos, evidence, answered, Boolean(video), posting, !!simple);
   const { fixed } = instructions;
   const evidenceStart = performance.now();
   const context = await jobEvidenceContext(task, budget);
@@ -339,8 +380,11 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
+  const decoded = JSON.parse(text ?? "");
+  // Older recordings may use the full shape even for a short description.
+  const reading = simple && !Object.hasOwn(decoded, "facts") ? expandReading(decoded, simple) : decoded;
   const { firstRobot: rawWork, verdict: rawVerdict, scope, benefit, invitation: rawInvitation, siteCity: rawCity, progress: rawProgress,
-    deployment, capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
+    deployment, capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = reading;
   const parsed = extraction.parse(posting ? review : { match: null, ...review });
   const work = firstRobot.safeParse(rawWork).data;
   // Quotes can travel to a match request. Keep only excerpts that also

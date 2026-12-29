@@ -1427,7 +1427,7 @@ test("a related offer preserves the assessment and a personal reason to hear abo
 });
 
 for (const width of [390, 1280]) {
-  test(`a listed setup shows what to buy, then asks where it would go, at ${width}px`, async ({ page, baseURL }, info) => {
+  test(`a listed setup keeps technical and delivery details optional at ${width}px`, async ({ page, baseURL }, info) => {
     const { writes, leaks } = await fixtures(page, baseURL!, false);
     await page.setViewportSize({ width, height: 900 });
     const setup = deployableSetups[0];
@@ -1440,19 +1440,25 @@ for (const width of [390, 1280]) {
     await page.goto("/");
     await page.locator(".hero-box textarea").fill("Clear cutlery, small lids and paper cups from a table in Texas onto a tray.");
     await page.getByRole("button", { name: "Check my job" }).click();
-    const wanted = page.getByRole("region", { name: "Want this setup?" });
+    const wanted = page.locator("details.ro-technical");
+    await expect(page.getByRole("region", { name: "Demonstrated performance" })).toBeVisible();
     await wanted.screenshot({ path: info.outputPath("setup.png") });
-    // The two folded lists open from the keyboard.
+    // The equipment disclosure and both nested lists open from the keyboard.
     for (const summary of await wanted.locator("summary").all()) await summary.press("Enter");
     await expect(wanted.getByRole("listitem").filter({ has: page.getByRole("link") })).toHaveCount(setup.equipment.length);
-    await expect(wanted.getByText("Not in this total:")).toBeVisible();
+    await expect(wanted.getByText(/Allow another \$2,000 to \$5,000/)).toBeVisible();
+    await expect(wanted.getByText(/Fullshift coordinates a site assessment/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await wanted.screenshot({ path: info.outputPath("setup-open.png") });
     const form = page.locator("form.dj-updates");
     await form.getByLabel("Work email").fill("manager@example.test");
     await page.keyboard.press("Enter");
-    await expect(joined(page)).toBeFocused();
-    // From the keyboard alone, straight on from the thanks.
+    await expect(page.getByRole("heading", { name: "Deployment review requested" })).toBeFocused();
+    // The request is complete. Site details stay optional and usable by keyboard.
+    await expect(form.getByLabel("Who receives it?")).toBeHidden();
+    await page.keyboard.press("Tab");
+    await expect(form.getByText("Optional site and delivery details")).toBeFocused();
+    await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
     await expect(form.getByLabel("Who receives it?")).toBeFocused();
     await page.keyboard.type("Sam Rivera");

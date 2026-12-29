@@ -74,13 +74,13 @@ router.post("/", async (req, res) => {
   res.once("close", () => controller.abort());
   const { flags, telemetry } = check;
   const start = performance.now();
-  // Numeric durations only. Never log a prompt, result, token or task identifier.
+  // Only the schema choice and durations. Never log a prompt, result, token or task identifier.
   function timings() {
     const reviewMs = Math.round(performance.now() - start);
     const { evidenceMs = 0, modelMs = 0 } = telemetry;
     if (!res.headersSent && !res.destroyed)
       res.set("Server-Timing", `evidence;dur=${evidenceMs}, model;dur=${modelMs}, review;dur=${reviewMs}`);
-    return { evidenceMs, modelMs, reviewMs };
+    return { compactReview: !!telemetry.compactReview, evidenceMs, modelMs, reviewMs };
   }
   let advice;
   countPaidCheck();
