@@ -522,16 +522,14 @@ describe("Site-led homepage", () => {
     });
   });
 
-  it("explains ownership and service-only interest before any signup", () => {
+  it("explains ownership before any signup, with no way offered to use a robot without owning it", () => {
     render(<Home />);
     const ownership = screen.getByRole("region", { name: "You own the robot. We manage it." });
     expect(ownership).toBeVisible();
     expect(ownership.closest("details")).toBeNull();
-    expect(ownership).toHaveTextContent("A service we’re exploring");
-    expect(ownership).toHaveTextContent("buy the equipment outright or apply for financing");
-    expect(ownership).toHaveTextContent("service only");
-    expect(ownership).toHaveTextContent("test the robot on your own work first");
-    expect(ownership).toHaveTextContent("monitor its work and coordinate repairs");
+    expect(ownership).toHaveTextContent("Not available yet");
+    expect(ownership).toHaveTextContent("You’d buy the robot or finance it. We’d set it up, watch its work and get it fixed when something breaks.");
+    expect(document.body).not.toHaveTextContent(/service only/i);
   });
 
   it("explains the check, equipment, on-site pilot and ongoing service in one visible sequence", () => {

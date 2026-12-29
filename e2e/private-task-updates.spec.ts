@@ -822,7 +822,8 @@ test("Pack orders shows optional choices before email and keeps them private unt
   await expect(page.getByLabel("Work email")).toBeHidden();
   await expect(payment).toHaveValue("finance");
   await expect(manager).toHaveValue("fullshift");
-  await payment.selectOption("service");
+  await expect(payment.locator("option")).toHaveText(["Clear choice", "Buy outright", "Finance", "Exploring"]);
+  await payment.selectOption("exploring");
   await expect(manager).toBeHidden();
   await toggle.click();
   await page.getByLabel("Work email").fill("pack@example.test");
@@ -832,7 +833,7 @@ test("Pack orders shows optional choices before email and keeps them private unt
   expect(writes.map(w => w.path)).toEqual([waitlistPath]);
   const request = waitlistSchema.parse(writes[0].body.request);
   expect(isUntouchedExample(request.task)).toBe(true);
-  expect(request.details?.preferences).toEqual({ payment: "service", nextStep: "trial" });
+  expect(request.details?.preferences).toEqual({ payment: "exploring", nextStep: "trial" });
   expect(request.progress).toBeUndefined();
   expect(request.roundup).toBeUndefined();
   expect(writes[0].body.reviewPermission).toBeUndefined();

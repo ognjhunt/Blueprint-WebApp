@@ -499,7 +499,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-ownership .home-feature { align-items: center; padding-block: clamp(36px, 5vw, 76px); }
 .ownership-label { border-left: 4px solid var(--site-accent); padding-left: 10px; font-size: 15px; font-weight: 700; margin-bottom: 16px; }
 .ownership-copy { font-size: clamp(17px, 1.4vw, 21px); line-height: 1.5; letter-spacing: -.015em; }
-.ownership-copy p + p { margin-top: 16px; }
 .how-intro { max-width: 33ch; margin-top: 16px; color: var(--site-muted); font-size: 17px; }
 /* The steps (Bench's `.list`): "01" in light numerals, the title, the line; a rule between them. */
 .pp-step { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }

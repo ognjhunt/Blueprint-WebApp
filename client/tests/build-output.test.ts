@@ -357,7 +357,7 @@ describe("build output", () => {
     expect(homeHtml).toContain("What does your team do by hand, and what makes it tricky?");
     expect(homeHtml).toContain("You own the robot.");
     expect(homeHtml).toContain("We manage it");
-    expect(homeHtml).toContain("A service we’re exploring");
+    expect(homeHtml).toContain("Not available yet");
     expect(homeHtml).not.toContain("Post a job");
     expect(homeHtml).toContain("Free. No email needed to check.");
     expect(homeHtml).toContain("Start from an example");

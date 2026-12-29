@@ -71,12 +71,11 @@ export default function Home() {
         <section className="home-ownership" id="ownership" tabIndex={-1} aria-labelledby="ownership-heading">
           <div className="home-width home-feature">
             <div>
-              <p className="ownership-label">A service we’re exploring</p>
+              <p className="ownership-label">Not available yet</p>
               <h2 id="ownership-heading">You own the robot. <br />We manage it.</h2>
             </div>
             <div className="ownership-copy">
-              <p>You’d buy the equipment outright or apply for financing. Fullshift would handle setup, manage the robot’s software, monitor its work and coordinate repairs.</p>
-              <p><strong>Prefer to pay for service only?</strong> You can tell us on your results page, along with whether you’d like to test the robot on your own work first.</p>
+              <p>You’d buy the robot or finance it. We’d set it up, watch its work and get it fixed when something breaks.</p>
             </div>
           </div>
         </section>

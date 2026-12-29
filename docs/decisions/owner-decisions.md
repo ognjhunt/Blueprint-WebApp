@@ -9,6 +9,22 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: "Service only" comes off the site (owner)
+
+The owner did not know the site offered a robot without owning one, and it does
+not: the business owns the robot. "Remove it everywhere."
+
+- **Gone:** the home page's "Prefer to pay for service only?", the Questions
+  page's sentence on it, and "Service only" and "Lowest cost" in the equipment
+  menu. A description that mentions renting no longer suggests either.
+- **Kept:** an answer someone already saved. They still see it when they edit
+  their request, and staff can still read, count and filter it.
+- **The home page's ownership section** now says "Not available yet" and, in one
+  paragraph, who buys the robot and what Fullshift would do.
+- **Still open:** the trial before a purchase ("Try it at your site", "On-site
+  trial") is worded as before. Who pays if an installed robot does not pass is
+  not decided.
+
 ## 2026-12-29: "What you can count on" comes off the home page (owner)
 
 The owner removed the section and its three cards (the check stays private, you

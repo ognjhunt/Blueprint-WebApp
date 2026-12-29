@@ -29,8 +29,8 @@ test("homepage explains managed automation and offers a check without a signup",
   await expect(hero.locator('select, input[type="email"]')).toHaveCount(0);
   const ownership = main.getByRole("region", { name: "You own the robot. We manage it." });
   await expect(ownership).toBeVisible();
-  await expect(ownership).toContainText("A service we’re exploring");
-  await expect(ownership).toContainText("Prefer to pay for service only?");
+  await expect(ownership).toContainText("Not available yet");
+  await expect(main).not.toContainText(/service only/i);
   await expect(steps).toHaveCount(4);
   await expect(steps).toContainText(["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"]);
   await expect(steps).toContainText(["what still needs testing", "fit your space", "installation and a trial", "coordinate repairs"]);

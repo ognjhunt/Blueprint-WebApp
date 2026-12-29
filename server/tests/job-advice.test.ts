@@ -696,6 +696,15 @@ it("discards speculative, negated and conflicting preferences without losing the
   expect(result.facts?.items).toEqual(["glass bottles"]);
 });
 
+it("suggests buying or financing from the description, never the choices that are not offered", async () => {
+  const { readPreferences } = await import("../utils/deploymentPreferences");
+  const read = (value: "finance" | "service" | "flexible", quote: string) => readPreferences(quote + ".", { items: [], presentation: [],
+    acceptance: [], payment: { value, quote }, authority: null, nextStep: null, monthlyBudget: null, robotHours: null });
+  expect(read("finance", "We want financing")).toEqual({ payment: "finance", fromDescription: ["payment"] });
+  expect(read("service", "We want to rent a robot")).toBeUndefined();
+  expect(read("flexible", "Whatever is cheaper")).toBeUndefined();
+});
+
 it("keeps the scale on monthly budgets and rejects ranges, partial costs, daily and impossible hours", async () => {
   const { readPreferences } = await import("../utils/deploymentPreferences");
   const read = (monthlyBudget: string, robotHours: string) =>
