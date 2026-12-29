@@ -2133,6 +2133,23 @@ it("takes a destination only from whoever just asked about a setup, one line a f
   expect((await post("staff/review", {}, "reviewer")).body.rows[0]).not.toHaveProperty("destination");
 });
 
+it("saves a setup that somebody asks about after signing up for the same job, tells staff, and lets the page show no difference", async () => {
+  const first = await post("waitlist", { request: waitlist });
+  const [, before] = record();
+  const again = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect(again.status).toBe(first.status);
+  expect(Object.keys(again.body).sort()).toEqual(Object.keys(first.body).sort());
+  const [, after] = record();
+  expect({ ...after, sealed: 0 }).toEqual({ ...before, sealed: 0 });
+  const row = async () => (await post("staff/review", {}, "reviewer")).body.rows;
+  expect((await row()).map((r: { setup?: string }) => r.setup)).toEqual(["setup-clear-table"]);
+  // The new page's word opens nothing of the earlier request.
+  expect((await post("destination", { token: again.body.editToken, destination })).status).toBe(409);
+  // Asking for the same setup once more changes nothing.
+  await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect(record()[1]).toEqual(after);
+});
+
 it("tells the staff channel once when somebody asks about a setup, and never lets that note cost the request", async () => {
   fakeProduction();
   vi.stubEnv("SLACK_INBOUND_WEBHOOK_URL", "https://hooks.example.test/staff");
@@ -2161,6 +2178,9 @@ it("tells the staff channel once when somebody asks about a setup, and never let
   await post("waitlist", { request: { ...waitlist, email: "another@example.test" } });
   await new Promise(resolve => setTimeout(resolve, 100));
   expect(slack).toHaveBeenCalledTimes(2);
+  // Somebody who had signed up for the same job before and now asks about a setup is news.
+  await post("waitlist", { request: { ...waitlist, email: "another@example.test", setup: "setup-clear-table-to-tray" } });
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(3));
 });
 
 it("rejects invalid limits, foreign requirements and unrelated permission flags", async () => {

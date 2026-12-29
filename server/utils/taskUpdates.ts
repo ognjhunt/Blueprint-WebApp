@@ -254,10 +254,17 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
     const now = Date.now();
     if (await isEmailSuppressed(r.email, "optional_updates", tx)) return;
     if (row && row.status !== "pending" && now < signupAt(row) + YEAR) {
+      // Asking about a setup is news for staff, also from somebody who signed up for this job before. Only that is added.
+      const known = r.setup && active(row) ? await unseal(ref.id, row) : undefined;
+      const asked = known && known.setup !== r.setup ? {
+        sealed: await encryptBoundFieldValue(JSON.stringify(storedRequest.parse({ ...known, setup: r.setup })), collection + "/" + ref.id),
+        ...(productionUpdatesEnabled() ? { noticeAt: now } : {}),
+      } : undefined;
       // A welcome that was given up is queued again for the mailbox already on file. The receipt stays the same.
-      if (row.status !== "waitlisted" || !row.welcomeRetry || row.delivery || paused || !currentVersion(row)) return;
-      tx.update(ref, await welcome(ref.id, row.nonce, now));
-      return { id: ref.id, again: true as const };
+      const retry = row.status === "waitlisted" && row.welcomeRetry && !row.delivery && !paused && currentVersion(row);
+      if (!asked && !retry) return;
+      tx.update(ref, { ...asked, ...(retry ? await welcome(ref.id, row.nonce, now) : {}) });
+      return { id: ref.id, again: true as const, mail: retry, tell: !!asked };
     }
     const nonce = randomBytes(24).toString("hex");
     const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
@@ -271,12 +278,12 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
       ...(paused ? {} : await welcome(ref.id, nonce, now)),
     };
     tx.set(ref, saved);
-    return { id: ref.id, at: now, internalTest: test };
+    return { id: ref.id, at: now, internalTest: test, mail: true, tell: !!r.setup };
   });
   // The signup is safe by now, so neither the alert nor its failure can cost it.
   if (mailFull) void tellStaffMailIsFull().catch(reportFailure);
-  else if (joined && !paused) await dispatch(joined.id);
-  if (joined && r.setup) void tellStaffOfRequest(joined.id).catch(reportFailure);
+  else if (joined?.mail && !paused) await dispatch(joined.id);
+  if (joined?.tell) void tellStaffOfRequest(joined.id).catch(reportFailure);
   return { token, limited: false as const, joined: joined && "again" in joined ? undefined : joined };
 }
 
