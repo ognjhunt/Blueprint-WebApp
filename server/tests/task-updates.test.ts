@@ -2297,6 +2297,44 @@ it("keeps a verified managed review separate, binds consent and pay to inbox pro
   expect(sendEmail).not.toHaveBeenCalled();
 },15000);
 
+it("tells the staff channel once when a business asks for a review, in our own words, and tries again if it could not", async () => {
+  fakeProduction();
+  vi.stubEnv("FULLSHIFT_FIRST_ROBOT", "1");
+  vi.stubEnv("SLACK_INBOUND_WEBHOOK_URL", "https://hooks.example.test/staff");
+  const slack = vi.mocked(sendSlackMessage).mockRejectedValueOnce(new Error("Slack is down"));
+  const send = vi.mocked(sendEmail).mockResolvedValue(accepted);
+  const ask = async (request: unknown) => {
+    expect((await post("robot/code", { request })).status).toBe(202);
+    const pin = send.mock.calls.at(-1)![0].text.match(/Enter (\d{6})/)![1];
+    expect((await post("robot/confirm", { request, code: pin })).status).toBe(200);
+  };
+  const saved = () => [...state.docs.entries()].filter(([key]) => key.startsWith("privateRobotReviews/")).map(([, row]) => row);
+  await ask(firstJob);
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(1));
+  const [message, webhook] = slack.mock.calls[0];
+  expect(webhook).toBe("https://hooks.example.test/staff");
+  expect(message).toMatch(/^:bell: Fullshift: a business asks us to look at its job for a first robot: Fill a tray or kit, flexible packs or bags\.\nOpen it under Deployment reviews: https?:\/\/\S+\/admin\/jobs\?view=reviews$/);
+  // The first try failed, so it goes out later, and only until it arrives.
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    for (let pass = 0; pass < 3; pass++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(slack).toHaveBeenCalledTimes(2);
+    expect(slack.mock.calls[1][0]).toBe(message);
+    expect(saved()).toHaveLength(1);
+    expect(saved()[0]).not.toHaveProperty("tellAt");
+    expect(saved()[0]).toHaveProperty("sealed");
+  } finally { await stopRecovery(); vi.useRealTimers(); later.mockRestore(); }
+  // An alert for later is not a question for anybody today.
+  await ask({ ...firstJob, email: "later@example.test", intent: "watch", payment: "unknown" });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(slack).toHaveBeenCalledTimes(2);
+}, 15000);
+
 it("hands one screened job to Office, invalidates a corrected version and only alerts separately opted-in jobs once",async()=>{
   const api=await import("../utils/managedOffice");
   const runtime=await import("../utils/taskUpdateRuntime");

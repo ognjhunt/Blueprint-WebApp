@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { FIRST_ROBOT_VERSION, type FirstRequest, type ReviewItem } from "../../client/src/lib/firstRobot";
-import { contractVersion, type Referral } from "../../client/src/lib/managedContract";
+import { contractVersion, workLabels, type Referral } from "../../client/src/lib/managedContract";
 import { appOrigin } from "./appOrigin";
 import { dailyCapSubjectKey } from "./dailyCapSubjectKey";
 import { appendCommercialEmailFooter, commercialUnsubscribeUrl, isEmailSuppressed } from "./email-suppression";
@@ -11,6 +11,8 @@ import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encrypti
 import { checkSetups, handoff, withdrawReferral } from "./managedOffice";
 import { newPosterEmailCode, POSTER_EMAIL_CODE_MAX_WRONG } from "./posterEmailCode";
 import { posterEmailCodeHash } from "./sitePoster";
+import { logger } from "../logger";
+import { sendSlackMessage } from "./slack";
 import { digest } from "./taskUpdateChanges";
 import { firstRequest } from "./taskUpdateInput";
 import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "./taskUpdateRuntime";
@@ -53,6 +55,9 @@ type Row = {
   approval?: { by: string; at: number };
   transferred?: string;
   notice?: { state: "sending" | "sent"; at: number; by: string };
+  // Staff still have to be told that somebody asked for a review.
+  tellAt?: number;
+  tellTries?: number;
   expires_at: Date;
 };
 type Code = { at: number; tries: number; proof: string; nonce: string; test: boolean };
@@ -198,14 +203,50 @@ export async function confirmReview(r: FirstRequest, code: string, test: boolean
       confirmedAt: now,
       test: test || pending.test,
       expires_at: new Date(now + YEAR),
+      ...(r.intent === "review" && !test && !pending.test && productionUpdatesEnabled() ? { tellAt: now } : {}),
     };
     tx.delete(challenge);
     if (prior?.approval) tx.set(stopRef(id, prior.revision), stopped(id, prior));
     tx.set(ref, row);
-    return { id, revision, previous: prior?.approval ? prior.revision : undefined };
+    return { id, revision, previous: prior?.approval ? prior.revision : undefined, tell: !!row.tellAt };
   });
   if (result?.previous) await deliverStop(id, result.previous);
+  // The request is saved either way. A note that fails now goes out with the next minute's work.
+  if (result?.tell) void tellStaffOfReview(id).catch(() => undefined);
   return !!result;
+}
+
+// To the staff channel only: the kind of work and the item, in the words of our own lists. Nothing the customer wrote or is.
+const TELL_TRIES = 8;
+export async function tellStaffOfReview(only?: string) {
+  const store = db(),
+    due = only ?? (await store.collection(reviews).where("tellAt", "<=", Date.now()).limit(1).get()).docs[0]?.id;
+  if (!due) return;
+  const ref = store.collection(reviews).doc(due);
+  const claim = await store.runTransaction(async (tx) => {
+    const row = (await tx.get(ref)).data() as Row | undefined;
+    if (!row?.tellAt || row.tellAt > Date.now()) return;
+    const { work } = await open(due, row);
+    const tries = (row.tellTries ?? 0) + 1;
+    // The claim doubles as the wait before the next try.
+    tx.update(ref, { tellAt: Date.now() + 5 * 60_000 * 2 ** (tries - 1), tellTries: tries });
+    return { tries, kind: `${workLabels.task[work.task ?? "other"]}, ${workLabels.item[work.item ?? "other"].toLowerCase()}` };
+  });
+  if (!claim) return;
+  const webhook = process.env.SLACK_INBOUND_WEBHOOK_URL?.trim() || process.env.SLACK_WEBHOOK_URL?.trim();
+  const { sent } = await sendSlackMessage(
+    `:bell: Fullshift: a business asks us to look at its job for a first robot: ${claim.kind}.\n` +
+      `Open it under Deployment reviews: ${appOrigin()}/admin/jobs?view=reviews`,
+    webhook,
+  );
+  if (!sent && claim.tries < TELL_TRIES) return;
+  if (!sent) logger.error({ event: "review_request_notice_failed", id: due }, "A staff notice about a review request did not reach the staff channel");
+  await store.runTransaction(async (tx) => {
+    const row = (await tx.get(ref)).data() as Row | undefined;
+    if (!row) return;
+    const { tellAt, tellTries, ...told } = row;
+    tx.set(ref, told);
+  });
 }
 
 export async function manageReview(token: string, remove = false) {
