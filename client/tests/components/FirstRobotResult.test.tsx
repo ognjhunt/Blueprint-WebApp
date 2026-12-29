@@ -163,6 +163,8 @@ describe("first physical AI robot", () => {
     expect(screen.getByText(/16.8 paid hours/)).toBeVisible();
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.queryByText("$500 saved")).toBeNull();
+    press(/Use my numbers/);
+    expect(screen.getByText("Fullshift charges $3 per active hour for AI plus $100–$500 per month for management if a setup qualifies.")).toBeVisible();
     rerender(<PublishedEconomics key="reassigned" advice={{ basis: { payroll: "unchanged" } } as JobAdvice} range={[13016.50, 16016.50]} />);
     expect(screen.getByLabelText(/Paid hours you’d actually save/)).toHaveValue(0);
     expect(screen.queryByRole("slider")).toBeNull();

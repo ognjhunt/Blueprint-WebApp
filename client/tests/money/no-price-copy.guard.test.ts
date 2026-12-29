@@ -1,6 +1,7 @@
 /**
- * No price anywhere a site or a deployment company reads (owner, 2026-11-12): the site pays nothing; deployment
- * companies will pay, how is not decided, and no price is stated anywhere.
+ * Jobs and introductions have no Fullshift price (owner, 2026-11-12).
+ * The first-robot result now compares a separate managed service (owner, 2026-12-29).
+ * Pin that wording here and the rendered dollar amounts in SetupVideo.test.tsx.
  *
  * The files are found, not listed: every source file under `client/src`, `server/routes` and `server/utils`, and the
  * public text files, less only what no site or company reads (Fullshift's own console, internal routes, Fullshift's
@@ -8,8 +9,7 @@
  * it is written. Only the text a reader sees is read (`scripts/qa/visible-text.ts`); what counts as a price is
  * `scripts/qa/price-statements.ts`.
  *
- * A figure or word that is not Fullshift's price (the site's own budget, a deployment company's own way of charging,
- * the Terms' liability cap) is allowed below by file, rule and sentence, with its reason, and each allowance must still
+ * Only a named figure or phrase is allowed below, by file, rule and sentence, and each allowance must still
  * match something, so none outlives the sentence it was written for. The built emails are checked in
  * `server/tests/money-emails-no-price.test.ts`.
  */
@@ -37,8 +37,27 @@ const NOT_READ_BY_SITES_OR_COMPANIES: ReadonlyArray<[RegExp, string]> = [
 
 interface Allowance { file: RegExp; rule: string; sentence: RegExp; reason: string }
 
-/** Figures and words that are not Fullshift's price. */
+const estimateFile = /^client\/src\/components\/site\/RobotEconomics\.tsx$/;
 const ALLOWED: readonly Allowance[] = [
+  // A private estimate for a customer-owned station. The old posting and
+  // introduction flows still cannot quote Fullshift charges or take payment.
+  { file: estimateFile, rule: "an amount of money",
+    sentence: /^(?:Example \$300\.|Enter \$100–\$500, or zero if included\.)$/,
+    reason: "proposed management range and editable midpoint in the private comparison" },
+  { file: estimateFile, rule: "a rate", sentence: /^per month for management if a setup qualifies\.$/,
+    reason: "monthly management is separate from active station time" },
+  { file: estimateFile, rule: "a fee or a price",
+    sentence: /^(?:To see what a future setup would need to save, compare your labor cost with Fullshift’s fees\.|covers the monthly fees and upkeep\.)$/,
+    reason: "break-even explanations for managed work" },
+  { file: estimateFile, rule: "a fee or a price",
+    sentence: /^(?:We’ll confirm a full price before you order\.|We need a verified setup to price equipment and installation for this job\.|We still need to price the extras\.)$/,
+    reason: "the installation estimate excludes unpriced items and requires confirmation" },
+  { file: /^client\/src\/components\/site\/SetupVideo\.tsx$/, rule: "a fee or a price",
+    sentence: /^A computer and camera stand still need prices\.$/,
+    reason: "these supplier costs are missing from the paired tray setup" },
+  { file: /^client\/src\/lib\/taskUpdates\.ts$/, rule: "a fee or a price",
+    sentence: /^We’ll email you to review your job, check what might differ at your site and work out a full price\.$/,
+    reason: "the deployment request starts a review without taking an order" },
   { file: /^client\/src\/components\/site\/TaskUpdates\.tsx$/, rule: "a fee or a price",
     sentence: /^(?:Maximum service price in dollars|Price unit)$/,
     reason: "optional ceiling the site sets privately for a deployment company's service" },
@@ -102,7 +121,7 @@ const allowanceFor = (finding: Finding) => ALLOWED.find(allowed => allowed.file.
 
 const readFile = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
 
-describe("no price anywhere a site or a deployment company reads", () => {
+describe("only approved managed estimates and named allowances on customer surfaces", () => {
   const files = scannedFiles();
   const findings = findingsIn(files, readFile);
 
@@ -119,6 +138,8 @@ describe("no price anywhere a site or a deployment company reads", () => {
 
   it("reads the pages, the job page, every email to a site or a company, and the routes that answer them", () => {
     for (const file of [
+      "client/src/components/site/RobotEconomics.tsx", "client/src/components/site/RobotOffer.tsx",
+      "client/src/components/site/SetupVideo.tsx", "client/src/lib/taskUpdates.ts",
       "client/src/pages/Home.tsx", "client/src/pages/Partners.tsx", "client/src/pages/Beta.tsx", "client/src/pages/Terms.tsx",
       // The refunds page left with Terms 2026-11-21.1 (/refunds redirects to /terms).
       "client/src/pages/CompanyJob.tsx", "client/src/pages/SelfCaptureUpload.tsx",
@@ -131,6 +152,18 @@ describe("no price anywhere a site or a deployment company reads", () => {
       "server/routes/site-task-brief.ts", "server/routes/site-worlds.ts", "server/routes/site-content.ts",
       "server/routes/robot-team-access.ts", "server/routes/job-outcomes.ts", "client/public/llms.txt",
     ]) expect(files, file).toContain(file);
+  });
+
+  it("still rejects changed prices, charges for introductions and payment fields in the calculator", () => {
+    const file = "client/src/components/site/RobotEconomics.tsx";
+    for (const copy of ["Example $600.", "Each introduction is $250.", "Pay with your credit card at checkout."]) {
+      const found = findingsIn([file], () => `export const LINE = "${copy}";`);
+      expect(found.length).toBeGreaterThan(0);
+      for (const finding of found) expect(allowanceFor(finding)).toBeUndefined();
+    }
+    const home = findingsIn(["client/src/pages/Home.tsx"], () => 'export const LINE = "Example $300.";');
+    expect(home.length).toBeGreaterThan(0);
+    expect(allowanceFor(home[0])).toBeUndefined();
   });
 
   it("finds a price planted in a file it had not been told about", () => {

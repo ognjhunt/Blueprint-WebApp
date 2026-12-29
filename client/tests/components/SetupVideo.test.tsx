@@ -119,6 +119,15 @@ it("adds up the sellers' amounts, dates them by the oldest one and takes no orde
   expect(screen.queryByRole("spinbutton")).toBeNull();
 });
 
+it("shows the agreed managed rate once per station, separately from equipment, with no payment step", () => {
+  const match = setupForJob({ ...yes, demoId: "setup-clear-table-to-tray" }, 75, now)!;
+  render(<SetupVideo match={match} compare={() => null} />);
+  const service = screen.getByRole("region", { name: "You own the robot. We handle the rest." });
+  expect(service).toHaveTextContent("$3 per active hour for AI, plus $100–$500 a month for management.");
+  expect(service).toHaveTextContent("One rate covers the whole station, even with two arms. No hourly charge while it waits.");
+  expect(service.querySelector("form, button, input")).toBeNull();
+});
+
 it("asks about the setup and stops saying we are still looking for a match", () => {
   const task = { kind: "other", task: "Stack the bowls", source: "typed" } as unknown as UpdateTask;
   const { container } = render(<TaskUpdates compact setup={setup.id} task={task} initialState="TX" watch={{} as never} />);

@@ -9,6 +9,19 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29 — Show the first-robot decision before the parts list
+
+The home headline stays unchanged. The V1 result explains the measured fit,
+shows the demonstration, compares monthly savings with startup costs, explains
+Fullshift’s work and offers a deployment review before the equipment details.
+Fullshift coordinates installation and safety with qualified professionals.
+
+The proposed managed service is $3 per active station hour, including both
+arms, plus $100–$500 per month for management. Show this in the comparison
+and service description. A private check and a review request place no order.
+The earlier rule against quoting Fullshift fees for job posts and introductions
+stays in force. The pricing check now distinguishes these two services.
+
 ## 2026-12-29: what to buy, and where it goes (owner)
 
 2026-12-29 (owner): show what to buy, with the makers' own amounts, and ask who receives it and where it goes. The site buys from the makers directly; no payment goes through Fullshift.
