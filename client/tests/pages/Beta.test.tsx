@@ -15,7 +15,7 @@ describe("the questions page", () => {
     expect(sites).toHaveAttribute("id", "scope");
     expect(sites).toHaveTextContent(/Cost of a job check\s*Free for everyone\./);
     expect(sites).toHaveTextContent("We’re exploring a service where you buy or finance the robot");
-    expect(sites).toHaveTextContent("service without ownership");
+    expect(sites).not.toHaveTextContent("without ownership");
     expect(sites).toHaveTextContent("doesn’t apply for financing, place an order or book a trial");
     expect(sites).toHaveTextContent(/Jobs\s*Any job someone does over and over, like moving boxes, loading a cart or sorting items\./);
     expect(sites).toHaveTextContent(/Where\s*U\.S\. sites only for now\./);

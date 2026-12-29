@@ -29,7 +29,7 @@ const warning = (phase: "start" | "finish" | "cleanup" | "link") =>
 // restart. An initial write failure gets another chance with the complete record.
 /**
  * `video` is the id of a video whose reading this check used (`jobCheckVideo.ts`); the reading itself stays with the video.
- * `notice` is the version of the notice the person pressed under, which the record keeps.
+ * `notice` is the version of the notice the person pressed under, which the record keeps (none is shown now: `ADVICE_VERSION`).
  */
 export function beginJobCheck(task: string, source: string | undefined, emailLink?: string, video?: string, notice: string = ADVICE_VERSION, attributionSource?: ReturnType<typeof checkAttribution>) {
   const id = randomUUID();

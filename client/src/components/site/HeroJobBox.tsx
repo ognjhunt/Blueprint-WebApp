@@ -106,6 +106,9 @@ function HeroExamples({ textareaId, filling, starters }: { starters: AdStarters 
   </div>;
 }
 
+/** The box's id: the closing band's "Check my job" scrolls up to it and puts the cursor in it. */
+export const HERO_BOX_ID = "check-job";
+
 /**
  * The home hero's description box (2026-12-10): the first field of /post, in the hero. Continue goes to /post with the words
  * in the browser's history state (`jobFromHandoff`, read by the start form, which puts them in its box through the same path
@@ -133,8 +136,7 @@ function HeroExamples({ textareaId, filling, starters }: { starters: AdStarters 
  * from the box to it and then on to the examples, and the box still needs words.
  */
 export function HeroJobBox({ onTypingChange, paid, starters }: { paid?: boolean; starters?: AdStarters; onTypingChange?: (typing: boolean) => void } = {}) {
-  const id = useId().replace(/:/g, "");
-  const boxId = `hero-job-${id}`;
+  const boxId = HERO_BOX_ID;
   const typed = useRef(false);
   const [text, setText] = useState("");
   const [, navigate] = useLocation();

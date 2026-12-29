@@ -20,12 +20,18 @@ import { installCsrfWarmUp } from "./lib/csrfWarmUp";
 import { warmCsrfToken } from "./lib/csrf";
 import { startFirebaseEarly } from "./contexts/AuthContext";
 import { startEarlyReads } from "./lib/earlyReads";
+import { blankCheckVisit } from "./lib/blankCheck";
 
 import { installVisitMetrics } from "./lib/visitMetrics";
 import { installLinkActivity } from "./lib/linkActivity";
 
 installClientLogger();
-installVisitMetrics();
+// The check page with nothing to show is the home page (`blankCheck.ts`). Before the visit is measured, so it counts once,
+// as a visit to the home page. The address's tags stay.
+const sentHome = blankCheckVisit();
+if (sentHome) window.history.replaceState(window.history.state, "", "/" + window.location.search);
+// index.html's script is already opening the home page in this one's place: that page counts the visit.
+if (!document.documentElement.hasAttribute("data-leaving")) installVisitMetrics();
 installLinkActivity();
 // The site's job page (`/capture-upload/:token`) asks for its job now, while its code downloads and runs, and takes each
 // answer once when it mounts (`earlyReads.ts`): on a throttled phone those reads used to start only after the page's
@@ -86,12 +92,15 @@ const hasPrerenderedMarkup = rootElement.hasChildNodes();
 
 // Not for a link from an email, which opens another page than the one built at its address (`data-own-page`, set by
 // index.html's script): that one is drawn afresh.
-const hydratable = rootElement.hasAttribute(HYDRATE_ATTRIBUTE) && hasPrerenderedMarkup &&
+// Nor for a blank visit to the check page: the form built there takes no words while the home page's code loads.
+rootElement.inert = sentHome;
+const hydratable = !sentHome && rootElement.hasAttribute(HYDRATE_ATTRIBUTE) && hasPrerenderedMarkup &&
   !document.documentElement.hasAttribute("data-own-page");
 
 function mountApp() {
   // Any "did not finish loading" note goes: it did. A press held by index.html's guard is made once the page is live.
   window.__presses?.clear();
+  rootElement.inert = false;
   if (hydratable) {
     hydrateRoot(rootElement, <AppRoot />, {
       onRecoverableError: (error) => {
@@ -141,7 +150,10 @@ if (routePreload) {
   // page and empty its fields. Only the stylesheet has a time limit. A chunk that cannot be loaded leaves the built
   // page on screen, readable.
   Promise.all([routePreload, Promise.race([siteStylesheetsLoaded(), timeout])])
-    .then(mountApp, () => window.__presses?.fail());
+    .then(mountApp, () => {
+      rootElement.inert = false;
+      window.__presses?.fail();
+    });
 } else {
   if (!hasPrerenderedMarkup) {
     // Not awaited: the page mounts now. If the download fails, React.lazy

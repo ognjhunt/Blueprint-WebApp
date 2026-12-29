@@ -7,7 +7,7 @@ import { JOB_CHECK_NEEDS_WORDS } from "@/lib/publicCopy";
 import { withCsrfHeader } from "@/lib/csrf";
 import { fetchRetryingCsrf } from "@/lib/csrfFetch";
 import { reviewBudgetMs, ADVICE_VERSION, enoughToCheck, noContactShapes, type CheckSource, type JobAdvice } from "@/lib/jobAdvice";
-import { currentEmailLink, JobCheckNotice } from "./JobCheckNotice";
+import { currentEmailLink, useLinkNotice } from "./JobCheckNotice";
 import { isUntouchedExample, type TabStarter } from "@/lib/jobExamples";
 import { dropHomeVideo, heldHomeVideo, homeCheck, homeTabStarter, homeVideoLost, takeHomeCheck, takeHomeVideo } from "@/lib/jobLink";
 import { CHECKING_WITH_VIDEO, CHECK_WITH_VIDEO, CHECK_WITH_VIDEO_FAILED, REMOVE_VIDEO, jobCheckVideoLine, type JobCheckVideoProblem, type JobCheckVideoProgress } from "@/lib/jobCheckVideo";
@@ -349,6 +349,7 @@ export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & 
 
 function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refused }: PanelProps) {
   const result = useRef<HTMLDivElement>(null);
+  const linkNotice = useLinkNotice();
   useMeasuredView(result, "result_visible", !!advice && status === "done");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
@@ -378,7 +379,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refuse
       {error && <p role="alert">{error}</p>}
       {answer.trim() && <>
         <button type="button" className="dj-chip" onClick={submitAnswer}>Update answer</button>
-        <small><JobCheckNotice /></small>
+        {linkNotice && <small>{linkNotice}</small>}
       </>}
     </div>;
   if (advice) return <div ref={result} className="dj-advice" aria-live="polite">
@@ -396,9 +397,9 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refuse
   return <div className="dj-advice">
     {failed && <JobSnapshot check={check} />}
     {failed && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
-    <button className={POSTING_OPEN ? "dj-chip" : "dj-chip dj-chip-solid"} type="button" aria-describedby="ai-notice" data-measure-target="check_job" onClick={run}>
+    <button className={POSTING_OPEN ? "dj-chip" : "dj-chip dj-chip-solid"} type="button" aria-describedby={linkNotice ? "ai-notice" : undefined} data-measure-target="check_job" onClick={run}>
       {failed ? "Try again" : "Check my job"}
     </button>
-    <p id="ai-notice"><JobCheckNotice /></p>
+    {linkNotice && <p id="ai-notice">{linkNotice}</p>}
   </div>;
 }

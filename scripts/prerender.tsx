@@ -6,6 +6,7 @@ import { AppRoot } from "../client/src/app/AppRoot";
 import { adExamples, type AdExample } from "../client/src/lib/campaignTags";
 import { PrerenderExample } from "../client/src/lib/useLandingExample";
 import { HYDRATE_ATTRIBUTE } from "../client/src/app/hydration";
+import { POSTING_OPEN } from "../client/src/lib/client-env";
 import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
 import { injectRoutePreloads } from "../client/src/app/routePreloads";
 import { criticalCss, deferStylesheets } from "./criticalCss";
@@ -426,7 +427,9 @@ async function main() {
     // A hydrated page keeps the images it was drawn with, so they keep the
     // loading the page asks for; a replaced snapshot's images wait.
     const page = stampCanvasSurface(hydrate ? withMarkup : deferImageLoading(withMarkup), route.path);
-    const html = deferStylesheets(page, stylesheets, criticalCss(css, page));
+    // With posting off, a blank visit to the check page goes home (index.html's first script, `blankCheck.ts`).
+    const checkOnly = route.component === PostJob && !POSTING_OPEN;
+    const html = deferStylesheets(checkOnly ? page.replace("<html ", "<html data-check-only ") : page, stylesheets, criticalCss(css, page));
     const outputFile = example ? path.resolve(distPath, "..", `home-${example}.html`) : routePathToFile(distPath, route.path);
 
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });

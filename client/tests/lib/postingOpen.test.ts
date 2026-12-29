@@ -7,14 +7,13 @@ async function wording(value: string | undefined) {
   vi.resetModules();
   vi.stubEnv("VITE_POSTING_OPEN", value);
   const [{ POSTING_OPEN }, copy] = await Promise.all([import("@/lib/client-env"), import("@/lib/publicCopy")]);
-  return { open: POSTING_OPEN, action: copy.SITE_ACTION, steps: copy.HOW_STEPS.map(step => step.title), cards: copy.TRUST_CARDS.map(card => card.title) };
+  return { open: POSTING_OPEN, action: copy.SITE_ACTION, steps: copy.HOW_STEPS.map(step => step.title) };
 }
 
 it.each([undefined, "", "0", "true", "yes", " 1"])("is off when VITE_POSTING_OPEN is %j", async value => {
   expect(await wording(value)).toEqual({
     open: false, action: "Check my job",
     steps: ["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"],
-    cards: ["Your check stays private", "You choose who to meet", "The job check is free"],
   });
 });
 
@@ -22,6 +21,5 @@ it("brings back posting and its own words when it is \"1\"", async () => {
   expect(await wording("1")).toEqual({
     open: true, action: "Post a job",
     steps: ["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"],
-    cards: ["Your identity stays private", "Only approved companies see your job", "Free for sites and for deployment companies."],
   });
 });

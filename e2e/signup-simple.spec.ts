@@ -22,8 +22,8 @@ for (const width of [1440, 390]) {
   test(`site signup starts with the job at ${width}px without an invitation or staff approval`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/signup/business?buyerType=site_operator');
-    await expect(page).toHaveURL(/\/post$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Check your job' })).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname === '/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Could a robot handle this task?' })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
     // Posting is off until both sides are ready (owner, 2026-12-21): the page's one button is the check.
     await expect(page.getByRole('button', { name: 'Check my job', exact: true })).toBeVisible();

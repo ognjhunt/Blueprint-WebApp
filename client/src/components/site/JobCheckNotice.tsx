@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { ADVICE_NOTICE } from "@/lib/jobAdvice";
 import { clearEmailLink, currentEmailLink } from "@/lib/emailLink";
 import { linkRecording } from "@/lib/linkActivity";
 import { CHOICES_CHANGED } from "@/lib/measurementConsent";
@@ -23,10 +22,15 @@ function subscribe(refresh: () => void) {
 function linked() {
   if (!currentEmailLink()) return "";
   return linkRecording()
-    ? " This is your personal link. We can see when it’s used, not what you type before you send it, and we can link this check to the original email invitation."
-    : " We can link this check to the original email invitation.";
+    ? "This is your personal link. We can see when it’s used, not what you type before you send it, and we can link this check to the original email invitation."
+    : "We can link this check to the original email invitation.";
+}
+
+/** Empty for an ordinary visit: only a visitor from a link we emailed is told anything beside the button. */
+export function useLinkNotice() {
+  return useSyncExternalStore(subscribe, linked, () => "");
 }
 
 export function JobCheckNotice() {
-  return <>{ADVICE_NOTICE}{useSyncExternalStore(subscribe, linked, () => "")}</>;
+  return <>{useLinkNotice()}</>;
 }

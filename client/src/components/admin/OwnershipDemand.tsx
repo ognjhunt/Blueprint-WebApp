@@ -41,7 +41,8 @@ function Preferences({ data }: { data: DemandCounts }) {
     <div className="demand-pair">
       <Rates title="Equipment preference" denominator="All requests" rows={[
         ["Buy outright", payment.buy, requests], ["Finance", payment.finance, requests],
-        ["Service only", payment.service, requests], ["Lowest cost", payment.flexible, requests],
+        ...([["Service only (not offered)", payment.service, requests], ["Lowest cost (not offered)", payment.flexible, requests],
+        ] as Row[]).filter(([, count]) => count > 0),
         ["Exploring", payment.exploring, requests], ["Unconfirmed suggestion", payment.suggested, requests],
         ["No answer", payment.blank, requests],
       ]} />

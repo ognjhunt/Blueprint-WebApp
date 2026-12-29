@@ -3,16 +3,19 @@
 ## Private job checks
 
 Checking a job is a separate action from posting it, asking for email updates or
-joining the roundup. Starting with notice `job-advice-2026-12-21.1`, Fullshift
-shows this text before a check or recheck.
+joining the roundup. Since version `job-advice-2026-12-29.1` no line about
+saving is shown beside the button (owner, 2026-12-29). The Privacy Policy, from
+2026-12-28.1, and the Questions page say that a check is kept, what is in it and
+that it is kept for one year. That version has no text, so a check made under it
+does not claim that its sender read a line. A visitor who came from a link we
+emailed is still told that the check can be linked to that email.
 
-> We save your check privately for one year to improve job checks.
-
-"Your check" is the description, any video added to it (below) and the results.
-The owner chose these words on 2026-12-21 as the shortest that still say it.
-Two earlier notices are still taken from a page loaded before a change, and a
+Three earlier notices are still taken from a page loaded before a change, and a
 check keeps the version it was pressed under:
 
+- `job-advice-2026-12-21.1`: "We save your check privately for one year to
+  improve job checks." "Your check" is the description, any video added to it
+  (below) and the results.
 - `job-advice-2026-12-20.1`: "We save your description, any video you add and
   results privately for one year to improve job checks." Taken with or without
   a video.

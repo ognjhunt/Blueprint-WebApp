@@ -164,8 +164,11 @@ async function journey(mode, width, height) {
   const direct = mode.endsWith("direct");
   if (!late) await accept();
   if (direct) {
-    await page.locator(".home-end a[href='/post']").first().click();
-    await page.locator("#start-task").fill(task);
+    // The closing band's button comes back up to the box (owner, 2026-12-29).
+    await page.locator(".home-end a").first().click();
+    await expect(page.locator(".hero-box textarea")).toBeFocused();
+    await page.locator(".hero-box textarea").fill(task);
+    await btn.click();
   } else {
     if (mode === "example") {
       await page.locator(".hero-starter").first().click();
@@ -203,10 +206,10 @@ async function journey(mode, width, height) {
     await expect(buttons).toHaveText(["Notify me when there’s a match", "Notify me when there’s a match"]);
     await joinWaitlist(form, buttons.last());
   } else await joinWaitlist(form, buttons.first());
-  assert.equal(checks, mode === "example" || direct ? 0 : 1);
+  assert.equal(checks, mode === "example" ? 0 : 1);
   for (const visit of visits.slice(-attempts)) assert.equal(visit.tags.ad, ad);
   if (mode === "late") assert.equal(visits[0], null);
-  for (const name of ["email_started", mode === "example" ? "example_signup" : direct ? "direct_signup" : "result_signup"]) {
+  for (const name of ["email_started", mode === "example" ? "example_signup" : "result_signup"]) {
     await expect.poll(() => events.some(e => e.name === name), { message: name }).toBe(true);
   }
   if (mode === "checked") {

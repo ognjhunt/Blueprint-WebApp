@@ -32,8 +32,8 @@ export function PublicSection({ id, label, title, lead, children, className, ton
 }
 
 /** A link styled as the page's filled button, or (`quiet`) as its outlined second action. */
-export function PublicButton({ href, children, quiet = false, describedBy }: { href: string; children: ReactNode; quiet?: boolean; describedBy?: string }) {
-  return <a className={quiet ? "pp-button pp-button-quiet" : "pp-button"} href={href} aria-describedby={describedBy}>{children}</a>;
+export function PublicButton({ href, children, quiet = false, describedBy, measureAs }: { href: string; children: ReactNode; quiet?: boolean; describedBy?: string; measureAs?: string }) {
+  return <a data-measure-target={measureAs} className={quiet ? "pp-button pp-button-quiet" : "pp-button"} href={href} aria-describedby={describedBy}>{children}</a>;
 }
 
 /**
@@ -60,7 +60,7 @@ export function PublicSteps({ steps, label, titleAs: Title = "h3", stacked, afte
   </ol>;
 }
 
-/** Cards with a title and one line: the home page's three on privacy, approval and cost. */
+/** Cards with a title and one line: the home page's example description, for a visitor from an ad. */
 export function PublicCards({ cards, label }: { cards: ReadonlyArray<{ key: string; title: string; line: string }>; label: string }) {
   return <ul className="pp-cards" aria-label={label}>
     {cards.map(card => <li key={card.key} className="pp-card">
