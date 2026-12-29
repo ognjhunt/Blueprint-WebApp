@@ -2049,3 +2049,33 @@ it("remembers a try cut off by a restart, so staff are warned even if the later 
   try { await retryUntilDropped(id, clock); } finally { clock.mockRestore(); }
   expect(await reviewChange(id, change)).toMatchObject({ mayHaveArrived: true });
 });
+
+it("keeps private deployment answers encrypted, editable and filterable by staff without changing consent", async () => {
+  const preferences = { payment: "finance", monthlyBudget: 1675, robotHours: 40, nextStep: "trial", authority: "approval", fromDescription: ["payment"] };
+  const details = { ...waitlist.details, preferences };
+  const criterion = { barrier: "pace", minimum: { unit: "good_units_hour", value: 120 } };
+  const requirements = { items: ["sealed cases"], presentation: [], acceptance: [], steps: [], bottlenecks: [],
+    constraints: [], exceptions: [], quantities: [], future: [], secondary: [], retained: null };
+  const signup = await post("waitlist", { request: { ...waitlist, details, criterion, requirements } });
+  expect(signup.status, signup.raw).toBe(202);
+  expect(JSON.stringify(record()[1])).not.toMatch(/monthlyBudget|finance|robotHours|sealed cases/);
+  expect(mail()).not.toMatch(/1675|finance|trial|sealed cases/);
+  const query = { payment: "finance", handling: "CASES sealed", minimumHours: 40, availablePace: 120, minimumBudget: 1675, nextStep: "trial", authority: "approval" };
+  expect((await post("staff/review", query, "company")).status).toBe(403);
+  const lookup = async (patch = {}) => (await post("staff/review", { ...query, ...patch }, "reviewer")).body.rows;
+  expect(await lookup()).toMatchObject([{ details, requirements }]);
+  for (const patch of [{ minimumBudget: 1676 }, { availablePace: 119 }, { minimumHours: 41 }, { answeredOnly: true },
+    { payment: "buy" }, { handling: "glass" }, { nextStep: "proof" }, { authority: "decide" }])
+    expect(await lookup(patch)).toEqual([]);
+  expect((await post("details", { token: signup.body.editToken, details: { preferences: { ...preferences, fromDescription: undefined } }, criterion })).status).toBe(200);
+  expect(await lookup({ answeredOnly: true })).toHaveLength(1);
+});
+
+it("rejects invalid limits, foreign requirements and unrelated permission flags", async () => {
+  for (const preferences of [{ monthlyBudget: -1 }, { robotHours: 169 }, { nextStep: "book" }, { contact: true }, { fromDescription: ["payment"] }])
+    expect((await post("waitlist", { request: { ...waitlist, details: { preferences } } })).status).toBe(400);
+  const requirements = { items: ["glass bottles"], presentation: [], acceptance: [], steps: [], bottlenecks: [],
+    constraints: [], exceptions: [], quantities: [], future: [], secondary: [], retained: null };
+  expect((await post("waitlist", { request: { ...waitlist, requirements } })).status).toBe(400);
+  expect(record()).toBeUndefined();
+});

@@ -1,3 +1,5 @@
+import { DeploymentFields, deploymentFields } from "./DeploymentFields";
+import type { Preferences } from "@/lib/deploymentPreferences";
 import { useMeasuredView } from "@/lib/useMeasuredView";
 import { linkStep } from "@/lib/linkActivity";
 import { REVIEW_PERMISSION } from "@/lib/paidSource";
@@ -42,6 +44,7 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 }
 
 type TaskUpdatesProps = {
+  preferences?: Preferences;
   invitation?: { match: string; benefit?: string; clause?: string };
   route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean;
   task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string; initialCity?: string;
@@ -61,7 +64,7 @@ export function TaskUpdates(props: TaskUpdatesProps) {
     release={() => setBinding(current => current.revision === binding.revision ? { revision: current.revision } : current)} />;
 }
 
-function WaitlistForm({ bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
+function WaitlistForm({ preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
@@ -101,7 +104,9 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
   const [withdrawn, setWithdrawn] = useState(false);
   const [edit, setEdit] = useState<{ token: string; watch: Watch; suggested?: Criterion }>();
   const [saved, setSaved] = useState(false);
-  const formWatch = edit?.watch ?? watch;
+  // The suggestions belong to the reviewed text, never a replacement job.
+  const plan = !omit && brief === task.task ? preferences : undefined;
+  const formWatch = edit?.watch ?? (watch && { ...watch, preferences: plan });
   const [ad, setAd] = useState<string>();
   useEffect(() => {
     if (done) return;
@@ -165,10 +170,11 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
     if (!brief.trim() || brief.length > JOB_DESCRIPTION_MAX_LENGTH) return setError(`Describe this task in ${JOB_DESCRIPTION_MAX_LENGTH} characters or fewer.`);
     if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
       return setError("Leave pay out of written answers. Enter service prices in the budget fields.");
+    const answers = !watch && deploymentFields(fields);
     const request: UpdateRequest = { kind: task.kind, task: brief.trim().replace(/\s+/g, " "), source,
       ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
       email, ...(jobCity ? { city: jobCity } : {}), ...(fields.has("progress") ? { progress: PROGRESS_VERSION } : {}), ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
-      ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields) }), consent: WAITLIST_VERSION };
+      ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields), ...(answers ? { details: { preferences: answers } } : {}) }), consent: WAITLIST_VERSION };
     inFlight.current = true;
     setBusy(true);
     bind();
@@ -184,10 +190,10 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
           const receipt = await response.json();
           if (receipt?.ok !== true) throw new Error("Invalid waitlist receipt");
           if (receipt.mailPaused && typeof receipt.editToken === "string") setPausedLease(receipt.editToken);
-          if (watch && typeof receipt.editToken === "string" && receipt.editToken) {
+          if (formWatch && typeof receipt.editToken === "string" && receipt.editToken) {
             setCity(jobCity);
             setArea(area);
-            setEdit({ token: receipt.editToken, watch, suggested });
+            setEdit({ token: receipt.editToken, watch: formWatch, suggested });
           }
           accepted = true;
           linkStep("joined");
@@ -245,9 +251,9 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         {requirements && <details><summary>Requirements for staff to review</summary>
           {requirements.primary && <p>Priority · {requirements.primary}</p>}
           {requirements.secondary.length > 0 && <p>Other priorities · {requirements.secondary.join(", ")}</p>}
-          {Object.entries(factLabels).map(([field, label]) => {
-            const items = requirements[field as keyof typeof factLabels];
-            return items.length ? <p key={field}>{label} · {items.join(" · ")}</p> : null;
+          {Object.entries({ ...factLabels, items: "Items", presentation: "How items arrive", acceptance: "What counts as done" }).map(([field, label]) => {
+            const items = requirements[field as keyof typeof factLabels | "items" | "presentation" | "acceptance"];
+            return items?.length ? <p key={field}>{label} · {items.join(" · ")}</p> : null;
           })}
           {requirements.retained && <p>Keeping staff · {requirements.retained}</p>}
           <button type="button" className="bare-inline-link" onClick={() => setOmit(true)}>Use just my description</button>
@@ -292,6 +298,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
           </select>}
         </div>}
         {knownState && stateField}
+        <DeploymentFields initial={plan} />
       </div>
     </details>
   </>;
@@ -301,7 +308,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         <p>Use a private inbox. Anyone with the edit link in your email can read and change your answers.</p>
         <p>Progress reports and the monthly roundup are optional. Use your stop code to turn either off separately.</p>
         {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
-        <p>We save your email, task, its source, optional answers (including job site city and role) and consent. Leave names, street addresses and pay out of written answers. No job will be posted.</p>
+        <p>We save your email, task, its source, optional answers (including job site city and role), any equipment preferences and limits shown, and consent. Leave names, street addresses and pay out of written answers. No job will be posted.</p>
         <p>We keep your request for up to a year. To delete it sooner, use your stop code if you have one or contact privacy@tryblueprint.io. We keep separate records to prevent abuse and honor unsubscribes.</p>
       </details>
     </div>
@@ -351,6 +358,7 @@ function WaitlistForm({ bind, release, task, route, compact, watch, invitation, 
         <fieldset disabled={busy}>
           {!compact && taskFields}
           {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
+          {!!plan?.fromDescription?.length && <p data-measure-ignore="">We’ll save suggested answers from your description privately. You can review or clear them under {watch ? "Improve your match" : compact ? "Edit job details" : "your optional details"}.</p>}
           <div className="dj-update-address">
             <label>Work email
               <input ref={emailField} onInput={() => {

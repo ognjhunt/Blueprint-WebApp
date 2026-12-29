@@ -16,7 +16,7 @@ const spelled = "zero one two three four five six seven eight nine ten eleven tw
 // "Forty hours a week" is as common as "40". A ten followed by a unit ("forty-five") is not read.
 const worded = new Map([...spelled.map((word, i) => [word, i] as const),
   ...["thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].map((word, i) => [word, 30 + 10 * i] as const)]);
-export function amount(task: string, source: string | null, role?: "hour" | "item" | "setup") {
+export function amount(task: string, source: string | null, role?: "hour" | "item" | "setup" | "month") {
   const quote = source?.trim().toLowerCase() ?? "";
   if (!quote || quote.length > 150) return;
   const tokens = [...quote.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?|\.\d+|[a-z]+/g)];
@@ -37,13 +37,14 @@ export function amount(task: string, source: string | null, role?: "hour" | "ite
     const thousands = /^k\b/.test(after);
     const cents = /^\s*(?:cents?\b|¢)/.test(after);
     // Never let a truncated excerpt change the scale or turn money into output.
-    if (thousands && (role !== "setup" || !dollars || !quote.includes(literal + "k"))) continue;
+    if (thousands && ((role !== "setup" && role !== "month") || !dollars || !quote.includes(literal + "k"))) continue;
     if (cents && (dollars || !role || !/(?:cents?\b|¢)/.test(quote))) continue;
     if (/^(?:m\b|\s*(?:million|thousand)\b)/.test(after)) continue;
     const currency = dollars || cents || /^\s*(?:dollars?|bucks?|usd)\b/.test(after);
     const suffix = after.replace(/^(?:k\b|\s*(?:dollars?\b|bucks?\b|usd\b|cents?\b|¢))/, "");
     // Reject conflicting units even if the model selected the right digits.
-    if (role && /^\s*(?:\/|per |an? |each )\s*(?:shift|day|week|month|year)\b/i.test(suffix)) continue;
+    if (role && role !== "month" && /^\s*(?:\/|per |an? |each )\s*(?:shift|day|week|month|year)\b/i.test(suffix)) continue;
+    if (role === "month" && /^\s*(?:\/|per |an? |each )\s*(?:day|week|year|shift|item|unit|piece|hr)\b/i.test(suffix)) continue;
     if (role === "hour" && /^\s*(?:\/|per |an? |each )\s*(?:item|unit|piece)\b/.test(suffix)) continue;
     if (role && role !== "hour" && /^\s*(?:\/|per |an? |each )\s*(?:robot )?(?:h|hr|hour)\b/.test(suffix)) continue;
     if (role ? !currency && !/^\s*(?:\/|per |an? )\s*(?:h|hr|hour|item|unit)\b/.test(suffix) : currency) continue;

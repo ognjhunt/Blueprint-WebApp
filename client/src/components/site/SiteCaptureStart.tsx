@@ -2273,7 +2273,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <LineIcon name="mail" /><span>{hasOffers && !exampleResult ? "Email me about new matches" : "Email me when there’s a match"}</span>
               {compact && <span className="dj-expanded-label">Email updates</span>}
             </summary>
-            <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} task={inlineTask} suggested={suggestedCondition}
+            <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} preferences={sameJob ? review?.preferences : undefined} task={inlineTask} suggested={suggestedCondition}
               invitation={compact && match && (directUpdates || (hasOffers && review?.benefit)) ?
                 { match, benefit: review?.benefit, clause: directUpdates ? review?.invitation : undefined } : undefined}
               watch={directUpdates ? {

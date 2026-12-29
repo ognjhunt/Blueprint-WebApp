@@ -1,0 +1,41 @@
+// Private matching preferences. Never an order, credit application, consent to
+// contact, or a substitute for a verified service price or pace criterion.
+export const paymentChoices = {
+  buy: "Buy equipment outright", finance: "Finance the equipment monthly",
+  service: "Pay for service without owning equipment", flexible: "Whichever costs less overall",
+  exploring: "Just exploring",
+};
+export const approvalRoles = {
+  decide: "I can approve it", help: "I help decide", approval: "Someone else approves it", research: "I'm researching",
+};
+export const nextSteps = {
+  proof: "See proof on work like mine", trial: "Try it on my job before buying",
+  proposal: "Get a price and deployment plan", discuss: "Talk through the options", alerts: "Hear when there’s a match",
+};
+export const preferenceLabels = {
+  nextStep: "Preferred next step", payment: "Equipment preference",
+  monthlyBudget: "Monthly limit including equipment and service", robotHours: "Available robot hours per week",
+  authority: "Purchase approval",
+};
+export type PreferenceKey = keyof typeof preferenceLabels;
+export type Preferences = {
+  payment?: keyof typeof paymentChoices;
+  authority?: keyof typeof approvalRoles;
+  nextStep?: keyof typeof nextSteps;
+  monthlyBudget?: number;
+  robotHours?: number;
+  fromDescription?: PreferenceKey[];
+};
+export const preferenceKeys = Object.keys(preferenceLabels) as PreferenceKey[];
+
+export function preferenceLines(p?: Preferences): string[][] {
+  if (!p) return [];
+  const values = {
+    payment: p.payment && paymentChoices[p.payment], authority: p.authority && approvalRoles[p.authority],
+    nextStep: p.nextStep && nextSteps[p.nextStep],
+    monthlyBudget: p.monthlyBudget != null ? "$" + p.monthlyBudget.toLocaleString("en-US") : undefined,
+    robotHours: p.robotHours?.toString(),
+  };
+  return preferenceKeys.flatMap(key => values[key] == null ? [] :
+    [[preferenceLabels[key], values[key] + (p.fromDescription?.includes(key) ? " (from description, check first)" : "")]]);
+}

@@ -591,6 +591,29 @@ describe("a job's page", () => {
   });
 });
 
+it("sends typed demand filters to private review and keeps them across pages", async () => {
+  const calls: object[] = [];
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/staff/checks")) return json({ rows: [], next: null });
+    if (!url.endsWith("/staff/review")) return json({}, 500);
+    calls.push(JSON.parse(String(init?.body)));
+    return json({ rows: [], cursor: calls.length === 1 ? "more" : null });
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Waitlist and requests" }));
+  await screen.findByText("No matching signups on this page.");
+  fireEvent.click(screen.getByText("Filter requests and find matches"));
+  for (const [label, value] of [["Equipment preference", "finance"], ["Handling or item keywords", " glass "],
+    ["Proven output per hour", "180"], ["Minimum monthly budget ($)", "1500"], ["Minimum robot hours per week", "32"]])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByLabelText(/Skip suggestions/));
+  fireEvent.click(screen.getByText("Review requests"));
+  fireEvent.click(await screen.findByText("Next page"));
+  const query = { payment: "finance", handling: "glass", availablePace: 180, minimumHours: 32, minimumBudget: 1500, answeredOnly: true };
+  await waitFor(() => expect(calls).toEqual([query, { ...query, cursor: "more" }]));
+  expect(window.location.search).not.toContain("glass");
+});
+
 it("reviews one private criterion and clears approval when the company changes", async () => {
   const slug = "c-" + "a".repeat(20);
   const actions: string[] = [];

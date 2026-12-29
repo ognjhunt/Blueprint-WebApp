@@ -36,6 +36,7 @@ export const factLabels = {
   exceptions: "Exceptions", quantities: "Staffing and performance", future: "Later goals",
 };
 export type JobFacts = Record<keyof typeof factLabels, string[]> & {
+  items?: string[]; presentation?: string[]; acceptance?: string[];
   secondary: Goal[]; retained: string | null;
 };
 export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
@@ -76,6 +77,7 @@ export type JobAdvice = {
   siteCity?: string;
   capacity?: { mode: "line_rate" | "fixed_cycle"; parallel: number; batch: number; seconds: number; quotes: string[] };
   basis?: JobBasis;
+  preferences?: import("./deploymentPreferences").Preferences;
   demoId?: string;
   metrics?: JobMeasure[];
   priorityQuote?: string;

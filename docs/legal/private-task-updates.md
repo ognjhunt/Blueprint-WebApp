@@ -247,6 +247,13 @@ Use the latest matching details when they correct the original description. If b
 Current monthly wages are calculated locally from combined weekly hours and average hourly pay. The numeric wage field
 is included in the encrypted private request only if the manager selects the separate, initially unchecked
 `private-matching-wage-v1` permission. Fullshift staff may use it to assess affordability. It stays out of public jobs and provider emails.
+Optional private details also cover equipment payment preference, monthly equipment and service budget,
+weekly work available to one robot, purchase authority and what evidence or next step the site wants.
+The job check may suggest answers from the written description. They remain marked for review until confirmed or edited.
+Item, presentation and acceptance excerpts must occur in the screened job or answers.
+Staff can filter decrypted requests by these details or a stated minimum pace. Missing values do not pass an active filter.
+Keep these answers out of public posts, provider emails and analytics. A preference for a trial, quote or financing
+does not place an order, apply for credit or extend permission to contact the site.
 The original AI job check is separate and may already have processed pay included in the description.
 The first save, an inbox link exchange or legacy verification gives that tab a 30-minute permission to replace optional matching details. A new exchange revokes the previous permission. Editing cannot change the mailbox, original task, roundup permission or expiration.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.

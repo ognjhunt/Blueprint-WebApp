@@ -1,3 +1,4 @@
+import { DeploymentFields, deploymentFields } from "./DeploymentFields";
 import { useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus } from "lucide-react";
 import type { JobAdvice } from "@/lib/jobAdvice";
@@ -7,6 +8,7 @@ import { PAY_NOTICE, PAY_PERMISSION, jobRoles, periods, priorities, timelines, t
 import { MATCH_BUTTON, ROUNDUP_CONSENT, type Criterion } from "@/lib/taskUpdates";
 
 export type Watch = {
+  preferences?: JobAdvice["preferences"];
   question?: string | null;
   clarify: (answer: string) => string | void;
   baseline?: JobAdvice["baseline"];
@@ -30,6 +32,7 @@ export function matchingFields(fields: FormData, watch: Watch, original?: Criter
   const str = (key: string) => String(fields.get(key) ?? "").trim().replace(/\s+/g, " ");
   const num = (key: string) => Number(str(key)) || undefined;
   const details: MatchDetails = {
+    preferences: deploymentFields(fields),
     role: str("role") as MatchDetails["role"] || undefined,
     people: num("people"), teamHours: num("teamHours"),
     priority: str("priority") as MatchDetails["priority"] || undefined,
@@ -82,10 +85,11 @@ export function MatchFields({ watch, suggested, stateField, consent, busy, editi
   const buttonLabel = editing ? (busy ? "Saving…" : "Save details") : (busy ? "Joining…" : MATCH_BUTTON);
   const maxHours = Number(people) > 0 ? Math.min(1000000, Number(people) * 168) : 1000000;
   return <details className="dj-match-fields dj-preferences" open={defaultExpanded}>
-    <summary><span>Improve your match<small>Your role, job details and budget</small></span>
+    <summary><span>Improve your match<small>What you need to see first, equipment and budget</small></span>
       <Plus aria-hidden="true" /><Minus aria-hidden="true" /></summary>
     <div className="dj-match-body">
       <p>Optional details help Fullshift staff find a better match.</p>
+      <DeploymentFields initial={savedDetails?.preferences ?? watch.preferences} />
       <label>How are you involved in this job?
         <select className="bare-select" name="role" defaultValue={savedDetails?.role}>
           <option value="">Choose a role (optional)</option>{options(jobRoles)}

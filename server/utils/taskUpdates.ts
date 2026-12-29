@@ -1,3 +1,4 @@
+import { type DemandFilters, fitsDemand } from "./deploymentPreferences";
 import { priorities } from "../../client/src/lib/matchDetails";
 import { renderNote, type Note } from "./fieldNoteEmail";
 import { steps, type Milestone, type ResearchDeskData, type DispatchChoice } from "../../client/src/lib/researchDesk";
@@ -554,7 +555,7 @@ export async function qualifyUpdate(id: string, version: string, input: Decision
   });
 }
 
-export async function reviewUpdates(filters: { kind?: string; state?: string; barrier?: string; cursor?: string }) {
+export async function reviewUpdates(filters: DemandFilters & { kind?: string; state?: string; barrier?: string; cursor?: string }) {
   let query = database().collection(collection).where("status", "in", ["verified", "waitlisted"]).orderBy("__name__").limit(50);
   if (filters.cursor) query = query.startAfter(filters.cursor);
   const { docs } = await query.get();
@@ -566,7 +567,7 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
     if (!request) continue;
     const { kind, state, city, criterion, task, source, email, requirements, context, details } = request;
     if (await isEmailSuppressed(email, "optional_updates")) continue;
-    if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
+    if (fitsDemand(request, filters) && (!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
       rows.push({ id: doc.id, email, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details,
         ...(row.internalTest ? { internalTest: true } : {}),

@@ -1,3 +1,4 @@
+import { preferencesSchema } from "./deploymentPreferences";
 import { z } from "zod";
 import { PAY_PERMISSION, jobRoles, periods, priorities, timelines } from "../../client/src/lib/matchDetails";
 import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
@@ -24,6 +25,7 @@ const quote = z.string().transform(oneSpaced).pipe(z.string().trim().min(2).max(
 const quotes = z.array(quote).max(12);
 const requirements = z.strictObject({
   primary: z.enum(goalValues).optional(), secondary: z.array(z.enum(goalValues)).max(goalValues.length),
+  items: quotes.optional(), presentation: quotes.optional(), acceptance: quotes.optional(),
   steps: quotes, constraints: quotes, bottlenecks: quotes, exceptions: quotes, quantities: quotes, future: quotes,
   retained: quote.nullable(),
 });
@@ -36,6 +38,7 @@ const keys = <T extends object>(labels: T) => z.enum(Object.keys(labels) as [key
 /** One saved request: `task` is the job's own words, `answer` every other written answer. */
 function fields(task: Words, answer: Words) {
   const details = z.strictObject({
+    preferences: preferencesSchema.optional(),
     role: keys(jobRoles).optional(),
     followUp: z.strictObject({ question: answer(512), answer: answer(300) }).optional(),
     volume: z.strictObject({ value: amount, unit: answer(60).optional(), period: keys(periods) }).optional(),
@@ -81,7 +84,7 @@ const screenedRequest = writtenRequest.refine(r => r.criterion?.barrier !== "cov
   .refine(({ task, context, requirements: facts }) => {
     if (!facts) return true;
     const original = oneSpaced([task, context].filter(Boolean).join(" "));
-    return [...facts.steps, ...facts.bottlenecks, ...facts.constraints, ...facts.exceptions, ...facts.quantities,
+    return [...(facts.items ?? []), ...(facts.presentation ?? []), ...(facts.acceptance ?? []), ...facts.steps, ...facts.bottlenecks, ...facts.constraints, ...facts.exceptions, ...facts.quantities,
       ...facts.future, facts.retained].every(quote => !quote || original.includes(quote));
   });
 
