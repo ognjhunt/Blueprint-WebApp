@@ -72,6 +72,20 @@ describe("published examples before Office intake is enabled", () => {
     expect(publishedMatch(words, { ...listed, metrics: [{ label: "success rate", goal: "quality", unit: "percent",
       target: 97, bound: "≥" }] }, 90, now)).toBeNull();
   });
+  it("compares full tables or trays and respects the scheduled days and strict quality goals", () => {
+    const weekly = (value: number, unit = "trays", dailyHours?: number) => publishedMatch(words, {
+      ...listed, target: { value, unit, period: "week", quote: `${value} ${unit} per week` },
+      basis: { weekHours: 40, dailyHours, payroll: "unknown" },
+    }, value / 40, now);
+    expect(weekly(1860, "trays", 8)).not.toBeNull();
+    expect(weekly(1861, "trays", 8)).toBeNull();
+    expect(weekly(2605)).toBeNull();
+    expect(weekly(100, "pieces")).toBeNull();
+    expect(publishedMatch(words, { ...listed, metrics: [
+      { label: "accuracy", goal: "quality", unit: "percent", target: 95, bound: "≥" },
+      { label: "independent success", goal: "quality", unit: "percent", target: 96, bound: ">" },
+    ] }, 90, now)).toBeNull();
+  });
   it("cannot override task differences, a withdrawal, or a live catalog decision", () => {
     expect(publishedMatch(words, { ...listed, managedReview: true }, 75, now)).toBeNull();
     expect(publishedMatch(words, { ...listed, firstRobot: advice.firstRobot }, 75, now)).toBeNull();
@@ -168,6 +182,21 @@ describe("first physical AI robot", () => {
     expect(screen.getByRole("heading", { name: "Not something we do" })).toBeVisible();
     expect(screen.queryByText(/Would it pay/)).toBeNull();
     expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("asks for an inclusive minimum when the job requires strictly more than the measured rate", async () => {
+    const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ reason: "quality" })));
+    vi.stubGlobal("fetch", request);
+    render(<FirstRobotResult task={task} advice={{ ...advice, metrics: [
+      { label: "accuracy", goal: "quality", unit: "percent", target: 95, bound: "≥" },
+      { label: "independent success", goal: "quality", unit: "percent", target: 96, bound: ">" },
+    ] }} />);
+    expect(screen.getByText(/calls for over 96%/)).toBeVisible();
+    expect(screen.getByLabelText(/Minimum success/)).toHaveValue(96);
+    expect(request).not.toHaveBeenCalled();
+    input(/Minimum success/, "96.5");
+    await screen.findByRole("heading", { name: "Not yet" }, { timeout: 3000 });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(request.mock.calls[0][1].body).work.minimumSuccess).toBe(96.5);
   });
   it("loads only a poster before a visitor asks to see the matched run. Changing the deadline removes the old result immediately", async () => {
     const calls: Record<string, unknown>[] = [];

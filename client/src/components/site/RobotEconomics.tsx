@@ -8,7 +8,7 @@ const money = (n: number | null) =>
         style: "currency",
         currency: "USD",
         maximumFractionDigits: 2,
-        minimumFractionDigits: 0,
+        minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
       });
 export function Quantity({
   label,
@@ -212,7 +212,7 @@ export function RobotEconomics({
               <p>Includes the items below and estimated delivery and installation costs. Add a computer, camera stand and any financing costs.</p>
               {estimate.monthly !== null && estimate.monthly > 0 && (
                 <p>
-                  At {money(estimate.monthly)} saved per month, recovering just this amount takes{" "}
+                  If you save {money(estimate.monthly)} a month, recovering just this amount takes{" "}
                   <strong>{paybackMonths(range[0] / estimate.monthly)}–{paybackMonths(range[1] / estimate.monthly)} months</strong>.
                   Your full cost will take longer to recover.
                 </p>

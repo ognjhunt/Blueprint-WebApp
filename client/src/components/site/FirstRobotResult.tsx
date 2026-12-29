@@ -8,6 +8,7 @@ import {
   firstReading,
   outside,
   reviewCopy,
+  successGoal,
   outcomeText,
   FIRST_ROBOT_VERSION,
   REVIEW_AGREEMENT,
@@ -393,11 +394,15 @@ export function FirstRobotResult({
   const [prices, costs] = useState(() => firstNumbers(advice));
   const [attempt, retry] = useState(0);
   const [received, set] = useState<{ forWork: Work; answer: Answer }>();
-  const [expanded, toggle] = useState(() => !!missingWork(work).length);
+  const goal = successGoal(advice);
+  // Office takes an inclusive minimum. Never round an explicit “over”
+  // down to equality or invent the margin the buyer would accept.
+  const strictGoal = goal?.strict && goal.target >= 95 && (work.minimumSuccess ?? 0) <= goal.target;
+  const [expanded, toggle] = useState(() => !!missingWork(work).length || !!strictGoal);
   const declined = outside(task.task, advice);
   const [clarified, clarify] = useState(false);
   const uncertain = advice?.firstRobot?.scope === "unclear" && !clarified;
-  const error =
+  const error = strictGoal ||
     (work.units !== null && (!Number.isInteger(work.units) || work.units < 1 || work.units > 1e9)) ||
     (work.windowHours !== null && (work.windowHours <= 0 || work.windowHours > 744)) ||
     (work.minimumSuccess !== null && (work.minimumSuccess <= 0 || work.minimumSuccess > 100));
@@ -451,8 +456,10 @@ export function FirstRobotResult({
             ? "Fullshift sets up and manages a business’s first AI robot for repetitive physical work. We don’t offer software-only upgrades, conventional automation or general consulting."
             : checking
               ? "Comparing your requirements with complete setups tested on real robots."
+              : strictGoal
+                ? `Your job calls for over ${goal.target}% success. Enter a higher minimum below or revise the job description.`
               : error
-                ? "Check the quantities and hours below."
+                ? "Check the quantities, hours and success rate below."
                 : capacityBlocked
                   ? "The process itself limits your output. Confirm the cycle time and deadline before planning a robot."
                   : outcomeText[reason]}

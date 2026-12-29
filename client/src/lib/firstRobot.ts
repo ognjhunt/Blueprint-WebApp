@@ -60,6 +60,19 @@ export const outside = (task: string, advice?: JobAdvice) =>
   (/\b(?:invoice|email|data entry|spreadsheet|website|bookkeeping|payroll)\b/i.test(task) &&
     !/\b(?:pack|sort|pick|physical|arm|parts?|tray|box|shelf|tote|carton|lift|move|label)\w*\b/i.test(task));
 
+// Multiple quality goals can describe the same result. Keep the strongest
+// lower bound, including the distinction between “at least” and “over”.
+export function successGoal(advice?: JobAdvice) {
+  let goal: { target: number; strict: boolean } | null = null;
+  for (const m of advice?.metrics ?? []) {
+    if (m.unit !== "percent" || !/success|independent|accuracy/i.test(m.label) ||
+        !["≥", ">", ""].includes(m.bound) || !(m.target > 0)) continue;
+    if (!goal || m.target > goal.target || (m.target === goal.target && m.bound === ">"))
+      goal = { target: m.target, strict: m.bound === ">" };
+  }
+  return goal;
+}
+
 // An older check or an unavailable model can still suggest obvious, correctable
 // details. No default throughput, payroll change or shift length is invented.
 export function firstReading(task: string, advice?: JobAdvice): Work {
@@ -144,10 +157,7 @@ export function firstReading(task: string, advice?: JobAdvice): Work {
             ? (advice?.basis?.dailyHours ?? null)
             : (advice?.basis?.weekHours ?? null);
   }
-  const quality = advice?.metrics?.find(
-    (m) => m.unit === "percent" && /success|independent|accuracy/i.test(m.label) && (m.bound === "≥" || m.bound === ""),
-  );
-  if (quality && quality.target > 0 && quality.target <= 100) w.minimumSuccess = quality.target;
+  w.minimumSuccess = successGoal(advice)?.target ?? null;
   return w;
 }
 // Preserve the public filmed example during the staged release. An ID from a
@@ -169,15 +179,26 @@ export function publishedMatch(words: string, advice: JobAdvice, pace?: number |
       (reading?.item && !["setting", "cup"].includes(reading.item)) ||
       (reading?.feed && !["table", "separate"].includes(reading.feed)) ||
       (work.unit && !["table", "tray"].includes(work.unit)) ||
+      (advice.target?.unit && !/^(?:tables?|trays?)$/i.test(advice.target.unit.trim())) ||
       work.variation.some((v) => !["mix", "pose", "fixed"].includes(v)) ||
       work.finish.some((v) => !["clear", "place"].includes(v))
     ) return null;
     // The published station's starting envelope is four operating hours per day.
     const period = advice.target?.period;
-    if (work.units && (period === "day" || period === "shift") && work.units > 4 * match.tests[0].unitsPerHour)
-      return null;
+    const perDay = 4 * match.tests[0].unitsPerHour;
+    if (work.units && (period === "day" || period === "shift") && work.units > perDay) return null;
+    if (work.units && period === "week") {
+      const { weekHours, dailyHours } = advice.basis ?? {};
+      // Use a stated regular schedule when it resolves to a whole number
+      // of days. Even with no schedule a week never has more than seven.
+      const days = weekHours && dailyHours ? weekHours / dailyHours : 7;
+      if (work.units > perDay * (Number.isInteger(days) && days > 0 ? Math.min(days, 7) : 7)) return null;
+    }
   }
-  const tests = match.tests.filter((t) => t.right * 100 >= Math.max(work.minimumSuccess ?? 0, 95) * t.tries);
+  const goal = successGoal(advice);
+  const tests = match.tests.filter((t) => t.right * 100 >= 95 * t.tries && (!goal ||
+    (goal.strict ? t.right * 100 > goal.target * t.tries : t.right * 100 >= goal.target * t.tries)
+  ));
   return tests.length ? { setup: match.setup, tests } : null;
 }
 // A quote about wages may have been removed from the separate review copy.
