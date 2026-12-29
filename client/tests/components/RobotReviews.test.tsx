@@ -51,6 +51,18 @@ const row = (id: string) => {
 const decisions = () => post.mock.calls.filter(([action]) => action === "robot-decision").map(([, body]) => body);
 
 describe("one-operator deployment reviews", () => {
+  it("does not report zero demand when a review page is unavailable", async () => {
+    post.mockResolvedValueOnce({ items: [item("a", "review")], cursor: "next" })
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockResolvedValueOnce({ items: [] });
+    render(<RobotReviews />);
+    await screen.findByText("Private reviews unavailable. Try again.");
+    expect(screen.queryByText(/qualified businesses requesting reviews/)).toBeNull();
+    expect(screen.queryByText("Task a")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Recheck setups" }));
+    await screen.findByText("0 qualified businesses requesting reviews");
+  });
+
   it("counts distinct confirmed businesses across pages, distinguishes alerts and releases just the selected review", async () => {
     const linked = { ...item("a", "transferred"), confirmedBusiness: "one-company" };
     const review = item("b", "review");

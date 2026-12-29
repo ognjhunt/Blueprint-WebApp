@@ -143,3 +143,63 @@ test("Ownership and pilots shows request shares and ordered visit conversions wi
   expect(reads.filter(url => /staff\/(review|checks?)$/.test(url))).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("The deployment queue is an explicit staff view and never puts a case in browser history", async ({ page }) => {
+  const errors = await blockOutside(page);
+  const views: string[] = [];
+  const email = "review-fixture@example.test";
+  const item = {
+    id: "d".repeat(40), revision: 42, at: Date.UTC(2026, 11, 29), business: "contact-test", stage: "review",
+    ready: true, outcome: "matched",
+    request: {
+      task: "Pack one pouch into each tray.", kind: "other", source: "self", firstRobot: true, payment: "buy",
+      intent: "review", email, work: {
+        task: "tray", item: "bag", feed: "separate", variation: ["pose"], finish: ["up", "single"],
+        unit: "tray", units: 600, windowHours: 8, minimumSuccess: 95,
+      },
+    },
+  };
+  await page.route("**/api/**", route => {
+    const url = new URL(route.request().url());
+    const send = (json: object) => route.fulfill({ json });
+    if (url.pathname === "/api/csrf") return send({ csrfToken: "fixture" });
+    if (url.pathname.endsWith("/staff/activity")) return send({ checks: 4, waitlisted: 1, verified: 1, qualified: 0 });
+    if (url.pathname.endsWith("/staff/checks")) {
+      views.push("checks");
+      return send({ rows: [], next: null });
+    }
+    if (url.pathname.endsWith("/staff/robot-reviews")) {
+      views.push("reviews");
+      return send({ items: [item] });
+    }
+    if (url.pathname.endsWith("/staff/robot-decision")) errors.push("Unrequested review action");
+    return route.fulfill({ status: 503, json: { error: "No live API in fixture" } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/jobs");
+  await expect(page.getByText("No checks found.")).toBeVisible();
+  expect(views).toEqual(["checks"]);
+  await page.getByRole("button", { name: "Deployment reviews" }).click();
+  await expect(page).toHaveURL(/\/admin\/jobs\?view=reviews$/);
+  const queue = page.getByRole("region", { name: "Deployment reviews" });
+  await expect(page.getByLabel("Period for totals and ad performance")).toHaveCount(0);
+  await queue.locator("summary").first().click();
+  await expect(queue.getByText(email, { exact: false })).toBeVisible();
+  await expect(queue.getByRole("button", { name: "Send reviewed job to Office" })).toBeDisabled();
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 940 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (SHOTS) await page.screenshot({ path: SHOTS + "/reviews-" + width + ".png", fullPage: true });
+  }
+  const state = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
+  expect(state).not.toContain(item.id);
+  expect(state).not.toContain(email);
+  await page.reload();
+  await expect(queue.locator("summary").first()).toBeVisible();
+  expect(views).toEqual(["checks", "reviews", "reviews"]);
+  await page.getByRole("button", { name: "Job checks", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/jobs$/);
+  await expect(page.getByText("No checks found.")).toBeVisible();
+  await expect(queue).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

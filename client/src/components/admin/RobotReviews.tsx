@@ -37,6 +37,7 @@ export function RobotReviews() {
   const post = useStaffRecords();
   const [items, list] = useState<ReviewItem[]>([]);
   const [busy, loading] = useState(true);
+  const [available, setAvailable] = useState(false);
   const [notice, say] = useState("");
   const [pendingStops, setPendingStops] = useState(false);
   const [focus, select] = useState("action");
@@ -46,6 +47,7 @@ export function RobotReviews() {
   useEffect(() => {
     let active = true;
     loading(true);
+    setAvailable(false);
     identify({});
     async function read() {
       const all: ReviewItem[] = [];
@@ -60,7 +62,10 @@ export function RobotReviews() {
         all.push(...next.items);
         cursor = next.cursor;
       } while (cursor);
-      if (active) list(all.sort((a, b) => Number(b.ready) - Number(a.ready) || a.at - b.at));
+      if (active) {
+        list(all.sort((a, b) => Number(b.ready) - Number(a.ready) || a.at - b.at));
+        setAvailable(true);
+      }
     }
     void read()
       .catch(() => {
@@ -115,21 +120,27 @@ export function RobotReviews() {
     <section className="fr-desk" aria-labelledby="fr-desk-title">
       <div>
         <h2 id="fr-desk-title">Deployment reviews</h2>
-        {pendingStops && (
+        {available && !busy && pendingStops && (
           <p role="status">
             Some withdrawn requests are waiting for Office to confirm removal. Recheck setups to retry.
           </p>
         )}
-        <p>
-          {companies.size} qualified {companies.size === 1 ? "business" : "businesses"} requesting reviews ·{" "}
-          {contacts.size} eligible {contacts.size === 1 ? "contact" : "contacts"} ·{" "}
-          {alerts} newly eligible {alerts === 1 ? "alert" : "alerts"} ·{" "}
-          {items.filter((i) => i.stage === "transferred").length} handed off
-        </p>
-        <small>
-          Count each staff-confirmed business once across its active handoffs. Eligible contacts count verified inboxes
-          with a current match or handoff. Unconfirmed businesses stay out of the first count.
-        </small>
+        {available && !busy && (
+          <>
+            <p className="fr-primary-count">
+              {companies.size} qualified {companies.size === 1 ? "business" : "businesses"} requesting reviews
+            </p>
+            <p>
+              {contacts.size} eligible {contacts.size === 1 ? "contact" : "contacts"} ·{" "}
+              {alerts} newly eligible {alerts === 1 ? "alert" : "alerts"} ·{" "}
+              {items.filter((i) => i.stage === "transferred").length} handed off
+            </p>
+            <small>
+              Each business counts once after staff confirm it and send a review to Office. Contacts count verified
+              inboxes with a current match or handoff.
+            </small>
+          </>
+        )}
       </div>
       <div className="fr-commands">
         <select
@@ -257,14 +268,16 @@ export function RobotReviews() {
                       ? "Office receives the reviewed wording, requirements, source reference and permitted estimates. Email and videos stay here."
                       : "One email tells this contact that a setup now fits and invites a new check. No review is opened."}
                   </p>
-                  <label>
+                  <label className="fr-confirm">
                     <input
                       type="checkbox"
                       checked={decision === id}
                       onChange={(e) => review(e.target.checked ? id : "")}
                     />
-                    I verified the task, material, finish and measured pace. The wording contains no contact details or
-                    private site identifiers.
+                    <span>
+                      I verified the task, material, finish and measured pace. The wording contains no contact details
+                      or private site identifiers.
+                    </span>
                   </label>
                   <button type="button" disabled={decision !== id} onClick={() => void act(item)}>
                     {stage === "watch" ? "Send one setup alert" : "Send reviewed job to Office"}

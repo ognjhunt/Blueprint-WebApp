@@ -14,7 +14,7 @@ The first-robot supplement in Terms and Privacy is versioned separately. Preserv
 
 ## The operator’s work
 
-Open **Job dashboard → Deployment reviews** with an authorized, verified staff account. Refresh to recheck active requests in batches against Office. The summary prioritizes matching reviews, missing details, new coverage and unresolved delivery. Only a verified review with a current match can be transferred.
+Open **Job dashboard → Deployment reviews** with an authorized, verified staff account. Bookmark `/admin/jobs?view=reviews` to go directly to the queue. The general Jobs link opens the checks index without loading private requests. Refresh to recheck active requests in batches against Office. The summary prioritizes matching reviews, missing details, new coverage and unresolved delivery. Only a verified review with a current match can be transferred.
 
 - Check all material conditions and remove ambiguity with the customer first. Do not send an address, video, private location details, identifiers or unapproved numbers. Correct the request with the buyer if the description is unsuitable. Confirm the review before sending. The server rechecks permission and availability.
 - Confirm a distinct business or associate the request with an existing confirmed business when known. The qualified-business count uses one opaque group per staff-confirmed business across active handoffs. A verified mailbox counts separately as a contact. No domain guessing. An unidentified handoff can be counted later. Changing this grouping does not resend the request or add an identifier in Office.

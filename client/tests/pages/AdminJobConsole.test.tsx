@@ -134,6 +134,32 @@ describe("the job list", () => {
     expect(JSON.stringify([window.localStorage, window.sessionStorage, window.location.href])).not.toContain("one@example.test");
   });
 
+  it("reads deployment reviews only on request and keeps the queue link free of case details", async () => {
+    renderPage();
+    await screen.findByText("No checks found.");
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/api/task-updates/staff/checks"]);
+    fetchMock.mockResolvedValueOnce(json({ items: [] }));
+    fireEvent.click(screen.getByRole("button", { name: "Deployment reviews" }));
+    await screen.findByText("No matching requests.");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/task-updates/staff/robot-reviews", expect.objectContaining({
+      method: "POST", cache: "no-store", referrerPolicy: "no-referrer", body: "{}",
+    }));
+    expect(window.location.search).toBe("?view=reviews");
+    fireEvent.click(screen.getByRole("button", { name: "Job checks" }));
+    await screen.findByText("No checks found.");
+    expect(window.location.search).toBe("");
+    expect(screen.queryByLabelText("Review filter")).toBeNull();
+  });
+
+  it("opens a bookmarked deployment queue without fetching the older job archive", async () => {
+    window.history.replaceState(null, "", "/admin/jobs?view=reviews");
+    fetchMock.mockResolvedValueOnce(json({ items: [] }));
+    renderPage();
+    await screen.findByText("No matching requests.");
+    expect(screen.getByRole("button", { name: "Deployment reviews" })).toHaveAttribute("aria-pressed", "true");
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/api/task-updates/staff/robot-reviews"]);
+  });
+
   it("opens on checks with the exact ad and decrypts only the selected record", async () => {
     const row = { id: "43ae6783-bfe8-4dc6-bc3b-5cb9210163ab", source: "home", status: "completed",
       kind: "packing_kitting", characters: 42, startedAt: Date.now(), viaEmail: true, video: "7b0d3f0e-5d0a-4c0e-9d57-0f6a2f1f8a11" };
