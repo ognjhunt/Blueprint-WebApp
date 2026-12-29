@@ -476,6 +476,8 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .hero-box-video-note { margin: 0 0 10px; color: var(--site-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .hero-box-video-error { margin: 0 0 10px; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .hero-box .hero-free { font-size: 13px; }
+/* The closing band's button comes up to the box with the headline above it still in view. */
+.hero-box textarea { scroll-margin-top: 60vh; }
 
 /* Under the hero: the newest open job (Bench's `.open`), on the pale ground between two rules. The strip keeps one height
    whether or not the job has arrived (it is read after the page loads), so nothing below it moves; a long title is cut. */

@@ -19,13 +19,13 @@ describe("Site-led homepage", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
     expect(HOME_SUB_LINE).toBe("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
-    // The hero holds the box and Continue (2026-12-10); the only other way in is the closing band's link, which names the
-    // check while posting is off (owner, 2026-12-21).
+    // The hero holds the box and Continue (2026-12-10); the closing band's link names the check while posting is off
+    // (owner, 2026-12-21) and goes up to that box (owner, 2026-12-29).
     expect(screen.getByRole("button", { name: "Check my job" }).closest(".pp-hero")).not.toBeNull();
     expect(screen.queryByRole("link", { name: /^Post / })).toBeNull();
     const posts = screen.getAllByRole("link", { name: "Check my job" });
     expect(posts).toHaveLength(1);
-    expect(posts[0]).toHaveAttribute("href", "/post");
+    expect(posts[0]).toHaveAttribute("href", "#" + screen.getByRole("textbox").id);
     expect(posts[0].closest(".pp-hero")).toBeNull();
     expect(screen.queryByRole("link", { name: /deploy robots|robot providers/i })).toBeNull();
     expect(container.querySelectorAll("select, input:not([type=file])")).toHaveLength(0);

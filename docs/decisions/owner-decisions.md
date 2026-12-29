@@ -9,6 +9,21 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29: a blank visit to the check page opens the home page (owner)
+
+"why do we have this page instead of just directing them back to home page?"
+Then: "Send them home". The home page's box is the same check, so `/post` and its
+older address open only when they have something to show (`blankCheck.ts`).
+
+- **Goes home,** with the address's tags: a visit with nothing in it, from our
+  own "Check my job" links, old addresses, sign-up and "Check a job" in emails.
+- **Stays:** a press on the home page's box and its results, a link that carries
+  a job, every personal, edit, stop or offer link we email, and a check or job
+  this browser still keeps. With posting switched on, it is the posting form.
+- **The home page's closing "Check my job"** goes back up to the box and keeps
+  what was typed there. It used to open the blank form and leave the words behind.
+- **Replaces** the 2026-12-17 choice that the header's button opens the plain form.
+
 ## 2026-12-29: the line about saving a check comes off the button (owner)
 
 "We save your check privately for one year to improve job checks" is gone from

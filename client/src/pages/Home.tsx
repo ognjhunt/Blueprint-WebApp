@@ -1,9 +1,10 @@
 import { useLandingExample } from "@/lib/useLandingExample";
 import { adLanding } from "@/lib/adLanding";
 import { useMemo, useState } from "react";
-import { HeroJobBox } from "@/components/site/HeroJobBox";
+import { HERO_BOX_ID, HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
+import { POSTING_OPEN } from "@/lib/client-env";
 import { SHOW_OPEN_JOBS } from "@/lib/publicJobs";
 import { OpenNowStrip } from "@/components/site/OpenNowStrip";
 import { PublicButton, PublicCards } from "@/components/site/PublicParts";
@@ -94,7 +95,8 @@ export default function Home() {
             <div>
               <h2 id="get-started-heading"><Broken text={HOME_CLOSING_TITLE} before="do every" /></h2>
               <div className="pp-actions">
-                <PublicButton href={POST_PATH}>{SITE_ACTION}</PublicButton>
+                {/* The box above is the check, and keeps what was typed in it; with posting open there is a form to open. */}
+                <PublicButton href={POSTING_OPEN ? POST_PATH : `#${HERO_BOX_ID}`} measureAs="post_job">{SITE_ACTION}</PublicButton>
               </div>
             </div>
             <AssemblyPlate />
