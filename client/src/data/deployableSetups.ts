@@ -26,8 +26,8 @@ export type DeployableSetup = {
     checked: string;
   }[];
   /**
-   * What to buy, by a name the visitor could search for: what is in the clip, what the closed box around it needs (`guard`)
-   * and spares. Only a thing whose amount we saw on its seller's own page, on the day in `seen`; the rest is named under the
+   * What to buy, by a name the visitor could search for: what is in the clip, one way to keep people away from
+   * the arms (`guard`, only a suggestion: the visitor buys it, or uses something else) and spares. Only a thing whose amount we saw on its seller's own page, on the day in `seen`; the rest is named under the
    * total in SetupVideo.tsx.
    */
   equipment: readonly { name: string; count?: number; part?: "guard" | "spare"; href: `https://${string}`; listUsd: number; seen: string; note?: string }[];

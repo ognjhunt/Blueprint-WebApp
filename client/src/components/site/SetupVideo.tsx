@@ -7,7 +7,7 @@ import { usd, usdCents } from "@/lib/jobEstimate";
 const amount = (value: number) => value % 1 ? usdCents(value) : usd(value);
 const longDate = (day: string) => new Date(day).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
-// Our own rough estimate of what a seller's page can't tell: sales tax, shipping, putting the box together, small parts and
+// Our own rough estimate of what a seller's page can't tell: sales tax, shipping, putting it together, small parts and
 // wiring, and an installer. About 1,650 for the box and its buttons, 800 for the installer and up to 800 in tax, with room
 // either way.
 const EXTRA_USD = [2000, 5000] as const;
@@ -56,14 +56,14 @@ export function SetupVideo({ match, compare }: {
     <h3>What to buy</h3>
     <p>The equipment in the video:</p>
     {list("The equipment in the video", of())}
-    <p>The robot may only work inside a closed clear box, with a door that stays locked until the arms are down and their power is off. The arms fall when their power is cut, and they aren’t made to work next to people in the open.</p>
+    <p>Nobody should be able to reach the arms while they move, and they fall when their power is cut. How you keep people away is up to you. One way is a closed clear box with a stop button and a door that stays locked until the arms are down, like the one linked here. You’d buy it from the shops yourself.</p>
     <div className="dj-match-groups">
-      {folded("The closed box, its lock and its buttons", of("guard"))}
+      {folded("A clear box you could use, with its lock and buttons", of("guard"))}
       {folded("Spare parts, so one broken piece doesn’t stop the work", of("spare"))}
     </div>
-    <p className="dj-buy-total"><strong>Total</strong> <strong>{amount(total)}</strong></p>
+    <p className="dj-buy-total"><strong>Total with this box and the spare parts</strong> <strong>{amount(total)}</strong></p>
     <p>Spread over 36 months, that’s about {usd(total / 36)} a month before interest.</p>
-    <p><strong>Not in this total:</strong> sales tax, shipping, putting the box together, small parts and wiring, and an installer. Our own rough estimate for these is {usd(EXTRA_USD[0])} to {usd(EXTRA_USD[1])} more.</p>
+    <p><strong>Not in this total:</strong> sales tax, shipping, putting it together, small parts and wiring, and an installer. Our own rough estimate for these is {usd(EXTRA_USD[0])} to {usd(EXTRA_USD[1])} more.</p>
     <p>You also need a small computer and a stand for the top camera. We have no confirmed amount for them. The arms don’t come with the software that does this job, so ask us about it before you order.</p>
     <p className="dj-buy-notes">The amounts in the list are the sellers’ own, seen on {longDate(seen)}. They can change.</p>
     <h3>What your place needs</h3>
