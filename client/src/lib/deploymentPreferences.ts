@@ -10,7 +10,7 @@ export const approvalRoles = {
 };
 export const nextSteps = {
   proof: "See proof on work like mine", trial: "Try it on my job before buying",
-  proposal: "Get a price and deployment plan", discuss: "Talk through the options", alerts: "Hear when there’s a match",
+  proposal: "See a deployment plan with estimated costs", discuss: "Talk through the options", alerts: "Hear when there’s a match",
 };
 export const preferenceLabels = {
   nextStep: "Preferred next step", payment: "Equipment preference",
