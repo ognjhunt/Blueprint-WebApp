@@ -26,6 +26,7 @@
     "docs/beta/2026-10-06-acceptance-history.md": "record",
     "docs/beta/ROBOT_TEAM_SUPPLY_AGREEMENTS.md": "record",
     "docs/decisions/owner-decisions.md": "record",
+    "docs/first-robot.md": "guide",
     "docs/launch-readiness/2026-10-16-retention-and-recording-counsel-review.md": "record",
     "docs/legal/": "legal",
     "docs/qa/job-advice-dec17.md": "record",
@@ -77,6 +78,14 @@
     "server/tests/fixtures/recorded-app-bundles/README.md": "fixture"
   },
   "otherRepositories": [
+    {
+      "pattern": "operations/TASK-SOTA.md",
+      "repository": "Fullshift-V2"
+    },
+    {
+      "pattern": "operations/check-managed-bridge.mjs",
+      "repository": "Fullshift-V2"
+    },
     {
       "pattern": "BlueprintCapturePipeline/**",
       "repository": "BlueprintCapturePipeline"

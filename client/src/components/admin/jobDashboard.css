@@ -108,7 +108,7 @@
   .activity-stats dd { font-size: 29px; }
   .activity-views { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border: 0; background: #f1efe9; padding: 4px; border-radius: 9px; }
   .staff .job-dashboard .activity-views button[aria-pressed] { font-size: 14px; min-height: 42px; text-align: center; border: none; border-radius: 6px; }
-  .activity-views button:last-child { grid-column: 1/-1; }
+  .activity-views button:last-child:nth-child(odd) { grid-column: 1/-1; }
   .activity-views button[aria-pressed="true"] { background: var(--site-sheet); box-shadow: 0 1px 3px #19191720; }
   .activity-tools { gap: 7px; }
   .activity-tools h2 { width: 100%; margin-bottom: 6px; }
@@ -209,4 +209,24 @@
   .demand-stats dt { font-size: 14px; }
   .demand-stats dd { font-size: 25px; }
   .demand-stats small { font-size: 13px; }
+}
+.fr-desk { display: grid; gap: 15px; }
+.fr-desk details { border-top: 1px solid var(--site-line, #d4d9d6); padding-block: 12px; overflow-wrap: anywhere; }
+.fr-desk summary { cursor: pointer; line-height: 1.6; }
+.fr-desk p { margin-block: 8px; }
+.fr-desk label { display: block; margin: 14px 0; }
+.fr-desk dl > div, .fr-commands { display: flex; flex-wrap: wrap; gap: 12px; }
+.fr-desk dd { margin-left: auto; }
+.fr-desk :is(button,select) { max-width: 100%; padding: 9px 15px; border-radius: 10px; color: inherit; border: 1px solid #b0bdb7; cursor: pointer; }
+.fr-desk button:disabled { opacity: .5; cursor: default; }
+.fr-desk .fr-primary-count { font-size: clamp(20px, 3vw, 26px); line-height: 1.25; font-weight: 650; letter-spacing: -.025em; }
+.fr-desk small { display: block; max-width: 76ch; color: var(--muted); line-height: 1.5; }
+.fr-desk .fr-confirm { display: flex; align-items: flex-start; gap: 10px; max-width: 76ch; cursor: pointer; }
+.fr-desk .fr-confirm input { flex: 0 0 18px; width: 18px; height: 18px; margin: 2px 0 0; }
+.fr-desk > p[role="status"]:empty { display: none; }
+.fr-desk .fr-commands select { width: auto; min-width: min(230px, 100%); }
+.fr-desk label select { display: block; margin-top: 6px; width: min(100%, 480px); }
+.fr-desk button:enabled { background: var(--site-sheet); font-weight: 600; }
+@media (max-width: 500px) {
+  .fr-desk .fr-commands > :is(button, select) { width: 100%; }
 }

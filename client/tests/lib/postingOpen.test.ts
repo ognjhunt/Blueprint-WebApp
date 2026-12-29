@@ -13,13 +13,13 @@ async function wording(value: string | undefined) {
 it.each([undefined, "", "0", "true", "yes", " 1"])("is off when VITE_POSTING_OPEN is %j", async value => {
   expect(await wording(value)).toEqual({
     open: false, action: "Check my job",
-    steps: ["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"],
+    steps: ["Show us one job", "Check the evidence", "Check each shift", "Keep it running"],
   });
 });
 
 it("brings back posting and its own words when it is \"1\"", async () => {
   expect(await wording("1")).toEqual({
     open: true, action: "Post a job",
-    steps: ["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"],
+    steps: ["Show us one job", "Check the evidence", "Check each shift", "Keep it running"],
   });
 });

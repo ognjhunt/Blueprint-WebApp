@@ -1,3 +1,4 @@
+import { RobotReviews } from "./RobotReviews";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Factory, ListPlus, MailCheck } from "lucide-react";
 import type { ActivityPeriod, JobActivity } from "@/types/jobActivity";
@@ -8,7 +9,7 @@ import { PrivateRequestReview } from "./PrivateRequestReview";
 import { useStaffRecords } from "./useStaffRecords";
 import "./jobDashboard.css";
 
-const views = ["Job checks", "Ownership and pilots", "Waitlist and requests", "Ad performance", "Posted jobs"] as const;
+const views = ["Deployment reviews", "Job checks", "Ownership and pilots", "Waitlist and requests", "Ad performance", "Posted jobs"] as const;
 const metrics = [
   ["checks", "Job checks", ClipboardCheck],
   ["waitlisted", "Waitlist joins", ListPlus],
@@ -17,13 +18,20 @@ const metrics = [
 ] as const;
 
 export function JobDashboard({ posted, children }: { posted: boolean; children: ReactNode }) {
-  const [view, setView] = useState<typeof views[number]>(() => posted ? "Posted jobs" :
-    new URLSearchParams(window.location.search).get("view") === "demand" ? "Ownership and pilots" : "Job checks");
+  // Reading deployment reviews loads private requests. Keep the general Jobs link
+  // on the checks index and let operators bookmark the review queue explicitly.
+  const [view, setView] = useState<typeof views[number]>(() => {
+    if (posted) return "Posted jobs";
+    const tab = new URLSearchParams(window.location.search).get("view");
+    if (tab === "reviews") return "Deployment reviews";
+    return tab === "demand" ? "Ownership and pilots" : "Job checks";
+  });
   function show(label: typeof views[number]) {
     setView(label);
     const url = new URL(window.location.href);
     if (label === "Ownership and pilots") url.searchParams.set("view", "demand");
-    else if (url.searchParams.get("view") === "demand") url.searchParams.delete("view");
+    else if (label === "Deployment reviews") url.searchParams.set("view", "reviews");
+    else if (["demand", "reviews"].includes(url.searchParams.get("view") ?? "")) url.searchParams.delete("view");
     window.history.replaceState(window.history.state, "", url);
   }
   const [days, setDays] = useState<ActivityPeriod>(7);
@@ -31,34 +39,37 @@ export function JobDashboard({ posted, children }: { posted: boolean; children: 
   const [version, refresh] = useState(0);
   const [error, setError] = useState(false);
   const includeAds = view === "Ad performance";
+  const reviews = view === "Deployment reviews";
   const post = useStaffRecords();
   useEffect(() => {
     let active = true;
     setError(false);
     setData(undefined);
+    if (reviews) return;
     post("activity", { days, includeAds }).then(result => {
       if (active) setData(result);
     }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [days, includeAds, version]);
+  }, [days, includeAds, reviews, version]);
 
   return <div className="job-dashboard ph-no-capture" data-sentry-block="" data-measure-ignore="">
     <div className="activity-title">
       <h1>Jobs</h1>
-      <label><CalendarDays size={16} /><select aria-label="Period for totals and ad performance" value={days}
+      {!reviews && <label><CalendarDays size={16} /><select aria-label="Period for totals and ad performance" value={days}
         onChange={e => setDays(Number(e.target.value) as ActivityPeriod)}>
         {[7, 14, 30].map(d => <option key={d} value={d}>Last {d} days</option>)}
-      </select></label>
+      </select></label>}
     </div>
-    <dl className="activity-stats" aria-label={`Last ${days} days, excluding internal tests`}>
+    {!reviews && <dl className="activity-stats" aria-label={`Last ${days} days, excluding internal tests`}>
       {metrics.map(([key, label, Icon]) => <div key={key}>
         <dt><Icon size={18} aria-hidden="true" />{label}</dt>
         <dd>{data?.[key]?.toLocaleString() ?? "—"}</dd>
       </div>)}
-    </dl>
-    {error && <p role="alert">Totals unavailable. <button type="button" className="bare-inline-link" onClick={() => refresh(v => v + 1)}>Try again</button></p>}
+    </dl>}
+    {!reviews && error && <p role="alert">Totals unavailable. <button type="button" className="bare-inline-link" onClick={() => refresh(v => v + 1)}>Try again</button></p>}
     <nav className="activity-views" aria-label="Job views">{views.map(label =>
       <button type="button" key={label} aria-pressed={view === label} onClick={() => show(label)}>{label}</button>)}</nav>
+    {reviews && <RobotReviews />}
     {view === "Job checks" && <JobCheckArchive onRefresh={() => refresh(v => v + 1)} />}
     {view === "Ownership and pilots" && <OwnershipDemand key={days} days={days} onRefresh={() => refresh(v => v + 1)} />}
     {view === "Waitlist and requests" && <PrivateRequestReview onReview={() => refresh(v => v + 1)} />}

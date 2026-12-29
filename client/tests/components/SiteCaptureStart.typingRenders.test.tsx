@@ -69,7 +69,7 @@ const type = (text: string) => change(document.querySelector("#start-task")!, te
 const counter = () => document.querySelector("#start-task-count")?.textContent ?? null;
 
 it("draws nothing for a letter typed far from the limit, and draws the form when the box turns empty or not", async () => {
-  await renderCounted();
+  await renderWithPausesHeld();
   expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument();
   const words = "Stack each carton onto the pallet";
   // The letters typed below keep the kind the words are read as, so its re-read (after 400 ms) changes nothing either.
@@ -81,16 +81,21 @@ it("draws nothing for a letter typed far from the limit, and draws the form when
   expect(screen.queryByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeNull();
   expect(screen.getByRole("group", { name: JOB_DETAILS_TITLE })).toBeInTheDocument();
   // The kind read from the words after the last key, in a redraw of its own.
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
-  await settle();
+  await pause(450);
   // React may run the form once more, after a redraw, before it sees that nothing it holds changed.
   await type(`${words}.`);
   commits.length = 0;
-  for (const more of [" ", " O", " On", " One"]) await type(`${words}.${more}`);
+  // Keep keystrokes inside one typing burst, independent of runner load.
+  for (const more of [" ", " O", " On", " One"]) {
+    await type(`${words}.${more}`);
+    expect(storedDraft().draft.task).toBe(`${words}.${more}`);
+    await pause(40);
+  }
   expect(commits).toEqual([]);
   expect(counter()).toBeNull();
   // The draft is still saved with each letter, with no redraw.
-  await waitFor(() => expect(durability.rows.get(siteCaptureDraftKey(null, "default"))?.value.draft.task).toBe(`${words}. One`));
+  await pause();
+  expect(mirroredTask()).toBe(`${words}. One`);
   // Emptied, the box gives its examples back.
   await type("");
   expect(commits.length).toBeGreaterThan(0);

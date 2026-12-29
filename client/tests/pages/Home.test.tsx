@@ -17,7 +17,7 @@ describe("Site-led homepage", () => {
   it("leads with a free check and introduces management without adding qualification questions", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
-    expect(HOME_SUB_LINE).toBe("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
+    expect(HOME_SUB_LINE).toBe("Buying your first robot? See if AI can handle the work and what it would need to save.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the closing band's link names the check while posting is off
     // (owner, 2026-12-21) and goes up to that box (owner, 2026-12-29).
@@ -38,13 +38,13 @@ describe("Site-led homepage", () => {
     // 2026-12-28): a real result has none.
     expect(container.textContent).not.toMatch(/\$\s?\d/);
     expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|pilot|guaranteed|vendor|integrator|\bOEM\b/i);
-    expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
+    expect(container).toHaveTextContent("Not available yet");
   });
 
   // The description search engines read (site audit, 2026-12-17): the private check, and what comes after it.
   // `client/index.html` says the same.
   it("says the home page's promise in the search description", () => {
-    expect(HOME_SEO_DESCRIPTION).toContain("Fullshift could help you choose, set up and manage a robot you own");
+    expect(HOME_SEO_DESCRIPTION).toContain("Fullshift helps you buy, set up and manage your first robot");
     expect(HOME_SEO_DESCRIPTION).toContain("Free check, no email needed.");
   });
 
@@ -547,9 +547,9 @@ describe("Site-led homepage", () => {
       expect(items[index]).toHaveTextContent(step.line);
     });
     expect(items[0]).toHaveTextContent("Add a video any time.");
-    expect(items[1]).toHaveTextContent("pick a robot and tools");
-    expect(items[2]).toHaveTextContent("coordinate installation and a trial");
-    expect(items[3]).toHaveTextContent("track output and errors");
+    expect(items[1]).toHaveTextContent("one setup and an installed quote");
+    expect(items[2]).toHaveTextContent("each agreed shift");
+    expect(items[3]).toHaveTextContent("checks output and errors");
     expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
   });
 

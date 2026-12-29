@@ -1,3 +1,5 @@
+import { ClarifyWork, FirstRobotResult, PublishedEconomics } from "./FirstRobotResult";
+import { outside, publishedMatch } from "@/lib/firstRobot";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
@@ -1057,7 +1059,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
   }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, review?.basis, kindByHand]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
-  const listings = useJobOffers(kind);
+  const listings = useJobOffers(kind, canPost);
   const summary = jobOfferSummary(listings.rows, assessment.state, check.maximum,
     assessment.limit?.exceeds ? undefined : assessment.targetPace, check.setupMaximum);
   const offers = review?.facts && checkOnly ? { ...listings, rows: summary.rows } : listings;
@@ -1088,6 +1090,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const shoes = review?.illustration === "shoe_sizes";
   // An untouched example's own result (owner, 2026-12-28): the example's job and answer, never an availability heading.
   const exampleResult = compact && exampleOnly && !review && !fallback;
+  // A server switch launches Office intake. A failed live lookup must never
+  // fall back to a setup that has since been withdrawn in Office.
+  const newCheck = !canPost && compact && !exampleOnly && !!review?.facts && !fallback;
+  const managedResult = newCheck && (review?.managedReview === true || outside(allWords, review));
+  const publishedResult = newCheck && !managedResult;
   const sample = exampleResult ? sampleForExample(reviewWords) : undefined;
   const starter = exampleOnly && !fromLink && !review && !reviewed ? starterPreview(allWords, tabStarter) : undefined;
   const relevant = !fallback && !shoes && (!starter || starter.kind === kind) && (!review || (review.related === true && !review.uncertain && review.kind === kind));
@@ -1103,7 +1110,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const offerLabel = offerCount === 1 ? "View offer" : "View offers";
   const hasOffers = offerCount > 0 && !broadOnly;
   const directUpdates = compact && !needsTask && !hasOffers && !fallback && !!review?.facts &&
-    (broadOnly || !showListings || offers.status === "ready");
+    (publishedResult || broadOnly || !showListings || offers.status === "ready");
   const match = !fallback && !review?.uncertain && review?.kind === kind && review?.match;
   const comparable = hasOffers && offers.rows.some(row => publishedRate(row.offer.terms));
   // Use the review immediately, before the calculator's local draft catches up.
@@ -1112,7 +1119,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const hours = overrides.weekHours ?? check.figures.weekHours;
   const work = review?.focus?.trim();
   const sameJob = review?.kind === kind;
-  const headline = sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
+  const paceNeeded = assessment.targetPace ?? check.figures.perHour;
+  const setup = !compact || needsTask || fallback || !sameJob || assessment.limit?.exceeds ? null
+    : canPost ? setupForJob(review, paceNeeded)
+    : publishedResult && review ? publishedMatch(allWords, review, paceNeeded) : null;
+  const headline = publishedResult && review?.verdict === "likely" && !assessment.limit?.exceeds && !review.uncertain
+    ? !setup ? MATCH_HEADING : paceNeeded ? "Yes, this is possible now" : "A similar task has been demonstrated"
+    : sameJob ? jobHeadline(review, assessment.limit?.exceeds) : undefined;
   const siteCity = review?.siteState === assessment.state ? review?.siteCity : undefined;
   const jobPlace = [siteCity, place].filter(Boolean).join(", ");
   const matchContext = [work && work[0].toUpperCase() + work.slice(1), jobPlace].filter(Boolean).join(" · ");
@@ -1159,6 +1172,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const updateTask = updateFor(assessment, kind,
     !suggested ? "self" : suggested.words === privateWords && suggested.kind === kind ? "accepted" : "edited");
   const inlineTask = showPostChoice && reviewWords && ready ? updateTask : null;
+  // An explicit shared example link still includes the source and its opt-in.
+  // A visitor previewing a starter on the home page has made no such choice.
+  const linkedExample = !canPost && fromLink && !compact && !checking && !editingJob && !review
+    && !!inlineTask && isUntouchedExample(reviewWords ?? "");
   const source = ready && !pending && reviewWords ? updateTask.source : null;
   useEffect(() => {
     if (storageKey && source) rememberCheck(storageKey, draftId, { priority, answer: choice }, source,
@@ -1898,7 +1915,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     window.scrollTo(0, 0);
     editSuggestion(true, true);
   }
-  const setup = compact && !needsTask && !fallback && review?.kind === kind ? setupForJob(review, assessment.targetPace ?? check.figures.perHour) : null;
   const relatedDemo = !setup && compact && !needsTask && !fallback && review && review.kind === kind && !(report.current && report.example && report.example.video) &&
     <RelatedDemo review={review} />;
   const goals = compact && !needsTask && <JobGoals review={review} limit={assessment.limit} goal={goal} check={check} pace={numbers.perHour} target={assessment.targetPace} />;
@@ -1950,7 +1966,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             }}><LineIcon name="edit" />Edit job</button>}
           </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          {hideEditor ? compact && <>
+          {managedResult && inlineTask ? <FirstRobotResult key={revision} task={inlineTask} advice={review}
+            capacityBlocked={!!assessment.limit?.exceeds} extra={<>
+              {review?.question && <ClarifyWork key={review.question} question={review.question} clarify={clarify} />}
+              {checkVideo && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain}/>}
+            </>}/> : hideEditor ? compact && <>
             {directUpdates ? <>
               {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
               <h1>{headline || MATCH_HEADING}</h1>
@@ -1960,6 +1980,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               <ResultHeading headline={headline} kind={kind} focus={review?.focus} related={relevant} targetPace={!assessment.limit && review?.target ? assessment.targetPace : undefined} uncertain={!kindByHand && review?.uncertain} />}
             {/* Before the picture, so it is on a phone's first screen. */}
             {exampleResult && <button type="button" className="dj-result-button dj-check-own" disabled={!ready} onClick={checkOwnJob}>{CHECK_MY_OWN_JOB}</button>}
+            {!canPost && exampleResult && <StarterVisual kind={kind} poster={sample === SAMPLE_ANSWERS.sort ? null : starter?.poster} />}
             {exampleOnly && !exampleResult && <StarterVisual kind={kind} poster={starter?.poster} />}
             {review && !directUpdates && <JobVisual review={review} example={report.current && report.example || undefined} />}
           </> : <h1>{heading}</h1>}
@@ -2116,25 +2137,27 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             </div>
           </div>
           </div>
-          {panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
-            checkAgain={review ? checkAgain : undefined} />)}
+          {!managedResult && (panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
+            checkAgain={review ? checkAgain : undefined} />))}
           {/* Posting off: the page's one button, as in the home box, before there is a job of the person's own to check. */}
           {!canPost && (taskEmpty || (exampleOnly && !compact && !editingJob)) && <div className="dj-check-start">
             <button type="button" className="dj-chip dj-chip-solid" disabled={!ready} data-measure-target="check_job" onClick={() => {
               if (!taskEmpty) {
                 measure("check_clicked");
                 measure("example_preview");
+                setFromLink(false);
                 return setExampleChecked(true);
               }
               setTaskError(HERO_EMPTY_PRESS_PHONE);
               document.getElementById("start-task")?.focus();
             }}>{HERO_BOX_CONTINUE}</button>
           </div>}
-          {match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
+          {canPost && match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
             <p className="dj-outlook"><strong>{headline ? "We think that could change soon." : "What’s changing?"}</strong> {review.outlook}</p>}
-          {setup ? <SetupVideo match={setup} /> : !directUpdates && relatedDemo}
-          {(!directUpdates || assessment.limit?.exceeds) && goals}
-          {!checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
+          {canPost && (setup ? <SetupVideo match={setup} /> : !directUpdates && relatedDemo)}
+          {linkedExample && evidence}
+          {canPost && (!directUpdates || assessment.limit?.exceeds) && goals}
+          {canPost && !checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
             example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
             {!review && reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
@@ -2149,7 +2172,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </section>
 
         {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
-        {!checking && !inlineTask && (canPost || !taskEmpty) && comparison}</>}
+        {canPost && !checking && !inlineTask && comparison}</>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. The offers load above it, so it keeps its place while it is filled in. */}
         {canPost && <SteadySection id="post-details" onInput={beginPost} hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
@@ -2260,13 +2283,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </SteadySection>}
         </fieldset>
         </form>
-        {inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
+        {(canPost || linkedExample || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
+          {publishedResult && review && (setup
+            ? <SetupVideo match={setup} compare={range => <PublishedEconomics key={revision} advice={review} range={range} />} />
+            : <PublishedEconomics key={revision} advice={review} />)}
           {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
             {offerView}
           </section>}
-          <div hidden={compact && !exampleResult && !setup && !broadOnly && showListings && offers.status === "loading"}
+          <div hidden={canPost && compact && !exampleResult && !setup && !broadOnly && showListings && offers.status === "loading"}
             className={directUpdates ? "dj-watch-updates" : undefined}>
             <TaskUpdates route={exampleOnly ? "example_signup" : review ? "result_signup" : "direct_signup"} compact={compact} key={draftId + ":" + updateScope} initialState={assessment.state} initialCity={siteCity} preferences={sameJob ? review?.preferences : undefined} task={inlineTask} suggested={suggestedCondition}
               setup={setup?.setup.id} emailToggle={compact && !directUpdates && !setup ? exampleResult ? "example" : hasOffers ? "offers" : "match" : undefined}
@@ -2289,7 +2315,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               {match && <p>We’ll look{place ? " in " + place : ""} for a provider that can {match}.</p>}
               <p>Private.{POSTING_OPEN && " Nothing gets posted."}{!match && place ? " We’ll look in " + place + "." : ""}</p>
             </div>}
-            {directUpdates && review && <>
+            {canPost && directUpdates && review && <>
               <JobVisual review={review} example={report.current && report.example || undefined} />
               {relatedDemo}
               {!assessment.limit?.exceeds && goals}
@@ -2308,7 +2334,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             {relevant && report.current && report.example && <details className="dj-describe-more">
               <summary>See the research</summary>{evidence}
             </details>}
-          </> : comparison}
+          </> : canPost && comparison}
         </div>}
         {canPost && showPostChoice && !checking && !editingJob && !needsTask && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" data-measure-target="post_job" onClick={() => {

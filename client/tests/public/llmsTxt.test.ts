@@ -14,9 +14,9 @@ describe("llms.txt says what the pages say", () => {
   // (docs/decisions/owner-decisions.md).
   it.each(["client/public/llms.txt", "client/public/llms-full.txt"])("%s says a job can be checked and not posted, and omits the unlisted directory", file => {
     const text = fs.readFileSync(path.join(ROOT, file), "utf8");
-    expect(text).toContain("A site in the United States describes one repetitive job and checks privately whether a robot could do it.");
-    expect(text).toContain("A site can ask for a private email when a company could help.");
-    expect(text).toContain("Sites cannot post a job yet.");
+    expect(text).toContain("U.S. businesses can check a physical job privately against measured AI robot runs");
+    expect(text).toContain("request a Fullshift review");
+    expect(text).toContain("The earlier marketplace is separate.");
     expect(text).not.toMatch(/\bPost a job\b|Fullshift posts jobs/);
     expect(text).not.toContain("](https://tryblueprint.io/companies)");
   });

@@ -8,6 +8,8 @@ import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionL
 import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
 import { CITY_MAX, cleanCity, validCity, DESTINATION_PERMISSION, PROGRESS_VERSION, ROUNDUP_VERSION, WAITLIST_VERSION, UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
+import { FIRST_ROBOT_VERSION, outside } from "../../client/src/lib/firstRobot";
+import { robotWork } from "./managedOffice";
 
 // A record is read by its shape alone. The rules on its words apply when a person writes them: a rule
 // tightened later must not make a saved request unreadable to staff, the roundup or its owner.
@@ -89,7 +91,7 @@ const writtenRequest = z.object({
 }).strict();
 
 // Older requests without a state remain readable and deletable.
-const screenedRequest = writtenRequest.refine(r => r.criterion?.barrier !== "coverage" || !!r.state)
+const screenedRequest = writtenRequest.extend({ consent:z.union([writtenRequest.shape.consent, z.literal(FIRST_ROBOT_VERSION)]) }).refine(r => r.criterion?.barrier !== "coverage" || !!r.state)
   // New requests share the review's amount check. Keep older records readable.
   .refine(({ task, context, criterion }) => !hasMoney([task, context].filter(Boolean).join(" "))
     && (criterion?.barrier !== "step" || !hasMoney(criterion.step ?? "")))
@@ -114,3 +116,21 @@ export const editSchema = writtenRequest.pick({ details: true, state: true, crit
   city: cityName.nullable().optional(),
   token: editToken,
 }).strict().refine(({ criterion }) => criterion?.barrier !== "step" || !hasMoney(criterion.step ?? ""));
+
+// First-robot reviews reuse the existing contact, amount and exact-quote screens.
+// They carry their own narrow consent and cannot join the old matching audience.
+const cost = z.number().finite().nonnegative().max(1e9);
+const firstCosts = z.strictObject({
+  monthlyLaborHours:cost.nullable(),hourlyCost:cost.positive().nullable(),avoidedHours:cost.nullable(),
+  activeHours:cost.max(744).nullable(),management:z.union([z.literal(0),cost.min(100).max(500)]).nullable(),
+  upkeep:cost.nullable(),months:cost.positive().int().max(600).nullable(),extraContribution:cost.nullable(),
+}).refine(e=>e.monthlyLaborHours===null || e.avoidedHours===null || e.avoidedHours<=e.monthlyLaborHours);
+const never=z.never().optional();
+export const firstRequest = screenedRequest.safeExtend({
+  consent:z.literal(FIRST_ROBOT_VERSION),intent:z.enum(["review","watch"]),firstRobot:z.literal(true),
+  setup:never,details:never,criterion:never,city:cityName.optional(),state:never,progress:never,roundup:never,
+  shownSetup:z.string().regex(/^run-[0-9a-f]{16}$/).optional(),
+  work:robotWork,payment:z.enum(["buy","finance","unknown"]),
+  economics:firstCosts.optional(),shareNumbers:z.literal(true).optional(),
+}).refine(r=>!!r.shareNumbers===!!r.economics && !outside(r.task) &&
+  (r.intent==="review" || (!r.economics && !r.shownSetup && r.payment==="unknown")));

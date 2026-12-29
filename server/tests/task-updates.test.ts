@@ -28,7 +28,7 @@ const { sendEmail } = await import("../utils/email");
 const { sendSlackMessage } = await import("../utils/slack");
 const { sendRateLimitedOpsAlert } = await import("../utils/opsProcessAlerts");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
-const { default: router } = await import("../routes/task-updates");
+const { default: router, managedDemand } = await import("../routes/task-updates");
 const { monthlyRoboticsReaders, reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate, startTaskUpdateRecovery } = await import("../utils/taskUpdates");
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
@@ -81,6 +81,7 @@ beforeEach(async () => {
   app.use((req, _res, next) => { req.headers.host = "tryblueprint.io"; next(); });
   app.use(express.json());
   app.use("/api/task-updates", csrfProtection, router);
+  app.post("/api/managed-demand",managedDemand);
   app.use(publicJobPagesRouter());
   await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", resolve); });
   const address = server.address();
@@ -2228,4 +2229,194 @@ it("reports only aggregate current choices to verified staff and never guesses w
   expect((await report()).waitlist).toBeNull();
   state.docs.delete(key);
   expect((await report()).waitlist.jobs.requests).toBe(0);
+});
+
+const {FIRST_ROBOT_VERSION}=await import("../../client/src/lib/firstRobot");
+const {blankEconomics}=await import("../../client/src/lib/managedContract");
+const firstJob={
+  kind:"packing_kitting",task:"Place one pack in each tray with the label facing up.",source:"self",email:"first@example.test",
+  consent:FIRST_ROBOT_VERSION,firstRobot:true,intent:"review",payment:"buy",
+  work:{task:"tray",item:"bag",feed:"separate",variation:["pose"],finish:["single","up"],unit:"tray",units:600,windowHours:8,minimumSuccess:98},
+  requirements:{steps:["Place one pack"],constraints:["label facing up"],exceptions:[],bottlenecks:[],quantities:[],future:[],secondary:[],retained:null},
+};
+it("keeps a published setup inquiry and its delivery permission out of a managed review", async () => {
+  for (const extra of [{ setup: "setup-clear-table-to-tray" }, { destination: { address: "Do not copy" } }]) {
+    expect((await post("robot/code", { request: { ...firstJob, ...extra } })).status).toBe(400);
+  }
+  expect([...state.docs.keys()].some(key => key.startsWith("privateRobot"))).toBe(false);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+it("leaves managed intake closed on a regular production release, even with a forged check", async () => {
+  const runtime = await import("../utils/taskUpdateRuntime");
+  const production = { NODE_ENV:"production", RENDER_SERVICE_ID:"example" } as NodeJS.ProcessEnv;
+  expect(runtime.managedIntakeEnabled(production)).toBe(false);
+  expect(runtime.managedIntakeEnabled({ ...production, FULLSHIFT_FIRST_ROBOT:"1" })).toBe(true);
+  expect(runtime.managedIntakeEnabled({ ...production, FULLSHIFT_FIRST_ROBOT:"1", IS_PULL_REQUEST:"true" })).toBe(false);
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("RENDER_SERVICE_ID", "example");
+  vi.stubEnv("FIRESTORE_EMULATOR_HOST", "");
+  vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "");
+  vi.stubEnv("BLUEPRINT_E2E", "");
+  vi.stubEnv("VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH", "");
+  vi.stubEnv("IS_PULL_REQUEST", "");
+  vi.stubEnv("BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER", "");
+  vi.stubEnv("FULLSHIFT_FIRST_ROBOT", "");
+  expect(runtime.productionUpdatesEnabled()).toBe(true);
+  expect((await post("robot/check",{work:firstJob.work})).status).toBe(404);
+  expect((await post("robot/code",{request:firstJob})).status).toBe(404);
+  expect((await post("robot/confirm",{request:firstJob,code:"123456"})).status).toBe(404);
+  expect([...state.docs.keys()].some(key => key.startsWith("privateRobot"))).toBe(false);
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+it("keeps a verified managed review separate, binds consent and pay to inbox proof, and supports immediate stopping",async()=>{
+  const r={...firstJob,economics:{...blankEconomics(),hourlyCost:26},shareNumbers:true};
+  const submit=async(req:unknown)=>post("robot/code",{request:req});
+  for(const patch of [{shareNumbers:false},{intent:"watch"},{consent:WAITLIST_VERSION},{roundup:ROUNDUP_VERSION},{task:"Pack for bob@example.com"},{work:{...r.work,model:"ours"}},{firstRobot:false}])
+    expect((await submit({...r,...patch})).status).toBe(400);
+  expect((await post("waitlist",{request:r})).status).toBe(400);
+  expect((await submit(r)).status).toBe(202);
+  const otp=code(),token=mail().match(/[a-f0-9]{40}\.[a-f0-9]{64}/)![0];
+  expect(mail()).not.toContain("label facing up");
+  expect((await post("staff/robot-reviews",{},"ops")).body.items).toHaveLength(0);
+  const confirm=(request:unknown)=>post("robot/confirm",{request,code:otp});
+  expect((await confirm({...r,economics:{...r.economics,hourlyCost:72}})).status).toBe(400);
+  expect((await confirm(r)).status).toBe(200);
+  expect((await confirm(r)).status).toBe(400);
+  const saved=[...state.docs.entries()].find(([key])=>key.startsWith("privateRobotReviews/"))!;
+  expect(JSON.stringify(saved)).not.toMatch(/label facing up|hourlyCost|first@example/);
+  expect((await reviewUpdates({})).rows).toHaveLength(0);
+  expect((await post("staff/robot-reviews",{},"company")).status).toBe(403);
+  const staff=(await post("staff/robot-reviews",{},"ops")).body;
+  expect(staff.items).toMatchObject([{request:r,ready:false,outcome:"offline"}]);
+  const {id,revision}=staff.items[0];
+  expect((await post("staff/robot-decision",{id,revision,op:"transfer",reviewed:true},"ops")).status).toBe(409);
+  expect((await post("saved",{token})).raw).not.toMatch(/first@example|hourlyCost|label facing up/);
+  expect((await post("stop",{token})).status).toBe(200);
+  expect(state.docs.has(saved[0])).toBe(false);
+  expect((await post("saved",{token})).status).toBe(404);
+  expect(sendEmail).not.toHaveBeenCalled();
+},15000);
+
+it("hands one screened job to Office, invalidates a corrected version and only alerts separately opted-in jobs once",async()=>{
+  const api=await import("../utils/managedOffice");
+  const runtime=await import("../utils/taskUpdateRuntime");
+  const ok=vi.spyOn(runtime,"productionUpdatesEnabled").mockReturnValue(true);
+  const checks=vi.spyOn(api,"checkSetups").mockImplementation(async rows=>rows.map(()=>({reason:"matched"})));
+  const handoff=vi.spyOn(api,"handoff").mockImplementation(async p=>({reference:p.reference,revision:p.revision,caseId:"case-1234567890abcdef"}));
+  const withdraw=vi.spyOn(api,"withdrawReferral").mockResolvedValue({ok:true});
+  const {allowedReview}=await import("../utils/firstRobotReviews");
+  const verified=async(request:unknown)=>{
+    expect((await post("robot/code",{request})).status).toBe(202);
+    expect((await post("robot/confirm",{request,code:code()})).status).toBe(200);
+    return (await post("staff/robot-reviews",{},"ops")).body.items[0];
+  };
+  try{
+    const row=await verified(firstJob);
+    const decision={id:row.id,revision:row.revision,reviewed:true,op:"transfer"};
+    expect(await allowedReview(row.id,row.revision)).toBe(false);
+    expect((await post("staff/robot-decision",{...decision,op:"notify"},"ops")).status).toBe(409);
+    expect((await post("staff/robot-decision",decision,"ops")).status).toBe(200);
+    expect(await allowedReview(row.id,row.revision)).toBe(true);
+    expect(handoff).toHaveBeenCalledTimes(1);
+    expect(handoff.mock.calls[0][0]).toMatchObject({requirements:["label facing up","Place one pack"],work:firstJob.work,task:firstJob.task});
+    expect(JSON.stringify(handoff.mock.calls)).not.toMatch(/email|first@example|economics|video/i);
+    withdraw.mockRejectedValueOnce(new Error("Office unavailable")).mockRejectedValueOnce(new Error("Still offline"));
+    const updated=await verified({...firstJob,intent:"watch",payment:"unknown"});
+    expect(updated.revision).toBeGreaterThan(row.revision);
+    expect(await allowedReview(row.id,row.revision)).toBe(false);
+    expect(withdraw).toHaveBeenCalledTimes(2);
+    const stopRows=()=>[...state.docs.entries()].filter(([key])=>key.startsWith("privateRobotReviewStops/"));
+    expect(stopRows()).toHaveLength(1);
+    expect(JSON.stringify(stopRows())).not.toMatch(/@|firstJob|label facing up|email|hours|equipment/i);
+    expect((await post("staff/robot-reviews",{},"ops")).body.pendingStops).toBe(false);
+    expect(withdraw).toHaveBeenLastCalledWith("FR-"+row.id,row.revision);
+    expect(stopRows()).toHaveLength(0);
+    expect((await post("staff/robot-decision",decision,"ops")).status).toBe(409);
+    const next={...decision,revision:updated.revision};
+    expect((await post("staff/robot-decision",next,"ops")).status).toBe(409);
+    expect((await post("staff/robot-decision",{...next,op:"notify"},"ops")).status).toBe(200);
+    expect((await post("staff/robot-decision",{...next,op:"notify"},"ops")).status).toBe(409);
+    expect(mail()).toContain("A reviewed robot setup");
+  }finally{ok.mockRestore();checks.mockRestore();handoff.mockRestore();withdraw.mockRestore();}
+},15000);
+
+it("lets staff count one business across two verified requests without putting identity in a handoff", async () => {
+  const api = await import("../utils/managedOffice");
+  const runtime = await import("../utils/taskUpdateRuntime");
+  const live = vi.spyOn(runtime, "productionUpdatesEnabled").mockReturnValue(true);
+  const checks = vi.spyOn(api, "checkSetups").mockImplementation(async rows => rows.map(() => ({ reason: "matched" })));
+  const handoff = vi.spyOn(api, "handoff").mockImplementation(async p => ({
+    reference: p.reference, revision: p.revision, caseId: "case-" + p.reference.slice(-16),
+  }));
+  const list = async () => (await post("staff/robot-reviews", {}, "ops")).body.items;
+  const add = async (email: string) => {
+    const request = { ...firstJob, email };
+    expect((await post("robot/code", { request })).status).toBe(202);
+    const letter = [...state.docs.entries()].find(([k,v]) => k.startsWith("privateTaskUpdateTestMail/") && v.to === email);
+    const pin = String(letter?.[1].text).match(/Enter (\d{6})/)![1];
+    expect((await post("robot/confirm", { request, code: pin })).status).toBe(200);
+    const { id, revision } = (await list()).find((r: {request:{email:string}}) => r.request.email === email);
+    return { id, revision, reviewed: true, op: "transfer" };
+  };
+  try {
+    const a = await add("lead@example.test");
+    const b = await add("warehouse@example.test");
+    const act = async (body: object) => (await post("staff/robot-decision", body, "ops")).status;
+    expect(await act({...a, op:"identify", business:"new"})).toBe(409);
+    expect(await act({...b, business:a.id})).toBe(409);
+    expect(await act({...a, business:"new"})).toBe(200);
+    expect(await act({...b, business:a.id})).toBe(200);
+    const confirmed = async () => new Set((await list()).map((r:{confirmedBusiness?:string})=>r.confirmedBusiness).filter(Boolean));
+    expect((await confirmed()).size).toBe(1);
+    expect(await act({...b, op:"identify", business:"new"})).toBe(200);
+    expect((await confirmed()).size).toBe(2);
+    expect(await act({...b, op:"identify", business:"later"})).toBe(200);
+    expect((await confirmed()).size).toBe(1);
+    expect(handoff).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(handoff.mock.calls)).not.toMatch(/@|organization|confirmedBusiness/);
+  } finally {
+    live.mockRestore(); checks.mockRestore(); handoff.mockRestore();
+  }
+}, 25000);
+
+it("compares active untransferred demand in groups only on an authenticated server request",async()=>{
+  const runtime = await import("../utils/taskUpdateRuntime");
+  const pages = await import("../utils/publicJobPages");
+  const { contractVersion } = await import("../../client/src/lib/managedContract");
+  const secret = "k".repeat(43);
+  const request = (key=secret, body:object={version:contractVersion}) => fetch(base+"/api/managed-demand",{
+    method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body)
+  });
+  vi.stubEnv("FULLSHIFT_MANAGED_KEY",secret);
+  expect((await request()).status).toBe(403);
+  const ok=vi.spyOn(runtime,"productionUpdatesEnabled").mockReturnValue(true);
+  const posts=vi.spyOn(pages,"publicJobIndex").mockResolvedValue({
+    open:[{summary:"Place one separate pack into each shipping tray, label up. 600 trays in 8 hours. Unseen SKUs.",title:"Never export",stateName:"California",slug:"never-export"}],
+    bySlug:new Map(),gone:new Set(),builtAtIso:new Date().toISOString()
+  } as Awaited<ReturnType<typeof pages.publicJobIndex>>);
+  try {
+    expect((await request("z".repeat(43))).status).toBe(403);
+    expect((await request(secret,{version:contractVersion,extra:true})).status).toBe(400);
+    expect(posts).not.toHaveBeenCalled();
+    for(const [i,intent] of ["review","review","watch"].entries()){
+      const r={...firstJob,intent,payment:"unknown",email:"demo"+i+"@example.test",...(intent==="review"?{economics:{...blankEconomics(),hourlyCost:17},shareNumbers:true}:{})};
+      expect((await post("robot/code",{request:r})).status).toBe(202);
+      const match=[...state.docs.entries()].find(([key,row])=>key.startsWith("privateTaskUpdateTestMail/") && row.to===r.email);
+      expect((await post("robot/confirm",{request:r,code:match![1].text.match(/Enter (\d{6})/)[1]})).status).toBe(200);
+    }
+    const res=await request();
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const report=await res.json();
+    expect(report.groups).toEqual(expect.arrayContaining([
+      {source:"review",count:2,work:firstJob.work},{source:"watch",count:1,work:firstJob.work},
+      expect.objectContaining({source:"posted",count:1,work:expect.objectContaining({units:600,unit:"tray",windowHours:8,variation:["unseen"]})})
+    ]));
+    expect(JSON.stringify(report)).not.toMatch(/test@|example\.test|Never export|California|identifier|hourlyCost|Place one|email|reference|slug|business|payment|city/);
+    const docs=[...state.docs.entries()].filter(([key])=>key.startsWith("privateRobotReviews/"));
+    Object.assign(docs[0][1],{test:true});
+    Object.assign(docs[1][1],{transferred:"case-0123456789abcdef"});
+    Object.assign(docs[2][1],{notice:{state:"sent"}});
+    posts.mockRejectedValueOnce(new Error("unavailable"));
+    expect(await(await request()).json()).toEqual({version:contractVersion,groups:[],partial:false,postsUnavailable:true});
+  }finally{posts.mockRestore();ok.mockRestore();}
 });

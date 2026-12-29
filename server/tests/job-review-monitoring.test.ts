@@ -14,7 +14,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore,
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
-vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true }));
+vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true, managedIntakeEnabled: () => false }));
 
 // A visitor's request: the live site, from a phone browser. Node's own user agent is counted as a bot.
 const VISITOR = { host: "tryblueprint.io",

@@ -1,3 +1,4 @@
+import { ManagedTerms } from "./ManagedTerms";
 import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { LineIcon } from "@/components/site/BenchArt";
 import { MeasurementNotice } from "./MeasurementNotice";
@@ -108,8 +109,8 @@ export function LegalDocs({ children }: { children: ReactNode }) {
 }
 
 /** A legal page's route component, drawn inside `LegalDocs`. */
-export function withLegalIndex(Page: ComponentType, showMeasurementNotice = false): ComponentType {
-  const Docs = () => <LegalDocs>{showMeasurementNotice && <MeasurementNotice />}<Page /></LegalDocs>;
+export function withLegalIndex(Page: ComponentType, showMeasurementNotice = false, managed?: "terms" | "privacy"): ComponentType {
+  const Docs = () => <LegalDocs>{managed && <ManagedTerms document={managed} />}{showMeasurementNotice && <MeasurementNotice />}<Page /></LegalDocs>;
   Docs.displayName = `LegalDocs(${Page.displayName ?? Page.name ?? "Page"})`;
   return Docs;
 }

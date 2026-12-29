@@ -12,6 +12,7 @@ import { trackBackgroundWork } from "../utils/gracefulShutdown";
 import { clientIpRateLimitKey } from "../utils/clientIp";
 import { productionUpdatesEnabled } from "../utils/taskUpdateRuntime";
 import { getUsableOpenAiApiKey } from "../utils/openaiApiHost";
+import { managedIntakeEnabled } from "../utils/taskUpdateRuntime";
 import { adviceRequest, getJobAdvice, reviewFailure } from "../utils/jobAdvice";
 import { beginJobCheck } from "../utils/jobCheckArchive";
 import { sendRateLimitedOpsAlert } from "../utils/opsProcessAlerts";
@@ -94,7 +95,9 @@ router.post("/", async (req, res) => {
   logger.info({ event: "job_review_completed", flags: [...flags], clarification: !!advice.uncertain,
     overTenSeconds: performance.now() - start >= 10_000 }, "Job review completed");
   if (measured) recordOutcome(req, res, "check_completed", check.id);
-  res.json(advice);
+  // Only this server chooses the active catalog. Never take a mode from the model,
+  // the visitor, local storage or a failed check of the private service.
+  res.json(managedIntakeEnabled() ? { ...advice, managedReview: true } : advice);
 });
 
 /**

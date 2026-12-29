@@ -11,7 +11,7 @@ const task = "Sort returns by condition in Columbus, Ohio. Flag unreadable label
 // The first bytes of an MP4 and filler: enough to be a file, not a film. This browser cannot open it, so its length is
 // left to the server, as for a phone's own format on another machine.
 const clip = { name: "returns line.mp4", mimeType: "video/mp4", buffer: Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(4096)]) };
-const advice = (capability: string) => ({ kind: "sorting", goal: "quality", related: true, capability, question: null,
+const advice = (capability: string) => ({ managedReview: true, kind: "sorting", goal: "quality", related: true, capability, question: null,
   facts: { steps: ["Sort returns by condition"], constraints: [], quantities: [], exceptions: ["Flag unreadable labels for a person."],
     bottlenecks: [], secondary: [], future: [], retained: null } });
 const FROM_WORDS = "flag unreadable labels for a person without stopping the line";
@@ -147,19 +147,20 @@ test("a second check that fails leaves the first answer and everything under it 
   await page.locator(".hero-box textarea").fill(task);
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
-  // The page settles by itself a moment after the first answer: with no company listed for this work, the heading goes
-  // from "A robot could help…" to this once the list of companies has loaded. Wait for that before taking it as "before".
-  const heading = "What’s possible today";
+  // No measured pace or matching setup was provided. Never upgrade the
+  // initial assessment because a second attempt to read a video failed.
+  const heading = "A few more details";
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   // The line reads the same while the second check is out and after it has failed, so wait for the check itself to
   // have been made and answered before looking at the page (checking the list straight after the line raced on CI).
   await expect.poll(() => checks.map(check => check.source), { timeout: 20_000 }).toEqual(["home", "video"]);
   await page.waitForTimeout(750);
   await expect(page.locator(".dj-video")).toContainText("Your video was read. Your next check will include it.");
-  // The same heading and the same answer; no failed check, no retry button, and the email form is still there.
+  // The same heading and the same answer; no failed check, no retry button, and the review form is still available on request.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   await expect(page.getByText(new RegExp(FROM_WORDS))).toBeVisible();
   await expect(page.getByText(/couldn’t finish the check|Try again/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Request a review", exact: true }).click();
   await expect(page.getByLabel("Work email")).toBeVisible();
   await shot(page, "post-second-check-failed", true);
 });

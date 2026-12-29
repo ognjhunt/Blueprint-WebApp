@@ -10,7 +10,7 @@ test("homepage explains managed automation and offers a check without a signup",
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   const main = page.locator("main");
-  await expect(main.locator("#home-summary")).toHaveText("See what’s possible today. Explore how Fullshift could set up and manage a robot you own.");
+  await expect(main.locator("#home-summary")).toHaveText("Buying your first robot? See if AI can handle the work and what it would need to save.");
   // Posting is off until both sides are ready (owner, 2026-12-21): nothing on the page offers it. The box is the check, so
   // the header has no second button for it here; the closing band has the one link.
   await expect(page.getByRole("link", { name: /^Post / })).toHaveCount(0);
@@ -32,8 +32,8 @@ test("homepage explains managed automation and offers a check without a signup",
   await expect(ownership).toContainText("Not available yet");
   await expect(main).not.toContainText(/service only/i);
   await expect(steps).toHaveCount(4);
-  await expect(steps).toContainText(["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"]);
-  await expect(steps).toContainText(["what still needs testing", "fit your space", "installation and a trial", "coordinate repairs"]);
+  await expect(steps).toContainText(["Show us one job", "Check the evidence", "Check each shift", "Keep it running"]);
+  await expect(steps).toContainText(["what changes", "measured runs", "before paid service starts", "coordinates repairs"]);
   await expect(main).toContainText("Add a video any time.");
   await expect(main.getByRole("tab")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Main navigation" });

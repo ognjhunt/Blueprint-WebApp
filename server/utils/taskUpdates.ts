@@ -206,7 +206,7 @@ async function spend(caps: Parameters<typeof consumeDailyCaps>[0]["caps"], day?:
   if (!cap.allowed && cap.reason === "store_unavailable") throw new Error("Unavailable");
   return cap;
 }
-async function mailBudget(email: string, ip: string) {
+export async function mailBudget(email: string, ip: string) {
   assertMailAvailable();
   return spend([addressCap(email), networkCap(ip), mailCap]);
 }
@@ -895,13 +895,16 @@ export function startTaskUpdateRecovery() {
     if (due) await tellStaffOfRequest(due.id);
   }
   async function cleanUp() {
-    const store = database(), records = store.collection(collection);
-    const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
-    for (const doc of expired.docs) {
-      await store.runTransaction(async tx => {
-        const current = await tx.get(doc.ref);
-        if (current.exists && current.updateTime?.isEqual(doc.updateTime)) tx.delete(doc.ref);
-      });
+    const store = database();
+    for (const name of [collection, "privateRobotReviews", "privateRobotReviewCodes", "privateRobotReviewStops"]) {
+      const records = store.collection(name);
+      const expired = await records.where("expires_at", "<=", new Date()).limit(20).get();
+      for (const doc of expired.docs) {
+        await store.runTransaction(async tx => {
+          const current = await tx.get(doc.ref);
+          if (current.exists && current.updateTime?.isEqual(doc.updateTime)) tx.delete(doc.ref);
+        });
+      }
     }
   }
   let nextWatch = 0;

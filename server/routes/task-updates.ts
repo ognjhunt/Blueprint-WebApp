@@ -1,4 +1,9 @@
+import { timingSafeEqual } from "node:crypto";
+import { askForCode, confirmReview, manageReview, allowedReview, demandForOffice, reviewQueue, actOnReview } from "../utils/firstRobotReviews";
+import { firstRequest } from "../utils/taskUpdateInput";
+import { checkSetups, clipId, managedKey, readClip, robotWork } from "../utils/managedOffice";
 import { demandFilters } from "../utils/deploymentPreferences";
+import { contractVersion } from "../../client/src/lib/managedContract";
 import { steps } from "../../client/src/lib/researchDesk";
 import { importSchema } from "../utils/staffResearch";
 import { rulingSchema } from "../utils/weeklyResearch";
@@ -16,7 +21,7 @@ import { logger } from "../logger";
 import { loggedRequestPath } from "../utils/blueprintWorkLogPrivacy";
 import { clientIpRateLimitKey } from "../utils/clientIp";
 import { changeSchema } from "../utils/taskUpdateChanges";
-import { demoUpdatesEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
+import { demoUpdatesEnabled, managedIntakeEnabled, productionUpdatesEnabled, taskMailPaused } from "../utils/taskUpdateRuntime";
 import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
@@ -53,6 +58,53 @@ async function padded<T>(action: Promise<T>) {
   const [result] = await Promise.all([action, new Promise(resolve => setTimeout(resolve, 500))]);
   return result;
 }
+const robotId = z.string().regex(/^[a-f0-9]{40}$/);
+const robotRevision = z.number().int().safe().positive();
+
+// Server-to-server only, outside browser authentication. A negative or unavailable
+// answer freezes the corresponding V2 case. This route never returns customer data.
+function privateOffice(req: Request, res: Response) {
+  res.set("Cache-Control","no-store");
+  const key=managedKey();
+  const expected=Buffer.from("Bearer "+key), supplied=Buffer.from(req.get("Authorization")??"");
+  return !!key && productionUpdatesEnabled() && supplied.length===expected.length && timingSafeEqual(supplied,expected);
+}
+export const managedDemand = handle(async (req,res)=>{
+  if(!privateOffice(req,res)) return res.sendStatus(403);
+  z.strictObject({version:z.literal(contractVersion)}).parse(req.body);
+  res.json(await demandForOffice());
+});
+export const managedPermission = handle(async (req,res)=>{
+  if(!privateOffice(req,res)) return res.sendStatus(403);
+  const {reference,revision}=z.strictObject({reference:z.string().regex(/^FR-[a-f0-9]{40}$/),revision:robotRevision}).parse(req.body);
+  res.json({active:await allowedReview(reference.slice(3),revision)});
+});
+// A release of the website alone cannot start collecting new review records or
+// sending codes. Keep /saved and /stop available during a rollback.
+router.use(["/robot", "/staff/robot-decision"], (_req, res, next) => {
+  if (!managedIntakeEnabled()) return res.sendStatus(404);
+  next();
+});
+router.post("/robot/check",handle(async(req,res)=>{
+  const {work}=z.strictObject({work:robotWork}).parse(req.body);
+  res.json((await checkSetups([work]))[0]);
+}));
+router.post("/robot/clip",handle(async(req,res)=>{
+  const {work,id,poster}=z.strictObject({work:robotWork,id:clipId,poster:z.boolean().optional()}).parse(req.body);
+  const {format,bytes}=await readClip(work,id,poster);
+  res.set("Content-Type",format).set("X-Content-Type-Options","nosniff").send(bytes);
+}));
+router.post("/robot/code",handle(async(req,res)=>{
+  const {request}=z.strictObject({request:firstRequest}).parse(req.body);
+  await padded(askForCode(request,clientIpRateLimitKey(req),isQaRequest(req)));
+  res.status(202).json({ok:true});
+}));
+router.post("/robot/confirm",handle(async(req,res)=>{
+  const {request,code}=z.strictObject({request:firstRequest,code:z.string().regex(/^\d{6}$/)}).parse(req.body);
+  const ok=await padded(confirmReview(request,code,isQaRequest(req)));
+  res.status(ok?200:400).json({ok});
+}));
+
 const waitlist = z.strictObject({ request: waitlistSchema, reviewPermission: z.literal(REVIEW_PERMISSION).optional() });
 router.post("/waitlist", handle(async (req, res) => {
   const { request, reviewPermission } = waitlist.parse(req.body);
@@ -122,7 +174,7 @@ router.post("/open-edit", handle(async (req, res) => {
 }));
 router.post("/saved", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
-  const saved = await savedUpdate(token);
+  const saved = await savedUpdate(token) ?? await manageReview(token);
   res.status(saved ? 200 : 404).json(saved);
 }));
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -143,7 +195,7 @@ router.post("/stop-roundup", handle(async (req, res) => {
 }));
 router.post("/stop", handle(async (req, res) => {
   const { token } = stopToken.parse(req.body);
-  const ok = await stopUpdate(token);
+  const ok = await stopUpdate(token) || !!await manageReview(token,true);
   res.status(ok ? 200 : 400).json({ ok });
 }));
 
@@ -153,6 +205,18 @@ router.use("/staff", verifyFirebaseToken, requireExecutionRole, (_req, res, next
   if (!user?.uid || user.localRouteProof || !user.email_verified) return res.sendStatus(403);
   next();
 });
+router.post("/staff/robot-reviews",handle(async(req,res)=>{
+  const {cursor}=z.strictObject({cursor:robotId.optional()}).parse(req.body);
+  res.json(await reviewQueue(cursor));
+}));
+router.post("/staff/robot-decision",handle(async(req,res)=>{
+  const {id,revision,op,business}=z.strictObject({
+    id:robotId,revision:robotRevision,op:z.enum(["transfer","notify","identify"]),reviewed:z.literal(true),
+    business:z.union([z.literal("new"),z.literal("later"),robotId]).optional(),
+  }).parse(req.body);
+  const ok=await actOnReview(id,revision,op,res.locals.firebaseUser!.uid,business);
+  res.status(ok?200:409).json({ok});
+}));
 const checkId = z.string().uuid();
 router.post("/staff/check-links", handle(async (req, res) => {
   res.status(201).json(await createJobEmailLinks(linkRequest.parse(req.body)));
