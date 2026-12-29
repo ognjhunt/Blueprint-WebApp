@@ -45,7 +45,7 @@ describe("the owner's bar", () => {
     for (const real of deployableSetups) {
       const checked = Math.max(...real.tests.map(test => Date.parse(test.checked)));
       expect(passingTests(real, checked), real.id).toHaveLength(real.tests.length);
-      // The arms are never listed without the closed box they need, and no amount is older than the setup's own last check.
+      // The arms are never listed without one way to keep people away from them, and no amount is older than the setup's own last check.
       for (const part of [undefined, "guard", "spare"]) expect(real.equipment.some(item => item.part === part), `${real.id} ${part}`).toBe(true);
       for (const { name, listUsd, seen, href } of real.equipment) {
         expect(listUsd, name).toBeGreaterThan(0);
@@ -85,24 +85,25 @@ it("shows the clips with their source, then what to buy", () => {
   expect(screen.getAllByRole("link", { name: /See the test/ })[1]).toHaveAttribute("href", setup.tests[1].href);
   const items = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map(li => li.textContent);
   expect(items("The equipment in the video")).toEqual(["2 × Example robot arm$2,000$1,000 each. Ships in a week.", "Overhead camera$99.50"]);
-  expect(items("The closed box, its lock and its buttons")).toEqual(["Clear box$700.50"]);
+  expect(items("A clear box you could use, with its lock and buttons")).toEqual(["Clear box$700.50"]);
   expect(items("Spare parts, so one broken piece doesn’t stop the work")).toEqual(["Gripper$200"]);
   expect(screen.getByRole("link", { name: "2 × Example robot arm" })).toHaveAttribute("href", "https://arms.example/arm");
 });
 
 // Cutting the power makes the arms fall, so an opened door must never be sold as what makes them safe (owner, 2026-12-29).
-it("says plainly how the arms are guarded and how long they should run", () => {
+// The box is a link and a suggestion. The visitor buys it, or uses something else (owner, 2026-12-29).
+it("says plainly that people are kept away, that the box is only one way, and how long the arms should run", () => {
   const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
-  expect(container).toHaveTextContent("The robot may only work inside a closed clear box, with a door that stays locked until the arms are down and their power is off");
+  expect(container).toHaveTextContent("Nobody should be able to reach the arms while they move, and they fall when their power is cut. How you keep people away is up to you. One way is a closed clear box with a stop button and a door that stays locked until the arms are down, like the one linked here. You’d buy it from the shops yourself.");
   expect(container).toHaveTextContent("Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The maker warns against heavy daily use of these arms.");
   expect(container.textContent + JSON.stringify(deployableSetups)).not.toMatch(/safe to touch|collaborative|certified|YAM Box|ABC Box/i);
 });
 
 it("adds up the sellers' amounts, dates them by the oldest one and takes no order", () => {
   const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
-  expect(container).toHaveTextContent("Total $3,000");
+  expect(container).toHaveTextContent("Total with this box and the spare parts $3,000");
   expect(container).toHaveTextContent("Spread over 36 months, that’s about $83 a month before interest.");
-  expect(container).toHaveTextContent("Not in this total: sales tax, shipping, putting the box together, small parts and wiring, and an installer. Our own rough estimate for these is $2,000 to $5,000 more.");
+  expect(container).toHaveTextContent("Not in this total: sales tax, shipping, putting it together, small parts and wiring, and an installer. Our own rough estimate for these is $2,000 to $5,000 more.");
   expect(container).toHaveTextContent("The amounts in the list are the sellers’ own, seen on December 20, 2026. They can change.");
   expect(container).toHaveTextContent("For equipment, you pay the suppliers directly. Fullshift bills its service separately.");
   expect(screen.queryByRole("button")).toBeNull();
