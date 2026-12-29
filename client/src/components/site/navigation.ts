@@ -69,12 +69,12 @@ export function menuLinks(signedIn: boolean, signInHref: string | undefined, onP
     : [HOME_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [SITE_ACTION_LINK]), QUESTIONS_LINK, ...signInLinks(signInHref)];
 }
 
-export function footerLinks(signedIn: boolean): NavLink[] {
+export function footerLinks(signedIn: boolean, path = ""): NavLink[] {
   return [
     ...(signedIn ? primaryNavLinks(true) : []),
     QUESTIONS_LINK,
     { href: `${QUESTIONS_PATH}#who-we-are`, label: "About" },
-    ...(!signedIn ? [PROVIDER_LINK] : []),
+    ...(!signedIn && (POSTING_OPEN || !onActionPage(path) || path === "/") ? [PROVIDER_LINK] : []),
     { href: "/privacy", label: "Privacy" },
     { href: "/terms", label: "Terms" },
   ];

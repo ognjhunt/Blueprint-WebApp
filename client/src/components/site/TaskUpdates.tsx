@@ -335,7 +335,7 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
     Allow Fullshift to link this job’s review to the ad I came from for up to 30 days. Optional. We keep the review private.
   </label>;
   const watchButton = <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">
-    <LineIcon name="mail" />{busy ? "Joining…" : setup ? SETUP_BUTTON : MATCH_BUTTON}
+    <LineIcon name="mail" />{busy ? "Sending…" : setup ? SETUP_BUTTON : MATCH_BUTTON}
   </button>;
 
   async function withdraw() {
@@ -356,21 +356,21 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
   const addressForm = (
     <div className={watch ? "dj-match-card" : "dj-update-body"}>
       <h3 id="updates-title" className={compact && !watch && !done && !setup ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
-        {done ? "Thanks for your request!" : setup ? SETUP_INVITE : compact && !watch ? "Private updates" : MATCH_INVITE}
+        {done ? setup ? "Deployment review requested" : "Thanks for your request!" : setup ? SETUP_INVITE : compact && !watch ? "Private updates" : MATCH_INVITE}
       </h3>
       {done ? <>
         {pausedLease ? <>
           <p role="status">Email is paused. You won’t get a welcome message. You can delete a new request here for 30 minutes or contact privacy@tryblueprint.io later.</p>
           <button type="button" disabled={busy} className="bare-inline-link" onClick={withdraw}>Delete this new request</button>
           {!edit && error && <p role="alert">{error}</p>}
-        </> : <p role="status">{setup ? "We’ll write to you about this setup for your job." : "We’ll email you when we’ve verified a robot setup for your job."} Past unsubscribes still apply.</p>}
+        </> : <p role="status">{setup ? "We’ll email you about your site, the equipment and what it would cost. You haven’t placed an order." : "We’ll email you when we’ve verified a robot setup for your job."} Past unsubscribes still apply.</p>}
         {edit && !setup && <p>You can edit a new request here for 30 minutes.</p>}
       </> : <>
         {!compact && <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
           {!editing && brief !== jobKindLabel(task.kind) && <><br />{brief}</>}</p>}
         <fieldset disabled={busy}>
           {!compact && taskFields}
-          {setup ? <p>{SETUP_LINE}</p> : setupGap ? <p>{setupGap} We’ll email you when a setup meets your requirements.</p> : (watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
+          {setup ? <p>{SETUP_LINE}</p> : setupGap ? <p>We’ll email you when a verified setup meets your requirements.</p> : (watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
           {watch && compact && !setup && interest}
           {pendingDetails && !(setup && watch) && <small className="dj-interest-note" data-measure-ignore="">
             We’ll save suggested details with your request. Review them under {watch ? "Add job details" : compact ? "Edit job details" : "your optional details"}.
@@ -396,7 +396,7 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
             <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>
             {!knownState && stateField}
             {details}{consent}
-            <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">{busy ? "Joining…" : setup ? SETUP_BUTTON : UPDATE_BUTTON}</button>
+            <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">{busy ? "Sending…" : setup ? SETUP_BUTTON : UPDATE_BUTTON}</button>
             <p>Use a private inbox for your updates. {UPDATE_PRIVACY}</p>
           </>}
         </fieldset>
@@ -429,7 +429,10 @@ function WaitlistForm({ setup, setupGap, emailToggle, preferences, bind, release
     </details>
     {/* The match questions are for a job still waiting for a robot. With a setup, the question left is where it would go. */}
     {setup && watch && !done ? <fieldset disabled={busy}>{consent}</fieldset> : (formWatch || (setup && done)) && (!done || edit) && <fieldset disabled={busy}>
-      {setup && done || !formWatch ? <DestinationFields busy={busy} />
+      {setup && done ? <details className="ro-destination">
+        <summary>Optional site and delivery details</summary>
+        <DestinationFields busy={busy} />
+      </details> : !formWatch ? <DestinationFields busy={busy} />
         : <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
           consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />}
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}

@@ -321,6 +321,7 @@ function JobSnapshot({ check }: { check?: Check }) {
 }
 
 type PanelProps = {
+  resultSummary?: string;
   check?: Check; refused?: string[];
   clarify?: (answer: string) => string | void; status: Status; run: () => void; advice?: JobAdvice;
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
@@ -355,7 +356,7 @@ export function JobVideoLine({ video, onRemoveVideo, checkAgain }: VideoProps & 
   </p>;
 }
 
-function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refused }: PanelProps) {
+function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refused, resultSummary }: PanelProps) {
   const result = useRef<HTMLDivElement>(null);
   const linkNotice = useLinkNotice();
   useMeasuredView(result, "result_visible", !!advice && status === "done");
@@ -391,7 +392,7 @@ function AdvicePanel({ status, run, advice, kind, onKind, clarify, check, refuse
       </>}
     </div>;
   if (advice) return <div ref={result} className="dj-advice" aria-live="polite">
-    {advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
+    {resultSummary ? <p>{resultSummary}</p> : advice.approach || advice.limitation ? <p>{[advice.approach, advice.limitation].filter(Boolean).join(" ")}</p> :
       advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
     {clarification && (needsDetail ? clarification : <details className="dj-refine">
       <summary>{advice.question}</summary>

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { FirstRobotResult } from "@/components/site/FirstRobotResult";
+import { FirstRobotResult, PublishedEconomics } from "@/components/site/FirstRobotResult";
 import { businessCase, type PublicRun } from "@/lib/managedContract";
-import { firstNumbers, firstReading, outside, publishedAssessment, publishedMatch, reviewCopy } from "@/lib/firstRobot";
+import { firstNumbers, firstReading, outside, publishedAssessment, publishedExplanation, publishedMatch, reviewCopy } from "@/lib/firstRobot";
 import type { JobAdvice } from "@/lib/jobAdvice";
 import type { UpdateTask } from "@/lib/taskUpdates";
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (h: unknown) => h }));
@@ -79,6 +79,16 @@ describe("published examples before Office intake is enabled", () => {
     expect(publishedMatch(words, { ...listed, metrics: [{ label: "success rate", goal: "quality", unit: "percent",
       target: 97, bound: "≥" }] }, 90, now)).toBeNull();
   });
+  it("explains the difference between an existing pace, a goal and a missing requirement", () => {
+    const baseline = { value: 75, unit: "trays", period: "hour" as const, quote: "75 trays per hour" };
+    expect(publishedExplanation(publishedAssessment(words, { ...listed, baseline }, 75, now)))
+      .toContain("beat your current pace by about 18 trays an hour");
+    expect(publishedExplanation(publishedAssessment(words, { ...listed, target: baseline }, 75, now)))
+      .toContain("beat your speed target by about 18 trays an hour");
+    expect(publishedExplanation(publishedAssessment(words, listed, null, now))).toContain("need your required pace");
+    expect(publishedExplanation(null)).toBeUndefined();
+  });
+
   it("compares full tables or trays and respects the scheduled days and strict quality goals", () => {
     const weekly = (value: number, unit = "trays", dailyHours?: number) => publishedMatch(words, {
       ...listed, target: { value, unit, period: "week", quote: `${value} ${unit} per week` },
@@ -104,6 +114,61 @@ describe("published examples before Office intake is enabled", () => {
 });
 
 describe("first physical AI robot", () => {
+  it("keeps the interactive illustration separate, including zero savings and losses", () => {
+    render(<PublishedEconomics advice={{} as JobAdvice} range={[13016.50, 16016.50]} />);
+    const slider = screen.getByRole("slider", { name: "Paid hours eliminated in the example month" });
+    expect(screen.getByText("$500 saved")).toBeVisible();
+    expect(screen.getByText("26.1–32.1 months")).toBeVisible();
+    expect(screen.getByText("About $13,000–$16,000")).toBeVisible();
+    expect(screen.getByText("20 paid hours")).toBeVisible();
+    expect(screen.getByText("Labor + robot")).toBeVisible();
+    expect(screen.getByText(/Remaining labor at \$25\/hour costs \$1,500.*Fullshift costs \$420 and upkeep costs \$80/)).toBeVisible();
+    fireEvent.change(slider, { target: { value: "20" } });
+    expect(screen.getByText("Break-even")).toBeVisible();
+    expect(screen.queryByText("26.1–32.1 months")).toBeNull();
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(screen.getByText("$500 more")).toBeVisible();
+    expect(screen.getByText(/no payback for equipment/)).toBeVisible();
+    press(/Use my numbers/);
+    for (const label of [/Paid team hours today/, /Labor cost per hour/, /Paid hours you’d actually save/, /Hours the robot would work/, /Upkeep and other costs/])
+      expect(screen.getByLabelText(label)).toHaveValue(null);
+    expect(screen.queryByText("$500 more")).toBeNull();
+    input(/Paid team hours today/, "50");
+    input(/Paid hours you’d actually save/, "51");
+    expect(screen.getByRole("alert")).toHaveTextContent(/can’t exceed/);
+    expect(screen.queryByText(/saved$/)).toBeNull();
+  });
+
+  it("compares the payback budget with both ends of the unrounded setup range", () => {
+    render(<PublishedEconomics advice={{} as JobAdvice} range={[13016.50, 16016.50]} />);
+    press(/Use my numbers/);
+    input(/Paid team hours today/, "100");
+    input(/Labor cost per hour/, "25");
+    input(/Paid hours you’d actually save/, "60");
+    input(/Hours the robot would work/, "65");
+    input(/Upkeep and other costs/, "5");
+    expect(screen.getByText(/Even the low end/)).toHaveTextContent("12-month payback target allows up to $12,000");
+    input(/Target payback/, "13");
+    expect(screen.getByText(/Even the low end/)).toHaveTextContent("$13,000");
+    input(/Target payback/, "14");
+    expect(screen.getByText(/Only part of the estimated range fits/)).toHaveTextContent("$14,000");
+    input(/Target payback/, "17");
+    expect(screen.getByText(/The estimated range fits/)).toHaveTextContent("$17,000");
+    input(/Paid hours you’d actually save/, "0");
+    expect(screen.queryByText(/payback allows/)).toBeNull();
+  });
+
+  it("withholds an illustrative return without a matching setup and honors unchanged payroll", () => {
+    const { rerender } = render(<PublishedEconomics advice={{} as JobAdvice} />);
+    expect(screen.getByText(/16.8 paid hours/)).toBeVisible();
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByText("$500 saved")).toBeNull();
+    press(/Use my numbers/);
+    expect(screen.getByText("Fullshift charges $3 per active hour for AI plus $100–$500 per month for management if a setup qualifies.")).toBeVisible();
+    rerender(<PublishedEconomics key="reassigned" advice={{ basis: { payroll: "unchanged" } } as JobAdvice} range={[13016.50, 16016.50]} />);
+    expect(screen.getByLabelText(/Paid hours you’d actually save/)).toHaveValue(0);
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
   it("separates monthly payroll, hourly use, management and upkeep until an installed quote exists", () => {
     const e = { ...firstNumbers(advice), avoidedHours: 80, upkeep: 240, activeHours: 160 };
     expect(e.monthlyLaborHours).toBe(173.33);
@@ -153,7 +218,7 @@ describe("first physical AI robot", () => {
         advice={{ ...advice, firstRobot: { ...advice.firstRobot!, scope: "unclear" }, preferences: { robotHours: 40 } }}
       />,
     );
-    expect(screen.getByText(/If the robot worked every available hour/)).toBeVisible();
+    expect(screen.getByText(/40 available hours a week. Only count the time/)).toBeVisible();
     expect(screen.getByLabelText(/Hours the robot would work/)).toHaveValue(null);
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText(/We want our first AI robot/));
@@ -184,7 +249,7 @@ describe("first physical AI robot", () => {
     expect(
       await screen.findByRole("heading", { name: "Benchmark check unavailable" }, { timeout: 3000 }),
     ).toBeVisible();
-    expect(screen.queryByText(/Yes, this is possible/)).toBeNull();
+    expect(screen.queryByText(/Yes, a robot has done this/)).toBeNull();
     rerender(<FirstRobotResult key="out" task={{ ...task, task: "I just want a fixture" }} advice={advice} />);
     expect(screen.getByRole("heading", { name: "Not something we do" })).toBeVisible();
     expect(screen.queryByText(/Would it pay/)).toBeNull();
@@ -229,9 +294,11 @@ describe("first physical AI robot", () => {
       return Response.json(body.work.units === 600 ? { reason: "matched", run } : { reason: "pace" });
     });
     const { container } = render(<FirstRobotResult task={task} advice={advice} />);
-    expect(await screen.findByText("Yes, this is possible now", {}, { timeout: 3000 })).toBeVisible();
+    expect(await screen.findByText("Yes, a robot has done this.", {}, { timeout: 3000 })).toBeVisible();
     await screen.findByRole("button", { name: "Watch a successful run" });
     expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByText("2 × Arm A")).not.toBeVisible();
+    fireEvent.click(screen.getByText("Equipment and technical details"));
     expect(screen.getByText("2 × Arm A")).toBeVisible();
     expect(calls.map((c) => c.poster)).toEqual([undefined, true]);
     expect(calls[0]).toEqual({ work: firstReading(task.task, advice) });
@@ -242,7 +309,7 @@ describe("first physical AI robot", () => {
     expect(play).toHaveBeenCalledTimes(1);
     press(/Check or change job details/);
     input(/Good units needed/, "601");
-    expect(screen.queryByText(/Yes, this is possible/)).toBeNull();
+    expect(screen.queryByText(/Yes, a robot has done this/)).toBeNull();
     expect(container.querySelector("video")).toBeNull();
     expect(await screen.findByText("Not yet", {}, { timeout: 3000 })).toBeVisible();
     expect(revoke).toHaveBeenCalledTimes(2);
@@ -256,7 +323,7 @@ describe("first physical AI robot", () => {
       return Response.json({ ok: true });
     });
     render(<FirstRobotResult task={task} advice={advice} />);
-    await screen.findByText("Yes, this is possible now", {}, { timeout: 3000 });
+    await screen.findByText("Yes, a robot has done this.", {}, { timeout: 3000 });
     input(/Paid hours you’d actually save/, "80");
     input(/Hours the robot would work/, "160");
     input(/Upkeep and other costs/, "240");
@@ -266,7 +333,7 @@ describe("first physical AI robot", () => {
     input(/All-in quote/, "11000");
     expect(screen.getByText("11.3 months")).toBeVisible();
     expect(screen.getByText("77.5 paid hours to save each month")).toBeVisible();
-    press(/Request a review/);
+    press(/Request a deployment review/);
     input(/Work email/, "person@example.org");
     fireEvent.click(screen.getByLabelText(/My business wants/));
     press(/Send me a code/);

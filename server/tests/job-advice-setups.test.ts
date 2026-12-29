@@ -47,32 +47,79 @@ it.each([
   const { publishedAssessment } = await import("../../client/src/lib/firstRobot");
   const task = `Clear cutlery, small lids and paper cups from the table onto a tray in Texas. We need ${pace} trays per hour with ${quality}% success.`;
   const result = {
-    kind: "other", uncertain: false, goal: "output", siteState: "Texas", siteCity: null,
-    facts: { steps: ["Clear cutlery", "onto a tray"], constraints: [], exceptions: [], quantities: [],
-      bottlenecks: [], future: [], secondary: ["quality"], retained: null },
+    kind: "other", goal: "output", siteState: "Texas", siteCity: null,
+    steps: ["Clear cutlery", "onto a tray"], notes: [{ field: "items", quote: "small lids and paper cups" }],
     firstRobot: { scope: "first_robot", task: "clearTable", item: "setting", feed: "table", unit: "tray",
       variation: ["mix"], finish: ["clear"] },
-    priorityQuote: null, deployment: null, basis: null, baseline: null, capacity: null,
-    target: { quote: `${pace} trays per hour`, unit: "trays", value: pace, period: "hour" },
-    metrics: [{ label: "success rate", goal: "quality", unit: "percent", currentQuote: null, targetQuote: `${quality}% success` }],
-    focus: { label: "clearing a table", quote: "from the table" },
-    demo: { id: "setup-clear-table-to-tray", stepQuote: "Clear cutlery" }, verdict: "likely",
-    scope: { label: "loading a tray", quote: "onto a tray" }, related: false,
+    focus: "clearing a table", demoId: "setup-clear-table-to-tray", verdict: "likely", related: false,
     approach: "Two arms could put the items on a tray. Someone still resets the table.", question: null,
   };
   const call = vi.fn().mockResolvedValue({ status: "completed", output: [
     { type: "message", content: [{ type: "output_text", text: JSON.stringify(result) }] },
   ] });
   const flags = new Set<import("../utils/jobAdvice").ReviewFlag>();
-  const review = await getJobAdvice(task, AbortSignal.timeout(5000), call, flags, undefined, undefined, false);
+  const telemetry = {};
+  const review = await getJobAdvice(task, AbortSignal.timeout(5000), call, flags, telemetry, undefined, false);
+  expect(telemetry).toMatchObject({ compactReview: true });
   expect(call).toHaveBeenCalledOnce();
   const request = call.mock.calls[0][1];
   expect(request.tools).toBeUndefined();
+  expect(request.model).toBe("gpt-6.2-sol");
+  expect(request.reasoning.effort).toBe("low");
+  expect(request.input.at(-1).content).toContain(task);
+  expect(request.input[0].content[0].text).not.toContain(task);
+  expect(request.text.format.schema.properties).not.toHaveProperty("metrics");
+  expect(request.text.format.schema.properties).not.toHaveProperty("target");
   expect([...request.text.format.schema.required].sort()).toEqual(Object.keys(result).sort());
   expect([...flags]).toEqual([]);
-  expect(review).toMatchObject({ demoId: result.demo.id, verdict: "likely", siteState: "TX",
+  expect(review).toMatchObject({ demoId: result.demoId, verdict: "likely", siteState: "TX",
+    facts: { items: ["small lids and paper cups"], quantities: [`${pace} trays per hour`, `${quality}% success`], secondary: ["quality"] },
     target: { value: pace }, metrics: [{ target: quality, bound: "" }] });
   const comparison = publishedAssessment(task, review, null, now);
   if (gap) expect(comparison).toEqual({ match: null, gap: expect.stringContaining(gap) });
   else expect(comparison?.match?.tests[0]).toMatchObject({ right: 24, tries: 25, unitsPerHour: 93 });
+});
+
+it("does not invent a pace or round a strict requirement into a pass", async () => {
+  const { shortJob } = await import("../utils/shortJob");
+  expect(shortJob("Sort the empty bins by color.")).toEqual({ target: null, metrics: [] });
+  expect(shortJob("Stack bowls. We need 85 bowls an hour with at least 96.5% accuracy.")).toMatchObject({
+    target: { unit: "bowls", value: 85, period: "hour" }, metrics: [{ targetQuote: "at least 96.5% accuracy" }],
+  });
+  for (const words of [
+    "We need 75 trays per hour.", "Stack boxes. We need 0 boxes per hour.",
+    "Clear the table. We need 75 trays per hour with over 96% success.",
+    "Clear the table. We need 75 trays per hour with 97% success, not 96%.",
+    "Stack boxes. We need 10 boxes per hour with 101% accuracy.",
+    "Stack boxes. Currently 75 boxes an hour, target 96.", "Lift a box every 30 seconds.",
+    "Sort shirts. We want 75 units per operator per hour.", "Ship boxes for $7 each.",
+    "Put one item into each box.", "We pay twenty per hour.", "Someone has to stay with the crew.",
+    "Clear the table. We want to finance it.", "Do it without hiring.", "Sort a pile. We want a trial.",
+    "We only need monitoring.", "Reassign the workers to another shift.",
+    "Someone clears the table.", "Place fifteen cups on the table.", "Clear forty light cups.",
+    "An operator stacks the bowls.", "A quarter of the trays will be damaged.",
+  ]) expect(shortJob(words), words).toBeUndefined();
+});
+
+it("does not turn an unsupported selection in the short reply into a positive result", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const { getJobAdvice } = await import("../utils/jobAdvice");
+  const task = "Put a loose cup onto a tray from the table.";
+  const result = {
+    kind: "other", goal: "unknown", siteState: null, siteCity: null,
+    steps: ["Imagined step"], notes: [{ field: "constraints", quote: "invented" }],
+    firstRobot: { scope: "first_robot", task: "clearTable", item: "setting", feed: "table", unit: "tray",
+      variation: [], finish: ["clear"] },
+    focus: "clearing cups", demoId: "setup-clear-table-to-tray", related: false, verdict: "likely",
+    approach: "An arm could move the cup.", question: null,
+  };
+  const call = vi.fn().mockResolvedValue({ status: "completed", output: [
+    { type: "message", content: [{ type: "output_text", text: JSON.stringify(result) }] },
+  ] });
+  const review = await getJobAdvice(task, AbortSignal.timeout(5000), call, undefined, undefined, undefined, false);
+  expect(review.demoId).toBeUndefined();
+  expect(review.verdict).toBe("unclear");
+  expect(review.facts).toMatchObject({ steps: [], constraints: [] });
+  expect(review.target).toBeUndefined();
+  expect(call).toHaveBeenCalledOnce();
 });

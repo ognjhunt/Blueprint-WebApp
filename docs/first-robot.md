@@ -6,6 +6,18 @@
 
 The server keeps Office intake off by default. A regular website release retains the published setup inquiry and its separately consented delivery details. The comparison is local. Only a current, eligible published example can support a positive answer. When the job has no known pace, show the run as an example. The table-clearing run has 24 successful trials out of 25 at about 93 trays per hour with manual resets. Filling shipping trays is a different job.
 
+The result leads with a plain-language decision, filmed evidence and a comparison against the job’s speed and success targets. Savings, getting started and the managed service come before the deployment request. The parts and supplier terms are in the final disclosure. Fullshift coordinates site-specific safeguards and installation with qualified professionals. A review is not an order. Delivery details stay optional after the request.
+
+The savings illustration uses 100 paid hours at $25, 40 paid hours removed, 40 active station hours at $3, $300 management and $80 upkeep per month. The slider changes only paid hours removed. At 20 hours the example breaks even before equipment. Switching to personal figures discards the illustration. Management and payback start at editable planning assumptions. Only this paired tray station has the published equipment budget plus a $2,000–$5,000 allowance. The computer, camera stand and financing remain extra. A missed target gets a service break-even example without a projected return.
+
+## Timing the first answer
+
+For a short plain description, one request to the same model reads the work and chooses an optional demonstration. Code can extract a literal hourly target and success threshold in a standalone final sentence. It checks task compatibility, run freshness, rate, daily limits and quality independently. Other formats, detailed jobs, follow-ups, video and the old posting flow keep the full schema. The browser waits for the actual answer. No extra inference or speculative positive answer is needed.
+
+Compare `compactReview` true and false separately in completed and failed job review events. `modelMs`, `evidenceMs` and `reviewMs` measure server time. `Server-Timing` exposes the three durations without the job text. Time from pressing the button to the rendered answer also includes the browser and network. Request size alone cannot establish a latency improvement.
+
+## Enabling Office review
+
 Set `FULLSHIFT_FIRST_ROBOT=1` on V1 after the Office, callback, access, email and retention checks below. The server marks new checks for the Office path. The emulator can exercise this in isolation. After activation the Office catalog is authoritative. An outage or withdrawal never falls back to a public example. Removing the flag closes new managed intake and staff transfers while leaving withdrawal available. The read-only research tool uses separate credentials and can be connected independently.
 
 ## The path a customer sees after activation

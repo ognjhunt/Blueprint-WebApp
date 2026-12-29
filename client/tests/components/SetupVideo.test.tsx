@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { SetupVideo } from "@/components/site/SetupVideo";
 import { TaskUpdates } from "@/components/site/TaskUpdates";
@@ -81,7 +81,13 @@ it("shows the clips with their source, then what to buy", () => {
     expect(video.getAttribute("poster")).toMatch(/^\//);
     expect(video).not.toHaveAttribute("autoplay");
   }
-  expect(screen.getByText(/Bench One tested this setup\. It got 20 of 20 right, at about 90 an hour\. This isn’t your site\./)).toBeVisible();
+  expect(screen.getByText("20 of 20 successful attempts")).toBeVisible();
+  expect(screen.getByText("~90.7")).toBeVisible();
+  expect(screen.getAllByText("Not given")).toHaveLength(4);
+  expect(screen.queryByText("Target met")).toBeNull();
+  expect(screen.getByText("2 × Example robot arm")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Equipment and technical details"));
+  screen.getAllByText(/items$/).forEach(label => fireEvent.click(label.closest("summary")!));
   expect(screen.getAllByRole("link", { name: /See the test/ })[1]).toHaveAttribute("href", setup.tests[1].href);
   const items = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map(li => li.textContent);
   expect(items("The equipment in the video")).toEqual(["2 × Example robot arm$2,000$1,000 each. Ships in a week.", "Overhead camera$99.50"]);
@@ -93,8 +99,11 @@ it("shows the clips with their source, then what to buy", () => {
 // Cutting the power makes the arms fall, so an opened door must never be sold as what makes them safe (owner, 2026-12-29).
 // The box is a link and a suggestion. The visitor buys it, or uses something else (owner, 2026-12-29).
 it("says plainly that people are kept away, that the box is only one way, and how long the arms should run", () => {
-  const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
-  expect(container).toHaveTextContent("Nobody should be able to reach the arms while they move, and they fall when their power is cut. How you keep people away is up to you. One way is a closed clear box with a stop button and a door that stays locked until the arms are down, like the one linked here. You’d buy it from the shops yourself.");
+  const { container } = render(<SetupVideo match={setupForJob({ ...yes, demoId: "setup-clear-table-to-tray" }, 75, now)!} />);
+  expect(container).toHaveTextContent("Nobody should be able to reach the arms while they move, and they fall when their power is cut.");
+  expect(container).toHaveTextContent("Fullshift coordinates a site assessment and safety planning with qualified professionals");
+  expect(container).toHaveTextContent("One option to evaluate");
+  expect(container).not.toHaveTextContent("How you keep people away is up to you");
   expect(container).toHaveTextContent("Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The maker warns against heavy daily use of these arms.");
   expect(container.textContent + JSON.stringify(deployableSetups)).not.toMatch(/safe to touch|collaborative|certified|YAM Box|ABC Box/i);
 });
@@ -103,19 +112,28 @@ it("adds up the sellers' amounts, dates them by the oldest one and takes no orde
   const { container } = render(<SetupVideo match={setupForJob(yes, null, now, [setup])!} />);
   expect(container).toHaveTextContent("Total with this box and the spare parts $3,000");
   expect(container).toHaveTextContent("Spread over 36 months, that’s about $83 a month before interest.");
-  expect(container).toHaveTextContent("Not in this total: sales tax, shipping, putting it together, small parts and wiring, and an installer. Our own rough estimate for these is $2,000 to $5,000 more.");
+  expect(container).not.toHaveTextContent("A computer and camera stand still need prices");
   expect(container).toHaveTextContent("The amounts in the list are the sellers’ own, seen on December 20, 2026. They can change.");
   expect(container).toHaveTextContent("For equipment, you pay the suppliers directly. Fullshift bills its service separately.");
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByRole("spinbutton")).toBeNull();
 });
 
+it("shows the agreed managed rate once per station, separately from equipment, with no payment step", () => {
+  const match = setupForJob({ ...yes, demoId: "setup-clear-table-to-tray" }, 75, now)!;
+  render(<SetupVideo match={match} compare={() => null} />);
+  const service = screen.getByRole("region", { name: "You own the robot. We handle the rest." });
+  expect(service).toHaveTextContent("$3 per active hour for AI, plus $100–$500 a month for management.");
+  expect(service).toHaveTextContent("One rate covers the whole station, even with two arms. No hourly charge while it waits.");
+  expect(service.querySelector("form, button, input")).toBeNull();
+});
+
 it("asks about the setup and stops saying we are still looking for a match", () => {
   const task = { kind: "other", task: "Stack the bowls", source: "typed" } as unknown as UpdateTask;
   const { container } = render(<TaskUpdates compact setup={setup.id} task={task} initialState="TX" watch={{} as never} />);
-  expect(screen.getByRole("heading", { name: "Talk to us about it" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Ask about this setup" })).toBeVisible();
-  expect(container).toHaveTextContent("we’ll write to you about this setup");
+  expect(screen.getByRole("heading", { name: "Could this work at your site?" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Request a deployment review" })).toBeVisible();
+  expect(container).toHaveTextContent("check what might differ at your site");
   expect(container).not.toHaveTextContent(/No match on Fullshift yet|Be among the first|Notify me when|Add job details|before there’s a match|On-site trial/);
   // The notice of what is saved and who may write stays with the press.
   expect(container).toHaveTextContent("When you sign up, Fullshift staff can review this request and email you");
