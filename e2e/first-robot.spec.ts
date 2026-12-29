@@ -172,3 +172,58 @@ test("outside scope does not collect email, promote equipment or show a calculat
   await expect(page.locator(".fr-result button, .fr-result input, .fr-result video")).toHaveCount(0);
   expect([clips, writes, errors]).toEqual([[], [], []]);
 });
+
+// The public site can deploy before the private service. Exercise that real
+// build separately from the older VITE_POSTING_OPEN fixture suite.
+for (const width of [390, 1280])
+  test(`published setup · a private comparison stays out of the delivery inquiry at ${width}px`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // Keep the dated public review within its validity window in this test.
+    await page.clock.setFixedTime(new Date("2026-12-29T18:00:00Z"));
+    const writes: { path: string; body: any }[] = [];
+    const token = "b".repeat(40) + "." + "c".repeat(64);
+    await page.addInitScript(() => localStorage.setItem("blueprint_cookie_consent",
+      JSON.stringify({ necessary: true, analytics: false, marketing: false })));
+    await page.route("**/*", async (route) => {
+      const req = route.request(), url = new URL(req.url()), path = url.pathname;
+      const send = (json: unknown, status = 200) => route.fulfill({ json, status });
+      if (url.origin !== baseURL) return send({});
+      if (path === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
+      if (path === "/api/job-check") return send({
+        kind: "other", related: false, uncertain: false, focus: "clearing the table", verdict: "likely",
+        scope: "putting these items on a tray", siteState: "TX", goal: "staffing", demoId: "setup-clear-table-to-tray",
+        approach: "Two arms can pick up loose, light items and put them on a tray.", question: null,
+        facts: { steps: [], constraints: [], quantities: [], exceptions: [], bottlenecks: [], secondary: [], future: [], retained: null },
+        firstRobot: { scope: "first_robot", task: "clearTable", item: "setting", feed: "table", unit: "tray",
+          variation: ["pose"], finish: ["clear"] },
+      });
+      if (path.startsWith("/api/")) {
+        if (req.method() === "POST") writes.push({ path, body: req.postDataJSON() });
+        return path === "/api/task-updates/waitlist" ? send({ ok: true, editToken: token }, 202) : send({ ok: true });
+      }
+      return route.continue();
+    });
+    await page.goto("/");
+    await page.locator(".hero-box textarea").fill("Clear cutlery, small lids and paper cups from a table in Texas onto a tray.");
+    await page.getByRole("button", { name: "Check my job" }).click();
+    await expect(page.locator("h1:visible")).toHaveText("A similar task has been demonstrated");
+    const wanted = page.getByRole("region", { name: "Want this setup?" });
+    await expect(wanted.locator("video")).toHaveAttribute("src", "/setups/tray.mp4");
+    await expect(wanted).toContainText("24 of 25 right, at about 93 an hour");
+    await expect(wanted).toContainText("2 × I2RT YAM");
+    await page.getByText("Compare labor and robot costs").click();
+    await page.getByLabel("Hours the robot would work").fill("65");
+    await expect(page.getByText("$3 per active hour", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(writes).toEqual([]);
+    if (process.env.FULLSHIFT_UI_PROOF)
+      await page.screenshot({ path: `${process.env.FULLSHIFT_UI_PROOF}/published-${width}.png`, fullPage: true });
+    await page.getByText("Compare labor and robot costs").click();
+    const form = page.locator("form.dj-updates");
+    await form.getByLabel("Work email").fill("manager@example.test");
+    await form.getByLabel("Work email").press("Enter");
+    await expect(form.getByLabel("Who receives it?")).toBeVisible();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ path: "/api/task-updates/waitlist", body: { request: { setup: "setup-clear-table-to-tray" } } });
+    expect(JSON.stringify(writes)).not.toMatch(/activeHours|economics|shareNumbers|firstRobot|destination/);
+  });

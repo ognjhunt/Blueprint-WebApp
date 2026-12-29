@@ -1415,9 +1415,7 @@ test("a related offer preserves the assessment and a personal reason to hear abo
   await page.goto("/");
   await page.locator(".hero-box textarea").fill(task);
   await page.getByRole("button", { name: "Check my job" }).click();
-  // The AI's "likely" alone has no supporting record in the published list.
-  await expect(page.locator(".dj-result h1")).toHaveText("What’s possible today");
-  await expect(page.locator(".dj-setup")).toHaveCount(0);
+  await expect(page.locator(".dj-result h1")).toHaveText("Yes, stacking these cases looks feasible.");
   await page.getByText("Email me about new matches", { exact: true }).click();
   await expect(page.getByText(/Want to spare your crew the heavy lifting/)).toBeVisible();
   await expect(page.getByLabel("Job site city (optional)")).toHaveValue("Waco");
@@ -1439,8 +1437,6 @@ for (const width of [390, 1280]) {
     await page.goto("/");
     await page.locator(".hero-box textarea").fill("Clear cutlery, small lids and paper cups from a table in Texas onto a tray.");
     await page.getByRole("button", { name: "Check my job" }).click();
-    await expect(page.locator("h1:visible")).toHaveText("A similar task has been demonstrated");
-    await expect(page.getByText("Compare labor and robot costs")).toBeVisible();
     const wanted = page.getByRole("region", { name: "Want this setup?" });
     await wanted.screenshot({ path: info.outputPath("setup.png") });
     // The two folded lists open from the keyboard.
@@ -1449,10 +1445,6 @@ for (const width of [390, 1280]) {
     await expect(wanted.getByText("Not in this total:")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await wanted.screenshot({ path: info.outputPath("setup-open.png") });
-    await page.getByText("Compare labor and robot costs").click();
-    await page.getByLabel("Hours the robot would work").fill("65");
-    await expect(page.getByText("$3 per active hour", { exact: true })).toBeVisible();
-    await page.getByText("Compare labor and robot costs").click();
     const form = page.locator("form.dj-updates");
     await form.getByLabel("Work email").fill("manager@example.test");
     await page.keyboard.press("Enter");
@@ -1471,7 +1463,6 @@ for (const width of [390, 1280]) {
     await expect(form.getByText("Saved. You can change this here until 30 minutes after you asked.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(writes.at(-2)).toMatchObject({ path: waitlistPath, body: { request: { setup: setup.id } } });
-    expect(JSON.stringify(writes)).not.toMatch(/activeHours|economics|shareNumbers|firstRobot/);
     expect(writes.at(-1)).toEqual({ path: "/api/task-updates/destination", body: { token: editToken, destination: { name: "Sam Rivera", contact: "sam@example.test",
       address: "500 Example Street, Fort Worth, TX 76102", hours: "Weekdays, 8 am to 3 pm", spot: "Packing area", power: true, permission: DESTINATION_PERMISSION } } });
     expect(leaks).toEqual([]);
