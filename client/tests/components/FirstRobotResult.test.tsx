@@ -114,60 +114,59 @@ describe("published examples before Office intake is enabled", () => {
 });
 
 describe("first physical AI robot", () => {
-  it("keeps the interactive illustration separate, including zero savings and losses", () => {
-    render(<PublishedEconomics advice={{} as JobAdvice} range={[13016.50, 16016.50]} />);
-    const slider = screen.getByRole("slider", { name: "Paid hours eliminated in the example month" });
-    expect(screen.getByText("$500 saved")).toBeVisible();
-    expect(screen.getByText("26.1–32.1 months")).toBeVisible();
+  const tray = {
+    verdict: "likely", question: null, demoId: "setup-clear-table-to-tray",
+    target: { value: 75, period: "hour", unit: "trays", quote: "75 trays per hour" },
+  } as JobAdvice;
+  const matched = publishedMatch("Move paper cups from table to tray", tray, 75, Date.parse("2026-12-29T18:00:00Z"))!;
+  it("asks for missing facts, derives hours without a wage, and never asks for a savings guess", () => {
+    render(<PublishedEconomics advice={tray} match={matched} requirements={{unit:"trays"}} />);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByLabelText(/hours you’d actually save|hours the robot would work/i)).toBeNull();
+    expect(screen.getByText("Using your target · 75 trays per hour · Edit")).toBeVisible();
     expect(screen.getByText("About $13,000–$16,000")).toBeVisible();
-    expect(screen.getByText("20 paid hours")).toBeVisible();
-    expect(screen.getByText("Labor + robot")).toBeVisible();
-    expect(screen.getByText(/Remaining labor at \$25\/hour costs \$1,500.*Fullshift costs \$420 and upkeep costs \$80/)).toBeVisible();
-    fireEvent.change(slider, { target: { value: "20" } });
-    expect(screen.getByText("Break-even")).toBeVisible();
-    expect(screen.queryByText("26.1–32.1 months")).toBeNull();
-    fireEvent.change(slider, { target: { value: "0" } });
-    expect(screen.getByText("$500 more")).toBeVisible();
-    expect(screen.getByText(/no payback for equipment/)).toBeVisible();
-    press(/Use my numbers/);
-    for (const label of [/Paid team hours today/, /Labor cost per hour/, /Paid hours you’d actually save/, /Hours the robot would work/, /Upkeep and other costs/])
-      expect(screen.getByLabelText(label)).toHaveValue(null);
-    expect(screen.queryByText("$500 more")).toBeNull();
-    input(/Paid team hours today/, "50");
-    input(/Paid hours you’d actually save/, "51");
-    expect(screen.getByRole("alert")).toHaveTextContent(/can’t exceed/);
-    expect(screen.queryByText(/saved$/)).toBeNull();
-  });
-
-  it("compares the payback budget with both ends of the unrounded setup range", () => {
-    render(<PublishedEconomics advice={{} as JobAdvice} range={[13016.50, 16016.50]} />);
-    press(/Use my numbers/);
-    input(/Paid team hours today/, "100");
+    expect(screen.queryByText(/\$500 saved/)).toBeNull();
+    input(/Hours on this task per day/, "8");
+    expect(screen.getByText("300 of 600 trays a day")).toBeVisible();
+    expect(screen.getByText("Partial coverage")).toBeVisible();
+    input(/Days per week/, "5");
+    input(/People doing it together/, "1");
+    expect(screen.getByText("35 hours")).toBeVisible();
     input(/Labor cost per hour/, "25");
-    input(/Paid hours you’d actually save/, "60");
-    input(/Hours the robot would work/, "65");
-    input(/Upkeep and other costs/, "5");
-    expect(screen.getByText(/Even the low end/)).toHaveTextContent("12-month payback target allows up to $12,000");
-    input(/Target payback/, "13");
-    expect(screen.getByText(/Even the low end/)).toHaveTextContent("$13,000");
-    input(/Target payback/, "14");
-    expect(screen.getByText(/Only part of the estimated range fits/)).toHaveTextContent("$14,000");
-    input(/Target payback/, "17");
-    expect(screen.getByText(/The estimated range fits/)).toHaveTextContent("$17,000");
-    input(/Paid hours you’d actually save/, "0");
-    expect(screen.queryByText(/payback allows/)).toBeNull();
+    expect(screen.getByText("$390 saved")).toBeVisible();
+    expect(screen.getByText("33.5–41.2 months")).toBeVisible();
+    expect(screen.getByText("66.6–78 active hours a month")).toBeVisible();
+    expect(screen.getByText(/Even the low end/)).toHaveTextContent("$4,675");
+    input(/Days per week/, "8");
+    expect(screen.getByRole("alert")).toHaveTextContent(/workdays/);
+    expect(screen.queryByText("33.5–41.2 months")).toBeNull();
+    input(/Days per week/, "5");
+    fireEvent.click(screen.getByLabelText(/Someone must stay/));
+    expect(screen.getByText("$485 more")).toBeVisible();
+    expect(screen.getByText(/no payback for equipment/)).toBeVisible();
   });
-
-  it("withholds an illustrative return without a matching setup and honors unchanged payroll", () => {
-    const { rerender } = render(<PublishedEconomics advice={{} as JobAdvice} />);
-    expect(screen.getByText(/16.8 paid hours/)).toBeVisible();
+  it("uses known labor and calendar details, lets the manager test overtime and honors fixed payroll", () => {
+    const basis = { dailyHours: 4, weekHours: 20, people: 1, pay: 25, payroll: "unchanged" as const };
+    render(<PublishedEconomics advice={{...tray, basis}} match={matched} requirements={{unit:"trays"}} />);
+    expect(screen.getByText(/counted zero labor savings/)).toBeVisible();
+    expect(screen.getByText("$485 more")).toBeVisible();
+    expect(screen.getByLabelText(/Days per week/)).toHaveValue(5);
+    input(/What would change/,"overtime");
+    input(/Monthly overtime/,"25");
+    expect(screen.getByText("$140 saved")).toBeVisible();
+    fireEvent.click(screen.getByText("Adjust costs and payback target"));
+    input(/Station management/, "100");
+    expect(screen.getByText("$340 saved")).toBeVisible();
+    input(/Station management/, "501");
+    expect(screen.getByRole("alert")).toHaveTextContent(/100 to 500/);
+    expect(screen.queryByText("$340 saved")).toBeNull();
+  });
+  it("calculates current labor alone when there is no measured match", () => {
+    render(<PublishedEconomics advice={advice} />);
+    expect(screen.getByText("$4,333")).toBeVisible();
     expect(screen.queryByRole("slider")).toBeNull();
-    expect(screen.queryByText("$500 saved")).toBeNull();
-    press(/Use my numbers/);
+    expect(screen.queryByText(/months$|\$500 saved/)).toBeNull();
     expect(screen.getByText("Fullshift charges $3 per active hour for AI plus $100–$500 per month for management if a setup qualifies.")).toBeVisible();
-    rerender(<PublishedEconomics key="reassigned" advice={{ basis: { payroll: "unchanged" } } as JobAdvice} range={[13016.50, 16016.50]} />);
-    expect(screen.getByLabelText(/Paid hours you’d actually save/)).toHaveValue(0);
-    expect(screen.queryByRole("slider")).toBeNull();
   });
   it("separates monthly payroll, hourly use, management and upkeep until an installed quote exists", () => {
     const e = { ...firstNumbers(advice), avoidedHours: 80, upkeep: 240, activeHours: 160 };
@@ -219,7 +218,8 @@ describe("first physical AI robot", () => {
       />,
     );
     expect(screen.getByText(/40 available hours a week. Only count the time/)).toBeVisible();
-    expect(screen.getByLabelText(/Hours the robot would work/)).toHaveValue(null);
+    expect(screen.queryByLabelText(/Hours the robot would work/)).toBeNull();
+    expect(screen.queryByText(/active hours$/)).toBeNull();
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText(/We want our first AI robot/));
     expect(await screen.findByText(/don’t have an approved setup/, {}, { timeout: 3000 })).toBeVisible();
@@ -324,15 +324,14 @@ describe("first physical AI robot", () => {
     });
     render(<FirstRobotResult task={task} advice={advice} />);
     await screen.findByText("Yes, a robot has done this.", {}, { timeout: 3000 });
-    input(/Paid hours you’d actually save/, "80");
-    input(/Hours the robot would work/, "160");
+    fireEvent.click(screen.getByText("Adjust costs and payback target"));
     input(/Upkeep and other costs/, "240");
-    expect(screen.getByText("$11,760")).toBeVisible();
-    expect(screen.queryByText(/Estimated simple payback/)).toBeNull();
+    expect(screen.getByText(/full run time as an upper estimate/)).toBeVisible();
+    expect(screen.queryByText(/Estimated payback/)).toBeNull();
     fireEvent.click(screen.getByLabelText(/I have an installed/));
     input(/All-in quote/, "11000");
-    expect(screen.getByText("11.3 months")).toBeVisible();
-    expect(screen.getByText("77.5 paid hours to save each month")).toBeVisible();
+    expect(screen.getByText("3.4 months")).toBeVisible();
+    expect(screen.getByText("66.3 active hours a month")).toBeVisible();
     press(/Request a deployment review/);
     input(/Work email/, "person@example.org");
     fireEvent.click(screen.getByLabelText(/My business wants/));

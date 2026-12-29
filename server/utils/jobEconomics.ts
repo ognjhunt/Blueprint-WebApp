@@ -118,6 +118,9 @@ export function readBasis(task: string, raw: unknown, retained: string | null): 
   const installation = amount(text, b.installationLimit, "setup");
   return { people: crew(b.crewNow), after: crew(b.crewAfter), shiftHours,
     dailyHours: daily,
+    // Keep an independently grounded calendar even if the job omits hours per day.
+    ...(days && Number.isInteger(days) && days <= 7 && !(explicit && schedule && explicit !== schedule)
+      ? { daysPerWeek: days } : {}),
     weekHours: parseJobNumbers({ weekHours }).ok ? weekHours : undefined,
     pay: wage && wage <= 10_000 ? wage : undefined, maximum,
     setupMaximum: installation && installation >= 0.0001 ? installation : undefined,

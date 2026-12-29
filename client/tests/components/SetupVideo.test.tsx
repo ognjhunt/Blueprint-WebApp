@@ -131,9 +131,9 @@ it("shows the agreed managed rate once per station, separately from equipment, w
 it("asks about the setup and stops saying we are still looking for a match", () => {
   const task = { kind: "other", task: "Stack the bowls", source: "typed" } as unknown as UpdateTask;
   const { container } = render(<TaskUpdates compact setup={setup.id} task={task} initialState="TX" watch={{} as never} />);
-  expect(screen.getByRole("heading", { name: "Could this work at your site?" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Get your personalized deployment plan" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Request a deployment review" })).toBeVisible();
-  expect(container).toHaveTextContent("check what might differ at your site");
+  expect(container).toHaveTextContent("number of stations, installed cost and payback");
   expect(container).not.toHaveTextContent(/No match on Fullshift yet|Be among the first|Notify me when|Add job details|before there’s a match|On-site trial/);
   // The notice of what is saved and who may write stays with the press.
   expect(container).toHaveTextContent("When you sign up, Fullshift staff can review this request and email you");

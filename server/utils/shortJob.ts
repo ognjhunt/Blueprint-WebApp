@@ -9,7 +9,7 @@ const finalTarget = /(?:^|[.!?]\s+|\n+)(?:we (?:need|require|want)|our (?:goal|t
 const fullReading = [
   /[$€£%<>≤≥\d]/,
   /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|hundred|thousand|half|quarter|double|twice)\b/i,
-  /\b(?:per|hourly|daily|weekly|monthly|tonight|today|currently|now|already|future|later|shifts?|days?|weeks?|months?|nights?|minutes?|seconds?|hours?|hrs?|percent|rate|limit|capacity|batches)\b/i,
+  /\b(?:per|hourly|daily|weekly|monthly|tonight|today|currently|now|already|future|later|shifts?|days?|weekdays?|weekends?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weeks?|months?|nights?|minutes?|seconds?|hours?|hrs?|percent|rate|limit|capacity|batches)\b/i,
   /\b(?:except|instead|actually|cannot|never|without|only|must|no|not|priority|main|first|[a-z]+n't)\b/i,
   /\b(?:hire|hiring|team|person|people|employees?|workers?|operators?|crew|staff\w*|someone|assist\w*|labo[u]?r|pay|wages?|payroll)\b/i,
   /\b(?:budget|costs?|price|money|buy|own|rent|pilot|trial|demo|quote|offer|approval|purchase|lease|financ\w*|manag\w*|decid\w*|install\w*|visit|delivery|supplier)\b/i,

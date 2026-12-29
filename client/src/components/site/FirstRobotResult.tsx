@@ -1,11 +1,13 @@
-import { ReviewedSetup, ReviewedEquipment } from "./SetupVideo";
-import { FullshiftService } from "./RobotOffer";
+import { dailyHours, projectSchedule, scheduleFor, type ProductionRun } from "@/lib/jobSavings";
+import { trayDailyLimit, type setupForJob } from "@/data/deployableSetups";
+import { SETUP_INVITE, SETUP_LINE } from "@/lib/taskUpdates";
+import { SetupVideo, ReviewedSetup, ReviewedEquipment } from "./SetupVideo";
+import { FullshiftService, type Requirements } from "./RobotOffer";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail } from "@/lib/emailAddress";
 import {
-  firstNumbers,
   firstReading,
   outside,
   reviewCopy,
@@ -160,6 +162,8 @@ function Request({
   work,
   task,
   prices,
+  invalid,
+  shareable,
   payment,
   matched = false,
   shownSetup,
@@ -170,6 +174,8 @@ function Request({
   work: Work;
   task: UpdateTask;
   prices: Economics;
+  invalid?: string;
+  shareable: boolean;
   payment?: string;
 }) {
   const review = intent === "review";
@@ -196,13 +202,13 @@ function Request({
     firstRobot: true,
     payment: review ? buy : "unknown",
     ...(review && city.trim() ? { city: city.trim() } : {}),
-    ...(review && share ? { shareNumbers: true, economics: prices } : {}),
+    ...(review && shareable && share ? { shareNumbers: true, economics: prices } : {}),
   };
   const unchanged = pending && JSON.stringify(pending) === JSON.stringify(request);
   async function submit(confirm: boolean) {
     if (!agree || busy) return;
     if (!checkEmail(request.email).ok) return say("Check your email address.");
-    if (share && costError(prices)) return say("Check your cost inputs before sharing them.");
+    if (shareable && share && (invalid || costError(prices))) return say("Check your cost inputs before sharing them.");
     if (confirm && !(unchanged && /^\d{6}$/.test(code))) return say("Enter the six digits we emailed you.");
     say("");
     sending(true);
@@ -243,7 +249,7 @@ function Request({
   return (
     <section className={matched ? "fr-next" : "fr-section"}>
       {matched ? (
-        <><h2>Could this work at your site?</h2><p>We’ll check your site requirements and the full cost with you before you buy.</p></>
+        <><h2>{SETUP_INVITE}</h2><p>{SETUP_LINE}</p></>
       ) : (
         <>
           <h2>{review ? "Want Fullshift to review your job?" : "Want to know when this changes?"}</h2>
@@ -274,7 +280,7 @@ function Request({
             </p>
             <p>
               Your checked task details, work target, email{city.trim() ? " and city" : ""}
-              {share ? " and the calculator inputs" : ""}. The video and equipment quote stay out of this request.
+              {shareable && share ? " and the calculator inputs" : ""}. The video and equipment quote stay out of this request.
             </p>
           </details>
           <label className="fr-field">
@@ -300,10 +306,10 @@ function Request({
                   <option value="finance">Finance the equipment</option>
                 </select>
               </label>
-              <label className="fr-check">
+              {shareable ? <label className="fr-check">
                 <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
                 {SHARE_NUMBERS}
-              </label>
+              </label> : <small>Your comparison stays in this browser.</small>}
             </>
           )}
           <label className="fr-check">
@@ -367,15 +373,24 @@ function Request({
 
 // The local comparison is also useful before private Office intake opens.
 // No input from this calculator is ever attached to a published setup inquiry.
-export function PublishedEconomics({ advice, range, matched }: {
-  advice: JobAdvice; range?: readonly [number, number]; matched?: boolean;
+export function PublishedEconomics({ advice, match, requirements }: {
+  advice: JobAdvice;
+  match?: ReturnType<typeof setupForJob>;
+  requirements?: Requirements;
 }) {
-  const [prices, costs] = useState(() => firstNumbers(advice));
-  return (
+  const unit = requirements?.unit ?? "units";
+  const [schedule, set] = useState(() => scheduleFor(advice, unit));
+  const dailyLimit = match?.setup.id === "setup-clear-table-to-tray" ? trayDailyLimit : undefined;
+  const run = match && { ...match.tests[0], unit, dailyLimit };
+  const estimate = projectSchedule(schedule, run ?? undefined);
+  const compare = (range?: readonly [number, number]) => (
     <div className="fr-result fr-published">
-      <RobotEconomics localOnly matched={matched} range={range} value={prices} onChange={costs} availableWeekly={advice.preferences?.robotHours} />
+      <RobotEconomics localOnly range={range} schedule={schedule} set={set} estimate={estimate} run={run ?? undefined} />
     </div>
   );
+  return match ? <SetupVideo match={match} requirements={{
+    ...requirements, hours: estimate.error ? null : dailyHours(schedule), dailyLimit,
+  }} compare={compare} /> : compare();
 }
 
 // The agent suggests facts. A current, server-checked configuration is the only
@@ -393,7 +408,8 @@ export function FirstRobotResult({
   capacityBlocked?: boolean;
 }) {
   const [work, edit] = useState(() => firstReading(task.task, advice));
-  const [prices, costs] = useState(() => firstNumbers(advice));
+  const unit = work.unit ? workLabels.unit[work.unit].toLowerCase() : "units";
+  const [schedule, setSchedule] = useState(() => scheduleFor(advice, unit));
   const [attempt, retry] = useState(0);
   const [received, set] = useState<{ forWork: Work; answer: Answer }>();
   const goal = successGoal(advice);
@@ -434,6 +450,18 @@ export function FirstRobotResult({
     };
   }, [work, lookup, attempt]);
   const answer = lookup && received?.forWork === work ? received.answer : undefined;
+  const measured = answer?.run;
+  const run: ProductionRun | undefined = measured && {
+    unit, right: measured.successes, tries: measured.attempts,
+    unitsPerHour: measured.successes * 3600 / measured.elapsedSeconds,
+    dailyLimit: measured.setup === "setup-clear-table-to-tray" ? trayDailyLimit : undefined,
+  };
+  const mode = run ? schedule : { ...schedule, growth: false };
+  const estimate = projectSchedule(mode, run);
+  // The existing private intake represents payroll changes only. Keep hiring
+  // comparisons and hypothetical waivers local until a real plan is agreed.
+  const shareable = !schedule.growth && schedule.management !== 0;
+  const calculator = <RobotEconomics schedule={mode} set={setSchedule} estimate={estimate} run={run} />;
   const checking = lookup && !answer;
   const reason = answer?.reason ?? "missing";
   const heading = declined
@@ -489,13 +517,13 @@ export function FirstRobotResult({
             />
           )}
           {answer?.run && <>
-            <RobotEconomics value={prices} onChange={costs} matched availableWeekly={advice?.preferences?.robotHours} />
+            {calculator}
             <FullshiftService />
             <Request
               intent="review"
               work={work}
               task={task}
-              prices={prices}
+              prices={estimate.values} invalid={estimate.error} shareable={shareable}
               payment={advice?.preferences?.payment}
               matched
               shownSetup={answer.run.setup}
@@ -547,7 +575,16 @@ export function FirstRobotResult({
               {expanded ? "Hide job details" : "Check or change job details"}
             </button>
             <div id="fr-facts" hidden={!expanded}>
-              <Requirements work={work} onChange={edit} />
+              <Requirements work={work} onChange={next => {
+                // A change of output unit invalidates the old volume. A revised
+                // deadline alone is not evidence of a new labor schedule.
+                if (next.unit !== work.unit) {
+                  setSchedule(s => ({ ...s, volume: null, additional: null, fromTarget: false }));
+                } else if (next.units !== work.units || next.windowHours !== work.windowHours) {
+                  setSchedule(s => ({ ...s, volume: s.fromTarget ? null : s.volume, additional: null, fromTarget: false }));
+                }
+                edit(next);
+              }} />
             </div>
             {!error && !!missing.length && (
               <small>
@@ -561,11 +598,11 @@ export function FirstRobotResult({
               intent={capacityBlocked || ["no_evidence", "pace", "quality"].includes(reason) ? "watch" : "review"}
               work={work}
               task={task}
-              prices={prices}
+              prices={estimate.values} invalid={estimate.error} shareable={shareable}
               payment={advice?.preferences?.payment}
             />
           )}
-          {!answer?.run && <RobotEconomics value={prices} onChange={costs} availableWeekly={advice?.preferences?.robotHours} />}
+          {!answer?.run && calculator}
         </>
       )}
     </div>

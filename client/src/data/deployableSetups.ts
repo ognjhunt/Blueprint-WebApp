@@ -17,6 +17,8 @@ export type DeployableSetup = {
     tries: number;
     /** Good units an hour from one start to the next, so with misses and with putting the next one ready. */
     unitsPerHour: number;
+    /** Measured attempt and start-to-start times, distinct from billable time at a customer site. */
+    timing?: { activeSeconds: number; cycleSeconds: number };
     /** An unedited run from the tries counted above. */
     clip: `https://${string}` | `/${string}`;
     /** A still from the clip, on our own site, so the page asks the publisher for nothing until play is pressed. */
@@ -35,6 +37,9 @@ export type DeployableSetup = {
   cleared: string;
 };
 
+/** Fullshift’s initial operating limit, separate from measured run data. */
+export const trayDailyLimit = 4;
+
 export const deployableSetups: readonly DeployableSetup[] = [
   {
     id: "setup-clear-table-to-tray",
@@ -46,6 +51,7 @@ export const deployableSetups: readonly DeployableSetup[] = [
       // Their file says 25. The video of try 4 ends with the cup still on the table.
       // A try took 18.6 seconds. From one start to the next it was 37, as a person laid the table again.
       right: 24, tries: 25, unitsPerHour: 93,
+      timing: { activeSeconds: 18.6, cycleSeconds: 37 },
       clip: "/setups/tray.mp4", poster: "/setups/tray.webp",
       clipPermission: "Apache License 2.0, client/public/licenses/setups/README.txt",
       checked: "2026-12-29",

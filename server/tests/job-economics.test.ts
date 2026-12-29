@@ -196,3 +196,8 @@ it("gives no hours a week when the weekly figure is more than a week has", () =>
   expect(readBasis(team, { ...empty, weeklyHours: "200 hours a week", dailyHours: "8 hours a day", daysPerWeek: "5 days a week" }, null)?.weekHours)
     .toBeUndefined();
 });
+
+it("retains verified workdays for a follow-up even before the visitor supplies daily hours", () => {
+  expect(readBasis("We do this on weekdays.", { ...empty, daysPerWeek: "weekdays" }, null)?.daysPerWeek).toBe(5);
+  expect(readBasis("We do this sometimes.", { ...empty, daysPerWeek: "weekdays" }, null)?.daysPerWeek).toBeUndefined();
+});

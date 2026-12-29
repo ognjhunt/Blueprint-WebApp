@@ -8,6 +8,8 @@ export type Requirements = {
   goal?: { target: number; strict: boolean } | null;
   unit?: string;
   current?: boolean;
+  hours?: number | null;
+  dailyLimit?: number;
 };
 
 const number = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -15,7 +17,7 @@ const number = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits:
 // Only compare readings from a single eligible run. Never round a rate
 // upward to pass a target, or treat the platform minimum as the user's goal.
 export function RunComparison({
-  requirements: { pace, goal, unit = "units", current },
+  requirements: { pace, goal, unit = "units", current, hours, dailyLimit },
   right,
   tries,
   rate,
@@ -62,6 +64,17 @@ export function RunComparison({
             {goal ? met(goal.strict ? right * 100 > goal.target * tries : right * 100 >= goal.target * tries) : null}
           </td>
         </tr>
+        {dailyLimit && (
+          <tr>
+            <th scope="row">Hours per day</th>
+            <td>{hours ? number(hours) : "Unknown"}</td>
+            <td><strong>Up to {dailyLimit}</strong>
+              <span className={hours && hours > dailyLimit ? "ro-miss" : "ro-policy"}>
+                {hours && hours > dailyLimit ? "Partial coverage" : "Starting limit"}
+              </span>
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );
