@@ -1,3 +1,4 @@
+import { DestinationFields, destinationFrom } from "./DestinationFields";
 import { deploymentFields, useDeploymentFields } from "./DeploymentFields";
 import type { Preferences } from "@/lib/deploymentPreferences";
 import { useMeasuredView } from "@/lib/useMeasuredView";
@@ -20,7 +21,7 @@ import { MatchFields, matchingFields, openInvalidSections, type Watch } from "./
 import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, SETUP_BUTTON, SETUP_INVITE, SETUP_LINE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
-async function api(action: "waitlist" | "match" | "details" | "withdraw-new", body: () => object) {
+async function api(action: "waitlist" | "match" | "details" | "destination" | "withdraw-new", body: () => object) {
   const headers = await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true }));
   return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
@@ -149,10 +150,14 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
       inFlight.current = true;
       setBusy(true);
       try {
-        const response = await api("details", () => ({ token: edit.token, city: jobCity || null, ...matchingFields(fields, edit.watch, edit.suggested) }));
+        const response = setup ? await api("destination", () => ({ token: edit.token, destination: destinationFrom(fields) }))
+          : await api("details", () => ({ token: edit.token, city: jobCity || null, ...matchingFields(fields, edit.watch, edit.suggested) }));
         if (response.ok) {
-          setCity(jobCity);
+          if (!setup) setCity(jobCity);
           setSaved(true);
+        } else if (setup && (response.status === 409 || response.status === 400)) {
+          setError(response.status === 400 ? "Check the phone number or email, then save again."
+            : "We can’t save this here anymore. Write to hello@tryblueprint.io and we’ll add it.");
         } else if (response.status === 409) {
           setError(pausedLease ? "This editing session has ended. For help, contact privacy@tryblueprint.io."
             : "Use the private link in your welcome email to manage saved answers.");
@@ -357,7 +362,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
           <button type="button" disabled={busy} className="bare-inline-link" onClick={withdraw}>Delete this new request</button>
           {!edit && error && <p role="alert">{error}</p>}
         </> : <p role="status">{setup ? "We’ll write to you about this setup for your job." : "We’ll email you when there’s a match for this job."} Past unsubscribes still apply.</p>}
-        {edit && <p>You can edit a new request here for 30 minutes.</p>}
+        {edit && !setup && <p>You can edit a new request here for 30 minutes.</p>}
       </> : <>
         {!compact && <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
           {!editing && brief !== jobKindLabel(task.kind) && <><br />{brief}</>}</p>}
@@ -420,12 +425,13 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
       </summary>
       {addressForm}
     </details>
-    {/* The match questions are for a job still waiting for a robot. What we save is said either way. */}
+    {/* The match questions are for a job still waiting for a robot. With a setup, the question left is where it would go. */}
     {setup && watch && !done ? <fieldset disabled={busy}>{consent}</fieldset> : formWatch && (!done || edit) && <fieldset disabled={busy}>
-      <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
-        consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />
+      {setup && done ? <DestinationFields busy={busy} />
+        : <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
+          consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />}
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
-      {saved && <p role="status">Your matching details are saved.</p>}
+      {saved && <p role="status">{setup ? "Saved. You can change this here for 30 minutes." : "Your matching details are saved."}</p>}
     </fieldset>}
     {close && <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>}
   </form>;

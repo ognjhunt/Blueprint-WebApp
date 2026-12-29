@@ -4,7 +4,7 @@ import { TaskUpdates } from "@/components/site/TaskUpdates";
 import { CHOICES_CHANGED } from "@/lib/measurementConsent";
 import { PAY_PERMISSION } from "@/lib/matchDetails";
 import { REVIEW_PERMISSION } from "@/lib/paidSource";
-import { ROUNDUP_VERSION, WAITLIST_VERSION } from "@/lib/taskUpdates";
+import { DESTINATION_NOTICE, DESTINATION_PERMISSION, ROUNDUP_VERSION, WAITLIST_VERSION } from "@/lib/taskUpdates";
 
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: object) => headers }));
@@ -49,6 +49,35 @@ it("asks about one setup, and keeps the state and limits read from the job altho
   email();
   await send();
   expect(sent()).toEqual({ request: { ...job, email: "me@fixture.example", state: "TX", criterion: suggested, setup: "setup-fixture", consent: WAITLIST_VERSION } });
+});
+
+it("asks where the setup would go once somebody has asked about it, under its own permission", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 }));
+  render(<TaskUpdates task={job} compact setup="setup-fixture" initialState="TX" watch={{ clarify: vi.fn(), pay: 25 }} />);
+  expect(screen.queryByText("Where would it go?")).toBeNull();
+  email();
+  await send();
+  const group = screen.getByRole("group", { name: "Where would it go?" });
+  expect(group).toHaveTextContent("Optional. It helps us check that the setup fits. This isn’t an order.");
+  // What it is for, who sees it and how to delete it, right by the button.
+  expect(screen.getByText(DESTINATION_NOTICE)).toBeVisible();
+  // The setup is found, so nothing here is about a match any more.
+  expect(screen.queryByText("Improve your match")).toBeNull();
+  for (const [label, value] of [["Who receives it?", " Sam Rivera "], ["Their phone or email", "(555) 010-4477"], ["Delivery address", "500 Example Street, Fort Worth, TX 76102"],
+    ["When can it be delivered?", "Weekdays, 8 am to 3 pm"], ["Where exactly will it stand?", "Packing area"], ["Power outlet there?", "yes"]]) change(label, value);
+  expect(screen.getByLabelText("Narrowest door on the way in, in inches (optional)")).not.toBeRequired();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 400 }));
+  const save = async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save these details" })); }); };
+  await save();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check the phone number or email, then save again.");
+  await save();
+  expect(fetchMock.mock.calls[2][0]).toBe("/api/task-updates/destination");
+  expect(sent(2)).toEqual({ token: "local-edit", destination: { name: "Sam Rivera", contact: "(555) 010-4477", address: "500 Example Street, Fort Worth, TX 76102",
+    hours: "Weekdays, 8 am to 3 pm", spot: "Packing area", power: true, permission: DESTINATION_PERMISSION } });
+  expect(screen.getByText("Saved. You can change this here for 30 minutes.")).toBeInTheDocument();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }));
+  await save();
+  expect(screen.getByRole("alert")).toHaveTextContent("We can’t save this here anymore.");
 });
 
 it("joins the waitlist in one step and normalizes an edited description", async () => {

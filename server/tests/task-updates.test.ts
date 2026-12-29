@@ -2084,6 +2084,85 @@ it("tells staff which setup somebody asked about, and takes nothing but a setup'
   expect(await asked()).toBe("setup-clear-table");
 });
 
+const destination = { name: "Sam Rivera", contact: "(555) 010-4477", address: "500 Example Street, Fort Worth, TX 76102", hours: "Weekdays, 8 am to 3 pm",
+  spot: "Packing area, next to the second table", doorInches: 34.5, power: true, internet: false, permission: "setup-destination-v1" };
+
+it("saves where a setup would go without touching anything else, shows it to staff alone and deletes it with the request", async () => {
+  const signup = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  const token = signup.body.editToken;
+  const { id, version } = (await reviewUpdates({})).rows[0];
+  expect((await post("staff/qualify", { id, version, decision: { stage: "credible", reason: "unknown", responsibility: "unknown",
+    evidence: ["recurring", "item"] } }, "reviewer")).status).toBe(200);
+  const before = record()[1], shown = async () => (await post("staff/review", {}, "reviewer")).body.rows[0];
+  const { destination: none, ...answers } = await shown();
+  expect(none).toBeUndefined();
+  const saved = await post("destination", { token, destination });
+  expect(saved.raw).toBe(JSON.stringify({ ok: true }));
+  // Only the sealed answers changed: the staff review, any offer and the edit permission stand.
+  expect({ ...record()[1], sealed: null }).toEqual({ ...before, sealed: null });
+  expect(await shown()).toEqual({ ...answers, destination });
+  expect(JSON.stringify([...state.docs])).not.toMatch(/Rivera|010-4477|Example Street|second table/);
+  expect((await post("staff/review", {}, "company")).status).toBe(403);
+  // Neither a later edit of the job's details nor a second signup loses it, and a correction replaces it.
+  expect((await post("details", { token, details: { notes: "Two shifts" } })).status).toBe(200);
+  await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect((await shown()).destination).toEqual(destination);
+  const { doorInches, power, internet, ...least } = { ...destination, contact: "sam@example.test" };
+  expect((await post("destination", { token, destination: least })).status).toBe(200);
+  expect((await shown()).destination).toEqual(least);
+  expect((await post("withdraw-new", { token })).status).toBe(200);
+  expect(record()).toBeUndefined();
+  expect((await post("destination", { token, destination })).status).toBe(409);
+});
+
+it("takes a destination only from whoever just asked about a setup, one line a field and with its permission", async () => {
+  // A signup cannot carry one: it has its own button and its own permission.
+  expect((await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table", destination } })).status).toBe(400);
+  const plain = await post("waitlist", { request: waitlist });
+  expect((await post("destination", { token: plain.body.editToken, destination })).status).toBe(409);
+  state.docs.clear();
+  const token = (await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } })).body.editToken;
+  for (const patch of [{ name: "" }, { name: "x".repeat(101) }, { contact: "call me" }, { contact: "a@b" }, { address: "500 Example Street\nFort Worth" },
+    { address: undefined }, { address: "x".repeat(301) }, { spot: "By the door\u0000" }, { hours: "\u2028" }, { doorInches: 0 }, { doorInches: 501 }, { power: "yes" },
+    { permission: undefined }, { permission: "private-matching-wage-v1" }, { note: "more" }])
+    expect((await post("destination", { token, destination: { ...destination, ...patch } })).status, JSON.stringify(patch)).toBe(400);
+  expect((await post("destination", { token: "a".repeat(40) + "." + "b".repeat(64), destination })).status).toBe(409);
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60_000);
+  try { expect((await post("destination", { token, destination })).status).toBe(409); }
+  finally { later.mockRestore(); }
+  expect((await post("staff/review", {}, "reviewer")).body.rows[0]).not.toHaveProperty("destination");
+});
+
+it("tells the staff channel once when somebody asks about a setup, and never lets that note cost the request", async () => {
+  fakeProduction();
+  vi.stubEnv("SLACK_INBOUND_WEBHOOK_URL", "https://hooks.example.test/staff");
+  const slack = vi.mocked(sendSlackMessage).mockRejectedValueOnce(new Error("Slack is down"));
+  const signup = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table-to-tray" } });
+  expect(signup.status, signup.raw).toBe(202);
+  await vi.waitFor(() => expect(slack).toHaveBeenCalledTimes(1));
+  const [message, webhook] = slack.mock.calls[0];
+  expect(webhook).toBe("https://hooks.example.test/staff");
+  expect(message).toMatch(/^:package: Fullshift: somebody asked about a setup: Clearing a table onto a tray\. State: TX\.\nOpen it under Waitlist and requests: https?:\/\/\S+\/admin\/jobs$/);
+  // The first try failed, so it is sent again later, and only until it arrives.
+  const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const stopRecovery = startTaskUpdateRecovery();
+  try {
+    for (let pass = 0; pass < 3; pass++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(slack).toHaveBeenCalledTimes(2);
+    expect(slack.mock.calls[1][0]).toBe(message);
+    expect(record()[1]).not.toHaveProperty("noticeAt");
+  } finally { await stopRecovery(); vi.useRealTimers(); later.mockRestore(); }
+  // Nobody is told about a plain signup, or about the same one again.
+  await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table-to-tray" } });
+  await post("waitlist", { request: { ...waitlist, email: "another@example.test" } });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(slack).toHaveBeenCalledTimes(2);
+});
+
 it("rejects invalid limits, foreign requirements and unrelated permission flags", async () => {
   for (const preferences of [{ monthlyBudget: -1 }, { robotHours: 169 }, { nextStep: "book" }, { contact: true }, { fromDescription: ["payment"] }])
     expect((await post("waitlist", { request: { ...waitlist, details: { preferences } } })).status).toBe(400);

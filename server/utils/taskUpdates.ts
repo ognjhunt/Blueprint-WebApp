@@ -12,7 +12,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
-import { BARRIERS, PROGRESS_VERSION, ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, isWaitlistVersion, type UpdateRequest } from "../../client/src/lib/taskUpdates";
+import { deployableSetups } from "../../client/src/data/deployableSetups";
+import { BARRIERS, PROGRESS_VERSION, ROUNDUP_VERSION, UPDATE_VERSION, WAITLIST_VERSION, isWaitlistVersion, type Destination, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
 import { mailboxSubject } from "./betaAbuseCaps";
@@ -81,7 +82,7 @@ type RecordData = {
   // Offers and reports whose send ended without an answer. They may have arrived.
   unconfirmed?: string[];
   invitations?: Invitation[];
-  // Staff still have to be told that this request asked to meet.
+  // Staff still have to be told that this request asked about a setup, or to meet.
   noticeAt?: number; noticeTries?: number;
   milestones?: { stage: Milestone; at: number; by?: string; offer?: string }[];
   reportLinks?: ReportLink[];
@@ -266,6 +267,7 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
       lookupKey: lookupKey(r), sent: [], expires_at: new Date(now + YEAR), edit: editLease(token, now),
       ...(test ? { internalTest: true, qualification: { stage: "excluded", reason: "test",
         evidence: [], responsibility: "unknown", reviewedAt: now } } : {}),
+      ...(r.setup && productionUpdatesEnabled() ? { noticeAt: now } : {}),
       ...(paused ? {} : await welcome(ref.id, nonce, now)),
     };
     tx.set(ref, saved);
@@ -274,6 +276,7 @@ export async function joinWaitlist(r: UpdateRequest, ip: string, internalTest: b
   // The signup is safe by now, so neither the alert nor its failure can cost it.
   if (mailFull) void tellStaffMailIsFull().catch(reportFailure);
   else if (joined && !paused) await dispatch(joined.id);
+  if (joined && r.setup) void tellStaffOfRequest(joined.id).catch(reportFailure);
   return { token, limited: false as const, joined: joined && "again" in joined ? undefined : joined };
 }
 
@@ -452,6 +455,21 @@ export async function editMatch(token: string, changes: Pick<UpdateRequest, "det
   });
 }
 
+// Where the setup they asked about would go. Its own action: every other answer, the staff review and any offer stay as they are.
+export async function saveDestination(token: string, destination: Destination) {
+  const [found] = (await database().collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
+  if (!found) return false;
+  return database().runTransaction(async tx => {
+    const row = (await tx.get(found.ref)).data() as RecordData | undefined;
+    if (!active(row) || !row.edit || row.edit.until <= Date.now() || !same(row.edit.hash, digest(token))) return false;
+    const request = await unseal(found.id, row);
+    if (!request.setup || await isEmailSuppressed(request.email, "optional_updates", tx)) return false;
+    tx.update(found.ref, { sealed: await encryptBoundFieldValue(JSON.stringify(storedRequest.parse({ ...request, destination })),
+      collection + "/" + found.id) });
+    return true;
+  });
+}
+
 export async function stopUpdate(token: string) {
   const id = token.split(".")[0], store = database();
   const ref = store.collection(collection).doc(id);
@@ -591,11 +609,11 @@ export async function reviewUpdates(filters: DemandFilters & { kind?: string; st
     if (!active(row)) continue;
     const request = await readable(doc.id, row);
     if (!request) continue;
-    const { kind, state, city, criterion, task, source, email, requirements, context, details, setup } = request;
+    const { kind, state, city, criterion, task, source, email, requirements, context, details, setup, destination } = request;
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if (fitsDemand(request, filters) && (!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, email, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details, setup,
+      rows.push({ id: doc.id, email, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details, setup, destination,
         ...(row.internalTest ? { internalTest: true } : {}),
         ...(row.version !== WAITLIST_VERSION ? { matchesOnly: true as const } : {}),
         ...(row.status === "verified" ? { verifiedAt: row.verifiedAt }
@@ -612,7 +630,7 @@ export async function reviewUpdates(filters: DemandFilters & { kind?: string; st
 export async function candidatesFor(change: Change, cursor?: string) {
   const page = await reviewUpdates({ cursor });
   const rows: typeof page.rows = [];
-  for (const row of page.rows) if (!row.queued && await reviewChange(row.id, change)) rows.push({ ...row, email: undefined });
+  for (const row of page.rows) if (!row.queued && await reviewChange(row.id, change)) rows.push({ ...row, email: undefined, destination: undefined });
   return { rows, cursor: page.cursor };
 }
 
@@ -1042,7 +1060,8 @@ export async function requestIntro(token: string, version: string) {
   return asked;
 }
 
-// To the staff channel only. The reference, the company and the staff page: nothing the customer wrote or is.
+// To the staff channel only, with the staff page: a setup and the state, or the reference and the company to meet.
+// Nothing the customer wrote or is.
 const NOTICE_TRIES = 8;
 async function tellStaffOfRequest(id: string) {
   const store = database(), ref = store.collection(collection).doc(id);
@@ -1052,8 +1071,11 @@ async function tellStaffOfRequest(id: string) {
     const tries = (row.noticeTries ?? 0) + 1;
     const asked = askedOf(row);
     const company = asked && JSON.parse(await decryptBoundFieldValue(asked.sealed, collection + "/" + id + "/invitation")).company;
+    const { setup, state } = row.milestones?.length ? {} as Partial<UpdateRequest> : await unseal(id, row);
     // The claim doubles as the wait before the next try.
     tx.update(ref, { noticeAt: Date.now() + 5 * 60_000 * 2 ** (tries - 1), noticeTries: tries });
+    if (setup) return { tries, text: `:package: Fullshift: somebody asked about a setup: ${deployableSetups.find(s => s.id === setup)?.title ?? "one no longer listed"}. `
+      + `State: ${state ?? "not given"}.\nOpen it under Waitlist and requests: ${appOrigin()}/admin/jobs` };
     return { tries, text: `:handshake: Fullshift: waitlist request ${reference(row.nonce)} asked to meet ${company ?? "a company"}.\n`
       + `Open it under Waitlist and requests, Meetings: ${appOrigin()}/admin/jobs` };
   });
@@ -1061,7 +1083,7 @@ async function tellStaffOfRequest(id: string) {
   const webhook = process.env.SLACK_INBOUND_WEBHOOK_URL?.trim() || process.env.SLACK_WEBHOOK_URL?.trim();
   const { sent } = await sendSlackMessage(claim.text, webhook);
   if (!sent && claim.tries < NOTICE_TRIES) return;
-  if (!sent) logger.error({ event: "meeting_request_notice_failed", id }, "A request to meet did not reach the staff channel");
+  if (!sent) logger.error({ event: "meeting_request_notice_failed", id }, "A staff notice about a request did not reach the staff channel");
   await store.runTransaction(async tx => {
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!row) return;

@@ -263,6 +263,18 @@ Use generic example links. Keep personal data out of links, logs and external AI
 
 The welcome email gives a reference for replies. It does not ask for a role or city. That reference grants no access. The sender chooses whether to identify themselves. A reply alone does not establish a qualified facility.
 
+## Where a setup would go
+
+When the answer shows a setup and somebody has pressed **Ask about this setup**, the page asks one more, optional question: **Where would it go?** It takes the name of the person who receives it, their phone or email, the delivery address, when deliveries are accepted, the exact spot, the narrowest door in inches, and whether there is a power outlet and internet there. The other written answers turn a phone number or street address away. These fields are the one exception, so they have their own permission, `setup-destination-v1`, saved with the answers. The notice above the button reads
+
+> When you save, Fullshift staff can see these details and use them to check that the setup fits and can be delivered. We don’t pass them to the makers or to any other company. We keep them with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.
+
+It is not an order. The site buys from the makers itself and no payment goes through Fullshift.
+
+`POST /api/task-updates/destination` saves it inside the same encrypted request, under the tab's 30-minute edit permission, and only for a request that asked about a setup. A signup cannot carry it. Saving again replaces it. It changes no other answer, no staff review and no offer. Only signed-in staff see it, with the request in the review list. It stays out of the change search, emails, Slack, analytics, logs and AI providers. It is deleted with the request: by the stop code, by **Delete this new request**, or when the request expires. The saved request shown for a stop code does not include it.
+
+When somebody asks about a setup, the staff channel gets one Slack note with the setup's title, the state if given and a link to the staff page. It holds no email, name, task or other answer. A note that fails is tried again and never affects the request.
+
 ## Optional job progress
 
 > Also tell me about progress on this job before there’s a match. Up to once a month.

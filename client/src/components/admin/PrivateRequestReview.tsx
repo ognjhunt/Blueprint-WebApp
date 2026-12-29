@@ -9,7 +9,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "@/lib/pilotOffers";
-import { BARRIERS, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
+import { BARRIERS, type Criterion, type Destination, type UpdateTask } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
 import { deployableSetups } from "@/data/deployableSetups";
 
@@ -23,6 +23,7 @@ type Row = UpdateTask & {
   city?: string;
   criterion?: Criterion;
   setup?: string;
+  destination?: Destination;
   verifiedAt?: number;
   waitlistedAt?: number;
   welcomeFailed?: boolean;
@@ -49,6 +50,8 @@ function requestDate({ waitlistedAt, verifiedAt }: Row) {
   if (at === undefined) return label;
   return label + " " + new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
+
+const yesNo = (answer?: boolean) => answer === undefined ? undefined : answer ? "Yes" : "No";
 
 const filterChoices = (labels: Record<string, string>) => Object.entries(labels).map(([key, name]) =>
   <option key={key} value={key}>{name}</option>);
@@ -204,6 +207,14 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
         {row.matchesOnly && <p>Agreed to match emails only. Don’t send questions or progress updates.</p>}
         {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}
         {row.setup && <p>Asked about a setup · {deployableSetups.find(s => s.id === row.setup)?.title ?? row.setup}</p>}
+        {row.destination && <div><strong>Where it would go</strong>
+          {([["Receives it", row.destination.name], ["Phone or email", row.destination.contact], ["Delivery address", row.destination.address],
+            ["Deliveries accepted", row.destination.hours], ["Exact spot", row.destination.spot],
+            ["Narrowest door", row.destination.doorInches && `${row.destination.doorInches} inches`],
+            ["Power outlet there", yesNo(row.destination.power)], ["Internet there", yesNo(row.destination.internet)]] as const)
+            .map(([label, answer]) => <p key={label}>{label} · {answer || "Not answered"}</p>)}
+          <p>Only to check that the setup fits and can be delivered. Not an order, and not for a maker or another company.</p>
+        </div>}
         <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
         {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}
         {row.criterion?.barrier === "price" && row.criterion.setupMaximum &&
