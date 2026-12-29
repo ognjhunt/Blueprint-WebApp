@@ -65,14 +65,21 @@ export function RobotEconomics({
   value: e,
   onChange,
   availableWeekly,
+  localOnly = false,
+  range,
 }: {
   availableWeekly?: number;
+  localOnly?: boolean;
+  /** Listed hardware plus the published low/high allowances for the paired tray station. */
+  range?: readonly [number, number];
   value: Economics;
   onChange: (value: Economics) => void;
 }) {
   const [hasQuote, quoteReady] = useState(false);
   const [installed, quote] = useState<number | null>(null);
-  const error = costError(e);
+  const error = costError(e) || (range && e.activeHours !== null && e.activeHours > 4 * 31
+    ? "This setup is limited to four hours a day. Even a 31-day month allows only 124 hours."
+    : undefined);
   const estimate = businessCase(e, hasQuote && installed && installed <= 1e9 ? installed : undefined);
   const amount = (
     key: keyof Economics,
@@ -83,7 +90,8 @@ export function RobotEconomics({
   const remaining = estimate.labor !== null && estimate.avoided !== null ? estimate.labor - estimate.avoided : null;
   const needs = estimate.breakEvenHours;
   const available = availableWeekly ? Math.round(((availableWeekly * 52) / 12) * 100) / 100 : null;
-  const exampleHours = available ?? 160;
+  const useAvailability = available !== null && (!range || available <= 80);
+  const exampleHours = useAvailability ? available : range ? 80 : 160;
   const exampleMonthly = e.management === null ? null : exampleHours * activeRate + e.management;
   const totalCost = remaining !== null && estimate.recurring !== null ? remaining + estimate.recurring : null;
   return (
@@ -92,8 +100,8 @@ export function RobotEconomics({
         Would it pay for itself?
       </h2>
       <p>
-        Compare one month of labor with a managed robot. Leave unknowns blank. Numbers stay here unless you choose to
-        share them.
+        Compare one month of labor with a managed robot. Leave unknowns blank.{" "}
+        {localOnly ? "These figures stay in this browser." : "Numbers stay here unless you choose to share them."}
       </p>
       <div className="fr-rate">
         <strong>{money(activeRate)} per active hour</strong>
@@ -103,7 +111,7 @@ export function RobotEconomics({
         </p>
         {e.activeHours === null && exampleMonthly !== null && !error && (
           <p>
-            {available ? "If the robot worked every available hour" : "For example"}, {exampleHours} active hours would
+            {useAvailability ? "If the robot worked every available hour" : range ? "For example, over 20 four-hour days" : "For example"}, {exampleHours} active hours would
             cost {money(exampleHours * activeRate)} for AI. With {money(e.management)} management, that’s{" "}
             <b>{money(exampleMonthly)} a month</b> before equipment and upkeep.
           </p>
@@ -197,6 +205,19 @@ export function RobotEconomics({
                 ? "Add your current and avoidable paid hours and target months to see the equipment limit."
                 : "Your equipment limit depends on paid hours saved, actual robot time and upkeep."}
             </p>
+          )}
+          {range && !hasQuote && (
+            <div className="fr-rate">
+              <strong>Equipment and setup estimate · {money(range[0])}–{money(range[1])}</strong>
+              <p>Includes the items below and estimated delivery and installation costs. Add a computer, camera stand and any financing costs.</p>
+              {estimate.monthly !== null && estimate.monthly > 0 && (
+                <p>
+                  At {money(estimate.monthly)} saved per month, recovering just this amount takes{" "}
+                  <strong>{paybackMonths(range[0] / estimate.monthly)}–{paybackMonths(range[1] / estimate.monthly)} months</strong>.
+                  Your full cost will take longer to recover.
+                </p>
+              )}
+            </div>
           )}
           {needs !== null && (
             <p>

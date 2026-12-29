@@ -1172,6 +1172,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const updateTask = updateFor(assessment, kind,
     !suggested ? "self" : suggested.words === privateWords && suggested.kind === kind ? "accepted" : "edited");
   const inlineTask = showPostChoice && reviewWords && ready ? updateTask : null;
+  // An explicit shared example link still includes the source and its opt-in.
+  // A visitor previewing a starter on the home page has made no such choice.
+  const linkedExample = !canPost && fromLink && !compact && !checking && !editingJob && !review
+    && !!inlineTask && isUntouchedExample(reviewWords ?? "");
   const source = ready && !pending && reviewWords ? updateTask.source : null;
   useEffect(() => {
     if (storageKey && source) rememberCheck(storageKey, draftId, { priority, answer: choice }, source,
@@ -2141,6 +2145,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               if (!taskEmpty) {
                 measure("check_clicked");
                 measure("example_preview");
+                setFromLink(false);
                 return setExampleChecked(true);
               }
               setTaskError(HERO_EMPTY_PRESS_PHONE);
@@ -2149,7 +2154,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           </div>}
           {canPost && match && review?.outlook && !assessment.limit?.exceeds && (directUpdates || headline) &&
             <p className="dj-outlook"><strong>{headline ? "We think that could change soon." : "What’s changing?"}</strong> {review.outlook}</p>}
-          {setup ? <SetupVideo match={setup} /> : canPost && !directUpdates && relatedDemo}
+          {canPost && (setup ? <SetupVideo match={setup} /> : !directUpdates && relatedDemo)}
+          {linkedExample && evidence}
           {canPost && (!directUpdates || assessment.limit?.exceeds) && goals}
           {canPost && !checking && !needsTask && !returning && !taskEmpty && !compact && !editingJob && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts} compact={compact}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
@@ -2277,7 +2283,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </SteadySection>}
         </fieldset>
         </form>
-        {(canPost || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
+        {(canPost || linkedExample || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
+          {publishedResult && review && (setup
+            ? <SetupVideo match={setup} compare={range => <PublishedEconomics key={revision} advice={review} range={range} />} />
+            : <PublishedEconomics key={revision} advice={review} />)}
           {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
@@ -2297,7 +2306,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
               } : undefined} />
           </div>
-          {publishedResult && review && <PublishedEconomics key={revision} advice={review} />}
           {/* The example’s main action stays focused on checking the visitor’s own job. */}
           {exampleResult && offerView}
           {/* The parcel clip does not illustrate sorting returns. */}
@@ -2326,7 +2334,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             {relevant && report.current && report.example && <details className="dj-describe-more">
               <summary>See the research</summary>{evidence}
             </details>}
-          </> : comparison}
+          </> : canPost && comparison}
         </div>}
         {canPost && showPostChoice && !checking && !editingJob && !needsTask && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" data-measure-target="post_job" onClick={() => {

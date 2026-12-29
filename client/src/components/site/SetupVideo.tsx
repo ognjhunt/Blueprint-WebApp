@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { workLabels, type PublicRun, type Work, type RunClip } from "@/lib/managedContract";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { setupForJob } from "@/data/deployableSetups";
@@ -18,9 +18,13 @@ const EXTRA_USD = [2000, 5000] as const;
  * right after (`setup` on TaskUpdates). The words around the list are true of the one setup listed today: a setup with other
  * arms or another box needs its own. `preload="none"`: nothing is asked of the publisher until the visitor presses play.
  */
-export function SetupVideo({ match }: { match: NonNullable<ReturnType<typeof setupForJob>> }) {
+export function SetupVideo({ match, compare }: {
+  match: NonNullable<ReturnType<typeof setupForJob>>;
+  compare?: (range: readonly [number, number]) => ReactNode;
+}) {
   const { setup, tests } = match;
   const sum = (items: typeof setup.equipment) => items.reduce((total, item) => total + item.listUsd * (item.count ?? 1), 0);
+  const total = sum(setup.equipment);
   // The oldest day an amount was seen, so the date is true of every line.
   const seen = setup.equipment.map(item => item.seen).sort()[0];
   const of = (part?: "guard" | "spare") => setup.equipment.filter(item => item.part === part);
@@ -44,8 +48,10 @@ export function SetupVideo({ match }: { match: NonNullable<ReturnType<typeof set
         <a href={test.href} target="_blank" rel="noopener noreferrer">See the test<ArrowUpRight aria-hidden="true" size={15} /></a>
       </figcaption>
     </figure>)}
+    {setup.id === "setup-clear-table-to-tray" && <p>Someone reset the table between attempts. Include that time in the labor you’ll still need.</p>}
+    {compare?.([total + EXTRA_USD[0], total + EXTRA_USD[1]])}
     <h2 id="setup-title">Want this setup?</h2>
-    <p>You buy it straight from the makers and their shops. No payment goes through Fullshift.</p>
+    <p>For equipment, you pay the suppliers directly. Fullshift bills its service separately.</p>
     <p>Plan for up to four hours a day with light items, about half a pound each. That’s our own starting limit. The maker warns against heavy daily use of these arms.</p>
     <h3>What to buy</h3>
     <p>The equipment in the video:</p>
@@ -55,8 +61,8 @@ export function SetupVideo({ match }: { match: NonNullable<ReturnType<typeof set
       {folded("The closed box, its lock and its buttons", of("guard"))}
       {folded("Spare parts, so one broken piece doesn’t stop the work", of("spare"))}
     </div>
-    <p className="dj-buy-total"><strong>Total</strong> <strong>{amount(sum(setup.equipment))}</strong></p>
-    <p>Spread over 36 months, that’s about {usd(sum(setup.equipment) / 36)} a month before interest.</p>
+    <p className="dj-buy-total"><strong>Total</strong> <strong>{amount(total)}</strong></p>
+    <p>Spread over 36 months, that’s about {usd(total / 36)} a month before interest.</p>
     <p><strong>Not in this total:</strong> sales tax, shipping, putting the box together, small parts and wiring, and an installer. Our own rough estimate for these is {usd(EXTRA_USD[0])} to {usd(EXTRA_USD[1])} more.</p>
     <p>You also need a small computer and a stand for the top camera. We have no confirmed amount for them. The arms don’t come with the software that does this job, so ask us about it before you order.</p>
     <p className="dj-buy-notes">The amounts in the list are the sellers’ own, seen on {longDate(seen)}. They can change.</p>

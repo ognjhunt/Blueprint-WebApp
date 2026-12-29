@@ -104,7 +104,7 @@ it("adds up the sellers' amounts, dates them by the oldest one and takes no orde
   expect(container).toHaveTextContent("Spread over 36 months, that’s about $83 a month before interest.");
   expect(container).toHaveTextContent("Not in this total: sales tax, shipping, putting the box together, small parts and wiring, and an installer. Our own rough estimate for these is $2,000 to $5,000 more.");
   expect(container).toHaveTextContent("The amounts in the list are the sellers’ own, seen on December 20, 2026. They can change.");
-  expect(container).toHaveTextContent("No payment goes through Fullshift.");
+  expect(container).toHaveTextContent("For equipment, you pay the suppliers directly. Fullshift bills its service separately.");
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByRole("spinbutton")).toBeNull();
 });

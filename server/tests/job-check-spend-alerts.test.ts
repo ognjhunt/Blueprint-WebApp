@@ -17,7 +17,7 @@ vi.mock("../utils/jobCheckArchive", () => ({ beginJobCheck: () => ({ id: "check"
 vi.mock("../utils/jobCheckVideo", () => ({ JobCheckVideoRefused: class extends Error {}, admitJobCheckVideoTry: vi.fn(),
   claimJobCheckVideo: vi.fn(), deleteJobCheckVideo: vi.fn(), jobCheckVideoReading: vi.fn(), jobCheckVideoStatus: vi.fn(), storeJobCheckVideo: vi.fn() }));
 vi.mock("../utils/measurement", () => ({ checkAttribution: () => null, recordOutcome: vi.fn() }));
-vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true }));
+vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => true, managedIntakeEnabled: () => false }));
 vi.mock("../utils/openaiApiHost", () => ({ getUsableOpenAiApiKey: () => "test-key", OPENAI_API_BASE_URL: "http://unused" }));
 
 const { default: router } = await import("../routes/job-advice");

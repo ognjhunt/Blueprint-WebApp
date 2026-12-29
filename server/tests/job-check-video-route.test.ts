@@ -13,12 +13,14 @@ import { JobCheckVideoRefused, admitJobCheckVideoTry, claimJobCheckVideo, delete
 
 const outcomes = vi.hoisted(() => ({ recordOutcome: vi.fn(), checkAttribution: vi.fn() }));
 vi.mock("../utils/measurement", () => outcomes);
-const runtime = vi.hoisted(() => ({ production: true }));
+const runtime = vi.hoisted(() => ({ production: true, managed: false }));
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore, storageAdmin: null,
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock("../utils/taskUpdateRuntime", () => ({ productionUpdatesEnabled: () => runtime.production }));
+vi.mock("../utils/taskUpdateRuntime", () => ({
+  productionUpdatesEnabled: () => runtime.production, managedIntakeEnabled: () => runtime.managed,
+}));
 vi.mock("../utils/jobCheckVideo", async importOriginal => ({
   ...(await importOriginal<typeof import("../utils/jobCheckVideo")>()),
   admitJobCheckVideoTry: vi.fn(), storeJobCheckVideo: vi.fn(), deleteJobCheckVideo: vi.fn(), jobCheckVideoStatus: vi.fn(), jobCheckVideoReading: vi.fn(), claimJobCheckVideo: vi.fn(),
@@ -50,6 +52,7 @@ beforeEach(() => {
   outcomes.recordOutcome.mockClear();
   state.docs.clear();
   runtime.production = true;
+  runtime.managed = false;
   vi.mocked(admitJobCheckVideoTry).mockReset().mockResolvedValue(undefined);
   vi.mocked(storeJobCheckVideo).mockReset().mockResolvedValue({ id: VIDEO, done: Promise.resolve() });
   vi.mocked(jobCheckVideoStatus).mockReset().mockResolvedValue(null);
@@ -187,6 +190,7 @@ it("runs the check with what the video shows, keeps the video with the check, an
 
       const withVideo = await check(VIDEO);
       expect(withVideo.status).toBe(200);
+      expect(await withVideo.json()).not.toHaveProperty("managedReview");
       // The answer says the video was used, so the page never claims it for an answer made without it.
       expect(withVideo.headers.get("x-job-check-video")).toBe("used");
       const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
@@ -194,7 +198,9 @@ it("runs the check with what the video shows, keeps the video with the check, an
       expect(claimJobCheckVideo).toHaveBeenCalledWith(VIDEO);
 
       // A video that was not read, or an id that is not one, leaves the check exactly as it is without a video.
+      runtime.managed = true;
       const unread = await check("00000000-0000-4000-8000-000000000000");
+      expect(await unread.json()).toHaveProperty("managedReview", true);
       expect(unread.status).toBe(200);
       expect(unread.headers.get("x-job-check-video")).toBeNull();
       expect((await check("not-an-id")).status).toBe(200);

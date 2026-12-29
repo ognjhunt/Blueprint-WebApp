@@ -270,7 +270,7 @@ function Request({
             </p>
             <p>
               Your checked task details, work target, email{city.trim() ? " and city" : ""}
-              {share ? " and the calculator inputs above" : ""}. The video and equipment quote stay out of this request.
+              {share ? " and the calculator inputs" : ""}. The video and equipment quote stay out of this request.
             </p>
           </details>
           <label className="fr-field">
@@ -361,23 +361,23 @@ function Request({
   );
 }
 
-// The agent suggests facts. A current, server-checked configuration is the only
-// way onto the positive path. Keep a previous answer off screen as soon as any
-// condition changes, even before an in-flight lookup finishes.
 // The local comparison is also useful before private Office intake opens.
 // No input from this calculator is ever attached to a published setup inquiry.
-export function PublishedEconomics({ advice }: { advice: JobAdvice }) {
+export function PublishedEconomics({ advice, range }: { advice: JobAdvice; range?: readonly [number, number] }) {
   const [prices, costs] = useState(() => firstNumbers(advice));
   return (
-    <details className="dj-describe-more">
+    <details className="dj-describe-more fr-published">
       <summary>Compare labor and robot costs</summary>
       <div className="fr-result">
-        <RobotEconomics value={prices} onChange={costs} availableWeekly={advice.preferences?.robotHours} />
+        <RobotEconomics localOnly range={range} value={prices} onChange={costs} availableWeekly={advice.preferences?.robotHours} />
       </div>
     </details>
   );
 }
 
+// The agent suggests facts. A current, server-checked configuration is the only
+// way onto the positive path. Keep a previous answer off screen as soon as any
+// condition changes, even before an in-flight lookup finishes.
 export function FirstRobotResult({
   task,
   advice,

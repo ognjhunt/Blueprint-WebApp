@@ -25,6 +25,13 @@
   color: var(--site-link);
   text-underline-offset: 3px;
 }
+.fr-published {
+  margin: 10px 0 24px;
+}
+.fr-published .fr-section {
+  padding: 0 0 20px;
+  border-top: 0;
+}
 .fr-result h2 {
   font-size: 23px;
   line-height: 1.24;

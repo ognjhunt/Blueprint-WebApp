@@ -214,6 +214,16 @@ for (const width of [390, 1280])
     await page.getByText("Compare labor and robot costs").click();
     await page.getByLabel("Hours the robot would work").fill("65");
     await expect(page.getByText("$3 per active hour", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Equipment and setup estimate/)).toContainText("$13,016.50–$16,016.50");
+    await page.getByLabel("Paid team hours today").fill("100");
+    await page.getByLabel("Labor cost per hour").fill("25");
+    await page.getByLabel("Paid hours you’d actually save").fill("60");
+    await page.getByLabel("Upkeep and other costs").fill("5");
+    await expect(page.getByText("13.1–16.1 months", { exact: true })).toBeVisible();
+    await page.getByLabel("Hours the robot would work").fill("125");
+    await expect(page.getByText(/31-day month/)).toBeVisible();
+    await expect(page.getByText("13.1–16.1 months", { exact: true })).toHaveCount(0);
+    await page.getByLabel("Hours the robot would work").fill("65");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(writes).toEqual([]);
     if (process.env.FULLSHIFT_UI_PROOF)
