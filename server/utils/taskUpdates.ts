@@ -591,11 +591,11 @@ export async function reviewUpdates(filters: DemandFilters & { kind?: string; st
     if (!active(row)) continue;
     const request = await readable(doc.id, row);
     if (!request) continue;
-    const { kind, state, city, criterion, task, source, email, requirements, context, details } = request;
+    const { kind, state, city, criterion, task, source, email, requirements, context, details, setup } = request;
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if (fitsDemand(request, filters) && (!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, email, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details,
+      rows.push({ id: doc.id, email, version: reviewVersion(row), qualification: row.qualification ?? undefined, kind, task, state, city, criterion, source, requirements, context, details, setup,
         ...(row.internalTest ? { internalTest: true } : {}),
         ...(row.version !== WAITLIST_VERSION ? { matchesOnly: true as const } : {}),
         ...(row.status === "verified" ? { verifiedAt: row.verifiedAt }

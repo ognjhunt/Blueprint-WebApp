@@ -1,4 +1,5 @@
 import { preferenceLines, type Preferences } from "./deploymentPreferences";
+import { BARRIERS, type Criterion } from "./taskUpdates";
 
 // The email request is independent of posting. These fields are for private
 // matching only, never public job fields or input to the assessment model.
@@ -36,6 +37,20 @@ export type MatchDetails = {
 export function formatLimit(value: number) {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD",
     minimumFractionDigits: value >= 10 && Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 20 });
+}
+
+/** What the customer asked to hear about, in their words. */
+export function savedCondition(c: Criterion): string {
+  if (c.barrier === "price") {
+    return [
+      c.maximum && `${BARRIERS.price} · up to ${formatLimit(c.maximum.value)} ${c.maximum.unit === "usd_item" ? "a completed item" : "a robot-hour"}`,
+      c.minimum && `At least ${c.minimum.value} good units an hour`,
+      c.setupMaximum && `Setup up to ${formatLimit(c.setupMaximum)}`,
+    ].filter(Boolean).join(" · ") || BARRIERS.price;
+  }
+  if (c.barrier === "pace" && c.minimum) return `At least ${c.minimum.value} good units an hour`;
+  if (c.barrier === "step" && c.step) return `Proof it handles this step · ${c.step}`;
+  return BARRIERS[c.barrier];
 }
 
 // Use the same summary for the manager and the staff member checking an offer.

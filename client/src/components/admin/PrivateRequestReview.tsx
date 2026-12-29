@@ -11,6 +11,7 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "@/lib/pilotOffers";
 import { BARRIERS, type Criterion, type UpdateTask } from "@/lib/taskUpdates";
 import { detailLines, formatLimit, type MatchDetails } from "@/lib/matchDetails";
+import { deployableSetups } from "@/data/deployableSetups";
 
 type Row = UpdateTask & {
   id: string;
@@ -21,6 +22,7 @@ type Row = UpdateTask & {
   state?: string;
   city?: string;
   criterion?: Criterion;
+  setup?: string;
   verifiedAt?: number;
   waitlistedAt?: number;
   welcomeFailed?: boolean;
@@ -201,6 +203,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
         {row.email && <p>Email · {row.email}{row.waitlistedAt !== undefined && " · Not confirmed"}</p>}
         {row.matchesOnly && <p>Agreed to match emails only. Don’t send questions or progress updates.</p>}
         {row.qualification?.facility && <p>Facility code · <code>{row.qualification.facility}</code></p>}
+        {row.setup && <p>Asked about a setup · {deployableSetups.find(s => s.id === row.setup)?.title ?? row.setup}</p>}
         <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
         {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}
         {row.criterion?.barrier === "price" && row.criterion.setupMaximum &&

@@ -15,6 +15,7 @@ import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { LineIcon } from "./BenchArt";
+import { savedCondition } from "@/lib/matchDetails";
 import { MatchFields, matchingFields, openInvalidSections, type Watch } from "./MatchFields";
 import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, SETUP_BUTTON, SETUP_INVITE, SETUP_LINE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
@@ -45,8 +46,8 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 
 type TaskUpdatesProps = {
   emailToggle?: "example" | "offers" | "match";
-  /** The answer is "yes" and shows a setup we can deploy, so nothing here may say we are still looking for one. */
-  setup?: boolean;
+  /** The answer is "yes" and shows this setup, so nothing here may say we are still looking for one. */
+  setup?: string;
   preferences?: Preferences;
   invitation?: { match: string; benefit?: string; clause?: string };
   route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean;
@@ -179,7 +180,9 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
     const request: UpdateRequest = { kind: task.kind, task: brief.trim().replace(/\s+/g, " "), source,
       ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
       email, ...(jobCity ? { city: jobCity } : {}), ...(fields.has("progress") ? { progress: PROGRESS_VERSION } : {}), ...(fields.has("roundup") ? { roundup: ROUNDUP_VERSION } : {}), ...(area ? { state: area } : {}),
-      ...(watch ? matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields), ...(answers ? { details: { preferences: answers } } : {}) }), consent: WAITLIST_VERSION };
+      ...(setup ? { setup } : {}),
+      // With a setup the match questions are not on the page, so their empty answers must not replace what was read from the job.
+      ...(watch ? setup ? suggested ? { criterion: suggested } : {} : matchingFields(fields, watch, suggested) : { criterion: answer(barrier, fields), ...(answers ? { details: { preferences: answers } } : {}) }), consent: WAITLIST_VERSION };
     inFlight.current = true;
     setBusy(true);
     bind();
@@ -314,6 +317,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
         <p>Use a private inbox. Anyone with the edit link in your email can read and change your answers.</p>
         <p>Progress reports and the monthly roundup are optional. Use your stop code to turn either off separately.</p>
         {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
+        {setup && watch && (area || suggested) && <p>From your description: {[US_STATE_NAMES[area], suggested && savedCondition(suggested)].filter(Boolean).join(" · ")}</p>}
         <p>We save your email, task, its source, optional answers (including job site city and role), any equipment preferences and limits shown, and consent. Leave names, street addresses and pay out of written answers. No job will be posted.</p>
         <p>We keep your request for up to a year. To delete it sooner, use your stop code if you have one or contact privacy@tryblueprint.io. We keep separate records to prevent abuse and honor unsubscribes.</p>
       </details>
@@ -361,7 +365,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
           {!compact && taskFields}
           {setup ? <p>{SETUP_LINE}</p> : (watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
           {watch && compact && !setup && interest}
-          {pendingDetails && <small className="dj-interest-note" data-measure-ignore="">
+          {pendingDetails && !(setup && watch) && <small className="dj-interest-note" data-measure-ignore="">
             We’ll save suggested details with your request. Review them under {watch ? "Improve your match" : compact ? "Edit job details" : "your optional details"}.
           </small>}
           <div className="dj-update-address">

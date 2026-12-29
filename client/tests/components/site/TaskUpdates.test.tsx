@@ -41,6 +41,16 @@ async function send() {
   await act(async () => { fireEvent.submit(screen.getByLabelText("Work email").closest("form")!); });
 }
 
+it("asks about one setup, and keeps the state and limits read from the job although their fields are not shown", async () => {
+  const suggested = { barrier: "price", maximum: { value: 18, unit: "usd_robot_hour" }, minimum: { value: 90, unit: "good_units_hour" } } as const;
+  render(<TaskUpdates task={job} compact setup="setup-fixture" initialState="TX" suggested={suggested} watch={{ clarify: vi.fn(), pay: 25 }} />);
+  expect(screen.queryByLabelText("How are you involved in this job?")).toBeNull();
+  expect(screen.getByText("From your description: Texas · Lower price · up to $18 a robot-hour · At least 90 good units an hour")).toBeInTheDocument();
+  email();
+  await send();
+  expect(sent()).toEqual({ request: { ...job, email: "me@fixture.example", state: "TX", criterion: suggested, setup: "setup-fixture", consent: WAITLIST_VERSION } });
+});
+
 it("joins the waitlist in one step and normalizes an edited description", async () => {
   form();
   fireEvent.click(screen.getByRole("button", { name: "Edit update description" }));

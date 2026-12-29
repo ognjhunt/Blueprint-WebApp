@@ -55,6 +55,8 @@ function fields(task: Words, answer: Words) {
     source: z.enum(["accepted", "edited", "self"]), consent: z.enum([UPDATE_VERSION, ...WAITLIST_VERSIONS]),
     progress: z.literal(PROGRESS_VERSION).optional(),
     roundup: z.literal(ROUNDUP_VERSION).optional(),
+    // Only its form is checked: a setup can leave the list while a page is open, or while a request is kept.
+    setup: z.string().max(80).regex(/^setup-[a-z0-9]+(-[a-z0-9]+)*$/).optional(),
     criterion: z.discriminatedUnion("barrier", [
       z.object({ barrier: z.literal("price"), setupMaximum: amount.optional(), minimum, maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
       z.object({ barrier: z.literal("pace"), minimum }).strict(),

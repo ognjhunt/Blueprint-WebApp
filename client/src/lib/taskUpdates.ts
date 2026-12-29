@@ -76,5 +76,7 @@ export type UpdateRequest = UpdateTask & {
   details?: import("./matchDetails").MatchDetails;
   progress?: typeof PROGRESS_VERSION;
   roundup?: typeof ROUNDUP_VERSION;
+  /** The id of the setup shown with the "yes" when they asked about it (`deployableSetups.ts`). */
+  setup?: string;
   email: string; state?: string; city?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION | typeof WAITLIST_VERSIONS[number];
 };

@@ -2071,6 +2071,19 @@ it("keeps private deployment answers encrypted, editable and filterable by staff
   expect(await lookup({ answeredOnly: true })).toHaveLength(1);
 });
 
+it("tells staff which setup somebody asked about, and takes nothing but a setup's id", async () => {
+  for (const setup of ["", "tray", "setup-", "setup-<b>", "setup-Tray", "setup-" + "a".repeat(80), 7])
+    expect((await post("waitlist", { request: { ...waitlist, setup } })).status, String(setup)).toBe(400);
+  const signup = await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
+  expect(signup.status, signup.raw).toBe(202);
+  expect(JSON.stringify(record()[1])).not.toContain("setup-clear-table");
+  const asked = async () => (await post("staff/review", {}, "reviewer")).body.rows[0].setup;
+  expect(await asked()).toBe("setup-clear-table");
+  // Changing the details later must not lose it.
+  expect((await post("details", { token: signup.body.editToken, details: { notes: "Two shifts" } })).status).toBe(200);
+  expect(await asked()).toBe("setup-clear-table");
+});
+
 it("rejects invalid limits, foreign requirements and unrelated permission flags", async () => {
   for (const preferences of [{ monthlyBudget: -1 }, { robotHours: 169 }, { nextStep: "book" }, { contact: true }, { fromDescription: ["payment"] }])
     expect((await post("waitlist", { request: { ...waitlist, details: { preferences } } })).status).toBe(400);

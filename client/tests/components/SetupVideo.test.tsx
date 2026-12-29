@@ -78,7 +78,7 @@ it("shows the clips with their source, then the equipment", () => {
 
 it("asks about the setup and stops saying we are still looking for a match", () => {
   const task = { kind: "other", task: "Stack the bowls", source: "typed" } as unknown as UpdateTask;
-  const { container } = render(<TaskUpdates compact setup task={task} initialState="TX" watch={{} as never} />);
+  const { container } = render(<TaskUpdates compact setup={setup.id} task={task} initialState="TX" watch={{} as never} />);
   expect(screen.getByRole("heading", { name: "Talk to us about it" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Ask about this setup" })).toBeVisible();
   expect(container).toHaveTextContent("we’ll write to you about this setup");
