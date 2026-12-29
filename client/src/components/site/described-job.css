@@ -552,13 +552,6 @@
 .dj-result-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: clamp(16px, 3vw, 28px); }
 .dj-result-nav .bare-back { margin: 0; }
 .dj-example-label { color: var(--site-muted); font-size: 14px; font-weight: 700; }
-.dj-result-edit, .dj-result-secondary {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  background: none; border: 0; padding: 0; min-height: 44px; color: var(--site-ink); cursor: pointer;
-  font: inherit; font-size: 15px; font-weight: 650;
-}
-.dj-result-edit:hover, .dj-result-secondary:hover { text-decoration: underline; text-underline-offset: 4px; }
-.dj-result-nav .bench-ic, .dj-result-button .bench-ic, .dj-result-secondary .bench-ic { width: 18px; height: 18px; flex: none; }
 .bare-screen.dj-post.dj-result h1 { font-size: clamp(34px, 5vw, 52px); letter-spacing: -.045em; line-height: 1.08; }
 .dj-result .dj-post-side .dj-result-source { margin: 14px 0 0; color: var(--site-muted); font-size: 17px; text-wrap: pretty; }
 /* An untouched example (owner, 2026-12-28): the job in quotes above its headline, then the way to the visitor's own job. */
@@ -574,24 +567,9 @@
 .dj-result .dj-answer h3 { font-size: 19px; margin: 24px 0 10px; }
 .dj-result .dj-check-extras:not([hidden]) { display: block; margin-top: 28px; }
 .dj-availability { background: var(--site-panel); padding: 22px; border-radius: 12px; }
-.dj-result-button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 10px 16px; font-weight: 700; color: var(--site-sheet); background: var(--site-action); border-radius: var(--site-radius); cursor: pointer; list-style: none; }
-.dj-result-button:hover { opacity: .9; }
-.dj-result-button::-webkit-details-marker, .dj-result-secondary::-webkit-details-marker { display: none; }
 .dj-offer-view { margin-top: 18px; }
 .dj-offer-view[open] > summary .bench-ic { transform: rotate(90deg); }
 .dj-offer-view .dj-companies-section, .dj-result .dj-describe-more > .dj-section { padding-block: 24px; }
-.dj-result-secondary { display: flex; list-style: none; min-height: 60px; }
-.dj-expanded-label, .dj-result-updates[open] > summary > span:not(.dj-expanded-label) { display: none; }
-.dj-result-updates[open] > summary {
-  justify-content: flex-start; gap: 8px; min-height: 44px; padding: 0; font-size: 18px;
-  background: transparent; color: var(--site-ink); font-weight: 700;
-}
-.dj-result-updates[open] .dj-expanded-label { display: inline; }
-.dj-result-updates[open] > summary::after { content: "−"; margin-left: auto; font-size: 22px; }
-.dj-result .dj-result-signup { padding: 0; border: 0; background: transparent; gap: 0; }
-.dj-result-signup > fieldset:not([hidden]) { gap: 6px; }
-.dj-result-updates[open] .dj-update-body { margin-block: 10px; }
-.dj-result-updates[open] .dj-consent p { margin-top: 10px; }
 .dj-result .dj-describe-more > summary, .dj-result .dj-post-choice { min-height: 56px; font-size: 16px; }
 .dj-result .dj-post-choice { margin: 0; }
 .dj-result .dj-thinking { font-size: 24px; letter-spacing: -.025em; }
@@ -659,7 +637,6 @@
 .dj-goals-summary dd span { font-weight: 400; color: var(--site-muted); }
 .dj-result .dj-check-extras:not([hidden]) { margin-top: 20px; }
 .dj-result .dj-availability { background: none; padding: 0; }
-.dj-result .dj-result-updates:has(> .dj-result-button) { padding-top: 12px; }
 .dj-availability + div .dj-result-signup { margin-top: 18px; }
 .dj-result .dj-result-private { margin: 9px 0 20px; font-size: 14px; color: var(--site-muted); text-align: center; }
 .dj-result .dj-result-private p { margin: 0; line-height: 1.4; text-wrap: pretty; }
@@ -680,7 +657,6 @@
   .dj-result .dj-advice > p { font-size: 16px; line-height: 1.4; }
 }
 .dj-check-extras:has(.dj-result-updates[open]) .dj-result-private { display: none; }
-.dj-result .dj-result-button { text-align: center; }
 .dj-result .dj-estimate .dj-section-head { display: none; }
 .dj-cost-comparison { display: grid; gap: 8px; margin-block: 16px; font-size: 15px; font-weight: 600; }
 .dj-cost-row { border-radius: 4px; overflow: hidden; background: var(--site-panel); margin-bottom: 6px; }

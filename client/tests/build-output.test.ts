@@ -105,7 +105,7 @@ describe("build output", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     expect(html).toContain("Start with a private job check today.");
     expect(html).toContain("Choose the equipment");
-    expect(html).toContain("coordinate installation and a pilot");
+    expect(html).toContain("coordinate installation and a trial");
     expect(html).toContain("track output and errors each shift");
     expect(html).toContain("Add a video any time.");
     // The privacy promise stays on the home page: "Your check stays private" (TRUST_CARDS).

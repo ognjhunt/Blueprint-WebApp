@@ -41,9 +41,9 @@ describe("site-content route", () => {
       expect(payload.definitions.map(({ term }) => term)).toEqual(["Fullshift", "Site sign-up"]);
       expect(payload.pages.find(page => page.path === "/post")?.title).toBe("Check my job");
       expect(payload.summary).toContain("Fullshift is exploring a service");
-      expect(payload.summary).toContain("Sharing equipment preferences and interest in a pilot is optional.");
+      expect(payload.summary).toContain("Sharing equipment preferences and interest in a trial is optional.");
       expect(payload.summary).toContain("It does not book a trial or authorize a purchase.");
-      expect(JSON.stringify(payload)).not.toMatch(/job packet|can post a job|book a pilot|pilot available|\$\s?\d/i);
+      expect(JSON.stringify(payload)).not.toMatch(/job packet|can post a job|\bpilot\b|trial available|\$\s?\d/i);
     } finally {
       await stopServer(server);
     }

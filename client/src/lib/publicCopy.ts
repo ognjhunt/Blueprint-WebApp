@@ -6,7 +6,7 @@
  *
  * While posting is off, businesses can check a job and request private updates.
  * Explain the proposed managed service separately from what the check does today.
- * The ownership and pilot questions collect preferences only. No price is set.
+ * The ownership and trial questions collect preferences only. No price is set.
  */
 
 import { POSTING_OPEN } from "./client-env";
@@ -206,7 +206,7 @@ export const HOW_STEPS: readonly HowStep[] = [
   { key: "equipment", title: "Choose the equipment",
     line: "We’d help you pick a robot and tools that fit your space, the items you handle and your pace." },
   { key: "setup", title: "Try it at your site",
-    line: "We’d coordinate installation and a pilot with your team. You’d check speed and quality on real work before deciding whether to go ahead." },
+    line: "We’d coordinate installation and a trial with your team. You’d check speed and quality on real work before deciding whether to go ahead." },
   { key: "manage", title: "Keep it running",
     line: "Fullshift would track output and errors each shift, update the software and coordinate repairs." },
 ] as const;

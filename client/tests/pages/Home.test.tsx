@@ -37,7 +37,7 @@ describe("Site-led homepage", () => {
     // No price, no invented test result, no model or product names. The example card's costs are gone (owner,
     // 2026-12-28): a real result has none.
     expect(container.textContent).not.toMatch(/\$\s?\d/);
-    expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|book a pilot|guaranteed|vendor|integrator|\bOEM\b/i);
+    expect(container.textContent).not.toMatch(/beta|did best|AI software|how sure|confidence|%|pilot|guaranteed|vendor|integrator|\bOEM\b/i);
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
 
@@ -530,7 +530,7 @@ describe("Site-led homepage", () => {
     expect(ownership).toHaveTextContent("A service we’re exploring");
     expect(ownership).toHaveTextContent("buy the equipment outright or apply for financing");
     expect(ownership).toHaveTextContent("service only");
-    expect(ownership).toHaveTextContent("try a pilot first");
+    expect(ownership).toHaveTextContent("test the robot on your own work first");
     expect(ownership).toHaveTextContent("monitor its work and coordinate repairs");
   });
 
@@ -550,7 +550,7 @@ describe("Site-led homepage", () => {
     });
     expect(items[0]).toHaveTextContent("Add a video any time.");
     expect(items[1]).toHaveTextContent("pick a robot and tools");
-    expect(items[2]).toHaveTextContent("coordinate installation and a pilot");
+    expect(items[2]).toHaveTextContent("coordinate installation and a trial");
     expect(items[3]).toHaveTextContent("track output and errors");
     expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
   });

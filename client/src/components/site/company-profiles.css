@@ -361,6 +361,31 @@
   .dj-match-card .dj-chip { font-size: 15px; }
 }
 
+/* Shared result actions and the disclosure around the private email form. */
+.dj-result-edit, .dj-result-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: none; border: 0; padding: 0; min-height: 44px; color: var(--site-ink); cursor: pointer;
+  font: inherit; font-size: 15px; font-weight: 650;
+}
+.dj-result-edit:hover, .dj-result-secondary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.dj-result-nav .bench-ic, .dj-result-button .bench-ic, .dj-result-secondary .bench-ic { width: 18px; height: 18px; flex: none; }
+.dj-result-button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 10px 16px; font-weight: 700; color: var(--site-sheet); background: var(--site-action); border-radius: var(--site-radius); cursor: pointer; list-style: none; text-align: center; }
+.dj-result-button:hover { opacity: .9; }
+.dj-result-button::-webkit-details-marker, .dj-result-secondary::-webkit-details-marker { display: none; }
+.dj-result-secondary { display: flex; list-style: none; min-height: 60px; }
+.dj-expanded-label, .dj-result-updates[open] > summary > span:not(.dj-expanded-label) { display: none; }
+.dj-result-updates[open] > summary {
+  justify-content: flex-start; gap: 8px; min-height: 44px; padding: 0; font-size: 18px;
+  background: transparent; color: var(--site-ink); font-weight: 700;
+}
+.dj-result-updates[open] .dj-expanded-label { display: inline; }
+.dj-result-updates[open] > summary::after { content: "−"; margin-left: auto; font-size: 22px; }
+.dj-updates.dj-result-signup { padding: 0; border: 0; background: transparent; gap: 0; }
+.dj-result-signup > fieldset:not([hidden]) { gap: 6px; }
+.dj-result-updates[open] .dj-update-body { margin-block: 10px; }
+.dj-result-updates[open] .dj-consent p { margin-top: 10px; }
+.dj-result-updates:has(> .dj-result-button) { padding-top: 12px; }
+
 /* Two optional choices on the result. Longer questions stay under the job details. */
 .dj-interest { min-width: 0; display: grid; gap: 7px; container-type: inline-size; }
 .dj-interest-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; font-size: 16px; font-weight: 650; }

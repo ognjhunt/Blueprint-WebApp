@@ -767,7 +767,7 @@ test("Pack orders shows optional choices before email and keeps them private unt
   await hero.getByRole("button", { name: "Pack orders" }).click();
   await hero.getByRole("button", { name: "Check my job" }).click();
   await expect(page.getByRole("button", { name: "Check my own job" })).toBeInViewport();
-  const choices = page.getByRole("group", { name: "Equipment and pilot preferences" });
+  const choices = page.getByRole("group", { name: "Equipment and trial preferences" });
   const payment = choices.getByLabel("How would you prefer to pay?");
   const pilot = choices.getByLabel("What would help you decide?");
   for (const field of [payment, pilot]) {
@@ -778,7 +778,7 @@ test("Pack orders shows optional choices before email and keeps them private unt
   await expect(page.getByLabel("Work email")).toBeHidden();
   await payment.selectOption("finance");
   await pilot.selectOption("trial");
-  await expect(choices).toContainText("doesn’t book a pilot");
+  await expect(choices).toContainText("doesn’t book a trial");
   await expect(page.getByLabel("Work email")).toBeHidden();
   await expect(page.getByLabel("Monthly limit", { exact: false })).toBeHidden();
   expect(writes).toEqual([]);

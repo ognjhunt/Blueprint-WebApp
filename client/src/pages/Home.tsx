@@ -76,7 +76,7 @@ export default function Home() {
             </div>
             <div className="ownership-copy">
               <p>You’d buy the equipment outright or apply for financing. Fullshift would handle setup, manage the robot’s software, monitor its work and coordinate repairs.</p>
-              <p><strong>Prefer to pay for service only?</strong> You can tell us on your results page, along with whether you’d like to try a pilot first.</p>
+              <p><strong>Prefer to pay for service only?</strong> You can tell us on your results page, along with whether you’d like to test the robot on your own work first.</p>
             </div>
           </div>
         </section>

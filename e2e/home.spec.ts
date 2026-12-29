@@ -33,7 +33,7 @@ test("homepage explains managed automation and offers a check without a signup",
   await expect(ownership).toContainText("Prefer to pay for service only?");
   await expect(steps).toHaveCount(4);
   await expect(steps).toContainText(["Check your job", "Choose the equipment", "Try it at your site", "Keep it running"]);
-  await expect(steps).toContainText(["what still needs testing", "fit your space", "installation and a pilot", "coordinate repairs"]);
+  await expect(steps).toContainText(["what still needs testing", "fit your space", "installation and a trial", "coordinate repairs"]);
   await expect(main).toContainText("Add a video any time.");
   await expect(main.getByRole("tab")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
@@ -59,7 +59,7 @@ test("homepage explains managed automation and offers a check without a signup",
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
   await expect(card).toContainText("Partly. Folding separated towels looks feasible.");
-  await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|book a pilot|pricing calculator|vendor|integrator/);
+  await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|pricing calculator|vendor|integrator/);
 });
 
 test("the hero's example button fills the box and Continue opens /post with those words, not in the address", async ({ page }) => {

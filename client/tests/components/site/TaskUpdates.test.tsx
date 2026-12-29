@@ -266,7 +266,7 @@ it.each([
   ["buy", "proof"], ["finance", "trial"], ["service", "proposal"], ["flexible", "discuss"], ["exploring", "alerts"],
 ])("shows %s and %s before email signup and sends them only on request", async (payment, nextStep) => {
   render(<TaskUpdates task={job} compact emailToggle="example" />);
-  const group = screen.getByRole("group", { name: "Equipment and pilot preferences" });
+  const group = screen.getByRole("group", { name: "Equipment and trial preferences" });
   expect(group).toBeVisible();
   expect(group.closest("details")).toBeNull();
   expect(screen.getByLabelText("Work email")).not.toBeVisible();

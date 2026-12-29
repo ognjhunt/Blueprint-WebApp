@@ -27,7 +27,7 @@ const choices = { nextStep: nextSteps, payment: paymentChoices, authority: appro
 // edit state so corrections and suggestion provenance survive signup and edits.
 const shortChoices = {
   payment: { buy: "Buy outright", finance: "Finance", service: "Service only", flexible: "Lowest cost", exploring: "Exploring" },
-  nextStep: { proof: "See proof", trial: "Try a pilot", proposal: "See a proposal", discuss: "Talk it over", alerts: "Just notify me" },
+  nextStep: { proof: "See proof", trial: "On-site trial", proposal: "See a proposal", discuss: "Talk it over", alerts: "Just notify me" },
 } satisfies { [K in "payment" | "nextStep"]: Record<keyof typeof choices[K], string> };
 
 export function useDeploymentFields(initial?: Preferences) {
@@ -46,7 +46,7 @@ export function useDeploymentFields(initial?: Preferences) {
     const change = (v: string) => setEdits(prev => ({ ...prev, [key]: v }));
     const known = suggested.includes(key);
     const quick = key === "payment" || key === "nextStep";
-    const prompt = key === "payment" ? "Buy or finance?" : key === "nextStep" ? "Try a pilot?" : "Not sure yet";
+    const prompt = key === "payment" ? "Buy or finance?" : key === "nextStep" ? "Try it first?" : "Not sure yet";
     return <div key={key}>
       {known && edits[key] === undefined && <input type="hidden" name={"read-" + key} value="1" />}
       <label>
@@ -66,15 +66,15 @@ export function useDeploymentFields(initial?: Preferences) {
   }
   const payment = edits.payment ?? initial?.payment;
   const nextStep = edits.nextStep ?? initial?.nextStep;
-  const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Equipment and pilot preferences">
-    <div className="dj-interest-title">Equipment and pilot options <small>Optional</small></div>
+  const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Equipment and trial preferences">
+    <div className="dj-interest-title">Equipment and trial options <small>Optional</small></div>
     <div className="dj-interest-pair">{field("payment")}{field("nextStep")}</div>
     {pending.some(k => k === "payment" || k === "nextStep") &&
       <small>Suggested from your description. Change or clear as needed.</small>}
     {(payment === "buy" || payment === "finance") && <small>You’d own the robot and Fullshift would manage it.</small>}
     {payment === "service" && <small>You’d pay for service without owning the equipment.</small>}
     {payment === "flexible" && <small>You’d prefer whichever option costs less overall.</small>}
-    {nextStep === "trial" && <small>This doesn’t book a pilot or commit you to buy.</small>}
+    {nextStep === "trial" && <small>This doesn’t book a trial or commit you to buy.</small>}
     {nextStep === "proposal" && <small>You’d like a deployment plan with estimated costs.</small>}
   </div>;
   const details = <div className="dj-planning" data-measure-ignore="">

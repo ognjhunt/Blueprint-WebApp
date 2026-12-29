@@ -20,7 +20,7 @@ Leave a pricing calculator until the economics have been validated.
 The homepage gives ownership its own section. The public header links to
 ownership and the four steps. Providers can still reach the jobs page from
 the footer. Results expose optional equipment and pilot preferences before
-email signup. Choosing an option alone does not send a request, apply for
+email signup. The public wording for a pilot is “on-site trial”. Choosing an option alone does not send a request, apply for
 financing, book a pilot or authorize additional email.
 
 ## 2026-12-28: who used an outreach link, and an example answer on the home card (owner)

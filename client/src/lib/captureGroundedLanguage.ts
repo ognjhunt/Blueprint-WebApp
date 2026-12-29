@@ -7,7 +7,7 @@ export const CHECK_SUMMARY = "A site in the United States describes one repetiti
   + "Checking needs no account or email, and companies cannot see a check. The answer draws on published examples of similar work; "
   + "it is not a test at the site and never certifies performance or safety. A site can ask for a private email when a company could help. "
   + "Fullshift is exploring a service where a business buys or finances a robot and Fullshift sets it up, monitors its work and coordinates repairs. "
-  + "Sharing equipment preferences and interest in a pilot is optional. It does not book a trial or authorize a purchase. "
+  + "Sharing equipment preferences and interest in a trial is optional. It does not book a trial or authorize a purchase. "
   + "Sites cannot post a job yet. Companies that deploy robots can request access, and Fullshift approves each one. The job check is free.";
 
 export const captureGroundedPublicCopy = {
