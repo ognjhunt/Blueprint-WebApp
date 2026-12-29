@@ -35,6 +35,10 @@ export function jobHeadline(advice?: JobAdvice, exceedsCapacity = false) {
 }
 export const MATCH_BUTTON = "Notify me when there’s a match";
 export const MATCH_INVITE = "Be among the first to know";
+// With a setup we can deploy (deployableSetups.ts). The signup notice already covers questions about the job.
+export const SETUP_INVITE = "Talk to us about it";
+export const SETUP_LINE = "Leave your email and we’ll write to you about this setup for your job.";
+export const SETUP_BUTTON = "Ask about this setup";
 export const UPDATE_PRIVACY = "Unsubscribe anytime.";
 
 export const CITY_MAX = 80;

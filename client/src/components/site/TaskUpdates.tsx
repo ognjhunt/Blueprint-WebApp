@@ -16,7 +16,7 @@ import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { LineIcon } from "./BenchArt";
 import { MatchFields, matchingFields, openInvalidSections, type Watch } from "./MatchFields";
-import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, matchPromise,
+import { BARRIERS, CITY_MAX, cleanCity, validCity, PROGRESS_VERSION, PROGRESS_CONSENT, ROUNDUP_CONSENT, ROUNDUP_VERSION, TASK_SOURCE, UPDATE_BUTTON, UPDATE_PRIVACY, WAITLIST_CONSENT, WAITLIST_VERSION, MATCH_BUTTON, MATCH_INVITE, SETUP_BUTTON, SETUP_INVITE, SETUP_LINE, matchPromise,
   type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
 async function api(action: "waitlist" | "match" | "details" | "withdraw-new", body: () => object) {
@@ -45,6 +45,8 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
 
 type TaskUpdatesProps = {
   emailToggle?: "example" | "offers" | "match";
+  /** The answer is "yes" and shows a setup we can deploy, so nothing here may say we are still looking for one. */
+  setup?: boolean;
   preferences?: Preferences;
   invitation?: { match: string; benefit?: string; clause?: string };
   route?: "example_signup" | "result_signup" | "direct_signup"; watch?: Watch; compact?: boolean;
@@ -65,7 +67,7 @@ export function TaskUpdates(props: TaskUpdatesProps) {
     release={() => setBinding(current => current.revision === binding.revision ? { revision: current.revision } : current)} />;
 }
 
-function WaitlistForm({ emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
+function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, route, compact, watch, invitation, close, initialState = "", initialCity, suggested }: TaskUpdatesProps & { bind: () => void; release: () => void }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
@@ -322,7 +324,7 @@ function WaitlistForm({ emailToggle, preferences, bind, release, task, route, co
     Allow Fullshift to link this job’s review to the ad I came from for up to 30 days. Optional. We keep the review private.
   </label>;
   const watchButton = <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">
-    <LineIcon name="mail" />{busy ? "Joining…" : MATCH_BUTTON}
+    <LineIcon name="mail" />{busy ? "Joining…" : setup ? SETUP_BUTTON : MATCH_BUTTON}
   </button>;
 
   async function withdraw() {
@@ -342,23 +344,23 @@ function WaitlistForm({ emailToggle, preferences, bind, release, task, route, co
   if (withdrawn) return <p role="status">Your new request was deleted.</p>;
   const addressForm = (
     <div className={watch ? "dj-match-card" : "dj-update-body"}>
-      <h3 id="updates-title" className={compact && !watch && !done ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
-        {done ? "Thanks for your request!" : watch ? MATCH_INVITE : compact ? "Private updates" : "Email me when there’s a match"}
+      <h3 id="updates-title" className={compact && !watch && !done && !setup ? "sr-only" : undefined} ref={heading} tabIndex={-1}>
+        {done ? "Thanks for your request!" : setup ? SETUP_INVITE : watch ? MATCH_INVITE : compact ? "Private updates" : "Email me when there’s a match"}
       </h3>
       {done ? <>
         {pausedLease ? <>
           <p role="status">Email is paused. You won’t get a welcome message. You can delete a new request here for 30 minutes or contact privacy@tryblueprint.io later.</p>
           <button type="button" disabled={busy} className="bare-inline-link" onClick={withdraw}>Delete this new request</button>
           {!edit && error && <p role="alert">{error}</p>}
-        </> : <p role="status">We’ll email you when there’s a match for this job. Past unsubscribes still apply.</p>}
+        </> : <p role="status">{setup ? "We’ll write to you about this setup for your job." : "We’ll email you when there’s a match for this job."} Past unsubscribes still apply.</p>}
         {edit && <p>You can edit a new request here for 30 minutes.</p>}
       </> : <>
         {!compact && <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
           {!editing && brief !== jobKindLabel(task.kind) && <><br />{brief}</>}</p>}
         <fieldset disabled={busy}>
           {!compact && taskFields}
-          {(watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
-          {watch && compact && interest}
+          {setup ? <p>{SETUP_LINE}</p> : (watch || invitation) && <p>{matchPromise(invitation?.match, US_STATE_NAMES[area], invitation?.benefit, invitation?.clause)}</p>}
+          {watch && compact && !setup && interest}
           {pendingDetails && <small className="dj-interest-note" data-measure-ignore="">
             We’ll save suggested details with your request. Review them under {watch ? "Improve your match" : compact ? "Edit job details" : "your optional details"}.
           </small>}
@@ -374,7 +376,7 @@ function WaitlistForm({ emailToggle, preferences, bind, release, task, route, co
             {cityField}
             {watch && !reviewPermission && watchButton}
           </div>
-          <label className="dj-roundup" data-measure-ignore=""><input type="checkbox" name="progress" />{PROGRESS_CONSENT}</label>
+          {!setup && <label className="dj-roundup" data-measure-ignore=""><input type="checkbox" name="progress" />{PROGRESS_CONSENT}</label>}
           {reviewPermission}
           {watch ? <>
             {reviewPermission && watchButton}
@@ -383,7 +385,7 @@ function WaitlistForm({ emailToggle, preferences, bind, release, task, route, co
             <label className="dj-roundup"><input type="checkbox" name="roundup" />{ROUNDUP_CONSENT}</label>
             {!knownState && stateField}
             {details}{consent}
-            <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">{busy ? "Joining…" : UPDATE_BUTTON}</button>
+            <button type="submit" disabled={busy} data-measure-target="email_updates" className="dj-chip dj-chip-solid">{busy ? "Joining…" : setup ? SETUP_BUTTON : UPDATE_BUTTON}</button>
             <p>Use a private inbox for your updates. {UPDATE_PRIVACY}</p>
           </>}
         </fieldset>
@@ -397,7 +399,7 @@ function WaitlistForm({ emailToggle, preferences, bind, release, task, route, co
       measure("validation_failed");
       openInvalidSections(event);
     }} autoComplete="off" method="post">
-    {compact && !watch && !done && <fieldset disabled={busy}>
+    {compact && !watch && !done && !setup && <fieldset disabled={busy}>
       {interest}
       <small className="dj-interest-note">Saved privately only if you request email updates.</small>
     </fieldset>}
@@ -414,7 +416,8 @@ function WaitlistForm({ emailToggle, preferences, bind, release, task, route, co
       </summary>
       {addressForm}
     </details>
-    {formWatch && (!done || edit) && <fieldset disabled={busy}>
+    {/* The match questions are for a job still waiting for a robot. What we save is said either way. */}
+    {setup && watch && !done ? <fieldset disabled={busy}>{consent}</fieldset> : formWatch && (!done || edit) && <fieldset disabled={busy}>
       <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
         consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
