@@ -1,4 +1,5 @@
-import { ClarifyWork, FirstRobotResult, PublishedEconomics } from "./FirstRobotResult";
+import { GuidedResult } from "./GuidedResult";
+import { ClarifyWork, FirstRobotResult } from "./FirstRobotResult";
 import { outside, publishedAssessment, publishedExplanation } from "@/lib/firstRobot";
 import { measure, measurementHeaders, measureResponse } from "@/lib/visitMetrics";
 import { isLikelyPhone } from "@/lib/device";
@@ -62,7 +63,7 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, heldHomeVideo, homeCheck, homeTabStarter, homeVideoLost, jobFromHandoff, jobFromLink, suggestionSearch, takeHomeCheck, unusedHomeWords } from "@/lib/jobLink";
 import { JobVisual, JobGoals, RelatedDemo, StarterVisual } from "./JobVisual";
-import { SetupVideo, EquipmentDetails } from "./SetupVideo";
+import { SetupVideo } from "./SetupVideo";
 import { setupForJob } from "@/data/deployableSetups";
 import { starterPreview } from "@/lib/starterPreview";
 import { relatedExample } from "@/data/companiesNotJoined";
@@ -1180,6 +1181,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const linkedExample = !canPost && fromLink && !compact && !checking && !editingJob && !review
     && !!inlineTask && isUntouchedExample(reviewWords ?? "");
   const source = ready && !pending && reviewWords ? updateTask.source : null;
+  const guided = publishedResult && directUpdates && !!inlineTask && !!review;
   useEffect(() => {
     if (storageKey && source) rememberCheck(storageKey, draftId, { priority, answer: choice }, source,
       review && { task: privateWords, review });
@@ -1955,7 +1957,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       {waiting && <div className="bare-screen dj-advice" role="status"><strong className="dj-thinking">Checking your job…</strong></div>}
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
-      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? publishedResult && setup ? "dj-post dj-result dj-unmatched ro-ready" : directUpdates ? "dj-post dj-result dj-unmatched" : "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
+      <BareScreen className={waiting ? "dj-post dj-await" : hideEditor ? guided ? "dj-post dj-result dj-unmatched ge-page" : directUpdates ? "dj-post dj-result dj-unmatched" : "dj-post dj-result" : ready ? "dj-post" : "dj-post dj-start-pending"}>
         {/* Bench (2026-12-11): the page's side column, Back, the heading, the three steps, the United States line and who
             sees the site's details; the form beside it. On a phone the column comes first and the details panel after the
             form, so "Post my job" stays on the first screen (e2e/site-journey-fold-390.spec.ts). */}
@@ -1969,7 +1971,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             }}><LineIcon name="edit" />Edit job</button>}
           </div>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          {managedResult && inlineTask ? <FirstRobotResult key={revision} task={inlineTask} advice={review}
+          {guided && inlineTask && review ?
+            <GuidedResult key={revision + ":" + updateScope} task={inlineTask} review={review} assessment={published}
+              initialState={assessment.state} initialCity={siteCity} suggested={suggestedCondition}>
+              {matchContext && <p className="dj-match-context">{place && <LineIcon name="location" />}{matchContext}</p>}
+              <h1>{published?.gap ? "Not yet at your target" : setup ? headline : headline === MATCH_HEADING ? "Not yet for this job." : headline || "Not yet for this job."}</h1>
+              {panel}
+            </GuidedResult> :
+            managedResult && inlineTask ? <FirstRobotResult key={revision} task={inlineTask} advice={review}
             capacityBlocked={!!assessment.limit?.exceeds} extra={<>
               {review?.question && <ClarifyWork key={review.question} question={review.question} clarify={clarify} />}
               {checkVideo && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo} checkAgain={checkAgain}/>}
@@ -2140,7 +2149,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             </div>
           </div>
           </div>
-          {!managedResult && (panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
+          {!guided && !managedResult && (panel || (checkVideo && !pending && <JobVideoLine video={checkVideo} onRemoveVideo={removeCheckVideo}
             checkAgain={review ? checkAgain : undefined} />))}
           {/* Posting off: the page's one button, as in the home box, before there is a job of the person's own to check. */}
           {!canPost && (taskEmpty || (exampleOnly && !compact && !editingJob)) && <div className="dj-check-start">
@@ -2286,10 +2295,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </SteadySection>}
         </fieldset>
         </form>
-        {(canPost || linkedExample || publishedResult) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
-          {publishedResult && review && <PublishedEconomics key={revision} match={setup} advice={review} requirements={{
-            pace: published?.required, goal: published?.goal, unit: published?.unit, current: published?.current,
-          }} />}
+        {(canPost || linkedExample) && inlineTask && !needsTask && <div hidden={checking || editingJob || settlingDescription} className="dj-check-extras">
           {compact && !directUpdates && !exampleResult && !setup && <section className="dj-availability" aria-label="Availability">
             <h2>{fallback ? "Want us to look for a match?" : !showListings || broadOnly ? "No confirmed match yet" : offers.status === "ready" ? summary.title : offers.status === "loading" ? "Checking offers…" : "Availability unknown"}</h2>
             {showListings && offers.status === "ready" && hasOffers && <p>{summary.detail}</p>}
@@ -2309,7 +2315,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
                 pay: touched.payAnHour && numbers.payAnHour !== storedJob?.payFromText ? numbers.payAnHour ?? undefined : check.pay,
               } : undefined} />
           </div>
-          {publishedResult && setup && <EquipmentDetails setup={setup.setup} />}
           {/* The example’s main action stays focused on checking the visitor’s own job. */}
           {exampleResult && offerView}
           {/* The parcel clip does not illustrate sorting returns. */}

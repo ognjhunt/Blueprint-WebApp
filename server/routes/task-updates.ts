@@ -28,7 +28,7 @@ import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { waitlistDemand, candidatesFor, monthlyRoboticsReaders, privateMailOff, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch, saveDestination, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
-import { destinationSchema, editSchema, waitlistSchema } from "../utils/taskUpdateInput";
+import { destinationSchema, editSchema, estimateSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
 import { listJobChecks, markCheckTest, readJobCheck } from "../utils/jobCheckArchive";
 import { createJobEmailLinks, linkRequest } from "../utils/jobEmailLinks";
@@ -41,6 +41,14 @@ router.use((_req, res, next) => {
   if (!demoUpdatesEnabled() && !productionUpdatesEnabled()) return res.sendStatus(404);
   next();
 });
+// Autosaves have their own budget. They must never spend the limits on
+// signup, verification or deleting the request.
+router.post("/estimate", rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: true, legacyHeaders: false }),
+  handle(async (req, res) => {
+    const { token, sequence, ...changes } = estimateSchema.parse(req.body);
+    const saved = await editMatch(token, changes, sequence);
+    res.status(saved ? 200 : 409).json({ ok: !!saved });
+  }));
 router.use(rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
 
 function handle(run: (req: Request, res: Response) => Promise<unknown>) {

@@ -2477,3 +2477,38 @@ it("compares active untransferred demand in groups only on an authenticated serv
     expect(await(await request()).json()).toEqual({version:contractVersion,groups:[],partial:false,postsUnavailable:true});
   }finally{posts.mockRestore();ok.mockRestore();}
 });
+
+it.each([undefined, "setup-clear-table-to-tray"])("saves the lead first and orders incomplete estimates for %s", async (setup) => {
+  const original = { ...waitlist, setup, details: { estimate: { dailyHours: 4 } } };
+  const signup = await post("waitlist", { request: original });
+  expect(signup.status).toBe(202);
+  const token = signup.body.editToken;
+  const read = async () => (await reviewUpdates({})).rows[0];
+  expect(await read()).toMatchObject({ email: waitlist.email, details: original.details });
+  const save = (sequence: number, details: unknown) =>
+    post("estimate", { token, sequence, details, city: waitlist.city, state: waitlist.state, criterion: waitlist.criterion });
+  const goal = { estimate: { dailyHours: 4, objective: "reduce" } };
+  expect((await save(1, goal)).status).toBe(200);
+  expect((await read()).details).toEqual(goal);
+  const week = { people: 1, estimate: { ...goal.estimate, daysPerWeek: 5 }, teamHours: 20 };
+  expect((await save(3, week)).status).toBe(200);
+  expect((await save(2, goal)).status).toBe(200);
+  expect((await read()).details).toEqual(week);
+  const paid = { ...week, wage: { hourly: 25, permission: "private-matching-wage-v1" } };
+  expect((await save(4, paid)).status).toBe(200);
+  expect((await read()).details).toEqual(paid);
+  expect((await save(6, week)).status).toBe(200);
+  expect((await save(9, week)).status).toBe(200);
+  expect((await save(8, paid)).status).toBe(200);
+  expect((await read()).details).toEqual(week);
+  expect((await read()).setup).toBe(setup);
+  expect((await read()).task).toBe(waitlist.task);
+  expect(JSON.stringify(record())).not.toContain("dailyHours");
+  for (const details of [{estimate:{daysPerWeek:8}}, {estimate:{hourly:21}}, {wage:{hourly:25}}, {email:"manager@example.test"}])
+    expect((await save(10, details)).status).toBe(400);
+  const duplicate = await post("waitlist", {request:original});
+  expect((await post("estimate",{token:duplicate.body.editToken,sequence:10,details:goal,city:null})).status).toBe(409);
+  expect((await read()).details).toEqual(week);
+  expect((await post("withdraw-new", {token})).status).toBe(200);
+  expect((await save(10, paid)).status).toBe(409);
+});

@@ -195,7 +195,10 @@ recorded steps. Handle requests to delete checks separately.
 
 Permission `task-waitlist-2026-12-23.v2` covers one job. Pressing the signup button saves
 the request and starts alerts immediately. Checking a job alone grants no permission.
-The optional questions live under **Improve your match**. The notice under **What we save** reads
+On public job results, the manager can enter task hours before submitting.
+The estimate works without email. Saving a review request or match alert
+includes optional answers already supplied and opens the remaining questions.
+The notice under **What we save** reads
 
 > When you sign up, Fullshift staff can review this request and email you about matches, questions and robot progress for this job. Companies won’t see your request. Stop and delete anytime.
 
@@ -247,6 +250,14 @@ The city and role are self-reported and stored in the encrypted request. State s
 Staff review responsibility separately before qualifying an opportunity. City names and roles stay out of analytics and provider emails.
 Managers can review or correct optional location, role, work volume, follow-up, staffing, priorities, timing, limits and notes.
 Use the latest matching details when they correct the original description. If both price and pace are requested, staff must verify both.
+On the public results page, the original signup tab can save additional
+answers for 30 minutes via `POST /api/task-updates/estimate`. The latest
+numbered set of answers wins, even when earlier requests arrive late.
+The private record can include an incomplete schedule, team size, workload,
+estimate goal, extra production needed and supervision needs. A new inbox
+edit link exchange ends that tab’s ability to save. Failed saves are flagged
+on the page. The signup survives if the estimate is left unfinished.
+Cost scenarios and computed savings stay in the browser.
 Current monthly wages are calculated locally from combined weekly hours and average hourly pay. The numeric wage field
 is included in the encrypted private request only if the manager selects the separate, initially unchecked
 `private-matching-wage-v1` permission. Fullshift staff may use it to assess affordability. It stays out of public jobs and provider emails.
@@ -265,7 +276,7 @@ The welcome email gives a reference for replies. It does not ask for a role or c
 
 ## Where a setup would go
 
-When the answer shows a setup and somebody has pressed **Ask about this setup**, the page asks one more, optional question: **Where would it go?** It takes the name of the person who receives it, their phone or email, the delivery address, when deliveries are accepted, the exact spot, the narrowest door in inches, and whether there is a power outlet and internet there. The other written answers turn a phone number or street address away. These fields are the one exception, so they have their own permission, `setup-destination-v1`, saved with the answers. The notice above the button reads
+When the answer shows a setup and somebody has pressed **Request a deployment review**, the page asks one more, optional question: **Where would it go?** It takes the name of the person who receives it, their phone or email, the delivery address, when deliveries are accepted, the exact spot, the narrowest door in inches, and whether there is a power outlet and internet there. The other written answers turn a phone number or street address away. These fields are the one exception, so they have their own permission, `setup-destination-v1`, saved with the answers. The notice above the button reads
 
 > When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.
 

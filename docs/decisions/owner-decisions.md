@@ -9,6 +9,18 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-29 — Save the contact before the optional estimate
+
+On both public results, show a review request or a match alert alongside the
+first optional hours question. A manager can submit immediately or work out
+an estimate privately. Once the signup succeeds, make finishing the estimate
+the main action. Save partial answers on the encrypted request as they go.
+Keep hourly pay private unless the manager shares it separately.
+
+A matching test supports a savings or capacity estimate. When no setup meets
+the job requirements, show the current labor baseline or extra work needed.
+Keep setup costs, payback and the equipment list for matching setups only.
+
 ## 2026-12-29 — Show the first-robot decision before the parts list
 
 The home headline stays unchanged. The V1 result explains the measured fit,

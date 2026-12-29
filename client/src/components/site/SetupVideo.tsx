@@ -19,19 +19,26 @@ const sum = (items: Match["setup"]["equipment"]) =>
 
 // Only this reviewed station has installation allowances and operating limits.
 // A future setup must supply its own before we show a starter budget.
+export function installationRange(setup: Match["setup"]) {
+  if (setup.id !== "setup-clear-table-to-tray") return;
+  const total = sum(setup.equipment);
+  return [total + EXTRA_USD[0], total + EXTRA_USD[1]] as const;
+}
+
 export function SetupVideo({
   match,
   compare,
+  evidenceOnly = false,
   requirements = {},
 }: {
   match: Match;
+  evidenceOnly?: boolean;
   requirements?: Requirements;
   compare?: (range?: readonly [number, number]) => ReactNode;
 }) {
   const { setup, tests } = match;
   const tray = setup.id === "setup-clear-table-to-tray";
-  const total = sum(setup.equipment);
-  const range = tray ? ([total + EXTRA_USD[0], total + EXTRA_USD[1]] as const) : undefined;
+  const range = installationRange(setup);
   return (
     <>
       <section className="dj-setup ro-evidence" aria-label="Demonstrated performance">
@@ -70,7 +77,7 @@ export function SetupVideo({
       </section>
       {compare?.(range)}
       {compare && <FullshiftService />}
-      {!compare && <EquipmentDetails setup={setup} />}
+      {!compare && !evidenceOnly && <EquipmentDetails setup={setup} />}
     </>
   );
 }

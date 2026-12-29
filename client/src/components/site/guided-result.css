@@ -1,0 +1,448 @@
+.bare-screen.dj-post.dj-result.ge-page {
+  width: min(calc(100% - 40px), 1100px);
+  max-width: 1100px;
+  padding-top: clamp(12px, 2vw, 26px);
+}
+.ge-page .dj-result-nav {
+  margin-bottom: 20px;
+}
+.ge-result {
+  overflow-wrap: anywhere;
+  --ge-green: #075e47;
+  line-height: 1.45;
+}
+.ge-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr);
+  gap: 18px clamp(24px, 4vw, 62px);
+  align-items: start;
+  grid-template-rows: auto 1fr;
+  margin-bottom: 26px;
+}
+.ge-layout > * {
+  min-width: 0;
+}
+.ge-layout .ge-intro {
+  grid-column: 1;
+  grid-row: 1;
+}
+.bare-screen.dj-post.ge-page .ge-intro h1 {
+  font-weight: 780;
+  letter-spacing: -0.052em;
+  line-height: 1.09;
+  font-size: clamp(31px, 3vw, 42px);
+  margin: 0;
+}
+.ge-page .dj-advice {
+  padding-top: 12px;
+}
+.ge-page .ge-proof {
+  grid-column: 1;
+  grid-row: 2;
+}
+.ge-proof .ro-evidence,
+.ge-proof .ro-evidence figure {
+  margin-top: 0;
+}
+.ge-proof .ro-evidence figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ge-proof .ro-evidence figcaption {
+  margin: 0;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ge-proof .ro-evidence .ro-compare {
+  margin: 0;
+}
+.ge-proof .ro-evidence .ro-compare :is(td, th) {
+  padding-block: 7px;
+  font-size: 15px;
+}
+.ge-proof h2 {
+  margin: 0 0 10px;
+  font-size: 19px;
+}
+.ge-proof .ro-evidence .ro-test-note {
+  margin: 0;
+  font-size: 14px;
+}
+.ge-card,
+.ge-card .ge-group,
+.ge-card .ge-signup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+.ge-card {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding: clamp(22px, 2.7vw, 34px);
+  border-radius: 18px;
+  background: var(--site-panel);
+  scroll-margin-top: 12px;
+}
+.ge-card:focus {
+  outline: none;
+}
+.ge-card :is(h2, h3, p, dl, dd),
+.ge-result .ge-card .ge-signup p {
+  margin: 0;
+}
+.ge-card h2 {
+  font-weight: 760;
+  letter-spacing: -0.046em;
+  line-height: 1.12;
+  font-size: clamp(26px, 2.4vw, 34px);
+}
+.ge-card h3 {
+  font-size: 18px;
+}
+.ge-card .ge-kicker,
+.ge-card .ge-confirm,
+.ge-preview strong,
+.ge-value {
+  color: var(--ge-green);
+  font-weight: 720;
+}
+.ge-card .ge-kicker,
+.ge-card .ge-confirm {
+  font-size: 15px;
+}
+.ge-confirm {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.ge-card .ge-signup {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--site-line);
+  padding: 14px 0 0;
+  border-radius: 0;
+  margin: 0;
+  gap: 12px;
+}
+.ge-result .ge-card .ge-signup p {
+  font-size: 15px;
+}
+.ge-card label,
+.ge-card .ge-signup label {
+  display: grid;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 1.4;
+  min-width: 0;
+}
+.ge-card :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 11px 12px;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid var(--site-control, #8c908b);
+  background: var(--site-sheet, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 440;
+  min-height: 46px;
+}
+.ge-card .ge-hours {
+  position: relative;
+}
+.ge-card .ge-hours input {
+  padding-right: 112px;
+}
+.ge-hours span[aria-hidden] {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 14px;
+  padding-left: 12px;
+  border-left: 1px solid var(--site-line);
+  font-weight: 470;
+  pointer-events: none;
+}
+.ge-card .ge-check,
+.ge-card .ge-signup .ge-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 470;
+}
+.ge-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ge-green);
+  flex: none;
+}
+.ge-card small,
+.ge-status,
+.ge-card .ge-signup .ge-privacy,
+.ge-card .ge-signup .ge-privacy p {
+  font-size: 14px;
+  line-height: 1.42;
+  color: var(--site-muted);
+}
+.ge-card .ge-privacy p,
+.ge-card .ge-privacy label,
+.ge-card .ge-group,
+.ge-card details > .ge-pair {
+  margin-top: 12px;
+}
+.ge-preview {
+  display: grid;
+  gap: 4px;
+}
+.ge-card .ge-primary,
+.ge-card .ge-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 9px;
+  width: 100%;
+  background: var(--site-ink);
+  color: var(--site-sheet);
+  padding: 13px 14px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  min-height: 48px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ge-card button > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.ge-card .ge-primary:hover {
+  background: var(--ge-green);
+}
+.ge-card button:disabled {
+  cursor: progress;
+  opacity: 0.68;
+}
+.ge-card .ge-choice {
+  background: var(--site-sheet);
+  border-color: var(--site-line);
+  color: var(--site-ink);
+  justify-content: space-between;
+  text-align: left;
+  font-weight: 640;
+}
+.ge-card .ge-choice:hover,
+.ge-card .ge-choice[aria-pressed="true"] {
+  border-color: var(--ge-green);
+  color: var(--ge-green);
+}
+.ge-card .ge-link {
+  background: none;
+  border: none;
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 570;
+  padding: 0;
+  cursor: pointer;
+  color: var(--site-ink);
+}
+.ge-card .ge-link:hover {
+  color: var(--ge-green);
+}
+.ge-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.ge-between,
+.ge-numbers > div,
+.ge-net {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ge-net {
+  justify-content: start;
+  flex-wrap: wrap;
+}
+.ge-numbers > div {
+  font-size: 15px;
+  padding: 9px 0;
+  border-top: 1px solid var(--site-line);
+}
+.ge-numbers dd {
+  font-weight: 680;
+  text-align: right;
+}
+.ge-value {
+  letter-spacing: -0.05em;
+  font-size: clamp(32px, 3.5vw, 52px);
+  line-height: 1.1;
+}
+.ge-track {
+  display: flex;
+  gap: 6px;
+}
+.ge-track i {
+  flex: 1;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--site-line);
+}
+.ge-track .is-on {
+  background: var(--ge-green);
+}
+.ge-card details {
+  min-width: 0;
+}
+.ge-card summary,
+.ge-disclosure > summary {
+  font-weight: 660;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.ge-disclosure {
+  border-top: 1px solid var(--site-line);
+}
+.ge-disclosure > summary {
+  padding-block: 16px;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+.ge-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.ge-disclosure > summary::after {
+  content: "+";
+  font-size: 21px;
+  font-weight: 440;
+}
+.ge-disclosure[open] > summary::after {
+  content: "−";
+}
+.ge-disclosure .ro-service {
+  margin-top: 0;
+  padding: 0 0 18px;
+  border-top: 0;
+}
+.ge-disclosure .fr-published {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+.ge-request:empty,
+.ge-request[hidden],
+.ge-request form[hidden] {
+  display: none;
+}
+.ge-card [role="alert"] {
+  font-size: 15px;
+  color: var(--site-danger);
+}
+@media (max-width: 850px) {
+  .bare-screen.dj-post.dj-result.ge-page {
+    width: min(100% - 32px, 580px);
+    padding-top: 8px;
+  }
+  .ge-page .dj-result-nav {
+    margin-bottom: 5px;
+  }
+  .ge-page .dj-match-context {
+    margin-bottom: 7px;
+    font-size: 14px;
+  }
+  .ge-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: stretch;
+    margin-bottom: 18px;
+  }
+  .ge-page .ge-intro .dj-advice {
+    padding-top: 8px;
+  }
+  .ge-page .ge-intro .dj-advice p {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .bare-screen.dj-post.ge-page .ge-intro h1 {
+    font-size: clamp(25px, 7.3vw, 32px);
+  }
+  .ge-card {
+    padding: 16px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .ge-card h2 {
+    font-size: 24px;
+  }
+  .ge-card .ge-kicker,
+  .ge-card .ge-confirm {
+    font-size: 14px;
+  }
+  .ge-card .ge-signup {
+    gap: 8px;
+    padding-top: 8px;
+  }
+  .ge-card .ge-preview {
+    gap: 2px;
+    font-size: 15px;
+  }
+  .ge-result .ge-card .ge-signup p {
+    font-size: 14px;
+  }
+  .ge-card .ge-primary {
+    font-size: 15px;
+    min-height: 46px;
+    padding: 10px;
+  }
+  .ge-card .ge-signup .ge-privacy,
+  .ge-card small {
+    font-size: 13px;
+  }
+  .ge-disclosure .fr-published {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+@media (max-width: 365px) {
+  .ge-card {
+    padding: 14px;
+    gap: 8px;
+  }
+  .ge-card h2 {
+    font-size: 21px;
+  }
+  .ge-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ge-card .ge-primary {
+    font-size: 14px;
+    padding-inline: 5px;
+  }
+  .ge-card .ge-primary svg {
+    display: none;
+  }
+  .ge-numbers > div {
+    font-size: 13px;
+  }
+}

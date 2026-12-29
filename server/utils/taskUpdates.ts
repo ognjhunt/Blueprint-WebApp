@@ -98,7 +98,7 @@ type RecordData = {
   welcomeRetry?: true;
   qualification?: SavedDecision | null;
   lookupKey?: string;
-  edit?: { hash: string; until: number; inbox?: true };
+  edit?: { hash: string; until: number; inbox?: true; sequence?: number };
   matchRevision?: string;
   reviewKeys?: string[];
   reviews?: ReviewLink[];
@@ -440,7 +440,7 @@ export async function verifyForEditing(r: UpdateRequest, code: string, onFirstVe
   return result.token;
 }
 
-export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state"> & { city?: string | null }) {
+export async function editMatch(token: string, changes: Pick<UpdateRequest, "details" | "criterion" | "state"> & { city?: string | null }, sequence?: number) {
   // Resolve by the opaque lease hash. An edit receipt never discloses the private record ID.
   const [found] = (await database().collection(collection).where("edit.hash", "==", digest(token)).limit(1).get()).docs;
   if (!found) return false;
@@ -449,18 +449,33 @@ export async function editMatch(token: string, changes: Pick<UpdateRequest, "det
     const row = (await tx.get(ref)).data() as RecordData | undefined;
     if (!active(row) || !row.edit || row.edit.until <= Date.now() || !same(row.edit.hash, digest(token))) return false;
     if ((row.delivery && !row.delivery.purpose) || (row.status === "verified" && row.recheck && canVerify(row))) return false;
-    const { details, criterion, state, city, ...original } = await unseal(ref.id, row);
+    // Complete answer snapshots can arrive out of order, especially on pagehide.
+    // A new inbox edit invalidates this tab's lease in the usual way.
+    if (sequence !== undefined) {
+      if (row.status !== "waitlisted" || row.version !== WAITLIST_VERSION || row.edit.inbox) return false;
+      if ((row.edit.sequence ?? 0) >= sequence) return "unchanged" as const;
+    }
+    const previous = await unseal(ref.id, row);
+    const { details, criterion, state, city, ...original } = previous;
     // An older client omits city. Only an explicit clear should remove it.
     const nextCity = changes.city === undefined ? city : changes.city ?? undefined;
     // The new answers passed today's rules on arrival. The words saved earlier are not judged again.
-    const next = storedRequest.parse({ ...original, ...changes, city: nextCity });
+    // The existing management form doesn't display estimate-specific answers.
+    const revised = sequence === undefined && details?.estimate
+      ? { ...changes, details: { ...changes.details, estimate: details.estimate } } : changes;
+    const next = storedRequest.parse({ ...original, ...revised, city: nextCity });
     // Saving the same answers changes nothing: the staff review and any offer still stand.
-    if (digest(next) === digest(await unseal(ref.id, row))) return "unchanged" as const;
+    // Even a revert to the original values must outrank an in-flight change.
+    const advance = sequence === undefined ? {} : { edit: { ...row.edit, sequence } };
+    if (digest(next) === digest(previous)) {
+      if (sequence !== undefined) tx.update(ref, advance);
+      return "unchanged" as const;
+    }
     if (next.criterion?.barrier === "coverage" && !next.state) return false;
     if (await isEmailSuppressed(next.email, "optional_updates", tx)) return false;
     const sealed = await encryptBoundFieldValue(JSON.stringify(next), collection + "/" + ref.id);
     // Invalidate staff previews made before the manager changed the criteria.
-    tx.update(ref, { sealed, qualification: null, matchRevision: randomBytes(16).toString("hex") });
+    tx.update(ref, { ...advance, sealed, qualification: null, matchRevision: randomBytes(16).toString("hex") });
     return true;
   });
 }

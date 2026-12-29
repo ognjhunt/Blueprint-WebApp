@@ -39,11 +39,18 @@ const keys = <T extends object>(labels: T) => z.enum(Object.keys(labels) as [key
 
 /** One saved request: `task` is the job's own words, `answer` every other written answer. */
 function fields(task: Words, answer: Words) {
+  const volume = z.strictObject({ value: amount, unit: answer(60).optional(), period: keys(periods) });
   const details = z.strictObject({
+    estimate: z.strictObject({
+      dailyHours: amount.max(24).optional(), daysPerWeek: amount.int().max(7).optional(),
+      weeklyHours: amount.max(168).optional(), additional: volume.optional(),
+      objective: z.enum(["reduce", "capacity", "redeploy"]).optional(),
+      attended: z.boolean().optional(), paidSupport: z.boolean().optional(),
+    }).optional(),
     preferences: preferencesSchema.optional(),
     role: keys(jobRoles).optional(),
     followUp: z.strictObject({ question: answer(512), answer: answer(300) }).optional(),
-    volume: z.strictObject({ value: amount, unit: answer(60).optional(), period: keys(periods) }).optional(),
+    volume: volume.optional(),
     people: amount.int().optional(), teamHours: amount.optional(),
     wage: z.strictObject({ hourly: amount, permission: z.literal(PAY_PERMISSION) }).optional(),
     keyRequirement: answer(100).optional(),
@@ -116,6 +123,14 @@ export const editSchema = writtenRequest.pick({ details: true, state: true, crit
   city: cityName.nullable().optional(),
   token: editToken,
 }).strict().refine(({ criterion }) => criterion?.barrier !== "step" || !hasMoney(criterion.step ?? ""));
+
+// A sequence is scoped to the original signup lease. Only the private
+// answers can be revised, never an address, setup id or consent.
+export const estimateSchema = editSchema.safeExtend({
+  sequence: z.number().int().positive().max(1_000_000),
+  details: writtenRequest.shape.details.unwrap(),
+  city: cityName.nullable(),
+});
 
 // First-robot reviews reuse the existing contact, amount and exact-quote screens.
 // They carry their own narrow consent and cannot join the old matching audience.
