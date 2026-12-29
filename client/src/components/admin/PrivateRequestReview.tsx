@@ -1,4 +1,4 @@
-import { approvalRoles, nextSteps, paymentChoices } from "@/lib/deploymentPreferences";
+import { approvalRoles, managementChoices, nextSteps, paymentChoices } from "@/lib/deploymentPreferences";
 import { ResearchDesk } from "./ResearchDesk";
 import { OpportunityReview } from "./OpportunityReview";
 import { stages, type SavedDecision } from "@/lib/opportunityReview";
@@ -160,6 +160,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
         <label>Minimum monthly budget ($)<input className="bare-input" type="number" min="0" max="1000000" name="minimumBudget" /></label>
         <label>Minimum robot hours per week<input className="bare-input" type="number" min="0.0001" step="any" max="168" name="minimumHours" /></label>
         <label>Equipment preference<select className="bare-select" name="payment"><option value="">Any</option>{filterChoices(paymentChoices)}</select></label>
+        <label>Robot management<select className="bare-select" name="management"><option value="">Any</option>{filterChoices(managementChoices)}</select></label>
         <label>Preferred next step<select className="bare-select" name="nextStep"><option value="">Any</option>{filterChoices(nextSteps)}</select></label>
         <label>Purchase approval<select className="bare-select" name="authority"><option value="">Any</option>{filterChoices(approvalRoles)}</select></label>
         <label><input type="checkbox" name="answeredOnly" /> Skip suggestions from descriptions for the selected preference, budget and hours filters</label>

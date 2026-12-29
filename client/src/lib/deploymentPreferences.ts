@@ -5,6 +5,9 @@ export const paymentChoices = {
   service: "Pay for service without owning equipment", flexible: "Whichever costs less overall",
   exploring: "Just exploring",
 };
+// This follow-up can only be answered by the requester. Never infer it from payment or job text.
+export const managementChoices = { fullshift: "Fullshift", team: "Our team", unsure: "Not sure yet" };
+export const prefersOwnership = (payment?: string) => payment === "buy" || payment === "finance";
 export const approvalRoles = {
   decide: "I can approve it", help: "I help decide", approval: "Someone else approves it", research: "I'm researching",
 };
@@ -20,6 +23,7 @@ export const preferenceLabels = {
 export type PreferenceKey = keyof typeof preferenceLabels;
 export type Preferences = {
   payment?: keyof typeof paymentChoices;
+  management?: keyof typeof managementChoices;
   authority?: keyof typeof approvalRoles;
   nextStep?: keyof typeof nextSteps;
   monthlyBudget?: number;
@@ -36,6 +40,8 @@ export function preferenceLines(p?: Preferences): string[][] {
     monthlyBudget: p.monthlyBudget != null ? "$" + p.monthlyBudget.toLocaleString("en-US") : undefined,
     robotHours: p.robotHours?.toString(),
   };
-  return preferenceKeys.flatMap(key => values[key] == null ? [] :
+  const lines = preferenceKeys.flatMap(key => values[key] == null ? [] :
     [[preferenceLabels[key], values[key] + (p.fromDescription?.includes(key) ? " (from description, check first)" : "")]]);
+  if (p.management) lines.push(["Robot management", managementChoices[p.management]]);
+  return lines;
 }

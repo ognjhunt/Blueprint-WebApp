@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { approvalRoles, nextSteps, paymentChoices, preferenceKeys, preferenceLabels, type Preferences, type PreferenceKey } from "@/lib/deploymentPreferences";
+import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, preferenceLabels, type Preferences, type PreferenceKey } from "@/lib/deploymentPreferences";
 
 export function deploymentFields(form: FormData): Preferences | undefined {
   const input = (key: PreferenceKey) => String(form.get(key) ?? "");
   const p: Preferences = {};
   if (input("nextStep")) p.nextStep = input("nextStep") as Preferences["nextStep"];
   if (input("payment")) p.payment = input("payment") as Preferences["payment"];
+  if (prefersOwnership(p.payment) && !form.has("read-payment") && form.get("management"))
+    p.management = String(form.get("management")) as Preferences["management"];
   if (input("authority")) p.authority = input("authority") as Preferences["authority"];
   if (input("robotHours")) p.robotHours = Number(input("robotHours"));
   if (input("monthlyBudget")) p.monthlyBudget = Number(input("monthlyBudget"));
@@ -32,18 +34,21 @@ const shortChoices = {
 
 export function useDeploymentFields(initial?: Preferences) {
   // A correction (including clearing an answer) wins over a later suggestion.
-  const [edits, setEdits] = useState<Partial<Record<PreferenceKey, string>>>({});
+  const [edits, setEdits] = useState<Partial<Record<PreferenceKey | "management", string>>>({});
   const suggested = preferenceKeys.filter(k => initial?.fromDescription?.includes(k));
   const pending = suggested.filter(k => edits[k] === undefined);
-  function confirmSuggestions() {
-    setEdits(previous => ({ ...previous, ...Object.fromEntries(pending.map(k => [k, String(initial?.[k])])) }));
+  const quickPending = pending.filter(k => k === "payment" || k === "nextStep");
+  function confirmSuggestions(keys: PreferenceKey[]) {
+    setEdits(previous => ({ ...previous, ...Object.fromEntries(keys.map(k => [k, String(initial?.[k])])) }));
   }
   const other = preferenceKeys.filter(k => k !== "nextStep" && k !== "payment");
   const missing = other.filter(k => !suggested.includes(k));
   const inferred = other.filter(k => suggested.includes(k));
   function field(key: PreferenceKey) {
     const value = edits[key] ?? String(initial?.[key] ?? "");
-    const change = (v: string) => setEdits(prev => ({ ...prev, [key]: v }));
+    const change = (v: string) => setEdits(prev => ({
+      ...prev, [key]: v, ...(key === "payment" && !prefersOwnership(v) ? { management: "" } : {}),
+    }));
     const known = suggested.includes(key);
     const quick = key === "payment" || key === "nextStep";
     const prompt = key === "payment" ? "Buy or finance?" : key === "nextStep" ? "Try it first?" : "Not sure yet";
@@ -69,9 +74,21 @@ export function useDeploymentFields(initial?: Preferences) {
   const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Equipment and trial preferences">
     <div className="dj-interest-title">Equipment and trial options <small>Optional</small></div>
     <div className="dj-interest-pair">{field("payment")}{field("nextStep")}</div>
-    {pending.some(k => k === "payment" || k === "nextStep") &&
-      <small>Suggested from your description. Change or clear as needed.</small>}
-    {(payment === "buy" || payment === "finance") && <small>You’d own the robot and Fullshift would manage it.</small>}
+    {quickPending.length > 0 && <small>Suggested from your description. Change or clear as needed.{" "}
+      <button type="button" className="bare-inline-link" onClick={() => confirmSuggestions(quickPending)}>
+        {quickPending.length === 1 ? "Confirm this choice" : "Confirm both choices"}
+      </button>
+    </small>}
+    {prefersOwnership(payment) && !pending.includes("payment") && <div className="dj-manager">
+      <label>Who should manage the robot?
+        <select name="management" className="bare-select" value={edits.management ?? initial?.management ?? ""}
+          onChange={e => setEdits({ ...edits, management: e.target.value })}>
+          <option value="">No preference given</option>
+          {Object.entries(managementChoices).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      <small>You’d own the robot. Fullshift could handle setup, monitor the work and coordinate repairs.</small>
+    </div>}
     {payment === "service" && <small>You’d pay for service without owning the equipment.</small>}
     {payment === "flexible" && <small>You’d prefer whichever option costs less overall.</small>}
     {nextStep === "trial" && <small>This doesn’t book a trial or commit you to buy.</small>}
@@ -89,7 +106,7 @@ export function useDeploymentFields(initial?: Preferences) {
       <small>Check the suggested answers, including any shown above. Edit or clear any that look wrong.</small>
       <div>
         {inferred.map(field)}
-        {pending.length > 0 && <button type="button" className="bare-inline-link" onClick={confirmSuggestions}>These answers look right</button>}
+        {pending.length > 0 && <button type="button" className="bare-inline-link" onClick={() => confirmSuggestions(pending)}>These answers look right</button>}
       </div>
     </details>}
     <small>This helps us check fit. You’re not applying for credit or agreeing to buy anything.</small>

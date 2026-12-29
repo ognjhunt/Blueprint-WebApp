@@ -766,3 +766,33 @@ describe("what the console shows is read when it is opened", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Dock 4" })).toBeInTheDocument();
   });
 });
+
+it("loads ownership from its staff link, withholds incomplete rates and switches periods without stale values", async () => {
+  window.history.replaceState(null, "", "/admin/jobs?view=demand");
+  const base = { requests: 3, payment: { buy: 1, finance: 1, service: 1, flexible: 0, exploring: 0, suggested: 0, blank: 0 },
+    nextStep: { trial: 1, proof: 1, proposal: 0, discuss: 0, alerts: 0, suggested: 1, blank: 0 },
+    management: { fullshift: 1, team: 0, unsure: 0, blank: 1 }, managedTrials: 1, ownerTrials: 1 };
+  const periods: number[] = [];
+  fetchMock.mockImplementation(async (path: string, options: RequestInit) => {
+    if (!String(path).endsWith("/staff/demand")) return json({ rows: [], next: null });
+    const { days } = JSON.parse(String(options.body));
+    periods.push(days);
+    return json({ waitlist: days === 7 ? { jobs: base, examples: { ...base, requests: 0 }, excluded: 1,
+      qualified: { facilities: 1, managed: 1, managedTrials: 1 } } : null, visits: null });
+  });
+  renderPage();
+  const summary = await screen.findByLabelText("Share of saved requests");
+  expect(summary).toHaveTextContent("66.7%");
+  expect(summary).toHaveTextContent("33.3%");
+  expect(screen.getByRole("table", { name: "Who should manage it?" })).toHaveTextContent("50%");
+  expect(screen.getByRole("table", { name: "Among interested requests" })).toHaveTextContent("100%");
+  expect(screen.getByText(/Website conversion rates are unavailable/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Examples (0)" }));
+  expect(screen.getByText(/No example requests/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText(/Period for totals/), { target: { value: "30" } });
+  expect(await screen.findByText(/complete set of saved answers is unavailable/)).toBeVisible();
+  expect(screen.queryByText("33.3%")).toBeNull();
+  expect(periods).toEqual([7, 30]);
+  fireEvent.click(screen.getByRole("button", { name: "Job checks" }));
+  expect(window.location.search).toBe("");
+});

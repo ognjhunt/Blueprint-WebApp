@@ -5,7 +5,10 @@ import { rulingSchema } from "../utils/weeklyResearch";
 import { addResearch, requestIntro, stopProgress, researchDesk, reviewReport, reviewSignal, recordStep } from "../utils/taskUpdates";
 import { REVIEW_PERMISSION } from "../../client/src/lib/paidSource";
 import { opportunityDecision } from "../../client/src/lib/opportunityReview";
-import { isQaRequest, recordOutcome } from "../utils/measurement";
+import { visitConversions } from "../utils/ownershipDemand";
+import { DAY } from "../../client/src/lib/reportWindow";
+import type { DemandReport } from "../../client/src/types/ownershipDemand";
+import { isQaRequest, recordOutcome, measurementEnabled, readMeasurementRange } from "../utils/measurement";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -18,7 +21,7 @@ import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { candidatesFor, monthlyRoboticsReaders, privateMailOff, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
+import { waitlistDemand, candidatesFor, monthlyRoboticsReaders, privateMailOff, readMatch, requestSchema, requestUpdate, qualifyUpdate, reviewChange, reviewUpdates, savedUpdate, stateCode, stopRoundup, stopUpdate,
   verifyForEditing, editMatch, withdrawNew, joinWaitlist, openEditLink, requestEditLink } from "../utils/taskUpdates";
 import { editSchema, waitlistSchema } from "../utils/taskUpdateInput";
 import { jobActivity } from "../utils/jobActivity";
@@ -160,9 +163,20 @@ router.post("/staff/link-delete", handle(async (req, res) => {
   const ok = await deleteLink(id);
   res.status(ok ? 200 : 404).json({ ok });
 }));
+const period = z.union([z.literal(7), z.literal(14), z.literal(30)]);
+router.post("/staff/demand", handle(async (req, res) => {
+  const { days } = z.strictObject({ days: period }).parse(req.body);
+  const end = Date.now(), start = end - days * DAY;
+  const [waitlist, visits] = await Promise.all([
+    waitlistDemand(start, end).catch(() => null),
+    measurementEnabled() ? readMeasurementRange(start, end)
+      .then(sample => visitConversions(sample, start, end)).catch(() => null) : null,
+  ]);
+  res.json({ waitlist, visits } satisfies DemandReport);
+}));
 router.post("/staff/activity", handle(async (req, res) => {
   const { days, includeAds } = z.strictObject({
-    days: z.union([z.literal(7), z.literal(14), z.literal(30)]), includeAds: z.boolean(),
+    days: period, includeAds: z.boolean(),
   }).parse(req.body);
   res.json(await jobActivity(days, includeAds));
 }));
