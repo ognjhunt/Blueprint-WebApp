@@ -166,6 +166,7 @@ export default function AdminNumbers() {
   const first = useMarketplaceNumbers(7, false);
   return <StaffShell current="numbers" wide>
     <h1>Numbers</h1>
+    <p><a href="/admin/jobs?view=demand" className="bare-inline-link">Ownership, pilot interest and conversion rates →</a></p>
     <Collected />
     <MarketplaceNumbers />
     {measurementConfig().analytics && <VisitReport />}

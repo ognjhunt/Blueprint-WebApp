@@ -152,6 +152,24 @@ function summarizeFindings(report: VisitReportData) {
   return result;
 }
 
+// All visit-based rates use the same consent, deduplication and traffic rules.
+export function measuredSessions(events: readonly MeasurementEvent[], start: number, end: number) {
+  const sessions = new Map<string, MeasurementEvent[]>();
+  const duplicates = new Set<string>();
+  const sorted = events.filter(e => e?.analytics === true && e.at >= start && e.at < end && e.visitor && e.session &&
+    MEASURE_PAGES.includes(e.page) && names.has(e.name)).sort((a, b) => a.at - b.at);
+  for (const event of sorted) {
+    const key = JSON.stringify([event.visitor, event.session]);
+    const eventKey = JSON.stringify([key, event.id]);
+    if (duplicates.has(eventKey)) continue;
+    duplicates.add(eventKey);
+    const session = sessions.get(key) ?? [];
+    session.push(event);
+    sessions.set(key, session);
+  }
+  return sortTraffic(sessions.values());
+}
+
 /** `results` are Meta's own ad results for exactly this window, where staff have entered them. */
 export function buildMeasurementReport({ events, truncated, days, now, range, results }: {
   events: readonly MeasurementEvent[]; truncated: boolean; days: number; now: number; range?: ReportWindow;
@@ -185,21 +203,8 @@ export function buildMeasurementReport({ events, truncated, days, now, range, re
     traffic: { human: 0, internal: { sessions: 0, reasons: [] }, automated: { sessions: 0, reasons: [], adTagged: 0 } },
     places: [], placesKnown: 0, paid: { schedule: null, rows: [] },
   };
-  const sessions = new Map<string, MeasurementEvent[]>();
   const visitors = new Map<string, { sessions: Set<string>; returning: boolean }>();
   const baselineVisitors = exposures.map(() => new Map<string, { waitlistJoined: boolean; verified: boolean }>());
-  const duplicates = new Set<string>();
-  const sorted = events.filter(e => e?.analytics === true && e.at >= start && e.at < end && e.visitor && e.session &&
-    MEASURE_PAGES.includes(e.page) && names.has(e.name)).sort((a, b) => a.at - b.at);
-  for (const event of sorted) {
-    const key = JSON.stringify([event.visitor, event.session]);
-    const eventKey = JSON.stringify([key, event.id]);
-    if (duplicates.has(eventKey)) continue;
-    duplicates.add(eventKey);
-    const session = sessions.get(key) ?? [];
-    session.push(event);
-    sessions.set(key, session);
-  }
   const campaigns = new Map<string, VisitReportData["campaigns"][number]>();
   const pageRows = new Map<MeasurePage, { views: number; sessions: number; activeMs: number; deepScrolls: number }>();
   const devices = new Map<string, VisitOutcomes>();
@@ -210,7 +215,7 @@ export function buildMeasurementReport({ events, truncated, days, now, range, re
   let allActiveMs = 0;
   const sets = new Map<string, VisitOutcomes>();
   const adDevices = new Map<string, VisitReportData["analysis"]["adDevices"][number]>();
-  const { human, traffic } = sortTraffic(sessions.values());
+  const { human, traffic } = measuredSessions(events, start, end);
   report.traffic = traffic;
   report.analysis.excluded = traffic.internal.sessions;
   report.paid = paidVisits(human, results);

@@ -1,18 +1,20 @@
 import { z } from "zod";
-import { approvalRoles, nextSteps, paymentChoices, preferenceKeys, type Preferences } from "../../client/src/lib/deploymentPreferences";
+import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, type Preferences } from "../../client/src/lib/deploymentPreferences";
 import type { UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { amount } from "./jobEconomics";
 
 const keys = <T extends Record<string, string>>(o: T) => z.enum(Object.keys(o) as [keyof T & string, ...(keyof T & string)[]]);
+const management = keys(managementChoices);
 const payment = keys(paymentChoices), authority = keys(approvalRoles), nextStep = keys(nextSteps);
 const budget = z.number().int().min(0).max(1000000);
 const hours = z.number().positive().max(168);
 export const preferencesSchema = z.strictObject({
-  payment: payment.optional(), authority: authority.optional(), nextStep: nextStep.optional(),
+  payment: payment.optional(), management: management.optional(), authority: authority.optional(), nextStep: nextStep.optional(),
   monthlyBudget: budget.optional(), robotHours: hours.optional(),
   fromDescription: z.array(z.enum(preferenceKeys)).max(preferenceKeys.length).optional(),
 }).refine(p => !p.fromDescription || (new Set(p.fromDescription).size === p.fromDescription.length &&
-  p.fromDescription.every(k => p[k] !== undefined)));
+  p.fromDescription.every(k => p[k] !== undefined)))
+  .refine(p => !p.management || (prefersOwnership(p.payment) && !p.fromDescription?.includes("payment")));
 
 // The review selects evidence, never a dollar amount or an estimated runtime.
 // Only source-backed suggestions from this response may seed the private form.
@@ -84,7 +86,7 @@ export function readPreferences(text: string, reading?: z.infer<typeof deploymen
 // A shortlist for staff to assess. Never substitute this for the evidence,
 // price, permission and suppression checks at preview and send time.
 export const demandFilters = z.strictObject({
-  payment: payment.optional(), authority: authority.optional(), nextStep: nextStep.optional(),
+  payment: payment.optional(), management: management.optional(), authority: authority.optional(), nextStep: nextStep.optional(),
   minimumBudget: budget.optional(), minimumHours: hours.optional(),
   availablePace: z.number().positive().max(1000000).optional(),
   handling: z.string().trim().min(1).max(100).optional(),
@@ -93,6 +95,7 @@ export const demandFilters = z.strictObject({
 export type DemandFilters = z.infer<typeof demandFilters>;
 export function fitsDemand(r: UpdateRequest, f: DemandFilters) {
   const p = r.details?.preferences;
+  if (f.management && f.management !== p?.management) return false;
   if (f.payment && f.payment !== p?.payment) return false;
   if (f.authority && f.authority !== p?.authority) return false;
   if (f.nextStep && f.nextStep !== p?.nextStep) return false;

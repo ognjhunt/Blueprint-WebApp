@@ -88,3 +88,58 @@ test("The staff pages share one nav, and the retired outreach address opens the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);
 });
+
+test("Ownership and pilots shows request shares and ordered visit conversions without reading individual jobs", async ({ page }) => {
+  const errors = await blockOutside(page);
+  const periods: number[] = [];
+  const jobs = {
+    requests: 12, payment: { buy: 3, finance: 4, service: 2, flexible: 1, exploring: 0, suggested: 1, blank: 1 },
+    nextStep: { trial: 4, proof: 3, proposal: 1, discuss: 1, alerts: 1, suggested: 0, blank: 2 },
+    management: { fullshift: 5, team: 1, unsure: 0, blank: 1 }, ownerTrials: 3, managedTrials: 3,
+  };
+  const reads: string[] = [];
+  await page.route("**/api/**", async route => {
+    const request = route.request(), url = new URL(request.url());
+    const send = (json: object) => route.fulfill({ json });
+    reads.push(url.pathname);
+    if (url.pathname === "/api/csrf") return send({ csrfToken: "fixture" });
+    if (url.pathname.endsWith("/staff/activity")) return send({ checks: 64, waitlisted: 15, verified: 0, qualified: 3 });
+    if (url.pathname.endsWith("/staff/demand")) {
+      const { days } = request.postDataJSON();
+      periods.push(days);
+      return send({ waitlist: {
+        jobs, examples: { ...jobs, requests: 2, payment: { ...jobs.payment, buy: 1, finance: 1, service: 0, flexible: 0, suggested: 0, blank: 0 },
+          management: { fullshift: 1, team: 0, unsure: 1, blank: 0 }, ownerTrials: 1, managedTrials: 0,
+          nextStep: { trial: 1, proof: 1, proposal: 0, discuss: 0, alerts: 0, suggested: 0, blank: 0 } },
+        excluded: 1, qualified: { facilities: 3, managed: 2, managedTrials: 1 },
+      }, visits: days === 30 ? null : {
+        homeCheck: { eligible: 205, reached: 41 }, homeJoin: { eligible: 205, reached: 8 },
+        checkJoin: { eligible: 50, reached: 9 }, formJoin: { eligible: 0, reached: 0 },
+      } });
+    }
+    return route.fulfill({ status: 503, json: { error: "Unexpected fixture request" } });
+  });
+  await page.goto("/admin/jobs?view=demand");
+  await expect(page.getByRole("button", { name: "Ownership and pilots", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const summary = page.getByLabel("Share of saved requests");
+  await expect(summary).toContainText("41.7%");
+  await expect(summary).toContainText("3 of 12 requests");
+  const visits = page.getByRole("table", { name: "Website conversion rates" });
+  await expect(visits).toContainText("18%");
+  await expect(visits).toContainText("—");
+  await expect(visits).not.toContainText("NaN");
+  for (const width of [1440, 820, 640, 390, 320]) {
+    await page.setViewportSize({ width, height: 920 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (SHOTS) await page.screenshot({ path: SHOTS + "/ownership-" + width + ".png", fullPage: true });
+  }
+  await page.getByRole("button", { name: "Examples (2)" }).click();
+  await expect(summary).toContainText("1 of 2 requests");
+  await page.getByLabel(/Period for totals/).selectOption("30");
+  await expect(page.getByText(/Website conversion rates are unavailable/)).toBeVisible();
+  await expect(visits).toHaveCount(0);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect.poll(() => periods).toEqual([7, 30, 30]);
+  expect(reads.filter(url => /staff\/(review|checks?)$/.test(url))).toEqual([]);
+  expect(errors).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { JOB_EXAMPLES, jobExampleHref } from "../client/src/lib/jobExamples";
+import { JOB_EXAMPLES, isUntouchedExample, jobExampleHref } from "../client/src/lib/jobExamples";
 import { WAITLIST_VERSION } from "../client/src/lib/taskUpdates";
 import { pickSitePlace } from "./helpers/sitePlace";
 
@@ -804,7 +804,11 @@ test("Pack orders shows optional choices before email and keeps them private unt
     await expect(field).not.toHaveAttribute("required");
   }
   await expect(page.getByLabel("Work email")).toBeHidden();
+  const manager = choices.getByLabel("Who should manage the robot?");
+  await expect(manager).toBeHidden();
   await payment.selectOption("finance");
+  await expect(manager).toHaveValue("");
+  await manager.selectOption("fullshift");
   await pilot.selectOption("trial");
   await expect(choices).toContainText("doesn’t book a trial");
   await expect(page.getByLabel("Work email")).toBeHidden();
@@ -817,7 +821,9 @@ test("Pack orders shows optional choices before email and keeps them private unt
   await toggle.click();
   await expect(page.getByLabel("Work email")).toBeHidden();
   await expect(payment).toHaveValue("finance");
+  await expect(manager).toHaveValue("fullshift");
   await payment.selectOption("service");
+  await expect(manager).toBeHidden();
   await toggle.click();
   await page.getByLabel("Work email").fill("pack@example.test");
   expect(writes).toEqual([]);
@@ -825,6 +831,7 @@ test("Pack orders shows optional choices before email and keeps them private unt
   await expect(joined(page)).toBeVisible();
   expect(writes.map(w => w.path)).toEqual([waitlistPath]);
   const request = waitlistSchema.parse(writes[0].body.request);
+  expect(isUntouchedExample(request.task)).toBe(true);
   expect(request.details?.preferences).toEqual({ payment: "service", nextStep: "trial" });
   expect(request.progress).toBeUndefined();
   expect(request.roundup).toBeUndefined();

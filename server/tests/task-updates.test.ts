@@ -2079,3 +2079,41 @@ it("rejects invalid limits, foreign requirements and unrelated permission flags"
   expect((await post("waitlist", { request: { ...waitlist, requirements } })).status).toBe(400);
   expect(record()).toBeUndefined();
 });
+
+it("reports only aggregate current choices to verified staff and never guesses who should manage a purchase", async () => {
+  vi.stubEnv("FULLSHIFT_ANALYTICS", "on");
+  const preferences = { payment: "finance", management: "fullshift", nextStep: "trial" };
+  const signup = await post("waitlist", { request: { ...waitlist, details: { preferences } } });
+  expect(signup.status).toBe(202);
+  expect(JSON.stringify(record()[1])).not.toMatch(/management|finance|trial/);
+  expect(mail()).not.toMatch(/management|finance|trial/);
+  const report = async (days = 7) => (await post("staff/demand", { days }, "reviewer")).body;
+  expect((await post("staff/demand", { days: 7 }, "company")).status).toBe(403);
+  expect((await post("staff/demand", { days: 90 }, "reviewer")).status).toBe(400);
+  expect((await post("staff/demand", { days: 7, email: request.email }, "reviewer")).status).toBe(400);
+  const [key, row] = record();
+  const now = Date.now();
+  state.docs.set("websiteMeasurements/first", { analytics: true, page: "home", visitor: "secret", session: "private",
+    id: "one", at: now - 50, name: "check_completed" });
+  state.docs.set("websiteMeasurements/second", { analytics: true, page: "post", visitor: "secret", session: "private",
+    id: "two", at: now - 25, name: "waitlist_joined" });
+  const data = await report();
+  expect(data).toMatchObject({ waitlist: { jobs: { requests: 1, management: { fullshift: 1 }, managedTrials: 1,
+    payment: { finance: 1 }, nextStep: { trial: 1 } } }, visits: { checkJoin: { eligible: 1, reached: 1 } } });
+  expect(JSON.stringify(data)).not.toMatch(/secret|private|sealed|cartons|example[.]test|@|Fort Worth|nonce|visitor|session/i);
+  expect((await post("staff/review", { management: "fullshift", nextStep: "trial" }, "reviewer")).body.rows).toHaveLength(1);
+  expect((await post("staff/review", { management: "team" }, "reviewer")).body.rows).toHaveLength(0);
+  expect((await post("details", { token: signup.body.editToken, details: { preferences: { payment: "buy" } } })).status).toBe(200);
+  expect((await report()).waitlist.jobs).toMatchObject({ requests: 1, payment: { buy: 1, finance: 0 },
+    management: { fullshift: 0, blank: 1 }, managedTrials: 0 });
+  state.docs.set(key, { ...row, waitlistedAt: now - 8 * 86400000 });
+  expect((await report()).waitlist.jobs.requests).toBe(0);
+  expect((await report(14)).waitlist.jobs.managedTrials).toBe(1);
+  vi.stubEnv("FULLSHIFT_ANALYTICS", "off");
+  state.docs.set(key, { ...row, sealed: "invalid", internalTest: true });
+  expect(await report()).toMatchObject({ waitlist: { jobs: { requests: 0 } }, visits: null });
+  state.docs.set(key, { ...row, sealed: "invalid" });
+  expect((await report()).waitlist).toBeNull();
+  state.docs.delete(key);
+  expect((await report()).waitlist.jobs.requests).toBe(0);
+});

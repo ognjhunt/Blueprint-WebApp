@@ -2,12 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Factory, ListPlus, MailCheck } from "lucide-react";
 import type { ActivityPeriod, JobActivity } from "@/types/jobActivity";
 import { AdName } from "./AdName";
+import { OwnershipDemand } from "./OwnershipDemand";
 import { JobCheckArchive } from "./JobCheckArchive";
 import { PrivateRequestReview } from "./PrivateRequestReview";
 import { useStaffRecords } from "./useStaffRecords";
 import "./jobDashboard.css";
 
-const views = ["Job checks", "Waitlist and requests", "Ad performance", "Posted jobs"] as const;
+const views = ["Job checks", "Ownership and pilots", "Waitlist and requests", "Ad performance", "Posted jobs"] as const;
 const metrics = [
   ["checks", "Job checks", ClipboardCheck],
   ["waitlisted", "Waitlist joins", ListPlus],
@@ -16,7 +17,15 @@ const metrics = [
 ] as const;
 
 export function JobDashboard({ posted, children }: { posted: boolean; children: ReactNode }) {
-  const [view, setView] = useState<typeof views[number]>(posted ? "Posted jobs" : "Job checks");
+  const [view, setView] = useState<typeof views[number]>(() => posted ? "Posted jobs" :
+    new URLSearchParams(window.location.search).get("view") === "demand" ? "Ownership and pilots" : "Job checks");
+  function show(label: typeof views[number]) {
+    setView(label);
+    const url = new URL(window.location.href);
+    if (label === "Ownership and pilots") url.searchParams.set("view", "demand");
+    else if (url.searchParams.get("view") === "demand") url.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", url);
+  }
   const [days, setDays] = useState<ActivityPeriod>(7);
   const [data, setData] = useState<JobActivity>();
   const [version, refresh] = useState(0);
@@ -49,8 +58,9 @@ export function JobDashboard({ posted, children }: { posted: boolean; children: 
     </dl>
     {error && <p role="alert">Totals unavailable. <button type="button" className="bare-inline-link" onClick={() => refresh(v => v + 1)}>Try again</button></p>}
     <nav className="activity-views" aria-label="Job views">{views.map(label =>
-      <button type="button" key={label} aria-pressed={view === label} onClick={() => setView(label)}>{label}</button>)}</nav>
+      <button type="button" key={label} aria-pressed={view === label} onClick={() => show(label)}>{label}</button>)}</nav>
     {view === "Job checks" && <JobCheckArchive onRefresh={() => refresh(v => v + 1)} />}
+    {view === "Ownership and pilots" && <OwnershipDemand key={days} days={days} onRefresh={() => refresh(v => v + 1)} />}
     {view === "Waitlist and requests" && <PrivateRequestReview onReview={() => refresh(v => v + 1)} />}
     {includeAds && <AdPerformance data={data} days={days} />}
     {view === "Posted jobs" && children}

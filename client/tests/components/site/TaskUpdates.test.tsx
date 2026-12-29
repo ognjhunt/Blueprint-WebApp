@@ -338,3 +338,38 @@ it("accepts the suggested plan with one click and keeps it separate from signup"
   await send();
   expect(sent().request.details.preferences).toEqual({ nextStep: "proof", monthlyBudget: 1800 });
 });
+
+it("asks ownership and management separately, leaves management blank and clears stale choices", async () => {
+  render(<TaskUpdates task={job} compact emailToggle="example" />);
+  const manager = "Who should manage the robot?";
+  const payment = "How would you prefer to pay?";
+  expect(screen.queryByLabelText(manager)).toBeNull();
+  change(payment, "finance");
+  expect(screen.getByLabelText(manager)).toHaveValue("");
+  change(manager, "team");
+  change(payment, "service");
+  expect(screen.queryByLabelText(manager)).toBeNull();
+  change(payment, "buy");
+  expect(screen.getByLabelText(manager)).toHaveValue("");
+  change(manager, "fullshift");
+  change("What would help you decide?", "trial");
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Email me when there’s a match"));
+  email();
+  await send();
+  expect(sent().request.details.preferences).toEqual({ payment: "buy", management: "fullshift", nextStep: "trial" });
+  expect(JSON.stringify(metrics.measure.mock.calls)).not.toMatch(/fullshift|management|buy|trial/);
+});
+
+it("lets the requester confirm visible choices without confirming a suggested budget or management", async () => {
+  render(<TaskUpdates task={job} compact preferences={{ payment: "finance", nextStep: "trial", monthlyBudget: 2500,
+    fromDescription: ["payment", "nextStep", "monthlyBudget"] }} />);
+  expect(screen.queryByLabelText("Who should manage the robot?")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm both choices" }));
+  expect(screen.getByLabelText("Who should manage the robot?")).toHaveValue("");
+  expect(fetchMock).not.toHaveBeenCalled();
+  email();
+  await send();
+  expect(sent().request.details.preferences).toEqual({ payment: "finance", nextStep: "trial",
+    monthlyBudget: 2500, fromDescription: ["monthlyBudget"] });
+});

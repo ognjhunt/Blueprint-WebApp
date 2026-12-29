@@ -1,3 +1,4 @@
+import { demandCounter } from "./ownershipDemand";
 import { type DemandFilters, fitsDemand } from "./deploymentPreferences";
 import { priorities } from "../../client/src/lib/matchDetails";
 import { renderNote, type Note } from "./fieldNoteEmail";
@@ -553,6 +554,31 @@ export async function qualifyUpdate(id: string, version: string, input: Decision
     tx.update(ref, { qualification });
     return { qualification, version: reviewVersion({ ...row, qualification }) };
   });
+}
+
+// Only the staff demand view opens saved preferences. Page through encrypted rows
+// and discard each one immediately. Never publish rates based on an incomplete read.
+export async function waitlistDemand(start: number, end: number) {
+  const query = database().collection(collection).where("waitlistedAt", ">=", start)
+    .where("waitlistedAt", "<", end).orderBy("waitlistedAt")
+    .select("status", "version", "waitlistedAt", "internalTest", "qualification", "sealed");
+  const counter = demandCounter();
+  let seen = 0;
+  let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+  for (;;) {
+    const page: FirebaseFirestore.QuerySnapshot = await (cursor ? query.startAfter(cursor) : query).limit(100).get();
+    seen += page.size;
+    if (seen > 10000) return null;
+    for (const doc of page.docs) {
+      const row = doc.data() as RecordData;
+      if (row.status !== "waitlisted" || !currentVersion(row) || row.internalTest || row.qualification?.reason === "test") continue;
+      const request = await readable(doc.id, row);
+      if (!request) return null;
+      counter.add(request, row.qualification);
+    }
+    if (page.size < 100) return counter.totals();
+    cursor = page.docs[page.size - 1];
+  }
 }
 
 export async function reviewUpdates(filters: DemandFilters & { kind?: string; state?: string; barrier?: string; cursor?: string }) {

@@ -5,7 +5,7 @@ import { PAY_PERMISSION, type MatchDetails } from "@/lib/matchDetails";
 
 const savedDetails: MatchDetails = {
   role: "team",
-  preferences: { payment: "finance", robotHours: 48, monthlyBudget: 1800, nextStep: "proof", authority: "help", fromDescription: ["robotHours"] },
+  preferences: { payment: "finance", management: "fullshift", robotHours: 48, monthlyBudget: 1800, nextStep: "proof", authority: "help", fromDescription: ["robotHours"] },
   people: 4,
   teamHours: 120,
   volume: { value: 200, unit: "totes", period: "day" },
@@ -28,6 +28,7 @@ it("prefills saved answers and keeps pay behind the explicit checkbox when editi
   </form>);
   expect(screen.getByText("Improve your match").closest("details")).toHaveAttribute("open");
   expect(screen.getByLabelText("How are you involved in this job?")).toHaveValue("team");
+  expect(screen.getByLabelText("Who should manage the robot?")).toHaveValue("fullshift");
   expect(screen.getByLabelText("When would you start?")).toHaveValue(savedDetails.timeline);
   expect(screen.getByLabelText("Which totes?")).toHaveValue("The blue ones.");
   expect(screen.getByLabelText("Key requirement")).toHaveValue("Keep totes upright.");
