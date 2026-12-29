@@ -952,7 +952,8 @@ describe("a station that goes silent", () => {
     await report({ incidents: [trouble("d", { kind: "smoke_or_fire", level: "danger" }), trouble("n")] });
     for (let n = 0; n < 45; n += 1) { await later(); await sweepSilentStations(); }
     provider.down = false;
-    for (let n = 0; n < 30; n += 1) await later();
+    // The wait between tries is random and grows to an hour at most (`retryDelayMs`). After this outage it can pass 30 minutes.
+    for (let n = 0; n < 60; n += 1) await later();
     expect(subjects()).toEqual([QUIET, QUIET]);
     for (const { text } of mails())
       expect(text).toMatch(/^The last report showed danger\. Follow your local emergency procedures first\.[^]*In the last report[^]*Smoke, fire or a burning smell/);

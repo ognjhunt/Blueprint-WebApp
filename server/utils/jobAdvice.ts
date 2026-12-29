@@ -4,6 +4,7 @@ import { capacitySchema, readCapacity } from "./jobCapacity";
 import { deploymentReading, readPreferences } from "./deploymentPreferences";
 import { amount, basisSchema, readBasis } from "./jobEconomics";
 import { currentDemos, jobDemos } from "../../client/src/data/jobDemos";
+import { currentSetups, deployableSetups } from "../../client/src/data/deployableSetups";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
 import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
 import { z } from "zod";
@@ -56,7 +57,7 @@ const visual = z.strictObject({
   illustration: z.literal("shoe_sizes").nullable(),
 });
 const focus = z.strictObject({ label: z.string(), quote: z.string() }).nullable();
-const demo = z.strictObject({ id: z.enum(jobDemos.map(d => d.id)), stepQuote: z.string() }).nullable();
+const demo = z.strictObject({ id: z.enum([...jobDemos, ...deployableSetups].map(d => d.id)), stepQuote: z.string() }).nullable();
 // New display fields are independent of the matching requirements and optional on old records.
 const decision = z.strictObject({
   verdict: z.enum(jobVerdicts), scope: focus, benefit: focus, siteCity: z.string().nullable(),
@@ -263,7 +264,8 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   if (!takenTask(task)) throw new Error("Invalid review");
   const answered = answeredFollowUp(task);
   const evidence = currentEvidence();
-  const demos = currentDemos();
+  // A setup we can deploy joins the same single pick, first. With none listed the prompt is unchanged.
+  const demos = [...currentSetups(), ...currentDemos()];
   const stop = AbortSignal.timeout(reviewBudgetMs(task));
   const budget = AbortSignal.any([signal, stop]);
   budget.throwIfAborted();
