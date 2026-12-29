@@ -1460,7 +1460,7 @@ for (const width of [390, 1280]) {
     await form.getByLabel("Power outlet there?").selectOption("yes");
     await form.screenshot({ path: info.outputPath("where-it-goes.png") });
     await form.getByLabel("Where exactly will it stand?").press("Enter");
-    await expect(form.getByText("Saved. You can change this here for 30 minutes.")).toBeVisible();
+    await expect(form.getByText("Saved. You can change this here until 30 minutes after you asked.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(writes.at(-2)).toMatchObject({ path: waitlistPath, body: { request: { setup: setup.id } } });
     expect(writes.at(-1)).toEqual({ path: "/api/task-updates/destination", body: { token: editToken, destination: { name: "Sam Rivera", contact: "sam@example.test",

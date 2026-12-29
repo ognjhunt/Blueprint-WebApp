@@ -74,7 +74,7 @@ it("asks where the setup would go once somebody has asked about it, under its ow
   expect(fetchMock.mock.calls[2][0]).toBe("/api/task-updates/destination");
   expect(sent(2)).toEqual({ token: "local-edit", destination: { name: "Sam Rivera", contact: "(555) 010-4477", address: "500 Example Street, Fort Worth, TX 76102",
     hours: "Weekdays, 8 am to 3 pm", spot: "Packing area", power: true, permission: DESTINATION_PERMISSION } });
-  expect(screen.getByText("Saved. You can change this here for 30 minutes.")).toBeInTheDocument();
+  expect(screen.getByText("Saved. You can change this here until 30 minutes after you asked.")).toBeInTheDocument();
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }));
   await save();
   expect(screen.getByRole("alert")).toHaveTextContent("We can’t save this here anymore.");

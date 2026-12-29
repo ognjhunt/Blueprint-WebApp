@@ -431,7 +431,7 @@ function WaitlistForm({ setup, emailToggle, preferences, bind, release, task, ro
         : <MatchFields watch={formWatch} suggested={edit ? edit.suggested : suggested} stateField={<>{done && cityField}{stateField}</>}
           consent={consent} busy={busy} editing={done} planning={<>{(!compact || done) && interest}{planning}</>} />}
       {done && error && <p ref={notice} role="alert" tabIndex={-1} className="bare-field-error">{error}</p>}
-      {saved && <p role="status">{setup ? "Saved. You can change this here for 30 minutes." : "Your matching details are saved."}</p>}
+      {saved && <p role="status">{setup ? "Saved. You can change this here until 30 minutes after you asked." : "Your matching details are saved."}</p>}
     </fieldset>}
     {close && <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>}
   </form>;
