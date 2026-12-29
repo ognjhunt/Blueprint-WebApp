@@ -1,6 +1,7 @@
 import { jobAdviceInstructions } from "../agents/job-advice-instructions";
 import { createHash } from "node:crypto";
 import { capacitySchema, readCapacity } from "./jobCapacity";
+import { deploymentReading, readPreferences } from "./deploymentPreferences";
 import { amount, basisSchema, readBasis } from "./jobEconomics";
 import { currentDemos, jobDemos } from "../../client/src/data/jobDemos";
 import { relatedExample } from "../../client/src/data/companiesNotJoined";
@@ -69,7 +70,7 @@ const extraction = job.extend({ target: output, ...assessment.shape, outlook: as
   limitation: z.string().nullable().optional() });
 const invitation = z.strictObject({ draft: z.string(), edited: line }).nullable();
 const schema = z.toJSONSchema(job.extend({
-  priorityQuote: z.string().nullable(), basis: basisSchema.required(), baseline: output, target: output,
+  priorityQuote: z.string().nullable(), deployment: deploymentReading, basis: basisSchema.required(), baseline: output, target: output,
   capacity: capacitySchema, metrics: z.array(measure), focus, demo, visual, ...decision.shape, ...assessment.shape, invitation,
 }));
 
@@ -172,7 +173,7 @@ function currentEvidence() {
 
 // Keep the user's wording, including negation. Unsupported fragments are
 // discarded individually so a paraphrase cannot suppress an entire review.
-function sourceFacts(task: string, facts: z.infer<typeof extraction>["facts"]) {
+function sourceFacts(task: string, facts: z.infer<typeof extraction>["facts"], handling?: z.infer<typeof deploymentReading>) {
   const original = task.toLowerCase();
   function quote(value: string) {
     const needle = value.trim();
@@ -181,6 +182,7 @@ function sourceFacts(task: string, facts: z.infer<typeof extraction>["facts"]) {
   }
   const quotes = (values: string[]) => [...new Set(values.map(quote).filter((v): v is string => v !== null))].slice(0, 12);
   return {
+    ...(handling ? { items: quotes(handling.items), presentation: quotes(handling.presentation), acceptance: quotes(handling.acceptance) } : {}),
     steps: quotes(facts.steps), constraints: quotes(facts.constraints), exceptions: quotes(facts.exceptions),
     quantities: quotes(facts.quantities), bottlenecks: quotes(facts.bottlenecks), future: quotes(facts.future),
     secondary: [...new Set(facts.secondary)], retained: facts.retained && quote(facts.retained) || null,
@@ -296,12 +298,14 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
   const { verdict: rawVerdict, scope, benefit, invitation: rawInvitation, siteCity: rawCity, progress: rawProgress,
-    capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
+    deployment, capacity: rawCapacity, basis: rawBasis, demo: rawDemo, visual: graphic, baseline: rawBaseline, focus: rawFocus, metrics: rawMetrics, priorityQuote: priority, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
   // Quotes can travel to a match request. Keep only excerpts that also
   // exist in its wage-free copy, even if the model repeats a price.
   const shareable = withoutPay(task);
-  const facts = sourceFacts(shareable, parsed.facts);
+  const handling = deploymentReading.safeParse(deployment).data;
+  const facts = sourceFacts(shareable, parsed.facts, handling);
+  const preferences = readPreferences(task, handling);
   const basis = readBasis(task, rawBasis, facts.retained);
   // Demo links are optional and separate from provider evidence and matching.
   const selected = demo.safeParse(rawDemo).data;
@@ -461,5 +465,5 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   return { ...result, ...(verdict ? { verdict } : {}), ...(scopeLabel ? { scope: scopeLabel } : {}),
     ...(invitationText ? { invitation: invitationText } : {}), ...(outcome ? { benefit: outcome } : {}),
     ...(siteCity ? { siteCity } : {}), ...(capacity ? { capacity } : {}), ...(basis ? { basis } : {}), ...(demoId ? { demoId } : {}), metrics, priorityQuote, ...readVisual(task, graphic), siteState, related, ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
-    facts, uncertain: parsed.uncertain };
+    ...(preferences ? { preferences } : {}), facts, uncertain: parsed.uncertain };
 }

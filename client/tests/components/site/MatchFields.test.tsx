@@ -5,6 +5,7 @@ import { PAY_PERMISSION, type MatchDetails } from "@/lib/matchDetails";
 
 const savedDetails: MatchDetails = {
   role: "team",
+  preferences: { payment: "finance", robotHours: 48, monthlyBudget: 1800, nextStep: "proof", authority: "help", fromDescription: ["robotHours"] },
   people: 4,
   teamHours: 120,
   volume: { value: 200, unit: "totes", period: "day" },

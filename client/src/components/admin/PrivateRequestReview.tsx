@@ -1,3 +1,4 @@
+import { approvalRoles, nextSteps, paymentChoices } from "@/lib/deploymentPreferences";
 import { ResearchDesk } from "./ResearchDesk";
 import { OpportunityReview } from "./OpportunityReview";
 import { stages, type SavedDecision } from "@/lib/opportunityReview";
@@ -46,6 +47,9 @@ function requestDate({ waitlistedAt, verifiedAt }: Row) {
   if (at === undefined) return label;
   return label + " " + new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
+
+const filterChoices = (labels: Record<string, string>) => Object.entries(labels).map(([key, name]) =>
+  <option key={key} value={key}>{name}</option>);
 
 const offerOf = (link: FormDataEntryValue | null) => String(link).trim().replace(/\/$/, "").split("/").pop();
 
@@ -134,7 +138,10 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
     </button>
     <form onSubmit={event => {
       event.preventDefault();
-      const next = Object.fromEntries(Array.from(new FormData(event.currentTarget)).filter(([, value]) => value));
+      const data = new FormData(event.currentTarget);
+      const next = Object.fromEntries(Array.from(data).filter(([, value]) => String(value).trim())
+        .map(([key, value]) => [key, key === "answeredOnly" ? true :
+          ["minimumBudget", "minimumHours", "availablePace"].includes(key) ? Number(value) : String(value).trim()]));
       setFilters(next);
       setSearch(undefined);
       setPage(undefined);
@@ -148,6 +155,15 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
         <label>Condition<select name="barrier" className="bare-select"><option value="">All answers</option>
           {Object.entries(BARRIERS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
           <option value="unspecified">No answer</option></select></label>
+        <label>Handling or item keywords<input className="bare-input" name="handling" maxLength={100} placeholder="glass bottles" autoComplete="off" /></label>
+        <label>Proven output per hour<input className="bare-input" type="number" step="any" min="0.0001" max="1000000" name="availablePace" /></label>
+        <label>Minimum monthly budget ($)<input className="bare-input" type="number" min="0" max="1000000" name="minimumBudget" /></label>
+        <label>Minimum robot hours per week<input className="bare-input" type="number" min="0.0001" step="any" max="168" name="minimumHours" /></label>
+        <label>Equipment preference<select className="bare-select" name="payment"><option value="">Any</option>{filterChoices(paymentChoices)}</select></label>
+        <label>Preferred next step<select className="bare-select" name="nextStep"><option value="">Any</option>{filterChoices(nextSteps)}</select></label>
+        <label>Purchase approval<select className="bare-select" name="authority"><option value="">Any</option>{filterChoices(approvalRoles)}</select></label>
+        <label><input type="checkbox" name="answeredOnly" /> Skip suggestions from descriptions for the selected preference, budget and hours filters</label>
+        <p>Filled filters skip unknown values. Output keeps requests whose minimum pace you can meet. Check units, exceptions and full costs before proposing a match.</p>
         <button className="bare-quiet-button" type="submit">Review requests</button>
       </fieldset>
     </form>
@@ -190,7 +206,7 @@ export function PrivateRequestReview({ onReview }: { onReview: () => void }) {
           <p>Setup up to {formatLimit(row.criterion.setupMaximum)}.</p>}
         {row.details && <div><strong>Manager’s matching preferences</strong>
           {detailLines(row.details).map(([label, answer]) => <p key={label}>{label} · {answer}</p>)}
-          <p>Use these preferences to check fit. Keep staffing and pay private.</p>
+          <p>Keep these answers private. A preference doesn’t authorize outreach, financing or a purchase.</p>
         </div>}
         {row.requirements && <details><summary>Review against the original task</summary>
           {Object.entries(row.requirements).map(([name, value]) => value?.length ?

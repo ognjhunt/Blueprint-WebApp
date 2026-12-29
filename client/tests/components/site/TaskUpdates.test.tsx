@@ -261,3 +261,46 @@ it("marks a private outreach link as signed up only on the waitlist’s receipt"
   await send();
   expect(links.linkStep).toHaveBeenCalledWith("joined");
 });
+
+it("asks for missing answers only, preserves corrections and keeps a trial separate from consent", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, editToken: "local-edit" }), { status: 202 }));
+  render(<TaskUpdates task={job} compact watch={{ clarify: vi.fn(), pay: 25 }}
+    preferences={{ payment: "finance", robotHours: 40, monthlyBudget: 2000, fromDescription: ["payment", "robotHours", "monthlyBudget"] }} />);
+  expect(screen.queryByLabelText(/How would you prefer/)).toBeNull();
+  expect(screen.getByLabelText(/Equipment preference/)).toHaveValue("finance");
+  change("Available robot hours per week", "36");
+  change("Monthly limit including equipment and service", "");
+  change("What would help you decide?", "trial");
+  change("Who would approve a purchase?", "approval");
+  email();
+  await send();
+  const preferences = { payment: "finance", robotHours: 36, nextStep: "trial", authority: "approval", fromDescription: ["payment"] };
+  const request = sent().request;
+  expect(request.details).toEqual({ preferences });
+  expect(request.consent).toBe(WAITLIST_VERSION);
+  expect(request.roundup).toBeUndefined();
+  expect(request.progress).toBeUndefined();
+  expect(screen.getByLabelText("Available robot hours per week")).toHaveValue(36);
+  change("Equipment preference", "buy");
+  await act(async () => { fireEvent.submit(screen.getByLabelText("Available robot hours per week").closest("form")!); });
+  expect(sent(1).details.preferences).toEqual({ payment: "buy", robotHours: 36, nextStep: "trial", authority: "approval" });
+});
+
+it("does not carry suggestions into an edited job", async () => {
+  render(<TaskUpdates task={job} watch={{ clarify: vi.fn() }}
+    preferences={{ monthlyBudget: 3000, fromDescription: ["monthlyBudget"] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit update description" }));
+  change("Description for private updates", "Stack empty bins.");
+  email();
+  await send();
+  expect(sent().request.details?.preferences).toBeUndefined();
+});
+
+it("accepts the suggested plan with one click and keeps it separate from signup", async () => {
+  render(<TaskUpdates task={job} compact preferences={{ nextStep: "proof", monthlyBudget: 1800, fromDescription: ["nextStep", "monthlyBudget"] }} />);
+  fireEvent.click(screen.getByText("These answers look right"));
+  expect(fetchMock).not.toHaveBeenCalled();
+  email();
+  await send();
+  expect(sent().request.details.preferences).toEqual({ nextStep: "proof", monthlyBudget: 1800 });
+});

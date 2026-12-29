@@ -352,3 +352,14 @@
   .dj-match-pair { grid-template-columns: minmax(0, 1fr); }
   .dj-match-card .dj-chip { font-size: 15px; }
 }
+
+/* Optional planning stays inside the private matching form. */
+.dj-planning, .dj-planning details > div, .dj-planning label {
+  display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr);
+}
+.dj-planning details > div { padding-block: 12px 4px; gap: 16px; }
+.dj-planning details > summary { cursor: pointer; padding-block: 6px; font-weight: 600; }
+.dj-planning small, .dj-match-body .dj-planning label + small {
+  display: block; margin: 4px 0 0; color: var(--site-muted); font-size: 14px; line-height: 1.4;
+}
+.dj-planning :is(input, select) { max-width: 100%; width: 100%; min-width: 0; }

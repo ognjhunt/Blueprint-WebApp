@@ -1,3 +1,4 @@
+import { demandFilters } from "../utils/deploymentPreferences";
 import { steps } from "../../client/src/lib/researchDesk";
 import { importSchema } from "../utils/staffResearch";
 import { rulingSchema } from "../utils/weeklyResearch";
@@ -221,7 +222,7 @@ router.post("/staff/research-approve", handle(async (req, res) => {
   const result = await reviewReport(input.id, input.choice, { preview: input.preview, reviewer: res.locals.firebaseUser?.uid ?? "" });
   res.sendStatus(result ? 202 : 409);
 }));
-const filters = z.object({
+const filters = demandFilters.extend({
   kind: z.enum(PILOT_OFFER_JOB_TYPES).optional(), state: stateCode.optional(), cursor: id.optional(),
   barrier: z.string().refine(b => b === "unspecified" || Object.keys(BARRIERS).includes(b)).optional(),
 }).strict();

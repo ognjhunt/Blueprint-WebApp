@@ -665,3 +665,44 @@ it.each(["Packing", "Welding", "Sewing", "Laundry"])("takes the one work word %s
 it.each(["ab", "12345", "\u6298\u53e0\u6bdb\u5dfe", "a@b.co", "555-222-9111"])("still does not take %s", words => {
   expect(adviceRequest.safeParse({ task: words, consent: ADVICE_VERSION }).success).toBe(false);
 });
+
+it("adds only sourced handling details and private suggestions in the existing model call", async () => {
+  const deployment = {
+    items: ["glass bottles", "cardboard boxes"], presentation: ["from a tray"], acceptance: ["Each cap must be sealed"],
+    payment: { value: "finance", quote: "We prefer financing" },
+    authority: { value: "decide", quote: "I can approve this purchase" },
+    nextStep: { value: "trial", quote: "We need a trial" },
+    monthlyBudget: "Our total automation budget is $2,000 per month", robotHours: "A robot could run 40 hours a week",
+  };
+  const work = "Pack glass bottles from a tray. Each cap must be sealed. A robot could run 40 hours a week. Our total automation budget is $2,000 per month. We prefer financing. I can approve this purchase. We need a trial.";
+  const model = vi.fn().mockResolvedValue(answer({ deployment, question: null, facts: { ...facts, steps: ["Pack glass bottles"] } }));
+  const review = await getJobAdvice(work, signal, model);
+  expect(model).toHaveBeenCalledOnce();
+  expect(review.facts).toMatchObject({ items: ["glass bottles"], presentation: ["from a tray"], acceptance: ["Each cap must be sealed"] });
+  expect(review.preferences).toEqual({ payment: "finance", authority: "decide", nextStep: "trial", monthlyBudget: 2000, robotHours: 40,
+    fromDescription: ["nextStep", "payment", "monthlyBudget", "robotHours", "authority"] });
+  expect(JSON.stringify(review.facts)).not.toMatch(/2,000|budget|cardboard/);
+  expect(review).not.toHaveProperty("deployment");
+});
+
+it("discards speculative, negated and conflicting preferences without losing the job", async () => {
+  const work = "Pack glass bottles. We do not want financing. Our robot team works 120 staff hours a week. Our labor budget is $9,000 per month.";
+  const deployment = { items: ["glass bottles"], presentation: [], acceptance: [],
+    monthlyBudget: "budget is $9,000 per month", robotHours: "Our robot team works 120 staff hours a week",
+    payment: { value: "finance", quote: "want financing" }, authority: { value: "decide", quote: "I decide" },
+    nextStep: { value: "trial", quote: "Pack glass bottles" } };
+  const result = await getJobAdvice(work, signal, vi.fn().mockResolvedValue(answer({ deployment, question: null, facts: { ...facts, steps: ["Pack glass bottles"] } })));
+  expect(result.preferences).toBeUndefined();
+  expect(result.facts?.items).toEqual(["glass bottles"]);
+});
+
+it("keeps the scale on monthly budgets and rejects ranges, partial costs, daily and impossible hours", async () => {
+  const { readPreferences } = await import("../utils/deploymentPreferences");
+  const read = (monthlyBudget: string, robotHours: string) =>
+    readPreferences(monthlyBudget + ". " + robotHours, { items: [], presentation: [], acceptance: [],
+      payment: null, authority: null, nextStep: null, monthlyBudget, robotHours });
+  expect(read("Our budget is $1.5k/month", "One robot could run forty hours per week")).toMatchObject({ monthlyBudget: 1500, robotHours: 40 });
+  expect(read("Our budget is $1,000 to $2,000 a month", "The robot could run 8 hours a day during the week")).toBeUndefined();
+  expect(read("We can spend $700 a month on financing", "The robot could run 172 hours per week")).toBeUndefined();
+  expect(read("Our monthly budget is $20 per item", "Five workers on the robot team work 100 hours a week")).toBeUndefined();
+});

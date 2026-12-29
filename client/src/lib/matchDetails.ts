@@ -1,3 +1,5 @@
+import { preferenceLines, type Preferences } from "./deploymentPreferences";
+
 // The email request is independent of posting. These fields are for private
 // matching only, never public job fields or input to the assessment model.
 export const PAY_PERMISSION = "private-matching-wage-v1";
@@ -17,6 +19,7 @@ export const timelines = {
 };
 export const periods = { hour: "Per hour", shift: "Per shift", day: "Per day", week: "Per week" };
 export type MatchDetails = {
+  preferences?: Preferences;
   role?: keyof typeof jobRoles;
   followUp?: { question: string; answer: string };
   volume?: { value: number; unit?: string; period: keyof typeof periods };
@@ -38,6 +41,7 @@ export function formatLimit(value: number) {
 // Use the same summary for the manager and the staff member checking an offer.
 export function detailLines(d: MatchDetails) {
   return [
+    ...preferenceLines(d.preferences),
     d.role && ["Role at the site", jobRoles[d.role]],
     d.followUp && [d.followUp.question, d.followUp.answer],
     d.volume && ["Current output", `${d.volume.value} ${d.volume.unit || "units"} ${periods[d.volume.period].toLowerCase()}`],
