@@ -68,6 +68,25 @@ sender, so a Resend failure stays visible as a failed dispatch. Keep the Google
 OAuth configuration for the approved human-reply watcher; it is an inbox path,
 not an automated outbound transport.
 
+## Account verification
+
+The website uses Firebase Admin to issue email verification and password reset
+codes. Fullshift delivers the links through Resend. The click goes to
+`https://fullshift.us/__/auth/action`, the existing proxy for the Firebase
+handler. Firebase still checks the code and updates the account.
+
+For verification, the signed-in browser posts only an optional return path to
+`/api/workspace/verification-email`. The service gets the address from the
+authenticated account and checks it again before dispatch. A site claim must
+match the job contact and any owner already recorded. Verification mail is
+withheld while a test-inbox redirect is armed. A provider timeout is an
+uncertain delivery. The user can request another link from the site.
+
+Google's built-in templates use `noreply@auth.fullshift.us`. That sender
+setting is separate from the action URL. As of December 30, 2026, the console
+rejected a custom action URL on this project. If another client uses Firebase's
+default verification sender directly, its links can still show the project host.
+
 ## Cutover proof
 
 - Run the local TypeScript check and focused email/growth tests before deploy.

@@ -17,13 +17,13 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
-  sendEmailVerification,
   signInWithEmailAndPassword,
   type User,
 } from "firebase/auth";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { auth, signInWithGoogle } from "@/lib/firebase";
 import { workspaceRequest } from "@/lib/workspaceRequest";
+import { sendAccountVerification } from "@/lib/accountAuth";
 import type { WorkspaceAccountSetup } from "@/types/workspace";
 import { attachSiteClaim, claimVerificationUrl, friendlyAuthError, setUpSiteWorkspace } from "@/lib/siteClaim";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
@@ -228,7 +228,7 @@ function ClaimSiteForToken({ token }: { token: string }) {
         // path, which reports the real error.
         if (terms) await setUpSiteWorkspace(user, accountContext(summary), true, token)
           .catch(() => undefined);
-        await sendEmailVerification(user, { url: verificationActionUrl(token) });
+        await sendAccountVerification(user, verificationActionUrl(token));
         setStage({ status: "verify", summary, user });
         return;
       }
@@ -267,7 +267,7 @@ function ClaimSiteForToken({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      await sendEmailVerification(stage.user, { url: verificationActionUrl(token) });
+      await sendAccountVerification(stage.user, verificationActionUrl(token));
     } catch (verificationError) {
       setError(friendlyAuthError(verificationError, "We could not resend the verification email. Please try again."));
     } finally {

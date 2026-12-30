@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { applicationHref, currentClaimKey } from "@/lib/claimListing";
 import { REQUEST_ACCESS, SITE_ACTION } from "@/lib/publicCopy";
-import { signInWithCustomToken, sendEmailVerification, type User } from "firebase/auth";
+import { signInWithCustomToken, type User } from "firebase/auth";
+import { sendAccountVerification } from "@/lib/accountAuth";
 import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
@@ -84,7 +85,7 @@ export default function RobotTeamSignUpFlow() {
     await workspaceRequest(user, "/setup", "POST", { name: name.trim(), organization: organization.trim(), workspaceType: invitation.workspaceType,
       acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
     const returnTo = authReturnPath(invitation.returnTo) ?? "/contact/robot-team";
-    if (!user.emailVerified) await sendEmailVerification(user, { url: new URL(returnTo, window.location.origin).toString() });
+    if (!user.emailVerified) await sendAccountVerification(user, new URL(returnTo, window.location.origin).toString());
     window.location.assign(returnTo);
   }
   async function submit(google: boolean) {

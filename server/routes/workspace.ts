@@ -50,6 +50,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWor
 import { ROBOT_KINDS } from "../../client/src/lib/companyProfiles";
 import { parseJobDates } from "../../client/src/lib/jobDates";
 import { parseJobNumbers } from "../../client/src/lib/jobNumbers";
+import { verificationEmailRouter } from "./verification-email";
 
 const router = Router();
 const id = z
@@ -161,6 +162,12 @@ function accountProjection(
     },
   };
 }
+router.use("/verification-email", verificationEmailRouter(async (requestId, uid, email) => {
+  const { record } = await readRequest(requestId);
+  const owner = text(record.account_owner_uid);
+  return object(record.request).buyerType === "site_operator" && (!owner || owner === uid)
+    && text(object(record.contact).email).toLowerCase() === email;
+}));
 router.use(
   handle(async (_req, res, next) => {
     const auth = object(res.locals.firebaseUser);

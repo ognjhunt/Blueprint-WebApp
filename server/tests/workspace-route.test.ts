@@ -10,6 +10,7 @@ import { buildLegalAcceptanceRecord, legalEffectiveAtMs } from "../../client/src
 import { syntheticQualifiedRun } from "./helpers/recommendation-evidence";
 import { deploymentCatalogWithDigest } from "../../client/src/lib/deploymentEmbodimentSupport";
 import { ownerClosure } from "./fixtures/website-run-closure";
+import { BRAND } from "../../client/src/data/brand";
 const state = vi.hoisted(() => ({
   records: new Map<string, any>(),
   intakes: [] as any[],
@@ -114,6 +115,11 @@ function collection(
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedUploadBucket } = await import("./helpers/fake-upload-bucket");
   return {
+    authAdmin: {
+      getUser: async (uid: string) => ({ uid, email: `${uid}@example.com`, emailVerified: false, disabled: false }),
+      generateEmailVerificationLink: async (_email: string, options: { url: string }) =>
+        `${BRAND.origin}/__/auth/action?mode=verifyEmail&oobCode=fixture-only&continueUrl=${encodeURIComponent(options.url)}`,
+    },
     default: {
       firestore: {
         FieldValue: { serverTimestamp: () => new Date().toISOString() },
@@ -356,6 +362,30 @@ describe("a deployment company's sign-up", () => {
 });
 
 describe("workspace access and projections", () => {
+  it("only sends a site verification link to the job contact and never to a different owner", async () => {
+    const mail = await import("../utils/email");
+    const ready = vi.spyOn(mail, "privateEmailAvailable").mockReturnValue(true);
+    const send = vi.spyOn(mail, "sendEmail").mockResolvedValue({ sent: true, provider: "resend", messageId: "test" });
+    const token = createSiteClaimToken("verify-job");
+    const sendTo = (uid: string) => fetch(base + "/verification-email", { method: "POST",
+      headers: { "x-user": uid, "x-unverified": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ returnTo: `/claim/${token}?auto=1` }) });
+    try {
+      const site = { ...task(), account_owner_uid: undefined, contact: { email: "encrypted:site-1@example.com" } };
+      state.records.set("inboundRequests/verify-job", site);
+      expect((await sendTo("site-2")).status).toBe(403);
+      expect((await sendTo("site-1")).status).toBe(200);
+      state.records.set("inboundRequests/verify-job", { ...site, account_owner_uid: "site-2" });
+      expect((await sendTo("site-1")).status).toBe(403);
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0][0].to).toBe("site-1@example.com");
+      expect(await send.mock.calls[0][0].privateRecipient?.()).toBe(false);
+    } finally {
+      send.mockRestore();
+      ready.mockRestore();
+    }
+  });
+
   it.each(["legacy", "current", "stale"])("requires displayed versions for an unverified source-bound acceptance (%s)", async mode => {
     const explicit = mode === "current";
     const acceptance = { ...buildLegalAcceptanceRecord({ acceptedAt: "2026-10-23T12:00:00Z" }),

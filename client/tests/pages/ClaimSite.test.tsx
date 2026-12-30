@@ -14,11 +14,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("wouter", () => ({ useParams: () => ({ token: mocks.token }) }));
 vi.mock("@/lib/firebase", () => ({ auth: mocks.auth, signInWithGoogle: mocks.google }));
+vi.mock("@/lib/accountAuth", () => ({ sendAccountVerification: mocks.sendVerification }));
 vi.mock("firebase/auth", () => ({
   getAuth: () => mocks.auth,
   createUserWithEmailAndPassword: mocks.create,
   signInWithEmailAndPassword: mocks.signIn,
-  sendEmailVerification: mocks.sendVerification,
   onAuthStateChanged: (_auth: unknown, callback: (user: any) => void) => {
     mocks.authChanged = callback;
     callback(mocks.auth.currentUser);
@@ -181,7 +181,7 @@ describe("ClaimSite", () => {
     await screen.findByRole("heading", { name: /check your inbox/i });
     expect(mocks.sendVerification).toHaveBeenCalledWith(
       created,
-      expect.objectContaining({ url: expect.stringContaining("claim-token-123") }),
+      `${window.location.origin}/claim/claim-token-123?auto=1`,
     );
     // The workspace and the accepted terms are recorded before the email goes
     // out, so the verification link can finish the claim with nothing to ask.

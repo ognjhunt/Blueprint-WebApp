@@ -38,9 +38,15 @@ export async function signInPasswordAccount(email: string, password: string): Pr
   return (await signInWithEmailAndPassword(auth, email, password)).user;
 }
 
-export async function sendAccountVerification(user: User, continueUrl: string): Promise<void> {
-  const { sendEmailVerification } = await import("firebase/auth");
-  await sendEmailVerification(user, { url: continueUrl });
+/** Use this user's own ID token, including when the account was made in a detached auth instance. */
+export async function sendAccountVerification(user: User, continueUrl?: string): Promise<void> {
+  const next = continueUrl ? new URL(continueUrl, window.location.origin) : null;
+  if (next && (next.origin !== window.location.origin || next.username || next.password))
+    throw new Error("Invalid verification return address.");
+  const { workspaceRequest } = await import("./workspaceRequest");
+  const result = await workspaceRequest<{ ok: boolean }>(user, "/verification-email", "POST",
+    next ? { returnTo: next.pathname + next.search + next.hash } : {});
+  if (!result?.ok) throw new Error("Could not send a verification email. Please try again.");
 }
 
 let detachedAuth: Promise<import("firebase/auth").Auth> | null = null;
