@@ -353,7 +353,7 @@ router.use(
     const access = user.buyerType === "robot_team"
       ? await getAccessRecordForEmail(text(auth.email).toLowerCase()).catch(() => undefined) : undefined;
     if (user.buyerType === "robot_team" && !(await resolveAccessContext(res)).isOps && !await accountHasAdmission(text(auth.email).toLowerCase(), "robot_team", access))
-      refuse(403, "Only approved deployment companies can use this account. Write to hello@tryblueprint.io if you think this is wrong.", "account_invitation_required");
+      refuse(403, "Only approved deployment companies can use this account. Write to hello@fullshift.us if you think this is wrong.", "account_invitation_required");
     res.locals.workspaceIdentity = {
       companyName: access?.status === "approved" ? text(access.company).trim().slice(0, 160) : "",
       uid: auth.uid,

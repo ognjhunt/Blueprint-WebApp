@@ -15,6 +15,6 @@ export function SiteAdvisoryReport({ advisory, compact = false, children }: { ad
     <summary>Earlier video notes</summary>
     <p>These notes are from an earlier check of your video and job details.</p>
     {children}
-    <a className={compact ? "ws-link" : "ms-text-link"} href="mailto:hello@tryblueprint.io">Contact Fullshift about this job</a>
+    <a className={compact ? "ws-link" : "ms-text-link"} href="mailto:hello@fullshift.us">Contact Fullshift about this job</a>
   </details>;
 }

@@ -404,7 +404,7 @@ export function buildTaskLifecycleNotification(params: {
       : params.milestone === "company_answered" ? companyAnsweredSubject(params.companyAnswerState!, context.companyName) : message.subject,
     body: finePrintLast(withPosterCodeFirst(message.body(url, detail, context), url,
       params.milestone === "task_received" && !context.outsideApprovedRegion ? params.posterCode : null)),
-    replyTo: "hello@tryblueprint.io",
+    replyTo: "hello@fullshift.us",
   };
 }
 
@@ -475,5 +475,5 @@ export function buildIntroductionMadeSiteNotification(params: { requestId: strin
     to: params.to, subject, body,
     // Recorded on the row; dispatch sends an introduction email with this Reply-To (`outboxSendIdentity`), and the email
     // also says to write to the address it gives.
-    replyTo: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail) ? companyEmail : "hello@tryblueprint.io" };
+    replyTo: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail) ? companyEmail : "hello@fullshift.us" };
 }

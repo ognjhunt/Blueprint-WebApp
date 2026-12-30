@@ -21,7 +21,7 @@ afterEach(() => {
 describe("email provider receipts", () => {
   it.each(["returned_error", "missing_id"])("logs a safe failure event for %s", async mode => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(mode === "returned_error"
       ? { statusCode: 422, name: "validation_error", message: "PRIVATE_PROVIDER_DETAIL recipient@example.invalid PRIVATE_BODY" }
       : {}), { status: mode === "returned_error" ? 422 : 200 })));
@@ -44,7 +44,7 @@ describe("email provider receipts", () => {
     ["validation rejection", 422, "not_sent"],
   ])("classifies %s using the installed SDK", async (_name, mode, outcome) => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     vi.stubGlobal("fetch", vi.fn(async () => {
       if (mode === "throw") throw new Error("accepted then connection lost");
       return new Response(mode === "invalid" ? "not json" : JSON.stringify(
@@ -74,7 +74,7 @@ describe("email provider receipts", () => {
     [503, "service_unavailable", "API is temporarily unavailable", "unknown", "unknown"],
   ])("classifies Resend %i %s (%s) as %s", async (statusCode, name, message, failure, outcome) => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ statusCode, name, message }), { status: statusCode })));
     const { sendEmail, classifyResendFailure } = await import("../utils/email");
     expect(classifyResendFailure({ statusCode, name, message })).toBe(failure);
@@ -83,7 +83,7 @@ describe("email provider receipts", () => {
   });
   it("classifies an answer with no status, and a thrown transport error, as unknown", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     const { sendEmail, classifyResendFailure } = await import("../utils/email");
     expect(classifyResendFailure(null)).toBe("unknown");
     expect(classifyResendFailure({ message: "rejected" })).toBe("unknown");
@@ -92,7 +92,7 @@ describe("email provider receipts", () => {
   });
   it("sends an idempotency key as Resend's Idempotency-Key header, outside the message body, and none unless asked", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "email-123" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const { sendEmail } = await import("../utils/email");
@@ -109,7 +109,7 @@ describe("email provider receipts", () => {
   });
   it("returns a Resend acceptance ID and passes sender, reply-to, and correlation tags", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "email-123" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -121,7 +121,7 @@ describe("email provider receipts", () => {
       to: "team@example.com",
       subject: "Canary ready",
       text: "Open the authenticated result.",
-      replyTo: "hello@tryblueprint.io",
+      replyTo: "hello@fullshift.us",
       sendGridCategories: ["transactional"],
       sendGridCustomArgs: { bp_campaign_id: "campaign-123" },
     })).resolves.toEqual({
@@ -132,9 +132,9 @@ describe("email provider receipts", () => {
     const [url, request] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.resend.com/emails");
     expect(JSON.parse(String(request.body))).toMatchObject({
-      from: "Fullshift <noreply@tryblueprint.io>",
+      from: "Fullshift <noreply@fullshift.us>",
       to: "team@example.com",
-      reply_to: "hello@tryblueprint.io",
+      reply_to: "hello@fullshift.us",
       tags: [
         { name: "category", value: "transactional" },
         { name: "bp_campaign_id", value: "campaign-123" },
@@ -170,7 +170,7 @@ describe("a Resend request that does not answer (audit R1, 2026-12-02)", () => {
 
   it("gives up after 15 seconds, closes the connection, and reports an unknown outcome under the same key", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const fetchMock = hangingFetch();
     vi.stubGlobal("fetch", fetchMock);
@@ -193,7 +193,7 @@ describe("a Resend request that does not answer (audit R1, 2026-12-02)", () => {
 
   it("still takes an answer that comes before the limit, and leaves no timer behind", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => {
       setTimeout(() => resolve(new Response(JSON.stringify({ id: "email-slow" }), { status: 200 })), 14_000);
@@ -207,7 +207,7 @@ describe("a Resend request that does not answer (audit R1, 2026-12-02)", () => {
 
   it("starts this process's requests at most RESEND_MAX_REQUESTS_PER_SECOND a second", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
-    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_FROM_EMAIL = "noreply@fullshift.us";
     process.env.RESEND_MAX_REQUESTS_PER_SECOND = "2";
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));

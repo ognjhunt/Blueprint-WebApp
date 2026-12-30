@@ -156,7 +156,7 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
           findJobsUrl: findJobsEmailUrl({ id: companyId, email, revision }),
           jobs: listed.map(job => ({ ...withWords(job, words), jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
         tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: listed[0].jobId, kind: "robot_team_new_task",
-          to: email, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
+          to: email, subject: message.subject, body: message.body, replyTo: "hello@fullshift.us",
           jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: listed[0].jobId, companyId, jobIds: listed.map(job => job.jobId), digest: true } }));
         close("sent_to_outbox");
         return "queued";

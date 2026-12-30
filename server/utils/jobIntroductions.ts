@@ -279,7 +279,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
         placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path, title });
       tx.create(companyRowRef, buildOutboxEntry({ idempotencyKey: companyRowRef.id, requestId: input.requestId,
         kind: INTRODUCTION_COMPANY_KIND, to: companyEmail, subject: message.subject, body: message.body,
-        replyTo: EMAIL.test(site.email) ? site.email : "hello@tryblueprint.io" }));
+        replyTo: EMAIL.test(site.email) ? site.email : "hello@fullshift.us" }));
     }
     if (!siteRow.exists && EMAIL.test(site.email)) {
       const message = siteEmail({ jobUrl: captureUploadUrlFor(input.requestId, "owner", { via: "email" }), company: { name: companyShared.company,
@@ -289,7 +289,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
       // email to send, it is left pending, and its dispatch check cancels the introduction as a whole.
       const siteEntry = buildOutboxEntry({ idempotencyKey: siteRowRef.id, requestId: input.requestId,
         kind: INTRODUCTION_SITE_KIND, to: site.email, subject: message.subject, body: message.body,
-        replyTo: EMAIL.test(companyEmail) ? companyEmail : "hello@tryblueprint.io" });
+        replyTo: EMAIL.test(companyEmail) ? companyEmail : "hello@fullshift.us" });
       tx.create(siteRowRef, EMAIL.test(companyEmail) ? { ...siteEntry, status: HELD_STATUS } : siteEntry);
     } else if (!EMAIL.test(site.email)) {
       logger.warn({ requestId: input.requestId }, "The site has no usable email; its introduction email is not queued");

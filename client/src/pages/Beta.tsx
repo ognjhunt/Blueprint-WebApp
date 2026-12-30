@@ -55,7 +55,7 @@ export default function Beta() {
       { key: "ai", label: "What goes to AI?",
         value: "When you check a job, we send the description and any follow-up response to OpenAI, and any video to Google. Pay entered only in the calculator stays in your browser unless you choose to include it in your private review. Leave out names, contact details and confidential information." },
       { key: "check-storage", label: "What does Fullshift save when I check a job?",
-        value: `Even without an account or email, we privately keep the submitted description, any video, result and technical details for one year, including failed checks. Authorized staff use them to understand demand and improve job checks. Companies cannot see them. Deleting an email request leaves the check in place. For help deleting a check, contact ${COMPANY.emails.privacy} with the approximate time and a description of the work.` },
+        value: `Even without an account or email, we privately keep the submitted description, any video, result and technical details for one year, including failed checks. Authorized staff use them to understand demand and improve job checks. Companies cannot see them. Deleting an email request leaves the check in place. For help deleting a check, contact ${COMPANY.contacts.privacy} with the approximate time and a description of the work.` },
       { key: "invitation", label: "What if I use an email invitation?",
         value: "If you submit a check from a personalized link, authorized staff can see which message and original recipient it came from. Staff can also see when the link was opened, and whether someone started typing, pressed the check button, saw a result or signed up. They never see what you type before you send it. This includes forwarded links. We keep the invitation details for one year. Turning off website analytics stops us recording these steps. A check you submit is still linked to the invitation. Opening a link alone creates no job check and signing up for updates is optional." },
       { key: "emails", label: "What will trigger an email?",
@@ -78,8 +78,8 @@ export default function Beta() {
     { id: "who-we-are", title: "Who we are", rows: [
       { key: "company", label: "Company", value: COMPANY.name },
       { key: "address", label: "Address", value: COMPANY.mailingAddress },
-      { key: "email", label: "Email", value: <a href={`mailto:${COMPANY.emails.hello}`}>{COMPANY.emails.hello}</a> },
-      { key: "privacy", label: "Privacy", value: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a> },
+      { key: "email", label: "Email", value: <a href={`mailto:${COMPANY.contacts.hello}`}>{COMPANY.contacts.hello}</a> },
+      { key: "privacy", label: "Privacy", value: <a href={`mailto:${COMPANY.contacts.privacy}`}>{COMPANY.contacts.privacy}</a> },
     ] },
   ];
   // The footer's About opens this page at "Who we are" (`/questions#who-we-are`). The page is drawn after the browser has

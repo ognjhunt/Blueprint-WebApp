@@ -16,7 +16,7 @@ export function accountDeletionId(uid: string) {
 }
 
 function database() {
-  if (!db) throw new AccountDeletionError("Privacy requests are temporarily unavailable. Please try again or email privacy@tryblueprint.io.", 503, "privacy_requests_unavailable");
+  if (!db) throw new AccountDeletionError("Privacy requests are temporarily unavailable. Please try again or email privacy@fullshift.us.", 503, "privacy_requests_unavailable");
   return db;
 }
 

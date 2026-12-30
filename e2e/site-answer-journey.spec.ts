@@ -454,7 +454,7 @@ test.describe("desktop", () => {
     // The follow-up questions are sent too, with Fullshift as Reply-To: the answer comes through the link.
     const followUps = await deliverOutbox(request);
     for (const email of [company.email, site.email]) {
-      expect(followUps.filter(mail => mail.to.includes(email.toLowerCase())).map(mail => mail.replyTo)).toEqual(["hello@tryblueprint.io"]);
+      expect(followUps.filter(mail => mail.to.includes(email.toLowerCase())).map(mail => mail.replyTo)).toEqual(["hello@fullshift.us"]);
     }
     expect((await outbox(request, requestId)).filter(item => item.kind === "job_outcome_question").map(item => item.status))
       .toEqual(["sent", "sent"]);

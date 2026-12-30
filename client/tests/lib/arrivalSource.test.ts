@@ -109,7 +109,7 @@ describe("where a job or an application came from", () => {
     expect(new URL(press("?page=2"), window.location.href).pathname).toBe("/companies");
     expect(new URL(press("?page=2"), window.location.href).searchParams.get("ref")).toBe("meetup");
     expect(new URL(press("/start"), window.location.href).search).toBe("?ref=meetup");
-    for (const other of ["mailto:hello@tryblueprint.io", "tel:+15550100", "https://other.example/x"]) expect(press(other)).toBe(other);
+    for (const other of ["mailto:hello@fullshift.us", "tel:+15550100", "https://other.example/x"]) expect(press(other)).toBe(other);
   });
 
   // The browser fetches a page ahead as the pointer reaches its link (`speculation-rules.json`): the address fetched

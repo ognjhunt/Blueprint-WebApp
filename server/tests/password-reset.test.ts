@@ -37,7 +37,7 @@ describe("branded password recovery", () => {
     expect(response.status).toBe(202); expect(response.headers.get("cache-control")).toBe("no-store");
     await settle();
     expect(mocks.generate).toHaveBeenCalledWith("owner@example.com", { url: `${BRAND.origin}/sign-in`, handleCodeInApp: false });
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com", fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support, subject: "Reset your Fullshift password", html: expect.stringContaining("Reset password") }));
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com", fromEmail: COMPANY.contacts.hello, fromName: BRAND.name, replyTo: COMPANY.contacts.support, subject: "Reset your Fullshift password", html: expect.stringContaining("Reset password") }));
     expect(await response.text()).not.toContain("private-reset-code");
   });
   it("uses the same public confirmation for existing, absent, and undeliverable accounts", async () => {

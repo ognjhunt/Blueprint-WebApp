@@ -26,7 +26,7 @@ describe("the name sites see", () => {
       render(<QueryClientProvider client={client}><Settings /></QueryClientProvider>);
       const field = await screen.findByLabelText(label);
       expect(field.hasAttribute("readonly")).toBe(locked);
-      const line = "This is the name sites see. To change it, write to hello@tryblueprint.io.";
+      const line = "This is the name sites see. To change it, write to hello@fullshift.us.";
       if (locked) expect(screen.getByText(line)).toBeVisible(); else expect(screen.queryByText(line)).toBeNull();
       cleanup(); client.clear();
     });

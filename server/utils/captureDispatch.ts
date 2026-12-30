@@ -183,7 +183,7 @@ export function decideCaptureDispatch(input: CaptureDispatchInput): CaptureDispa
           holdReason: "capture_region_unknown",
           detail:
             "We don't know which country your site is in, so this link can't take a video yet. " +
-            "Email hello@tryblueprint.io with your site's country.",
+            "Email hello@fullshift.us with your site's country.",
         };
   }
 

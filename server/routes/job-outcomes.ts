@@ -28,7 +28,7 @@ const router = Router();
 
 export const OUTCOME_LINK_NOT_WORKING = "This link no longer works.";
 /** Under the dead-link heading: the one other way to answer. */
-export const OUTCOME_LINK_NOT_WORKING_NEXT = "You can email hello@tryblueprint.io instead.";
+export const OUTCOME_LINK_NOT_WORKING_NEXT = "You can email hello@fullshift.us instead.";
 /** When the answer store cannot be reached: what happened, then what to do. */
 export const OUTCOME_NOT_RECORDED = "We couldn't record that just now.";
 export const OUTCOME_NOT_RECORDED_NEXT = "Please open the link again shortly.";

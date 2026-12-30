@@ -37,7 +37,7 @@ test("a bad outcome link says it no longer works, and the one other way to answe
   const response = await page.goto("/api/job-outcomes/not-a.real-token");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "This link no longer works." })).toBeVisible();
-  await expect(page.getByText("You can email hello@tryblueprint.io instead.", { exact: true })).toBeVisible();
+  await expect(page.getByText("You can email hello@fullshift.us instead.", { exact: true })).toBeVisible();
   await expect(page.locator("body")).not.toContainText("not-a.real-token");
 });
 

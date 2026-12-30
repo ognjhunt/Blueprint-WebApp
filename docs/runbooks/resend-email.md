@@ -1,9 +1,10 @@
 # Resend application email runbook
 
-Owner identity: `ohstnhunt@gmail.com`. Sending domain: `tryblueprint.io`.
-This runbook covers application outbound mail and delivery events. Human replies to
-`hello@` and `support@` stay on the existing Google mailbox route. The apex MX
-currently points to Google; do not replace it with Resend receiving MX records.
+Fullshift sends app mail through Resend on `fullshift.us`. Namecheap forwards
+`hello`, `support`, `privacy`, `legal` and `nijel` at that domain to the existing
+Google work inbox. Each address passed an inbox delivery check on December 30,
+2026 UTC. A forwarded address does not set the sender of personal Gmail replies.
+Keep the old domain receiving replies to mail already sent.
 
 ## Account and DNS
 
@@ -11,9 +12,10 @@ currently points to Google; do not replace it with Resend receiving MX records.
    free transactional plan; upgrade only when send volume or the daily cap needs
    it. No seat or sender-address purchase is needed for multiple addresses on
    the verified domain.
-2. Add `tryblueprint.io` as a **sending** domain. Copy the exact DKIM TXT and
+2. Add `fullshift.us` as a **sending** domain. Copy the exact DKIM TXT and
    sending CNAME records displayed by Resend into the authoritative DNS zone.
-   Keep the existing Google apex MX and SPF records. Resend receiving stays off.
+   Keep the Namecheap forwarding MX and SPF records on the root domain.
+   Resend receiving stays off. Firebase uses separate records on `auth.fullshift.us`.
    The initial DMARC record is `v=DMARC1; p=none;`; review alignment before
    moving to an enforcement policy. Do not guess DNS values.
 3. Wait for Resend to report sending verification for the domain. Set
@@ -23,10 +25,10 @@ currently points to Google; do not replace it with Resend receiving MX records.
 ## Runtime secrets and addresses
 
 Use a Resend API key restricted to **sending access** and, when rotated, to
-`tryblueprint.io`. Store the local copy in
+`fullshift.us`. Store the local copy in
 `~/.blueprint-secrets/resend_api_key` with a `0700` parent directory and `0600`
 file; store the deployment copy only in Render's secret environment as
-`RESEND_API_KEY`. Set `RESEND_FROM_EMAIL=noreply@tryblueprint.io` and
+`RESEND_API_KEY`. Set `RESEND_FROM_EMAIL=noreply@fullshift.us` and
 `RESEND_FROM_NAME=Fullshift`. Callers may select another sender on the same
 verified domain when a replyable flow requires it. Set `replyTo` to the real
 human-monitored inbox for conversations; never route replies to `noreply@`.

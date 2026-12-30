@@ -75,7 +75,7 @@ describe("sending composes a film-scoped link and reports honestly", () => {
     expect(text).toContain(result.filmUrl);
     // Replies go where every other email to a site sends them (journey audit, 2026-11-20), not to ops@, and it comes
     // from the same address, in the same layout (e-021): a stranger's first email from Fullshift should not look like spam.
-    expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ replyTo: "hello@tryblueprint.io", fromEmail: "hello@tryblueprint.io",
+    expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ replyTo: "hello@fullshift.us", fromEmail: "hello@fullshift.us",
       fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName });
     expect(text).toContain("\n\n--\nFullshift Robotics");
     expect(html).toContain(">Film the job</a>");

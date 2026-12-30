@@ -214,7 +214,7 @@ company by hand, give an AI tool the part after the @ and the city, never the wh
 person's name: the Privacy Policy covers reading the company's public website only. Never give the
 address to a company without the person's agreement.
 
-Every email about a request comes from Fullshift at `hello@tryblueprint.io`, and a reply goes to the same address.
+Every email about a request comes from Fullshift at `hello@fullshift.us`, and a reply goes to the same address.
 The welcome email contains a private one-use edit link and a stop code. It omits
 the task and answers. Use a private mailbox and check the address carefully.
 Anyone with the private link can access the saved answers. The app removes the
@@ -276,9 +276,9 @@ The welcome email gives a reference for replies. It does not ask for a role or c
 
 ## Where a setup would go
 
-When the answer shows a setup and somebody has pressed **Request a deployment review**, the page asks one more, optional question: **Where would it go?** It takes the name of the person who receives it, their phone or email, the delivery address, when deliveries are accepted, the exact spot, the narrowest door in inches, and whether there is a power outlet and internet there. The other written answers turn a phone number or street address away. These fields are the one exception, so they have their own permission, `setup-destination-v1`, saved with the answers. The notice above the button reads
+When the answer shows a setup and somebody has pressed **Request a deployment review**, the page asks one more, optional question: **Where would it go?** It takes the name of the person who receives it, their phone or email, the delivery address, when deliveries are accepted, the exact spot, the narrowest door in inches, and whether there is a power outlet and internet there. The other written answers turn a phone number or street address away. These fields are the one exception, so they have their own permission, `setup-destination-v2`, saved with the answers. The earlier `setup-destination-v1` showed the previous privacy address. Its records retain that version. The notice above the button reads
 
-> When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.
+> When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@fullshift.us.
 
 It is not an order. The site buys from the makers itself and no payment goes through Fullshift.
 

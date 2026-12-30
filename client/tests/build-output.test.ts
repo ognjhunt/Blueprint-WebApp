@@ -209,7 +209,7 @@ describe("build output", () => {
     // Static markup is replaced on mount; accepting input beforehand loses it.
     expect(partners).toMatch(/<fieldset disabled=""/);
     for (const name of ["name", "email", "company", "website"]) expect(partners).toContain(`name="${name}"`);
-    expect(partners).toContain("mailto:hello@tryblueprint.io");
+    expect(partners).toContain("mailto:hello@fullshift.us");
   });
 
   it("does not prerender retired aliases or protected operations routes", () => {

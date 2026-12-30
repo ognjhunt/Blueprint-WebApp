@@ -164,7 +164,7 @@ router.use("/:token", async (req, res, next) => {
     const rights = projectWebsiteCaptureRights(snapshot.exists ? snapshot.data() : undefined);
     if (rights.consent_revoked) return res.status(409).json({
       code: "capture_processing_not_authorized",
-      error: "You withdrew permission to use your video, so this job can't be changed. Email hello@tryblueprint.io if you need help.",
+      error: "You withdrew permission to use your video, so this job can't be changed. Email hello@fullshift.us if you need help.",
     });
     // A genuine link to a job that is not there (its records deleted, or never made): nothing is read from it, written for
     // it or sent, and the answer is 404 (stress test I-12, owner-approved 2026-11-30: follow-up answers, items and the

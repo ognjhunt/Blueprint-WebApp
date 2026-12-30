@@ -91,7 +91,7 @@ export class ErrorBoundary extends Component<Props, State> {
       `Time: ${new Date().toISOString()}\n\n` +
       `Please describe what you were doing when this error occurred:\n\n`
     );
-    window.location.href = `mailto:support@tryblueprint.io?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:support@fullshift.us?subject=${subject}&body=${body}`;
   };
 
   public render() {

@@ -44,7 +44,7 @@ interface AuthContextType {
 const AuthContext = React.createContext<AuthContextType | null>(null);
 
 /** Said when the account's profile cannot be read (a permission error), which is a failure, not an access rule. */
-const ACCOUNT_NOT_OPENED = "We couldn't open your account. Please try again, or write to hello@tryblueprint.io.";
+const ACCOUNT_NOT_OPENED = "We couldn't open your account. Please try again, or write to hello@fullshift.us.";
 /** Said when Google sign-in fails with nothing more specific to say. */
 const GOOGLE_SIGN_IN_UNFINISHED = "Google sign-in didn't finish. Please try again.";
 /** A message a person can read, or "" when it is a raw code or SDK text such as "Firebase: Error (auth/internal-error)." */
@@ -951,7 +951,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       case "auth/weak-password":
         return `Choose a password of ${MIN_PASSWORD_LENGTH} characters or more.`;
       case "auth/user-disabled":
-        return "This account is disabled. Write to hello@tryblueprint.io and we will help.";
+        return "This account is disabled. Write to hello@fullshift.us and we will help.";
       // One sentence for every credential failure, so the page never says which half was wrong.
       case "auth/user-not-found":
       case "auth/wrong-password":

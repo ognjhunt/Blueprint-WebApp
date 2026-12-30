@@ -315,7 +315,7 @@ describe("the Pipeline's one outcome for the job's scene (C-04)", () => {
     // side, so neither wait asks the site for anything or says it waits for the site.
     ["awaiting_site", "site_consent_required", "Building the simulation of your site is paused: the permission on record for your video does not cover this step.", null],
     ["awaiting_site", "task_brief_required", "Building the simulation of your site is waiting on our side for your job's description. Nothing is needed from you.", null],
-    ["awaiting_site", "a_later_reason", "Your job is waiting for something from you.", "hello@tryblueprint.io"],
+    ["awaiting_site", "a_later_reason", "Your job is waiting for something from you.", "hello@fullshift.us"],
     // The account's monthly spending limit: a money wait, said as that under either wait kind.
     ["setup_repair", "account_limit_wait", "Building the simulation of your site is paused on our side for a spending limit. It resumes by itself; nothing is needed from you.", null],
     ["awaiting_site", "account_limit_wait", "Building the simulation of your site is paused on our side for a spending limit. It resumes by itself; nothing is needed from you.", null],

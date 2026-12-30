@@ -93,7 +93,7 @@ export function renderNote(note: Note, delivery?: {
     }
   }
   const footer = delivery ? `<div style="font:13px/21px ${font};color:${muted};text-align:center;padding:18px 14px">
-    ${link(delivery.manage,"Manage updates")} &nbsp;·&nbsp; ${link(delivery.unsubscribe,"Unsubscribe")} &nbsp;·&nbsp; ${link("mailto:"+COMPANY.emails.hello,"Contact us")}
+    ${link(delivery.manage,"Manage updates")} &nbsp;·&nbsp; ${link(delivery.unsubscribe,"Unsubscribe")} &nbsp;·&nbsp; ${link("mailto:"+COMPANY.contacts.hello,"Contact us")}
     <br>${esc(COMPANY_POSTAL_LINE)}
     <div style="margin-top:10px;font:12px/17px ${font}">Use this stop code to manage updates or delete your request.</div>
     <div style="font:12px/16px monospace;word-break:break-all;overflow-wrap:anywhere">${esc(delivery.stop)}</div></div>` : "";

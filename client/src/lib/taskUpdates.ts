@@ -41,11 +41,13 @@ export const SETUP_LINE = "We’ll email you to check your daily volume and what
 export const SETUP_BUTTON = "Request a deployment review";
 // Who receives the setup and where it goes, asked once somebody has asked about it. The one place where a private request
 // may hold a name, a phone and a street address, so it has its own permission, saved with the answers.
-export const DESTINATION_PERMISSION = "setup-destination-v1";
-export const DESTINATION_NOTICE = "When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@tryblueprint.io.";
+// v2 changes only the privacy inbox. Keep v1 on older answers and on forms opened before the switch.
+export const DESTINATION_PERMISSION = "setup-destination-v2";
+export const DESTINATION_PERMISSIONS = [DESTINATION_PERMISSION, "setup-destination-v1"] as const;
+export const DESTINATION_NOTICE = "When you save, Fullshift staff can see this and use it to check that the setup fits and can be delivered. We don’t pass it to the makers or to any other company. We keep it with your request for up to a year. To delete both sooner, use the stop code in our email or write to privacy@fullshift.us.";
 export type Destination = {
   name: string; contact: string; address: string; hours: string; spot: string;
-  doorInches?: number; power?: boolean; internet?: boolean; permission: typeof DESTINATION_PERMISSION;
+  doorInches?: number; power?: boolean; internet?: boolean; permission: typeof DESTINATION_PERMISSIONS[number];
 };
 export const UPDATE_PRIVACY = "Unsubscribe anytime.";
 

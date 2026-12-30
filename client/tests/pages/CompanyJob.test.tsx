@@ -589,7 +589,7 @@ describe("the company's page for one job", () => {
     render(<CompanyJob />);
     expect(await screen.findByRole("heading", { name: "This job is not available" })).toBeInTheDocument();
     expect(screen.getByText(DECLINED_COMPANY_LINE, { exact: false })).toBeVisible();
-    expect(screen.getByRole("link", { name: "hello@tryblueprint.io" })).toHaveAttribute("href", "mailto:hello@tryblueprint.io");
+    expect(screen.getByRole("link", { name: "hello@fullshift.us" })).toHaveAttribute("href", "mailto:hello@fullshift.us");
     expect(screen.queryByText(/may no longer be shared/)).toBeNull();
   });
 

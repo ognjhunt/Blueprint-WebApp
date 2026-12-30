@@ -59,7 +59,7 @@ const shellRoutes = appRoutes.map((route, index) => ({
 const pageFailed = (
   <div className="app-error">
     <div role="alert" className="app-error-box">
-      <p>Something went wrong. Reload the page to try again. If it keeps happening, email hello@tryblueprint.io.</p>
+      <p>Something went wrong. Reload the page to try again. If it keeps happening, email hello@fullshift.us.</p>
       <div className="app-error-actions">
         <button type="button" onClick={() => window.location.reload()}>Reload</button>
       </div>

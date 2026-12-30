@@ -83,7 +83,7 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
       <div className="app-error">
         <div role="alert" className="app-error-box">
           <p>We could not load your account. Reload the page to try again. If it keeps happening, {unanswered
-            ? "sign in again" : "sign out and sign in again"}, or email hello@tryblueprint.io.</p>
+            ? "sign in again" : "sign out and sign in again"}, or email hello@fullshift.us.</p>
           <div className="app-error-actions">
             <button type="button" onClick={() => window.location.reload()}>Reload</button>
             {unanswered ? <a href="/sign-in">Sign in</a> : <button type="button" onClick={() => { void logout?.(); }}>Sign out</button>}
@@ -109,7 +109,7 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
   return (
     <ErrorBoundary
       key={currentUser!.uid}
-      fallback={<div className="app-error"><div role="alert" className="app-error-box">Something went wrong. Reload the page to try again. If it keeps happening, email hello@tryblueprint.io.</div></div>}
+      fallback={<div className="app-error"><div role="alert" className="app-error-box">Something went wrong. Reload the page to try again. If it keeps happening, email hello@fullshift.us.</div></div>}
     >
       {children}
     </ErrorBoundary>

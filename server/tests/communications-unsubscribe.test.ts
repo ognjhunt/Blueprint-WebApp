@@ -58,7 +58,7 @@ describe("explicit public email opt-out", () => {
       const page = response();
       await ports.get({ method: "GET", query: { email: "victim@business.co", scope }, accepts: () => "html" }, page);
       expect(page.status).toHaveBeenCalledWith(400); expect(ports.record).not.toHaveBeenCalled();
-      expect(page.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@tryblueprint.io."));
+      expect(page.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@fullshift.us."));
       expect(page.send.mock.calls[0][0]).not.toContain("victim@business.co");
     });
   // Launch copy (e-032 to e-035, f-104 to f-106): the page names the emails the link stops, never a scope's internal name,
@@ -83,7 +83,7 @@ describe("explicit public email opt-out", () => {
   it("answers a browser with a page, not JSON, when the link is incomplete, changed or cannot be saved", async () => {
     const incomplete = response(); await ports.get({ method: "GET", query: {}, accepts: () => "html" }, incomplete);
     expect(incomplete.status).toHaveBeenCalledWith(400); expect(incomplete.json).not.toHaveBeenCalled();
-    expect(incomplete.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@tryblueprint.io."));
+    expect(incomplete.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@fullshift.us."));
     const changed = response();
     await ports.post({ method: "POST", query: { token: "sealed-lifecycle" }, body: { token: "sealed-all", confirmation: "unsubscribe" }, accepts: () => "html" }, changed);
     expect(changed.status).toHaveBeenCalledWith(400); expect(changed.json).not.toHaveBeenCalled();

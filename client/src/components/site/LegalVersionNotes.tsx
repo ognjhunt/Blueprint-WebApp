@@ -74,14 +74,14 @@ const documents = {
     verb: { future: "take", past: "took" },
     current: { version: TERMS_VERSION, url: TERMS_URL },
     previous: { version: PREVIOUS_TERMS_VERSION, url: PREVIOUS_TERMS_URL },
-    email: COMPANY.emails.legal,
+    email: COMPANY.contacts.legal,
   },
   privacy: {
     name: "Privacy Policy",
     verb: { future: "takes", past: "took" },
     current: { version: PRIVACY_VERSION, url: PRIVACY_URL },
     previous: { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL },
-    email: COMPANY.emails.privacy,
+    email: COMPANY.contacts.privacy,
   },
 } as const;
 

@@ -128,7 +128,7 @@ export async function admitIntake(input: { requestId: string; clientIp: string; 
   }, options);
 }
 
-const CONTACT = "email hello@tryblueprint.io";
+const CONTACT = "email hello@fullshift.us";
 
 /** Short, human, and specific enough to act on. Never names the limit's value. */
 export function intakeRefusal(decision: Exclude<DailyCapDecision, { allowed: true }>) {
@@ -268,7 +268,7 @@ export function uploadRefusal(decision: Exclude<DailyCapDecision, { allowed: tru
     code: decision.cap === "upload_bytes_job" ? "upload_job_daily_limit" : "upload_daily_limit",
     error: decision.cap === "upload_bytes_job"
       ? "This job has received as much footage as we can take today. Keep the original file and try again tomorrow."
-      : "We have reached today's upload limit. Keep the original file and try again tomorrow, or email hello@tryblueprint.io.",
+      : "We have reached today's upload limit. Keep the original file and try again tomorrow, or email hello@fullshift.us.",
   } };
 }
 

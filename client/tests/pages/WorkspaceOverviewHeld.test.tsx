@@ -103,7 +103,7 @@ describe("the home (/app) while the account loads", () => {
   it("keeps the hold when the account cannot be read", async () => {
     const home = await openHome();
     await home.answer(json(403, { code: "account_invitation_required",
-      error: "Only approved deployment companies can use this account. Write to hello@tryblueprint.io if you think this is wrong." }));
+      error: "Only approved deployment companies can use this account. Write to hello@fullshift.us if you think this is wrong." }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Only approved deployment companies can use this account.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(home.loading).not.toBeInTheDocument();

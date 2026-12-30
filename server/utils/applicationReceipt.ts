@@ -85,7 +85,7 @@ async function emailApplicationLink(input: { email: string; reason: "applied" | 
   const rowKey = `${APPLICATION_STATUS_EMAIL_KIND}:${recordId}:${nowMs}`;
   const { enqueued } = await enqueueOutbox({ idempotencyKey: rowKey,
     requestId: `robot-team-access:${recordId}`, kind: APPLICATION_STATUS_EMAIL_KIND, to: address, subject: message.subject,
-    body: message.body, replyTo: "hello@tryblueprint.io" });
+    body: message.body, replyTo: "hello@fullshift.us" });
   if (!enqueued) await giveBack();
   else void trackBackgroundWork(deliverOutboxRow(rowKey)).catch(() => undefined);
 }

@@ -39,7 +39,7 @@ export const TEAM_ACCOUNT_REQUIRED = {
   error:
     "Connect this team to its approved, verified Fullshift account before it runs anything. Create the "
     + "account from the invitation link in your approval email (a new link: /contact/robot-team), then "
-    + "connect the team from your workspace or email hello@tryblueprint.io for a key.",
+    + "connect the team from your workspace or email hello@fullshift.us for a key.",
   code: "team_account_required",
 } as const;
 

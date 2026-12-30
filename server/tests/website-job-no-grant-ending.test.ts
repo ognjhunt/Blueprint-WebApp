@@ -216,7 +216,7 @@ describe("a week for the site, with one reminder (owner, 2026-11-20)", () => {
     expect(reminders()).toHaveLength(1);
     const [, row] = reminders()[0];
     // The reminder's title is its subject; it has no reason, so the body is its one next step.
-    expect(row).toMatchObject({ to: "owner@example.com", subject: "Your job is waiting for its video", replyTo: "hello@tryblueprint.io" });
+    expect(row).toMatchObject({ to: "owner@example.com", subject: "Your job is waiting for its video", replyTo: "hello@fullshift.us" });
     // The clock ends at midnight UTC on November 19: the evening of November 18 in the email's zone.
     expect(row.body.startsWith("Film or upload one full round of the job from this link. Your job stays open until November 18.\n\n")).toBe(true);
     expect(row.body).toMatch(/Open your job:\n\S+/);

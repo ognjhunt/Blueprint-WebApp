@@ -65,7 +65,7 @@ export function receivedVideoResult(data: Record<string, unknown> | null): Video
   if (data?.captureReceived !== true) return null;
   if (data.code === "capture_replacement_requires_new_job") {
     const message = String(data.message || data.detail || data.error
-      || "Your original video is saved. No new video was accepted. Email hello@tryblueprint.io for help starting a new job.");
+      || "Your original video is saved. No new video was accepted. Email hello@fullshift.us for help starting a new job.");
     if (data.uploadState === "processing_pending") return { status: "processing_pending", message,
       processingRetryAvailable: data.processingRetryAvailable === true };
     return { status: data.uploadState === "processing_ready" ? "done" : "held", message };

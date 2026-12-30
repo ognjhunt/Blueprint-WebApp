@@ -146,7 +146,7 @@ export function buildSiteActionNotification(params: { requestId: string; to: str
   const url = params.captureUrl ?? captureUploadUrlFor(params.requestId.trim(), "owner", { via: "email" });
   const said = [params.ask.reason?.trim(), params.ask.nextStep].filter(Boolean).join(" ");
   return { idempotencyKey: siteActionNoticeKey(params.requestId, params.ask), requestId: params.requestId.trim(), kind: SITE_ACTION_KIND,
-    to: params.to, subject: params.ask.title, replyTo: "hello@tryblueprint.io",
+    to: params.to, subject: params.ask.title, replyTo: "hello@fullshift.us",
     body: finePrintLast(`${said}\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}`) };
 }
 

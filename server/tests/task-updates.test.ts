@@ -1325,7 +1325,7 @@ it("sends every request email under the Fullshift name, logo and company, with a
   await requestUpdate({ ...request, task: "Stack open cartons." }, "fake");
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   for (const [letter] of send.mock.calls) {
-    expect(letter).toMatchObject({ fromName: "Fullshift", fromEmail: "hello@tryblueprint.io", replyTo: "hello@tryblueprint.io" });
+    expect(letter).toMatchObject({ fromName: "Fullshift", fromEmail: "hello@fullshift.us", replyTo: "hello@fullshift.us" });
     expect(letter.html).toContain("/brand/email-wordmark-");
     expect(letter.html).toContain("Fullshift Robotics · 6801 Burnet Rd");
     expect(letter.text + letter.html).not.toMatch(/\[fine\]|Blueprint/);
@@ -2127,7 +2127,8 @@ it("saves where a setup would go without touching anything else, shows it to sta
   expect((await post("details", { token, details: { notes: "Two shifts" } })).status).toBe(200);
   await post("waitlist", { request: { ...waitlist, setup: "setup-clear-table" } });
   expect((await shown()).destination).toEqual(destination);
-  const { doorInches, power, internet, ...least } = { ...destination, contact: "sam@example.test" };
+  // The original permission stays recorded until a fresh save from the page showing the new privacy address.
+  const { doorInches, power, internet, ...least } = { ...destination, contact: "sam@example.test", permission: "setup-destination-v2" };
   expect((await post("destination", { token, destination: least })).status).toBe(200);
   expect((await shown()).destination).toEqual(least);
   expect((await post("withdraw-new", { token })).status).toBe(200);

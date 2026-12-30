@@ -526,6 +526,15 @@ describe("the calendar invite", () => {
     expect(text).toContain("STATUS:CONFIRMED");
     expect(text.replace(/\r\n /g, "")).toContain("ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:a@b.example");
     expect(cal.visitUid("req-1", "co-1", 1)).toBe(input.uid);
+    expect(input.uid).toMatch(/@fullshift\.us$/);
+    expect(text).toContain("ORGANIZER;CN=Fullshift:mailto:hello@fullshift.us");
+    expect(text).not.toContain("tryblueprint.io");
+    const priorUid = input.uid.replace("@fullshift.us", "@tryblueprint.io");
+    for (const method of ["REQUEST", "CANCEL"] as const) {
+      const earlier = cal.buildVisitInvite({ ...input, method, uid: priorUid });
+      expect(earlier).toContain(`UID:${priorUid}`);
+      expect(earlier).toContain("ORGANIZER;CN=Fullshift:mailto:hello@tryblueprint.io");
+    }
     expect(cal.visitUid("req-1", "co-1", 2)).not.toBe(input.uid);
     for (const line of text.split("\r\n")) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
     expect(cal.buildVisitInvite({ ...input, lines: ["x".repeat(200)] })).toMatch(/\r\n [x]+/);

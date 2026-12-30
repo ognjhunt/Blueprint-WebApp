@@ -11,7 +11,7 @@ import { SITE_VISIT_TOKEN_PATTERN, verifySiteVisitToken } from "../utils/siteVis
 
 const router = Router();
 export const VISIT_LINK_NOT_WORKING = "This link no longer works.";
-export const VISIT_LINK_NOT_WORKING_NEXT = "Open your job page to answer, or email hello@tryblueprint.io.";
+export const VISIT_LINK_NOT_WORKING_NEXT = "Open your job page to answer, or email hello@fullshift.us.";
 export const VISIT_CONFIRM_HEADING = "Record your answer";
 export const VISIT_CONFIRM_BUTTON = "Record this answer";
 export const VISIT_THANKS_YES = "Thanks. We recorded that the site visit happened. The company can now send final terms from its job page.";

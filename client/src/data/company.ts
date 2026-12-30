@@ -20,6 +20,14 @@ export const COMPANY = {
    */
   legalName: "Blueprint Robotics, Inc.",
   mailingAddress: "6801 Burnet Rd, Austin, TX 78757",
+  /** Current public inboxes. Replies go to the same work inbox via verified forwarding. */
+  contacts: {
+    hello: "hello@fullshift.us",
+    support: "support@fullshift.us",
+    privacy: "privacy@fullshift.us",
+    legal: "legal@fullshift.us",
+  },
+  /** Historical addresses read directly by the frozen legal documents. Never edit these in place. */
   emails: {
     hello: "hello@tryblueprint.io",
     support: "support@tryblueprint.io",

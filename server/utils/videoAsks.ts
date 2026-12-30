@@ -59,7 +59,7 @@ export const addVideoUrlFor = (jobId: string) => `${captureUploadUrlFor(jobId, "
 /** The site's one email, built from the job alone: never a company's name. */
 export function siteVideoAskedEmail(jobId: string, to: string) {
   return { idempotencyKey: siteVideoAskedKey(jobId), requestId: jobId, kind: SITE_VIDEO_ASKED_KIND, to,
-    subject: VIDEO_ASK_EMAIL.subject, replyTo: "hello@tryblueprint.io",
+    subject: VIDEO_ASK_EMAIL.subject, replyTo: "hello@fullshift.us",
     body: finePrintLast(`${VIDEO_ASK_EMAIL.line}\n\n${SITE_PRIVATE_LINK_LINE}\n\n${VIDEO_ASK_EMAIL.button}:\n${addVideoUrlFor(jobId)}`) };
 }
 
@@ -70,7 +70,7 @@ export function siteVideoAskedEmail(jobId: string, to: string) {
  */
 export function companyVideoAddedEmail(jobId: string, companyId: string, to: string, jobUrl: string) {
   return { idempotencyKey: companyVideoAddedKey(jobId, companyId), requestId: jobId, kind: COMPANY_VIDEO_ADDED_KIND, to,
-    subject: VIDEO_ADDED_EMAIL.subject, replyTo: "hello@tryblueprint.io",
+    subject: VIDEO_ADDED_EMAIL.subject, replyTo: "hello@fullshift.us",
     body: finePrintLast(`${VIDEO_ADDED_EMAIL.line}\n\n${VIDEO_ADDED_EMAIL.button}:\n${jobUrl}`) };
 }
 
