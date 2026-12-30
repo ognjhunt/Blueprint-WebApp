@@ -36,7 +36,7 @@ afterEach(() => {
 describe("CORS default allowlist", () => {
   it("defaults to the public hostnames only in production: exactly the hosts the site answers on", () => {
     // A host is listed only once the owner holds its domain (docs/runbooks/move-the-site-address.md, step 1).
-    const everyHost = ["https://tryblueprint.io", "https://www.tryblueprint.io"];
+    const everyHost = ["https://tryblueprint.io", "https://www.tryblueprint.io", "https://fullshift.us", "https://www.fullshift.us"];
     expect(resolveAllowedOrigins(undefined, "production")).toEqual(everyHost);
     expect(resolveAllowedOrigins(undefined, "production")).toEqual(BRAND.hosts.map((host) => `https://${host}`));
     expect(resolveAllowedOrigins(undefined, "development")).toEqual(expect.arrayContaining(BRAND.hosts.map((host) => `https://${host}`)));
