@@ -138,9 +138,8 @@ function WorkspaceSettings() {
                   onClick={async () => {
                     try {
                       if (!currentUser) return;
-                      const { sendEmailVerification } =
-                        await import("firebase/auth");
-                      await sendEmailVerification(currentUser);
+                      const { sendAccountVerification } = await import("@/lib/accountAuth");
+                      await sendAccountVerification(currentUser);
                       action.setNotice(
                         "Verification email sent. Follow the link, then sign in again.",
                       );

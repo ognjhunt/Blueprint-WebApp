@@ -4,7 +4,8 @@ import BusinessSignUpFlow from "@/pages/RobotTeamSignUpFlow";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 const mocks = vi.hoisted(() => ({ invitation: vi.fn(), google: vi.fn(), custom: vi.fn(), verify: vi.fn(), workspace: vi.fn(), assign: vi.fn() }));
 vi.mock("@/lib/accountInvitation", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/accountInvitation")>(), invitationRequest: mocks.invitation }));
-vi.mock("firebase/auth", () => ({ signInWithCustomToken: mocks.custom, sendEmailVerification: mocks.verify }));
+vi.mock("firebase/auth", () => ({ signInWithCustomToken: mocks.custom }));
+vi.mock("@/lib/accountAuth", () => ({ sendAccountVerification: mocks.verify }));
 vi.mock("@/lib/firebase", () => ({ auth: {}, signInWithGoogle: mocks.google }));
 vi.mock("@/lib/workspaceRequest", () => ({ workspaceRequest: mocks.workspace, WorkspaceRequestError: class extends Error {} }));
 const user = { uid: "new-user", email: "team@example.com", displayName: "Team", emailVerified: false };
@@ -23,7 +24,7 @@ describe("invitation-only account creation", () => {
     await openInvitation();
     fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("/jobs/carton-job"));
-    expect(mocks.verify).toHaveBeenCalledWith(user, { url: `${window.location.origin}/jobs/carton-job` });
+    expect(mocks.verify).toHaveBeenCalledWith(user, `${window.location.origin}/jobs/carton-job`);
     expect(mocks.workspace).toHaveBeenCalledWith(user, "/setup", "POST", { name: "Team", organization: "Robot Co",
       workspaceType: "robot_team", acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
   });

@@ -98,8 +98,8 @@ function VerifyToSeeJobs() {
     if (!currentUser || sending) return;
     setSending(true); setError(""); setNotice("");
     try {
-      const { sendEmailVerification } = await import("firebase/auth");
-      await sendEmailVerification(currentUser);
+      const { sendAccountVerification } = await import("@/lib/accountAuth");
+      await sendAccountVerification(currentUser);
       setNotice("Verification email sent. Follow the link, then sign in again.");
     } catch {
       setError("Could not send a verification email. Please try again.");
