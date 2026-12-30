@@ -50,6 +50,10 @@ describe("build output", () => {
     ensureBuildOutput();
   }, 300000);
 
+  it("identifies the public release as Fullshift", () => {
+    expect(JSON.parse(fs.readFileSync(distPath("version.json"), "utf8")).service).toBe("fullshift-webapp");
+  });
+
   it("ships prerendered pages for the simplified public IA and direct access flows", () => {
     [
       "index.html",

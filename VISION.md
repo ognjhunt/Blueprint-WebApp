@@ -1,6 +1,6 @@
 # Vision: Free Beta
 
-`Blueprint-WebApp` owns the site side of the free beta: a site starts a job
+In the free beta, a site starts a job on [Fullshift](https://fullshift.us/)
 with a description, the place and an email (a video is optional), gives its
 permissions, and sees the first look, where its job packet stands and the
 responses of deployment companies. The frame is `PLATFORM_CONTEXT.md`; read
@@ -16,14 +16,14 @@ remain in git history and do not authorize work.
 
 ### Active Horizons
 
-Blueprint has one current horizon.
+Fullshift has one current horizon.
 
 The **free beta** horizon is **real jobs turned into job packets that
-deployment companies answer**. A site films one recurring job once. Blueprint
+deployment companies answer**. A site films one recurring job once. Fullshift
 turns the video into a job packet: the site's own sentence for the job, the
 video with its rights recorded, a first look on paper, a simulation of the
 site with the job's object in it, and the success rule. Sharing is the service:
-Blueprint shares it with the deployment companies it has approved and shows
+Fullshift shares it with the deployment companies it has approved and shows
 the site their responses. The site and a deployment company agree any work directly.
 
 The service accepts different sites and tasks through the same durable stores,
@@ -42,7 +42,7 @@ and new deployment envelopes are uncommitted options. None is automatically
 next, and none authorizes present work. The free beta's job-packet journey is
 active work.
 
-Blueprint's long-term vision is the independent proving ground where every job
+Fullshift's long-term vision is the independent proving ground where every job
 is tested against every robot: a site posts once and is told the moment a robot
 can do its job, and the backlog of jobs is a live map of real demand. It is a
 direction, not current work, and it authorizes no present work.
