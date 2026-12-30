@@ -2,8 +2,8 @@
 
 Fullshift's primary website is `https://fullshift.us`. Render forwards `www.fullshift.us` to that address.
 The app redirects pages on `tryblueprint.io` and `www.tryblueprint.io` to the same path and query on the primary
-site. Keep both old hosts, their certificates and the existing mailboxes. The separate control plane stays at
-`paperclip.tryblueprint.io`.
+site. Visits to the production Render hostname also redirect. Keep both old hosts, their certificates and the
+existing mailboxes. The separate control plane stays at `paperclip.tryblueprint.io`.
 
 These steps describe the move from tryblueprint.io to fullshift.us. In this example `<new>` means `fullshift.us`.
 For a later move, start from the current `BRAND.origin`, keep all older domains pointing directly to the new origin,
@@ -217,6 +217,10 @@ After the canonical release works directly on the new host, list the former host
 Keep them in `BRAND.hosts` too. In `server/middleware/redirectPreviousHost.ts`, GET and HEAD page requests receive
 a 301 with the fixed `BRAND.origin` plus the original path and query. The redirect sends no body and requests no
 caching. Browser fragments stay with the link. Render may redirect www to the old apex first.
+
+The same middleware handles the exact production hostname `blueprint-webapp.onrender.com`. It stays the
+DNS target for www. Keep the hosting provider's address out of the site's trusted browser origins. Render
+previews keep their own URLs. Check the provider's `/health` endpoint directly when testing a deployment.
 
 The Firebase sign-in helper and measurement frame run before this redirect. APIs, health and version checks,
 verification paths, static app assets, the jobs JSON feed and non-page methods stay on the host that received them.

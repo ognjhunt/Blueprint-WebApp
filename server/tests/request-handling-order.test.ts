@@ -116,6 +116,8 @@ describe("links on the former website", () => {
     ["tryblueprint.io", "//outside.example/path?next=https%3A%2F%2Foutside.example", "GET"],
     ["tryblueprint.io", "/sitemap.xml", "GET"],
     ["tryblueprint.io", "/questions", "GET"],
+    ["blueprint-webapp.onrender.com", "/", "GET"],
+    ["blueprint-webapp.onrender.com", "/questions?ref=first&ref=second", "HEAD"],
   ])("permanently moves %s%s, preserving the entire target", async (host, path, method) => {
     const { status, headers, body } = await visit(host, path, method, "outside.example");
     expect(status).toBe(301);
@@ -125,21 +127,25 @@ describe("links on the former website", () => {
     expect(body).toBe("");
   });
 
-  it.each(["fullshift.us", "www.fullshift.us", "tryblueprint.io.example", "blueprint-webapp.onrender.com", "localhost"])(
+  it.each(["fullshift.us", "www.fullshift.us", "tryblueprint.io.example", "blueprint-webapp-pr-9.onrender.com",
+    "blueprint-webapp.onrender.com.example", "localhost"])(
     "does not redirect %s based on a forwarded hostname", async host => {
       expect((await visit(host, "/", "GET", "tryblueprint.io")).headers.location).toBeUndefined();
     });
 
-  it.each(["/__/auth/handler", "/__/auth/iframe", "/api/csrf", "/v1/jobs", "/health/ready", "/version.json",
+  it.each(["/__/auth/handler", "/__/auth/iframe", "/api/csrf", "/v1/jobs", "/health", "/health/ready", "/version.json",
     "/.well-known/acme-challenge/example", "/assets/app.js", "/jobs.json?state=TX"])(
     "keeps same-host requests for %s", async path => {
-      const { status, headers } = await visit("tryblueprint.io", path);
-      expect(headers.location).toBeUndefined();
-      if (path.startsWith("/__/auth/")) expect(status).toBe(200);
+      for (const host of ["tryblueprint.io", "blueprint-webapp.onrender.com"]) {
+        const { status, headers } = await visit(host, path);
+        expect(headers.location).toBeUndefined();
+        if (path.startsWith("/__/auth/")) expect(status).toBe(200);
+      }
     });
 
   it.each(["OPTIONS", "POST", "PUT", "PATCH", "DELETE"])("never forwards a %s body to another host", async method => {
     expect((await visit("tryblueprint.io", "/post", method)).headers.location).toBeUndefined();
+    expect((await visit("blueprint-webapp.onrender.com", "/post", method)).headers.location).toBeUndefined();
   });
 });
 
