@@ -115,7 +115,7 @@ describe("the gate's decisions under every version", () => {
         const sendsRestricted = LANE_DATA_CLASSES[kind].classes.some((dataClass) => (restricted as readonly string[]).includes(dataClass));
         // 2026-11-13.1, 2026-11-17.1, 2026-11-19.1, 2026-11-21.1, 2026-11-23.1, 2026-11-23.2, 2026-11-25.2, 2026-11-29.1,
         // 2026-12-01.1, 2026-12-09.1, 2026-12-15.1, 2026-12-23.1, 2026-12-23.2, 2027-01-02.1, 2027-01-02.2 and 2026-12-28.1 (none changes what a provider row permits) let Anthropic receive what OpenAI may.
-        const providers = [PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1"].includes(version) ? ["acp_harness", "openclaw", "codex_local"] as const
+        const providers = [PRIVACY_VERSION, PERSONAL_LINKS_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, REGISTERED_NAME_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1"].includes(version) ? ["acp_harness", "openclaw", "codex_local"] as const
           : ["anthropic_agent_sdk", "acp_harness", "openclaw", "codex_local"] as const;
         for (const provider of providers) {
           if (sendsRestricted) expect(privacyDecision(provider, kind, version).permitted, `${version} ${kind} ${provider}`).toBe(false);
@@ -145,7 +145,8 @@ describe("the gate's decisions under every version", () => {
     // and every row names the same kinds of data: it permits exactly what 2026-12-23.2 does. 2027-01-02.2 (one sentence about a
     // video; owner, 2026-12-24) changes no row. Neither does 2026-12-28.1 (what a personal link and a job check record; owner,
     // 2026-12-28).
-    expect(PRIVACY_VERSION).toBe(PERSONAL_LINKS_PRIVACY_VERSION);
+    expect(PRIVACY_VERSION).toBe("2026-12-29.1");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[PERSONAL_LINKS_PRIVACY_VERSION].rows);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[PERSONAL_LINKS_PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[POSTED_VIDEO_PRIVACY_VERSION].rows);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[POSTED_VIDEO_PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].rows);
     const noSimulation = PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].rows, registered = PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].rows;
@@ -216,10 +217,10 @@ describe("the gate's decisions under every version", () => {
       expect(current[row].words, row).toBe(row === "Anthropic" ? earlier[row].words.replace("under this version of the policy or a later one",
         "under the version of this policy effective November 13, 2026, or a later one") : earlier[row].words);
     }
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[PERSONAL_LINKS_PRIVACY_VERSION].page).toBe("client/src/pages/Privacy.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[PERSONAL_LINKS_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyPrevious.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[POSTED_VIDEO_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyAnnouncedVideo.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[VISIT_LOCATION_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyAnnouncedLocation.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].page).toBe("client/src/pages/PrivacyPrevious.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[REGISTERED_NAME_VERSION].page).toBe("client/src/pages/PrivacyRegistered.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[US_MEASUREMENT_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyOlder.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[FULLSHIFT_NAME_VERSION].page).toBe("client/src/pages/PrivacyFormer.tsx");
     expect(PRIVACY_POLICY_PROVIDER_ROWS[DEPLOYMENT_RECORD_VERSION].page).toBe("client/src/pages/PrivacyPrior.tsx");

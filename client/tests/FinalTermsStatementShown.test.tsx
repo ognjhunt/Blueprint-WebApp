@@ -6,6 +6,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FINAL_TERMS_COMPANY_STATEMENT, FINAL_TERMS_COMPANY_STATEMENT_2, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION,
+  FINAL_TERMS_COMPANY_STATEMENT_3, FINAL_TERMS_COMPANY_STATEMENT_3_VERSION,
+  FINAL_TERMS_SITE_STATEMENT_3_VERSION, finalTermsSiteStatement3, FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION, finalTermsOriginalFullshift,
   FINAL_TERMS_SITE_STATEMENT_2_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSION, finalTermsSiteStatement, finalTermsSiteStatement2,
 } from "@/lib/finalTerms";
 
@@ -37,7 +39,17 @@ describe("the site's card", () => {
       .toEqual({ shown: finalTermsSiteStatement2("Robo Co"), statementVersion: FINAL_TERMS_SITE_STATEMENT_2_VERSION });
   });
 
-  it("shows and sends the .1 the new field names for terms sent under the company's .1", async () => {
+  it("shows and sends the Fullshift version", async () => {
+    expect(await press({ statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION, statementVersionNow: FINAL_TERMS_SITE_STATEMENT_3_VERSION }))
+      .toEqual({ shown: finalTermsSiteStatement3("Robo Co"), statementVersion: FINAL_TERMS_SITE_STATEMENT_3_VERSION });
+  });
+
+  it("shows the original scope under the current name for an older open offer", async () => {
+    expect(await press({ statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION, statementVersionNow: FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION }))
+      .toEqual({ shown: finalTermsOriginalFullshift("Robo Co"), statementVersion: FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION });
+  });
+
+  it("retains the .1 words when an older response names them", async () => {
     expect(await press({ statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION, statementVersionNow: FINAL_TERMS_SITE_STATEMENT_VERSION }))
       .toEqual({ shown: finalTermsSiteStatement("Robo Co"), statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION });
   });
@@ -62,6 +74,11 @@ describe("the company's form", () => {
   it("shows and sends statementVersionNow", async () => {
     expect(await press({ statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION, statementVersionNow: FINAL_TERMS_COMPANY_STATEMENT_2_VERSION }))
       .toEqual({ shown: FINAL_TERMS_COMPANY_STATEMENT_2, statementVersion: FINAL_TERMS_COMPANY_STATEMENT_2_VERSION });
+  });
+
+  it("shows and sends the Fullshift version", async () => {
+    expect(await press({ statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION, statementVersionNow: FINAL_TERMS_COMPANY_STATEMENT_3_VERSION }))
+      .toEqual({ shown: FINAL_TERMS_COMPANY_STATEMENT_3, statementVersion: FINAL_TERMS_COMPANY_STATEMENT_3_VERSION });
   });
 
   it("falls back to statementVersion when the new field is absent", async () => {

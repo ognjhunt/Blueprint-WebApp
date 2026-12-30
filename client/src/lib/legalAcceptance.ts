@@ -1053,8 +1053,16 @@ export const POSTED_VIDEO_PRIVACY_VERSION = "2027-01-02.2";
 export const PERSONAL_LINKS_PRIVACY_VERSION = "2026-12-28.1";
 /** The id of the 2027-01-02 Terms: the same id and date as Privacy 2027-01-02.1. */
 export const WEBSITE_NOTICE_TERMS_VERSION = VISIT_LOCATION_PRIVACY_VERSION;
-export const TERMS_VERSION = WEBSITE_NOTICE_TERMS_VERSION;
-export const PRIVACY_VERSION = PERSONAL_LINKS_PRIVACY_VERSION;
+/**
+ * Owner, 2026-12-29: the website and contact addresses only. New forms use the addresses verified on fullshift.us.
+ * Terms 2027-01-02.1 were announced and superseded before January 2. The new revision keeps that effective date.
+ * Privacy 2026-12-28.1 was already in force. Both earlier texts and every prior acceptance remain on record.
+ * The personal-link and visit-location dates, disclosure decisions and provider permissions do not move.
+ */
+export const CONTACT_TERMS_VERSION = "2027-01-02.3";
+export const CONTACT_PRIVACY_VERSION = "2026-12-29.1";
+export const TERMS_VERSION = CONTACT_TERMS_VERSION;
+export const PRIVACY_VERSION = CONTACT_PRIVACY_VERSION;
 /**
  * Published ahead on 2026-11-11 for November 25 and replaced before it took effect. Acceptances recorded under it keep
  * it; its text is frozen at `client/src/pages/TermsAnnounced.tsx` and `PrivacyAnnounced.tsx` (not routed). It no
@@ -1073,8 +1081,8 @@ export const ANNOUNCED_SUPERSEDED_VERSION = "2026-11-25.1";
  */
 /** The Terms in force before 2027-01-02.1 are 2026-12-23.2. */
 export const PREVIOUS_TERMS_VERSION = REGISTERED_NAME_VERSION;
-/** The Privacy Policy in force before 2026-12-28.1 is 2026-12-23.2 (2027-01-02.1 and 2027-01-02.2 never took effect). */
-export const PREVIOUS_PRIVACY_VERSION = REGISTERED_NAME_VERSION;
+/** The policy in force before the address change. Privacy 2026-12-23.2 is kept in PrivacyRegistered.tsx. */
+export const PREVIOUS_PRIVACY_VERSION = PERSONAL_LINKS_PRIVACY_VERSION;
 /** The Terms that were "previous" until 2027-01-02.1 (version 2026-12-16.1): kept byte for byte at
  * `client/src/pages/TermsOlder.tsx`, not routed. */
 export const OLDER_TERMS_VERSION = RATES_BEFORE_POSTING_TERMS_VERSION;
@@ -1174,8 +1182,10 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "6a2fbabdfd544ea6816617e5667ef48c0ad9d1ac6b7476bb80dbff1f99376767" },
+  "client/src/pages/TermsAnnouncedWebsite.tsx": { version: WEBSITE_NOTICE_TERMS_VERSION, sha256: "d859db3795cb15c8ce454ae953fb4cd26c5c44f1767f1217b974fb357a4e2e2c" },
+  "client/src/pages/PrivacyRegistered.tsx": { version: REGISTERED_NAME_VERSION, sha256: "401002005ac36838292b00c225fb8264161aaaf54c62572fb411fe0bca4ed4de" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "74483305674b3f07a22d64ad84e490a629dfb6853ffcba4a485dacb8179870aa" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "1f92c991ec92c11a45f6634c90c534ee110bc4dcd76736dd832d297f4588fbd3" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
   "client/src/pages/PrivacyAnnouncedLocation.tsx": { version: VISIT_LOCATION_PRIVACY_VERSION, sha256: "da50b720f6b618a7cf6d8a6e01ce20679047d38dc432229f77866af30b161015" },
@@ -1198,7 +1208,7 @@ export const LEGAL_PAGE_DIGESTS = {
   "client/src/pages/TermsAncient.tsx": { version: ANCIENT_TERMS_VERSION, sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" },
   "client/src/pages/TermsPrimeval.tsx": { version: PRIMEVAL_TERMS_VERSION, sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" },
   "client/src/pages/TermsEarlier.tsx": { version: EARLIER_TERMS_VERSION, sha256: "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb" },
-  "client/src/pages/PrivacyPrevious.tsx": { version: PREVIOUS_PRIVACY_VERSION, sha256: "401002005ac36838292b00c225fb8264161aaaf54c62572fb411fe0bca4ed4de" },
+  "client/src/pages/PrivacyPrevious.tsx": { version: PREVIOUS_PRIVACY_VERSION, sha256: "35fe64918aa19ed9a070915886c93791051917d6db85a935156f02e09e00d143" },
   "client/src/pages/PrivacyOlder.tsx": { version: OLDER_PRIVACY_VERSION, sha256: "e2f8b4b705c5d99d2825da3567fbf8da24cb1141f9aedae7f95719bf67b20213" },
   "client/src/pages/PrivacyFormer.tsx": { version: FORMER_PRIVACY_VERSION, sha256: "91c17cb93ffc24246025f7a8371db0682b29c3f91fcd2d9c07a8df825bdd50ef" },
   "client/src/pages/PrivacyPrior.tsx": { version: PRIOR_PRIVACY_VERSION, sha256: "76e7530988918b0e74239ee6d3be41d2704ed8f1173c73c9ec28d3bf311db3c1" },
@@ -1216,7 +1226,8 @@ export const LEGAL_PAGE_DIGESTS = {
 } as const;
 /** The versions the digests above were recorded against; a version bump without a new digest fails the same test. */
 export const LEGAL_PAGE_DIGEST_VERSIONS = {
-  terms: WEBSITE_NOTICE_TERMS_VERSION, privacy: PERSONAL_LINKS_PRIVACY_VERSION, previousTerms: "2026-12-23.2", previousPrivacy: "2026-12-23.2",
+  terms: "2027-01-02.3", privacy: "2026-12-29.1", previousTerms: "2026-12-23.2", previousPrivacy: "2026-12-28.1",
+  announcedWebsiteTerms: "2027-01-02.1", registeredPrivacy: "2026-12-23.2",
   olderTerms: "2026-12-16.1", olderPrivacy: "2026-12-23.1", formerTerms: "2026-12-15.1", formerPrivacy: "2026-12-15.1",
   priorTerms: "2026-12-09.1", priorPrivacy: "2026-12-09.1", pastTerms: "2026-12-08.1", pastPrivacy: "2026-12-01.1",
   bygoneTerms: "2026-12-01.2", bygonePrivacy: "2026-11-29.1", lapsedTerms: "2026-12-01.1", lapsedPrivacy: "2026-11-25.2",
@@ -1367,6 +1378,11 @@ const EARLIER_PRIVACY_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly 
     US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
     NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
     NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
+  // A change of contact details keeps every previously accepted version.
+  [CONTACT_PRIVACY_VERSION]: [PERSONAL_LINKS_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, REGISTERED_NAME_VERSION,
+    US_MEASUREMENT_PRIVACY_VERSION, FULLSHIFT_NAME_VERSION, DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
+    NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
+    NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
 };
 
 /**
@@ -1502,6 +1518,11 @@ const EARLIER_TERMS_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly st
     DEPLOYMENT_RECORD_VERSION, FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
     NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION,
     LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
+  // A change of contact details keeps every previously accepted version.
+  [CONTACT_TERMS_VERSION]: [WEBSITE_NOTICE_TERMS_VERSION, REGISTERED_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION,
+    DEPLOYMENT_RECORD_VERSION, FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
+    NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION,
+    LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
 };
 export const TERMS_VERSIONS_CURRENT: ReadonlySet<string> =
   versionsStillCounting(TERMS_VERSION, PREVIOUS_TERMS_VERSION, EARLIER_TERMS_VERSIONS_STILL_COUNTING);
@@ -1537,6 +1558,8 @@ export function shownVersionsCount(terms: unknown, privacy: unknown, nowMs = Dat
  */
 export const PAIRS_A_PAGE_SHOWED: readonly ShownLegalVersions[] = [
   { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION },
+  // The last pair shown before the website and inboxes moved.
+  { terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: PERSONAL_LINKS_PRIVACY_VERSION },
   // Forms from Privacy 2027-01-02.2 until Privacy 2026-12-28.1.
   { terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: POSTED_VIDEO_PRIVACY_VERSION },
   // Forms from 2027-01-02.1 until Privacy 2027-01-02.2.

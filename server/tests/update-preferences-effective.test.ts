@@ -34,8 +34,11 @@ describe("the job-email switch Settings shows", () => {
     expect(effectiveUpdatePreferences(application)).toEqual({ ...application, newJobAlerts: true });
   });
 
-  it("writes new choices as v2 and still reads v1 records", () => {
-    expect(buildUpdatePreferences({ newsletter: false, newJobAlerts: true }, "settings").version).toBe("optional-updates-v3");
+  it("writes Fullshift choices as v4 and keeps earlier versions", () => {
+    expect(buildUpdatePreferences({ newsletter: false, newJobAlerts: true }, "settings").version).toBe("optional-updates-v4");
+    expect(buildUpdatePreferences({ newsletter: false, newJobAlerts: true }, "settings", "optional-updates-v3").version).toBe("optional-updates-v3");
+    for (const v of ["optional-updates-v2", "optional-updates-v3", "optional-updates-v4"] as const)
+      expect(savedUpdatePreferences({ ...saved("settings", true), version: v })?.version).toBe(v);
     expect(savedUpdatePreferences(saved("settings", false, "optional-updates-v1"))).not.toBeNull();
     expect(savedUpdatePreferences({ ...saved("settings", false), version: "optional-updates-v0" })).toBeNull();
     // Targeting fields an older record still holds had no effect: they are dropped when read.

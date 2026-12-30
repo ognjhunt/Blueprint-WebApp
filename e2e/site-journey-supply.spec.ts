@@ -94,6 +94,8 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await page.goto("/settings");
   const emails = page.locator("form").filter({ has: page.getByRole("heading", { name: "Emails" }) });
   await expect(emails).toBeVisible({ timeout: 30_000 });
+  await expect(emails.getByRole("checkbox", { name: "Fullshift news and updates" })).toBeVisible();
+  await expect(emails).not.toContainText(/blueprint/i);
   await expect(emails.getByRole("radio")).toHaveCount(3);
   await emails.getByRole("radio", { name: "Only jobs that fit my deployment offer" }).check();
   await expect(emails.getByRole("note")).toContainText("With no published offer, you get every new job.");
@@ -101,6 +103,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace/update-preferences"));
   await emails.getByRole("button", { name: "Save email choices" }).click();
   expect((await saved).status()).toBe(200);
+  expect((await saved).request().postDataJSON().shownVersion).toBe("optional-updates-v4");
   await shot(page, "supply-settings-job-emails-390");
   await page.reload();
   await expect(page.getByRole("radio", { name: "Only jobs that fit my deployment offer" })).toBeChecked({ timeout: 30_000 });

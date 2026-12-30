@@ -35,8 +35,8 @@ test("the cost row links no refunds, and the old refunds address lands on the Te
  * Privacy 2027-01-02.2 (owner, the same day: one sentence about a video) replaced Privacy 2027-01-02.1 before it took effect.
  * Privacy 2026-12-28.1 (owner, 2026-12-28: see who used an outreach link) replaced that and is in force the same day.
  */
-const CURRENT = { id: "2027-01-02.1", version: "Version 2027-01-02.1.", effective: "Effective January 2, 2027" };
-const CURRENT_PRIVACY = { id: "2026-12-28.1", version: "Version 2026-12-28.1.", effective: "Effective December 28, 2026" };
+const CURRENT = { id: "2027-01-02.3", version: "Version 2027-01-02.3.", effective: "Effective January 2, 2027" };
+const CURRENT_PRIVACY = { id: "2026-12-29.1", version: "Version 2026-12-29.1.", effective: "Effective December 29, 2026" };
 
 // Privacy 2026-12-23.1 (owner, 2026-12-22): website analytics and Meta advertising measurement start on in the United States;
 // everyone else is asked. Since 2026-12-23.2 the previous policy is 2026-12-23.1, which says the same; the 2026-12-15.1 policy,
@@ -67,7 +67,7 @@ test("privacy page says a company sees the city, state and country, as the previ
   await expect(article).not.toContainText("A deployment company sees the country of the job, not the address you typed.");
   await page.getByRole("link", { name: "previous version", exact: true }).click();
   await expect(page).toHaveURL(/\/privacy\/previous$/);
-  await expect(article).toContainText("Previous version, effective December 23, 2026");
+  await expect(article).toContainText("Previous version, effective December 28, 2026");
   await expect(article).toContainText("A deployment company sees the city, state and country of the job, not the address you typed.");
 });
 
@@ -188,9 +188,9 @@ test("each legal page and its past versions say their version id, so same-day ve
   await expect(article).toContainText(`when the current Terms (version ${CURRENT.id}) took effect.`);
   await page.goto("/privacy");
   await expect(article).toContainText(CURRENT_PRIVACY.version);
-  await expect(article).toContainText("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
+  await expect(article).toContainText("This version replaced the previous version (version 2026-12-28.1, effective December 28, 2026).");
   await page.goto("/privacy/previous");
-  await expect(article).toContainText("Version 2026-12-23.2.");
+  await expect(article).toContainText("Version 2026-12-28.1.");
 });
 
 // Terms and Privacy 2026-11-25.2 (owner, 2026-11-25: "approve terms"): our first look stays with the site. Neither page
@@ -257,7 +257,8 @@ test("the Terms and Privacy Policy say what is live, as the previous versions do
   await expect(article).toContainText("runs a check that is designed to take out the names and contact details our rules did not, for a job with or without a video.");
   await expect(article).not.toContainText(/text alert|early trial/i);
   await page.goto("/privacy/previous");
-  await expect(article).toContainText(SHARING_WITH_SIMULATION);
+  await expect(article).toContainText(SHARING);
+  await expect(article).not.toContainText(SHARING_WITH_SIMULATION);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).not.toContainText(SHARING_THEN);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -292,7 +293,7 @@ test("the Terms and Privacy Policy say meet, never introduction, and the Privacy
     .toContainText("reading the public website of the company a site's work email names, drafting replies");
   await expect(article).toContainText("and the public website of the company a site’s work email names, for Fullshift’s own notes.");
   await page.goto("/privacy/previous");
-  await expect(article).toContainText("Previous version, effective December 23, 2026");
+  await expect(article).toContainText("Previous version, effective December 28, 2026");
   await expect(article).toContainText("We keep a record of each time a site and a company agree to meet.");
   await expect(article).not.toContainText(/introduc/i);
   await expect(article).toContainText("to read the public website of the company a site's work email names");
@@ -398,7 +399,7 @@ test("the Terms and Privacy Policy follow a deployment and show a company's reco
   await expect(article.locator("dd", { hasText: "reading a deployment company's website when it applies or asks us to draft its offer" }))
     .not.toContainText("offer facts from it back to the site");
   await page.goto("/privacy/previous");
-  await expect(article).toContainText("Version 2026-12-23.2.");
+  await expect(article).toContainText("Version 2026-12-28.1.");
   await expect(article).toContainText(COMPANY_RECORD);
   await expect(article).not.toContainText(COMPANY_RECORD_THEN);
   await expect(article).not.toContainText(PARKED);
@@ -406,8 +407,8 @@ test("the Terms and Privacy Policy follow a deployment and show a company's reco
 });
 
 // Terms and Privacy 2026-12-15.1 (owner, 2026-12-15: "publish now"): the documents call the company Fullshift, "doing
-// business as Fullshift", and name the website "at tryblueprint.io or any address we move it to"; the mailboxes stay
-// @tryblueprint.io. Since 2026-12-23.2 (owner, 2026-12-23: "Yes, legally renamed", "Yes, with Inc.") the company's registered name
+// The current pages now use fullshift.us and the earlier texts retain their original addresses.
+// Since 2026-12-23.2 (owner, 2026-12-23: "Yes, legally renamed", "Yes, with Inc.") the company's registered name
 // is Fullshift Robotics, Inc. The previous pages keep Blueprint Robotics, Inc., the name they were agreed under. The wording
 // is pinned in client/tests/legalPages.pinned.test.ts.
 test("the Terms and Privacy Policy name Fullshift Robotics, Inc., doing business as Fullshift, as the previous versions do", async ({ page }) => {
@@ -416,7 +417,9 @@ test("the Terms and Privacy Policy name Fullshift Robotics, Inc., doing business
   await page.goto("/terms");
   await expect(article).toContainText(CURRENT.effective);
   await expect(article).toContainText(CURRENT.version);
-  await expect(article).toContainText("These Terms are an agreement between you and Fullshift Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the “Service”).");
+  await expect(article).toContainText("These Terms are an agreement between you and Fullshift Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to the Fullshift website, at fullshift.us or any address we move it to, the private job links we send and Fullshift accounts (the “Service”).");
+  await expect(article).not.toContainText(/blueprint/i);
+  await expect(article.locator('a[href*="tryblueprint.io"]')).toHaveCount(0);
   await expect(article).toContainText("Fullshift helps a site find a deployment company for one of its recurring jobs.");
   await expect(article).toContainText("By post: Fullshift Robotics, Inc., 6801 Burnet Rd, Austin, TX 78757.");
   await expect(article).not.toContainText("Blueprint");
@@ -428,11 +431,13 @@ test("the Terms and Privacy Policy name Fullshift Robotics, Inc., doing business
   await page.goto("/privacy");
   await expect(article).toContainText(CURRENT_PRIVACY.effective);
   await expect(article).toContainText(CURRENT_PRIVACY.version);
-  await expect(article).toContainText("This policy explains how Fullshift Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.");
+  await expect(article).toContainText("This policy explains how Fullshift Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at fullshift.us or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.");
+  await expect(article).not.toContainText(/blueprint/i);
+  await expect(article.locator('a[href*="tryblueprint.io"]')).toHaveCount(0);
   await expect(article).toContainText("By post: Fullshift Robotics, Inc., 6801 Burnet Rd, Austin, TX 78757.");
   await expect(article).not.toContainText("Blueprint");
   await page.goto("/privacy/previous");
-  await expect(article).toContainText("Previous version, effective December 23, 2026");
+  await expect(article).toContainText("Previous version, effective December 28, 2026");
   await expect(article).toContainText("This policy explains how Fullshift Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.");
   await expect(article).toContainText("By post: Fullshift Robotics, Inc., 6801 Burnet Rd, Austin, TX 78757.");
   await expect(article).not.toContainText("Blueprint");
@@ -469,7 +474,7 @@ test("the Terms say who sees a company's terms, as the previous Terms do; the Pr
 });
 
 test("before January 2, 2027 the site says the updated Terms are coming, and that the Privacy Policy is in force", async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
+  await page.clock.setFixedTime(new Date("2026-12-29T12:00:00Z"));
   await page.setViewportSize({ width: 390, height: 844 });
   const article = page.locator("article");
   const banner = page.getByRole("region", { name: "Terms update" });
@@ -485,11 +490,11 @@ test("before January 2, 2027 the site says the updated Terms are coming, and tha
   await page.goto("/privacy");
   await expect(banner).toContainText(notice);
   await expect(article).toContainText(CURRENT_PRIVACY.version);
-  await expect(article).toContainText("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
+  await expect(article).toContainText("This version replaced the previous version (version 2026-12-28.1, effective December 28, 2026).");
   await expect(article).toContainText("When we email you a personal link to our website, we keep the address we sent it to");
   await expect(article).not.toContainText("This version takes effect on");
   await page.goto("/privacy/previous");
-  await expect(article).toContainText(`This version applied until December 28, 2026, when the current Privacy Policy (version ${CURRENT_PRIVACY.id}) took effect.`);
-  await expect(article).not.toContainText("personal link to our website");
+  await expect(article).toContainText(`This version applied until December 29, 2026, when the current Privacy Policy (version ${CURRENT_PRIVACY.id}) took effect.`);
+  await expect(article).toContainText("personal link to our website");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

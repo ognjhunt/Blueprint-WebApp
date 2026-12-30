@@ -25,7 +25,7 @@ export const viewOfVersion = (version: StoredFinalTermsVersion): FinalTermsVersi
   ...(version.declinedAtIso ? { declinedAtIso: version.declinedAtIso } : {}) });
 
 /**
- * "Stopped" asks how it ended: the latest version agreed was agreed by both sides under the `.2` statements. False with no
+ * "Stopped" asks how it ended: the latest version agreed was agreed by both sides under the `.2` or `.3` statements. False with no
  * agreed terms, and under `.1`.
  */
 export function agreementShowsEnding(intro: Data | null | undefined): boolean {

@@ -65,14 +65,14 @@ const acceptance = (terms: string, privacy: string) => ({ ...buildLegalAcceptanc
 // Terms 2027-01-02.1 (a notice on the website, not an email, before a material change; owner, 2026-12-24) asks nothing new:
 // 2026-12-23.2 and every version that counted before it still count, and nobody is asked again.
 describe("Terms versions that still count", () => {
-  it("is exactly the current version, 2026-12-23.2, 2026-12-16.1, 2026-12-15.1, 2026-12-09.1, 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 and 2026-11-12.2", () => {
-    expect(TERMS_VERSION, DECIDE).toBe(WEBSITE_NOTICE_TERMS_VERSION);
+  it("is exactly the current version, 2027-01-02.1, 2026-12-23.2, 2026-12-16.1, 2026-12-15.1, 2026-12-09.1, 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 and 2026-11-12.2", () => {
+    expect(TERMS_VERSION, DECIDE).toBe("2027-01-02.3");
     expect(PREVIOUS_TERMS_VERSION, DECIDE).toBe(REGISTERED_NAME_VERSION);
     expect([...TERMS_VERSIONS_CURRENT].sort(), DECIDE)
       .toEqual(["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
         COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION,
         NO_CHARGE_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION, FULLSHIFT_NAME_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION,
-        REGISTERED_NAME_VERSION, WEBSITE_NOTICE_TERMS_VERSION].sort());
+        REGISTERED_NAME_VERSION, WEBSITE_NOTICE_TERMS_VERSION, TERMS_VERSION].sort());
     expect(TERMS_VERSIONS_CURRENT.has(ANNOUNCED_SUPERSEDED_VERSION)).toBe(false);
   });
 
@@ -103,7 +103,7 @@ describe("Terms versions that still count", () => {
   });
 
   it("records the new versions for a new acceptance, and leaves an earlier recorded acceptance as it is", () => {
-    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: PERSONAL_LINKS_PRIVACY_VERSION });
+    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION });
     for (const earlier of [acceptance(WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION), acceptance("2026-11-12.2", "2026-11-13.1"), acceptance(NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION),
       acceptance(NO_EARLY_TRIAL_VERSION, NO_EARLY_TRIAL_VERSION), acceptance(LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION),
       acceptance(LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION), acceptance(COMPANY_APPLICATION_VERSION, COMPANY_APPLICATION_VERSION),
@@ -148,27 +148,30 @@ describe("the versions a form may record", () => {
     // Since Privacy 2027-01-02.2 a start records it beside Terms 2027-01-02.1, and a form opened before it the 2027-01-02.1 pair
     // it showed. Since Privacy 2026-12-28.1 a start records it beside Terms 2027-01-02.1, and a form opened before it the
     // 2027-01-02.2 pair it showed.
+    expect(PAIRS_A_PAGE_SHOWED[1]).toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: PERSONAL_LINKS_PRIVACY_VERSION });
+    expect(shownVersionsCount(TERMS_VERSION, PERSONAL_LINKS_PRIVACY_VERSION, AFTER)).toBeNull();
+    expect(shownVersionsCount(WEBSITE_NOTICE_TERMS_VERSION, PRIVACY_VERSION, AFTER)).toBeNull();
     expect(shownVersionsCount(WEBSITE_NOTICE_TERMS_VERSION, PERSONAL_LINKS_PRIVACY_VERSION, AFTER))
       .toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: PERSONAL_LINKS_PRIVACY_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[1]).toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: POSTED_VIDEO_PRIVACY_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[2]).toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: POSTED_VIDEO_PRIVACY_VERSION });
     expect(shownVersionsCount(WEBSITE_NOTICE_TERMS_VERSION, POSTED_VIDEO_PRIVACY_VERSION, AFTER))
       .toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: POSTED_VIDEO_PRIVACY_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[2]).toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: VISIT_LOCATION_PRIVACY_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[3]).toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: VISIT_LOCATION_PRIVACY_VERSION });
     expect(shownVersionsCount(WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION, AFTER))
       .toEqual({ terms_version: WEBSITE_NOTICE_TERMS_VERSION, privacy_version: VISIT_LOCATION_PRIVACY_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[3]).toEqual({ terms_version: REGISTERED_NAME_VERSION, privacy_version: REGISTERED_NAME_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[4]).toEqual({ terms_version: REGISTERED_NAME_VERSION, privacy_version: REGISTERED_NAME_VERSION });
     expect(shownVersionsCount(REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION, AFTER))
       .toEqual({ terms_version: REGISTERED_NAME_VERSION, privacy_version: REGISTERED_NAME_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[4]).toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: US_MEASUREMENT_PRIVACY_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[5]).toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: US_MEASUREMENT_PRIVACY_VERSION });
     expect(shownVersionsCount(RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION, AFTER))
       .toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: US_MEASUREMENT_PRIVACY_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[5]).toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[6]).toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
     expect(shownVersionsCount(RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION, AFTER))
       .toEqual({ terms_version: RATES_BEFORE_POSTING_TERMS_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[6]).toEqual({ terms_version: FULLSHIFT_NAME_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[7]).toEqual({ terms_version: FULLSHIFT_NAME_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
     expect(shownVersionsCount(FULLSHIFT_NAME_VERSION, FULLSHIFT_NAME_VERSION, AFTER))
       .toEqual({ terms_version: FULLSHIFT_NAME_VERSION, privacy_version: FULLSHIFT_NAME_VERSION });
-    expect(PAIRS_A_PAGE_SHOWED[7]).toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
+    expect(PAIRS_A_PAGE_SHOWED[8]).toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     expect(shownVersionsCount(DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION, AFTER))
       .toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     expect(shownVersionsCount(FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, AFTER))

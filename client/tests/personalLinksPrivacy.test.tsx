@@ -22,7 +22,7 @@ import Privacy from "@/pages/Privacy";
 const VERSION = "2026-12-28.1";
 const IN_FORCE = Date.parse("2026-12-28T08:00:00Z");
 const TERMS_IN_FORCE = Date.parse("2027-01-02T08:00:00Z");
-const BEFORE_TERMS = [IN_FORCE, Date.parse("2026-12-31T12:00:00Z"), TERMS_IN_FORCE - 1];
+const BEFORE_TERMS = [Date.parse("2026-12-29T08:00:00Z"), Date.parse("2026-12-31T12:00:00Z"), TERMS_IN_FORCE - 1];
 const AFTER_TERMS = [TERMS_IN_FORCE, Date.parse("2027-02-01T00:00:00Z")];
 
 function at(now: number) {
@@ -36,13 +36,13 @@ afterEach(() => {
 const text = (node: Element) => (node.textContent ?? "").replace(/\s+/g, " ");
 
 describe("Privacy 2026-12-28.1", () => {
-  it("is the published Privacy Policy, in force from December 28, with 2026-12-23.2 before it", () => {
-    expect([PERSONAL_LINKS_PRIVACY_VERSION, PRIVACY_VERSION]).toEqual([VERSION, VERSION]);
-    expect(PREVIOUS_PRIVACY_VERSION).toBe("2026-12-23.2");
+  it("keeps December 28 as the start date when the privacy address moves", () => {
+    expect([PERSONAL_LINKS_PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([VERSION, VERSION]);
+    expect(PRIVACY_VERSION).toBe("2026-12-29.1");
     expect(legalEffectiveAtMs(VERSION)).toBe(IN_FORCE);
     expect(legalEffectiveDate(VERSION)).toBe("December 28, 2026");
     // The Terms do not change, and a visit's place still starts on January 2.
-    expect(TERMS_VERSION).toBe("2027-01-02.1");
+    expect(TERMS_VERSION).toBe("2027-01-02.3");
     expect(VISIT_LOCATION_PRIVACY_VERSION).toBe("2027-01-02.1");
   });
 
@@ -53,7 +53,7 @@ describe("Privacy 2026-12-28.1", () => {
   });
 
   it("says each new sentence", () => {
-    at(IN_FORCE);
+    at(BEFORE_TERMS[0]);
     const page = text(render(<Privacy />).container);
     for (const sentence of [
       "When you check a job on our website, we keep your description, the result and any video you add, without its sound. No deployment company sees a check.",
@@ -68,7 +68,7 @@ describe("Privacy 2026-12-28.1", () => {
       "Job checks on our websiteOne year after the check. The description, the result, technical details and any video the check used, without its sound. A video no check used is deleted after one day. We delete a check sooner if you ask and we can find it.",
     ]) expect(page.split(sentence), sentence).toHaveLength(2);
     expect(page).not.toContain("optional marketing cookies");
-    expect(page).toContain("Effective December 28, 2026");
+    expect(page).toContain("Effective December 29, 2026");
   });
 
   it("says beside the website analytics choice and in its notice that an emailed link is recorded", () => {
@@ -90,8 +90,8 @@ describe("Privacy 2026-12-28.1", () => {
     expect(banner).not.toHaveTextContent("Privacy");
     expect(within(banner).getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
     const notes = render(<><CurrentLegalVersionNote document="privacy" /><PreviousLegalVersionNote document="privacy" /></>).container;
-    expect(notes).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
-    expect(notes).toHaveTextContent("This version applied until December 28, 2026, when the current Privacy Policy (version 2026-12-28.1) took effect.");
+    expect(notes).toHaveTextContent("This version replaced the previous version (version 2026-12-28.1, effective December 28, 2026).");
+    expect(notes).toHaveTextContent("This version applied until December 29, 2026, when the current Privacy Policy (version 2026-12-29.1) took effect.");
     expect(notes).not.toHaveTextContent(/takes effect on|applies until/);
   });
 
@@ -99,7 +99,7 @@ describe("Privacy 2026-12-28.1", () => {
     at(now);
     const { container } = render(<><LegalUpdateBanner /><CurrentLegalVersionNote document="privacy" /></>);
     expect(screen.queryByRole("region", { name: /update$/ })).toBeNull();
-    expect(container).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
+    expect(container).toHaveTextContent("This version replaced the previous version (version 2026-12-28.1, effective December 28, 2026).");
     expect(container).not.toHaveTextContent("takes effect on");
   });
 });

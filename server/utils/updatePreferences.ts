@@ -2,8 +2,9 @@ import { dbAdmin as db } from '../../client/src/lib/firebaseAdmin';
 import { CURRENT_UPDATE_PREFERENCES_VERSION, UPDATE_PREFERENCES_VERSIONS, updatePreferencesInputSchema, type UpdatePreferences,
   type UpdatePreferencesInput } from '../../client/src/types/updatePreferences';
 import { accessRecordId } from './robotTeamEarlyAccess';
-export function buildUpdatePreferences(input: UpdatePreferencesInput, source: UpdatePreferences['source']): UpdatePreferences {
-  return { ...updatePreferencesInputSchema.parse(input), source, updatedAtIso: new Date().toISOString(), version: CURRENT_UPDATE_PREFERENCES_VERSION };
+export function buildUpdatePreferences(input: UpdatePreferencesInput, source: UpdatePreferences['source'],
+  version: "optional-updates-v3" | typeof CURRENT_UPDATE_PREFERENCES_VERSION = CURRENT_UPDATE_PREFERENCES_VERSION): UpdatePreferences {
+  return { ...updatePreferencesInputSchema.parse(input), source, updatedAtIso: new Date().toISOString(), version };
 }
 export function savedUpdatePreferences(value: unknown): UpdatePreferences | null {
   if (!value || typeof value !== 'object') return null;

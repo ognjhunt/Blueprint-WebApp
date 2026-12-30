@@ -1,5 +1,5 @@
 import { taskListingSchema, listingConsentVersion } from "../utils/taskListingDetails";
-import { updatePreferencesInputSchema } from "../../client/src/types/updatePreferences";
+import { CURRENT_UPDATE_PREFERENCES_VERSION, updatePreferencesInputSchema } from "../../client/src/types/updatePreferences";
 import { buildUpdatePreferences, savedUpdatePreferences, bindVerifiedPreferenceAccount, effectiveUpdatePreferences } from "../utils/updatePreferences";
 import { jobPreferencesInputSchema, savedJobPreferences } from "../../client/src/lib/jobPreferences";
 import { stationSaveSchema } from "../../client/src/lib/companyStation";
@@ -723,7 +723,12 @@ router.put("/station", handle(async (req, res) => {
 router.patch("/update-preferences", handle(async (req, res) => {
   const caller = identity(res);
   if (!caller.verified) refuse(403, "Verify your email first, then save your email choices.");
-  const preferences = buildUpdatePreferences(updatePreferencesInputSchema.parse(req.body), "settings");
+  // An older open Settings page omits this field. Keep the precise wording it displayed.
+  if (req.body?.shownVersion !== undefined && req.body.shownVersion !== CURRENT_UPDATE_PREFERENCES_VERSION) {
+    refuse(400, "Reload Settings and check your email choices before saving.");
+  }
+  const shown = req.body?.shownVersion ?? "optional-updates-v3";
+  const preferences = buildUpdatePreferences(updatePreferencesInputSchema.parse(req.body), "settings", shown);
   const userRef = db!.collection("users").doc(caller.uid);
   await db!.runTransaction(async tx => {
     const contactRef = db!.collection("robotTeamAccess").doc(accessRecordId(caller.email));

@@ -135,7 +135,7 @@ describe("If it stops, and the .2 statements", () => {
     expect(siteView()[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
     const company = await companyView();
     expect(company.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
-    expect(company.statementVersionNow).toBe(C2);
+    expect(company.statementVersionNow).toBe(lib.FINAL_TERMS_COMPANY_STATEMENT_3_VERSION);
     expect(JSON.stringify(outbox())).not.toMatch(/answers the same working day/);
   });
 
@@ -185,7 +185,8 @@ describe("the statement each side is shown and records (a page opened before the
     return (activity.entries.find(entry => entry.kind === "answered") as { finalTerms?: { statementVersion: string; statementVersionNow?: string } }).finalTerms!;
   };
 
-  for (const [companyVersion, siteVersion] of [[C1, S1], [C2, S2]] as const) {
+  const C3 = lib.FINAL_TERMS_COMPANY_STATEMENT_3_VERSION, S3 = lib.FINAL_TERMS_SITE_STATEMENT_3_VERSION;
+  for (const [companyVersion, siteVersion] of [[C1, lib.FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION], [C2, S3], [C3, S3]] as const) {
     it(`an open version sent under ${companyVersion} gives the site ${siteVersion} to show, and a press under it is stored as such`, async () => {
       seed();
       await sendUnder(companyVersion);
@@ -199,6 +200,13 @@ describe("the statement each side is shown and records (a page opened before the
     });
   }
 
+  it("keeps the actual .2 statement from a site form opened before the rename", async () => {
+    seed();
+    await sendUnder(C2);
+    expect(await answer(1, { kind: "agree", statementVersion: S2 })).toEqual({ ok: true, answer: "agreed" });
+    expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ companyStatementVersion: C2, siteStatementVersion: S2 });
+  });
+
   it("a site press that echoes statementVersion, as a page opened before the release does, is stored under .1", async () => {
     seed();
     await sendUnder(C2);
@@ -207,14 +215,14 @@ describe("the statement each side is shown and records (a page opened before the
     expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ companyStatementVersion: C2, siteStatementVersion: S1 });
   });
 
-  it("the company's payload keeps statementVersion at .1 and names the current .2 in statementVersionNow; each press is stored as sent", async () => {
+  it("the company's payload keeps statementVersion at .1 and names the current .3 in statementVersionNow; each press is stored as sent", async () => {
     seed();
     const company = (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
-    expect(company).toMatchObject({ statementVersion: C1, statementVersionNow: C2 });
+    expect(company).toMatchObject({ statementVersion: C1, statementVersionNow: C3 });
     expect(await sendUnder(company.statementVersion)).toEqual({ ok: true, n: 1 });
     expect(rec.storedVersionsOf(intro())[0].companyStatementVersion).toBe(C1);
     expect(await sendUnder(company.statementVersionNow!)).toEqual({ ok: true, n: 2 });
-    expect(rec.storedVersionsOf(intro()).pop()!.companyStatementVersion).toBe(C2);
+    expect(rec.storedVersionsOf(intro()).pop()!.companyStatementVersion).toBe(C3);
   });
 });
 

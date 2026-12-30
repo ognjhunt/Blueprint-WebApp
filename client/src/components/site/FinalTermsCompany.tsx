@@ -172,7 +172,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
           <span className="ms-field-hint">{PILOT_PAY_UNITS[draft.pays]}</span></div>}
         {draft.pays && draft.pays !== "nothing" && <label>One-time set-up, in US dollars (optional)<input type="text" inputMode="decimal" value={draft.setUp}
           onChange={event => set("setUp", event.target.value)} /></label>}
-        {draft.pays && draft.pays !== "nothing" && <p className="ms-field-hint">Your own figure, paid directly to you, not through Blueprint.</p>}
+        {draft.pays && draft.pays !== "nothing" && <p className="ms-field-hint">Your own figure, paid directly to you, not through Fullshift.</p>}
       </fieldset>
       <label>After the first stage<select value={draft.afterPilot} onChange={event => set("afterPilot", event.target.value as ChargeModel)}>
         {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}</select></label>

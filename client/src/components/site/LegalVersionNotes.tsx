@@ -26,6 +26,7 @@ import {
   OUTDATED_TERMS_VERSION,
   OUTMODED_PRIVACY_VERSION,
   OUTMODED_TERMS_VERSION,
+  REGISTERED_NAME_VERSION,
   PREVIOUS_PRIVACY_URL,
   PREVIOUS_PRIVACY_VERSION,
   PREVIOUS_TERMS_URL,
@@ -126,8 +127,9 @@ const pastVersions: Record<LegalDocument, ReadonlyArray<{ version: string; url?:
     { version: EARLIER_TERMS_VERSION },
   ],
   privacy: [
-    // 2026-12-23.2 took effect on December 23 and was replaced on December 28.
     { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL },
+    // 2026-12-23.2 took effect on December 23 and was replaced on December 28.
+    { version: REGISTERED_NAME_VERSION },
     // 2026-12-23.1 was replaced by 2026-12-23.2 on the day it took effect.
     { version: OLDER_PRIVACY_VERSION, replacedSameDay: true },
     // 2026-12-15.1 took effect on December 15 and was replaced on December 23.

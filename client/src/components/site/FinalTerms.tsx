@@ -14,7 +14,7 @@ import {
 // Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
 import "./jobListStyles";
 
-/** The terms as labelled values; a company's figure carries "<Company>'s own figure. Paid directly to <Company>, not through Blueprint." */
+/** The terms as labelled values; a company's figure carries "<Company>'s own figure. Paid directly to <Company>, not through Fullshift." */
 export function FinalTermsFacts({ terms, company, reader }: { terms: FinalTerms; company: string; reader: "site" | "company" }) {
   const label = reader === "company" ? "Your final terms" : `${company}'s final terms`;
   return <div className="pilot-terms pilot-terms-stack final-terms-facts" role="group" aria-label={label}>
