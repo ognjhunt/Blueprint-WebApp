@@ -33,7 +33,7 @@ export const BRAND = {
    * Every host the site answers on. The API allows these as origins with credentials and the storage bucket's
    * `cors.json` lists them, so a host joins only once the owner holds its domain (the runbook's step 1).
    */
-  hosts: ["tryblueprint.io", "www.tryblueprint.io"],
+  hosts: ["tryblueprint.io", "www.tryblueprint.io", "fullshift.us", "www.fullshift.us"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
   shareImagePath: "/brand/og-card-2026-12-21.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
