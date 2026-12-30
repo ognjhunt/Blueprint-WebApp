@@ -376,6 +376,11 @@ describe("build output", () => {
     // Organization and WebSite structured data ride on the homepage.
     expect(homeHtml).toContain('"@type":"Organization"');
     expect(homeHtml).toContain('"@type":"WebSite"');
+    // Previous names belong in the parser for historical documents, not in public search results.
+    const schema = [...homeHtml.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+      .map(match => match[1]).join("\n");
+    expect(schema).toContain(`"name":"${BRAND.name}"`);
+    for (const oldName of BRAND.previousNames) expect(schema.toLowerCase()).not.toContain(oldName.toLowerCase());
     expect(homeHtml).not.toContain("Join the robot-team beta");
     expect(homeHtml).not.toContain("/illustrations/task-evaluation/02-arm-evaluation.webp");
     expect(homeHtml).not.toContain("No pilot, no fee.");

@@ -25,11 +25,8 @@ export function organizationJsonLd(): JsonLdValue {
     "@type": "Organization",
     "@id": ORGANIZATION_ID,
     name: BRAND.name,
-    // The names the product had before, so search engines connect the old name with this one.
-    alternateName: [...BRAND.previousNames],
     url: `${BASE_URL}/`,
     logo: `${BASE_URL}/brand/logo-512.png`,
-    sameAs: ["https://www.linkedin.com/company/blueprintsim/"],
     description: captureGroundedPublicCopy.seoDescription,
   };
 }
@@ -40,7 +37,6 @@ export function websiteJsonLd(): JsonLdValue {
     "@type": "WebSite",
     "@id": WEBSITE_ID,
     name: BRAND.name,
-    alternateName: [...BRAND.previousNames],
     url: `${BASE_URL}/`,
     publisher: { "@id": ORGANIZATION_ID },
     inLanguage: "en-US",

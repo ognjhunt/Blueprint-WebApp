@@ -386,7 +386,7 @@ async function fetchPinnedPublic(
   const limits = {
     maxBytes,
     accept: options.accept ?? defaults.accept,
-    userAgent: options.userAgent ?? "Blueprint-public-page-reader/1",
+    userAgent: options.userAgent ?? "Fullshift-public-page-reader/1",
     contentTypes: options.contentTypes ?? defaults.contentTypes,
     typeRefusal: defaults.typeRefusal,
   };

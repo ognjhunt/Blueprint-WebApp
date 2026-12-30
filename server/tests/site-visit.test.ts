@@ -516,6 +516,7 @@ describe("the calendar invite", () => {
   it("holds the time, length, address, lines, a stable UID and the SEQUENCE, with CRLF line ends and folded lines", () => {
     const text = cal.buildVisitInvite(input);
     expect(text.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
+    expect(text).toContain("PRODID:-//Fullshift//Site visit//EN\r\n");
     expect(text).toContain("METHOD:REQUEST\r\n");
     expect(text).toContain("DTSTART:20270106T160000Z\r\n");
     expect(text).toContain("DTEND:20270106T180000Z\r\n");
