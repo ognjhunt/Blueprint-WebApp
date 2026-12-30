@@ -77,7 +77,7 @@ describe("account notices use authoritative account eligibility", () => {
     // The reviewed preview, plus the provider idempotency key of this row.
     expect(sendEmailMock).toHaveBeenCalledExactlyOnceWith({ ...preview, idempotencyKey: providerIdempotencyKey(queued.idempotencyKey) });
     expect(preview).toMatchObject({ fromEmail: "hello@fullshift.us", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@fullshift.us" });
-    expect(preview.html).toContain('src="https://fullshift.us/brand/email-mark-2026-12-14f.png"');
+    expect(preview.html).toContain('src="https://fullshift.us/brand/email-mark-2026-12-29.png"');
     // Sent, the row holds no address or message; asking again for the same notice still finds it, not a conflict.
     expect(await enqueueAccountNotice(notice, recipient())).toMatchObject({ enqueued: false, status: "sent" });
     // A changed subject or body under the same sent notice id is still a conflict, through the kept message digest.

@@ -5,8 +5,8 @@ Account/service notices, including Terms and policy updates, use the production
 transport. From is `Fullshift <hello@fullshift.us>`; Reply-To is
 `hello@fullshift.us`, which Namecheap forwards to the existing Google work inbox.
 The body uses the current styled wrapper, the drawn Fullshift wordmark as an image
-(`https://fullshift.us/brand/email-wordmark.png`, alt "Fullshift"),
-`https://fullshift.us/brand/email-mark.png`, and company footer.
+(`https://fullshift.us/brand/email-wordmark-2026-12-29.png`, alt "Fullshift"),
+`https://fullshift.us/brand/email-mark-2026-12-29.png`, and company footer.
 Personal founder outreach retains its existing `nijel@tryblueprint.io` path.
 
 ## Prepare and review

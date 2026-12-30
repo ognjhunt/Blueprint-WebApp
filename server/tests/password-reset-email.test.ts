@@ -13,7 +13,7 @@ describe("password reset email", () => {
     expect(email.html).toContain("https://fullshift.us/__/auth/action?");
     expect(email.text + email.html).not.toContain("firebaseapp.com");
     expect(passwordResetEmail(siteLink)).toEqual(email);
-    expect(email.html).toContain('/brand/email-mark-2026-12-14f.png');
+    expect(email.html).toContain('/brand/email-mark-2026-12-29.png');
     expect(email.html).toContain('>Reset password</a>');
     expect(email.html).toContain('mode=resetPassword&amp;oobCode=fixture-only');
     expect(email.html).toContain('6801 Burnet Rd, Austin');

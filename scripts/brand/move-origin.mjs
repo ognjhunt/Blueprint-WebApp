@@ -201,7 +201,8 @@ function main() {
   console.log("\nAlso left: every email address, other hosts under the old domain, the bare host without a path, "
     + "and BRAND.hosts.");
   if (changes.length) {
-    console.log(`\n${verb} ${changes.length} file(s). Then: npm run check, the tests, and the steps after the switch in `
+    console.log(`\n${verb} ${changes.length} file(s). After writing, redraw the host on the preview card with `
+      + "node scripts/brand/set-brand.mjs --redate. Then run npm run check, the tests, and the steps after the switch in "
       + "docs/runbooks/move-the-site-address.md.");
   }
   if (args.mode === "check" && changes.length) process.exitCode = 1;
