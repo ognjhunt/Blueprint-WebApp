@@ -35,7 +35,7 @@ Rollback preparation:
 npm run deploy:rollback -- --target <last-known-good-sha> --verify-command "npm run check"
 ```
 
-The rollback helper creates non-destructive revert commits, merged pull requests included, and refuses to run on a dirty worktree. It deploys nothing: open a pull request with the commits, and once it is live check that `https://tryblueprint.io/version.json` names the rollback commit and `https://tryblueprint.io/health/ready` answers 200. Incident owner, customer-comms, takedown, and closeout requirements are in [docs/beta-ops-incident-runbook-2026-07-08.md](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
+The rollback helper creates non-destructive revert commits, merged pull requests included, and refuses to run on a dirty worktree. It deploys nothing: open a pull request with the commits, and once it is live check that `https://fullshift.us/version.json` names the rollback commit and `https://fullshift.us/health/ready` answers 200. Incident owner, customer-comms, takedown, and closeout requirements are in [docs/beta-ops-incident-runbook-2026-07-08.md](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
 
 Prefer a fix forward over a rollback to a release from before 2026-12-28 (Privacy 2026-12-28.1). On that older code, anyone who accepted that version has to accept again, and a page opened before the rollback has to be reloaded before it can post or sign up.
 
@@ -171,7 +171,7 @@ Cloudflare's published ranges (`server/utils/cloudflareNetworks.ts`), so a
 header sent by anyone else is ignored. The one hop stays the default. Confirm it
 once after deploy:
 
-1. Load any page on `https://tryblueprint.io` once.
+1. Load any page on `https://fullshift.us` once.
 2. In the Render web service logs, find the first `client_ip_resolution_sample`
    line after the deploy (one per process, from the first non-`/health`
    request carrying `X-Forwarded-For`). It holds no address.
@@ -197,7 +197,7 @@ against the code. The notes below explain what the files' comments do not.
 
 ### Firebase (client)
 - The client no longer falls back to source-level Firebase values. The `VITE_FIREBASE_*` variables must be present in the runtime environment used for builds and tests.
-- On the hosts of `BRAND.origin` (today `tryblueprint.io` and `www.tryblueprint.io`; `client/src/lib/firebaseAuthDomain.ts`), the client uses the app host as Firebase `authDomain` so mobile Google redirect sign-in can use the same-origin `/__/auth/` helper. Express transparently proxies that path to `blueprint-8c1ca.firebaseapp.com` before app body parsing and CSP middleware. The Firebase Google provider's OAuth web client must authorize `https://tryblueprint.io/__/auth/handler` and `https://www.tryblueprint.io/__/auth/handler`; both hosts must remain in Firebase Authentication authorized domains. Verify a 200 response from `/__/auth/handler` and `/__/auth/iframe` on the deployed host before testing a real mobile sign-in. Any other host in `BRAND.hosts` (a new address, listed once the owner holds its domain and before the move; none today) uses the configured `VITE_FIREBASE_AUTH_DOMAIN` with popup sign-in; `docs/runbooks/move-the-site-address.md` has the steps for the move.
+- On the hosts of `BRAND.origin` (`fullshift.us` and `www.fullshift.us`; `client/src/lib/firebaseAuthDomain.ts`), the client uses the app host as Firebase `authDomain` so mobile Google redirect sign-in can use the same-origin `/__/auth/` helper. Express transparently proxies that path to `blueprint-8c1ca.firebaseapp.com` before app body parsing and CSP middleware. The Firebase Google provider's OAuth web client must authorize `https://fullshift.us/__/auth/handler` and `https://www.fullshift.us/__/auth/handler`; both hosts must remain in Firebase Authentication authorized domains. Verify a 200 response from `/__/auth/handler` and `/__/auth/iframe` on the deployed host before testing a real mobile sign-in. Any other host in `BRAND.hosts` (including the earlier tryblueprint.io hosts) uses the configured `VITE_FIREBASE_AUTH_DOMAIN` with popup sign-in; `docs/runbooks/move-the-site-address.md` has the steps for the move.
 
 ### Firebase Admin (server)
 Provide one of the following, or run on Cloud Run / Cloud Functions with an attached service account:
@@ -213,8 +213,8 @@ Provide one of the following, or run on Cloud Run / Cloud Functions with an atta
 The site-intake address field prefers **Google Places Autocomplete (New) in the
 browser** when `VITE_GOOGLE_MAPS_API_KEY` is configured at build time. The key
 must allow Maps JavaScript API and Places API (New), with billing enabled.
-Restrict this browser key to those APIs and referrers `https://tryblueprint.io/*`
-and `https://www.tryblueprint.io/*` (plus explicit preview/local origins when
+Restrict this browser key to those APIs and referrers `https://fullshift.us/*`
+and `https://www.fullshift.us/*` (plus explicit preview/local origins when
 needed). Set it on the Render **web service** and rebuild through the normal
 CI-gated release. Places loads when the field mounts, before typing begins.
 

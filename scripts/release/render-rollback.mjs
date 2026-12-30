@@ -117,7 +117,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     return text ? JSON.parse(text) : null;
   };
   const probe = async sha => {
-    const base = 'https://tryblueprint.io';
+    const base = 'https://fullshift.us';
     const responses = await Promise.all(['/version.json','/health','/health/ready'].map(path =>
       fetch(`${base}${path}`,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)})))
       .catch(()=>{throw Error('release_health_failed')});

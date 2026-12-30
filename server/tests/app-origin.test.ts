@@ -30,7 +30,7 @@ describe("the app's origin in every generated link (G-7)", () => {
     expect(appOrigin()).toBe(OTHER);
     vi.stubEnv("APP_URL", "");
     expect(appOrigin()).toBe(BRAND.origin);
-    expect(appOrigin()).toBe("https://tryblueprint.io");
+    expect(appOrigin()).toBe("https://fullshift.us");
   });
 
   it("puts every link builder on the one origin", async () => {

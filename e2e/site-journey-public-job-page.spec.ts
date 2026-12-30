@@ -58,7 +58,7 @@ test("a job posted under the new wording has a public page a crawler can read, w
   expect(html).toContain("sealed carton");
   expect(html).toMatch(/Texas|United States/);
   expect(html).toMatch(/>posted (today|\d+ days? ago)/);
-  expect(html).toContain(`<link rel="canonical" href="https://tryblueprint.io/jobs/${slug}"`);
+  expect(html).toContain(`<link rel="canonical" href="https://fullshift.us/jobs/${slug}"`);
   expect(html).toContain('"@type":"Demand"');
   expect(html).not.toContain("JobPosting");
   for (const planted of [...PLANTED, requestId, token]) expect(html.toLowerCase(), planted).not.toContain(planted.toLowerCase());
@@ -75,8 +75,8 @@ test("a job posted under the new wording has a public page a crawler can read, w
 
   // The sitemap and /jobs.json list it, never by the job's id.
   const sitemap = await (await request.get(`${ORIGIN}/sitemap.xml`)).text();
-  expect(sitemap).toContain(`https://tryblueprint.io/jobs/${slug}`);
-  expect(sitemap).toContain("https://tryblueprint.io/questions");
+  expect(sitemap).toContain(`https://fullshift.us/jobs/${slug}`);
+  expect(sitemap).toContain("https://fullshift.us/questions");
   const list = await (await request.get(`${ORIGIN}/jobs.json`)).text();
   expect(list).toContain(`/jobs/${slug}`);
   for (const planted of [...PLANTED, requestId]) expect(`${sitemap}${list}`.toLowerCase(), planted).not.toContain(planted.toLowerCase());

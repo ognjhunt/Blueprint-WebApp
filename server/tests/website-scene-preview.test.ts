@@ -263,7 +263,7 @@ describe("viewing the scene preview", () => {
       return new Response(body);
     }));
   }
-  const content = (viewer: string | null) => new URL(viewer!, "https://tryblueprint.io").searchParams.get("content")!;
+  const content = (viewer: string | null) => new URL(viewer!, "https://fullshift.us").searchParams.get("content")!;
 
   it("serves the turned splat and its start view only under the owner's scene ticket", async () => {
     seed();
@@ -435,7 +435,7 @@ describe("a compressed scene preview (every Gaussian under the cap)", () => {
     expect(state.docs.get(SESSION)?.scene_preview).toEqual(preview);
     expect((await publish(sealed({ format: "ply_3dgs_spz" }))).status).toBe(400);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(compressedSplat)));
-    const scene = new URL(websiteScenePreviewViewerUrl("req1", "walkthrough-req1")!, "https://tryblueprint.io").searchParams.get("content")!;
+    const scene = new URL(websiteScenePreviewViewerUrl("req1", "walkthrough-req1")!, "https://fullshift.us").searchParams.get("content")!;
     const served = await realFetch(`${base}${scene}`);
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer())).toEqual(orientPlyForViewer(Buffer.from(compressedSplat)));
@@ -446,7 +446,7 @@ describe("switched off: the scene preview", () => {
   it("is served to no site ticket", async () => {
     seed();
     state.docs.get(SESSION)!.scene_preview = sealed();
-    const scene = new URL(websiteScenePreviewViewerUrl("req1", "walkthrough-req1")!, "https://tryblueprint.io").searchParams.get("content")!;
+    const scene = new URL(websiteScenePreviewViewerUrl("req1", "walkthrough-req1")!, "https://fullshift.us").searchParams.get("content")!;
     setSimulationOnForTests(false);
     expect((await realFetch(`${base}${scene}`)).status).toBe(404);
   });

@@ -109,10 +109,10 @@ describe("web API key discovery", () => {
       <link rel="stylesheet" href="/assets/index.css">
       <script type=module src="assets/relative.js"></script>
       <script type="module" src="/assets/index-abc.js"></script>`;
-    expect(extractScriptUrls(html, "https://tryblueprint.io/")).toEqual([
-      "https://tryblueprint.io/assets/index-abc.js",
-      "https://tryblueprint.io/assets/relative.js",
-      "https://tryblueprint.io/assets/vendor-1.js",
+    expect(extractScriptUrls(html, "https://fullshift.us/")).toEqual([
+      "https://fullshift.us/assets/index-abc.js",
+      "https://fullshift.us/assets/relative.js",
+      "https://fullshift.us/assets/vendor-1.js",
     ]);
   });
 
@@ -120,11 +120,11 @@ describe("web API key discovery", () => {
     const js = `import("./firebase-D1.js");const d=["assets/auth-X2.js","assets/style.css"];
       import("/assets/other-Y3.js");import("../up.js");fetch("https://evil.example.com/assets/z.js");
       const s="react.production.min.js";`;
-    expect(extractChunkUrls(js, "https://tryblueprint.io/assets/index-abc.js")).toEqual([
-      "https://tryblueprint.io/assets/firebase-D1.js",
-      "https://tryblueprint.io/assets/auth-X2.js",
-      "https://tryblueprint.io/assets/other-Y3.js",
-      "https://tryblueprint.io/up.js",
+    expect(extractChunkUrls(js, "https://fullshift.us/assets/index-abc.js")).toEqual([
+      "https://fullshift.us/assets/firebase-D1.js",
+      "https://fullshift.us/assets/auth-X2.js",
+      "https://fullshift.us/assets/other-Y3.js",
+      "https://fullshift.us/up.js",
     ]);
   });
 });
@@ -167,13 +167,13 @@ describe("persisted Firebase user", () => {
 describe("storage state", () => {
   it("puts the user in the SDK's IndexedDB store and localStorage under the same key", () => {
     const persisted = user();
-    const state = buildStorageState({ origin: "https://tryblueprint.io/some/path", apiKey: API_KEY, user: persisted });
+    const state = buildStorageState({ origin: "https://fullshift.us/some/path", apiKey: API_KEY, user: persisted });
     const key = firebaseAuthUserKey(API_KEY);
     expect(key).toBe(`firebase:authUser:${API_KEY}:[DEFAULT]`);
     expect(state.cookies).toEqual([]);
     expect(state.origins).toHaveLength(1);
     const [origin] = state.origins;
-    expect(origin.origin).toBe("https://tryblueprint.io");
+    expect(origin.origin).toBe("https://fullshift.us");
     expect(origin.localStorage).toEqual([{ name: key, value: JSON.stringify(persisted) }]);
     expect(JSON.parse(origin.localStorage[0].value)).toEqual(persisted);
     expect(origin.indexedDB).toEqual([
@@ -196,7 +196,7 @@ describe("storage state", () => {
   });
 
   it("survives a JSON round trip, as the state file does", () => {
-    const state = buildStorageState({ origin: "https://tryblueprint.io", apiKey: API_KEY, user: user() });
+    const state = buildStorageState({ origin: "https://fullshift.us", apiKey: API_KEY, user: user() });
     expect(JSON.parse(JSON.stringify(state))).toEqual(state);
   });
 
@@ -211,7 +211,7 @@ describe("storage state", () => {
 
   it("refuses a user built for another API key", () => {
     const otherKey = `AIza${"U".repeat(35)}`;
-    expect(() => buildStorageState({ origin: "https://tryblueprint.io", apiKey: otherKey, user: user() })).toThrow(
+    expect(() => buildStorageState({ origin: "https://fullshift.us", apiKey: otherKey, user: user() })).toThrow(
       /apiKey/,
     );
   });
@@ -246,7 +246,7 @@ describe("token hygiene", () => {
       thrownMessage(() => user({ expirationTime: Number.NaN })),
       thrownMessage(() => buildStorageState({ origin: `https://${ID_TOKEN}:${REFRESH_TOKEN}@`, apiKey: API_KEY, user: user() })),
       thrownMessage(() => buildStorageState({ origin: "ftp://tryblueprint.io", apiKey: API_KEY, user: user() })),
-      thrownMessage(() => buildStorageState({ origin: "https://tryblueprint.io", apiKey: ID_TOKEN, user: user() })),
+      thrownMessage(() => buildStorageState({ origin: "https://fullshift.us", apiKey: ID_TOKEN, user: user() })),
       thrownMessage(() => parseSignInResponse({ idToken: ID_TOKEN, refreshToken: REFRESH_TOKEN, expiresIn: "soon" })),
       thrownMessage(() => parseSignInResponse({ idToken: ID_TOKEN, expiresIn: "3600" })),
       thrownMessage(() => parseSignInResponse({ refreshToken: REFRESH_TOKEN, expiresIn: "3600" })),

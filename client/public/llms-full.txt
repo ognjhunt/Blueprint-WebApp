@@ -4,29 +4,29 @@
 
 Fullshift helps a business buy or finance its first robot, selects the AI, coordinates installation and manages the work. The check is free. A separate agreement covers paid service after accepted shifts. A setup alert is optional.
 
-The earlier marketplace is separate. Jobs posted earlier have public pages at tryblueprint.io/jobs, with the site's name, address and contact details left out; the list is at tryblueprint.io/jobs.json. A company answers "Apply", "Not a fit" or "Need more details". Once a site and a company agree to meet, each gets the other's name and contact details. Any work is agreed between the site and the company. These arrangements keep their existing terms.
+The earlier marketplace is separate. Jobs posted earlier have public pages at fullshift.us/jobs, with the site's name, address and contact details left out; the list is at fullshift.us/jobs.json. A company answers "Apply", "Not a fit" or "Need more details". Once a site and a company agree to meet, each gets the other's name and contact details. Any work is agreed between the site and the company. These arrangements keep their existing terms.
 
 ## Public pages
 
-- [Home](https://tryblueprint.io/)
-- [How it works](https://tryblueprint.io/how-it-works)
-- [Questions: how a job check works, privacy, cost, who we are](https://tryblueprint.io/questions)
-- [Check a job (sites)](https://tryblueprint.io/post)
-- [For robot providers (deployment companies): request access to jobs](https://tryblueprint.io/jobs)
-- [Open jobs as JSON: public listings for programs](https://tryblueprint.io/jobs.json)
-- [Privacy](https://tryblueprint.io/privacy)
-- [Terms](https://tryblueprint.io/terms)
+- [Home](https://fullshift.us/)
+- [How it works](https://fullshift.us/how-it-works)
+- [Questions: how a job check works, privacy, cost, who we are](https://fullshift.us/questions)
+- [Check a job (sites)](https://fullshift.us/post)
+- [For robot providers (deployment companies): request access to jobs](https://fullshift.us/jobs)
+- [Open jobs as JSON: public listings for programs](https://fullshift.us/jobs.json)
+- [Privacy](https://fullshift.us/privacy)
+- [Terms](https://fullshift.us/terms)
 
-Deployment companies request access at https://tryblueprint.io/jobs. Fullshift approves each company before it sees jobs. Contact: hello@tryblueprint.io.
+Deployment companies request access at https://fullshift.us/jobs. Fullshift approves each company before it sees jobs. Contact: hello@tryblueprint.io.
 
 ## For AI agents
 
 AI agents are welcome to search and read open jobs for a team. This is read-only; applying by agent is not offered yet.
 
-- Endpoint: GET https://tryblueprint.io/jobs.json (any origin may read it).
+- Endpoint: GET https://fullshift.us/jobs.json (any origin may read it).
 - Query parameters, all optional: `robot` (kind of robot), `state` (two-letter US state code), `kind` (kind of job), `page`, `limit` (1 to 100, default 50). The allowed `robot`, `state` and `kind` values are listed in the answer's `filters`. A `kind` no open job has returns an empty list.
 - Each job has: url, slug, title, robot, robotKinds, state, stateCode, summary, facts, postedOn, postedAgo.
 - A job holds no site name, address or contact details.
 - Each job's `url` is its public page. A person at the deployment company asks for access there ("Get access to see the full job").
 - Limit: 300 requests per address every 15 minutes.
-- Open jobs are also in https://tryblueprint.io/sitemap.xml.
+- Open jobs are also in https://fullshift.us/sitemap.xml.

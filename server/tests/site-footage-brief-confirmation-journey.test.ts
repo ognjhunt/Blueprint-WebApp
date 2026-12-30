@@ -133,7 +133,7 @@ async function startJob(options: { task?: string; withoutTaskConfirmation?: bool
   const response = await fetch(`${base}/api/inbound-request`, { method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.${(sequence % 250) + 1}` },
     body: JSON.stringify(siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test`, task: options.task,
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test`, task: options.task,
       withoutTaskConfirmation: options.withoutTaskConfirmation, successDefinition: options.successDefinition })) });
   expect(response.status, await response.clone().text()).toBe(201);
   const { captureUrl } = await response.json() as { captureUrl: string };
@@ -401,7 +401,7 @@ describe("a site that will film on its phone and types no task", () => {
     const { isPlaceholderSummary } = await import("../utils/siteTaskBrief");
     const requestId = `site-footage-phone-${++sequence}`;
     const { taskConfirmation: _box, publicTaskListing: _card, ...form } = siteCaptureStartSubmission({ requestId,
-      retryToken: `r${requestId}`.padEnd(64, "x"), sourcePageUrl: "https://tryblueprint.io/contact/site-operator",
+      retryToken: `r${requestId}`.padEnd(64, "x"), sourcePageUrl: "https://fullshift.us/contact/site-operator",
       email: `${requestId}@example.test`, task: "" });
     const response = await fetch(`${base}/api/inbound-request`, { method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": `198.51.100.${(++sequence % 250) + 1}` },
@@ -488,7 +488,7 @@ describe("a site that confirms its task when it submits it", () => {
     const response = await fetch(`${base}/api/workspace/capture-start`, { method: "POST",
       headers: { "content-type": "application/json", "x-fixture-user": uid, "x-fixture-email": "account-upload@example.test" },
       body: JSON.stringify(siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-        sourcePageUrl: "https://tryblueprint.io/contact/site-operator", successDefinition: SUCCESS })) });
+        sourcePageUrl: "https://fullshift.us/contact/site-operator", successDefinition: SUCCESS })) });
     expect(response.status, await response.clone().text()).toBe(201);
     expect(record(requestId).account_owner_uid).toBe(uid);
     expect(brief(requestId)).toMatchObject({ confirmedBy: uid, successCriteria: { successDefinition: SUCCESS } });
@@ -507,7 +507,7 @@ describe("a site that confirms its task when it submits it", () => {
     const response = await fetch(`${base}/api/workspace/capture-start`, { method: "POST",
       headers: { "content-type": "application/json", "x-fixture-user": uid, "x-fixture-email": "account-no-place@example.test" },
       body: JSON.stringify({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-        sourcePageUrl: "https://tryblueprint.io/contact/site-operator", successDefinition: SUCCESS }), siteLocation: "" }) });
+        sourcePageUrl: "https://fullshift.us/contact/site-operator", successDefinition: SUCCESS }), siteLocation: "" }) });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ field: "siteLocation", code: "site_location_required",
       message: "Add the site's address." });
@@ -517,7 +517,7 @@ describe("a site that confirms its task when it submits it", () => {
   it("still confirms from a page loaded before the new wording, recorded under the version that page showed", async () => {
     const requestId = `site-footage-v1-${++sequence}`;
     await postStart({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test`,
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test`,
       withoutTaskConfirmation: true }), taskConfirmation: { granted: true, statementVersion: "2026-11-07.v1" } });
     const saved = brief(requestId);
     expect(saved.confirmedAtIso).toBeTruthy();
@@ -529,7 +529,7 @@ describe("a site that confirms its task when it submits it", () => {
   it("confirms a job posted under the one line, recorded under that line's version", async () => {
     const requestId = `site-footage-line-${++sequence}`;
     await postStart({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test`,
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test`,
       withoutTaskConfirmation: true }), hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
       descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" },
       taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
@@ -550,7 +550,7 @@ describe("a site that confirms its task when it submits it", () => {
   ])("stays unconfirmed with $label", async ({ taskConfirmation }) => {
     const requestId = `site-footage-unticked-${++sequence}`;
     await postStart({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test`,
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test`,
       withoutTaskConfirmation: true }), ...(taskConfirmation ? { taskConfirmation } : {}) });
     expect(brief(requestId)).toMatchObject({ confirmedAtIso: null, confirmedBy: null });
     expect(brief(requestId)).not.toHaveProperty("submissionConsent");
@@ -682,7 +682,7 @@ describe("a not_now job created after the screen stopped gating", () => {
   it("is not marked from the request body", async () => {
     const requestId = `site-footage-forged-${++sequence}`;
     const body = { ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test` }),
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test` }),
       scene_screen_gate_ended: { schema_version: "scene_screen_gate_ended.v1", decision: "owner_2026_11_11",
         capture_id: "walkthrough-other", published_at_iso: "2020-01-01T00:00:00Z" } };
     const response = await fetch(`${base}/api/inbound-request`, { method: "POST",

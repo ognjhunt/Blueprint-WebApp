@@ -177,7 +177,7 @@ async function startSiteJob() {
   const response = await fetch(`${base}/api/inbound-request`, { method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.${(sequence % 250) + 1}` },
     body: JSON.stringify(siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test` })) });
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test` })) });
   expect(response.status, await response.clone().text()).toBe(201);
   const { captureUrl } = await response.json() as { captureUrl: string };
   return { jobId: requestId, token: captureUrl.split("/capture-upload/")[1] };
@@ -371,7 +371,7 @@ describe("the door (W4)", () => {
     const id = (await import("../routes/internal-test-jobs")).internalTestJobId(testJobBody().idempotency_key);
     const taken = await fetch(`${base}/api/inbound-request`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(siteCaptureStartSubmission({ requestId: id, retryToken: "t".repeat(64),
-        sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: "squatter@example.test" })) });
+        sourcePageUrl: "https://fullshift.us/contact/site-operator", email: "squatter@example.test" })) });
     expect(taken.status).toBe(400);
     expect(await taken.json()).toMatchObject({ code: "request_id_reserved" });
     expect(doc(`inboundRequests/${id}`)).toBeUndefined();
@@ -418,7 +418,7 @@ describe("the door (W4)", () => {
       const post = (ip: string) => fetch(`${base}/api/inbound-request`, { method: "POST",
         headers: { "content-type": "application/json", "x-forwarded-for": ip },
         body: JSON.stringify(siteCaptureStartSubmission({ requestId: `site-capped-${++sequence}`, retryToken: "c".repeat(64),
-          sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: "capped@example.test" })) });
+          sourcePageUrl: "https://fullshift.us/contact/site-operator", email: "capped@example.test" })) });
       const refused = await post("198.51.100.201");
       expect(refused.status).toBe(429);
       expect((await refused.json()).code).toBe("intake_global_daily_limit");
@@ -549,7 +549,7 @@ describe("real jobs and closing a test job (W8, W9)", () => {
   it("the public form cannot set the marker or the internal grant", async () => {
     const requestId = `site-forged-${++sequence}`;
     const body = { ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test` }),
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${requestId}@example.test` }),
     internal_test: { label: "x" }, internalTestIntake: { recordFields: { internal_test: { label: "x" } } } };
     const response = await fetch(`${base}/api/inbound-request`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(body) });

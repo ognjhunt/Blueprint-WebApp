@@ -15,11 +15,11 @@ describe("the deployment company approval email", () => {
     // It says how to reach the jobs: sign in, then Find jobs, with its link as a button.
     // What the packet is for (owner, 2026-11-30: "Know if the visit is worth it"), then the link.
     expect(email.body).toContain("\n\nOnce you are signed in, open Find jobs to see the jobs sites have posted. Open a job to see its job packet and respond.\n\n"
-      + "Review the job before deciding whether to visit.\n\nFind jobs:\nhttps://tryblueprint.io/sign-in?next=%2Fcontact%2Frobot-team\n\n");
+      + "Review the job before deciding whether to visit.\n\nFind jobs:\nhttps://fullshift.us/sign-in?next=%2Fcontact%2Frobot-team\n\n");
     // The invitation works for the reader's own address alone, so the address is named, and the link is one button.
     expect(email.body).toContain("Use this email address (ada@example.com) to create your account, or sign in if you already have one.\n\n"
-      + "Set up your account:\nhttps://tryblueprint.io/signup/business?invitation=invitation-fixture\n\n"
-      + "The link works only for this email address and expires in 7 days. If it expires, get a new one at https://tryblueprint.io/contact/robot-team.");
+      + "Set up your account:\nhttps://fullshift.us/signup/business?invitation=invitation-fixture\n\n"
+      + "The link works only for this email address and expires in 7 days. If it expires, get a new one at https://fullshift.us/contact/robot-team.");
     expect(email.body).not.toMatch(/summar|job library|bound to|guarantee|in a minute/i);
     // Owner, 2026-12-01: no money line in a flow; "Nothing is charged today" stays where money is the subject.
     expect(email.body).not.toMatch(/charged/i);
@@ -41,28 +41,28 @@ describe("the deployment company approval email", () => {
 describe("the open-jobs email", () => {
   it("leads an approved company through sign-in to Find jobs, as the approval email does", () => {
     const email = openJobsEmail({ to: "ada@example.com" });
-    expect(email.body).toContain("\n\nFind jobs:\nhttps://tryblueprint.io/sign-in?next=%2Fcontact%2Frobot-team\n\n");
-    expect(email.body).not.toMatch(/Find jobs:\nhttps:\/\/tryblueprint\.io\/contact\/robot-team\n/);
+    expect(email.body).toContain("\n\nFind jobs:\nhttps://fullshift.us/sign-in?next=%2Fcontact%2Frobot-team\n\n");
+    expect(email.body).not.toMatch(/Find jobs:\nhttps:\/\/fullshift\.us\/contact\/robot-team\n/);
   });
 });
 
 describe("the new-job email", () => {
   it("names the kind of job and the country, and leaves out a kind it does not have", () => {
-    const named = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Pallet handling", country: "United States" });
+    const named = newJobEmail({ to: "ada@example.com", jobUrl: "https://fullshift.us/jobs/req-1", kind: "Pallet handling", country: "United States" });
     expect(named.subject).toBe("New job on Fullshift: Pallet handling");
-    expect(named.body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nKind of job: Pallet handling\nCountry: United States\n\nOpen the job:\nhttps:\/\/tryblueprint\.io\/jobs\/req-1\n/);
-    const plain = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Other", country: null });
+    expect(named.body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nKind of job: Pallet handling\nCountry: United States\n\nOpen the job:\nhttps:\/\/fullshift\.us\/jobs\/req-1\n/);
+    const plain = newJobEmail({ to: "ada@example.com", jobUrl: "https://fullshift.us/jobs/req-1", kind: "Other", country: null });
     expect(plain.subject).toBe("New job on Fullshift");
     expect(plain.body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nOpen the job:\n/);
   });
 
   // Owner, 2026-11-23: the email reads like a load alert, with the job's title and how often it runs.
   it("leads with the job's title and how often it runs, and never makes a generic title its subject", () => {
-    const titled = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Palletizing",
+    const titled = newJobEmail({ to: "ada@example.com", jobUrl: "https://fullshift.us/jobs/req-1", kind: "Palletizing",
       country: "United States", title: "Stack cartons on pallets", facts: ["60 to 300 times an hour", "Two shifts"] });
     expect(titled.subject).toBe("New job on Fullshift: Stack cartons on pallets");
     expect(titled.body).toMatch(/\n\nJob: Stack cartons on pallets\nHow often: 60 to 300 times an hour, Two shifts\nCountry: United States\n\n/);
-    const generic = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Other", title: "Automation job" });
+    const generic = newJobEmail({ to: "ada@example.com", jobUrl: "https://fullshift.us/jobs/req-1", kind: "Other", title: "Automation job" });
     expect(generic.subject).toBe("New job on Fullshift");
     expect(generic.body).not.toMatch(/Automation job/);
   });
@@ -70,7 +70,7 @@ describe("the new-job email", () => {
 
 describe("the company's introduction email", () => {
   const site = { name: "Eastside Laundromat", contactName: null, email: "manager@site.example", phone: null, location: "1200 E 6th St, Austin, TX" };
-  const jobUrl = "https://tryblueprint.io/jobs/req-1";
+  const jobUrl = "https://fullshift.us/jobs/req-1";
 
   it("quotes the company's answer, labels the address, and says where to write (a reply reaches Fullshift)", () => {
     const { body } = introductionCompanyEmail({ site, jobUrl, contactName: "Dana Lee", answerLabel: "Tested it: can do" });
@@ -79,7 +79,7 @@ describe("the company's introduction email", () => {
     const applied = introductionCompanyEmail({ site, jobUrl, contactName: "Dana Lee", answerLabel: "Apply" });
     expect(applied.subject).toBe("A site accepted your application");
     expect(applied.body).toContain("You applied to a job on Fullshift, and the site accepted your application. Here are its details:");
-    expect(body).toContain("\nSite: Eastside Laundromat\nEmail: manager@site.example\nAddress: 1200 E 6th St, Austin, TX\n\nOpen the job:\nhttps://tryblueprint.io/jobs/req-1\n");
+    expect(body).toContain("\nSite: Eastside Laundromat\nEmail: manager@site.example\nAddress: 1200 E 6th St, Austin, TX\n\nOpen the job:\nhttps://fullshift.us/jobs/req-1\n");
     expect(body).toContain("We are sending the site your company's name and your contact details now. Write to them at the email above.");
     expect(body).not.toMatch(/Reply to them|Where it is/);
   });

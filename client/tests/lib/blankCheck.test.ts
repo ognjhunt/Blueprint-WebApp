@@ -88,7 +88,7 @@ describe("index.html's first script, before anything is drawn", () => {
   const script = readFileSync("client/index.html", "utf8").match(/<script>(.*?)<\/script>/s)![1];
   /** Runs it on a page built at `address`; the address it opens instead, or null. */
   function opens(address: string, { state = null as unknown, referrer = "", kept = {}, checkOnly = true } = {}) {
-    const url = new URL(address, "https://tryblueprint.io"), replace = vi.fn(), attributes = new Set(checkOnly ? ["data-check-only"] : []);
+    const url = new URL(address, "https://fullshift.us"), replace = vi.fn(), attributes = new Set(checkOnly ? ["data-check-only"] : []);
     const history = { state, replaceState: (next: unknown, _title: string, to: string) => {
       history.state = next;
       const now = new URL(to, url); url.search = now.search; url.hash = now.hash;
@@ -103,7 +103,7 @@ describe("index.html's first script, before anything is drawn", () => {
   it("sends a first visit with nothing to show home, with the address's tags", () => {
     expect(opens("/post?ref=mail-1")).toBe("/?ref=mail-1");
     expect(opens("/contact/site-operator")).toBe("/");
-    expect(opens("/post", { referrer: "https://tryblueprint.io/questions" })).toBe("/");
+    expect(opens("/post", { referrer: "https://fullshift.us/questions" })).toBe("/");
   });
 
   it("leaves everything else to the app or as it is", () => {

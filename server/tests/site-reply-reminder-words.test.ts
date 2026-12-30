@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const URL = "https://tryblueprint.io/capture-upload/owner-token.signed";
+const URL = "https://fullshift.us/capture-upload/owner-token.signed";
 
 describe("the site's reply reminder", () => {
   it("names the day the question was asked, never a count of days", async () => {

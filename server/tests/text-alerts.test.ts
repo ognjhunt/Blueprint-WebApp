@@ -562,7 +562,7 @@ describe("a company's texts", () => {
     expect(textRows().map(row => [row.kind, row.recipient])).toEqual([["company_site_asked", "company"]]);
     await deliver();
     expect(seams.sms).toEqual([{ to: COMPANY_E164,
-      body: `Blueprint: a site asked for your deployment offer. Open the job: https://tryblueprint.io/jobs/${ID} Reply STOP to stop.` }]);
+      body: `Blueprint: a site asked for your deployment offer. Open the job: https://fullshift.us/jobs/${ID} Reply STOP to stop.` }]);
     expect(seams.sms[0].body).not.toMatch(/owner@|Austin|5125550134/);
     // The company's page carries no number of either side.
     const page = await call("GET", `/api/site-worlds/jobs/${ID}`, undefined, signIn(NORTH));

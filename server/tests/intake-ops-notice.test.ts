@@ -75,7 +75,7 @@ function memoryStore() {
 const PII = ["Ada", "Lovelace", "ada@example.com", "Analytical Engines", "Durham Facility", "picking workflow"];
 
 beforeEach(() => {
-  process.env.APP_URL = "https://tryblueprint.io";
+  process.env.APP_URL = "https://fullshift.us";
   process.env.CONTACT_TO = "ops@tryblueprint.io";
 });
 
@@ -94,8 +94,8 @@ describe("intake ops notice content", () => {
       for (const value of PII) expect(text).not.toContain(value);
       expect(text).not.toMatch(/@/);
     }
-    expect(message.text).toContain("https://tryblueprint.io/admin/jobs?job=req-123");
-    expect(message.slack).toContain("https://tryblueprint.io/admin/jobs?job=req-123");
+    expect(message.text).toContain("https://fullshift.us/admin/jobs?job=req-123");
+    expect(message.slack).toContain("https://fullshift.us/admin/jobs?job=req-123");
     expect(message.subject).toContain("[HIGH]");
   });
 });

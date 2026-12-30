@@ -441,7 +441,7 @@ describe("the company's page for one job (E3)", () => {
       const { buildOutboxEntry } = await import("../utils/captureOutbox");
       const key = `job_clarification:${ID}:${sha(NORTH.email)}:${questionId}`;
       state.docs.set(`captureOutbox/${key}`, buildOutboxEntry({ idempotencyKey: key, requestId: ID, kind: "job_clarification", to: NORTH.email,
-        subject: "The site answered your question", body: `Read it on the job page.\n\nOpen the job:\nhttps://tryblueprint.io/jobs/${ID}` }));
+        subject: "The site answered your question", body: `Read it on the job page.\n\nOpen the job:\nhttps://fullshift.us/jobs/${ID}` }));
       await deliverOutbox({ limit: 50 });
       expect(state.docs.get(`captureOutbox/${key}`)).toMatchObject({ status: "cancelled" });
       expect(sentNotices()).toBe(0);
@@ -2603,7 +2603,7 @@ describe("the job summary: the page's words as a PDF, under the page's checks", 
     expect(text).not.toMatch(/first look/i);
     expect(text.replace(/\n/g, " ")).toContain("Stack 12 kg cartons onto the pallet, 2 shifts, 24/7. Call [removed] or email [removed], see [removed]");
     // The way back to the page for the video and the simulation: the page's address, as a link.
-    expect(pdfLinks(read.bytes)).toEqual([`https://tryblueprint.io/jobs/${ID}`]);
+    expect(pdfLinks(read.bytes)).toEqual([`https://fullshift.us/jobs/${ID}`]);
     // Nothing of the site, and none of the page's media: no video, frame, thumbnail or ticket, and no price.
     expectNoSiteIn("the job summary", read.raw);
     expectNoSiteIn("the job summary's text", text);
@@ -3532,7 +3532,7 @@ describe("switched off: the simulation's files", () => {
         { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
       return (await page()).body.item;
     })());
-    const splat = new URL(splatItem.simulation.viewerUrl, "https://tryblueprint.io").searchParams.get("content")!;
+    const splat = new URL(splatItem.simulation.viewerUrl, "https://fullshift.us").searchParams.get("content")!;
     const addresses = [item.simulationDownload.url as string, item.simulation.glbUrl as string, splat,
       splat.replace("/scene.ply?", "/settings.json?")];
     setSimulationOnForTests(false);
@@ -3592,7 +3592,7 @@ describe("switched off: what a company reads", () => {
       const listed = (await list()).body.items.find((row: { id: string }) => row.id === ID);
       expect(listed).toMatchObject({ simulationDownloadAvailable: false, simulationStage: null, stage: "ready" });
       const { companyJobSummaryBlocks } = await import("../utils/companyJobSummary");
-      const blocks = companyJobSummaryBlocks(item, "https://tryblueprint.io/jobs/req-e2");
+      const blocks = companyJobSummaryBlocks(item, "https://fullshift.us/jobs/req-e2");
       expect(JSON.stringify(blocks)).not.toMatch(/simulation/i);
     }
   });

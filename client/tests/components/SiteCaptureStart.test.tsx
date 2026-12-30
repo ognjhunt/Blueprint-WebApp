@@ -1672,7 +1672,7 @@ it("tells a robot-team account up front that the site goes to the emailed link, 
 });
 
 it("lets a signed-in account with no workspace type yet post the job with the form, and sends no video", async () => {
-  signedIn({ workspaceType: null, siteSetupAvailable: true }, [{ ok: true, body: { captureUrl: "https://tryblueprint.io/capture-upload/tok.signed" } }]);
+  signedIn({ workspaceType: null, siteSetupAvailable: true }, [{ ok: true, body: { captureUrl: "https://fullshift.us/capture-upload/tok.signed" } }]);
   upload.send.mockResolvedValue({ status: "done" });
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
@@ -1710,7 +1710,7 @@ it("falls back to the emailed link with the same answers when the workspace refu
 
 // Posted (owner, 2026-11-29): the job page opens on its quick taps; no QR code or filming handoff on the form any more.
 it("opens the job page after posting, with no filming handoff on the form", async () => {
-  const captureUrl = "https://tryblueprint.io/capture-upload/tok.signed";
+  const captureUrl = "https://fullshift.us/capture-upload/tok.signed";
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
     ? { ok: true, status: 200, json: async () => ({ captureUrl }) } : photon([]));
   await renderReady(<SiteCaptureStart />);
@@ -2697,7 +2697,7 @@ it("offers account setup only after the site and job have been saved", async () 
 });
 
 describe("guest intake without account ceremony", () => {
-  const captureUrl="https://tryblueprint.io/capture-upload/tok.signed";
+  const captureUrl="https://fullshift.us/capture-upload/tok.signed";
   const video=()=>new File(["frames"],"cycle.mov",{type:"video/quicktime"});
   function answer() { fetchMock.mockImplementation(async (url:string, init?:{method?:string})=> {
     if(init?.method==="POST") return {ok:true,status:201,json:async()=>({captureUrl,claimUrl:"/claim/job.signed"})};

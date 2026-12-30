@@ -52,7 +52,7 @@ const ownerRows = () => outboxKeys().filter(key => key.startsWith("captureOutbox
 const markers = () => [...state.docs.keys()].filter(key => key.startsWith("opsAccessApplicationReminders/"));
 const expectLinkOnly = (row: { to: string; subject: string; body: string }, id: string) => {
   expect(row.to).toBe("ops@tryblueprint.io");
-  expect(row.body).toContain(`https://tryblueprint.io/admin/robot-team-access?application=${id}`);
+  expect(row.body).toContain(`https://fullshift.us/admin/robot-team-access?application=${id}`);
   for (const text of [row.subject, row.body]) expect(text).not.toMatch(/outreach-fixture|Fixture Applicant|Fixture Co/);
 };
 
@@ -89,7 +89,7 @@ describe("with no Slack webhook set", () => {
     const decline = /Decline with one press:\n(\S+)/.exec(rows[0].body)?.[1] ?? "";
     expect(verifyOwnerDecisionToken(approve.split("/decide/")[1] ?? "")).toMatchObject({ recordId: id, decision: "approved" });
     expect(verifyOwnerDecisionToken(decline.split("/decide/")[1] ?? "")).toMatchObject({ recordId: id, decision: "declined" });
-    expect(approve.startsWith("https://tryblueprint.io/api/company-application/decide/")).toBe(true);
+    expect(approve.startsWith("https://fullshift.us/api/company-application/decide/")).toBe(true);
     // A second ring for the same application (a retry that settles it) adds no second email.
     await notifyOwnerOfApplication({ email: APPLICANT, autoApproved: false, check: { outcome: "approved", reasons: [] } });
     expect(ownerRows()).toHaveLength(1);
@@ -132,7 +132,7 @@ describe("with no Slack webhook set", () => {
     expect(rows.map(row => row.key)).toEqual([expect.stringMatching(/^captureOutbox\/ops_access_application:waiting_reminder:2026-11-27:[a-f0-9]{16}$/)]);
     expect(rows[0].subject).toBe("Fullshift: a deployment company application is waiting for you");
     expect(rows[0].body).toContain("reminder 5 of at most 10");
-    expect(rows[0].body).toMatch(/Approve: https:\/\/tryblueprint\.io\/api\/company-application\/decide\//);
+    expect(rows[0].body).toMatch(/Approve: https:\/\/fullshift\.us\/api\/company-application\/decide\//);
     expectLinkOnly(rows[0], id);
     // The next working day: the next reminder, in its own email.
     __resetOpsProcessAlertsForTests();
@@ -197,7 +197,7 @@ describe("the daily ceiling on the owner's application emails", () => {
     const last = byId(emails[9])!;
     for (const line of OWNER_APPLICATION_EMAIL_LAST_LINES) expect(last.body).toContain(line);
     expect(last.body).toContain("Fullshift sends at most 10 a day");
-    expect(last.body.trim().endsWith("https://tryblueprint.io/admin/robot-team-access")).toBe(true);
+    expect(last.body.trim().endsWith("https://fullshift.us/admin/robot-team-access")).toBe(true);
     expectLinkOnly(last, early.accessRecordId(emails[9]));
     for (const email of emails.slice(10)) expect(byId(email)).toBeUndefined();
     // The ceiling is one durable counter for the day, not in-process memory.
@@ -252,7 +252,7 @@ describe("the owner's one press", () => {
     expect(row.subject).toBe("Your company is approved to see jobs on Fullshift");
     expect(row.body).toMatch(/\/signup\/business\?invitation=/);
     expect(row.body).toMatch(/expires in 7 days/);
-    expect(row.body).toMatch(/Find jobs:\nhttps:\/\/tryblueprint\.io\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
+    expect(row.body).toMatch(/Find jobs:\nhttps:\/\/fullshift\.us\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
     expect(withoutLinkTokens(row.body)).not.toMatch(/vendor|integrator|OEM|\$\d|price/i);
   });
 

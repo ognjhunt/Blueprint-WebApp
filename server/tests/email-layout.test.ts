@@ -17,28 +17,28 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 
 describe("the branded email layout", () => {
   it("turns a labelled link into a button and escapes template text", () => {
-    const html = textToEmailHtml("Hi <b>Dana</b>,\n\nOpen your job:\nhttps://tryblueprint.io/capture-upload/abc");
+    const html = textToEmailHtml("Hi <b>Dana</b>,\n\nOpen your job:\nhttps://fullshift.us/capture-upload/abc");
     expect(html).toContain("Hi &lt;b&gt;Dana&lt;/b&gt;,");
-    expect(html).toContain('href="https://tryblueprint.io/capture-upload/abc"');
+    expect(html).toContain('href="https://fullshift.us/capture-upload/abc"');
     expect(html).toContain(">Open your job</a>");
     expect(html).not.toContain("Open your job:");
   });
 
   it("renders dash lines as a list and links inline URLs", () => {
-    const html = textToEmailHtml("Missing views:\n\n- the left bench\n- the exit door\n\nSee https://tryblueprint.io/pricing.");
+    const html = textToEmailHtml("Missing views:\n\n- the left bench\n- the exit door\n\nSee https://fullshift.us/pricing.");
     expect(html).toMatch(/<ul[^>]*><li[^>]*>the left bench<\/li><li[^>]*>the exit door<\/li><\/ul>/);
-    expect(html).toMatch(/<a\b[^>]*href="https:\/\/tryblueprint.io\/pricing"/);
+    expect(html).toMatch(/<a\b[^>]*href="https:\/\/fullshift\.us\/pricing"/);
   });
 
   it("gives both parts the same company identity", () => {
     const message = brandedEmail({ subject: "s", text: "Body." });
-    expect(message.text).toBe("Body.\n\n--\nFullshift Robotics · 6801 Burnet Rd, Austin, TX 78757\nhttps://tryblueprint.io");
+    expect(message.text).toBe("Body.\n\n--\nFullshift Robotics · 6801 Burnet Rd, Austin, TX 78757\nhttps://fullshift.us");
     expect(message.html).toContain("Fullshift Robotics · 6801 Burnet Rd, Austin, TX 78757");
     expect(withTextFooter(message.text)).toBe(message.text);
   });
 
   it("keeps the private link and security wording intact in both parts", () => {
-    const url = `https://tryblueprint.io/capture-upload/${"signed-token_".repeat(35)}?role=owner&version=1`;
+    const url = `https://fullshift.us/capture-upload/${"signed-token_".repeat(35)}?role=owner&version=1`;
     const text = `It opens your site's job without a password, so please don't forward it.\n\nOpen your job:\n${url}\n\n— The Fullshift team`;
     const message = brandedEmail({ subject: "Your Fullshift job", text });
     expect(message.text).toBe(withTextFooter(text));
@@ -50,17 +50,17 @@ describe("the branded email layout", () => {
 
   // e-031: under each button, the address itself, which a reader can copy when the button does not work.
   it("puts the address itself under each button", () => {
-    const html = textToEmailHtml("Open your job:\nhttps://tryblueprint.io/capture-upload/abc");
+    const html = textToEmailHtml("Open your job:\nhttps://fullshift.us/capture-upload/abc");
     expect(html).toContain("If the button doesn't work, copy this link: ");
-    expect(html).toMatch(/copy this link: <a [^>]*href="https:\/\/tryblueprint\.io\/capture-upload\/abc"[^>]*>https:\/\/tryblueprint\.io\/capture-upload\/abc<\/a><\/p>/);
+    expect(html).toMatch(/copy this link: <a [^>]*href="https:\/\/fullshift\.us\/capture-upload\/abc"[^>]*>https:\/\/fullshift\.us\/capture-upload\/abc<\/a><\/p>/);
     expect(html).not.toContain("use this link: ");
   });
 
   // e-008: a footer the template carries (the new-job email's commercial footer) stays in the text part only.
   it("keeps a template's own text footer out of the HTML part", () => {
     const text = "A site has posted a new job.\n\n--\nFullshift Robotics · 6801 Burnet Rd, Austin, TX 78757\n"
-      + "Privacy: https://tryblueprint.io/privacy\nUnsubscribe from new-job emails and Fullshift updates: https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co";
-    const message = brandedEmail({ subject: "New job on Fullshift", text, unsubscribeUrl: "https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co" });
+      + "Privacy: https://fullshift.us/privacy\nUnsubscribe from new-job emails and Fullshift updates: https://fullshift.us/api/growth/email/unsubscribe?email=a%40b.co";
+    const message = brandedEmail({ subject: "New job on Fullshift", text, unsubscribeUrl: "https://fullshift.us/api/growth/email/unsubscribe?email=a%40b.co" });
     expect(message.text).toBe(text);
     expect(message.html).toContain("A site has posted a new job.");
     expect(message.html).not.toMatch(/Privacy: |Unsubscribe from |a%40b\.co<\/a>/);
@@ -72,12 +72,12 @@ describe("the branded email layout", () => {
       subject: 'Received <script>alert("x")</script>',
       text: "Body.",
       footerNote: "Reply to <ops>.",
-      unsubscribeUrl: "https://tryblueprint.io/email-preferences?token=existing&action=unsubscribe",
+      unsubscribeUrl: "https://fullshift.us/email-preferences?token=existing&action=unsubscribe",
     });
     expect(message.html).toMatch(/<h1[^>]*>Received &lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;<\/h1>/);
     expect(message.html).not.toContain("<script>");
     expect(message.html).toContain("Reply to &lt;ops&gt;.");
-    expect(message.html).toContain('href="https://tryblueprint.io/email-preferences?token=existing&amp;action=unsubscribe"');
+    expect(message.html).toContain('href="https://fullshift.us/email-preferences?token=existing&amp;action=unsubscribe"');
     expect(message.html).toContain(">Unsubscribe</a>");
     expect(brandedEmail({ subject: "Receipt", text: "Body." }).html).not.toContain(">Unsubscribe</a>");
   });
@@ -98,7 +98,7 @@ describe("the branded email layout", () => {
   });
 
   it("is in the brand's colours: an ink button with light text on a white card, on the paper ground", () => {
-    const html = brandedEmail({ subject: "s", text: "Open your job:\nhttps://tryblueprint.io/capture-upload/abc" }).html;
+    const html = brandedEmail({ subject: "s", text: "Open your job:\nhttps://fullshift.us/capture-upload/abc" }).html;
     expect(html).toContain(`bgcolor="${BRAND.colors.ink}" style="background:${BRAND.colors.ink};`);
     expect(html).toMatch(/class="email-button-link"[^>]*color:#ffffff;/);
     expect(html).toContain(`<body class="email-background" style="margin:0;padding:0;background:${BRAND.colors.paper};`);
@@ -129,7 +129,7 @@ describe("the request confirmation", () => {
     for (const buyerType of ["robot_team", "site_operator"]) {
       const text = requestConfirmationText({ firstName: "", buyerType });
       expect(text.startsWith("Hi,\n")).toBe(true);
-      expect(text).toContain("https://tryblueprint.io/how-it-works");
+      expect(text).toContain("https://fullshift.us/how-it-works");
       expect(text).not.toMatch(/\/product|\/proof|provider execution|rights clearance|boundar|there,/i);
       expect(text).not.toMatch(/cost|price|pay|evaluat/i);
     }
@@ -137,13 +137,13 @@ describe("the request confirmation", () => {
 
   // Bare bones (2026-11-11): a line the site must read but that is not the news is fine print, after the button.
   it("sets fine print small and muted after the button, and drops its mark from the text part", () => {
-    const text = [finePrint("It does not certify performance or safety."), "Your answer is ready.", "See your answer:\nhttps://tryblueprint.io/capture-upload/abc"].join("\n\n");
+    const text = [finePrint("It does not certify performance or safety."), "Your answer is ready.", "See your answer:\nhttps://fullshift.us/capture-upload/abc"].join("\n\n");
     const html = textToEmailHtml(text);
     expect(html.indexOf("email-button")).toBeLessThan(html.indexOf("email-fine"));
     expect(html).toMatch(/class="email-muted email-fine" style="[^"]*font-size:13px[^"]*">It does not certify performance or safety\.<\/p>/);
     expect(html).not.toContain("[fine]");
     const message = brandedEmail({ subject: "Your answer", text });
     expect(message.text).not.toContain("[fine]");
-    expect(message.text.startsWith("Your answer is ready.\n\nSee your answer:\nhttps://tryblueprint.io/capture-upload/abc\n\nIt does not certify performance or safety.")).toBe(true);
+    expect(message.text.startsWith("Your answer is ready.\n\nSee your answer:\nhttps://fullshift.us/capture-upload/abc\n\nIt does not certify performance or safety.")).toBe(true);
   });
 });

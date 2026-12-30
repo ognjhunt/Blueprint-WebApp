@@ -26,7 +26,7 @@
  * channel the in-process alerts use, and exits 1 so the platform records a
  * failed run (Render cron and GitHub both notify on failed runs when enabled).
  *
- * Env: UPTIME_BASE_URL (default https://tryblueprint.io), SLACK_WEBHOOK_URL,
+ * Env: UPTIME_BASE_URL (default https://fullshift.us), SLACK_WEBHOOK_URL,
  * UPTIME_ATTEMPTS (3), UPTIME_RETRY_DELAY_MS (15000), UPTIME_RUN_URL (optional
  * link added to the alert), UPTIME_CONTROL_PLANE_HEALTH_URL (optional absolute
  * URL of the operator door's unauthenticated /healthz).
@@ -98,7 +98,7 @@ export function uptimeAlertText({ baseUrl, failures, runUrl }) {
 }
 
 export async function main(env = process.env, fetchImpl = fetch) {
-  const baseUrl = (env.UPTIME_BASE_URL || "https://tryblueprint.io").replace(/\/+$/, "");
+  const baseUrl = (env.UPTIME_BASE_URL || "https://fullshift.us").replace(/\/+$/, "");
   const attempts = Math.max(1, Number(env.UPTIME_ATTEMPTS) || 3);
   const retryDelayMs = Math.max(0, Number(env.UPTIME_RETRY_DELAY_MS ?? 15_000) || 0);
   const controlPlane = (env.UPTIME_CONTROL_PLANE_HEALTH_URL || "").trim();

@@ -415,7 +415,7 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           RENDER_WORKER_SERVICE_ID: ${{ vars.RENDER_WORKER_SERVICE_ID }}
-          BASE_URL: https://tryblueprint.io
+          BASE_URL: https://fullshift.us
         run: |
           set -euo pipefail
           mkdir -p /tmp/deploy-evidence

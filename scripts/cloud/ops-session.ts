@@ -1,6 +1,6 @@
 /**
  * Sign the allowlisted ops account in for a cloud agent, so it can do the
- * signed-in robot-team step on https://tryblueprint.io.
+ * signed-in robot-team step on https://fullshift.us.
  *
  *   npx tsx scripts/cloud/ops-session.ts [--email <addr>]
  *
@@ -23,7 +23,7 @@
  *
  * Browser: load the storage state (Playwright `browser.newContext({
  * storageState })`, or the Playwright MCP `--storage-state` option), then open
- * https://tryblueprint.io; the Firebase SDK restores the session. The state
+ * https://fullshift.us; the Firebase SDK restores the session. The state
  * holds a refresh token, so it outlives the ID token's hour: treat it like a
  * password.
  *
@@ -32,7 +32,7 @@
  * server/middleware/csrf.ts exempts from the CSRF cookie check only when a
  * bearer token is present:
  *
- *   curl -sS https://tryblueprint.io/api/<route> \
+ *   curl -sS https://fullshift.us/api/<route> \
  *     -H "Authorization: Bearer $(cat ~/.blueprint-cloud/ops-id-token)" \
  *     -H "x-blueprint-native-client: blueprint-capture" \
  *     -H "content-type: application/json" -d '{...}'

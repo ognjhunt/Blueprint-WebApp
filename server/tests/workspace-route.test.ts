@@ -1042,7 +1042,7 @@ describe("capture-first workspace intake", () => {
   // page address stays "/app", and nothing else the form's context sends is kept.
   it("keeps a signed-in site's source tag, cleaned, and no other context", async () => {
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-tagged", context: {
-      sourcePageUrl: "https://tryblueprint.io/?ref=meetup&email=someone%40example.com", referrer: "https://news.example/x",
+      sourcePageUrl: "https://fullshift.us/?ref=meetup&email=someone%40example.com", referrer: "https://news.example/x",
       arrivalSource: { ref: "Meet Up!", utmSource: "x".repeat(300), referrerHost: "news.example", email: "someone@example.com" } } })).status).toBe(201);
     // The referring host is kept only with the switch on (`arrivalSourceTabStorageOn`): the Privacy Policy does not name it yet.
     expect(state.intakes.at(-1).body.context).toEqual({ sourcePageUrl: "/app", utm: {},

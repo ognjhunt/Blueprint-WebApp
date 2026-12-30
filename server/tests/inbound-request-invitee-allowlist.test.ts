@@ -53,7 +53,7 @@ function site(requestId: string, email: string) {
     accountSignup: false, siteName: "Austin site", siteLocation: "Austin, TX", taskStatement: "Move cartons onto a pallet",
     captureMode: "self_capture", captureRegion: "us",
     consentAttestation: { granted: true, statementVersion: "2026-09-18.v1" },
-    context: { sourcePageUrl: "https://tryblueprint.io/sites" },
+    context: { sourcePageUrl: "https://fullshift.us/sites" },
   };
 }
 

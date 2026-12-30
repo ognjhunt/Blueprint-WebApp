@@ -214,7 +214,7 @@ describe("a described job's whole life", () => {
     const posted = await realFetch(`${base}/api/inbound-request`, { method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7" },
       body: JSON.stringify({ ...siteCaptureStartSubmission({ requestId: ID, retryToken: `r${ID}`.padEnd(64, "x"),
-        sourcePageUrl: "https://tryblueprint.io/post-a-job", email: SITE.email, task: SENTENCE }),
+        sourcePageUrl: "https://fullshift.us/post-a-job", email: SITE.email, task: SENTENCE }),
       siteName: SITE.place, siteLocation: SITE.place, hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
       descriptionAuthority: { granted: true, statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } }) });
     expect(posted.status, await posted.clone().text()).toBe(201);

@@ -19,7 +19,7 @@ import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 
 describe("CaptureHandoffQr", () => {
   it("draws a scannable code for the link it is given", async () => {
-    render(<CaptureHandoffQr url="https://tryblueprint.io/capture-upload/abc.def" />);
+    render(<CaptureHandoffQr url="https://fullshift.us/capture-upload/abc.def" />);
 
     const image = await screen.findByRole("img");
     expect(image.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
@@ -28,7 +28,7 @@ describe("CaptureHandoffQr", () => {
   it("describes what it does rather than what it is", async () => {
     // "QR code" tells a screen-reader user nothing they can act on, and the
     // plain link is right beside it for them.
-    render(<CaptureHandoffQr url="https://tryblueprint.io/capture-upload/abc.def" />);
+    render(<CaptureHandoffQr url="https://fullshift.us/capture-upload/abc.def" />);
 
     await screen.findByRole("img", { name: /scan to record on your phone/i });
   });
@@ -44,7 +44,7 @@ describe("CaptureHandoffQr", () => {
     vi.resetModules();
     const { CaptureHandoffQr: Reloaded } = await import("@/components/site/CaptureHandoffQr");
 
-    const { container } = render(<Reloaded url="https://tryblueprint.io/capture-upload/x.y" />);
+    const { container } = render(<Reloaded url="https://fullshift.us/capture-upload/x.y" />);
 
     await waitFor(() => expect(container.querySelector("img")).toBeNull());
     expect(container.textContent).toBe("");

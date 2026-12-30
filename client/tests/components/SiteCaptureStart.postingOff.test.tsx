@@ -44,7 +44,7 @@ beforeEach(() => {
   durability.rows.clear(); localStorage.clear(); sessionStorage.clear(); writes.length = 0;
   vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: { request: async (_key: string, action: () => unknown) => action() } });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if ((init?.method ?? "GET") !== "GET") writes.push(new URL(String(url), "https://tryblueprint.io").pathname);
+    if ((init?.method ?? "GET") !== "GET") writes.push(new URL(String(url), "https://fullshift.us").pathname);
     return { ok: true, status: 200, json: async () => ({ companies: [], items: [], features: [] }) };
   }));
 });

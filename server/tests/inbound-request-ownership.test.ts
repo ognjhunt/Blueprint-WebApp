@@ -59,7 +59,7 @@ function payload(requestId: string, email: string) {
     captureMode: "self_capture",
     captureRegion: "us",
     consentAttestation: { granted: true, statementVersion: "2026-09-18.v1" },
-    context: { sourcePageUrl: "https://tryblueprint.io/sites" },
+    context: { sourcePageUrl: "https://fullshift.us/sites" },
   };
 }
 

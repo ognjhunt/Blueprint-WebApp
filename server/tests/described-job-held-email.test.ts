@@ -51,7 +51,7 @@ function described(requestId: string, email: string, task: string) {
     taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION }, siteTaskGates: {}, siteTaskSpec: {},
     captureMode: "self_capture", captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
     descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
-    context: { sourcePageUrl: "https://tryblueprint.io/contact/site-operator" },
+    context: { sourcePageUrl: "https://fullshift.us/contact/site-operator" },
   };
 }
 

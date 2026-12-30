@@ -959,7 +959,7 @@ describe("GET /api/site-task-brief/:token/status", () => {
 
     const { body } = await status();
     const link = new URL(body.sceneViewUrl);
-    expect(`${link.origin}${link.pathname}`).toBe("https://tryblueprint.io/splat-viewer/index.html");
+    expect(`${link.origin}${link.pathname}`).toBe("https://fullshift.us/splat-viewer/index.html");
     const content = link.searchParams.get("content")!;
     expect(content).toMatch(/^\/api\/website-atlas-preview-views\/req-1\/cap-1\/scene\.ply\?source=scene&expires=\d+&signature=[a-f0-9]{64}$/);
     // A way to look, not a status: the job reads exactly as it did without the preview.

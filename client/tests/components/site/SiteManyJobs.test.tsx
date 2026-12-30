@@ -144,7 +144,7 @@ describe("Your jobs, for a site without an account", () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ jobs: rows }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ url: "https://tryblueprint.io/capture-upload/owner-j3" }) });
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ url: "https://fullshift.us/capture-upload/owner-j3" }) });
     render(<YourJobs />);
     expect(await screen.findByRole("heading", { level: 1, name: "Your jobs" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Check another job" })).toHaveAttribute("href", "/post");
@@ -153,7 +153,7 @@ describe("Your jobs, for a site without an account", () => {
     expect(statuses).toEqual(["Posted", "Not posted yet", "2 responses", "Agreed to meet 1 company"]);
     expect(within(list).getByText("Job description not given yet")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Open: Load the lathe" }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://tryblueprint.io/capture-upload/owner-j3"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://fullshift.us/capture-upload/owner-j3"));
     expect(fetchMock.mock.calls[1]).toEqual(["/api/your-jobs/yj1.fixture/open", expect.objectContaining({ method: "POST", body: JSON.stringify({ jobId: "j3" }) })]);
     vi.unstubAllGlobals();
   });

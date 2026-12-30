@@ -682,7 +682,7 @@ describe("video first owner return", () => {
         accepts: ["mov", "mp4"], holdReason: "recording_consent_required",
         detail: "The site owner must confirm the current recording permission before uploading.", blockers: [], openQuestions: [] });
       if (url === `/api/site-task-brief/${TOKEN}/status`) return json({ ok: true, scope: "owner", captureReceived: false, answer: null,
-        claimUrl: "https://tryblueprint.io/claim/claim-token", companyStatus: null,
+        claimUrl: "https://fullshift.us/claim/claim-token", companyStatus: null,
         status: { decision: "received", headline: "Your job was withdrawn. Companies can no longer see your job.", operatorAction: null,
           missingViews: [], nextUpdateIso: null, withdrawnWithoutVideo: true } });
       if (url.endsWith("/withdrawal")) return json({ ok: true, withdrawn: true, withdrawal: { descriptionOnly: true, requestedAtIso: null } });

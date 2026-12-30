@@ -157,14 +157,14 @@ the cutover and rollback procedure under Redis in `DEPLOYMENT.md`.
 9. **Uptime cron (every 10 minutes)**: Render → New → Cron Job, from this
    repo's `main`: name `blueprint-uptime-probe`, region Virginia, schedule
    `*/10 * * * *`, build command `node --version`, start command
-   `node scripts/ops/uptime-probe.mjs`, env `UPTIME_BASE_URL=https://tryblueprint.io`
+   `node scripts/ops/uptime-probe.mjs`, env `UPTIME_BASE_URL=https://fullshift.us`
    and `SLACK_WEBHOOK_URL` (the same ops webhook as the web service), Auto-Deploy
    off. `render.yaml` declares it, but the existing services were created by
    hand, so it does not appear until it is created or the Blueprint is synced.
    Then **Render → Notifications**: enable *Cron job failed* for it. Verify:
    the job's first runs log `OK /health`, `OK /version.json` and
    `OK /health/worker`. Redeploy it by hand when the script changes.
-10. **Worker heartbeat**: after the next deploy, `curl -s https://tryblueprint.io/health/worker`
+10. **Worker heartbeat**: after the next deploy, `curl -s https://fullshift.us/health/worker`
     reads `"status":"fresh"`. If it reads `missing`, the worker is not running
     with `NODE_ENV=production` (its start command sets it) or set
     `BLUEPRINT_WORKER_HEARTBEAT_ENABLED=0`. Also confirm `SLACK_WEBHOOK_URL`
@@ -252,8 +252,8 @@ bundle routes are not guarded; the app would first need an App Attest provider.
    Firestore, Storage or other Firebase products here; this server checks the
    token itself.
 2. **Google Cloud console → Security → reCAPTCHA Enterprise**: create a
-   *website* key (score-based, no checkbox) for `tryblueprint.io` and
-   `www.tryblueprint.io` in project `blueprint-8c1ca`, and paste it into the
+   *website* key (score-based, no checkbox) for `fullshift.us` and
+   `www.fullshift.us` in project `blueprint-8c1ca`, and paste it into the
    App Check registration from step 1.
 3. **Render → web service → Environment**: set
    `VITE_FIREBASE_APPCHECK_SITE_KEY=<site key>` and **rebuild** (Vite inlines
@@ -363,5 +363,5 @@ restore steps.
   after 15 minutes.
 - **5xx / crash**: Render logs, filter `level>=50` and the trace id.
 - **Readiness not ready**: `curl -H "x-health-status-token: $HEALTH_STATUS_TOKEN"
-  https://tryblueprint.io/health/ready` lists the blockers (the token is
+  https://fullshift.us/health/ready` lists the blockers (the token is
   accepted only in that header).

@@ -115,10 +115,10 @@ test("robots and sitemap are publicly reachable", async ({ request }) => {
   expect(await robots.text()).toContain("User-agent: *");
   expect(sitemap.ok()).toBeTruthy();
   const sitemapText = await sitemap.text();
-  expect(sitemapText).toContain("https://tryblueprint.io/post");
-  expect(sitemapText).toContain("https://tryblueprint.io/contact/robot-team");
-  expect(sitemapText).toContain("https://tryblueprint.io/questions");
-  expect(sitemapText).not.toContain("https://tryblueprint.io/world-models");
+  expect(sitemapText).toContain("https://fullshift.us/post");
+  expect(sitemapText).toContain("https://fullshift.us/contact/robot-team");
+  expect(sitemapText).toContain("https://fullshift.us/questions");
+  expect(sitemapText).not.toContain("https://fullshift.us/world-models");
 });
 
 // The job packet frame (2026-11-12) removed these surfaces. Each old URL
@@ -203,7 +203,7 @@ test("the job form and Questions answer at their new and old addresses, and /par
     // A suggested job arrives in the box, so the page checks it first ("Check the job first", owner, 2026-12-16).
     await expect(page.getByRole("heading", { level: 1, name: "Check your job" })).toBeVisible();
     await expect(page.locator("#start-task")).toHaveValue("Fold towels");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/post");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://fullshift.us/post");
   }
   for (const path of ["/questions", "/beta"]) {
     await page.goto(path);

@@ -303,7 +303,7 @@ describe("the introductions route", () => {
 });
 
 describe("the emails to the site", () => {
-  const url = "https://tryblueprint.io/capture-upload/owner-token";
+  const url = "https://fullshift.us/capture-upload/owner-token";
   const build = (milestone: "task_received" | "company_answered", extra: Record<string, unknown> = {}) =>
     buildTaskLifecycleNotification({ requestId: ID, to: "owner@site.example", captureUrl: url, milestone, ...extra });
 

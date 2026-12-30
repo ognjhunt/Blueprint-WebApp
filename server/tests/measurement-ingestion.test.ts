@@ -220,7 +220,7 @@ describe("whose visit it is, and roughly from where", () => {
   const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
   const HOME = "73.162.0.1", META = "31.13.24.1", AWS = "3.5.140.2";
   const from = (ip: string, body: unknown = base, headers: Record<string, string> = {}) =>
-    Object.assign(request(body, { "user-agent": PHONE, host: "tryblueprint.io", ...headers }), { ip, headers: {}, socket: {} });
+    Object.assign(request(body, { "user-agent": PHONE, host: "fullshift.us", ...headers }), { ip, headers: {}, socket: {} });
   const stored = () => mocks.create.mock.calls.map(call => call[0]);
   afterEach(() => vi.useRealTimers());
 
@@ -236,11 +236,11 @@ describe("whose visit it is, and roughly from where", () => {
     await ingestMeasurement(from(HOME));
     vi.stubEnv("NODE_ENV", "production");
     await ingestMeasurement(from(HOME, base, { host: "blueprint-webapp-pr-9.onrender.com" }));
-    for (const host of ["tryblueprint.io", "WWW.tryblueprint.io:443", ""]) await ingestMeasurement(from(HOME, base, { host }));
+    for (const host of ["tryblueprint.io", "WWW.tryblueprint.io:443", "fullshift.us", "WWW.fullshift.us:443", ""]) await ingestMeasurement(from(HOME, base, { host }));
     expect(stored().map(row => row.internalReason)).toEqual(
-      ["staff_test", "staff_browser", "staff_network", undefined, "not_live_site", undefined, undefined, undefined]);
+      ["staff_test", "staff_browser", "staff_network", undefined, "not_live_site", undefined, undefined, undefined, undefined, undefined]);
     for (const row of stored()) expect(row.internalTest).toBe(row.internalReason ? true : undefined);
-    expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(4);
+    expect(mocks.forwardMeasurement).toHaveBeenCalledTimes(6);
   });
 
   it("labels bots and driven browsers, keeps them from vendors and still forwards a hosting-network visit", async () => {
@@ -359,7 +359,7 @@ describe("one request for a flush of several events", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2027-01-05T12:00:00Z") });
     vi.stubEnv("FULLSHIFT_VISIT_LOCATION", "on");
     const from = (headers: Record<string, string>) => Object.assign(request(flush([item(1, "page_view"),
-      item(2, "click", 0, { target: "link", x: 1, y: 2 })], { replay: true }), { host: "tryblueprint.io", ...headers }),
+      item(2, "click", 0, { target: "link", x: 1, y: 2 })], { replay: true }), { host: "fullshift.us", ...headers }),
       { ip: "73.162.0.1", headers: {}, socket: {} });
     await ingestMeasurement(from({ "user-agent": "Mozilla/5.0 (iPhone) Mobile/15E148" }));
     const [row] = mocks.create.mock.calls[0];

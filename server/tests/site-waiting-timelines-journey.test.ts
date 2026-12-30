@@ -132,7 +132,7 @@ async function startJob(options: { withoutTaskConfirmation?: boolean } = {}) {
   const response = await fetch(`${base}/api/inbound-request`, { method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.${(sequence % 250) + 1}` },
     body: JSON.stringify(siteCaptureStartSubmission({ requestId: jobId, retryToken: `r${jobId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${jobId}@example.test`,
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${jobId}@example.test`,
       withoutTaskConfirmation: options.withoutTaskConfirmation })) });
   expect(response.status, await response.clone().text()).toBe(201);
   const { captureUrl } = await response.json() as { captureUrl: string };

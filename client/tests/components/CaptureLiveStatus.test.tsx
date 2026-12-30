@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const CAPTURE_URL = "https://tryblueprint.io/capture-upload/signed.token.value?x=1";
+const CAPTURE_URL = "https://fullshift.us/capture-upload/signed.token.value?x=1";
 
 describe("the desktop reflecting the phone from server state", () => {
   it("shows loading immediately and retries a failed initial read inline",async()=>{
@@ -135,7 +135,7 @@ describe("the desktop reflecting the phone from server state", () => {
 
   it("never fetches or renders when the URL carries no capture token", () => {
     const { container } = render(
-      <CaptureLiveStatus captureUrl="https://tryblueprint.io/somewhere-else" />,
+      <CaptureLiveStatus captureUrl="https://fullshift.us/somewhere-else" />,
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
