@@ -1,7 +1,9 @@
 import type { RequestHandler } from "express";
 import { BRAND, BRAND_HOST } from "../../client/src/data/brand";
 
-const previousHosts = new Set<string>(BRAND.redirectHosts);
+// The production Render alias also serves a copy of the site. It is a DNS target,
+// not a browser origin we trust for sign-in. Leave previews on their own hosts.
+const previousHosts = new Set<string>([...BRAND.redirectHosts, "blueprint-webapp.onrender.com"]);
 // Keep integrations, open tabs and health probes working on the address they called.
 const sameHost = /^\/(?:api|v1|health|assets|\.well-known)(?:\/|$)|^\/(?:jobs|version)\.json$/i;
 

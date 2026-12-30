@@ -20,7 +20,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({
 }));
 vi.mock("../utils/taskEvaluationLaunchStore", () => ({ withTaskEvaluationLaunchStoreTimeout: (p: Promise<unknown>) => p }));
 
-import { resolveAllowedOrigins } from "../utils/corsOrigins";
+import { corsAllowedHeaders, resolveAllowedOrigins } from "../utils/corsOrigins";
 import { BRAND } from "../../client/src/data/brand";
 import { resolveAccessContext } from "../utils/access-control";
 import { isResendQuotaError } from "../utils/email";
@@ -31,6 +31,18 @@ afterEach(() => {
   logger.warn.mockReset();
   sendSlackMessage.mockClear();
   vi.resetModules();
+});
+
+describe("CORS request headers", () => {
+  const browser = "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Trace-ID, X-CSRF-Token";
+  it.each(["/", "/questions", "/sitemap.xml", "/jobs.json", "/api/job-check", "/api/workspace/verification-email",
+    "/api/internalized", "/jobs/api/internal/pipeline"])("only lists browser headers on %s", path => {
+    expect(corsAllowedHeaders(path)).toBe(browser);
+  });
+  it.each(["/api/internal", "/api/internal/pipeline/jobs", "/api/internal/job-evidence", "/API/INTERNAL/pipeline/"])(
+    "preserves the exact callback headers on %s", path => {
+      expect(corsAllowedHeaders(path)).toBe(browser + ", X-Blueprint-Pipeline-Timestamp, X-Blueprint-Pipeline-Nonce, X-Blueprint-Pipeline-Signature");
+    });
 });
 
 describe("CORS default allowlist", () => {

@@ -46,7 +46,7 @@ import { createServerErrorRateMonitor, installProcessErrorHandlers } from "./uti
 import { startBetaOpsMonitor } from "./utils/betaOpsMonitor";
 import { startPublicJobIndexRefresh } from "./utils/publicJobPages";
 import { exitOnShutdownSignal, shutdownProcess } from "./utils/gracefulShutdown";
-import { resolveAllowedOrigins } from "./utils/corsOrigins";
+import { corsAllowedHeaders, resolveAllowedOrigins } from "./utils/corsOrigins";
 import { intakeDailyLimitSetting } from "./utils/betaAbuseCaps";
 
 // Before anything else can fail: a stray rejection or uncaught exception is
@@ -204,10 +204,7 @@ app.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", origin || "*");
   }
 
-  res.header(
-    "Access-Control-Allow-Headers",
-    "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Trace-ID, X-CSRF-Token, X-Blueprint-Pipeline-Timestamp, X-Blueprint-Pipeline-Nonce, X-Blueprint-Pipeline-Signature",
-  );
+  res.header("Access-Control-Allow-Headers", corsAllowedHeaders(req.path));
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
   res.header("Access-Control-Allow-Credentials", "true");
 
