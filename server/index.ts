@@ -39,6 +39,7 @@ import { META_FRAME_PATH } from "../client/src/lib/metaMeasurement";
 import { permissionsPolicyForPath } from "./utils/permissionsPolicy";
 import { describeSiteVideoEvidenceConfig } from "./utils/siteVideoEvidenceConfig";
 import { firebaseAuthProxy } from "./utils/firebaseAuthProxy";
+import { redirectPreviousHost } from "./middleware/redirectPreviousHost";
 import { captureOwnerRawBody } from "./utils/captureOwnerRawBody";
 import { websitePreparationRawBody } from "./routes/internal-website-preparation";
 import { createServerErrorRateMonitor, installProcessErrorHandlers } from "./utils/opsProcessAlerts";
@@ -182,9 +183,10 @@ app.use((req, res, next) => {
 });
 
 app.get(META_FRAME_PATH, serveMetaPixelFrame);
+app.use(redirectPreviousHost);
 
 // Configure CORS - restrict in production. Without ALLOWED_ORIGINS the
-// production default is the two public hostnames only; localhost origins are
+// production default is the owned public hostnames only; localhost origins are
 // a development default and never reach a production allowlist.
 const allowedOrigins = resolveAllowedOrigins(env.ALLOWED_ORIGINS, process.env.NODE_ENV);
 

@@ -4,7 +4,7 @@
  * and every route that reads a body still gets it, byte for byte.
  */
 import { createHmac } from "node:crypto";
-import { createServer, request as httpRequest, type Server } from "node:http";
+import { createServer, request as httpRequest, type IncomingHttpHeaders, type Server } from "node:http";
 import { createServer as createSocketServer, type AddressInfo } from "node:net";
 import type { Express, Request } from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -92,6 +92,56 @@ async function post(path: string, body: string, headers: Record<string, string> 
   const text = await response.text();
   return { status: response.status, headers: response.headers, body: text.startsWith("{") ? JSON.parse(text) : text };
 }
+
+describe("links on the former website", () => {
+  // Set the HTTP Host independently from the local socket. Do not follow redirects.
+  function visit(host: string, path: string, method = "GET", forwarded = host) {
+    return new Promise<{ status?: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
+      const req = httpRequest(base, { method, path, headers: { host, "x-forwarded-host": forwarded } }, res => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", chunk => { body += chunk; });
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body }));
+        res.on("error", reject);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  it.each([
+    ["tryblueprint.io", "/", "GET"],
+    ["www.tryblueprint.io", "/jobs?utm_source=meta&fs_example=pick&ref=one&ref=two", "HEAD"],
+    ["TRYBLUEPRINT.IO:443", "/capture-upload/test%2Fonly?next=%2Fjobs%3Fx%3D1&name=a+b", "GET"],
+    ["tryblueprint.io", "//outside.example/path?next=https%3A%2F%2Foutside.example", "GET"],
+    ["tryblueprint.io", "/sitemap.xml", "GET"],
+    ["tryblueprint.io", "/questions", "GET"],
+  ])("permanently moves %s%s, preserving the entire target", async (host, path, method) => {
+    const { status, headers, body } = await visit(host, path, method, "outside.example");
+    expect(status).toBe(301);
+    expect(headers.location).toBe("https://fullshift.us" + path);
+    expect(headers["cache-control"]).toBe("private, no-store");
+    expect(headers["referrer-policy"]).toBe("no-referrer");
+    expect(body).toBe("");
+  });
+
+  it.each(["fullshift.us", "www.fullshift.us", "tryblueprint.io.example", "blueprint-webapp.onrender.com", "localhost"])(
+    "does not redirect %s based on a forwarded hostname", async host => {
+      expect((await visit(host, "/", "GET", "tryblueprint.io")).headers.location).toBeUndefined();
+    });
+
+  it.each(["/__/auth/handler", "/__/auth/iframe", "/api/csrf", "/v1/jobs", "/health/ready", "/version.json",
+    "/.well-known/acme-challenge/example", "/assets/app.js", "/jobs.json?state=TX"])(
+    "keeps same-host requests for %s", async path => {
+      const { status, headers } = await visit("tryblueprint.io", path);
+      expect(headers.location).toBeUndefined();
+      if (path.startsWith("/__/auth/")) expect(status).toBe(200);
+    });
+
+  it.each(["OPTIONS", "POST", "PUT", "PATCH", "DELETE"])("never forwards a %s body to another host", async method => {
+    expect((await visit("tryblueprint.io", "/post", method)).headers.location).toBeUndefined();
+  });
+});
 
 // Spacing, key order and an escape that a re-serialised body would not keep.
 const SIGNED = '{ "b": 1,  "a": "caf\\u00e9 é" }';
