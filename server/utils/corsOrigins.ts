@@ -1,5 +1,13 @@
 import { BRAND } from "../../client/src/data/brand";
 
+const browserHeaders = "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Trace-ID, X-CSRF-Token";
+const internalHeaders = browserHeaders + ", X-Blueprint-Pipeline-Timestamp, X-Blueprint-Pipeline-Nonce, X-Blueprint-Pipeline-Signature";
+
+/** The signed callbacks live under /api/internal. Preserve their wire names only on that router. */
+export function corsAllowedHeaders(path: string): string {
+  return /^\/api\/internal(?:\/|$)/i.test(path) ? internalHeaders : browserHeaders;
+}
+
 /** Each host as an https origin. */
 const originsOf = (hosts: readonly string[]) => hosts.map((host) => `https://${host}`);
 /**
