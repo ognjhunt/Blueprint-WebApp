@@ -1,6 +1,6 @@
 import { ANNOUNCED_SUPERSEDED_VERSION, ARCHAIC_PRIVACY_VERSION, EXPIRED_PRIVACY_VERSION, EARLIER_PRIVACY_VERSION, OUTDATED_PRIVACY_VERSION, PAST_PRIVACY_VERSION,
   RETIRED_PRIVACY_VERSION, OUTMODED_PRIVACY_VERSION, PRIOR_PRIVACY_VERSION, DEFUNCT_PRIVACY_VERSION, LAPSED_PRIVACY_VERSION, FORMER_PRIVACY_VERSION,
-  BYGONE_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, PRIVACY_VERSION, OBSOLETE_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
+  BYGONE_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, REGISTERED_NAME_VERSION, PREVIOUS_PRIVACY_VERSION, PRIVACY_VERSION, OBSOLETE_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, POSTED_VIDEO_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import type { AgentProvider, AgentTaskKind } from "./types";
 
 /**
@@ -380,7 +380,7 @@ export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: 
   [OLDER_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyOlder.tsx", rows: AI_ROWS_2026_12_09 },
   // 2026-12-23.2 (the company's new registered name) changes no provider row: it permits exactly what 2026-12-23.1 does, with
   // the same rows (`AI_ROWS_2026_12_09`).
-  [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_12_09 },
+  [REGISTERED_NAME_VERSION]: { page: "client/src/pages/PrivacyRegistered.tsx", rows: AI_ROWS_2026_12_09 },
   // 2027-01-02.1 (approximate location of a website visit; no more simulations) takes the simulation out of the rows, with the
   // same kinds of data: it permits exactly what 2026-12-23.2 does, and no earlier version's row changes.
   [VISIT_LOCATION_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyAnnouncedLocation.tsx", rows: AI_ROWS_2027_01_02 },
@@ -389,6 +389,8 @@ export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: 
   [POSTED_VIDEO_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyAnnouncedVideo.tsx", rows: AI_ROWS_2027_01_02 },
   // 2026-12-28.1 (what a personal link and a job check record) changes no provider row: it permits exactly what 2027-01-02.2
   // does, with the same rows (`AI_ROWS_2027_01_02`).
+  [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2027_01_02 },
+  // Changing the contact addresses does not add a provider or change what can be shared.
   [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2027_01_02 },
 };
 

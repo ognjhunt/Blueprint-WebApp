@@ -40,7 +40,7 @@ describe("privacy policy content", () => {
 
   it("states one response time and names every provider that can receive personal data", () => {
     const steps = privacyRightsRequestSteps.join(" ");
-    expect(steps).toContain("privacy@tryblueprint.io");
+    expect(steps).toContain("privacy@fullshift.us");
     expect(steps).toContain("10 business days");
     expect(steps).toContain("30 calendar days");
     const providers = privacySubprocessorCategories.flatMap((group) => group.providers.map(([name]) => name)).join(" | ");

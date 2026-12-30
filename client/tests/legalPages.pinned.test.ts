@@ -40,6 +40,8 @@ import Privacy, { betaRetentionSchedule, capturePrivacyAnnex, privacyPolicySecti
 import PrivacyAnnouncedLocation from "@/pages/PrivacyAnnouncedLocation";
 import PrivacyAnnouncedVideo from "@/pages/PrivacyAnnouncedVideo";
 import PrivacyPrevious from "@/pages/PrivacyPrevious";
+import PrivacyRegistered from "@/pages/PrivacyRegistered";
+import TermsAnnouncedWebsite from "@/pages/TermsAnnouncedWebsite";
 import PrivacyOlder from "@/pages/PrivacyOlder";
 import PrivacyFormer from "@/pages/PrivacyFormer";
 import PrivacyPrior from "@/pages/PrivacyPrior";
@@ -74,7 +76,7 @@ import {
   DEFUNCT_PRIVACY_VERSION, DEFUNCT_TERMS_VERSION, ANTIQUATED_TERMS_VERSION, LAPSED_PRIVACY_VERSION, LAPSED_TERMS_VERSION,
   FORMER_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, ARCHAIC_PRIVACY_VERSION, VISIT_LOCATION_PRIVACY_VERSION, US_MEASUREMENT_PRIVACY_VERSION, FORMER_TERMS_VERSION, BYGONE_PRIVACY_VERSION, BYGONE_TERMS_VERSION, PRIVACY_VERSION, OBSOLETE_PRIVACY_VERSION, OBSOLETE_TERMS_VERSION, TERMS_VERSION,
   OLDER_TERMS_VERSION, PRIMEVAL_TERMS_VERSION, WEBSITE_NOTICE_TERMS_VERSION, RATES_BEFORE_POSTING_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION, PREVIOUS_TERMS_VERSION, REGISTERED_NAME_VERSION,
-  POSTED_VIDEO_PRIVACY_VERSION, PERSONAL_LINKS_PRIVACY_VERSION,
+  POSTED_VIDEO_PRIVACY_VERSION, PERSONAL_LINKS_PRIVACY_VERSION, CONTACT_TERMS_VERSION, CONTACT_PRIVACY_VERSION,
 } from "@/lib/legalAcceptance";
 
 /** The library-model sentence as every Terms version before 2026-12-15.1 says it, under the name Blueprint, word for word. */
@@ -1708,7 +1710,7 @@ describe("legal pages are pinned to their versions", () => {
     // What a person reads, from the opening sentence to the end of the page, and how often it names the company.
     for (const [current, previous, opening] of [
       [page(createElement(TermsPrevious)), page(createElement(TermsOlder)), "These Terms are an agreement between you and "],
-      [page(createElement(PrivacyPrevious)), page(createElement(PrivacyOlder)), "This policy explains how "],
+      [page(createElement(PrivacyRegistered)), page(createElement(PrivacyOlder)), "This policy explains how "],
     ] as const) {
       const from = (html: string) => html.slice(html.indexOf(opening));
       expect(from(current).startsWith(`${opening}${NOW}, doing business as Fullshift`)).toBe(true);
@@ -1723,17 +1725,17 @@ describe("legal pages are pinned to their versions", () => {
     expect(terms1232Sections).toEqual(terms1216Sections);
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
-    expect(shell(read("client/src/pages/PrivacyPrevious.tsx"))).toBe(shell(read("client/src/pages/PrivacyOlder.tsx")));
+    expect(shell(read("client/src/pages/PrivacyRegistered.tsx"))).toBe(shell(read("client/src/pages/PrivacyOlder.tsx")));
     // The kept pages read `COMPANY.legalName` when they are shown, which their digests cannot see: it stays the old name.
     expect([COMPANY.legalName, COMPANY.registeredName]).toEqual([WAS, NOW]);
     for (const file of Object.keys(LEGAL_PAGE_DIGESTS)) {
       // The pages agreed under the registered name: both current ones, Privacy 2027-01-02.1 and 2027-01-02.2, and both 2026-12-23.2.
-      const source = read(file), current = /\/(Terms|Privacy|TermsPrevious|PrivacyPrevious|PrivacyAnnouncedLocation|PrivacyAnnouncedVideo)\.tsx$/.test(file);
+      const source = read(file), current = /\/(Terms|Privacy|TermsPrevious|PrivacyPrevious|PrivacyRegistered|TermsAnnouncedWebsite|PrivacyAnnouncedLocation|PrivacyAnnouncedVideo)\.tsx$/.test(file);
       expect(source.includes(current ? "COMPANY.legalName" : "COMPANY.registeredName"), file).toBe(false);
       expect(source.includes(current ? "COMPANY.registeredName" : "COMPANY.legalName"), file).toBe(true);
     }
     // The versions: one id for both documents, in force at once.
-    expect([PREVIOUS_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION]);
+    expect([PREVIOUS_TERMS_VERSION, LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRegistered.tsx"].version]).toEqual([REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION]);
     expect(REGISTERED_NAME_VERSION).toBe("2026-12-23.2");
     expect(legalEffectiveDate(REGISTERED_NAME_VERSION)).toBe("December 23, 2026");
     expect([OLDER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([RATES_BEFORE_POSTING_TERMS_VERSION, US_MEASUREMENT_PRIVACY_VERSION]);
@@ -1747,7 +1749,7 @@ describe("legal pages are pinned to their versions", () => {
   // changes. The 2026-12-23.2 pages are frozen at `*Previous.tsx`; every older kept page moved one slot down, the same bytes.
   it("2027-01-02.1 adds the approximate location paragraph, swaps the email promise for a website notice, says we no longer build simulations and changes nothing else", () => {
     const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
-    const current = read("client/src/pages/PrivacyAnnouncedLocation.tsx"), previous = read("client/src/pages/PrivacyPrevious.tsx");
+    const current = read("client/src/pages/PrivacyAnnouncedLocation.tsx"), previous = read("client/src/pages/PrivacyRegistered.tsx");
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
     const EMAIL = "email account holders before a material change takes effect";
@@ -1799,25 +1801,25 @@ describe("legal pages are pinned to their versions", () => {
     const from = (html: string) => html.slice(html.indexOf("This policy explains how "));
     const added = "<p>While website analytics is on, we use your IP address to work out roughly where a visit comes from: the country, the state and the city, never your exact location. We look this up on our own servers. We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it. We also use the address to tell people from automated visits.</p>";
     const from2 = (html: string) => html.slice(html.indexOf("These Terms are an agreement "));
-    const now = from(text(createElement(PrivacyAnnouncedLocation))), before = from(text(createElement(PrivacyPrevious)));
+    const now = from(text(createElement(PrivacyAnnouncedLocation))), before = from(text(createElement(PrivacyRegistered)));
     expect(now.split(added)).toHaveLength(2);
     expect(before).toContain(`and ${EMAIL}.`);
     expect(now.split(shownRow)).toHaveLength(2);
     expect(now.replace(added, "").replace(shownRow, "")).toBe(reworded(before.replace(EMAIL, NOTICE), PRIVACY_PAGE_WORDS));
     // It follows the paragraph about what website analytics counts.
     expect(now.slice(0, now.indexOf(added))).toMatch(/Website analytics counts visits.*We do not record sessions\.<\/p>$/);
-    expect(PREVIOUS_PRIVACY_VERSION).toBe(REGISTERED_NAME_VERSION);
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRegistered.tsx"].version).toBe(REGISTERED_NAME_VERSION);
     expect(VISIT_LOCATION_PRIVACY_VERSION).toBe("2027-01-02.1");
     expect(legalEffectiveDate(VISIT_LOCATION_PRIVACY_VERSION)).toBe("January 2, 2027");
     expect(ARCHAIC_PRIVACY_VERSION).toBe("2026-11-12.2");
     // The Terms: one sentence of section 11, and the words on simulations.
-    const terms = from2(text(createElement(Terms))), termsBefore = from2(text(createElement(TermsPrevious)));
+    const terms = from2(text(createElement(TermsAnnouncedWebsite))), termsBefore = from2(text(createElement(TermsPrevious)));
     expect(termsBefore).toContain(`and ${EMAIL}.`);
     expect(terms).toBe(reworded(termsBefore.replace(EMAIL, NOTICE), TERMS_WORDS));
     // Neither page still says we build, offer or share one.
     expect(`${now}${terms}`).not.toMatch(/ask for a simulation|(?<!no longer )build(?:s|ing)? (?:the |a )?simulation|simulation we build|prepare the simulation/i);
     expect(`${now}${terms}`).not.toContain("email account holders");
-    expect([TERMS_VERSION, PREVIOUS_TERMS_VERSION]).toEqual([WEBSITE_NOTICE_TERMS_VERSION, REGISTERED_NAME_VERSION]);
+    expect([LEGAL_PAGE_DIGESTS["client/src/pages/TermsAnnouncedWebsite.tsx"].version, PREVIOUS_TERMS_VERSION]).toEqual([WEBSITE_NOTICE_TERMS_VERSION, REGISTERED_NAME_VERSION]);
     expect(WEBSITE_NOTICE_TERMS_VERSION).toBe(VISIT_LOCATION_PRIVACY_VERSION);
     expect(PRIMEVAL_TERMS_VERSION).toBe("2026-11-12.1");
   });
@@ -1844,11 +1846,11 @@ describe("legal pages are pinned to their versions", () => {
     expect(page(createElement(PrivacyAnnouncedVideo))).toBe(page(createElement(PrivacyAnnouncedLocation)).replace(WAS, NOW));
     expect(renderToStaticMarkup(createElement(PrivacyAnnouncedLocation)))
       .toContain("Version 2027-01-02.1, announced for January 2, 2027. It never took effect.");
-    expect(PREVIOUS_PRIVACY_VERSION).toBe(REGISTERED_NAME_VERSION);
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRegistered.tsx"].version).toBe(REGISTERED_NAME_VERSION);
     expect(POSTED_VIDEO_PRIVACY_VERSION).toBe("2027-01-02.2");
     expect(legalEffectiveDate(POSTED_VIDEO_PRIVACY_VERSION)).toBe("January 2, 2027");
-    expect(TERMS_VERSION).toBe("2027-01-02.1");
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/Terms.tsx"].sha256).toBe("e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71");
+    expect(WEBSITE_NOTICE_TERMS_VERSION).toBe("2027-01-02.1");
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsAnnouncedWebsite.tsx"].version).toBe(WEBSITE_NOTICE_TERMS_VERSION);
   });
 
   // Owner, 2026-12-28 (see who used an outreach link; in force the same day): the sentences in
@@ -1874,13 +1876,45 @@ describe("legal pages are pinned to their versions", () => {
       expect(expected.split(anchor), anchor).toHaveLength(2);
       expected = expected.replace(anchor, () => replacement);
     }
-    expect(words(createElement(Privacy))).toBe(expected);
+    expect(words(createElement(PrivacyPrevious))).toBe(expected);
     expect(renderToStaticMarkup(createElement(PrivacyAnnouncedVideo)))
       .toContain("Version 2027-01-02.2, announced for January 2, 2027. It never took effect.");
-    expect([PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([PERSONAL_LINKS_PRIVACY_VERSION, REGISTERED_NAME_VERSION]);
+    expect([PREVIOUS_PRIVACY_VERSION, LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRegistered.tsx"].version]).toEqual([PERSONAL_LINKS_PRIVACY_VERSION, REGISTERED_NAME_VERSION]);
     expect(PERSONAL_LINKS_PRIVACY_VERSION).toBe("2026-12-28.1");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 28, 2026");
-    expect(TERMS_VERSION).toBe("2027-01-02.1");
+    expect(legalEffectiveDate(PREVIOUS_PRIVACY_VERSION)).toBe("December 28, 2026");
+    expect(WEBSITE_NOTICE_TERMS_VERSION).toBe("2027-01-02.1");
+  });
+
+  it("moves only the website and contact addresses, keeping all original words and dates on record", () => {
+    expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([CONTACT_TERMS_VERSION, CONTACT_PRIVACY_VERSION]);
+    expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual(["2027-01-02.3", "2026-12-29.1"]);
+    expect(legalEffectiveDate(TERMS_VERSION)).toBe(legalEffectiveDate(WEBSITE_NOTICE_TERMS_VERSION));
+    expect(PREVIOUS_PRIVACY_VERSION).toBe(PERSONAL_LINKS_PRIVACY_VERSION);
+    for (const key of ["hello", "support", "privacy", "legal"] as const) {
+      expect(COMPANY.emails[key]).toBe(`${key}@tryblueprint.io`);
+      expect(COMPANY.contacts[key]).toBe(`${key}@fullshift.us`);
+    }
+    const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
+    // Restore only the addresses in each new source. The exact pre-move digest must still match.
+    for (const [name, oldSha] of [
+      ["Terms", "e6d38d5288b2c7c9ce6c02a066ae9ad7df7f192061114ae3552572f786a4da71"],
+      ["Privacy", "6a2fbabdfd544ea6816617e5667ef48c0ad9d1ac6b7476bb80dbff1f99376767"],
+    ]) {
+      const original = read(`client/src/pages/${name}.tsx`).replaceAll("COMPANY.contacts.", "COMPANY.emails.")
+        .replace("at fullshift.us or any address", "at tryblueprint.io or any address");
+      expect(createHash("sha256").update(original).digest("hex")).toBe(oldSha);
+    }
+    for (const [current, earlier, opening] of [
+      [Terms, TermsAnnouncedWebsite, "These Terms are an agreement"],
+      [Privacy, PrivacyPrevious, "This policy explains how"],
+    ] as const) {
+      const html = renderToStaticMarkup(createElement(current));
+      const old = renderToStaticMarkup(createElement(earlier));
+      expect(html).not.toMatch(/blueprint|mechlist/i);
+      expect(old).toContain("tryblueprint.io");
+      expect(html).toContain(opening);
+      expect(html.slice(html.indexOf(opening))).toBe(old.slice(old.indexOf(opening)).replaceAll("tryblueprint.io", "fullshift.us"));
+    }
   });
 
   it("each digest was recorded against the version now in force for its page", () => {
@@ -1894,6 +1928,7 @@ describe("legal pages are pinned to their versions", () => {
       defunctPrivacy: DEFUNCT_PRIVACY_VERSION, outmodedPrivacy: OUTMODED_PRIVACY_VERSION, archaicPrivacy: ARCHAIC_PRIVACY_VERSION,
       outmodedTerms: OUTMODED_TERMS_VERSION, archaicTerms: ARCHAIC_TERMS_VERSION, antiquatedTerms: ANTIQUATED_TERMS_VERSION,
       ancientTerms: ANCIENT_TERMS_VERSION, primevalTerms: PRIMEVAL_TERMS_VERSION,
+      announcedWebsiteTerms: WEBSITE_NOTICE_TERMS_VERSION, registeredPrivacy: REGISTERED_NAME_VERSION,
       announced: ANNOUNCED_SUPERSEDED_VERSION, announcedLocationPrivacy: VISIT_LOCATION_PRIVACY_VERSION, announcedVideoPrivacy: POSTED_VIDEO_PRIVACY_VERSION, earlierTerms: EARLIER_TERMS_VERSION, earlierPrivacy: EARLIER_PRIVACY_VERSION },
       "a legal version changed without recording its page's new digest; a change needs a new version approved by the owner")
       .toEqual(LEGAL_PAGE_DIGEST_VERSIONS);

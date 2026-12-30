@@ -881,7 +881,8 @@ describe("inbound request route", () => {
   // records the pair it showed.
   // Since Privacy 2026-12-28.1 a start records it beside Terms 2027-01-02.1, and a form opened before it the pair it showed.
   it.each([
-    ["the current form", { termsVersion: WEBSITE_NOTICE_TERMS_VERSION, privacyVersion: PERSONAL_LINKS_PRIVACY_VERSION }, [WEBSITE_NOTICE_TERMS_VERSION, PERSONAL_LINKS_PRIVACY_VERSION]],
+    ["the current form", { termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }, [TERMS_VERSION, PRIVACY_VERSION]],
+    ["a form opened before the contact addresses changed", { termsVersion: WEBSITE_NOTICE_TERMS_VERSION, privacyVersion: PERSONAL_LINKS_PRIVACY_VERSION }, [WEBSITE_NOTICE_TERMS_VERSION, PERSONAL_LINKS_PRIVACY_VERSION]],
     ["a form opened before Privacy 2026-12-28.1", { termsVersion: WEBSITE_NOTICE_TERMS_VERSION, privacyVersion: POSTED_VIDEO_PRIVACY_VERSION }, [WEBSITE_NOTICE_TERMS_VERSION, POSTED_VIDEO_PRIVACY_VERSION]],
     ["a form opened before Privacy 2027-01-02.2", { termsVersion: WEBSITE_NOTICE_TERMS_VERSION, privacyVersion: VISIT_LOCATION_PRIVACY_VERSION }, [WEBSITE_NOTICE_TERMS_VERSION, VISIT_LOCATION_PRIVACY_VERSION]],
     ["a form opened before 2027-01-02.1", { termsVersion: REGISTERED_NAME_VERSION, privacyVersion: REGISTERED_NAME_VERSION }, [REGISTERED_NAME_VERSION, REGISTERED_NAME_VERSION]],
@@ -934,7 +935,7 @@ describe("inbound request route", () => {
       // The job's version for the Privacy gate: the one the form showed, written once, at submission.
       expect(savedRequest?.privacy_version_at_submission).toBe(expected[1]);
       expect(Number.isNaN(Date.parse(String(savedRequest?.terms_acceptance?.accepted_at ?? "")))).toBe(false);
-      expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([WEBSITE_NOTICE_TERMS_VERSION, PERSONAL_LINKS_PRIVACY_VERSION]);
+      expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual(["2027-01-02.3", "2026-12-29.1"]);
     } finally {
       await stopServer(server);
     }

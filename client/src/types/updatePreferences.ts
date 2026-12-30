@@ -32,8 +32,9 @@ export type UpdatePreferencesInput = z.infer<typeof updatePreferencesInputSchema
  * v3 (launch copy, owner approval in the consent pull request): the sign-up box says the same words as the application's,
  * the new-job fact sits on its own line above it, and the Settings switch reads "Email me about each new job".
  */
-export const UPDATE_PREFERENCES_VERSIONS = ["optional-updates-v1", "optional-updates-v2", "optional-updates-v3"] as const;
-export const CURRENT_UPDATE_PREFERENCES_VERSION = "optional-updates-v3" as const;
+// v4 changes only the name on the newsletter switch. Saved selections keep their original version.
+export const UPDATE_PREFERENCES_VERSIONS = ["optional-updates-v1", "optional-updates-v2", "optional-updates-v3", "optional-updates-v4"] as const;
+export const CURRENT_UPDATE_PREFERENCES_VERSION = "optional-updates-v4" as const;
 export type UpdatePreferences = UpdatePreferencesInput & {
   source: "signup" | "application" | "settings";
   updatedAtIso: string;

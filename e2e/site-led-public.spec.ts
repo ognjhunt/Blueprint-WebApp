@@ -24,7 +24,7 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
 });
 
 test("the check button and email reassurance are visible without scrolling on short screens", async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
+  await page.clock.setFixedTime(new Date("2026-12-29T12:00:00Z"));
   for (const [width, height] of [[320, 568], [375, 800], [390, 720], [890, 720], [1280, 720], [1366, 768]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
@@ -44,7 +44,7 @@ test("the check button and email reassurance are visible without scrolling on sh
 });
 
 // Also while the site-wide notice of the updated Terms sits above the page, until January 2, 2027.
-for (const now of ["2026-12-28T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone the check is visible before scrolling and providers can use the footer, on ${now.slice(0, 10)}`, async ({ page }) => {
+for (const now of ["2026-12-29T12:00:00Z", "2027-01-03T12:00:00Z"]) test(`on a small phone the check is visible before scrolling and providers can use the footer, on ${now.slice(0, 10)}`, async ({ page }) => {
   await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");

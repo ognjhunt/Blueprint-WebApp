@@ -27,7 +27,7 @@ describe("Settings email choices", () => {
     const save = vi.fn();
     render(<UpdatePreferencesForm preferences={stored} pending={false} save={save} jobEmails={false} />);
     expect(screen.queryByRole("checkbox", { name: "Email me about each new job" })).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Blueprint news and updates" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fullshift news and updates" }));
     fireEvent.click(screen.getByRole("button", { name: "Save email choices" }));
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ newsletter: true, newJobAlerts: false }));
   });

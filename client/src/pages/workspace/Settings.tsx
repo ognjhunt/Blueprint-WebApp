@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { UpdatePreferencesForm } from "@/components/workspace/UpdatePreferencesForm";
 import { JobPreferencesSettings } from "@/components/workspace/JobPreferences";
 import { PrivateStationSettings } from "@/components/workspace/PrivateStation";
@@ -103,7 +104,7 @@ function WorkspaceSettings() {
       </form>
       <UpdatePreferencesForm preferences={query.data?.profile.updatePreferences} pending={action.pending} jobEmails={robot}
         offerPublished={offerPublished} preferencesSaved={query.data ? jobPreferencesStated(query.data.profile.jobPreferences) : null}
-        save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
+        save={input => { void action.perform("/update-preferences", { ...input, shownVersion: CURRENT_UPDATE_PREFERENCES_VERSION }, undefined, "PATCH"); }} />
       {/* A deployment company's job preferences (the "first yes" design, 2026-12-14), beside its new-job email choices. */}
       {robot && <JobPreferencesSettings saved={query.data?.profile.jobPreferences} pending={action.pending}
         save={preferences => { void action.perform("/job-preferences", { preferences, from: "settings" }, undefined, "PUT"); }} />}

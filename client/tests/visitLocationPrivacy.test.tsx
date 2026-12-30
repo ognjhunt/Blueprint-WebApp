@@ -30,8 +30,10 @@ import { PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, REGISTERED_NAME_VERSION, TER
 const NEW = "2027-01-02.1";
 const NEW_PRIVACY = "2027-01-02.2";
 const LINKS_PRIVACY = "2026-12-28.1";
+const CONTACT_TERMS = "2027-01-02.3";
+const CONTACT_PRIVACY = "2026-12-29.1";
 const OLD = "2026-12-23.2";
-const PUBLISHED = Date.parse("2026-12-28T12:00:00Z");
+const PUBLISHED = Date.parse("2026-12-29T12:00:00Z");
 const BEFORE_MIDNIGHT = Date.parse("2027-01-01T23:59:59Z");
 const AFTER_MIDNIGHT = Date.parse("2027-01-02T00:00:00Z");
 const IN_FORCE = Date.parse("2027-01-02T08:00:00Z");
@@ -51,13 +53,13 @@ afterEach(() => {
 const banner = () => screen.queryByRole("region", { name: "Terms update" });
 
 describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
-  it("are the published documents, with 2026-12-23.2 before them", () => {
-    expect([POSTED_VIDEO_PRIVACY_VERSION, PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([NEW_PRIVACY, LINKS_PRIVACY, OLD]);
+  it("keep their original dates after the contact changes", () => {
+    expect([POSTED_VIDEO_PRIVACY_VERSION, PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([NEW_PRIVACY, CONTACT_PRIVACY, LINKS_PRIVACY]);
     expect(PERSONAL_LINKS_PRIVACY_VERSION).toBe(LINKS_PRIVACY);
     expect(legalEffectiveDate(LINKS_PRIVACY)).toBe("December 28, 2026");
     expect(VISIT_LOCATION_PRIVACY_VERSION).toBe(NEW);
-    expect([WEBSITE_NOTICE_TERMS_VERSION, TERMS_VERSION, PREVIOUS_TERMS_VERSION]).toEqual([NEW, NEW, REGISTERED_NAME_VERSION]);
-    for (const version of [NEW, NEW_PRIVACY]) {
+    expect([WEBSITE_NOTICE_TERMS_VERSION, TERMS_VERSION, PREVIOUS_TERMS_VERSION]).toEqual([NEW, CONTACT_TERMS, REGISTERED_NAME_VERSION]);
+    for (const version of [NEW, NEW_PRIVACY, CONTACT_TERMS]) {
       expect(legalEffectiveAtMs(version)).toBe(IN_FORCE);
       expect(legalEffectiveDate(version)).toBe("January 2, 2027");
     }
@@ -65,7 +67,7 @@ describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
 
   it.each([...PENDING, ...AFTER])("records the published versions and keeps counting the ones before, at %s", now => {
     at(now);
-    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: NEW, privacy_version: LINKS_PRIVACY });
+    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: CONTACT_TERMS, privacy_version: CONTACT_PRIVACY });
     // A form opened before this release showed the pair it records.
     expect(shownVersionsCount(OLD, OLD)).toEqual({ terms_version: OLD, privacy_version: OLD });
     expect(shownVersionsCount(NEW, NEW)).toEqual({ terms_version: NEW, privacy_version: NEW });
@@ -74,8 +76,8 @@ describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
     // No page showed the releases mixed.
     expect([shownVersionsCount(OLD, NEW), shownVersionsCount(NEW, OLD), shownVersionsCount(OLD, NEW_PRIVACY)]).toEqual([null, null, null]);
     // Nobody is asked to agree again, before or after.
-    for (const terms of [NEW, OLD, "2026-12-16.1", "2026-11-12.2"])
-      for (const privacy of [LINKS_PRIVACY, NEW_PRIVACY, NEW, OLD, "2026-12-23.1", "2026-12-15.1", "2026-11-12.2"])
+    for (const terms of [CONTACT_TERMS, NEW, OLD, "2026-12-16.1", "2026-11-12.2"])
+      for (const privacy of [CONTACT_PRIVACY, LINKS_PRIVACY, NEW_PRIVACY, NEW, OLD, "2026-12-23.1", "2026-12-15.1", "2026-11-12.2"])
         expect(acceptedVersionsAreCurrent(terms, privacy), `${terms} ${privacy}`).toBe(true);
     // Whoever was already asked again still is: announcing this update brings no older acceptance back.
     for (const [terms, privacy] of [["2026-11-12.1", "2026-11-12.1"], ["2026-11-15.4", "2026-11-15.5"], ["2026-11-25.1", "2026-11-25.1"]])
@@ -110,19 +112,19 @@ describe("Terms and Privacy 2027-01-02.1, published ahead", () => {
     const notes = () => render(<><CurrentLegalVersionNote document="terms" /><PreviousLegalVersionNote document="terms" /></>);
     const pending = notes();
     expect(pending.container).toHaveTextContent("This version takes effect on January 2, 2027. Until then, the previous version (version 2026-12-23.2, effective December 23, 2026) applies.");
-    expect(pending.container).toHaveTextContent(`This version applies until January 2, 2027, when the updated Terms (version ${NEW}) take effect.`);
+    expect(pending.container).toHaveTextContent(`This version applies until January 2, 2027, when the updated Terms (version ${CONTACT_TERMS}) take effect.`);
     pending.unmount();
     at(IN_FORCE);
     const after = notes().container;
     expect(after).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
-    expect(after).toHaveTextContent(`when the current Terms (version ${NEW}) took effect.`);
+    expect(after).toHaveTextContent(`when the current Terms (version ${CONTACT_TERMS}) took effect.`);
   });
 
-  it.each([...PENDING, ...AFTER])("says on the privacy pages that 2026-12-28.1 is in force and pending nowhere, at %s", now => {
+  it.each([...PENDING, ...AFTER])("says on the privacy pages that 2026-12-29.1 is in force and pending nowhere, at %s", now => {
     at(now);
     const { container } = render(<><CurrentLegalVersionNote document="privacy" /><PreviousLegalVersionNote document="privacy" /></>);
-    expect(container).toHaveTextContent("This version replaced the previous version (version 2026-12-23.2, effective December 23, 2026).");
-    expect(container).toHaveTextContent(`This version applied until December 28, 2026, when the current Privacy Policy (version ${LINKS_PRIVACY}) took effect.`);
+    expect(container).toHaveTextContent("This version replaced the previous version (version 2026-12-28.1, effective December 28, 2026).");
+    expect(container).toHaveTextContent(`This version applied until December 29, 2026, when the current Privacy Policy (version ${CONTACT_PRIVACY}) took effect.`);
     expect(container).not.toHaveTextContent(/takes effect on|applies until/);
   });
 });
@@ -197,7 +199,8 @@ describe("what website analytics records", () => {
     const read = (file: string) => readFileSync(file, "utf8").replace(/\s+/g, " ");
     const policy = "From January 2, 2027, while website analytics is on, we use your IP address to work out roughly where a visit comes from: the country, the state and the city, never your exact location. We look this up on our own servers. We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it. We also use the address to tell people from automated visits.";
     expect(read("client/src/pages/Privacy.tsx")).toContain(policy);
-    expect(read("client/src/pages/PrivacyPrevious.tsx")).not.toContain("roughly where");
+    expect(read("client/src/pages/PrivacyPrevious.tsx")).toContain(policy);
+    expect(read("client/src/pages/PrivacyRegistered.tsx")).not.toContain("roughly where");
     const notice = read("client/src/components/site/MeasurementNotice.tsx");
     expect(notice).toContain("From January 2, 2027, we also use it to work out roughly where a visit comes from: the country, the state and the city, never your exact location. We look this up on our own servers. We keep the country, state and city with the visit record for 30 days, and we do not keep the IP address with it.");
     // Automated visits are told apart from the day this ships, so the notice does not date that.

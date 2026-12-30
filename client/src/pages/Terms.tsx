@@ -62,7 +62,7 @@ export const termsSections: readonly Section[] = [
     items: [
       "Give accurate information and keep it current. You must be at least 18 and able to enter a contract.",
       "Keep your password secure. You are responsible for activity under your account.",
-      "Tell us promptly at " + COMPANY.emails.support + " if you think your account has been misused.",
+      "Tell us promptly at " + COMPANY.contacts.support + " if you think your account has been misused.",
     ],
   },
   {
@@ -160,7 +160,7 @@ export default function Terms() {
       <CurrentLegalVersionNote document="terms" />
       <p>
         These Terms are an agreement between you and {COMPANY.registeredName}, doing business as Fullshift (&ldquo;Fullshift&rdquo;, &ldquo;we&rdquo;),{" "}
-        {COMPANY.mailingAddress}. They apply to the Fullshift website, at tryblueprint.io or any address we move it to,
+        {COMPANY.mailingAddress}. They apply to the Fullshift website, at fullshift.us or any address we move it to,
         the private job links we send and Fullshift accounts (the &ldquo;Service&rdquo;). If you use the Service for a company, you accept these Terms on its
         behalf and confirm you are authorized to. If you do not agree, do not use the Service.
       </p>
@@ -174,7 +174,7 @@ export default function Terms() {
       <section>
         <h2>Contact</h2>
         <p>
-          Questions about these Terms: <a href={`mailto:${COMPANY.emails.legal}`}>{COMPANY.emails.legal}</a>.
+          Questions about these Terms: <a href={`mailto:${COMPANY.contacts.legal}`}>{COMPANY.contacts.legal}</a>.
           By post: {COMPANY.registeredName}, {COMPANY.mailingAddress}.
         </p>
       </section>

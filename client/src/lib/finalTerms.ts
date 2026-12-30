@@ -45,14 +45,26 @@ export const FINAL_TERMS_COMPANY_STATEMENT_2 = "By pressing Send final terms, yo
   + "the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed "
   + "length ends, we ask each of you how it went. Once three sites have answered, your page shows how many said the success "
   + "rule was met and how many said they would work with you again.";
-export const FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION = FINAL_TERMS_COMPANY_STATEMENT_2_VERSION;
+/** Owner, 2026-12-29. Only the name changes. Earlier acceptances and presses from older pages keep their own words. */
+export const FINAL_TERMS_COMPANY_STATEMENT_3_VERSION = "final-terms-company-2026-12-29.3";
+export const FINAL_TERMS_COMPANY_STATEMENT_3 = "By pressing Send final terms, you offer these terms to the site as your own. "
+  + "Fullshift is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes "
+  + "directly between you and the site. If the site agrees, Fullshift records it, and your Fullshift page may list this "
+  + "deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and "
+  + "the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed "
+  + "length ends, we ask each of you how it went. Once three sites have answered, your page shows how many said the success "
+  + "rule was met and how many said they would work with you again.";
+export const FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION = FINAL_TERMS_COMPANY_STATEMENT_3_VERSION;
 /** The versions a company's press may carry (owner, 2026-12-08); a wording change adds one. */
-export const FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION] as const;
+export const FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION,
+  FINAL_TERMS_COMPANY_STATEMENT_3_VERSION] as const;
 /** The versions whose words say the company's page may list the deployment. */
-export const FINAL_TERMS_COMPANY_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION];
+export const FINAL_TERMS_COMPANY_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION,
+  FINAL_TERMS_COMPANY_STATEMENT_3_VERSION];
 export const FINAL_TERMS_COMPANY_STATEMENT_TEXTS: Readonly<Record<string, string>> = {
   [FINAL_TERMS_COMPANY_STATEMENT_VERSION]: FINAL_TERMS_COMPANY_STATEMENT,
-  [FINAL_TERMS_COMPANY_STATEMENT_2_VERSION]: FINAL_TERMS_COMPANY_STATEMENT_2 };
+  [FINAL_TERMS_COMPANY_STATEMENT_2_VERSION]: FINAL_TERMS_COMPANY_STATEMENT_2,
+  [FINAL_TERMS_COMPANY_STATEMENT_3_VERSION]: FINAL_TERMS_COMPANY_STATEMENT_3 };
 
 /** Beside "Agree to these terms" (owner approved the wording, 2026-12-08); `company` is the company's display name. */
 export const FINAL_TERMS_SITE_STATEMENT_VERSION = "final-terms-site-2026-12-08.1";
@@ -72,11 +84,32 @@ export const finalTermsSiteStatement2 = (company: string) => `By pressing Agree 
   + `with your name, place or contact details, and companies reading your later jobs see how many deployments you have `
   + `agreed through Blueprint, never with whom. When it stops or its agreed length ends, we ask each of `
   + `you how it went.`;
-export const FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION = FINAL_TERMS_SITE_STATEMENT_2_VERSION;
-export const FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION] as const;
-export const FINAL_TERMS_SITE_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION];
+/** The original offer does not cover ending reports. New views of such offers change the name only. */
+export const FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION = "final-terms-site-2026-12-29.1";
+export const finalTermsOriginalFullshift = (company: string) => `By pressing Agree to these terms, you record that you agree these `
+  + `terms with ${company}. They are ${company}'s own terms: Fullshift is not a party to them, does not check or guarantee `
+  + `them, and charges nothing. Any payment goes directly between you and ${company}. If you also sign a contract with `
+  + `${company}, that contract governs. ${company}'s Fullshift page may list this deployment by kind of job, length, robots `
+  + `and how it went, never with your name, place or contact details, and companies reading your later jobs see how many `
+  + `deployments you have agreed through Fullshift, never with whom.`;
+/** Owner, 2026-12-29. Change our name in the statement, never in the deployment company's name. */
+export const FINAL_TERMS_SITE_STATEMENT_3_VERSION = "final-terms-site-2026-12-29.3";
+export const finalTermsSiteStatement3 = (company: string) => `By pressing Agree to these terms, you record that you agree these `
+  + `terms with ${company}. They are ${company}'s own terms: Fullshift is not a party to them, does not check or guarantee `
+  + `them, and charges nothing. Any payment goes directly between you and ${company}. If you also sign a contract with `
+  + `${company}, that contract governs. ${company}'s Fullshift page may list this deployment by kind of job, length, robots `
+  + `and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never `
+  + `with your name, place or contact details, and companies reading your later jobs see how many deployments you have `
+  + `agreed through Fullshift, never with whom. When it stops or its agreed length ends, we ask each of `
+  + `you how it went.`;
+export const FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION = FINAL_TERMS_SITE_STATEMENT_3_VERSION;
+export const FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION,
+  FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION, FINAL_TERMS_SITE_STATEMENT_3_VERSION] as const;
+export const FINAL_TERMS_SITE_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION,
+  FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION, FINAL_TERMS_SITE_STATEMENT_3_VERSION];
 const FINAL_TERMS_SITE_STATEMENTS: Readonly<Record<string, (company: string) => string>> = {
-  [FINAL_TERMS_SITE_STATEMENT_VERSION]: finalTermsSiteStatement, [FINAL_TERMS_SITE_STATEMENT_2_VERSION]: finalTermsSiteStatement2 };
+  [FINAL_TERMS_SITE_STATEMENT_VERSION]: finalTermsSiteStatement, [FINAL_TERMS_SITE_STATEMENT_2_VERSION]: finalTermsSiteStatement2,
+  [FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION]: finalTermsOriginalFullshift, [FINAL_TERMS_SITE_STATEMENT_3_VERSION]: finalTermsSiteStatement3 };
 /** The site statement of a version, for a company's display name; null for an unknown version. */
 export function finalTermsSiteStatementFor(version: string, company: string): string | null {
   return Object.prototype.hasOwnProperty.call(FINAL_TERMS_SITE_STATEMENTS, version) ? FINAL_TERMS_SITE_STATEMENTS[version](company) : null;
@@ -84,10 +117,10 @@ export function finalTermsSiteStatementFor(version: string, company: string): st
 
 /**
  * The site statement that pairs with the company statement a version was sent under: terms sent under the company's `.1`
- * are answered under the site's `.1`, and under `.2` (or anything newer) under the site's current one.
+ * keep their original scope under the Fullshift name. Offers that already cover endings use the current statement.
  */
 export const finalTermsSiteStatementVersionFor = (companyVersion: unknown): string =>
-  companyVersion === FINAL_TERMS_COMPANY_STATEMENT_VERSION ? FINAL_TERMS_SITE_STATEMENT_VERSION : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
+  companyVersion === FINAL_TERMS_COMPANY_STATEMENT_VERSION ? FINAL_TERMS_SITE_ORIGINAL_FULLSHIFT_VERSION : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
 
 /**
  * The statement a page shows and its press sends: `statementVersionNow` when the server gives it, else `statementVersion`.
@@ -106,9 +139,10 @@ export const finalTermsListable = (companyVersion: unknown, siteVersion: unknown
   typeof companyVersion === "string" && FINAL_TERMS_COMPANY_LISTING_VERSIONS.includes(companyVersion)
   && typeof siteVersion === "string" && FINAL_TERMS_SITE_LISTING_VERSIONS.includes(siteVersion);
 
-/** Both sides pressed under words that cover the ending, each side's reason and the end questions (`.2`). */
+/** Both sides pressed under words that cover the ending, each side's reason and the end questions (`.2` or `.3`). */
 export const finalTermsShowsEnding = (companyVersion: unknown, siteVersion: unknown): boolean =>
-  companyVersion === FINAL_TERMS_COMPANY_STATEMENT_2_VERSION && siteVersion === FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  (companyVersion === FINAL_TERMS_COMPANY_STATEMENT_2_VERSION || companyVersion === FINAL_TERMS_COMPANY_STATEMENT_3_VERSION)
+  && (siteVersion === FINAL_TERMS_SITE_STATEMENT_2_VERSION || siteVersion === FINAL_TERMS_SITE_STATEMENT_3_VERSION);
 
 /* ------------------------------------------------------------------------------------------------ terms */
 
@@ -329,7 +363,7 @@ export function declinedAChange(versions: readonly Pick<FinalTermsVersionView, "
     && versions.some(other => other.status === "agreed" && other.agreedAtIso !== undefined && other.agreedAtIso <= declinedAtIso);
 }
 export const FINAL_TERMS_COMPANY_LEAD = "You and the site agreed to meet. Send your final terms here; the site answers on its job page.";
-export const finalTermsFigureLabel = (company: string) => `${company}'s own figure. Paid directly to ${company}, not through Blueprint.`;
+export const finalTermsFigureLabel = (company: string) => `${company}'s own figure. Paid directly to ${company}, not through Fullshift.`;
 export const FINAL_TERMS_SENT_LINE = (atIso: string) => `Sent ${finalTermsDate(atIso)}. Waiting for the site.`;
 export const FINAL_TERMS_AGREED_LINE = (atIso: string) => `Agreed ${finalTermsDate(atIso)}.`;
 export const FINAL_TERMS_DECLINED_LINE = (atIso: string) => `The site said it is not going ahead, ${finalTermsDate(atIso)}.`;
@@ -378,7 +412,7 @@ export function finalTermsFacts(terms: FinalTerms, company: string, reader: "sit
     { key: "pays", label: reader === "site" ? "Cost to you" : "Site pays",
       value: terms.sitePays.kind === "nothing" ? (reader === "site" ? "Free" : "Nothing") : figure ?? "Not stated",
       ...(more.length || robotRates.length ? { more: [...robotRates, ...more] } : {}),
-      ...(terms.sitePays.kind !== "nothing" ? { note: reader === "company" ? "Your own figure. Paid directly to you, not through Blueprint." : finalTermsFigureLabel(company) } : {}) },
+      ...(terms.sitePays.kind !== "nothing" ? { note: reader === "company" ? "Your own figure. Paid directly to you, not through Fullshift." : finalTermsFigureLabel(company) } : {}) },
     { key: "after", label: "After the first stage", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
     ...(terms.ifItStops && ifItStopsText(terms.ifItStops) ? [{ key: "if-it-stops", label: IF_IT_STOPS_LABEL, value: ifItStopsText(terms.ifItStops) }] : []),
   ];

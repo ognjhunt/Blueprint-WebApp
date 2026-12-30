@@ -128,7 +128,7 @@ export const betaRetentionSchedule = [
 ] as const;
 
 export const privacyRightsRequestSteps = [
-  `Email ${COMPANY.emails.privacy} from the address on your account, or include enough detail for us to find your records and confirm they are yours. Tell us what you would like us to do.`,
+  `Email ${COMPANY.contacts.privacy} from the address on your account, or include enough detail for us to find your records and confirm they are yours. Tell us what you would like us to do.`,
   "We acknowledge your request within 10 business days and complete it within 30 calendar days of confirming your identity. If we need longer, we tell you why.",
   "We may keep some information when the law requires it, or when it is needed for a payment record, a legal claim, fraud prevention or security. If so, we tell you what we kept and why.",
   "We do not charge for a request, and we do not treat you differently for making one. An authorized agent can make a request for you with your written permission.",
@@ -230,7 +230,7 @@ export default function Privacy() {
       <CurrentLegalVersionNote document="privacy" />
       <p>
         This policy explains how {COMPANY.registeredName}, doing business as Fullshift (&ldquo;Fullshift&rdquo;, &ldquo;we&rdquo;), {COMPANY.mailingAddress},
-        handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts.
+        handles personal information on the Fullshift website, at fullshift.us or any address we move it to, in the private job links we send and in Fullshift accounts.
         Fullshift is responsible for that information.
       </p>
       {privacyPolicySections.map((section) => <section key={section.title}><h2>{section.title}</h2><p>{section.body}</p></section>)}
@@ -383,7 +383,7 @@ export default function Privacy() {
       <section>
         <h2>Contact</h2>
         <p>
-          Privacy questions and requests: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a>.
+          Privacy questions and requests: <a href={`mailto:${COMPANY.contacts.privacy}`}>{COMPANY.contacts.privacy}</a>.
           By post: {COMPANY.registeredName}, {COMPANY.mailingAddress}.
         </p>
       </section>

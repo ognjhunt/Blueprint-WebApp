@@ -42,7 +42,7 @@ function PreferencesForm({ preferences, pending, save, jobEmails, offerPublished
       ...(jobEmails ? { jobEmailJobs: jobs, jobEmailDigest: data.get('jobEmailDigest') === 'on' } : {}) });
   }}>
     <h2 id="ws-emails-heading">Emails</h2>
-    <label className="ws-check"><input type="checkbox" name="newsletter" defaultChecked={preferences?.newsletter ?? false} /> Blueprint news and updates</label>
+    <label className="ws-check"><input type="checkbox" name="newsletter" defaultChecked={preferences?.newsletter ?? false} /> Fullshift news and updates</label>
     {jobEmails && <label className="ws-check"><input type="checkbox" name="newJobAlerts" defaultChecked={preferences?.newJobAlerts ?? true} /> Email me about each new job</label>}
     {jobEmails && <fieldset className="ws-job-email-choice">
       <legend>{JOB_EMAIL_JOBS_LEGEND}</legend>
