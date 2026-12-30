@@ -33,6 +33,8 @@ export const BRAND = {
    * `cors.json` lists them, so a host joins only once the owner holds its domain (the runbook's step 1).
    */
   hosts: ["tryblueprint.io", "www.tryblueprint.io", "fullshift.us", "www.fullshift.us"],
+  /** Former website hosts. A new host can serve the site before it becomes canonical. */
+  redirectHosts: ["tryblueprint.io", "www.tryblueprint.io"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
   shareImagePath: "/brand/og-card-2026-12-21.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */

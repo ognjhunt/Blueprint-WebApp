@@ -1,21 +1,25 @@
 # Move the site to a new address
 
-The site is served at `https://tryblueprint.io`. This runbook moves the address the site calls its own (canonical
-URLs, the sitemap, links in emails, the deploy check) to a new domain, and later the email addresses. The owner expects
-to move to `fullshift.com` (2026-12-14); below, `<new>` stands for the new domain (for example `fullshift.com`) and
-`www.<new>` for its `www.` host.
+Fullshift's primary website is `https://fullshift.us`. Render forwards `www.fullshift.us` to that address.
+The app redirects pages on `tryblueprint.io` and `www.tryblueprint.io` to the same path and query on the primary
+site. Keep both old hosts, their certificates and the existing mailboxes. The separate control plane stays at
+`paperclip.tryblueprint.io`.
 
-What is in the code: the address is written in one place, `BRAND.origin` in `client/src/data/brand.ts`. `BRAND.hosts`
-lists every host the site answers on (today `tryblueprint.io` and `www.tryblueprint.io`). The CORS defaults
+These steps describe the move from tryblueprint.io to fullshift.us. In this example `<new>` means `fullshift.us`.
+For a later move, start from the current `BRAND.origin`, keep all older domains pointing directly to the new origin,
+and add only domain names the owner has acquired.
+
+The primary address comes from `BRAND.origin` in `client/src/data/brand.ts`. `BRAND.hosts`
+lists both pairs of hostnames. The CORS defaults
 (`server/utils/corsOrigins.ts`), the arrival record (`client/src/lib/arrivalSource.ts`) and the sign-in helper
-(`client/src/lib/firebaseAuthDomain.ts`) read that list; the storage CORS file (`cors.json`) lists the same hosts as
-origins. The switch itself is one command, `scripts/brand/move-origin.mjs`, run in step 9.
+(`client/src/lib/firebaseAuthDomain.ts`) read that list. Storage CORS (`cors.json`) includes the same HTTPS origins.
+Switch canonical URLs with `scripts/brand/move-origin.mjs` in step 9.
 
 Do the steps in order. Step 1 puts the new hosts in the code. Steps 2 to 8 change nothing a person sees: they make
 `<new>` serve the same site beside tryblueprint.io. Step 9 is the switch. Steps 10 to 12 come after it. Step 13 (email)
 is separate and can wait.
 
-**Old links keep working.** Every email already sent links to `https://tryblueprint.io/...`, including private job
+**Old links keep working.** Older emails link to `https://tryblueprint.io/...`, including private job
 links. They keep opening as long as tryblueprint.io still serves the site (steps 1 to 11) or redirects each path to
 the same path on `<new>` (step 12). Keep the tryblueprint.io domain registered and pointed at the site, or
 redirecting, for as long as any emailed link may be opened: at least a year.
@@ -33,7 +37,7 @@ once the owner holds its domain.
    tryblueprint.io hosts. Leave `BRAND.origin` as it is.
 2. Add `https://<new>` and `https://www.<new>` to the `origin` list in `cors.json`, after the tryblueprint.io origins.
 3. Update the test that pins production's CORS default to exactly the listed hosts
-   (`server/tests/production-security-defaults.test.ts`, "CORS default allowlist") to the four hosts.
+   (`server/tests/production-security-defaults.test.ts`, "CORS default allowlist") to every owned host.
 4. Run `npm run check` and `npx vitest run`, open a pull request, merge it, and let the deploy run.
 
 How to tell it worked: the deploy passes, and the deployed `BRAND.hosts` (in the built client) names the new hosts.
@@ -42,10 +46,13 @@ How to tell it worked: the deploy passes, and the deployed `BRAND.hosts` (in the
 
 Where: Render dashboard, the web service, Settings, Custom Domains; then the DNS provider for `<new>`.
 
-1. In Render, add `<new>` and `www.<new>` as custom domains of the web service (not the worker).
+1. In Render, add the root domain to the web service. Render pairs it with the www redirect automatically.
 2. At the DNS provider for `<new>`, add the records Render shows for each (for the apex, an `A` record or the
    provider's `ALIAS`/`ANAME` to Render's address; for `www`, a `CNAME` to the service's `onrender.com` host).
-3. Leave the tryblueprint.io domains and records as they are.
+3. Leave the tryblueprint.io domains and records as they are. Preserve mail and other unrelated records on both domains.
+
+For this move, the Namecheap A record for `@` points to `216.24.57.1` and `www` is a CNAME for
+`blueprint-webapp.onrender.com`. Check the Render dashboard for the current targets on future moves.
 
 How to tell it worked: Render shows both `<new>` domains as **Verified** with a certificate issued, and
 `https://<new>/` opens the site in a browser with a valid certificate.
@@ -77,7 +84,9 @@ Add to **Authorized redirect URIs**:
 - `https://<new>/__/auth/handler`
 - `https://www.<new>/__/auth/handler`
 
-Add to **Authorized JavaScript origins**: `https://<new>` and `https://www.<new>`. Keep the tryblueprint.io entries.
+Add `https://<new>` and `https://www.<new>` under **Authorized JavaScript origins**. Keep the tryblueprint.io entries.
+Once the new pages serve over HTTPS, update the homepage, privacy and terms URLs under Google Auth Platform → Branding.
+Keep the Google account and OAuth client.
 
 Why: after step 9, `<new>` is the origin, and its pages use their own host for the sign-in helper. Without these
 entries, Google sign-in there fails with `redirect_uri_mismatch`.
@@ -90,10 +99,11 @@ server forwards them to Firebase). The full test is after step 9: Google sign-in
 Where: Google Cloud console, APIs and Services, Credentials, the browser key in `VITE_GOOGLE_MAPS_API_KEY` (Maps
 JavaScript API and Places API (New)).
 
-Add the website restrictions `https://<new>/*` and `https://www.<new>/*`. Keep the tryblueprint.io ones.
+If the key restricts website referrers, add `https://<new>/*` and `https://www.<new>/*` and keep the old entries.
+Leave API restrictions in place.
 
-How to tell it worked: on `https://<new>/post`, typing into the address field shows Google suggestions, and the
-browser console shows no `RefererNotAllowedMapError`.
+When the address field is available, check that typing in it shows Google suggestions and the browser console
+shows no `RefererNotAllowedMapError`.
 
 ## 6. reCAPTCHA Enterprise key (App Check): domains
 
@@ -102,23 +112,18 @@ Where: Google Cloud console, Security, reCAPTCHA Enterprise, the website key in 
 
 Add `<new>` and `www.<new>` to the key's domains.
 
-How to tell it worked: posting a job on `https://<new>/post` is accepted, and the browser console shows no reCAPTCHA
-domain error.
+When App Check is enabled, check for reCAPTCHA domain errors on an authorized test submission.
 
 ## 7. Storage CORS
 
 Where: a terminal signed in to Google Cloud with rights on the Firebase Storage bucket.
 
-`cors.json` lists the new origins since step 1. Apply it to the bucket (the bucket name is the value of
-`VITE_FIREBASE_STORAGE_BUCKET`):
+Read the current bucket CORS rules for `VITE_FIREBASE_STORAGE_BUCKET`. Preserve existing entries. Add the new HTTPS
+origins to the website rule. If no rule exists, use the HTTPS origins, methods and headers from `cors.json`. Keep
+development origins out of a new production rule. Apply only the CORS change, then read back the bucket configuration.
 
-```
-gsutil cors set cors.json gs://<bucket>
-gsutil cors get gs://<bucket>
-```
-
-How to tell it worked: the second command prints the four https origins, and a video upload from `https://<new>`
-finishes.
+Check the four HTTPS origins and test a PUT preflight from the new site. An unrelated origin must receive no
+allow-origin header. A preflight tests permission only. A complete upload also needs a valid link and authorized video.
 
 ## 8. Check that the new address serves this site
 
@@ -139,11 +144,11 @@ How to tell it worked: `200`, and the same SHA as on tryblueprint.io.
 
 Where: a checkout of this repository, then GitHub, then the normal CI-gated deploy.
 
-1. On a new branch, run (for example with `<new>` = `fullshift.com`):
+1. On a new branch, run (for example with `<new>` = `fullshift.us`):
 
    ```
-   node scripts/brand/move-origin.mjs --to https://fullshift.com --check
-   node scripts/brand/move-origin.mjs --to https://fullshift.com --write
+   node scripts/brand/move-origin.mjs --to https://fullshift.us --check
+   node scripts/brand/move-origin.mjs --to https://fullshift.us --write
    npm run check
    ```
 
@@ -151,7 +156,7 @@ Where: a checkout of this repository, then GitHub, then the normal CI-gated depl
    would change and, by reason, what it leaves on tryblueprint.io. The second changes them: `BRAND.origin`, the static
    files (`client/index.html`, `client/public/robots.txt`, `client/public/llms.txt`, `client/public/llms-full.txt`), the
    deploy and uptime config (`render.yaml`, `.github/workflows/deploy.yml`, `.github/workflows/uptime.yml`,
-   `scripts/ops/uptime-probe.mjs`, `scripts/release/render-rollback.mjs`), the env examples, `COMPANY.website`, the
+   `scripts/ops/uptime-probe.mjs`, `scripts/release/render-rollback.mjs`), the env examples, the
    runbooks and the tests that pin links. It leaves every email address, `paperclip.tryblueprint.io`, `BRAND.hosts`,
    contract schema ids, the Terms and Privacy pages, and dated records.
 2. Run the tests (`npx vitest run`), open a pull request, merge it, and let the deploy run.
@@ -160,35 +165,39 @@ How to tell it worked: the deploy's "Live /version.json reports the exact reques
 `https://<new>/version.json`); `https://<new>/` has `<link rel="canonical" href="https://<new>/">`;
 `https://<new>/sitemap.xml` lists `<new>` addresses; Google sign-in on a phone works on `<new>`.
 
-To undo: run the command again with `--to https://tryblueprint.io` and deploy.
+To reverse this move, remove the old pair from `BRAND.redirectHosts`, restore the web and worker URL settings,
+and return the canonical links to `https://tryblueprint.io` through the same tested release path. Leave both domains
+registered and check the sign-in callbacks for both. Review any Search Console move already filed.
 
 ## 10. Environment values on Render and GitHub
 
-Where: Render dashboard (web service, worker, and the `blueprint-uptime-probe` cron job, each under Environment), and
+Where: Render dashboard (web service, worker, and the `blueprint-uptime-probe` cron job if present, each under Environment), and
 GitHub, the repository, Settings, Secrets and variables, Actions.
 
 The server reads `VITE_PUBLIC_APP_URL`, then `APP_URL`, before `BRAND.origin` (`server/utils/appOrigin.ts`), so emailed
-links follow these values, not the code. Check each, on the web service and the worker, and change any that names
-tryblueprint.io:
+links follow these values, not the code. Check the public URL settings on both services. Save changes without triggering a separate deploy so the next
+CI-approved release picks them up. The web service uses the code default when neither override is set.
 
 | Value | Set it to |
 |---|---|
 | `VITE_PUBLIC_APP_URL` | `https://<new>` (it is inlined at build time: rebuild, a restart is not enough) |
 | `APP_URL` | `https://<new>`, or remove it |
-| `ALLOWED_ORIGINS` | if set, it replaces the CORS defaults: include all four hosts, or remove it to use the defaults |
+| `ALLOWED_ORIGINS` | include all owned HTTPS origins if this overrides the shared CORS defaults |
 | `RESEND_FROM_NAME` | the product's name, if it is not already (the address stays until step 13) |
-| `UPTIME_BASE_URL` (cron job) | `https://<new>` (Render created this service by hand, so `render.yaml` does not update it) |
+| `UPTIME_BASE_URL` (cron job) | `https://<new>` (for a dashboard-managed service, also update its live setting) |
 
 On GitHub, read every repository variable and secret name for one that holds the address or an old name (for example
 a base URL used by a workflow) and update it. `.github/workflows/deploy.yml` and `.github/workflows/uptime.yml` carry
-the address in the file itself, and step 9 changed them.
+the address in the file itself. Step 9 updates those files.
 
 How to tell it worked: after the next deploy, a new email (for example a password reset from
 `https://<new>/forgot-password`) links to `https://<new>/...`; the next uptime run passes against `<new>`.
 
 ## 11. Search Console: change of address
 
-Where: Google Search Console.
+In the same Google Search Console account, keep both properties. Google advises against consecutive
+[changes of address](https://support.google.com/webmasters/answer/9370220). A new move from the destination
+cannot be submitted immediately.
 
 1. Add `https://<new>` as a property (a Domain property verified by a DNS TXT record covers both hosts) and submit
    `https://<new>/sitemap.xml`.
@@ -200,24 +209,19 @@ without errors.
 
 ## 12. Redirect tryblueprint.io to the new address (last)
 
-Only after step 9 has deployed and steps 10 and 11.1 are done. Until then the deploy check and the rollback script
-poll tryblueprint.io and do not follow redirects, so a redirect there would fail every deploy and block a rollback.
-After step 9 they poll `<new>`, and a redirect on the old host no longer affects them.
+After the canonical release works directly on the new host, list the former hosts in `BRAND.redirectHosts`.
+Keep them in `BRAND.hosts` too. In `server/middleware/redirectPreviousHost.ts`, GET and HEAD page requests receive
+a 301 with the fixed `BRAND.origin` plus the original path and query. The redirect sends no body and requests no
+caching. Browser fragments stay with the link. Render may redirect www to the old apex first.
 
-Each redirect must keep the path and query (`https://tryblueprint.io/capture-upload/<token>` to
-`https://<new>/capture-upload/<token>`) and be permanent (301 or 308), so links in emails already sent still open the
-right page. Options, side by side:
+The Firebase sign-in helper and measurement frame run before this redirect. APIs, health and version checks,
+verification paths, static app assets, the jobs JSON feed and non-page methods stay on the host that received them.
+This keeps webhooks, uploads and open tabs working through the switch. Browser sessions and unsent local drafts are
+specific to a site. Visitors may need to sign in again.
 
-- **In the app.** A small server change: a request whose host is tryblueprint.io or www.tryblueprint.io gets a 308 to
-  the same path on `BRAND.origin`. Works on Render as it is; one pull request. Leave `/__/auth/` unredirected for the
-  sign-in helper.
-- **At the DNS or edge provider.** A redirect rule there (for example a Cloudflare redirect rule, if the domain is
-  moved to Cloudflare). No code change; it must handle HTTPS and keep the path.
-
-Signed-in people sign in again once on `<new>`: browser sign-in is kept per site.
-
-How to tell it worked: `curl -sI https://tryblueprint.io/jobs?x=1` answers 301 or 308 with
-`location: https://<new>/jobs?x=1`, and an old private link from an email opens the same page on `<new>`.
+Check `curl -sI 'https://tryblueprint.io/jobs?x=1'` for a 301 to `https://fullshift.us/jobs?x=1`. Test the www
+variant as well. Check the final page and query in a browser with an example link. Never paste a real private token
+into a shared log. Submit the new sitemap and follow step 11 to tell Google about the move.
 
 ## 13. Email, later and separately
 
