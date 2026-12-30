@@ -209,7 +209,7 @@ function SetupForm({
               disabled={busy}
             />
             <span>
-              I agree to Blueprint’s <Link href={TERMS_URL}>Terms</Link> and{" "}
+              I agree to Fullshift’s <Link href={TERMS_URL}>Terms</Link> and{" "}
               <Link href={PRIVACY_URL}>Privacy Policy</Link>.
             </span>
           </label>

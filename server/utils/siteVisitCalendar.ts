@@ -51,7 +51,7 @@ export interface VisitInviteInput {
 
 export function buildVisitInvite(input: VisitInviteInput): string {
   const end = new Date(Date.parse(input.startIso) + input.lengthMinutes * 60_000).toISOString();
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Blueprint//Site visit//EN", "CALSCALE:GREGORIAN", `METHOD:${input.method}`,
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Fullshift//Site visit//EN", "CALSCALE:GREGORIAN", `METHOD:${input.method}`,
     "BEGIN:VEVENT", `UID:${input.uid}`, `SEQUENCE:${input.sequence}`, `DTSTAMP:${stamp(input.nowIso)}`, `DTSTART:${stamp(input.startIso)}`,
     `DTEND:${stamp(end)}`, `SUMMARY:${escapeText(input.summary)}`,
     ...(input.location ? [`LOCATION:${escapeText(input.location)}`] : []),
