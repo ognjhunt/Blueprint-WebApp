@@ -120,7 +120,7 @@ describe("step 7: the outlook once a simulation package is delivered", () => {
 });
 
 describe("steps 4 and 8: the site's emails, word for word", () => {
-  const url = "https://tryblueprint.io/capture-upload/token";
+  const url = "https://fullshift.us/capture-upload/token";
   const body = (params: Partial<Parameters<typeof buildTaskLifecycleNotification>[0]>) =>
     buildTaskLifecycleNotification({ requestId: ID, to: "site@example.test", milestone: "task_received", captureUrl: url, ...params }).body;
 

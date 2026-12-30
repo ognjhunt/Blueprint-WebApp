@@ -1157,7 +1157,7 @@ describe("inbound request: public-form payload contract", () => {
         budgetBand: "over_1m",
         taskFamily: "palletizing",
       },
-      context: { sourcePageUrl: "https://tryblueprint.io/contact/robot-team" },
+      context: { sourcePageUrl: "https://fullshift.us/contact/robot-team" },
     };
   }
 
@@ -1193,7 +1193,7 @@ describe("inbound request: public-form payload contract", () => {
         granted: true,
         statementVersion: "2026-09-18.v1",
       },
-      context: { sourcePageUrl: "https://tryblueprint.io/contact/site-operator" },
+      context: { sourcePageUrl: "https://fullshift.us/contact/site-operator" },
     };
   }
 

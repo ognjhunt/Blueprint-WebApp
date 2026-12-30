@@ -942,7 +942,7 @@ describe("the job link email of a described job", () => {
 // Owner, 2026-11-30 (friction audits S2-2, X2-9): the code and the link were last, after about 110 words. With a code,
 // the email opens with it and the link; the rest follows as before, with neither said again. The subject is unchanged.
 describe("the job link email with its 6-digit code", () => {
-  const URL = "https://tryblueprint.io/capture-upload/owner-token.signed";
+  const URL = "https://fullshift.us/capture-upload/owner-token.signed";
   const FIRST = "Your code: 123 456. To accept a company, enter it on your job page, or open your job from this link:";
   const build = (posterCode: string | null, described: { proven: boolean; held?: boolean } | null = { proven: false }) =>
     buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us", captureUrl: URL,

@@ -8,7 +8,7 @@ For the small paid pilot, review the share and count of completed checks describ
 
 ## First-party setup
 
-1. The December 23, 2026 [optional measurement notice](https://tryblueprint.io/privacy) covers first-party analytics and the browser Pixel. Each has its own choice. With a United States time zone both start on without a banner. Elsewhere the banner asks first. An earlier no stays a no. Keep replay, PostHog and server delivery off for this release. Leave job posting unchanged.
+1. The December 23, 2026 [optional measurement notice](https://fullshift.us/privacy) covers first-party analytics and the browser Pixel. Each has its own choice. With a United States time zone both start on without a banner. Elsewhere the banner asks first. An earlier no stays a no. Keep replay, PostHog and server delivery off for this release. Leave job posting unchanged.
 2. In the [Google Cloud Firestore console](https://console.cloud.google.com/firestore/databases?project=blueprint-8c1ca), select database `(default)`, then **Time-to-live**. Create a policy for collection group `websiteMeasurements`, timestamp field `expiresAt`. An administrator with `datastore.indexes.update` can use Cloud Shell instead.
 
    ```sh
@@ -18,7 +18,7 @@ For the small paid pilot, review the share and count of completed checks describ
 
    Verify the policy becomes active. Only this collection needs to change. Individual events are marked to expire after 30 days. Deletion runs asynchronously and can incur Firestore charges. A bounded cleanup during active writes also sweeps expired events. Shorter vendor-specific retention must be configured separately.
 3. Release the reviewed branch through the standard main CI and Render workflow. A merge alone does not switch tracking on. In [Render → Blueprint-WebApp → Environment](https://dashboard.render.com/web/srv-d4vnmk3e5dus73aiohk0/env), set the first two values below for the web service. Save changes without forcing an unrelated deployment, then rebuild and deploy the approved revision via the normal release path. Vite reads public values at build time. Restarting the process alone cannot change those values.
-4. Follow the checks below. Only an authorized staff account can see [Numbers → Visit analytics](https://tryblueprint.io/admin/numbers). No Meta account, paid tool, tracking script pasted into HTML or Google Analytics property is needed for this stage.
+4. Follow the checks below. Only an authorized staff account can see [Numbers → Visit analytics](https://fullshift.us/admin/numbers). No Meta account, paid tool, tracking script pasted into HTML or Google Analytics property is needed for this stage.
 
 | Product | Render settings | Activation |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Meta replaces those macros on delivery. If a placement does not support a source
 
 ### Link and creative checks for the TX + CA pilot
 
-The [pilot worksheet](fullshift-pilot-links.md) covers the three priority drafts. Keep `&fs_example=pick` on shelf picking. Each creative uses five links at `https://tryblueprint.io/?fs_asset=` with one of `still_1x1_v1`, `still_4x5_v1`, `still_9x16_v1`, `video_4x5_v2` or `video_9x16_v2`. Test each expanded destination against the released build before spending. Check the actual paid macro values against [paidSource.ts](../../client/src/lib/paidSource.ts). A new well-formed placement slug is dropped while the known ad is retained. A duplicate key, private fragment or unresolved macro can disable optional measurement.
+The [pilot worksheet](fullshift-pilot-links.md) covers the three priority drafts. Keep `&fs_example=pick` on shelf picking. Each creative uses five links at `https://fullshift.us/?fs_asset=` with one of `still_1x1_v1`, `still_4x5_v1`, `still_9x16_v1`, `video_4x5_v2` or `video_9x16_v2`. Test each expanded destination against the released build before spending. Check the actual paid macro values against [paidSource.ts](../../client/src/lib/paidSource.ts). A new well-formed placement slug is dropped while the known ad is retained. A duplicate key, private fragment or unresolved macro can disable optional measurement.
 
 Use `fs_rev=v2` to distinguish the revision of a tagged ad, including ads that mix stills and videos. Accepted revisions run from `v1` to `v999`. A tagged paid arrival that adds, changes or removes the revision or asset starts a new measured visit. Older links without a revision report Unknown.
 
@@ -94,7 +94,7 @@ For an authorized live check, record the time, the outgoing event name and Pixel
 
 ## Verification before spending
 
-1. In a new private browser open the [tagged test](https://tryblueprint.io/?utm_source=meta&utm_medium=paid_social&utm_campaign=123456789&utm_content=123456789012345678&utm_term=1234567). These are sample IDs. Exclude this sample from results. With a United States time zone there is no banner and both start on: press **Your privacy choices** in the footer, then **Turn all off**, reload, and check that no measurement POST or advertising frame loads. With another time zone, wait before making a choice and then decline: nothing should load. Try Global Privacy Control separately.
+1. In a new private browser open the [tagged test](https://fullshift.us/?utm_source=meta&utm_medium=paid_social&utm_campaign=123456789&utm_content=123456789012345678&utm_term=1234567). These are sample IDs. Exclude this sample from results. With a United States time zone there is no banner and both start on: press **Your privacy choices** in the footer, then **Turn all off**, reload, and check that no measurement POST or advertising frame loads. With another time zone, wait before making a choice and then decline: nothing should load. Try Global Privacy Control separately.
 2. In another fresh browser, select only **Website analytics**, use a fictional job description, request a check, scroll, and switch tabs. In an isolated test fixture confirm both page views. The staff report excludes the tagged sample. Confirm the check started, completed and appeared to the visitor. Active time stops while hidden and caps at 30 seconds of inactivity. Rejecting the preference later in **Your privacy choices** must stop new measurement.
 3. For a live signup test use your own authorized inbox and a harmless example. A first code request and a first successful verification are different events. Resends and re-verifications should not create extra conversions. Review any actual submission, email or paid model call before testing. Do not create a public job for this test.
 4. If enabled, confirm PostHog receives the expected events. With separate interaction consent confirm a coarse click grid and timed actions in Numbers. There are no screen captures. Verify that form values, private links and files are absent.

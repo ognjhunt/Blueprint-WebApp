@@ -18,10 +18,10 @@ describe("the company emails", () => {
 
   it("no company email says a company can decide without a visit", () => {
     const bodies = [accessApprovedEmail({ name: "Ada", email: "ada@example.com", source: "invite" } as never).body,
-      newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/x" }).body,
+      newJobEmail({ to: "ada@example.com", jobUrl: "https://fullshift.us/jobs/x" }).body,
       openJobsEmail({ to: "ada@example.com" }).body,
-      jobDigestEmail({ to: "ada@example.com", day: "2026-11-29", jobs: [{ jobUrl: "https://tryblueprint.io/jobs/x" }], more: 0,
-        findJobsUrl: "https://tryblueprint.io/jobs" }).body];
+      jobDigestEmail({ to: "ada@example.com", day: "2026-11-29", jobs: [{ jobUrl: "https://fullshift.us/jobs/x" }], more: 0,
+        findJobsUrl: "https://fullshift.us/jobs" }).body];
     for (const body of bodies) expect(body).not.toMatch(/without (?:a )?visit/i);
   });
 });

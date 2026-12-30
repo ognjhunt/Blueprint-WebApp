@@ -142,7 +142,7 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Acc
   observed.accountProviders = (user.providerUserInfo ?? []).map((info: { providerId: string }) => info.providerId);
   expect(observed.accountProviders).not.toContain("password");
   // Signed in, the emailed "Find jobs" link goes straight to Find jobs.
-  await page.goto(findJobs.replace("https://tryblueprint.io", ORIGIN));
+  await page.goto(findJobs.replace("https://fullshift.us", ORIGIN));
   await expect(page).toHaveURL(/\/contact\/robot-team$/, { timeout: 30_000 });
   // The redirect happens before Firebase finishes the account lookup. Verify
   // the signed-in destination has loaded before closing its emulator routes.
@@ -161,7 +161,7 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Acc
 
   // The approval email's "Find jobs" link, read signed out.
   const out = await freshPage(browser, "10.31.99.9");
-  await out.page.goto(findJobs.replace("https://tryblueprint.io", ORIGIN), { waitUntil: "networkidle" });
+  await out.page.goto(findJobs.replace("https://fullshift.us", ORIGIN), { waitUntil: "networkidle" });
   await out.page.waitForTimeout(2_000);
   observed.findJobsSignedOut = await mainText(out.page);
   await expect(out.page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();

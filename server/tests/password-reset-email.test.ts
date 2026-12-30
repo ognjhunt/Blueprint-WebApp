@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { passwordResetEmail } from "../utils/passwordResetEmail";
 describe("password reset email", () => {
   it("uses the shared brand and one Firebase reset link in both parts", () => {
-    const link = "https://blueprint-8c1ca.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=fixture-only&continueUrl=https%3A%2F%2Ftryblueprint.io%2Fsign-in";
+    const link = "https://blueprint-8c1ca.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=fixture-only&continueUrl=https%3A%2F%2Ffullshift.us%2Fsign-in";
     const email = passwordResetEmail(link);
     expect(email.subject).toBe("Reset your Fullshift password");
     expect(email.text).toContain(link);

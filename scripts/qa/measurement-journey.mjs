@@ -8,7 +8,7 @@ import { resolve, sep } from "node:path";
 import { chromium, expect } from "@playwright/test";
 
 const root = resolve("dist/public");
-const origin = "https://tryblueprint.io";
+const origin = "https://fullshift.us";
 const ad = "123456789012345678";
 const url = origin + "/?utm_source=meta&utm_medium=paid_social&utm_campaign=123456789&utm_content=" + ad + "&utm_term=1234567&fbclid=discardme";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });

@@ -56,7 +56,7 @@ function site(requestId: string, email: string, extra: Record<string, unknown> =
     accountSignup: false, siteName: "Austin site", siteLocation: "Austin, TX", taskStatement: "Move cartons onto a pallet",
     captureMode: "self_capture", captureRegion: "us",
     consentAttestation: { granted: true, statementVersion: "2026-09-18.v1" },
-    context: { sourcePageUrl: "https://tryblueprint.io/sites" }, ...extra,
+    context: { sourcePageUrl: "https://fullshift.us/sites" }, ...extra,
   };
 }
 
@@ -64,7 +64,7 @@ function robotTeam(requestId: string, email: string) {
   return {
     requestId, email, firstName: "Robot", lastName: "Lead", company: "Arm Co", roleTitle: "CTO", buyerType: "robot_team",
     accountSignup: false, targetSiteType: "Warehouse", proofPathPreference: "exact_site_required",
-    taskStatement: "Evaluate a picking policy", context: { sourcePageUrl: "https://tryblueprint.io/for-robot-teams" },
+    taskStatement: "Evaluate a picking policy", context: { sourcePageUrl: "https://fullshift.us/for-robot-teams" },
   };
 }
 

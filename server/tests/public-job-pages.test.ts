@@ -224,7 +224,7 @@ describe("what a page shows", () => {
     expect(html).toContain("<dt>Heaviest item</dt><dd>5 to 15 kg (11 to 33 lb)</dd>");
     expect(html).toContain("<dt>Hours</dt><dd>Two shifts</dd>");
     expect(html).toContain("<dt>How often</dt><dd>60 to 300</dd>");
-    expect(html).toContain(`<link rel="canonical" href="https://tryblueprint.io/jobs/${slug()}" />`);
+    expect(html).toContain(`<link rel="canonical" href="https://fullshift.us/jobs/${slug()}" />`);
     expect(html).toContain('name="robots" content="index, follow');
     expect(html).not.toContain("old");
     // The app's own document: the root holds the page, and the script that boots the app stays.
@@ -291,16 +291,16 @@ describe("what a page shows", () => {
   it("lists the job in /jobs.json filtered by robot kind and state, and in the sitemap with its lastmod", async () => {
     const all = await (await get("/jobs.json")).json() as { total: number; jobs: Array<Record<string, unknown>>; filters: { robots: unknown[]; states: unknown[] } };
     expect(all.total).toBe(1);
-    expect(all.jobs[0]).toMatchObject({ url: `https://tryblueprint.io/jobs/${slug()}`, state: "Texas", stateCode: "TX", postedOn: "2026-12-08" });
+    expect(all.jobs[0]).toMatchObject({ url: `https://fullshift.us/jobs/${slug()}`, state: "Texas", stateCode: "TX", postedOn: "2026-12-08" });
     expect(JSON.stringify(all)).not.toMatch(/ZEBRA|Quokka|owner@|harbor/i);
     expect((await (await get("/jobs.json?robot=humanoid")).json() as { total: number }).total).toBe(1);
     expect((await (await get("/jobs.json?robot=cleaning")).json() as { total: number }).total).toBe(0);
     expect((await (await get("/jobs.json?state=TX")).json() as { total: number }).total).toBe(1);
     expect((await (await get("/jobs.json?state=CA")).json() as { total: number }).total).toBe(0);
     const sitemap = await (await get("/sitemap.xml")).text();
-    expect(sitemap).toContain(`<loc>https://tryblueprint.io/jobs/${slug()}</loc>\n    <lastmod>2026-12-08</lastmod>`);
-    expect(sitemap).toContain("<loc>https://tryblueprint.io/jobs</loc>");
-    expect(sitemap).toContain("<loc>https://tryblueprint.io/post</loc>");
+    expect(sitemap).toContain(`<loc>https://fullshift.us/jobs/${slug()}</loc>\n    <lastmod>2026-12-08</lastmod>`);
+    expect(sitemap).toContain("<loc>https://fullshift.us/jobs</loc>");
+    expect(sitemap).toContain("<loc>https://fullshift.us/post</loc>");
   });
 
   it("leaves /jobs to the provider page without embedding listings during outreach", async () => {

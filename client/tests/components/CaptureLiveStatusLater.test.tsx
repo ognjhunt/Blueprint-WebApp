@@ -8,7 +8,7 @@ import { render, screen } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const CAPTURE_URL = "https://tryblueprint.io/capture-upload/signed.token.value";
+const CAPTURE_URL = "https://fullshift.us/capture-upload/signed.token.value";
 const fetchMock = vi.fn();
 
 beforeEach(() => {

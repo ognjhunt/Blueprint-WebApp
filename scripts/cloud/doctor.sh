@@ -18,7 +18,7 @@ DOCTOR_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=scripts/cloud/lib.sh
 . "$DOCTOR_DIR/lib.sh"
 
-SITE_VERSION_URL=https://tryblueprint.io/version.json
+SITE_VERSION_URL=https://fullshift.us/version.json
 HOST_VERSION_URL=https://paperclip.tryblueprint.io/api/live-pipeline/version
 PIPELINE_IMPORTS="pxr mujoco trimesh PIL numpy cv2 blueprint_pipeline"
 FIX_BOOTSTRAP="bash scripts/cloud/bootstrap.sh"

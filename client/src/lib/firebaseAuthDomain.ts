@@ -10,7 +10,7 @@ import { BRAND } from "../data/brand";
  * `https://<host>/__/auth/handler` on the Google OAuth web client's redirect URIs.
  *
  * So only the hosts of `BRAND.origin` (the address the site calls its own, and its `www.` twin) use their own host.
- * Every other host in `BRAND.hosts` (a new address listed before the move; none today) uses the configured
+ * Every other host in `BRAND.hosts` (including an address staged for a move) uses the configured
  * Firebase auth domain (`VITE_FIREBASE_AUTH_DOMAIN`): sign-in there is a popup, which needs only the authorised-domains
  * entry, so the new address works with one dashboard step. When `BRAND.origin` moves, the new hosts take the own-host
  * helper with it; `docs/runbooks/move-the-site-address.md` puts the redirect-URI step before the move.

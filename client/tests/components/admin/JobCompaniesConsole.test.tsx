@@ -15,7 +15,7 @@ vi.mock("@/lib/firebaseAuthHeaders", () => ({
 const NORTH = "a".repeat(64);
 const visible: AdminJobCompanies = {
   sharing: { state: "shared_visible", words: "Shared and visible to approved companies.", reason: null },
-  hold: null, consentRevoked: false, libraryUrl: "https://tryblueprint.io/contact/robot-team#job-job-a",
+  hold: null, consentRevoked: false, libraryUrl: "https://fullshift.us/contact/robot-team#job-job-a",
   companies: [{ id: NORTH, company: "North Robotics", email: "sales@north.example" }],
   sends: [], responses: [],
 };

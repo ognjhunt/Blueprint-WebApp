@@ -33,7 +33,7 @@ describe("where a job or an application came from", () => {
       + "&utm_content=y&email=someone%40example.com&job=abc", "https://www.linkedin.com/feed/some/path?id=123", "tryblueprint.io"))
       .toEqual({ ref: "robot-week", utmSource: "linkedin", utmMedium: "social", utmCampaign: "spring_push", referrerHost: "www.linkedin.com" });
     expect(arrivalSourceFrom("", "", "tryblueprint.io")).toBeNull();
-    expect(arrivalSourceFrom("?job=abc", "https://tryblueprint.io/jobs", "tryblueprint.io")).toBeNull();
+    expect(arrivalSourceFrom("?job=abc", "https://fullshift.us/jobs", "tryblueprint.io")).toBeNull();
   });
 
   it("limits each value's length and characters, and drops what is left empty", () => {
@@ -50,11 +50,12 @@ describe("where a job or an application came from", () => {
       expect(cleanArrivalSource({ referrerHost: host }), host).toBeNull();
     }
     // A second address, once listed, is the site's own too: arriving from the old address at the new one is no referral.
-    const listed = ownHostsOf(["tryblueprint.io", "www.tryblueprint.io", "next-address.example", "www.next-address.example"]);
+    const listed = ownHostsOf([...BRAND.hosts, "next-address.example", "www.next-address.example"]);
     for (const host of ["next-address.example", "www.next-address.example", "tryblueprint.io"]) {
       expect(cleanArrivalSource({ referrerHost: host }, listed), host).toBeNull();
     }
-    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "next-address.example", listed)).toBeNull();
+    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "fullshift.us")).toBeNull();
+    expect(arrivalSourceFrom("", "https://fullshift.us/jobs", "next-address.example", listed)).toBeNull();
     expect(arrivalSourceFrom("", "https://next-address.example/jobs", "tryblueprint.io", listed)).toBeNull();
     // Unlisted, it is another website.
     expect(cleanArrivalSource({ referrerHost: "next-address.example" })).toEqual({ referrerHost: "next-address.example" });
@@ -81,9 +82,9 @@ describe("where a job or an application came from", () => {
   });
 
   it("carries ref and utm tags on links to Fullshift's own pages, and nowhere else", () => {
-    const origin = "https://tryblueprint.io", tags = { ref: "meetup", utmSource: "news", referrerHost: "news.example" };
-    expect(withArrivalTags("/contact/site-operator", origin, tags)).toBe("https://tryblueprint.io/contact/site-operator?ref=meetup&utm_source=news");
-    expect(withArrivalTags("/jobs#partner-application", origin, { ref: "x" })).toBe("https://tryblueprint.io/jobs?ref=x#partner-application");
+    const origin = "https://fullshift.us", tags = { ref: "meetup", utmSource: "news", referrerHost: "news.example" };
+    expect(withArrivalTags("/contact/site-operator", origin, tags)).toBe("https://fullshift.us/contact/site-operator?ref=meetup&utm_source=news");
+    expect(withArrivalTags("/jobs#partner-application", origin, { ref: "x" })).toBe("https://fullshift.us/jobs?ref=x#partner-application");
     expect(withArrivalTags("https://other.example/page", origin, tags)).toBe("https://other.example/page");
     expect(withArrivalTags("/api/job-outcomes/t", origin, tags)).toBe("/api/job-outcomes/t");
     expect(withArrivalTags("/?ref=own", origin, tags)).toBe("/?ref=own");

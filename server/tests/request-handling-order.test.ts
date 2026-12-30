@@ -70,7 +70,7 @@ beforeAll(async () => {
   vi.stubEnv("PORT", String(await freePort()));
   vi.stubEnv("RATE_LIMIT_MAX", "12");
   vi.stubEnv("BLUEPRINT_TRUST_PROXY_HOPS", "1");
-  vi.stubEnv("ALLOWED_ORIGINS", "https://tryblueprint.io");
+  vi.stubEnv("ALLOWED_ORIGINS", "https://fullshift.us");
   vi.stubEnv("PIPELINE_SYNC_TOKEN", SECRET);
   vi.stubEnv("BLUEPRINT_TASK_EVALUATION_LAUNCH_SUBMIT_SECRET", SECRET);
   vi.stubEnv("RESEND_WEBHOOK_SECRET", `whsec_${WEBHOOK_KEY}`);
@@ -190,7 +190,7 @@ describe("the order around the body", () => {
     const from = "10.1.1.1";
     for (let i = 0; i < 12; i += 1) expect((await post("/api/x", "{}", {}, from)).status).toBe(200);
     // Not JSON: a parser that ran first would answer 400 (and have read it all).
-    const refused = await post("/api/x", `{"a":"${"x".repeat(900_000)}`, { origin: "https://tryblueprint.io" }, from);
+    const refused = await post("/api/x", `{"a":"${"x".repeat(900_000)}`, { origin: "https://fullshift.us" }, from);
     expect(refused.status).toBe(429);
     expect(refused.headers.get("x-content-type-options")).toBe("nosniff");
     expect(refused.headers.get("content-security-policy")).toContain("default-src");

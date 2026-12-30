@@ -24,11 +24,10 @@ export const BRAND = {
    */
   mark: "twin",
   /**
-   * The one address the site calls its own: canonical URLs, the sitemap, links in emails. It stays here until a new
-   * address serves the site, because a link in an email has to open; `docs/runbooks/move-the-site-address.md` has the
-   * steps (the owner expects `https://fullshift.com`, 2026-12-14).
+   * Canonical URLs, the sitemap and links in emails use this origin. Keep both addresses working during a move.
+   * See `docs/runbooks/move-the-site-address.md` for the DNS, sign-in and deployment steps.
    */
-  origin: "https://tryblueprint.io",
+  origin: "https://fullshift.us",
   /**
    * Every host the site answers on. The API allows these as origins with credentials and the storage bucket's
    * `cors.json` lists them, so a host joins only once the owner holds its domain (the runbook's step 1).

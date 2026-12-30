@@ -55,7 +55,7 @@ describe("demand attribution", () => {
 
   it("falls back to the stored source page URL when explicit context fields are missing", () => {
     const attribution = getDemandAttributionFromContext({
-      sourcePageUrl: "https://tryblueprint.io/contact?city=austin&source=texas-robotics",
+      sourcePageUrl: "https://fullshift.us/contact?city=austin&source=texas-robotics",
       utm: {},
     });
 

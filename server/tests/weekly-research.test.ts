@@ -95,7 +95,7 @@ it("renders only escaped content, public artwork and labeled actions, with an in
   expect(html).toContain('href="https://example.test/#secret"');
   expect(html).toContain('href="https://example.test/suppress"');
   expect(html.match(/<img /g)).toHaveLength(3);
-  expect(html.match(/src="https:\/\/tryblueprint.io\/brand\/[\w./-]+"/g)).toHaveLength(3);
+  expect(html.match(/src="https:\/\/fullshift\.us\/brand\/[\w./-]+"/g)).toHaveLength(3);
   expect(html).toContain("alt=");
 });
 

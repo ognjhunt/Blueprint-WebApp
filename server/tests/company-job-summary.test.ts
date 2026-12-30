@@ -29,7 +29,7 @@ import { pdfLinks, pdfPageCount, pdfText, pdfTextLines } from "./helpers/pdfText
 // No store is read here: the file names come from the simulation module, which would otherwise start Firebase.
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ default: null, dbAdmin: null, authAdmin: null, storageAdmin: null }));
 
-const JOB_URL = "https://tryblueprint.io/jobs/capture-6f0c2a1e-3b7d-4c55-9e21-8a4d0b6c1f99";
+const JOB_URL = "https://fullshift.us/jobs/capture-6f0c2a1e-3b7d-4c55-9e21-8a4d0b6c1f99";
 const VIDEO_URL = "/api/company-media/jobs/job-1/video.mp4?capture=c1&viewer=v1&expires=1794000123&signature=abc";
 const DOWNLOAD_URL = "/api/company-media/jobs/job-1/simulation.zip?capture=c1&viewer=v1&expires=1794000123&signature=def";
 const VIEWER_URL = "/splat-viewer/index.html?content=%2Fapi%2Fwebsite-atlas-preview-views%2Fscene.ply";

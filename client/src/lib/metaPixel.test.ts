@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url":"https://tryblueprint.io/"}
+// @vitest-environment-options {"url":"https://fullshift.us/"}
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { saveChoices, declined } from "./measurementConsent";
 import { clearPixel, firePixel } from "./metaPixel";

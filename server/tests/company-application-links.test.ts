@@ -180,7 +180,7 @@ describe("the applicant's own page", () => {
     await early.decideAccessApplication({ id: ID, status: "approved", note: "internal", decidedBy: "owner" });
     const approved = (await view(token)).body;
     expect(approved).toMatchObject({ state: "approved", company: "Arm Co", decidedAtIso: record().decidedAtIso });
-    expect(approved.setUpUrl).toMatch(/^https:\/\/tryblueprint\.io\/signup\/business\?invitation=/);
+    expect(approved.setUpUrl).toMatch(/^https:\/\/fullshift\.us\/signup\/business\?invitation=/);
     expect(JSON.stringify(approved)).not.toContain("internal");
   });
 
@@ -197,11 +197,11 @@ describe("the applicant's own page", () => {
 describe("the receipt", () => {
   it("is its own kind of email, with the private link and nothing of a decision", async () => {
     const { applicationStatusEmail } = await import("../utils/applicationReceipt");
-    const email = applicationStatusEmail({ name: "Ada Lovelace" }, "https://tryblueprint.io/partners/application/t.s", "applied");
+    const email = applicationStatusEmail({ name: "Ada Lovelace" }, "https://fullshift.us/partners/application/t.s", "applied");
     expect(APPLICATION_STATUS_EMAIL_KIND).toBe("robot_team_application_status");
     expect(email.subject).toBe("Your request for access to jobs on Fullshift");
     expect(email.body).toContain("Hi Ada,");
-    expect(email.body).toContain("See where it stands:\nhttps://tryblueprint.io/partners/application/t.s");
+    expect(email.body).toContain("See where it stands:\nhttps://fullshift.us/partners/application/t.s");
     expect(email.body).not.toMatch(/approved|declined|pilot|\$\d/i);
   });
 });

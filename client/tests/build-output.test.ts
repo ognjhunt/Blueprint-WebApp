@@ -93,7 +93,7 @@ describe("build output", () => {
       const version = createHash("sha256").update(fs.readFileSync(distPath(file))).digest("hex").slice(0, 8);
       expect(home, file).toContain(`href="/${file}?v=${version}"`);
     }
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-21.png"');
+    expect(home).toContain('content="https://fullshift.us/brand/og-card-2026-12-21.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });
@@ -264,42 +264,42 @@ describe("build output", () => {
     const sitemap = fs.readFileSync(distPath("sitemap.xml"), "utf8");
 
     ["/", "/questions", "/jobs", "/post", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
-      expect(sitemap).toContain(`<loc>https://tryblueprint.io${route}</loc>`);
+      expect(sitemap).toContain(`<loc>https://fullshift.us${route}</loc>`);
     });
-    expect(sitemap).not.toContain("<loc>https://tryblueprint.io/companies</loc>");
+    expect(sitemap).not.toContain("<loc>https://fullshift.us/companies</loc>");
     expect((sitemap.match(/<loc>/g) || []).length).toBe(7);
     // How it works is part of the home page and /how-it-works redirects there (owner, 2026-11-23): a sitemap lists no redirect.
-    expect(sitemap).not.toContain("<loc>https://tryblueprint.io/how-it-works</loc>");
+    expect(sitemap).not.toContain("<loc>https://fullshift.us/how-it-works</loc>");
     // Refunds left the product copy (launch copy, 2026-11-20), and the page itself left with Terms 2026-11-21.1.
-    expect(sitemap).not.toContain("<loc>https://tryblueprint.io/refunds</loc>");
-    expect(sitemap).not.toContain("<loc>https://tryblueprint.io/jobs-we-support</loc>");
-    expect(sitemap).not.toContain("<loc>https://tryblueprint.io/about</loc>");
+    expect(sitemap).not.toContain("<loc>https://fullshift.us/refunds</loc>");
+    expect(sitemap).not.toContain("<loc>https://fullshift.us/jobs-we-support</loc>");
+    expect(sitemap).not.toContain("<loc>https://fullshift.us/about</loc>");
 
     [
-      "https://tryblueprint.io/product",
-      "https://tryblueprint.io/readiness",
-      "https://tryblueprint.io/world-models",
-      "https://tryblueprint.io/agents",
-      "https://tryblueprint.io/sample-deliverables",
-      "https://tryblueprint.io/launch-map",
-      "https://tryblueprint.io/updates",
-      "https://tryblueprint.io/careers",
-      "https://tryblueprint.io/help",
-      "https://tryblueprint.io/policy-shortlist",
-      "https://tryblueprint.io/robot-match",
-      "https://tryblueprint.io/policy-improvement-run",
-      "https://tryblueprint.io/post-training-data-package",
-      "https://tryblueprint.io/data-packages",
-      "<loc>https://tryblueprint.io/contact</loc>",
-      "<loc>https://tryblueprint.io/world-models/sw-chi-01/start</loc>",
-      "<loc>https://tryblueprint.io/world-models/sw-chi-01</loc>",
-      "<loc>https://tryblueprint.io/sites</loc>",
-      "<loc>https://tryblueprint.io/sites/siteworld-f5fd54898cfb</loc>",
-      "<loc>https://tryblueprint.io/partners/deployment</loc>",
-      "<loc>https://tryblueprint.io/partners/technology</loc>",
-      "<loc>https://tryblueprint.io/partners</loc>",
-      "<loc>https://tryblueprint.io/beta</loc>",
-      "<loc>https://tryblueprint.io/contact/site-operator</loc>",
+      "https://fullshift.us/product",
+      "https://fullshift.us/readiness",
+      "https://fullshift.us/world-models",
+      "https://fullshift.us/agents",
+      "https://fullshift.us/sample-deliverables",
+      "https://fullshift.us/launch-map",
+      "https://fullshift.us/updates",
+      "https://fullshift.us/careers",
+      "https://fullshift.us/help",
+      "https://fullshift.us/policy-shortlist",
+      "https://fullshift.us/robot-match",
+      "https://fullshift.us/policy-improvement-run",
+      "https://fullshift.us/post-training-data-package",
+      "https://fullshift.us/data-packages",
+      "<loc>https://fullshift.us/contact</loc>",
+      "<loc>https://fullshift.us/world-models/sw-chi-01/start</loc>",
+      "<loc>https://fullshift.us/world-models/sw-chi-01</loc>",
+      "<loc>https://fullshift.us/sites</loc>",
+      "<loc>https://fullshift.us/sites/siteworld-f5fd54898cfb</loc>",
+      "<loc>https://fullshift.us/partners/deployment</loc>",
+      "<loc>https://fullshift.us/partners/technology</loc>",
+      "<loc>https://fullshift.us/partners</loc>",
+      "<loc>https://fullshift.us/beta</loc>",
+      "<loc>https://fullshift.us/contact/site-operator</loc>",
     ].forEach((url) => {
       expect(sitemap).not.toContain(url);
     });
@@ -316,9 +316,9 @@ describe("build output", () => {
     expect(robots).toContain("Allow: /");
     expect(robots).toContain("Disallow: /world-models/*/workspace");
     expect(llms).toContain("## Public pages");
-    expect(llms).toContain("- [Check a job (sites)](https://tryblueprint.io/post)");
-    expect(llms).toContain("- [For robot providers (deployment companies): request access to jobs](https://tryblueprint.io/jobs)");
-    expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Fullshift approves each company before it sees jobs.");
+    expect(llms).toContain("- [Check a job (sites)](https://fullshift.us/post)");
+    expect(llms).toContain("- [For robot providers (deployment companies): request access to jobs](https://fullshift.us/jobs)");
+    expect(llms).toContain("Deployment companies request access at https://fullshift.us/jobs. Fullshift approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/Evidence boundary|Task Evaluation Run|Pipeline|abstention/);
     // The agent API and its section went on 2026-11-12: nothing in the published text points an agent at it.
@@ -334,7 +334,7 @@ describe("build output", () => {
       expect(text).not.toMatch(/required video|films one job|pilot offer|early trial|Tested it/i);
       expect(text).not.toMatch(/only the summary the site approved|never sees the video/);
     }
-    expect(llms).toContain("https://tryblueprint.io/questions");
+    expect(llms).toContain("https://fullshift.us/questions");
     // The home page's words (owner, 2026-11-12 ~19:15Z: the outcome, not "job packet"). No early trial is described (dropped 2026-11-14).
     expect(llms).toContain("Could a robot handle this task?");
     expect(llms).not.toMatch(/early trial|openly available robot software/i);
@@ -379,7 +379,7 @@ describe("build output", () => {
     expect(homeHtml).not.toContain("Join the robot-team beta");
     expect(homeHtml).not.toContain("/illustrations/task-evaluation/02-arm-evaluation.webp");
     expect(homeHtml).not.toContain("No pilot, no fee.");
-    expect(homeHtml).toContain('rel="canonical" href="https://tryblueprint.io/"');
+    expect(homeHtml).toContain('rel="canonical" href="https://fullshift.us/"');
     expect(homeHtml).toContain('type="application/ld+json"');
     expect(homeHtml).not.toContain("The site pays nothing");
     for (const file of ["index.html", "contact/robot-team/index.html", "post/index.html", "contact/site-operator/index.html"]) {
@@ -393,7 +393,7 @@ describe("build output", () => {
     for (const id of ["post-details", "start-location", "start-email"]) expect(siteHtml).not.toContain(`id="${id}"`);
     expect(siteHtml).not.toContain("Loading…");
     expect(siteHtml).toMatch(/<form [^>]*method="post"[^>]*aria-label="Check your job"/);
-    expect(siteHtml).toContain('rel="canonical" href="https://tryblueprint.io/post"');
+    expect(siteHtml).toContain('rel="canonical" href="https://fullshift.us/post"');
     expect(siteHtml).toContain('id="start-task"');
     expect(siteHtml).toContain(">Describe the job</label>");
     expect(siteHtml).toMatch(/<button type="button" class="dj-chip dj-chip-solid" disabled=""[^>]*>Check my job<\/button>/);
@@ -472,7 +472,7 @@ describe("build output", () => {
     // company here is approved; that section is static, so it is in the prerendered page.
     expect(html).toContain("Robot deployment companies that put robots to work at sites");
     expect(html).toContain("Not on Fullshift yet");
-    expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
+    expect(html).toContain('rel="canonical" href="https://fullshift.us/companies"');
     expect(html).toContain('class="minimal-site"');
     expect(html).not.toMatch(/\bpilot\b/i);
     expect(html).toContain('content="noindex, nofollow"');

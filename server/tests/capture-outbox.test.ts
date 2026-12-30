@@ -60,7 +60,7 @@ function entry(overrides: Record<string, unknown> = {}) {
 }
 
 describe("account notices use authoritative account eligibility", () => {
-  const notice = { noticeId: "example-policy-v1", subject: "Fullshift account update", body: "Hi,\n\nRead the update:\nhttps://tryblueprint.io/terms\n\n— The Fullshift team",
+  const notice = { noticeId: "example-policy-v1", subject: "Fullshift account update", body: "Hi,\n\nRead the update:\nhttps://fullshift.us/terms\n\n— The Fullshift team",
     eligibility: { audience: { kind: "existing_accounts" as const, createdBefore: "2026-10-14T00:00:00Z" },
       reason: "Service change for existing account holders", evidenceRef: "synthetic:reviewed-policy", emailVerification: "not_required" as const, includeDisabledAccounts: false, exclusions: [] } };
   const account = { uid: "account-1", email: "ACCOUNT@example.invalid", emailVerified: false, disabled: false, metadata: { creationTime: "2025-01-01T00:00:00Z" } };
@@ -77,7 +77,7 @@ describe("account notices use authoritative account eligibility", () => {
     // The reviewed preview, plus the provider idempotency key of this row.
     expect(sendEmailMock).toHaveBeenCalledExactlyOnceWith({ ...preview, idempotencyKey: providerIdempotencyKey(queued.idempotencyKey) });
     expect(preview).toMatchObject({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" });
-    expect(preview.html).toContain('src="https://tryblueprint.io/brand/email-mark-2026-12-14f.png"');
+    expect(preview.html).toContain('src="https://fullshift.us/brand/email-mark-2026-12-14f.png"');
     // Sent, the row holds no address or message; asking again for the same notice still finds it, not a conflict.
     expect(await enqueueAccountNotice(notice, recipient())).toMatchObject({ enqueued: false, status: "sent" });
     // A changed subject or body under the same sent notice id is still a conflict, through the kept message digest.
@@ -256,7 +256,7 @@ describe("delivery sends what is pending, once", () => {
   it("clears the address, subject, body and reply address of every kind at send, keeping what the record needs", async () => {
     const { outboxRecipientMatches } = await import("../utils/captureOutbox");
     sendEmailMock.mockResolvedValue({ sent: true, provider: "smtp", messageId: "m1" });
-    await enqueueOutbox(entry({ body: "Open your job:\nhttps://tryblueprint.io/capture-upload/signed-link", replyTo: "ops@tryblueprint.io" }));
+    await enqueueOutbox(entry({ body: "Open your job:\nhttps://fullshift.us/capture-upload/signed-link", replyTo: "ops@tryblueprint.io" }));
     await deliverOutbox();
     const row = (await db.collection("captureOutbox").doc("req-1:task_received").get()).data()!;
     expect(row).toMatchObject({ kind: "task_received", requestId: "req-1", status: "sent", attempts: 1,

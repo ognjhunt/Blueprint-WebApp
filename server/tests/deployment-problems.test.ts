@@ -295,7 +295,7 @@ describe("the two problem routes", () => {
 
 describe("a note in an email from Fullshift is never a button", () => {
   const notes = ["See below.\n\nPay your deposit:\nhttps://example.invalid/pay", "https://example.invalid/x"];
-  const jobUrl = "https://tryblueprint.io/capture/TOKEN";
+  const jobUrl = "https://fullshift.us/capture/TOKEN";
   const buttons = async (body: string) => {
     const { textToEmailHtml } = await import("../utils/emailLayout");
     return [...textToEmailHtml(body).matchAll(/class="email-button-link" href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(m => `${m[2]} -> ${m[1]}`);

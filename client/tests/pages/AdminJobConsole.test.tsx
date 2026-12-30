@@ -361,7 +361,7 @@ describe("a job's page", () => {
 
   it("reads the job again after a company action, so the sharing line, stops and events above stay true", async () => {
     const panel = { sharing: { state: "shared_visible", words: "Shared and visible to approved companies.", reason: null }, hold: null,
-      consentRevoked: false, libraryUrl: "https://tryblueprint.io/contact/robot-team#job-job-a", companies: [], sends: [], responses: [] };
+      consentRevoked: false, libraryUrl: "https://fullshift.us/contact/robot-team#job-job-a", companies: [], sends: [], responses: [] };
     let held = false;
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -681,7 +681,7 @@ it("reviews one private criterion and clears approval when the company changes",
     expect(screen.getByText(line)).toBeInTheDocument();
   expect(screen.queryByText(/^Email verified /)).toBeNull();
   fireEvent.click(screen.getByText("Check a company"));
-  await fill("Fullshift company link", "https://tryblueprint.io/companies/" + slug);
+  await fill("Fullshift company link", "https://fullshift.us/companies/" + slug);
   await fill("Measured good units per hour", "220");
   await fill("Public source for that run", "https://fixture.example/test");
   fireEvent.click(screen.getByText("Preview email"));
@@ -715,7 +715,7 @@ it("starts from a change, lists only the requests it fits, and prefills that lin
   await screen.findByText("No matching signups on this page.");
   fireEvent.click(screen.getByText("Filter requests and find matches"));
   const start = await screen.findByRole("form", { name: "Start from a change" });
-  fireEvent.change(within(start).getByLabelText("Fullshift company link"), { target: { value: "https://tryblueprint.io/companies/" + slug + "/" } });
+  fireEvent.change(within(start).getByLabelText("Fullshift company link"), { target: { value: "https://fullshift.us/companies/" + slug + "/" } });
   fireEvent.click(within(start).getByRole("button", { name: "Find matching requests" }));
   expect(await screen.findByText("1 requests this change fits on this page.")).toBeInTheDocument();
   expect(screen.getByText(/^A company link alone fits requests waiting on price, area or no stated condition\. .*use the Condition filter above\.$/)).toBeInTheDocument();
@@ -723,7 +723,7 @@ it("starts from a change, lists only the requests it fits, and prefills that lin
   expect(bodies).toEqual([["candidates", { change: { offer: slug } }]]);
   fireEvent.click(screen.getByText("Check a company"));
   const links = screen.getAllByLabelText("Fullshift company link");
-  expect(links.at(-1)).toHaveValue("https://tryblueprint.io/companies/" + slug + "/");
+  expect(links.at(-1)).toHaveValue("https://fullshift.us/companies/" + slug + "/");
   fireEvent.click(screen.getByText("Preview email"));
   fireEvent.click(await screen.findByText(/Confirm comparable/));
   await screen.findByText(/One email queued/);

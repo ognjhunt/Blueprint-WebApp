@@ -9,7 +9,7 @@ import { ACCEPT_OFFER_PRESS, ACCEPT_PRESS, EITHER_PRESS } from "../utils/siteAcc
 import { companyAnswersDigestCopy } from "../utils/taskLifecycleNotifications";
 import { applicationReminderCopy } from "../utils/siteApplicationReminders";
 
-const URL = "https://tryblueprint.io/capture-upload/token#responses";
+const URL = "https://fullshift.us/capture-upload/token#responses";
 const applied = (name: string | null, offer: boolean) => ({ state: "interested" as const, introductionOffered: true, questionOnPage: false,
   ...(name ? { name } : {}), ...(offer ? { offer: true } : {}) });
 

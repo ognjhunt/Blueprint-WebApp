@@ -18,7 +18,7 @@ describe("llms.txt says what the pages say", () => {
     expect(text).toContain("request a Fullshift review");
     expect(text).toContain("The earlier marketplace is separate.");
     expect(text).not.toMatch(/\bPost a job\b|Fullshift posts jobs/);
-    expect(text).not.toContain("](https://tryblueprint.io/companies)");
+    expect(text).not.toContain("](https://fullshift.us/companies)");
   });
 
   // Two runs of an agent task documented /jobs.json query handling the route does not do. The route reads its query only

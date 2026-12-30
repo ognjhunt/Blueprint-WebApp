@@ -199,4 +199,4 @@ Disallow: /app/
 Disallow: /ops/
 Disallow: /internal/
 
-Sitemap: https://tryblueprint.io/sitemap.xml
+Sitemap: https://fullshift.us/sitemap.xml

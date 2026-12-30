@@ -40,10 +40,10 @@ describe("your application", () => {
 
   it("says approved, with a fresh set-up link and a way to sign in", async () => {
     answer(200, { state: "approved", company: "Arm Co", decidedAtIso: "2026-12-02T12:00:00.000Z",
-      setUpUrl: "https://tryblueprint.io/signup/business?invitation=fresh" });
+      setUpUrl: "https://fullshift.us/signup/business?invitation=fresh" });
     render(<CompanyApplicationStatus />);
     expect(await screen.findByText("Approved: set up your account.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Set up your account" })).toHaveAttribute("href", "https://tryblueprint.io/signup/business?invitation=fresh");
+    expect(screen.getByRole("link", { name: "Set up your account" })).toHaveAttribute("href", "https://fullshift.us/signup/business?invitation=fresh");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
   });
 

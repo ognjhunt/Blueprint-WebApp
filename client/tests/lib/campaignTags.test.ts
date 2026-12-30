@@ -9,8 +9,8 @@ describe("Meta link to public job check", () => {
     window.history.replaceState({}, "", "/" + query);
     rememberArrivalSource(false);
     const arrival = arrivalSourceFrom(query, "", "tryblueprint.io");
-    const link = withArrivalTags("/post", "https://tryblueprint.io", arrival);
-    expect(link).toBe("https://tryblueprint.io/post" + query.split("&utm_content")[0]);
+    const link = withArrivalTags("/post", "https://fullshift.us", arrival);
+    expect(link).toBe("https://fullshift.us/post" + query.split("&utm_content")[0]);
     expect(getCampaignTags()).toEqual({ source:"ig", medium:"paid_social", campaign:"warehouse_1", ad:"123456789012345678", adset:"909090" });
   });
   it("does not import stale arrival tags or convert bad input into a slug", () => {

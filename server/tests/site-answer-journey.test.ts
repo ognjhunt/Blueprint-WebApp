@@ -188,7 +188,7 @@ async function startJob(task?: string, descriptionOnly = false) {
   const response = await fetch(`${base}/api/inbound-request`, { method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.${(sequence % 250) + 1}` },
     body: JSON.stringify({ ...siteCaptureStartSubmission({ requestId: jobId, retryToken: `r${jobId}`.padEnd(64, "x"),
-      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${jobId}@example.test`,
+      sourcePageUrl: "https://fullshift.us/contact/site-operator", email: `${jobId}@example.test`,
       task: task ?? "", withoutTaskConfirmation: !task, keepPrivate: !descriptionOnly }),
       ...(descriptionOnly ? { hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
         descriptionAuthority: { granted: true, statementVersion: "2026-11-12.v5" } } : {}) }) });

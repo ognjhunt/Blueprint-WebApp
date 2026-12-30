@@ -161,7 +161,7 @@ test("a visit to the check page with nothing to show opens the home page; a link
     await expect(page).toHaveURL(url => url.pathname + url.search === "/?utm_source=newsletter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(home);
     await expect(page.locator(".hero-box textarea")).toBeEditable();
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://fullshift.us/");
   }
   await page.goto("/post?job=Fold+towels");
   await expect(page.getByRole("form", { name: "Check your job" })).toBeVisible();
@@ -229,7 +229,7 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await expect(page.locator("main .bare-button")).toHaveCount(1);
   await expect(page.locator("main").getByRole("link", { name: "Check my job" })).toHaveAttribute("href", "/post");
   await expect(page.locator("main")).not.toContainText("$2,500");
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/questions");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://fullshift.us/questions");
 });
 
 test("Request access centers the heading and form, keeping the heading visible on short screens", async ({ page }) => {

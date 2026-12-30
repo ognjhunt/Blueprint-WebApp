@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const LINE = "This link opens your job without a password, so please don't forward it.";
-const URL = "https://tryblueprint.io/capture-upload/owner-token.signed";
+const URL = "https://fullshift.us/capture-upload/owner-token.signed";
 const ID = "req-private-line";
 const once = (body: string) => body.split(LINE).length - 1;
 

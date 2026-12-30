@@ -22,7 +22,7 @@ on:
       base_url:
         description: "Base URL to probe"
         required: false
-        default: "https://tryblueprint.io"
+        default: "https://fullshift.us"
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
 
       - name: Probe /health, /version.json, /health/worker and the control-plane host
         env:
-          UPTIME_BASE_URL: ${{ github.event.inputs.base_url || 'https://tryblueprint.io' }}
+          UPTIME_BASE_URL: ${{ github.event.inputs.base_url || 'https://fullshift.us' }}
           UPTIME_CONTROL_PLANE_HEALTH_URL: https://paperclip.tryblueprint.io/api/live-pipeline/operator/v1/healthz
           UPTIME_RETRY_DELAY_MS: "20000"
           UPTIME_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

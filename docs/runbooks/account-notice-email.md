@@ -5,8 +5,8 @@ Account/service notices, including Terms and policy updates, use the production
 transport. From is `Fullshift <hello@tryblueprint.io>`; Reply-To is
 `hello@tryblueprint.io`, whose existing Google mailbox route stays in place.
 The body uses the current styled wrapper, the drawn Fullshift wordmark as an image
-(`https://tryblueprint.io/brand/email-wordmark.png`, alt "Fullshift"),
-`https://tryblueprint.io/brand/email-mark.png`, and company footer.
+(`https://fullshift.us/brand/email-wordmark.png`, alt "Fullshift"),
+`https://fullshift.us/brand/email-mark.png`, and company footer.
 Personal founder outreach retains its existing `nijel@tryblueprint.io` path.
 
 ## Prepare and review
@@ -20,7 +20,7 @@ no send authority and is not approved legal wording:
 {
   "noticeId": "example-account-update-v1",
   "subject": "An update to your Fullshift account",
-  "body": "Hi,\n\nThis is a local preview of an account notice.\n\nRead the update:\nhttps://tryblueprint.io/terms\n\n— The Fullshift team",
+  "body": "Hi,\n\nThis is a local preview of an account notice.\n\nRead the update:\nhttps://fullshift.us/terms\n\n— The Fullshift team",
   "eligibility": {
     "audience": {
       "kind": "existing_accounts",

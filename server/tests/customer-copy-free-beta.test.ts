@@ -71,7 +71,7 @@ describe("site lifecycle notices", () => {
           requestId: "req-1",
           milestone,
           to: "owner@example.test",
-          captureUrl: "https://tryblueprint.io/capture-upload/tok",
+          captureUrl: "https://fullshift.us/capture-upload/tok",
           ...(milestone === "company_answered" ? { companyAnswerState: "needs_something" as const } : {}),
         });
         expectClean(`${milestone} (${detail ?? "no detail"})`, `${notice.subject}\n${notice.body}`, SITE_EMAIL);

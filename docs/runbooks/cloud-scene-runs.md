@@ -33,6 +33,8 @@ box and choose **Add cloud environment**.
   domains:
 
   ```
+  fullshift.us
+  www.fullshift.us
   tryblueprint.io
   *.tryblueprint.io
   blueprint-webapp.onrender.com
@@ -140,7 +142,7 @@ door() { python3 "$BLUEPRINT_PIPELINE_ROOT/scripts/operator_door.py" "$@"; }
 ```
 
 Doctor must show no FAIL. It checks the toolchains, the Pipeline imports,
-ffmpeg, that headless Chromium loads a real `https://tryblueprint.io` page
+ffmpeg, that headless Chromium loads a real `https://fullshift.us` page
 (proof the browser trusts the egress proxy), the site and host, the door token
 and its scopes, the service account and a Firestore read, the ops allowlist and
 `gh`. Each FAIL line names its fix.

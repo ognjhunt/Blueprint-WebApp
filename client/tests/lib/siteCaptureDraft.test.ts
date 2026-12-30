@@ -131,7 +131,7 @@ it("keeps a submission of a 10,000-character description in paragraphs, with quo
       email: row.draft.email, roleTitle: "Site operator", buyerType: "site_operator", accountSignup: false, acceptedTerms: true,
       siteName: row.draft.location, siteLocation: row.draft.location, taskStatement: task.trim(), taskDescription: task.trim(),
       successCriteria: { successDefinition: "x".repeat(1000) }, captureRegion: row.draft.region, descriptionOnly: true,
-      context: { sourcePageUrl: `https://tryblueprint.io/contact/site-operator?${"q".repeat(300)}` } });
+      context: { sourcePageUrl: `https://fullshift.us/contact/site-operator?${"q".repeat(300)}` } });
     const waiting = { ...row, pending: { endpoint: "/api/inbound-request" as const, acknowledged: false, body } };
     expect(siteCaptureRecoveryFits(waiting)).toBe(true);
     expect(writeSiteCaptureRecovery(key, waiting)).toBe(true);
