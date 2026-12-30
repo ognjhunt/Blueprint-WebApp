@@ -33,8 +33,8 @@
  * address (2026-12-14: returning visitors kept the old icon). The version follows the content, so the address changes
  * exactly when the picture does. scripts/brand/icon-addresses.test.ts checks it.
  *
- * The emails' images under older names (`email-mark.png`, `email-wordmark-<older date>.png` ...) are left as they are:
- * emails already sent point at them, and they show the name those emails were sent under.
+ * The three image pairs from before Fullshift keep their URLs and layout sizes. A fresh request for one of them
+ * should show the current logo, just as a fresh request for an older share card does.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -186,8 +186,23 @@ try {
   const high = 2 * EMAIL_LOGO_HEIGHT;
   const wide = 2 * EMAIL_WORDMARK_WIDTH;
   const unit = high / (MARK_BOX + 2);
-  writeFileSync(out(BRAND.emailMarkPath.slice(1)), await render(lockupWindow(-1, MARK_BOX + 2), high, high));
-  writeFileSync(out(BRAND.emailWordmarkPath.slice(1)), await render(lockupWindow(MARK_BOX + 1, wide / unit), wide, high));
+  const mark = lockupWindow(-1, MARK_BOX + 2);
+  const wordmark = lockupWindow(MARK_BOX + 1, wide / unit);
+  const currentMark = await render(mark, high, high);
+  writeFileSync(out(BRAND.emailMarkPath.slice(1)), currentMark);
+  writeFileSync(out(BRAND.emailWordmarkPath.slice(1)), await render(wordmark, wide, high));
+
+  // Old messages specify both dimensions. Keep the symbol and text at the same scale and put any extra white
+  // space after the name. SVG's default aspect ratio also keeps a longer name inside a narrower box.
+  for (const [suffix, size, width, height] of [
+    ["", 140, 368, 70],
+    ["-2026-12-14", 72, 254, 72],
+    ["-2026-12-14b", 72, 254, 72],
+  ]) {
+    const windowWidth = Math.max(wide / unit, width * (MARK_BOX + 2) / height);
+    writeFileSync(out(`brand/email-mark${suffix}.png`), size === high ? currentMark : await render(mark, size, size));
+    writeFileSync(out(`brand/email-wordmark${suffix}.png`), await render(lockupWindow(MARK_BOX + 1, windowWidth), width, height));
+  }
 
   const card = await render(cardHtml, 1200, 630, { html: true });
   for (const file of [BRAND.shareImagePath.slice(1), ...OLDER_CARDS]) writeFileSync(out(file), card);

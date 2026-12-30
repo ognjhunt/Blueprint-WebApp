@@ -149,6 +149,7 @@ Where: a checkout of this repository, then GitHub, then the normal CI-gated depl
    ```
    node scripts/brand/move-origin.mjs --to https://fullshift.us --check
    node scripts/brand/move-origin.mjs --to https://fullshift.us --write
+   node scripts/brand/set-brand.mjs --redate
    npm run check
    ```
 
@@ -159,6 +160,9 @@ Where: a checkout of this repository, then GitHub, then the normal CI-gated depl
    `scripts/ops/uptime-probe.mjs`, `scripts/release/render-rollback.mjs`), the env examples, the
    runbooks and the tests that pin links. It leaves every email address, `paperclip.tryblueprint.io`, `BRAND.hosts`,
    contract schema ids, the Terms and Privacy pages, and dated records.
+   The third command redraws the address printed on the preview card. It gives the preview and email images
+   fresh URLs and keeps old image links working. Include the generated images in the commit. Open the new card
+   and check the host printed on it, then repeat that check on the live homepage's `og:image` after deployment.
 2. Run the tests (`npx vitest run`), open a pull request, merge it, and let the deploy run.
 
 How to tell it worked: the deploy's "Live /version.json reports the exact requested SHA" step passes (it now polls

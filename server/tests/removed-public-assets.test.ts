@@ -8,6 +8,7 @@ import { fileURLToPath } from "url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { isRemovedPublicAsset, redirectRemovedPublicAssets } from "../utils/removedPublicAssets";
+import { registerLegacyPublicRedirects } from "../utils/legacyPublicRedirects";
 import { serveStatic } from "../vite";
 
 let root = "";
@@ -20,11 +21,12 @@ beforeAll(async () => {
   await fs.mkdir(path.join(root, "brand"), { recursive: true });
   await fs.mkdir(path.join(root, "illustrations"), { recursive: true });
   await fs.writeFile(path.join(root, "index.html"), "home shell", "utf8");
-  await fs.writeFile(path.join(root, "proof", "blueprint-proof-reel.mp4"), "reel", "utf8");
+  await fs.writeFile(path.join(root, "proof", "fullshift-proof-reel.mp4"), "reel", "utf8");
   await fs.writeFile(path.join(root, "brand", "wordmark.svg"), "<svg/>", "utf8");
   await fs.writeFile(path.join(root, "illustrations", "site-package-diagram.svg"), "<svg/>", "utf8");
 
   const app = express();
+  registerLegacyPublicRedirects(app);
   redirectRemovedPublicAssets(app);
   serveStatic(app, root, { routePatterns: ["/"] });
   server = http.createServer(app);
@@ -56,8 +58,19 @@ describe("removed public assets", () => {
     expect(response.headers.get("location")).toBe("/");
   });
 
+  it.each(["GET", "HEAD"])("keeps old reel links working on %s", async (method) => {
+    const url = `${baseUrl}/proof/blueprint-proof-reel.mp4?ref=source%2Fexternal`;
+    const old = await fetch(url, { method, redirect: "manual" });
+    expect(old.status).toBe(301);
+    expect(old.headers.get("location")).toBe("/proof/fullshift-proof-reel.mp4?ref=source%2Fexternal");
+    const current = await fetch(url, { method });
+    expect(current.status).toBe(200);
+    expect(current.headers.get("content-type")).toContain("video/mp4");
+    expect(await current.text()).toBe(method === "HEAD" ? "" : "reel");
+  });
+
   it.each([
-    "/proof/blueprint-proof-reel.mp4",
+    "/proof/fullshift-proof-reel.mp4",
     "/brand/wordmark.svg",
     "/illustrations/site-package-diagram.svg",
   ])("still serves the kept asset %s", async (assetPath) => {

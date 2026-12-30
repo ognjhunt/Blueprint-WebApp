@@ -88,7 +88,7 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-21.png", "brand/og-card-2026-12-14f.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-29.png", "brand/og-card-2026-12-14f.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
@@ -97,7 +97,7 @@ describe("build output", () => {
       const version = createHash("sha256").update(fs.readFileSync(distPath(file))).digest("hex").slice(0, 8);
       expect(home, file).toContain(`href="/${file}?v=${version}"`);
     }
-    expect(home).toContain('content="https://fullshift.us/brand/og-card-2026-12-21.png"');
+    expect(home).toContain('content="https://fullshift.us/brand/og-card-2026-12-29.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });
@@ -247,7 +247,28 @@ describe("build output", () => {
 
   });
 
+  it("publishes the current card at old preview URLs and preserves old email layouts", () => {
+    const brandFile = (name: string) => fs.readFileSync(distPath("brand", name));
+    const card = brandFile(path.basename(BRAND.shareImagePath));
+    const previews = fs.readdirSync(distPath("brand")).filter(file => /^og-(?:card-.+|default)\.png$/.test(file));
+    expect(previews).toContain("og-default.png");
+    for (const file of previews) expect(brandFile(file).equals(card), file).toBe(true);
+
+    const size = (name: string) => {
+      const png = brandFile(name);
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    expect(size("email-mark.png")).toEqual([140, 140]);
+    expect(size("email-wordmark.png")).toEqual([368, 70]);
+    const mark = brandFile(path.basename(BRAND.emailMarkPath));
+    for (const suffix of ["2026-12-14", "2026-12-14b"]) {
+      expect(brandFile(`email-mark-${suffix}.png`).equals(mark)).toBe(true);
+      expect(size(`email-wordmark-${suffix}.png`)).toEqual([254, 72]);
+    }
+  });
+
   it("keeps raw sample and proof assets reachable without making them primary pages", () => {
+    expect(fs.existsSync(distPath("proof/blueprint-proof-reel.mp4"))).toBe(false);
     [
       "samples/sample-site-package-manifest.json",
       "samples/sample-rights-sheet.md",
@@ -256,7 +277,7 @@ describe("build output", () => {
       "illustrations/site-package-diagram.svg",
       "illustrations/hosted-evaluation-loop.svg",
       "illustrations/export-bundle-diagram.svg",
-      "proof/blueprint-proof-reel.mp4",
+      "proof/fullshift-proof-reel.mp4",
       "illustrations/sw-chi-01-runtime-proof.svg",
       "illustrations/sw-chi-01-buyer-review.svg",
     ].forEach((file) => {

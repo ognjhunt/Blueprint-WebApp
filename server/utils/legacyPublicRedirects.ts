@@ -31,6 +31,7 @@ export function registerLegacyPublicRedirects(app: Express): void {
     to: string | ((req: Request) => string);
   }> = [
     ...Object.entries(minimalMarketingRedirects).map(([from, to]) => ({ from, to })),
+    { from: "/proof/blueprint-proof-reel.mp4", to: "/proof/fullshift-proof-reel.mp4" },
     { from: "/contact", to: (req) => ["robot_team", "robot-team"].includes(String(req.query.persona || req.query.buyerType || "")) ? "/contact/robot-team" : "/post" },
   ];
 
