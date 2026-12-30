@@ -177,7 +177,7 @@ router.post("/invitation", applyLimiter, async (req: Request, res: Response) => 
     logger.warn({ error }, "Could not queue a fresh robot-team invitation");
     return res.status(503).json({ error: "The link could not be sent. Try again shortly.", code: "invitation_request_unavailable" });
   }
-  return res.status(202).json({ ok: true, message: "If that address is approved, check its inbox for your invitation. If it does not arrive, contact hello@tryblueprint.io." });
+  return res.status(202).json({ ok: true, message: "If that address is approved, check its inbox for your invitation. If it does not arrive, contact hello@fullshift.us." });
 });
 
 /**

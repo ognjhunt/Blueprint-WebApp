@@ -7,7 +7,7 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilo
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { hasMoney } from "../../client/src/lib/jobMoney";
 import { goalValues } from "../../client/src/lib/jobAdvice";
-import { CITY_MAX, cleanCity, validCity, DESTINATION_PERMISSION, PROGRESS_VERSION, ROUNDUP_VERSION, WAITLIST_VERSION, UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
+import { CITY_MAX, cleanCity, validCity, DESTINATION_PERMISSIONS, PROGRESS_VERSION, ROUNDUP_VERSION, WAITLIST_VERSION, UPDATE_VERSION, WAITLIST_VERSIONS } from "../../client/src/lib/taskUpdates";
 import { FIRST_ROBOT_VERSION, outside } from "../../client/src/lib/firstRobot";
 import { robotWork } from "./managedOffice";
 
@@ -80,7 +80,7 @@ function fields(task: Words, answer: Words) {
 const destination = (line: Words, contact: Words) => z.strictObject({
   name: line(100), contact: contact(120), address: line(300), hours: line(200), spot: line(300),
   doorInches: z.number().finite().positive().max(500).optional(), power: z.boolean().optional(), internet: z.boolean().optional(),
-  permission: z.literal(DESTINATION_PERMISSION),
+  permission: z.enum(DESTINATION_PERMISSIONS),
 });
 const singleLine = (max: number) => z.string().trim().min(1).max(max).refine(s => !/[\p{Cc}\u2028\u2029]/u.test(s));
 const reachable: Words = max => singleLine(max).refine(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) || s.replace(/\D/g, "").length >= 7);

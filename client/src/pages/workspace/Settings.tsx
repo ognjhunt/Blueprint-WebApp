@@ -80,7 +80,7 @@ function WorkspaceSettings() {
           />
         </Field>
         <Field label={robot ? "Company" : "Business name"}
-          hint={robot ? "This is the name sites see. To change it, write to hello@tryblueprint.io." : undefined}>
+          hint={robot ? "This is the name sites see. To change it, write to hello@fullshift.us." : undefined}>
           <input
             name="organization"
             autoComplete="organization"

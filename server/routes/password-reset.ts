@@ -31,7 +31,7 @@ async function sendResetLink(email: string): Promise<void> {
       url: `${BRAND.origin}/sign-in`, handleCodeInApp: false,
     });
     const result = await sendEmail({ to: email, ...passwordResetEmail(link),
-      fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support });
+      fromEmail: COMPANY.contacts.hello, fromName: BRAND.name, replyTo: COMPANY.contacts.support });
     if (!result.sent) throw new Error("password_reset_delivery_unconfirmed");
   } catch (error) {
     // Neither an account's existence nor its one-time reset credential belongs

@@ -77,7 +77,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   "auth/popup-closed-by-user": "The Google window closed before signing in.",
   "auth/cancelled-popup-request": "The Google window closed before signing in.",
   "auth/popup-blocked": "Your browser blocked the Google window. Allow pop-ups for this site and try again.",
-  "auth/user-disabled": "This account is disabled. Write to hello@tryblueprint.io and we will help.",
+  "auth/user-disabled": "This account is disabled. Write to hello@fullshift.us and we will help.",
   "auth/requires-recent-login": "For your security, sign in again and retry.",
   "auth/expired-action-code": "That verification link has expired. We can send a new one.",
   "auth/invalid-action-code": "That verification link has already been used or is not valid.",

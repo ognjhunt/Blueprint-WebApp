@@ -26,9 +26,9 @@ import { EMAIL_LOGO_HEIGHT, EMAIL_WORDMARK_WIDTH } from "../../client/src/compon
 
 /** Reply-capable identity for customer job notices and correspondence. */
 export const CUSTOMER_JOB_EMAIL_IDENTITY = Object.freeze({
-  fromEmail: COMPANY.emails.hello,
+  fromEmail: COMPANY.contacts.hello,
   fromName: BRAND.name,
-  replyTo: COMPANY.emails.hello,
+  replyTo: COMPANY.contacts.hello,
 });
 
 export const EMAIL_SIGN_OFF = `— The ${BRAND.name} team`;
@@ -184,7 +184,7 @@ export function renderBrandedEmailHtml(params: {
   unsubscribeUrl?: string | null;
 }): string {
   const footerNote = params.footerNote
-    ?? `Questions? Reply to this email or write to ${COMPANY.emails.hello}.`;
+    ?? `Questions? Reply to this email or write to ${COMPANY.contacts.hello}.`;
   const unsubscribe = params.unsubscribeUrl
     ? `<br /><a class="email-muted" href="${escapeHtml(params.unsubscribeUrl)}" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a>`
     : "";

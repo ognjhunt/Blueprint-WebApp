@@ -189,7 +189,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     <CompanyTermsPrompt user={currentUser} onAccepted={() => setRetry(retry + 1)} /></section>;
   if (state === "error") return <section aria-label={BROWSE_JOBS_LABEL}><div role="alert"><p>Jobs could not be loaded.</p>
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button>
-    <p><a href="mailto:hello@tryblueprint.io">Email us about a job or your application</a></p></div></section>;
+    <p><a href="mailto:hello@fullshift.us">Email us about a job or your application</a></p></div></section>;
   // Anything other than an explicit "allowed" is the early-access page.
   const gated = state === "ready" && access !== null && !access.allowed;
   if (gated) return <RobotTeamEarlyAccess access={access} email={currentUser?.email ?? null} onVerified={() => setRetry(value => value + 1)} />;

@@ -641,7 +641,7 @@ router.post("/:token/recording-consent", async (req: Request, res: Response) => 
     if (outcome === "internal_test_job") return res.status(409).json({ code: "internal_test_job" });
     if (outcome === "missing") return res.status(404).json({ error: "We can't find a job for this link." });
     if (outcome === "outside_region") return res.status(409).json({ code: "capture_region_unapproved", error: CAPTURE_REGION_UNAPPROVED_DETAIL });
-    if (outcome === "held") return res.status(409).json({ error: "We can't take recording permission on this job. Email hello@tryblueprint.io with your job link." });
+    if (outcome === "held") return res.status(409).json({ error: "We can't take recording permission on this job. Email hello@fullshift.us with your job link." });
     // `granted` (a first grant), `upgraded` (v4 replaced an older grant, kept in `consent_attestation_earlier`) or `existing`.
     return res.json({ ok: true, outcome });
   } catch (error) {
@@ -746,7 +746,7 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
     const rights = await loadWebsiteCaptureRights(payload.requestId);
     if (!rights.derived_scene_generation_allowed) return res.status(409).json({ state: "held",
       processingRetryAvailable: false, code: "capture_processing_not_authorized",
-      error: "Your video is saved, but we can't use it until its recording permission is confirmed. Email hello@tryblueprint.io if this doesn't change." });
+      error: "Your video is saved, but we can't use it until its recording permission is confirmed. Email hello@fullshift.us if this doesn't change." });
     let stored = await loadBrowserStoredUpload(payload.captureId);
     const pending = stored ? null : await loadBrowserPending(payload.captureId);
     if (!stored && !pending) stored = await adoptUnjournaledUpload(payload);
@@ -758,7 +758,7 @@ router.post("/:token/processing-retry", async (req: Request, res: Response) => {
     const manifest = stored?.manifest_json ?? (pending ? await verifiedPendingManifest(pending) : null);
     if (!manifest || !originalManifestConsent(manifest)) return res.status(409).json({ state: "held",
       code: "capture_processing_not_authorized", processingRetryAvailable: false,
-      error: "Your video is saved, but we can't use it until its recording permission is confirmed. Email hello@tryblueprint.io if this doesn't change." });
+      error: "Your video is saved, but we can't use it until its recording permission is confirmed. Email hello@fullshift.us if this doesn't change." });
     if (pending?.state === "published" && !(await verifiedPendingMarker(pending))) {
       return res.status(409).json({ state: "held", captureReceived: true, processingRetryAvailable: false,
         code: "capture_handoff_unverified",
@@ -1217,7 +1217,7 @@ router.put(
       await locals.settleUpload?.(false);
       if (error instanceof Error && error.message === "capture_part_conflict") {
         return res.status(409).json({ code: "capture_part_conflict", retryAllowed: false,
-          error: "This recording differs from the upload already saved. Use the original video to resume. If you no longer have the original recording, contact hello@tryblueprint.io with your job link for help." });
+          error: "This recording differs from the upload already saved. Use the original video to resume. If you no longer have the original recording, contact hello@fullshift.us with your job link for help." });
       }
       logger.error(
         { error, captureId: payload.captureId, index },

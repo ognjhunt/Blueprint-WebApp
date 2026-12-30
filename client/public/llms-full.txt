@@ -17,7 +17,7 @@ The earlier marketplace is separate. Jobs posted earlier have public pages at fu
 - [Privacy](https://fullshift.us/privacy)
 - [Terms](https://fullshift.us/terms)
 
-Deployment companies request access at https://fullshift.us/jobs. Fullshift approves each company before it sees jobs. Contact: hello@tryblueprint.io.
+Deployment companies request access at https://fullshift.us/jobs. Fullshift approves each company before it sees jobs. Contact: hello@fullshift.us.
 
 ## For AI agents
 

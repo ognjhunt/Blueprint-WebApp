@@ -178,7 +178,7 @@ describe("beta abuse caps", () => {
     expect(docs("durableDailyCaps/intake_ip").length).toBe(8);
     const refusal = intakeRefusal(closed as never);
     expect(refusal).toMatchObject({ status: 429, code: "intake_global_daily_limit" });
-    expect(refusal.message).toBe("We are not taking new jobs just now. Please try again later, or email hello@tryblueprint.io.");
+    expect(refusal.message).toBe("We are not taking new jobs just now. Please try again later, or email hello@fullshift.us.");
   });
 
   it("groups the addresses one mailbox receives", () => {
@@ -198,7 +198,7 @@ describe("beta abuse caps", () => {
     // Stress test I-5 (owner-approved, 2026-11-30): the per-address refusal must not tell a stranger the address started
     // jobs today, so it says what the general daily limit said; its code stays for the client.
     expect(intakeRefusal(refused as never).message)
-      .toBe("We have reached today's limit for new jobs. Please try again tomorrow, or email hello@tryblueprint.io.");
+      .toBe("We have reached today's limit for new jobs. Please try again tomorrow, or email hello@fullshift.us.");
     expect(intakeRefusal(refused as never).message).not.toMatch(/email address|started/i);
     expect(intakeRefusal({ allowed: false, day: "x", reason: "store_unavailable", cap: null, retryAfterSeconds: 60 }))
       .toMatchObject({ status: 503, code: "intake_capacity_unavailable", retryAfterSeconds: 60 });

@@ -146,7 +146,7 @@ const SITE_WAITS: Readonly<Record<string, string>> = {
   site_consent_required: "Building the simulation of your site is paused: the permission on record for your video does not cover this step.",
   task_brief_required: `Building the simulation of your site is waiting on our side for your job's description. ${NOTHING_NEEDED}`,
 };
-const SITE_ANSWER = "Reply to any Fullshift email about this job, or write to hello@tryblueprint.io with your job link.";
+const SITE_ANSWER = "Reply to any Fullshift email about this job, or write to hello@fullshift.us with your job link.";
 /** The account's monthly spending limit holds the job's paid work (`ACCOUNT_LIMIT_WAIT_SENTENCES`): a money wait. */
 export const SCENE_ACCOUNT_LIMIT_WAIT_REASON = ACCOUNT_LIMIT_WAIT_REASON;
 const ACCOUNT_LIMIT_WAIT_HEADLINE = `${ACCOUNT_LIMIT_WAIT_SENTENCES.reason} ${ACCOUNT_LIMIT_WAIT_SENTENCES.nextStep}`;

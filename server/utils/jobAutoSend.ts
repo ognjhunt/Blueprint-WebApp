@@ -241,7 +241,7 @@ async function sendTurn(store: FirebaseFirestore.Firestore, run: SendRun, reache
       // Created, never overwritten: a turn done twice would fail here rather than email anyone again.
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(run.requestId, company.id)), buildOutboxEntry({
         idempotencyKey: newJobAlertKey(run.requestId, company.id), requestId: run.requestId, kind: "robot_team_new_task",
-        to: company.email, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
+        to: company.email, subject: message.subject, body: message.body, replyTo: "hello@fullshift.us",
         jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: run.requestId, companyId: company.id } }));
     }
     const sent = fanOut.count + companies.length;
@@ -543,7 +543,7 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     const message = openJobsEmail({ to: email, findJobsUrl: findJobsEmailUrl({ id: companyId, email,
       revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null }) });
     await ref.create(buildOutboxEntry({ idempotencyKey: ref.id, requestId: jobId, kind: "robot_team_new_task", to: email,
-      subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
+      subject: message.subject, body: message.body, replyTo: "hello@fullshift.us",
       jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId, jobIds } }));
     return true;
   } catch (error) {

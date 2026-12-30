@@ -165,7 +165,7 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
     to: params.record.email,
     subject: message.subject,
     body: message.body,
-    replyTo: "hello@tryblueprint.io",
+    replyTo: "hello@fullshift.us",
     robotTeamAccessNotice: {
       schemaVersion: "robot_team_access_notice.v1", recordId: params.recordId,
       status: params.kind === "robot_team_access_declined" ? "declined" : "approved", revision: params.record.decidedAtIso!,

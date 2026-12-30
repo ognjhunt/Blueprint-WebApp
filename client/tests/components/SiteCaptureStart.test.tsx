@@ -3107,7 +3107,7 @@ describe("an email we cannot send to", () => {
     await fillWith("owner@example.test");
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByText(/Recording permission was not confirmed/);
-    expect(screen.getByText(/If this keeps happening, email hello@tryblueprint\.io and include this reference: capture-/)).toBeInTheDocument();
+    expect(screen.getByText(/If this keeps happening, email hello@fullshift\.us and include this reference: capture-/)).toBeInTheDocument();
     expect(document.querySelector("#start-email-error")).toBeNull();
   });
 });

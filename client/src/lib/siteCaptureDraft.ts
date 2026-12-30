@@ -193,7 +193,7 @@ export function siteCaptureRecoveryFits(value: SiteCaptureRecovery): boolean {
 class SiteCaptureRecoveryError extends Error {}
 export async function withSiteCaptureRecoveryLock<T>(key: string | null, action: () => T | Promise<T>): Promise<T> {
   if (!key || typeof navigator === "undefined" || !navigator.locks?.request) {
-    throw new SiteCaptureRecoveryError("This browser cannot safely coordinate saved drafts. Use a supported browser with local storage enabled, or email hello@tryblueprint.io for help starting your job.");
+    throw new SiteCaptureRecoveryError("This browser cannot safely coordinate saved drafts. Use a supported browser with local storage enabled, or email hello@fullshift.us for help starting your job.");
   }
   try { return await navigator.locks.request(key, action); }
   catch (error) {

@@ -223,18 +223,18 @@ Check `curl -sI 'https://tryblueprint.io/jobs?x=1'` for a 301 to `https://fullsh
 variant as well. Check the final page and query in a browser with an example link. Never paste a real private token
 into a shared log. Submit the new sitemap and follow step 11 to tell Google about the move.
 
-## 13. Email, later and separately
+## 13. Move sending and receiving after testing both
 
-Email addresses (`hello@`, `ops@`, `noreply@`, `privacy@`, `legal@`, `support@`) stay at tryblueprint.io through all the
-steps above. Move them only when mail for `<new>` works:
+On `fullshift.us`, Namecheap forwards `hello`, `support`, `privacy`, `legal` and `nijel` to the existing work inbox.
+Resend sends automated mail. The Google login, private operations inbox and previous mail routes remain in place.
+See [the mail runbook](resend-email.md) for the settings. For another move, repeat these steps.
 
 1. **Resend** (see `docs/runbooks/resend-email.md`): add `<new>` as a sending domain and add its DKIM, SPF and
    return-path records at the DNS provider for `<new>`. Add a DMARC record (`_dmarc.<new>`, starting at `p=none`).
    Wait for **Verified**.
-2. **Mailboxes:** create the same mailboxes at `<new>` with the mail host, with MX records, and keep the
-   tryblueprint.io mailboxes receiving (people reply to old emails).
-3. **Change the From address:** set `RESEND_FROM_EMAIL` on the web service and the worker to the `<new>` address.
-4. **Change the addresses in the code:** `COMPANY.emails` in `client/src/data/company.ts`, and the Reply-To and contact
+2. **Mailboxes:** create the same mailboxes or forwards at `<new>` and keep receiving at the previous addresses.
+3. **Change the From address:** set `RESEND_FROM_EMAIL` on each service that sends via Resend to the `<new>` address.
+4. **Change the addresses in the code:** `COMPANY.contacts` in `client/src/data/company.ts`, and the Reply-To and contact
    addresses written out in server and client files. The Terms and Privacy pages keep theirs until a new version is
    approved.
 

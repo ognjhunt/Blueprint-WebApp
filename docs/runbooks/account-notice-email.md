@@ -2,8 +2,8 @@
 
 Account/service notices, including Terms and policy updates, use the production
 `CUSTOMER_JOB_EMAIL_IDENTITY`, `brandedEmail`, `captureOutbox`, and Resend
-transport. From is `Fullshift <hello@tryblueprint.io>`; Reply-To is
-`hello@tryblueprint.io`, whose existing Google mailbox route stays in place.
+transport. From is `Fullshift <hello@fullshift.us>`; Reply-To is
+`hello@fullshift.us`, which Namecheap forwards to the existing Google work inbox.
 The body uses the current styled wrapper, the drawn Fullshift wordmark as an image
 (`https://fullshift.us/brand/email-wordmark.png`, alt "Fullshift"),
 `https://fullshift.us/brand/email-mark.png`, and company footer.

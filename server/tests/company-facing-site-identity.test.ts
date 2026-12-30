@@ -202,7 +202,7 @@ const plantedPreparation = () => ({ selector: preparationSelector, notification:
 
 /* ----------------------------------------------------------------- the scans */
 
-const BLUEPRINT_EMAIL = /@tryblueprint\.io$/i;
+const SERVICE_EMAIL = /@(?:fullshift\.us|tryblueprint\.io)$/i;
 const ANY_EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
 const ANY_PHONE = /(?<![\w.])(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?![\w])/g;
 const ANY_STREET = /\b\d{1,6}\s+(?:[A-Z][\w'.-]*\s+){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Court|Ct|Place|Pl|Parkway|Pkwy|Highway|Hwy|Terrace|Square)\b/g;
@@ -219,7 +219,7 @@ function scrubbed(text: string): string {
 function expectNothingOfTheSite(label: string, text: string, recipient: string | null = null) {
   const clean = scrubbed(text);
   for (const planted of PLANTED) expect(clean.toLowerCase(), `${label} carries ${planted}`).not.toContain(planted.toLowerCase());
-  const emails = (clean.match(ANY_EMAIL) ?? []).filter(email => !BLUEPRINT_EMAIL.test(email)
+  const emails = (clean.match(ANY_EMAIL) ?? []).filter(email => !SERVICE_EMAIL.test(email)
     && email.toLowerCase() !== recipient?.toLowerCase());
   expect(emails, `${label} carries an email address`).toEqual([]);
   expect(clean.match(ANY_PHONE) ?? [], `${label} carries a phone number`).toEqual([]);
@@ -353,7 +353,7 @@ describe("the sweep's own scans", () => {
     for (const planted of PLANTED) expect(() => expectNothingOfTheSite("a control", `x ${planted} y`)).toThrow();
     for (const other of ["write to jane@other-site.example", "call 503-555-0142", "at 12 Mill Road", "at 1200 N Main St"])
       expect(() => expectNothingOfTheSite("a control", other)).toThrow();
-    expectNothingOfTheSite("Fullshift's own lines", `${COMPANY_POSTAL_LINE}\nhello@tryblueprint.io\n`
+    expectNothingOfTheSite("Fullshift's own lines", `${COMPANY_POSTAL_LINE}\nhello@fullshift.us\n`
       + `/api/company-media/jobs/${ID}/video.mp4?expires=1794000123&signature=${"ab12".repeat(16)}`);
   });
 });

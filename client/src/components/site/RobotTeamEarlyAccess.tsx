@@ -51,8 +51,8 @@ function ApprovedTeamAccess() {
               <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Sending…" : "Email me a new one"}</button>
             </div>
           </form>
-          {state === "sent" && <p role="status">If that address is approved, check its inbox for your invitation. If it does not arrive, <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
-          {state === "error" && <p role="alert">The link could not be sent. Try again, or email <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>}
+          {state === "sent" && <p role="status">If that address is approved, check its inbox for your invitation. If it does not arrive, <a href="mailto:hello@fullshift.us">contact us</a>.</p>}
+          {state === "error" && <p role="alert">The link could not be sent. Try again, or email <a href="mailto:hello@fullshift.us">hello@fullshift.us</a>.</p>}
         </div>
       </details>
     </div>
@@ -132,7 +132,7 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
     return (
       <div className="ms-task-empty">
         <h2>Thanks for your request.</h2>
-        <p>Your company was not approved. You can request access again at any time, or reach us at <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>
+        <p>Your company was not approved. You can request access again at any time, or reach us at <a href="mailto:hello@fullshift.us">hello@fullshift.us</a>.</p>
         <p><a className="ms-button" href={applicationHref(claimKey)}>Request access again</a></p>
       </div>
     );

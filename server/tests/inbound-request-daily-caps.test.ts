@@ -147,7 +147,7 @@ describe("durable daily intake caps", () => {
       expect(refused.status).toBe(429);
       expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
       expect(await refused.json()).toMatchObject({ ok: false, code: "intake_global_daily_limit",
-        message: "We are not taking new jobs just now. Please try again later, or email hello@tryblueprint.io." });
+        message: "We are not taking new jobs just now. Please try again later, or email hello@fullshift.us." });
       expect(sharedFakeFirestoreState.docs.has(`inboundRequests/${id}`)).toBe(false);
       expect(sharedFakeFirestoreState.docs.has(`captureOutbox/${id}:task_received`)).toBe(false);
     }
@@ -172,7 +172,7 @@ describe("durable daily intake caps", () => {
     expect(mailboxRefusal.code).toBe("intake_email_daily_limit");
     // Stress test I-5 (owner-approved, 2026-11-30): the same words as the general daily limit, never "this email address
     // has started several jobs", so a refused post tells a stranger nothing about the address.
-    expect(mailboxRefusal.message).toBe("We have reached today's limit for new jobs. Please try again tomorrow, or email hello@tryblueprint.io.");
+    expect(mailboxRefusal.message).toBe("We have reached today's limit for new jobs. Please try again tomorrow, or email hello@fullshift.us.");
     const counters = JSON.stringify([...sharedFakeFirestoreState.docs.entries()].filter(([key]) => key.startsWith("durableDailyCap")));
     expect(counters).not.toContain("203.0.113.50");
     expect(counters).not.toContain("ip-a@site.test");

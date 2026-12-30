@@ -149,7 +149,7 @@ export function WaitlistEditor({ token }: { token: string }) {
         <p>Confirm sustained output, staffing and local support before a trial. These are published terms, not a quote.</p>
         <a href={"/companies/" + offer.slug} target="_blank" rel="noreferrer" className="bare-inline-link">Review the company</a>
         {offer.stage ? <div><strong>{stageLabels[offer.stage]}</strong>
-          {offer.stage === "requested" && <p>To arrange a conversation, <a className="bare-inline-link" href={"mailto:hello@tryblueprint.io?subject=" + encodeURIComponent("Meeting request " + answers.reference)}>write to Fullshift</a> with reference {answers.reference}. You choose what to share.</p>}</div> :
+          {offer.stage === "requested" && <p>To arrange a conversation, <a className="bare-inline-link" href={"mailto:hello@fullshift.us?subject=" + encodeURIComponent("Meeting request " + answers.reference)}>write to Fullshift</a> with reference {answers.reference}. You choose what to share.</p>}</div> :
           !asked && <><p>Ask Fullshift to help you meet this team. We’ll need both sides to agree before sharing contact details. Your saved answers stay private.</p>
             <button className="dj-chip dj-chip-solid" type="button" disabled={busy} onClick={() => void introduce(offer)}>Ask to meet</button>
           </>}

@@ -135,7 +135,7 @@ describe("the application from a listing's claim link", () => {
     window.history.replaceState(null, "", "/jobs?claim=collaborative-robotics-cobot");
     render(<PartnerApplication />);
     expect(await screen.findByText("You're claiming Collaborative Robotics (Cobot)'s listing. We check that your work email matches the "
-      + "company's website before we approve your request. To correct the listing, email hello@tryblueprint.io.")).toBeVisible();
+      + "company's website before we approve your request. To correct the listing, email hello@fullshift.us.")).toBeVisible();
     expect([...screen.getByRole("form", { name: "Deployment company access request" }).querySelectorAll("input")]).toHaveLength(4);
   });
 

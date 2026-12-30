@@ -107,7 +107,7 @@ export const COMPANY_JOB_SEO_DESCRIPTION = "One job a site posted on Fullshift. 
 /** A declined company opening a job: why it cannot see it, and where to write (stress test, 2026-11-24). */
 export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see jobs, and we cannot offer your company access yet. "
   + "We will email you if that changes, and you can reach us at";
-export const DECLINED_COMPANY_CONTACT = COMPANY.emails.hello;
+export const DECLINED_COMPANY_CONTACT = COMPANY.contacts.hello;
 
 /** The site's description on the job page: its own words (folded after about six lines), then the labelled answers it gave, whole. */
 function JobDescription({ text }: { text: string }) {

@@ -1,12 +1,18 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { passwordResetEmail } from "../utils/passwordResetEmail";
 describe("password reset email", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   it("uses the shared brand and one Firebase reset link in both parts", () => {
+    vi.stubEnv("FIREBASE_PROJECT_ID", "blueprint-8c1ca");
     const link = "https://blueprint-8c1ca.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=fixture-only&continueUrl=https%3A%2F%2Ffullshift.us%2Fsign-in";
     const email = passwordResetEmail(link);
     expect(email.subject).toBe("Reset your Fullshift password");
-    expect(email.text).toContain(link);
+    const siteLink = link.replace("blueprint-8c1ca.firebaseapp.com", "fullshift.us");
+    expect(email.text).toContain(siteLink);
+    expect(email.html).toContain("https://fullshift.us/__/auth/action?");
+    expect(email.text + email.html).not.toContain("firebaseapp.com");
+    expect(passwordResetEmail(siteLink)).toEqual(email);
     expect(email.html).toContain('/brand/email-mark-2026-12-14f.png');
     expect(email.html).toContain('>Reset password</a>');
     expect(email.html).toContain('mode=resetPassword&amp;oobCode=fixture-only');

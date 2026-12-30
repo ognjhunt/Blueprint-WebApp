@@ -90,7 +90,7 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
       ...(options.job ? { job: options.job } : {}) });
     const message = signInLinkEmail(record, token);
     tx.create(outboxRef, { ...buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
-      kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }),
+      kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@fullshift.us" }),
       linkId: verifyAccountSignInToken(token)!.jti });
     return outboxId;
   });

@@ -1604,7 +1604,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         // A storage or durability error's own text is never shown: the site gets one plain sentence it can act on.
         // Only a draft changed in another tab keeps its own words, which say what to do.
         setState({status:"failed",message: error instanceof Error && DRAFT_CHANGED_IN_ANOTHER_TAB.test(error.message) ? error.message
-          : "This browser can't save your job before sending it, so nothing was sent. Try another browser, or email hello@tryblueprint.io."});
+          : "This browser can't save your job before sending it, so nothing was sent. Try another browser, or email hello@fullshift.us."});
         return;
       }
       if (!active.current) return;
@@ -1677,8 +1677,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           status: "failed",
           // A daily limit saved nothing, so it says so plainly before the server's own words (finding B-09, owner
           // 2026-11-29); the form keeps what the site typed (above).
-          message: dailyLimit ? `${JOB_NOT_SAVED} ${said ?? "Please try again tomorrow, or email hello@tryblueprint.io."}`
-            : said || "We could not save that. Please try again, or email hello@tryblueprint.io.",
+          message: dailyLimit ? `${JOB_NOT_SAVED} ${said ?? "Please try again tomorrow, or email hello@fullshift.us."}`
+            : said || "We could not save that. Please try again, or email hello@fullshift.us.",
         });
         // A failure that keeps the saved submission disables the form under the keyboard: focus goes to the one thing
         // left to press, "Recover saved job" (or "Return to saved job"), not to the page's body.
@@ -2021,7 +2021,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
             onClick={() => void startNewJob()}>{startingNew ? "Starting a new job…" : "Start a new job ›"}</button>}
         </div>}
         {state.status === "failed" && pending && <p role="alert" className="bare-field-error">{state.message}</p>}
-        {!storageAvailable && <p role="status" className="bare-helper">This browser can't save your progress. Try another browser, or email hello@tryblueprint.io. If your job is already saved, open the private link we emailed you.</p>}
+        {!storageAvailable && <p role="status" className="bare-helper">This browser can't save your progress. Try another browser, or email hello@fullshift.us. If your job is already saved, open the private link we emailed you.</p>}
         {/* Typed in from the first paint, before the page's script runs (F1): only the button waits for it (below). */}
         <fieldset disabled={Boolean(pending)} className={pending?.acknowledged && state.status !== "working" ? "contents ms-intake-return-fields" : "contents"} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
         {DEVELOPMENT_AUTHORING_ENTRY && claudeAuthoringRequested && (
@@ -2262,7 +2262,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         {state.status === "failed" && !pending && <div className="bare-group">
           <p role="alert" className="bare-field-error">{state.message}</p>
           {/* Only where the site can do nothing itself and support would need it. */}
-          {state.reference !== false && <p className="bare-helper">If this keeps happening, email hello@tryblueprint.io and include this reference: {requestId.current}</p>}
+          {state.reference !== false && <p className="bare-helper">If this keeps happening, email hello@fullshift.us and include this reference: {requestId.current}</p>}
         </div>}
 
         {/* The meeting sentence for the picked company, beside the press that asks (owner, 2026-12-16). */}
@@ -2356,7 +2356,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           flushSync(() => setUpdate(false));
           document.getElementById("request-updates")?.focus();
         }} /></SteadySection>}
-        <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
+        <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@fullshift.us">hello@fullshift.us</a> about your job.</p></noscript>
         </div>
       </BareScreen>
     </div>

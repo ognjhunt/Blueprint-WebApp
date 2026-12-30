@@ -38,7 +38,7 @@ function pageWords(scope: EmailSuppressionScope, email: string) {
 }
 
 /** What a person who opened the link in a browser is told when it cannot be done, in place of a JSON error. */
-const LINK_INCOMPLETE = "This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@tryblueprint.io.";
+const LINK_INCOMPLETE = "This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@fullshift.us.";
 const LINK_CHANGED = "This link changed. Open it again from the email.";
 const NOT_SAVED = "We couldn't save that just now. Open the link again shortly.";
 
@@ -57,7 +57,7 @@ async function unsubscribeHandler(req: Request, res: Response) {
   // plain text (the form before 2026-11-25) no longer changes anything (2026-12-02): anyone could have posted any
   // address with the scope `all`, which stops a company's "a site asked for your offer" emails and a site's offer
   // notices, with no way back but a database edit. Such a link gets the incomplete-link page, which names the
-  // latest email's link and hello@tryblueprint.io, so its reader can still stop the emails.
+  // latest email's link and hello@fullshift.us, so its reader can still stop the emails.
   const token = getParam(req, "token");
   const sealed = token ? verifyUnsubscribeToken(token) : null;
   const email = sealed?.email ?? "";

@@ -10,11 +10,12 @@ import { createHash } from "node:crypto";
 export const VISIT_CALENDAR_FILENAME = "site-visit.ics";
 export const VISIT_CALENDAR_CONTENT_TYPE_REQUEST = "text/calendar; charset=UTF-8; method=REQUEST";
 export const VISIT_CALENDAR_CONTENT_TYPE_CANCEL = "text/calendar; charset=UTF-8; method=CANCEL";
-const ORGANIZER = "hello@tryblueprint.io";
+// Earlier visits retain their stored UID and organizer so replies, changes and cancellations match the original invite.
+const organizerFor = (uid: string) => uid.endsWith("@tryblueprint.io") ? "hello@tryblueprint.io" : "hello@fullshift.us";
 
 /** One UID for one visit (the Nth on an introduction): the same through every change of it, new for a visit after a cancelled one. */
 export function visitUid(requestId: string, companyId: string, visitNo: number): string {
-  return `visit-${createHash("sha256").update(`${requestId}:${companyId}:${visitNo}`).digest("hex").slice(0, 32)}@tryblueprint.io`;
+  return `visit-${createHash("sha256").update(`${requestId}:${companyId}:${visitNo}`).digest("hex").slice(0, 32)}@fullshift.us`;
 }
 
 const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -56,7 +57,7 @@ export function buildVisitInvite(input: VisitInviteInput): string {
     `DTEND:${stamp(end)}`, `SUMMARY:${escapeText(input.summary)}`,
     ...(input.location ? [`LOCATION:${escapeText(input.location)}`] : []),
     ...(input.lines.length ? [`DESCRIPTION:${escapeText(input.lines.join("\n"))}`] : []),
-    `ORGANIZER;CN=Fullshift:mailto:${ORGANIZER}`,
+    `ORGANIZER;CN=Fullshift:mailto:${organizerFor(input.uid)}`,
     `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${input.attendee.replace(/[\r\n<>]/g, "")}`,
     `STATUS:${input.method === "CANCEL" ? "CANCELLED" : "CONFIRMED"}`, "TRANSP:OPAQUE", "END:VEVENT", "END:VCALENDAR"];
   return `${lines.map(fold).join("\r\n")}\r\n`;

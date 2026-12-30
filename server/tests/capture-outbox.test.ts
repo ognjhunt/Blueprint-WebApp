@@ -76,7 +76,7 @@ describe("account notices use authoritative account eligibility", () => {
     await deliverOutbox(); await deliverOutbox();
     // The reviewed preview, plus the provider idempotency key of this row.
     expect(sendEmailMock).toHaveBeenCalledExactlyOnceWith({ ...preview, idempotencyKey: providerIdempotencyKey(queued.idempotencyKey) });
-    expect(preview).toMatchObject({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" });
+    expect(preview).toMatchObject({ fromEmail: "hello@fullshift.us", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@fullshift.us" });
     expect(preview.html).toContain('src="https://fullshift.us/brand/email-mark-2026-12-14f.png"');
     // Sent, the row holds no address or message; asking again for the same notice still finds it, not a conflict.
     expect(await enqueueAccountNotice(notice, recipient())).toMatchObject({ enqueued: false, status: "sent" });
@@ -186,7 +186,7 @@ describe("delivery sends what is pending, once", () => {
     await enqueueOutbox(entry());
     await deliverOutbox();
     const runtime = { revision: "a".repeat(40), serviceId: "srv-production", instanceId: "srv-production-instance" };
-    const requestedSender = { fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" };
+    const requestedSender = { fromEmail: "hello@fullshift.us", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@fullshift.us" };
     expect(sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received")).toMatchObject({ deliveryRuntime: runtime, requestedSender });
     const receipts = [...sharedFakeFirestoreState.docs.entries()].filter(([key]) => key.includes("/deliveryReceipts/"));
     expect(receipts).toHaveLength(1);
@@ -245,7 +245,7 @@ describe("delivery sends what is pending, once", () => {
     expect(summary.sent).toBe(1);
     expect(sendEmailMock).toHaveBeenCalledOnce();
     expect(sendEmailMock).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "ops@acme.example", subject: "s", fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" }),
+      expect.objectContaining({ to: "ops@acme.example", subject: "s", fromEmail: "hello@fullshift.us", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@fullshift.us" }),
     );
     // Every message leaves in the branded layout, text and HTML alike.
     const sent = sendEmailMock.mock.calls[0][0];
@@ -272,13 +272,13 @@ describe("delivery sends what is pending, once", () => {
     // A reply to "Meet {company}" or to the site's introduction reaches the other side, whose address the body already gives.
     for (const kind of ["introduction_made_company", "introduction_made_site"]) {
       expect(outboxSendIdentity({ kind, replyTo: "ops@north.example" }))
-        .toEqual({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "ops@north.example" });
+        .toEqual({ fromEmail: "hello@fullshift.us", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "ops@north.example" });
       for (const replyTo of [null, undefined, "", "not an address"]) {
-        expect(outboxSendIdentity({ kind, replyTo }).replyTo, `${kind} with ${String(replyTo)}`).toBe("hello@tryblueprint.io");
+        expect(outboxSendIdentity({ kind, replyTo }).replyTo, `${kind} with ${String(replyTo)}`).toBe("hello@fullshift.us");
       }
     }
     // A stored Reply-To on any other kind is not used: those replies come to Fullshift.
-    expect(outboxSendIdentity({ kind: "task_received", replyTo: "ops@tryblueprint.io" }).replyTo).toBe("hello@tryblueprint.io");
+    expect(outboxSendIdentity({ kind: "task_received", replyTo: "ops@tryblueprint.io" }).replyTo).toBe("hello@fullshift.us");
   });
 
   // Stress test lane G, 2026-11-29 (G-2): the HTML footer said "Questions? Reply to this email or write to hello@" under an
@@ -289,14 +289,14 @@ describe("delivery sends what is pending, once", () => {
       const { html, text } = outboxEmailParts({ kind, replyTo: "ops@north.example", subject: "Meet North", body: "Email: ops@north.example" });
       expect(html, kind).not.toMatch(/Questions\? Reply to this email/i);
       // The company's email's reply goes to the site, the site's to the company, each in the pages' "meet" words (owner, 2026-12-01).
-      expect(html, kind).toContain(`A reply to this email goes to the ${kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Fullshift. Questions for Fullshift: write to hello@tryblueprint.io.`);
+      expect(html, kind).toContain(`A reply to this email goes to the ${kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Fullshift. Questions for Fullshift: write to hello@fullshift.us.`);
       expect(text, kind).not.toMatch(/Reply to this email/i);
     }
     // An introduction row without a usable other-side address replies to Fullshift, and says so as every other email does.
     expect(outboxEmailParts({ kind: "introduction_made_site", replyTo: null, subject: "s", body: "b" }).html)
-      .toContain("Questions? Reply to this email or write to hello@tryblueprint.io.");
+      .toContain("Questions? Reply to this email or write to hello@fullshift.us.");
     expect(outboxEmailParts({ kind: "task_received", replyTo: null, subject: "s", body: "b" }).html)
-      .toContain("Questions? Reply to this email or write to hello@tryblueprint.io.");
+      .toContain("Questions? Reply to this email or write to hello@fullshift.us.");
   });
 
   it("does not send a message it already sent", async () => {
@@ -315,12 +315,12 @@ describe("delivery sends what is pending, once", () => {
 describe("the claim digest of existing notices", () => {
   it("binds every existing kind to the same seven fields it always has, so retained claims still match", async () => {
     sendEmailMock.mockResolvedValue({ sent: true, provider: "resend", messageId: "accepted" });
-    await enqueueOutbox(entry({ replyTo: "hello@tryblueprint.io" }));
+    await enqueueOutbox(entry({ replyTo: "hello@fullshift.us" }));
     await enqueueOutbox(entry({ idempotencyKey: "req-1:fresh_link:run_a", kind: "fresh_link", body: "result" }));
     await deliverOutbox();
     const digest = (fields: unknown[]) => createHash("sha256").update(JSON.stringify(fields)).digest("hex");
     expect(sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received")).toMatchObject({ status: "sent",
-      deliveryDigest: digest(["req-1:task_received", "req-1", "task_received", "ops@acme.example", "s", "b", "hello@tryblueprint.io"]) });
+      deliveryDigest: digest(["req-1:task_received", "req-1", "task_received", "ops@acme.example", "s", "b", "hello@fullshift.us"]) });
     expect(sharedFakeFirestoreState.docs.get("captureOutbox/req-1:fresh_link:run_a")).toMatchObject({ status: "sent",
       deliveryDigest: digest(["req-1:fresh_link:run_a", "req-1", "fresh_link", "ops@acme.example", "s", "result", null]) });
   });

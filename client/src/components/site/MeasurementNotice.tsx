@@ -39,7 +39,7 @@ export function MeasurementNotice() {
         Control or Do Not Track signal keeps optional measurement off. To stop new sharing, press
         &ldquo;Turn all off&rdquo;, or clear Meta advertising and save, in{" "}
         <button type="button" className="ms-inline-link" onClick={openCookieSettings}>your privacy choices</button>.
-        For privacy requests, email <a href="mailto:privacy@tryblueprint.io">privacy@tryblueprint.io</a>.</p>
+        For privacy requests, email <a href="mailto:privacy@fullshift.us">privacy@fullshift.us</a>.</p>
     </details>
   </aside>;
 }

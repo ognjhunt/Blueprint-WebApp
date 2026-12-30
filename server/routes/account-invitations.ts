@@ -32,7 +32,7 @@ router.post("/redeem", async (req, res) => {
  * as the other link requests (five a minute from one client; one email per address in five minutes).
  */
 export const NEW_INVITATION_LINK_ANSWER = { ok: true,
-  message: "If the address on this invitation is still approved, check its inbox for a new link. If it does not arrive, contact hello@tryblueprint.io." };
+  message: "If the address on this invitation is still approved, check its inbox for a new link. If it does not arrive, contact hello@fullshift.us." };
 const renewLimiter = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false,
   store: createRateLimitRedisStore("rl:account-invitations-renew:"),
   message: { error: "Too many tries in a short time. Wait a minute and try again.", code: "rate_limited" } });

@@ -1318,7 +1318,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       ...(sceneViewUrl ? [{ key: "scene", label: VIEW_SIMULATION_LABEL, href: sceneViewUrl }] : []),
       ...(processingSection ? [{ key: "processing", label: "Processing status", body: processingSection }] : []),
       ...(advisory ? [{ key: "advisory", label: "Earlier video notes", body: advisory }] : []),
-      { key: "contact", label: "Contact Fullshift about this job", href: "mailto:hello@tryblueprint.io" },
+      { key: "contact", label: "Contact Fullshift about this job", href: "mailto:hello@fullshift.us" },
       ...(withdrawal && !answer ? [{ key: "stop", label: stopLabel, body: withdrawal }] : []),
     ]} />
     {videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
@@ -1924,7 +1924,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           {/* Withdrawn: only what is true now, the withdrawal's own words in small type, and what still does something. */}
           <h1>Your job</h1>
           <div className="bare-group bare-withdrawn">{withdrawal}</div>
-          <BareLinks links={[{ key: "contact", label: "Contact Fullshift about this job", href: "mailto:hello@tryblueprint.io" }]} />
+          <BareLinks links={[{ key: "contact", label: "Contact Fullshift about this job", href: "mailto:hello@fullshift.us" }]} />
         </> : answer ? videoPage : <>
       {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
       <h1 tabIndex={-1}>

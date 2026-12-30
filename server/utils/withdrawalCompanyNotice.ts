@@ -117,7 +117,7 @@ export async function planWithdrawalCompanyNotices(tx: Tx, requestId: string, re
     if ((await tx.get(ref)).exists) continue;
     planned.push({ ref, data: buildOutboxEntry({ idempotencyKey: ref.id, requestId, kind: WITHDRAWAL_COMPANY_KIND as never, to,
       subject: opened ? WITHDRAWAL_COMPANY_OPENED_SUBJECT : WITHDRAWAL_COMPANY_SUBJECT,
-      body: (opened ? withdrawalCompanyOpenedBody : withdrawalCompanyBody)(dateInWords(at), title, simulation), replyTo: "hello@tryblueprint.io" }) as unknown as Record<string, unknown> });
+      body: (opened ? withdrawalCompanyOpenedBody : withdrawalCompanyBody)(dateInWords(at), title, simulation), replyTo: "hello@fullshift.us" }) as unknown as Record<string, unknown> });
   }
   return planned;
 }

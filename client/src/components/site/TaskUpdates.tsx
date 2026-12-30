@@ -171,9 +171,9 @@ function WaitlistForm({ guided, setup, setupGap, emailToggle, preferences, bind,
           setSaved(true);
         } else if (setup && (response.status === 409 || response.status === 400)) {
           setError(response.status === 400 ? "Check the phone number or email, then save again."
-            : "We can’t save this here anymore. Write to hello@tryblueprint.io and we’ll add it.");
+            : "We can’t save this here anymore. Write to hello@fullshift.us and we’ll add it.");
         } else if (response.status === 409) {
-          setError(pausedLease ? "This editing session has ended. For help, contact privacy@tryblueprint.io."
+          setError(pausedLease ? "This editing session has ended. For help, contact privacy@fullshift.us."
             : "Use the private link in your welcome email to manage saved answers.");
         } else if (response.status === 400) {
           setError("Check your entries. Keep contact and pay details out of written answers.");
@@ -348,7 +348,7 @@ function WaitlistForm({ guided, setup, setupGap, emailToggle, preferences, bind,
         {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
         {setup && watch && (area || suggested) && <p>From your description: {[US_STATE_NAMES[area], suggested && savedCondition(suggested)].filter(Boolean).join(" · ")}</p>}
         <p>We save your email, task, its source, optional answers (including job site city and role), any equipment preferences and limits shown, and consent. Leave names, street addresses and pay out of written answers. No job will be posted.</p>
-        <p>We keep your request for up to a year. To delete it sooner, use your stop code if you have one or contact privacy@tryblueprint.io. We keep separate records to prevent abuse and honor unsubscribes.</p>
+        <p>We keep your request for up to a year. To delete it sooner, use your stop code if you have one or contact privacy@fullshift.us. We keep separate records to prevent abuse and honor unsubscribes.</p>
       </details>
     </div>
 
@@ -372,7 +372,7 @@ function WaitlistForm({ guided, setup, setupGap, emailToggle, preferences, bind,
       setWithdrawn(true);
       guided?.withdrawn();
     } catch {
-      setError("We couldn’t delete a new request here. Contact privacy@tryblueprint.io for help.");
+      setError("We couldn’t delete a new request here. Contact privacy@fullshift.us for help.");
     } finally { setBusy(false); }
   }
   if (withdrawn) return <p role="status">Your new request was deleted.</p>;
@@ -422,7 +422,7 @@ function WaitlistForm({ guided, setup, setupGap, emailToggle, preferences, bind,
       </h3>
       {done ? <>
         {pausedLease ? <>
-          <p role="status">Email is paused. You won’t get a welcome message. You can delete a new request here for 30 minutes or contact privacy@tryblueprint.io later.</p>
+          <p role="status">Email is paused. You won’t get a welcome message. You can delete a new request here for 30 minutes or contact privacy@fullshift.us later.</p>
           <button type="button" disabled={busy} className="bare-inline-link" onClick={withdraw}>Delete this new request</button>
           {!edit && error && <p role="alert">{error}</p>}
         </> : <p role="status">{setup ? "We’ll email you about your site, the equipment and what it would cost. You haven’t placed an order." : "We’ll email you when we’ve verified a robot setup for your job."} Past unsubscribes still apply.</p>}

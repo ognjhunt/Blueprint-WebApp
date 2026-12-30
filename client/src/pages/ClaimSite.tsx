@@ -285,7 +285,7 @@ function ClaimSiteForToken({ token }: { token: string }) {
         <h1>This link doesn't work.</h1>
         <p className="ms-field-hint">
           {stage.message === INVALID_LINK ? "It may have expired." : stage.message} For a new one, open your job page and choose Job settings › Save to my account, or write to
-          hello@tryblueprint.io.
+          hello@fullshift.us.
         </p>
       </Shell>
     );

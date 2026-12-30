@@ -33,7 +33,7 @@ export const FROM_JOB_NOTE = "You're requesting access to see this job. We'll em
  * listing itself (the list is our own, `companiesNotJoined.ts`), so the line says how to correct it.
  */
 export const claimNote = (company: string) => `You're claiming ${company}'s listing. We check that your work email matches the `
-  + "company's website before we approve your request. To correct the listing, email hello@tryblueprint.io.";
+  + "company's website before we approve your request. To correct the listing, email hello@fullshift.us.";
 
 /** What the form starts with: a declined company's own application, on its page, to apply again. */
 export type PartnerApplicationInitial = Partial<{ name: string; email: string; company: string; website: string }>;
@@ -127,13 +127,13 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Request acc
         <label>Company website<input ref={websiteField} name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false}
           maxLength={300} required placeholder="example.com" defaultValue={initial?.website} /></label>
       </fieldset>
-      {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
+      {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@fullshift.us">contact us</a>.</p>}
       {/* The button and, beside it, the Privacy Policy: a notice, not a tick; nothing is agreed on this form (owner, 2026-11-23). */}
       <div className="ms-form-actions">
         <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}</button>
         <a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a>
       </div>
-      <noscript><p>Enable JavaScript to request access, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>
+      <noscript><p>Enable JavaScript to request access, or email your name, your company and its website to <a href="mailto:hello@fullshift.us">hello@fullshift.us</a>.</p></noscript>
     </form>
   );
 }

@@ -728,7 +728,7 @@ describe("video first owner return", () => {
     // no "video saved" card, no workspace, nothing that no longer acts.
     expect(await screen.findByText("Video withdrawn.")).toBeVisible();
     expect(screen.getByText(/We keep a copy of the video and any results already made/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Contact Fullshift about this job ›" })).toHaveAttribute("href", "mailto:hello@tryblueprint.io");
+    expect(screen.getByRole("link", { name: "Contact Fullshift about this job ›" })).toHaveAttribute("href", "mailto:hello@fullshift.us");
     expect(screen.queryByText(/Your video is saved|Video received|Planning details|Job settings ›/)).toBeNull();
     // A withdrawn recording takes no footage on this link again, so "keep this link to upload" is not said.
     expect(screen.queryByText(/Keep this link/)).toBeNull();

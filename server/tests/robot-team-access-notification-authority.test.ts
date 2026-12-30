@@ -28,7 +28,7 @@ function notice(kind: "robot_team_access_approved" | "robot_team_access_not_yet"
   const status = kind === "robot_team_access_approved" ? "approved" : kind === "robot_team_access_not_yet" ? "declined" : "applied";
   const idempotencyKey = `${kind}:${recordId}:${resend ? "resend-2026-10-19T10" : revision}`;
   const entry = buildOutboxEntry({ idempotencyKey, requestId: `robot-team-access:${recordId}`, kind, to: email,
-    subject: "Fixture invitation", body: "Retained fixture body", replyTo: "hello@tryblueprint.io",
+    subject: "Fixture invitation", body: "Retained fixture body", replyTo: "hello@fullshift.us",
     ...(!legacy ? { robotTeamAccessNotice: { schemaVersion: "robot_team_access_notice.v1" as const, recordId, status, revision } } : {}),
   });
   const key = `captureOutbox/${idempotencyKey}`;
@@ -65,7 +65,7 @@ describe("manual access decision at the existing outbox dispatch boundary", () =
     const declined = (status: "declined" | "approved") => {
       const idempotencyKey = `robot_team_access_declined:${recordId}:${revision}`;
       state.docs.set(`captureOutbox/${idempotencyKey}`, buildOutboxEntry({ idempotencyKey, requestId: `robot-team-access:${recordId}`,
-        kind: "robot_team_access_declined", to: email, subject: "Fixture decline", body: "Fixture body", replyTo: "hello@tryblueprint.io",
+        kind: "robot_team_access_declined", to: email, subject: "Fixture decline", body: "Fixture body", replyTo: "hello@fullshift.us",
         robotTeamAccessNotice: { schemaVersion: "robot_team_access_notice.v1", recordId, status: "declined", revision } }));
       state.docs.set(recordKey, { email, status, decidedBy: "fixture-ops", decidedAtIso: revision, appliedAtIso: revision });
       return `captureOutbox/${idempotencyKey}`;

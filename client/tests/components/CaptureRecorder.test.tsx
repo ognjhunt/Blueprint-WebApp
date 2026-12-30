@@ -395,7 +395,7 @@ it("waits out a request limit at the finish too", async () => {
 
 it("says a day's limit in the server's words and keeps the film to send later", async () => {
   await startRecording();
-  const limit = "We have reached today's upload limit. Keep the original file and try again tomorrow, or email hello@tryblueprint.io.";
+  const limit = "We have reached today's upload limit. Keep the original file and try again tomorrow, or email hello@fullshift.us.";
   fetchMock.mockImplementation(async () => reply(429, { error: limit }, { "Retry-After": "40000" }));
   await chunk("one");
   expect(screen.getByText(limit)).toBeVisible();

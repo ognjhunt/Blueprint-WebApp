@@ -260,7 +260,7 @@ it("INTAKE-REGRESSION-031: malformed failure fields retain a safe actionable err
     : {ok:true,status:200,json:async()=>({features:[]})});
   await renderReady(<SiteCaptureStart />);await fill();submit();
   await expect(screen.findByRole("alert")).resolves.toHaveTextContent("We could not save that. Please try again");
-  expect(screen.getByText(/If this keeps happening, email hello@tryblueprint\.io and include this reference: capture-/)).toBeInTheDocument();
+  expect(screen.getByText(/If this keeps happening, email hello@fullshift\.us and include this reference: capture-/)).toBeInTheDocument();
   expect(screen.queryByText(/private fixture/)).toBeNull();
 });
 // Owner, 2026-11-12: the form never asks a site to clear its browser. A copy it cannot read starts a fresh draft, and
@@ -336,7 +336,7 @@ it("CROSS-TAB-013 unsupported coordination still shows the form, says so, and bl
   expect(screen.getByRole("form")).toBeInTheDocument();
   expect(await screen.findByText(/This browser can't save your progress\. Try another browser/)).toBeInTheDocument();
   await fill();submit();
-  await expect(screen.findByRole("alert")).resolves.toHaveTextContent("email hello@tryblueprint.io");
+  await expect(screen.findByRole("alert")).resolves.toHaveTextContent("email hello@fullshift.us");
   expect(sent).toHaveLength(0);
 });
 it("RETURN-005: a 409 on 'Recover saved job' opens the saved job with its emailed-link sentence and offers a new job", async () => {

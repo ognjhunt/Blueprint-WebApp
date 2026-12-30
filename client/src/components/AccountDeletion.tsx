@@ -82,6 +82,6 @@ export default function AccountDeletion() {
         {error ? <p role="alert">{error}</p> : null}
         <div className="ws-form-actions"><button type="submit" className="ws-primary" disabled={pending || confirmation !== "DELETE"}>{pending ? "Submitting request…" : "Request account and data deletion"}</button></div>
       </form>}
-    <p className="ws-note">If you cannot sign in or need to update a request, email <a className="ws-link" href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a>. Include your request reference if you have one; do not send your password.</p>
+    <p className="ws-note">If you cannot sign in or need to update a request, email <a className="ws-link" href={`mailto:${COMPANY.contacts.privacy}`}>{COMPANY.contacts.privacy}</a>. Include your request reference if you have one; do not send your password.</p>
   </section>;
 }

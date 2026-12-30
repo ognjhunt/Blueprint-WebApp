@@ -567,7 +567,7 @@ describe("an older job takes the current statement on its page", () => {
   });
 
   it("keeps the button with the server's sentence when the agreement cannot be saved", async () => {
-    fetchMock.mockResolvedValue(response({ error: "Recording permission needs review. Contact hello@tryblueprint.io with your job link." }, 409));
+    fetchMock.mockResolvedValue(response({ error: "Recording permission needs review. Contact hello@fullshift.us with your job link." }, 409));
     render(<SiteAnswer token="owner-token" answer={older} />);
     fireEvent.click(screen.getByRole("button", { name: OLDER_JOB_AGREE }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Recording permission needs review.");

@@ -186,11 +186,11 @@ test("UI-CROSS-TAB-004 missing browser coordination still shows the form, says s
   await context.addInitScript(()=>Object.defineProperty(navigator,"locks",{value:undefined,configurable:true}));
   let posts=0;await context.route(`**${create}`,route=>{posts++;return route.abort();});
   await page.goto("/contact/site-operator");
-  await expect(page.getByRole("status").filter({hasText:"This browser can't save your progress"})).toContainText("email hello@tryblueprint.io");
+  await expect(page.getByRole("status").filter({hasText:"This browser can't save your progress"})).toContainText("email hello@fullshift.us");
   await expect(page.getByText(/could not safely check|clear this browser/i)).toHaveCount(0);
   await fill(page);
   await page.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();
-  await expect(page.getByRole("alert")).toContainText("email hello@tryblueprint.io");
+  await expect(page.getByRole("alert")).toContainText("email hello@fullshift.us");
   expect(posts).toBe(0);
 });
 

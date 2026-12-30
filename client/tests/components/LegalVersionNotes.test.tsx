@@ -129,7 +129,7 @@ describe("legal update notice", () => {
       "Version 2026-11-12.1, effective November 12, 2026, replaced the same day", "Version 2026-11-02.1, effective November 2, 2026",
     ]);
     expect([...details.querySelectorAll("li a")].map(link => link.getAttribute("href"))).toEqual(["/terms/previous"]);
-    expect(details.querySelector('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:legal@tryblueprint.io");
+    expect(details.querySelector('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:legal@fullshift.us");
     expect(details).toHaveTextContent("Only the previous version is online.");
     unmount();
     const privacy = render(<CurrentLegalVersionNote document="privacy" />).container.querySelector("details")!;
@@ -150,6 +150,6 @@ describe("legal update notice", () => {
       "Version 2026-11-02.1, effective November 2, 2026",
     ]);
     expect([...privacy.querySelectorAll("li a")].map(link => link.getAttribute("href"))).toEqual(["/privacy/previous"]);
-    expect(privacy.querySelector('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:privacy@tryblueprint.io");
+    expect(privacy.querySelector('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:privacy@fullshift.us");
   });
 });

@@ -54,7 +54,7 @@ function fakeResend(answer: (call: number) => boolean) {
 beforeEach(() => {
   vi.stubEnv("IS_PULL_REQUEST", "false");
   vi.stubEnv("RESEND_API_KEY", "re_test_key");
-  vi.stubEnv("RESEND_FROM_EMAIL", "hello@tryblueprint.io");
+  vi.stubEnv("RESEND_FROM_EMAIL", "hello@fullshift.us");
   vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT", "");
   store.docs.clear();
   store.docs.set("inboundRequests/req-1", { request: { consent_attestation: {

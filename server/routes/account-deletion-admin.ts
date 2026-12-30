@@ -8,7 +8,7 @@ const id = z.string().regex(/^deletion_[a-f0-9]{64}$/);
 const fail = (error: unknown, res: Response) => {
   if (error instanceof AccountDeletionError) return res.status(error.status).json({ error: error.message, code: error.code });
   if (error instanceof z.ZodError) return res.status(400).json({ error: "Invalid privacy review request." });
-  return res.status(503).json({ error: "Privacy requests are temporarily unavailable. Please try again or email privacy@tryblueprint.io." });
+  return res.status(503).json({ error: "Privacy requests are temporarily unavailable. Please try again or email privacy@fullshift.us." });
 };
 
 // Every handler in this router is operator-only, including when mounted alone.
