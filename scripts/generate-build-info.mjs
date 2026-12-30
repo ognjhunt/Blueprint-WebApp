@@ -31,7 +31,7 @@ try {
     fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
   );
   const payload = {
-    service: "blueprint-webapp",
+    service: "fullshift-webapp",
     version: packageJson.version || "0.0.0",
     git_sha: sha,
     built_at_iso: new Date().toISOString(),
