@@ -25,7 +25,7 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
 
 test("the check button and email reassurance are visible without scrolling on short screens", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-29T12:00:00Z"));
-  for (const [width, height] of [[320, 568], [375, 800], [390, 720], [890, 720], [1280, 720], [1366, 768]]) {
+  for (const [width, height] of [[320, 568], [375, 800], [390, 720], [890, 720], [1280, 680], [1280, 720], [1366, 768], [1600, 720]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     await expect(page.locator(".legal-update-banner")).toBeVisible();
