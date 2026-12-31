@@ -76,7 +76,7 @@ export default function Home() {
               <h2 id="ownership-heading">You own the robot. <br />We manage it.</h2>
             </div>
             <div className="ownership-copy">
-              <p>You’d buy the robot or finance it. We’d set it up, watch its work and get it fixed when something breaks.</p>
+              <p>You buy or finance the robot. Fullshift runs the AI, tracks output and errors, and alerts you when something needs attention.</p>
             </div>
           </div>
         </section>

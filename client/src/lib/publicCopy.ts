@@ -14,7 +14,7 @@ import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 // Lead with a repeatable task. The check is a first look, independent of whether a team is available.
 export const HOME_TITLE = "Could a robot handle this task?";
-export const HOME_SUB_LINE = "Buying your first robot? See if AI can handle the work and what it would need to save.";
+export const HOME_SUB_LINE = "Describe the work your team does by hand. See how robots performed on similar jobs and whether the investment could pay off.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -239,7 +239,7 @@ export const JOBS_THAT_FIT = "Repetitive physical work where AI has to adapt, li
 
 export const HOME_SEO_TITLE = `Fullshift | ${HOME_TITLE}`;
 // Also used in the static metadata in client/index.html.
-export const HOME_SEO_DESCRIPTION = "Check privately if an AI robot could do your work and what it would need to save. Fullshift helps you buy, set up and manage your first robot. Free check, no email needed.";
+export const HOME_SEO_DESCRIPTION = `${HOME_SUB_LINE} Free check, no email needed.`;
 
 /**
  * The home page's moving example card: what a site sees on its job page once companies answer. Everything on it is

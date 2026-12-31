@@ -17,7 +17,7 @@ describe("Site-led homepage", () => {
   it("leads with a free check and introduces management without adding qualification questions", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot handle this task?");
-    expect(HOME_SUB_LINE).toBe("Buying your first robot? See if AI can handle the work and what it would need to save.");
+    expect(HOME_SUB_LINE).toBe("Describe the work your team does by hand. See how robots performed on similar jobs and whether the investment could pay off.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the closing band's link names the check while posting is off
     // (owner, 2026-12-21) and goes up to that box (owner, 2026-12-29).
@@ -44,7 +44,7 @@ describe("Site-led homepage", () => {
   // The description search engines read (site audit, 2026-12-17): the private check, and what comes after it.
   // `client/index.html` says the same.
   it("says the home page's promise in the search description", () => {
-    expect(HOME_SEO_DESCRIPTION).toContain("Fullshift helps you buy, set up and manage your first robot");
+    expect(HOME_SEO_DESCRIPTION).toContain(HOME_SUB_LINE);
     expect(HOME_SEO_DESCRIPTION).toContain("Free check, no email needed.");
   });
 
@@ -528,7 +528,7 @@ describe("Site-led homepage", () => {
     expect(ownership).toBeVisible();
     expect(ownership.closest("details")).toBeNull();
     expect(ownership).toHaveTextContent("Not available yet");
-    expect(ownership).toHaveTextContent("You’d buy the robot or finance it. We’d set it up, watch its work and get it fixed when something breaks.");
+    expect(ownership).toHaveTextContent("You buy or finance the robot. Fullshift runs the AI, tracks output and errors, and alerts you when something needs attention.");
     expect(document.body).not.toHaveTextContent(/service only/i);
   });
 
