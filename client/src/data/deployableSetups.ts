@@ -1,3 +1,5 @@
+import installation from "./installation-v1.json";
+
 // What we can put to work today (owner, 2026-12-29): one task, with the whole setup that a public benchmark filmed
 // and scored doing it. A setup is listed only when it clears the owner's bar, and the check answers "yes" with its
 // video. The model reads the id and the scope alone. This file reaches the browser: which AI moves the arms, what it
@@ -64,10 +66,10 @@ export const deployableSetups: readonly DeployableSetup[] = [
       { name: "I2RT YAM robot arm with gripper", count: 2, listUsd: 2999, seen: "2026-12-29",
         href: "https://i2rt.com/products/yam-6-dof-arm",
         note: "Comes with its power supply and table clamps. The maker gives a 30-day warranty, and takes back only unused goods within 7 days of buying, minus 20%." },
-      { name: "RealSense D435 camera, above the table", listUsd: 375, seen: "2026-12-29",
+      { name: `RealSense ${installation.tray.cameras.above} camera, above the table`, listUsd: 375, seen: "2026-12-29",
         href: "https://store.realsenseai.com/buy-realsense-depth-camera-d435.html",
         note: "On back order: 6 to 8 weeks." },
-      { name: "RealSense D405 camera, one on each wrist", count: 2, listUsd: 325, seen: "2026-12-29",
+      { name: `RealSense ${installation.tray.cameras.wrist} camera, one on each wrist`, count: 2, listUsd: 325, seen: "2026-12-29",
         href: "https://store.realsenseai.com/buy-realsense-depth-camera-d405.html" },
       { name: "Framing Tech clear box with 2 doors", part: "guard", listUsd: 2355, seen: "2026-12-29",
         href: "https://www.framingtech.com/shop/fti-2-door-enclosure-72x46x46-2-door-enclosure-kit-72-wide-x-46-long-x-46-tall-45-series-592122",
@@ -96,6 +98,11 @@ export const deployableSetups: readonly DeployableSetup[] = [
     cleared: "2026-12-29",
   },
 ];
+
+/** Matching requests a profile. Station alone can fill in observed and tested equipment. */
+export const installationFor = (setup: DeployableSetup) => setup.id === installation.tray.job
+  ? { version: installation.version, requested: installation.tray, observed: null, tested: [] }
+  : null;
 
 const DAY = 86_400_000;
 const fresh = (checked: string, now: number) => {

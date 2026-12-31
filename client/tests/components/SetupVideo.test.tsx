@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SetupVideo } from "@/components/site/SetupVideo";
 import { TaskUpdates } from "@/components/site/TaskUpdates";
 import type { UpdateTask } from "@/lib/taskUpdates";
-import { currentSetups, deployableSetups, passingTests, setupForJob, type DeployableSetup } from "@/data/deployableSetups";
+import { installationFor, currentSetups, deployableSetups, passingTests, setupForJob, type DeployableSetup } from "@/data/deployableSetups";
 
 const now = Date.parse("2026-12-29");
 const setup: DeployableSetup = {
@@ -38,6 +38,13 @@ describe("the owner's bar", () => {
   ])("leaves out %s", (_reason, candidate) => {
     expect(currentSetups(now, [candidate])).toEqual([]);
     expect(setupForJob(yes, 10, now, [candidate])).toBeNull();
+  });
+  it("requests the exact tray kit without granting physical qualification", () => {
+    const kit = installationFor(deployableSetups[0]);
+    expect(kit?.requested.cameras).toEqual({ above: "D435", wrist: "D405", wrist2: "D405" });
+    expect(kit?.observed).toBeNull();
+    expect(kit?.tested).toEqual([]);
+    expect(installationFor(setup)).toBeNull();
   });
   it("keeps exactly 95%", () => expect(currentSetups(now, [withTest({ right: 19 })])).toHaveLength(1));
   // Every real entry, on the day it was checked: a listed setup that fails the bar would be a promise we cannot keep.
