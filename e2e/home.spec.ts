@@ -10,7 +10,7 @@ test("homepage explains managed automation and offers a check without a signup",
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   const main = page.locator("main");
-  await expect(main.locator("#home-summary")).toHaveText("Buying your first robot? See if AI can handle the work and what it would need to save.");
+  await expect(main.locator("#home-summary")).toHaveText("Describe the work your team does by hand. See how robots performed on similar jobs and whether the investment could pay off.");
   // Posting is off until both sides are ready (owner, 2026-12-21): nothing on the page offers it. The box is the check, so
   // the header has no second button for it here; the closing band has the one link.
   await expect(page.getByRole("link", { name: /^Post / })).toHaveCount(0);

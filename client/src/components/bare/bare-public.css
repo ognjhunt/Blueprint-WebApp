@@ -597,7 +597,9 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 @media (min-width: 1080px) and (max-height: 830px) {
   .minimal-site:has(.home-hero) .bare-site-row { min-height: 68px; }
   .home-hero .home-hero-grid { padding-top: clamp(16px, 25vh - 164px, 40px); }
-  .home-hero .pp-hero-sub { margin-top: 12px; }
+  .pp .home-hero h1 { font-size: min(13.4cqi, clamp(50px, 25vh - 120px, 79px)); }
+  .home-hero-left { gap: clamp(16px, 25vh - 168px, 29px); }
+  .home-hero .pp-hero-sub { margin-top: 12px; font-size: 18px; line-height: 1.4; }
   .hero-box-row { margin-top: 12px; }
 }
 @media (max-width: 372px), (max-width: 580px) and (max-height: 700px) {

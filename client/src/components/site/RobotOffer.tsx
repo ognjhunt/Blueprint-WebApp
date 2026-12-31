@@ -83,7 +83,7 @@ export function RunComparison({
 export function FullshiftService() {
   return (
     <section className="ro-service" aria-labelledby="ro-service-title">
-      <h2 id="ro-service-title">You own the robot. We handle the rest.</h2>
+      <h2 id="ro-service-title">You own the robot. We manage it.</h2>
       <ul>
         <li>
           <ScanLine aria-hidden />
@@ -97,8 +97,8 @@ export function FullshiftService() {
           <div>
             <strong>Coordinate installation and safety</strong>
             <p>
-              We arrange delivery, safety planning and installation with qualified professionals. We configure the robot
-              and check the first shifts with you.
+              We coordinate delivery, safety planning and installation with qualified professionals. Once the robot is
+              installed, we check each agreed shift with you.
             </p>
           </div>
         </li>
@@ -107,7 +107,8 @@ export function FullshiftService() {
           <div>
             <strong>Keep it running</strong>
             <p>
-              We run the AI, monitor completed work, troubleshoot issues and test improvements before making changes.
+              We run the AI, analyze output and errors, and alert your team to problems. When repairs are needed,
+              we coordinate with a technician.
             </p>
           </div>
         </li>
