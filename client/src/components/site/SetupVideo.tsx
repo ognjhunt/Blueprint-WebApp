@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { workLabels, type PublicRun, type Work, type RunClip } from "@/lib/managedContract";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import type { setupForJob } from "@/data/deployableSetups";
+import { installationFor, type setupForJob } from "@/data/deployableSetups";
 import { RunComparison, FullshiftService, type Requirements } from "./RobotOffer";
 import { usd, usdCents } from "@/lib/jobEstimate";
 
@@ -37,6 +37,7 @@ export function SetupVideo({
   compare?: (range?: readonly [number, number]) => ReactNode;
 }) {
   const { setup, tests } = match;
+  const installation = installationFor(setup);
   const tray = setup.id === "setup-clear-table-to-tray";
   const range = installationRange(setup);
   return (
@@ -72,6 +73,11 @@ export function SetupVideo({
               {tray && " The rate includes manual resets. Fullshift limits initial use to four hours a day with light items."}
               {" "}We’ll check the pace and help needed at your site.
             </p>
+            {installation && <p className="ro-test-note">
+              <strong>Benchmark match.</strong> This setup needs a {installation.requested.cameras.above} overhead
+              and a {installation.requested.cameras.wrist} on each wrist. A supervised trial checks your installation.
+              Production approval requires separate checks on each shift.
+            </p>}
           </figure>
         ))}
       </section>
