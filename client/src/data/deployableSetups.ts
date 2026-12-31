@@ -1,4 +1,4 @@
-import installation from "./installation-v1.json";
+import installation from "./installation-v1.json" with { type: "json" };
 
 // What we can put to work today (owner, 2026-12-29): one task, with the whole setup that a public benchmark filmed
 // and scored doing it. A setup is listed only when it clears the owner's bar, and the check answers "yes" with its
