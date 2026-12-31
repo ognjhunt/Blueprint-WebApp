@@ -1,5 +1,7 @@
 # Fullshift
 
+Read the [Fullshift pillars](AGENTS.md) and [first-robot guide](docs/first-robot.md) before making product decisions.
+
 [fullshift.us](https://fullshift.us/) · [Check a job](https://fullshift.us/#check-job) · [Robot ownership](https://fullshift.us/#ownership) · [Questions](https://fullshift.us/questions)
 
 A business can privately check whether a robot could do a job. If it chooses

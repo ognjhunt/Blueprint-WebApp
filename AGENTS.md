@@ -1,33 +1,17 @@
-# Blueprint-WebApp
+# Fullshift pillars · 2026-12-31
 
-A business checks privately whether a robot could do its job. If so, the
-business owns the robot and Fullshift picks, sets up and manages it (owner,
-2026-12-29). Job posts, company accounts, offers and introductions are the
-earlier marketplace: keep them safe for past users, build nothing new on them.
-Where another guide disagrees, this is right.
+**Main value prop:** Fullshift makes AI-powered physical labor accessible to any business, without needing an in-house robotics team. You own the robot. We make it productive.
 
-- `npm run check` typechecks. `npx vitest run <paths>` runs the tests for
-  what you changed. `npm run test:e2e` runs Playwright.
-- Hard stops, fail closed: privacy (a site's name, street address and contact
-  details are never shared without the site's press), rights, and money (a
-  job's spending stays under its cap). Everything else: flag it and keep
-  going.
-- The checks carry the rules. When a guard or a pinned test fails, its
-  message says what to do.
-- `scripts/command-safety.json` lists what each command touches. Run one
-  marked `live` only when the task asks for it.
+**Elevator pitch:** “We help businesses put robots to work. You tell us what you need done, and we handle everything from picking the right robot to keeping it working.”
 
-## Working with the owner
+**Your 6–18 month thesis:** AI is about to do for robotics what it did for coding. Off-the-shelf robot arms will become capable of nearly any repetitive task that doesn't require fine finger movements. Accuracy comes first, then speed, then affordability. Hardware could become scarce.
 
-- What the owner says is usually an option or an answer about one case. Use
-  it for that case; do not turn it into a standing rule, a gate or a
-  checklist. Offer options side by side.
-- Our focus is AI robots (robots run by a learned policy) and the companies
-  that deploy them; traditional automation is contrast. Before research or
-  examples about deployment companies, read
-  `docs/reference/ai-robot-deployment-companies.md`. This is not a rule about
-  who may post a job or apply.
-- The most capable model plans and analyses; the working goes to the next
-  model down.
-- Fullshift V2 (private) delivers the service; Station checks the work. This
-  site is the front door. Log: `docs/decisions/owner-decisions.md`.
+**Fullshift's bet is that businesses will be able to buy a robot once and benefit from every subsequent breakthrough in AI through us.**
+
+## Fullshift website
+
+Use these pillars for every change. The forecast is a bet. Verify capability, cost and safety separately for each job. Help a first-time buyer check fit privately. Fullshift manages the site’s robot through V2 and Station. Preserve older agreements without expanding the marketplace. See [first robot](docs/first-robot.md) and [decisions](docs/decisions/owner-decisions.md).
+
+- Protect privacy, rights and spending caps. No sharing identity, address or contacts without consent. Respect withdrawal. Flag other gaps and keep going without inventing results.
+- Use plain language. Compare options. A single example does not set policy. For AI deployment research read [the reference](docs/reference/ai-robot-deployment-companies.md).
+- Run `npm run check`, `npx vitest run <paths>` or `npm run test:e2e` as appropriate. Follow guard failures. Check `scripts/command-safety.json` and run live commands only when requested.

@@ -149,6 +149,18 @@ describe("document registry", () => {
     expect(checked.flatMap(referenceProblems), REFERENCE_HELP).toEqual([]);
   });
 
+  it("keeps agent instructions aligned with the approved shared vision", () => {
+    const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+    const pillars = read("VISION.md").split("\n\n").filter(p => p.startsWith("**"));
+    expect(pillars).toHaveLength(4);
+    for (const file of ["AGENTS.md", ".github/copilot-instructions.md"]) {
+      expect(read(file)).toContain(pillars.join("\n\n"));
+    }
+    for (const file of ["CLAUDE.md", "GEMINI.md"]) {
+      expect(read(file).split("\n")[0]).toBe("@AGENTS.md");
+    }
+  });
+
   it("keeps the root guide within its byte budget", () => {
     const budget = registry.rootGuideBudgetBytes;
     const bytes = readFileSync(path.join(root, "AGENTS.md")).byteLength;

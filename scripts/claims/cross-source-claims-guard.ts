@@ -295,10 +295,12 @@ function hasWorldModelSupportContext(line: string) {
   );
 }
 
-// Frames the owner replaced on or before 2026-11-12 (the site's answer was "which did best";
-// earlier, "capture-first", the job-first service, the recommended pilot). A line may name one
-// only to say it no longer holds.
+// Retired positioning can occur in historical records. Active guides must
+// explain its retirement if they quote it.
 const STALE_FRAME_PATTERNS = [
+  /\b(?:the )?job packet is the product\b/i,
+  /\bsharing is the service\b/i,
+  /\bfullshift is (?:a |the )?job board for robot deployments\b/i,
   /\bsite gets one answer\b/i,
   /\bwhich did best\b/i,
   /\btests? the top AI robots\b/i,
@@ -380,9 +382,9 @@ const rules: ClaimRule[] = [
   {
     type: "stale_root_doctrine",
     ownerProofRequired:
-      "Current doctrine (owner direction 2026-11-12, the shared block of PLATFORM_CONTEXT.md): a site films a job once; Fullshift turns it into a job packet that approved deployment companies can evaluate without a visit; the site's answer is their responses. A video is there only for the deployment company to look at (owner, 2026-12-24). No price is stated.",
+      "Check the current Fullshift pillars in AGENTS.md and the evidence for this customer’s job, setup and agreed terms.",
     safeReplacement:
-      "Describe the job packet, the first look and the responses of deployment companies; state no price and promise no response.",
+      "Describe the business owning its robot and Fullshift selecting, setting up and managing it. Distinguish the forecast from verified results.",
     matches: (line, context) =>
       isRootDoctrineFile(context.relativeFile) && hasStaleRootDoctrineClaim(line),
     allowed: (line) => !hasStaleFramePhrase(line) && (hasGuardrailContext(line) || hasWorldModelSupportContext(line)),

@@ -1,5 +1,7 @@
 # A private check for a first AI robot
 
+Follow the [Fullshift pillars](../AGENTS.md). This guide documents website behavior. Calculator examples illustrate assumptions only. For a new offer use the actual managed terms from V2 and keep existing signed terms intact.
+
 **Scope.** A business describes one real job, starting on the unchanged “Could a robot handle this task?” home page or from a saved check at `/post`. It wants Fullshift to arrange and manage its first AI robot. It buys or finances the equipment directly. No account, contact details, purchase or testing kit is needed to see an assessment.
 
 ## Releasing the front door first

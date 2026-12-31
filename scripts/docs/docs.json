@@ -10,7 +10,10 @@
     "fixture": "input to a test"
   },
   "files": {
+    ".github/copilot-instructions.md": "guide",
     "AGENTS.md": "guide",
+    "CLAUDE.md": "guide",
+    "GEMINI.md": "guide",
     "DEPLOYMENT.md": "runbook",
     "PLATFORM_CONTEXT.md": "guide",
     "README.md": "guide",
