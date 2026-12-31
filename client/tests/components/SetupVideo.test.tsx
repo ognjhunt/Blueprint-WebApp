@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SetupVideo } from "@/components/site/SetupVideo";
 import { TaskUpdates } from "@/components/site/TaskUpdates";
 import type { UpdateTask } from "@/lib/taskUpdates";
-import { installationFor, currentSetups, deployableSetups, passingTests, setupForJob, type DeployableSetup } from "@/data/deployableSetups";
+import { equipmentEvidenceFor, installationFor, currentSetups, deployableSetups, passingTests, setupForJob, type DeployableSetup } from "@/data/deployableSetups";
 
 const now = Date.parse("2026-12-29");
 const setup: DeployableSetup = {
@@ -45,6 +45,13 @@ describe("the owner's bar", () => {
     expect(kit?.observed).toBeNull();
     expect(kit?.tested).toEqual([]);
     expect(installationFor(setup)).toBeNull();
+  });
+  it("keeps feedback, simulation and installed evidence separate across arms", () => {
+    expect(equipmentEvidenceFor("ur10e")?.profile).toMatchObject({ feedback: true, simulation: false });
+    expect(equipmentEvidenceFor("two-arx")?.profile).toMatchObject({ feedback: false, simulation: true });
+    expect(equipmentEvidenceFor("openyam")?.profile.driver).toBe("anvil");
+    expect(equipmentEvidenceFor("xarm6")?.tested).toEqual([]);
+    expect(equipmentEvidenceFor("constructor")).toBeNull();
   });
   it("keeps exactly 95%", () => expect(currentSetups(now, [withTest({ right: 19 })])).toHaveLength(1));
   // Every real entry, on the day it was checked: a listed setup that fails the bar would be a promise we cannot keep.

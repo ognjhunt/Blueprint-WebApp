@@ -99,9 +99,17 @@ export const deployableSetups: readonly DeployableSetup[] = [
   },
 ];
 
+/** Catalogue facts for an exact integration. Physical approval belongs to the installed unit. */
+export function equipmentEvidenceFor(key: string) {
+  const profiles = installation.profiles;
+  if (!Object.hasOwn(profiles, key)) return null;
+  return { version: installation.version, profile: profiles[key as keyof typeof profiles],
+    observed: null, tested: [] };
+}
+
 /** Matching requests a profile. Station alone can fill in observed and tested equipment. */
 export const installationFor = (setup: DeployableSetup) => setup.id === installation.tray.job
-  ? { version: installation.version, requested: installation.tray, observed: null, tested: [] }
+  ? { ...equipmentEvidenceFor("tray"), requested: installation.tray }
   : null;
 
 const DAY = 86_400_000;
