@@ -1,10 +1,14 @@
 # Fullshift
 
-[fullshift.us](https://fullshift.us/) · [Find jobs](https://fullshift.us/jobs) · [Questions](https://fullshift.us/questions)
+[fullshift.us](https://fullshift.us/) · [Check a job](https://fullshift.us/#check-job) · [Robot ownership](https://fullshift.us/#ownership) · [Questions](https://fullshift.us/questions)
 
-A site posts a job for robots, approved deployment companies answer, and
-Fullshift introduces the two when both have pressed. This repo is the website:
-a React, Vite and TypeScript client and an Express server, backed by Firebase.
+A business can privately check whether a robot could do a job. If it chooses
+to go ahead, the business owns the robot and Fullshift selects, sets up and
+manages it.
+
+This repository contains the Fullshift website. It uses a React, Vite and
+TypeScript client and an Express server backed by Firebase. The earlier
+marketplace routes remain available to existing users.
 
 ## Commands
 
