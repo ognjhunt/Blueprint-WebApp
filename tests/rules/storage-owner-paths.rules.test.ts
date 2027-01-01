@@ -1,6 +1,10 @@
-// Storage security-rules behavior tests for the owner-scoped users/{uid}/**
-// and accounts/{uid}/** prefixes: owner-only, 20 MiB, images and PDFs only.
-// Runs against the real Storage emulator via `npm run test:rules`.
+// Storage security-rules behavior tests for the owner-scoped prefixes
+// (users/, accounts/, captures/, capture-artifacts/ under {uid}) and menus/.
+// No client writes to any of them (2026-12-02): the WebApp client has no
+// Storage upload call and the server writes through the Admin SDK and signed
+// URLs, so every client create and update is refused, and an owner keeps read
+// and delete of what is already there. Runs against the real Storage emulator
+// via `npm run test:rules`.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -15,7 +19,6 @@ import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 const PROJECT_ID = "blueprint-rules-test";
 const OWNER = "owner-uid-1";
 const OTHER = "owner-uid-2";
-const MIB = 1024 * 1024;
 
 let testEnv: RulesTestEnvironment;
 
@@ -41,36 +44,26 @@ afterAll(async () => {
   await testEnv.cleanup();
 });
 
-describe.each(["users", "accounts"])("%s/{uid}/** owner files", (prefix) => {
+describe.each(["users", "accounts", "captures", "capture-artifacts"])("%s/{uid}/** owner files", (prefix) => {
   const own = (name: string) => `${prefix}/${OWNER}/${name}`;
 
   it.each([
-    ["image/jpeg", "avatar.jpg"],
     ["image/png", "avatar.png"],
-    ["image/webp", "avatar.webp"],
-    ["image/heic", "photo.heic"],
     ["application/pdf", "agreement.pdf"],
-  ])("lets the owner upload %s", async (contentType, name) => {
+    ["video/mp4", "walkthrough.mp4"],
+    ["application/octet-stream", "movie.bin"],
+    ["text/html", "page.html"],
+  ])("refuses the owner's own %s upload", async (contentType, name) => {
     const owner = testEnv.authenticatedContext(OWNER);
-    await assertSucceeds(uploadBytes(ref(owner.storage(), own(name)), small, { contentType }));
+    await assertFails(uploadBytes(ref(owner.storage(), own(name)), small, { contentType }));
   });
 
-  it.each(["text/html", "image/svg+xml", "application/octet-stream", "application/javascript", "video/mp4"])(
-    "refuses the owner's %s upload",
-    async (contentType) => {
-      const owner = testEnv.authenticatedContext(OWNER);
-      await assertFails(uploadBytes(ref(owner.storage(), own("file")), small, { contentType }));
-    },
-  );
-
-  it("refuses an upload over 20 MiB and accepts one at the bound", async () => {
+  it("refuses the owner overwriting a file already there", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), own("avatar.png")), small, { contentType: "image/png" });
+    });
     const owner = testEnv.authenticatedContext(OWNER);
-    await assertSucceeds(
-      uploadBytes(ref(owner.storage(), own("at-bound.pdf")), new Uint8Array(20 * MIB), { contentType: "application/pdf" }),
-    );
-    await assertFails(
-      uploadBytes(ref(owner.storage(), own("over-bound.pdf")), new Uint8Array(20 * MIB + 1), { contentType: "application/pdf" }),
-    );
+    await assertFails(uploadBytes(ref(owner.storage(), own("avatar.png")), small, { contentType: "image/png" }));
   });
 
   it("refuses another signed-in user and anonymous callers", async () => {
@@ -90,5 +83,40 @@ describe.each(["users", "accounts"])("%s/{uid}/** owner files", (prefix) => {
     const owner = testEnv.authenticatedContext(OWNER);
     await assertSucceeds(getBytes(ref(owner.storage(), own("avatar.png"))));
     await assertSucceeds(deleteObject(ref(owner.storage(), own("avatar.png"))));
+  });
+});
+
+describe("menus/{fileName}", () => {
+  const menu = "menus/free-hosting.html";
+
+  it("refuses a signed-in client's upload, even stamped with its own owner", async () => {
+    const owner = testEnv.authenticatedContext(OWNER);
+    await assertFails(uploadBytes(ref(owner.storage(), menu), small,
+      { contentType: "text/html", customMetadata: { owner: OWNER } }));
+    await assertFails(uploadBytes(ref(owner.storage(), "menus/menu.pdf"), small,
+      { contentType: "application/pdf", customMetadata: { owner: OWNER } }));
+  });
+
+  it("refuses the owner overwriting a menu already there", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), "menus/menu.pdf"), small,
+        { contentType: "application/pdf", customMetadata: { owner: OWNER } });
+    });
+    const owner = testEnv.authenticatedContext(OWNER);
+    await assertFails(uploadBytes(ref(owner.storage(), "menus/menu.pdf"), small,
+      { contentType: "application/pdf", customMetadata: { owner: OWNER } }));
+  });
+
+  it("keeps the owner's read and delete, and denies them to others", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), "menus/menu.pdf"), small,
+        { contentType: "application/pdf", customMetadata: { owner: OWNER } });
+    });
+    const mallory = testEnv.authenticatedContext(OTHER);
+    await assertFails(getBytes(ref(mallory.storage(), "menus/menu.pdf")));
+    await assertFails(deleteObject(ref(mallory.storage(), "menus/menu.pdf")));
+    const owner = testEnv.authenticatedContext(OWNER);
+    await assertSucceeds(getBytes(ref(owner.storage(), "menus/menu.pdf")));
+    await assertSucceeds(deleteObject(ref(owner.storage(), "menus/menu.pdf")));
   });
 });
