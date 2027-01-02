@@ -797,11 +797,34 @@ describe("what the console shows is read when it is opened", () => {
   });
 });
 
+it("shows each answer about work between businesses beside its own count, and never adds a maybe to a yes", async () => {
+  window.history.replaceState(null, "", "/admin/jobs?view=demand");
+  const jobs = { requests: 14, payment: { buy: 7, finance: 3, service: 0, flexible: 0, exploring: 4, suggested: 0, blank: 0 },
+    nextStep: { trial: 0, proof: 0, proposal: 0, discuss: 0, alerts: 0, suggested: 0, blank: 14 },
+    management: { fullshift: 0, team: 0, unsure: 0, blank: 10 }, managedTrials: 0, ownerTrials: 0,
+    hire: { yes: 5, maybe: 2, no: 6, blank: 1 }, hireMonthly: { yes: { total: 5000, requests: 4 }, maybe: { total: 750.5, requests: 1 } },
+    outsideWork: { yes: 4, maybe: 3, no: 1, blank: 2 } };
+  const none = { total: 0, requests: 0 };
+  fetchMock.mockImplementation(async (path: string) => String(path).endsWith("/staff/demand") ? json({ visits: null, waitlist: { jobs,
+    examples: { ...jobs, requests: 1, hireMonthly: { yes: none, maybe: none } }, excluded: 0, qualified: { facilities: 0, managed: 0, managedTrials: 0 } } })
+    : json({ rows: [], next: null }));
+  renderPage();
+  const rows = async (name: string) => within(await screen.findByRole("table", { name })).getAllByRole("row").slice(1).map(row => row.textContent);
+  // Everybody is asked the first, and only who would buy or finance the second: each is a share of whom it was asked.
+  expect(await rows("Would pay another business for this work")).toEqual(["Yes5 / 1435.7%", "Maybe2 / 1414.3%", "No6 / 1442.9%", "No answer1 / 147.1%"]);
+  expect(await rows("Would take paid work from others")).toEqual(["Yes4 / 1040%", "Maybe3 / 1030%", "No1 / 1010%", "No answer2 / 1020%"]);
+  expect(screen.getByText(/most they would pay/)).toHaveTextContent("The most they would pay: $5,000 a month from 4 requests that said yes, and $751 from 1 that said maybe.");
+  fireEvent.click(screen.getByRole("button", { name: "Examples (1)" }));
+  expect(screen.queryByText(/most they would pay/)).toBeNull();
+});
+
 it("loads ownership from its staff link, withholds incomplete rates and switches periods without stale values", async () => {
   window.history.replaceState(null, "", "/admin/jobs?view=demand");
   const base = { requests: 3, payment: { buy: 1, finance: 1, service: 1, flexible: 0, exploring: 0, suggested: 0, blank: 0 },
     nextStep: { trial: 1, proof: 1, proposal: 0, discuss: 0, alerts: 0, suggested: 1, blank: 0 },
-    management: { fullshift: 1, team: 0, unsure: 0, blank: 1 }, managedTrials: 1, ownerTrials: 1 };
+    management: { fullshift: 1, team: 0, unsure: 0, blank: 1 }, managedTrials: 1, ownerTrials: 1,
+    hire: { yes: 1, maybe: 1, no: 0, blank: 1 }, hireMonthly: { yes: { total: 0, requests: 0 }, maybe: { total: 0, requests: 0 } },
+    outsideWork: { yes: 1, maybe: 0, no: 0, blank: 1 } };
   const periods: number[] = [];
   fetchMock.mockImplementation(async (path: string, options: RequestInit) => {
     if (!String(path).endsWith("/staff/demand")) return json({ rows: [], next: null });

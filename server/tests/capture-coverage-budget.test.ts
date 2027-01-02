@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
 vi.mock("../../client/src/lib/firebaseAdmin", async () => ({ dbAdmin: (await import("./helpers/fake-firestore")).sharedFakeFirestore, storageAdmin: null }));
 import { SiteAssessmentBudget, normalizeSiteAssessmentUsage } from "../agents/adapters/site-assessment-budget";
@@ -26,6 +26,9 @@ function seed() {
     statement_version: RECORDING_CONSENT_VERSION, recorded_at_iso: "2026-10-01T00:00:00Z" } },
     capture_privacy_source_bound_decision: { proceeded: true, capture_id: metadata.capture_id, producer_source: structuredClone(source) } });
 }
+// Gemini's price rises on 2027-01-01 (`site-assessment-budget.ts`). The dollar figures below are the price before it.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T12:00:00Z") }); });
+afterEach(() => vi.useRealTimers());
 beforeEach(() => { vi.restoreAllMocks(); sharedFakeFirestoreState.docs.clear(); vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_INFERENCE_COST_USD", "5"); seed(); });
 it("blocks a new inference call after owner closure without changing prior accounting", async () => {
   const request = sharedFakeFirestoreState.docs.get("inboundRequests/one")!;

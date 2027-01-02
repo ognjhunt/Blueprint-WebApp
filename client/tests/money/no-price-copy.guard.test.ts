@@ -55,6 +55,8 @@ const ALLOWED: readonly Allowance[] = [
   { file: /^client\/src\/components\/site\/TaskUpdates\.tsx$/, rule: "a fee or a price",
     sentence: /^(?:Maximum service price in dollars|Price unit)$/,
     reason: "optional ceiling the site sets privately for a deployment company's service" },
+  { file: /^client\/src\/components\/site\/DeploymentFields\.tsx$/, rule: "a fee or a price", sentence: /^Hourly price \(\$\)$/,
+    reason: "what a robot's owner would charge another business, typed by them and kept private; never a Fullshift price" },
   { file: /^client\/src\/lib\/taskUpdates\.ts$/, rule: "a fee or a price", sentence: /^Lower price$/,
     reason: "a reason the site might reconsider a deployment company's offer" },
   { file: /^(?:client\/src\/data\/(?:siteTaskQualification|robotTeamQualification)|client\/src\/types\/inbound-request|client\/src\/lib\/structuredIntake|server\/routes\/inbound-request)\.ts$/,

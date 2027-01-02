@@ -36,7 +36,7 @@ type Props = {
   suggested?: Criterion;
   children: ReactNode;
 };
-type Step = "start" | "goal" | "schedule" | "pay" | "summary";
+type Step = "start" | "sides" | "goal" | "schedule" | "pay" | "summary";
 type Objective = NonNullable<EstimateAnswers["objective"]>;
 const objectives: Record<Objective, string> = {
   reduce: "Reduce paid hours",
@@ -92,7 +92,9 @@ function useExtraAnswers({ review, initialState, initialCity, suggested }: Props
     suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum : undefined,
   );
   const [step, setStep] = useState(suggested?.barrier === "step" ? (suggested.step ?? "") : "");
-  const { interest, details, preferences, invalidPreference } = useDeploymentFields(review.preferences);
+  const { interest, details, sides, dropRefused, preferences, invalidPreference } = useDeploymentFields(
+    review.preferences,
+  );
   const question = note(review.question ?? undefined);
   const clean = cleanCity(city);
   const invalidText = [step, other.notes, answer].some((v) => v?.trim() && !note(v));
@@ -230,7 +232,7 @@ function useExtraAnswers({ review, initialState, initialCity, suggested }: Props
       </details>
     </>
   );
-  return { state, city: clean && validCity(clean) ? clean : null, fields, extra, criterion, warning };
+  return { state, city: clean && validCity(clean) ? clean : null, fields, sides, dropRefused, extra, criterion, warning };
 }
 
 export function GuidedResult(props: Props) {
@@ -257,6 +259,7 @@ export function GuidedResult(props: Props) {
   const [busy, setBusy] = useState(false);
   const [paused, pause] = useState(false);
   const [step, go] = useState<Step>("start");
+  const [resume, resumeAt] = useState<Step>("goal");
   const [ask, askAgain] = useState(false);
   const extra = useExtraAnswers(props);
   const s = { ...schedule, availableWeekly: extra.extra.preferences?.robotHours };
@@ -361,13 +364,22 @@ export function GuidedResult(props: Props) {
         },
         joined: (r) => {
           joined(r);
-          move(step === "start" ? "goal" : step);
+          // Both sides' questions come first (owner, 2027-01-02), then the estimate, or whatever this signup interrupted.
+          resumeAt(step === "start" ? "goal" : step);
+          move("sides");
         },
       }}
     />
   );
-  const next = (to: Step, label: string) => (
-    <button type="button" className="ge-primary" onClick={() => move(to)}>
+  const next = (to: Step, label: string, first?: () => void) => (
+    <button
+      type="button"
+      className="ge-primary"
+      onClick={() => {
+        first?.();
+        move(to);
+      }}
+    >
       {label}
       <ArrowRight size={18} />
     </button>
@@ -438,7 +450,14 @@ export function GuidedResult(props: Props) {
       </div>
     </>
   );
-  const progress = step !== "start" && step !== "summary" && (
+  const sidesPage = (
+    <>
+      <h2>Two quick questions</h2>
+      {extra.sides}
+      {next(resume, "Continue", extra.dropRefused)}
+    </>
+  );
+  const progress = step !== "start" && step !== "sides" && step !== "summary" && (
     <>
       <div className="ge-track" aria-hidden>
         {["goal", "schedule", "pay"].map((v, i, steps) => (
@@ -723,7 +742,9 @@ export function GuidedResult(props: Props) {
                 : !ask && (
                     <>
                       {progress}
-                      {step === "goal" ? (
+                      {step === "sides" ? (
+                        sidesPage
+                      ) : step === "goal" ? (
                         <>
                           <h2>Finish your optional estimate</h2>
                           <p>

@@ -1,13 +1,23 @@
 import { useState } from "react";
-import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, preferenceLabels, retiredPayment, withoutRetiredSuggestion, type Preferences, type PreferenceKey } from "@/lib/deploymentPreferences";
+import { HIRE_QUESTION, OUTSIDE_QUESTION, approvalRoles, interestChoices, interested, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, preferenceLabels, retiredPayment, withoutRetiredSuggestion, type Interest, type Preferences, type PreferenceKey } from "@/lib/deploymentPreferences";
+
+// Answers only the person can give. None is ever suggested from a description.
+const ownKeys = ["management", "hire", "hireMonthly", "outsideWork", "outsideHours", "outsideRate"] as const;
+type FieldKey = PreferenceKey | typeof ownKeys[number];
 
 export function deploymentFields(form: FormData): Preferences | undefined {
-  const input = (key: PreferenceKey) => String(form.get(key) ?? "");
+  const input = (key: FieldKey) => String(form.get(key) ?? "");
   const p: Preferences = {};
   if (input("nextStep")) p.nextStep = input("nextStep") as Preferences["nextStep"];
   if (input("payment")) p.payment = input("payment") as Preferences["payment"];
-  if (prefersOwnership(p.payment) && !form.has("read-payment") && form.get("management"))
-    p.management = String(form.get("management")) as Preferences["management"];
+  if (input("hire")) p.hire = input("hire") as Interest;
+  if (interested(p.hire) && input("hireMonthly")) p.hireMonthly = Number(input("hireMonthly"));
+  if (prefersOwnership(p.payment) && !form.has("read-payment")) {
+    if (input("management")) p.management = input("management") as Preferences["management"];
+    if (input("outsideWork")) p.outsideWork = input("outsideWork") as Interest;
+    if (interested(p.outsideWork) && input("outsideHours")) p.outsideHours = Number(input("outsideHours"));
+    if (interested(p.outsideWork) && input("outsideRate")) p.outsideRate = Number(input("outsideRate"));
+  }
   if (input("authority")) p.authority = input("authority") as Preferences["authority"];
   if (input("robotHours")) p.robotHours = Number(input("robotHours"));
   if (input("monthlyBudget")) p.monthlyBudget = Number(input("monthlyBudget"));
@@ -16,6 +26,7 @@ export function deploymentFields(form: FormData): Preferences | undefined {
   return picked.length ? { ...p, fromDescription: picked } : p;
 }
 
+const NOT_ARRANGED = "We don’t arrange work between businesses yet. Your answers help us decide. They don’t commit you to anything.";
 const prompts = {
   nextStep: "What would help you decide?",
   payment: "How would you prefer to pay?",
@@ -32,10 +43,26 @@ const shortChoices = {
   nextStep: { proof: "See proof", trial: "On-site trial", proposal: "See a proposal", discuss: "Talk it over", alerts: "Just notify me" },
 } satisfies { [K in "payment" | "nextStep"]: Record<keyof typeof choices[K], string> };
 
+const amounts = {
+  hireMonthly: { label: "Up to how much a month? ($)", max: 1000000, refusal: "Use a monthly amount up to 1,000,000." },
+  outsideHours: { label: "Hours a week", max: 168, refusal: "Enter up to 168 hours a week." },
+  outsideRate: { label: "Hourly price ($)", max: 10000, refusal: "Use an hourly amount up to 10,000." },
+} as const;
+const isAmount = (key: FieldKey): key is keyof typeof amounts => key in amounts;
+
+/** One question with its answers as buttons. Pressing the chosen answer again takes it back. */
+function Ask({ question, choices, value, set }: { question: string; choices: Record<string, string>; value: string; set: (value: string) => void }) {
+  return <fieldset className="ge-ask">
+    <legend>{question}</legend>
+    <div>{Object.entries(choices).map(([key, label]) => <button key={key} type="button" className="ge-choice"
+      aria-pressed={key === value} onClick={() => set(key === value ? "" : key)}>{label}</button>)}</div>
+  </fieldset>;
+}
+
 export function useDeploymentFields(given?: Preferences) {
   const initial = withoutRetiredSuggestion(given);
   // A correction (including clearing an answer) wins over a later suggestion.
-  const [edits, setEdits] = useState<Partial<Record<PreferenceKey | "management", string>>>({});
+  const [edits, setEdits] = useState<Partial<Record<FieldKey, string>>>({});
   const suggested = preferenceKeys.filter(k => initial?.fromDescription?.includes(k));
   const pending = suggested.filter(k => edits[k] === undefined);
   const quickPending = pending.filter(k => k === "payment" || k === "nextStep");
@@ -74,6 +101,35 @@ export function useDeploymentFields(given?: Preferences) {
   }
   const payment = edits.payment ?? initial?.payment;
   const nextStep = edits.nextStep ?? initial?.nextStep;
+  const owner = prefersOwnership(payment) && !pending.includes("payment");
+  const said = (key: FieldKey) => edits[key] ?? String(initial?.[key] ?? "");
+  const say = (key: FieldKey) => (v: string) => setEdits(prev => ({ ...prev, [key]: v }));
+  // What an answer no longer asks for is neither shown nor saved, but stays typed: a mistaken press costs nobody their numbers.
+  const asked = (key: FieldKey) => key === "hireMonthly" ? interested(said("hire")) : key === "outsideWork" ? owner
+    : key === "outsideHours" || key === "outsideRate" ? owner && interested(said("outsideWork")) : true;
+  const amount = (key: keyof typeof amounts) => <label>{amounts[key].label}
+    <input className="bare-input" type="number" name={key} min={0.01} max={amounts[key].max} step="any" inputMode="decimal"
+      placeholder="Not sure yet" value={said(key)} onChange={e => say(key)(e.target.value)} />
+  </label>;
+  const select = (key: "hire" | "outsideWork", question: string) => <label>{question}
+    <select className="bare-select" name={key} value={said(key)} onChange={e => say(key)(e.target.value)}>
+      <option value="">No answer</option>
+      {Object.entries(interestChoices).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+    </select>
+  </label>;
+  const hirePrice = asked("hireMonthly") && amount("hireMonthly");
+  const outsidePrice = asked("outsideHours") && <div className="dj-match-pair">{amount("outsideHours")}{amount("outsideRate")}</div>;
+  // Asked once right after a signup, with the choice that tells the two sides apart. Every other form holds the same
+  // answers under "Work between businesses" below.
+  const sides = <>
+    <Ask question={HIRE_QUESTION} choices={interestChoices} value={said("hire")} set={say("hire")} />
+    {hirePrice}
+    <Ask question="Would you buy or finance your own robot?" value={pending.includes("payment") ? "" : said("payment")}
+      choices={{ buy: "Buy", finance: "Finance", exploring: "Not yet" }} set={say("payment")} />
+    {owner && <Ask question={OUTSIDE_QUESTION} choices={interestChoices} value={said("outsideWork")} set={say("outsideWork")} />}
+    {outsidePrice}
+    <small>{NOT_ARRANGED}</small>
+  </>;
   const interest = <div className="dj-interest" data-measure-ignore="" role="group" aria-label="Your preferences">
     <div className="dj-interest-title">Your preferences <small>Optional</small></div>
     <div className="dj-interest-pair">{field("payment")}{field("nextStep")}</div>
@@ -82,7 +138,7 @@ export function useDeploymentFields(given?: Preferences) {
         {quickPending.length === 1 ? "Confirm this choice" : "Confirm both choices"}
       </button>
     </small>}
-    {prefersOwnership(payment) && !pending.includes("payment") && <div className="dj-manager">
+    {owner && <div className="dj-manager">
       <label>Who should manage the robot?
         <select name="management" className="bare-select" value={edits.management ?? initial?.management ?? ""}
           onChange={e => setEdits({ ...edits, management: e.target.value })}>
@@ -103,6 +159,16 @@ export function useDeploymentFields(given?: Preferences) {
         {missing.map(field)}
       </div>
     </details>}
+    <details>
+      <summary>Work between businesses <small>Optional</small></summary>
+      <div>
+        {select("hire", HIRE_QUESTION)}
+        {hirePrice}
+        {owner && select("outsideWork", OUTSIDE_QUESTION)}
+        {outsidePrice}
+        <small>{NOT_ARRANGED}</small>
+      </div>
+    </details>
     {suggested.length > 0 && <details>
       <summary>From your description · {pending.length ? "Review answers" : "Reviewed"}</summary>
       <small>Check the suggested answers, including any shown above. Edit or clear any that look wrong.</small>
@@ -117,9 +183,10 @@ export function useDeploymentFields(given?: Preferences) {
   // answers intact while a later step has the controls unmounted.
   const values = new FormData();
   let invalidPreference = "";
-  for (const key of [...preferenceKeys, "management" as const]) {
+  const refused: FieldKey[] = [];
+  for (const key of [...preferenceKeys, ...ownKeys]) {
     const value = edits[key] ?? initial?.[key];
-    if (value === undefined || value === "") continue;
+    if (value === undefined || value === "" || !asked(key)) continue;
     if (key === "monthlyBudget" && (!Number.isInteger(+value) || +value < 0 || +value > 1e6)) {
       invalidPreference = "Use a whole monthly budget from 0 to 1,000,000.";
       continue;
@@ -128,10 +195,17 @@ export function useDeploymentFields(given?: Preferences) {
       invalidPreference = "Enter up to 168 robot hours a week.";
       continue;
     }
+    if (isAmount(key) && !(+value > 0 && +value <= amounts[key].max)) {
+      invalidPreference = amounts[key].refusal;
+      refused.push(key);
+      continue;
+    }
     values.set(key, String(value));
   }
   for (const key of pending) values.set("read-" + key, "1");
-  return { interest, details, pending, invalidPreference, preferences: deploymentFields(values) };
+  // Leaving the questions after a signup leaves a refused number behind: the later steps have no box to correct it in.
+  const dropRefused = () => setEdits(prev => ({ ...prev, ...Object.fromEntries(refused.map(key => [key, ""])) }));
+  return { interest, details, sides, dropRefused, pending, invalidPreference, preferences: deploymentFields(values) };
 }
 
 export function DeploymentFields({ initial }: { initial?: Preferences }) {

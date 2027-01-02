@@ -9,6 +9,29 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2027-01-02: two questions about work between businesses (owner)
+
+The site asked businesses about their job and budget, but never whether they
+would pay another business to do it, and never asked a robot's owner about
+taking outside work. Offered two optional questions, one for each side, with the
+price asked earlier, the owner chose "Add two questions" and approves them before
+they go live.
+
+- **Right after a signup, before the estimate:** "Would you pay another business to
+  do this work with its robot?", and up to how much a month. Then whether they
+  would buy or finance their own robot. If so: "Would you take paid work from other
+  businesses when your robot is free?", with hours a week and an hourly price.
+- **Not a service.** The page says "We don't arrange work between businesses yet".
+  The 2026-12-29 decision stands: the business owns its robot, and "Service only"
+  stays off the site. The answers help decide whether that should ever change.
+- **Private.** The answers are sealed with the request. Staff see them on it, and
+  counted under "Ownership and pilots", where the monthly amounts of a yes and of a
+  maybe are added up apart. They are no permission to tell another business or to
+  email about other work.
+- **Replaces** the part of the 2026-12-29 entry "Save the contact before the optional
+  estimate" that opens the estimate as soon as a signup succeeds. It now comes one
+  press later.
+
 ## 2026-12-31 — Fullshift pillars
 
 **Main value prop:** Fullshift makes AI-powered physical labor accessible to any business, without needing an in-house robotics team. You own the robot. We make it productive.

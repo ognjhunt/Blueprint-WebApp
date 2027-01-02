@@ -1,4 +1,4 @@
-import type { Preferences } from "../lib/deploymentPreferences";
+import type { Interest, Preferences } from "../lib/deploymentPreferences";
 
 type Answers<K extends "payment" | "nextStep"> = Record<NonNullable<Preferences[K]> | "suggested" | "blank", number>;
 export type DemandCounts = {
@@ -6,6 +6,11 @@ export type DemandCounts = {
   payment: Answers<"payment">;
   nextStep: Answers<"nextStep">;
   management: Record<NonNullable<Preferences["management"]> | "blank", number>;
+  hire: Record<Interest | "blank", number>;
+  /** The monthly amounts given, added up apart for a yes and a maybe, and how many requests gave one. */
+  hireMonthly: Record<"yes" | "maybe", { total: number; requests: number }>;
+  /** Asked only of somebody who would buy or finance. */
+  outsideWork: Record<Interest | "blank", number>;
   ownerTrials: number;
   managedTrials: number;
 };
