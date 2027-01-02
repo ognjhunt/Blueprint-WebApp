@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../agents/private-evidence", () => ({ hydrateAgentEvidence: vi.fn(async record => record) }));
 
 import { hydrateAgentEvidence } from "../agents/private-evidence";
@@ -53,7 +53,13 @@ function fixture() {
   return { rows, calls, reader, read, record, runId, jobId, sourceKey };
 }
 
-beforeEach(() => vi.clearAllMocks());
+// The fixture is priced at the moment it is recorded, and Gemini's price rises on 2027-01-01 (`site-assessment-budget.ts`),
+// so the figures below hold only on the capture's own day.
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-27T13:00:00Z") });
+});
+afterEach(() => vi.useRealTimers());
 
 describe("fixed-capture retained inference accounting", () => {
   it("reprices retained usage once and identifies overlapping run aggregates by exact call IDs", async () => {
