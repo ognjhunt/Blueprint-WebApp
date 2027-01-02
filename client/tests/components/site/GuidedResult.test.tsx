@@ -107,7 +107,7 @@ it("says which price it cannot save and still saves the other answers", async ()
   for (const [label, value, problem] of [
     [monthly, "0", /whole monthly amount/],
     ["Hours a week", "169", /168 hours a week/],
-    ["Hourly price ($)", "10001", /hourly price up to/],
+    ["Hourly price ($)", "10001", /hourly amount up to/],
   ] as const) {
     change(label, value);
     expect(screen.getByText(problem)).toBeVisible();

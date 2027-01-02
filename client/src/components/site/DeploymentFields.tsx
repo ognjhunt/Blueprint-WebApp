@@ -199,7 +199,7 @@ export function useDeploymentFields(given?: Preferences) {
       continue;
     }
     if (key === "hireMonthly" && !(Number.isInteger(+value) && +value > 0 && +value <= 1e6)) {
-      invalidPreference = "Enter a whole monthly amount from $1 to $1,000,000.";
+      invalidPreference = "Use a whole monthly amount from 1 to 1,000,000.";
       continue;
     }
     if (key === "outsideHours" && !(+value > 0 && +value <= 168)) {
@@ -207,7 +207,7 @@ export function useDeploymentFields(given?: Preferences) {
       continue;
     }
     if (key === "outsideRate" && !(+value > 0 && +value <= 10000)) {
-      invalidPreference = "Enter an hourly price up to $10,000.";
+      invalidPreference = "Use an hourly amount up to 10,000.";
       continue;
     }
     values.set(key, String(value));
