@@ -67,10 +67,10 @@ export function preferenceLines(p?: Preferences): string[][] {
   const lines = preferenceKeys.flatMap(key => values[key] == null ? [] :
     [[preferenceLabels[key], values[key] + (p.fromDescription?.includes(key) ? " (from description, check first)" : "")]]);
   if (p.management) lines.push(["Robot management", managementChoices[p.management]]);
-  const dollars = (n?: number) => n && "$" + n.toLocaleString("en-US");
+  const dollars = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 });
   const said = (answer: Interest, ...details: (string | 0 | undefined)[]) => [interestChoices[answer], ...details].filter(Boolean).join(" · ");
   if (p.hire) lines.push(["Would pay another business to do it", said(p.hire, p.hireMonthly && "up to " + dollars(p.hireMonthly) + " a month")]);
   if (p.outsideWork) lines.push(["Would take paid work from others", said(p.outsideWork,
-    p.outsideHours && p.outsideHours + " hours a week", p.outsideRate && dollars(p.outsideRate) + " an hour")]);
+    p.outsideHours && p.outsideHours + (p.outsideHours === 1 ? " hour a week" : " hours a week"), p.outsideRate && dollars(p.outsideRate) + " an hour")]);
   return lines;
 }

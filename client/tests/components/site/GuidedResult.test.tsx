@@ -82,7 +82,7 @@ it("asks right after signup what either side would pay or charge, then goes on t
   expect(screen.getByText("Finish your optional estimate")).toBeVisible();
 });
 
-it("drops a price with the answer it belonged to, and takes back an answer pressed twice", async () => {
+it("saves a price only while its answer stands, gives it back with the answer, and takes back an answer pressed twice", async () => {
   await join();
   pick(hire, "Yes");
   change(monthly, "1850");
@@ -90,13 +90,47 @@ it("drops a price with the answer it belonged to, and takes back an answer press
   pick(own, "Buy");
   pick(outside, "Maybe");
   change("Hours a week", "22");
-  pick(own, "Exploring");
+  pick(own, "Not yet");
   await leave();
   expect(body().details.preferences).toEqual({ payment: "exploring", hire: "no" });
-  pick(hire, "No");
-  pick(own, "Exploring");
+  // A mistaken press costs nobody what they typed.
+  pick(hire, "Yes");
+  pick(own, "Finance");
+  expect(screen.getByLabelText(monthly)).toHaveValue(1850);
+  await leave();
+  expect(body().details.preferences).toEqual({ payment: "finance", hire: "yes", hireMonthly: 1850, outsideWork: "maybe", outsideHours: 22 });
+  pick(hire, "Yes");
+  pick(own, "Finance");
   await leave();
   expect(body().details.preferences).toBeUndefined();
+});
+
+it("leaves a number it refused behind on Continue instead of asking for it where there is no box", async () => {
+  await join();
+  pick(hire, "Yes");
+  change(monthly, "0");
+  expect(screen.getByText(/monthly amount up to/)).toBeVisible();
+  click("Continue");
+  expect(screen.queryByText(/monthly amount up to/)).toBeNull();
+  await leave();
+  expect(body().details.preferences).toEqual({ hire: "yes" });
+  expect(screen.getByText(/Answers saved/)).toBeVisible();
+});
+
+it("does not hold a number against somebody who has since said no", async () => {
+  await join();
+  pick(hire, "Yes");
+  change(monthly, "0");
+  pick(hire, "No");
+  expect(screen.queryByText(/monthly amount up to/)).toBeNull();
+});
+
+it("takes dollars and cents", async () => {
+  await join();
+  pick(hire, "Yes");
+  change(monthly, "1850.50");
+  await leave();
+  expect(body().details.preferences).toEqual({ hire: "yes", hireMonthly: 1850.5 });
 });
 
 it("says which price it cannot save and still saves the other answers", async () => {
@@ -105,7 +139,7 @@ it("says which price it cannot save and still saves the other answers", async ()
   pick(own, "Finance");
   pick(outside, "Yes");
   for (const [label, value, problem] of [
-    [monthly, "0", /whole monthly amount/],
+    [monthly, "1000001", /monthly amount up to/],
     ["Hours a week", "169", /168 hours a week/],
     ["Hourly price ($)", "10001", /hourly amount up to/],
   ] as const) {

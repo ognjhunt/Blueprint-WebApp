@@ -11,7 +11,7 @@ const hours = z.number().positive().max(168);
 export const preferencesSchema = z.strictObject({
   payment: payment.optional(), management: management.optional(), authority: authority.optional(), nextStep: nextStep.optional(),
   monthlyBudget: budget.optional(), robotHours: hours.optional(),
-  hire: interest.optional(), hireMonthly: budget.positive().optional(),
+  hire: interest.optional(), hireMonthly: z.number().positive().max(1000000).optional(),
   outsideWork: interest.optional(), outsideHours: hours.optional(), outsideRate: z.number().positive().max(10000).optional(),
   fromDescription: z.array(z.enum(preferenceKeys)).max(preferenceKeys.length).optional(),
 }).refine(p => !p.fromDescription || (new Set(p.fromDescription).size === p.fromDescription.length &&

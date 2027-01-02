@@ -25,8 +25,9 @@ they go live.
   The 2026-12-29 decision stands: the business owns its robot, and "Service only"
   stays off the site. The answers help decide whether that should ever change.
 - **Private.** The answers are sealed with the request. Staff see them on it, and
-  counted under "Ownership and pilots" with the monthly amounts added up. They are
-  no permission to tell another business or to email about other work.
+  counted under "Ownership and pilots", where the monthly amounts of a yes and of a
+  maybe are added up apart. They are no permission to tell another business or to
+  email about other work.
 - **Replaces** the part of the 2026-12-29 entry "Save the contact before the optional
   estimate" that opens the estimate as soon as a signup succeeds. It now comes one
   press later.

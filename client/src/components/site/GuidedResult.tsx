@@ -92,7 +92,9 @@ function useExtraAnswers({ review, initialState, initialCity, suggested }: Props
     suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum : undefined,
   );
   const [step, setStep] = useState(suggested?.barrier === "step" ? (suggested.step ?? "") : "");
-  const { interest, details, sides, preferences, invalidPreference } = useDeploymentFields(review.preferences);
+  const { interest, details, sides, dropRefused, preferences, invalidPreference } = useDeploymentFields(
+    review.preferences,
+  );
   const question = note(review.question ?? undefined);
   const clean = cleanCity(city);
   const invalidText = [step, other.notes, answer].some((v) => v?.trim() && !note(v));
@@ -230,7 +232,7 @@ function useExtraAnswers({ review, initialState, initialCity, suggested }: Props
       </details>
     </>
   );
-  return { state, city: clean && validCity(clean) ? clean : null, fields, sides, extra, criterion, warning };
+  return { state, city: clean && validCity(clean) ? clean : null, fields, sides, dropRefused, extra, criterion, warning };
 }
 
 export function GuidedResult(props: Props) {
@@ -369,8 +371,15 @@ export function GuidedResult(props: Props) {
       }}
     />
   );
-  const next = (to: Step, label: string) => (
-    <button type="button" className="ge-primary" onClick={() => move(to)}>
+  const next = (to: Step, label: string, first?: () => void) => (
+    <button
+      type="button"
+      className="ge-primary"
+      onClick={() => {
+        first?.();
+        move(to);
+      }}
+    >
       {label}
       <ArrowRight size={18} />
     </button>
@@ -445,7 +454,7 @@ export function GuidedResult(props: Props) {
     <>
       <h2>Two quick questions</h2>
       {extra.sides}
-      {next(resume, "Continue")}
+      {next(resume, "Continue", extra.dropRefused)}
     </>
   );
   const progress = step !== "start" && step !== "sides" && step !== "summary" && (

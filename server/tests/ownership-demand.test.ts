@@ -22,8 +22,9 @@ it("takes a price only beside a yes or maybe, and outside work only from somebod
     expect(ok({ payment: "finance", outsideWork: answer, outsideHours: 20, outsideRate: 24.5 }), answer).toBe(true);
   }
   expect(ok({ hire: "no" })).toBe(true);
+  expect(ok({ hire: "yes", hireMonthly: 99.5 })).toBe(true);
   expect(ok({ payment: "buy", outsideWork: "no" })).toBe(true);
-  for (const wrong of [{ hireMonthly: 2000 }, { hire: "no", hireMonthly: 2000 }, { hire: "yes", hireMonthly: 0 }, { hire: "yes", hireMonthly: 99.5 },
+  for (const wrong of [{ hireMonthly: 2000 }, { hire: "no", hireMonthly: 2000 }, { hire: "yes", hireMonthly: 0 },
     { hire: "yes", hireMonthly: 1000001 }, { hire: "sure" }, { outsideWork: "yes" }, { payment: "exploring", outsideWork: "yes" },
     { payment: "buy", outsideWork: "yes", fromDescription: ["payment"] }, { payment: "buy", outsideHours: 20 }, { payment: "buy", outsideRate: 20 },
     { payment: "buy", outsideWork: "no", outsideHours: 20 }, { payment: "buy", outsideWork: "no", outsideRate: 20 },
@@ -37,17 +38,19 @@ it("adds up who would pay another business, for how much, and which owners would
   const request = (preferences?: Preferences, task = "Palletize crates."): UpdateRequest => ({ task, kind: "palletizing",
     source: "self", email: "private@example.test", consent: WAITLIST_VERSION, details: { preferences } });
   counter.add(request({ hire: "yes", hireMonthly: 2000 }));
+  counter.add(request({ hire: "yes", hireMonthly: 300 }));
   counter.add(request({ hire: "maybe", hireMonthly: 500, payment: "buy", outsideWork: "yes", outsideHours: 20, outsideRate: 25 }));
   counter.add(request({ hire: "maybe", payment: "finance", outsideWork: "no" }));
   counter.add(request({ hire: "no", payment: "finance" }));
   counter.add(request());
   counter.add(request({ hire: "yes", hireMonthly: 9000 }, JOB_EXAMPLES[0].starter));
   const { jobs, examples } = counter.totals();
-  expect(jobs.hire).toEqual({ yes: 1, maybe: 2, no: 1, blank: 1 });
-  expect(jobs.hireMonthly).toEqual({ total: 2500, requests: 2 });
+  expect(jobs.hire).toEqual({ yes: 2, maybe: 2, no: 1, blank: 1 });
+  // A maybe is never counted as money somebody said they would pay.
+  expect(jobs.hireMonthly).toEqual({ yes: { total: 2300, requests: 2 }, maybe: { total: 500, requests: 1 } });
   // Asked only of somebody who would buy or finance, so only they can have left it blank.
   expect(jobs.outsideWork).toEqual({ yes: 1, maybe: 0, no: 1, blank: 1 });
-  expect(examples.hireMonthly).toEqual({ total: 9000, requests: 1 });
+  expect(examples.hireMonthly).toEqual({ yes: { total: 9000, requests: 1 }, maybe: { total: 0, requests: 0 } });
 });
 
 it("separates untouched examples, staff exclusions, missing answers and per-field suggestions", () => {

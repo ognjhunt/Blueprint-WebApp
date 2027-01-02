@@ -270,6 +270,12 @@
   padding: 10px 6px;
   min-height: 46px;
 }
+/* A high-contrast theme replaces these colors, and with them the only sign of the chosen answer. */
+@media (forced-colors: active) {
+  .ge-card .ge-ask .ge-choice[aria-pressed="true"] {
+    forced-color-adjust: none;
+  }
+}
 /* The shared form styles pull a note up under a pair of boxes. Here the card already sets the space. */
 .ge-card .dj-match-pair + small {
   margin-top: 0;
