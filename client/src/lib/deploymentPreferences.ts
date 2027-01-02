@@ -17,6 +17,14 @@ export function withoutRetiredSuggestion(p?: Preferences): Preferences | undefin
 // This follow-up can only be answered by the requester. Never infer it from payment or job text.
 export const managementChoices = { fullshift: "Fullshift", team: "Our team", unsure: "Not sure yet" };
 export const prefersOwnership = (payment?: string) => payment === "buy" || payment === "finance";
+// Work between businesses (owner, 2027-01-02): would this one pay another to do the job with its robot, and would an owner
+// take such work? We don't offer it. An answer is interest only, never an offer, a booking or a yes to email about other work.
+export const interestChoices = { yes: "Yes", maybe: "Maybe", no: "No" };
+export type Interest = keyof typeof interestChoices;
+/** A price is asked for, and kept, only beside a yes or a maybe. */
+export const interested = (answer?: string) => answer === "yes" || answer === "maybe";
+export const HIRE_QUESTION = "Would you pay another business to do this work with its robot?";
+export const OUTSIDE_QUESTION = "Would you take paid work from other businesses when your robot is free?";
 export const approvalRoles = {
   decide: "I can approve it", help: "I help decide", approval: "Someone else approves it", research: "I'm researching",
 };
@@ -37,6 +45,13 @@ export type Preferences = {
   nextStep?: keyof typeof nextSteps;
   monthlyBudget?: number;
   robotHours?: number;
+  hire?: Interest;
+  /** The most they would pay, in dollars a month. */
+  hireMonthly?: number;
+  outsideWork?: Interest;
+  outsideHours?: number;
+  /** What an owner would charge, in dollars an hour. */
+  outsideRate?: number;
   fromDescription?: PreferenceKey[];
 };
 export const preferenceKeys = Object.keys(preferenceLabels) as PreferenceKey[];
@@ -52,5 +67,10 @@ export function preferenceLines(p?: Preferences): string[][] {
   const lines = preferenceKeys.flatMap(key => values[key] == null ? [] :
     [[preferenceLabels[key], values[key] + (p.fromDescription?.includes(key) ? " (from description, check first)" : "")]]);
   if (p.management) lines.push(["Robot management", managementChoices[p.management]]);
+  const dollars = (n?: number) => n && "$" + n.toLocaleString("en-US");
+  const said = (answer: Interest, ...details: (string | 0 | undefined)[]) => [interestChoices[answer], ...details].filter(Boolean).join(" · ");
+  if (p.hire) lines.push(["Would pay another business to do it", said(p.hire, p.hireMonthly && "up to " + dollars(p.hireMonthly) + " a month")]);
+  if (p.outsideWork) lines.push(["Would take paid work from others", said(p.outsideWork,
+    p.outsideHours && p.outsideHours + " hours a week", p.outsideRate && dollars(p.outsideRate) + " an hour")]);
   return lines;
 }

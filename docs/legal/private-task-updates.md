@@ -263,6 +263,14 @@ is included in the encrypted private request only if the manager selects the sep
 `private-matching-wage-v1` permission. Fullshift staff may use it to assess affordability. It stays out of public jobs and provider emails.
 Optional private details also cover equipment payment preference, monthly equipment and service budget,
 weekly work available to one robot, purchase authority and what evidence or next step the site wants.
+Right after a signup the public result asks about work between businesses (owner, 2027-01-02). Everybody is asked
+whether they would pay another business to do this work with its robot, and up to how much a month. Somebody who would
+buy or finance a robot is also asked whether they would take paid work from other businesses when it is free, for how
+many hours a week and at what hourly price. The page says we don't arrange such work yet. Both are optional and can be
+changed with the other answers. A price is kept only beside a yes or maybe, and outside work only beside a confirmed
+choice to buy or finance. The job check never suggests these answers. Staff see them with the request and added up
+without names. They are interest only. They don't let us tell another business or email somebody about other work:
+ask that person first.
 The job check may suggest answers from the written description. They remain marked for review until confirmed or edited.
 Item, presentation and acceptance excerpts must occur in the screened job or answers.
 Staff can filter decrypted requests by these details or a stated minimum pace. Missing values do not pass an active filter.

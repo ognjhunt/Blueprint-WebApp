@@ -22,7 +22,7 @@ function Rates({ title, rows, denominator }: { title: string; rows: Row[]; denom
 }
 
 function Preferences({ data }: { data: DemandCounts }) {
-  const { requests, payment, nextStep, management, ownerTrials, managedTrials } = data;
+  const { requests, payment, nextStep, management, ownerTrials, managedTrials, hire, hireMonthly, outsideWork } = data;
   const owners = payment.buy + payment.finance;
   const answers = owners - management.blank;
   const kpis: Row[] = [
@@ -64,7 +64,17 @@ function Preferences({ data }: { data: DemandCounts }) {
         ["Fullshift management → pilot", managedTrials, management.fullshift],
       ]} />
     </div>
-    <p className="activity-hint">The management question appears after a buyer chooses to buy or finance. Older requests may predate this question. A dash means there’s no base for a rate.</p>
+    <div className="demand-pair">
+      <Rates title="Would pay another business for this work" denominator="All requests" rows={[
+        ["Yes", hire.yes, requests], ["Maybe", hire.maybe, requests], ["No", hire.no, requests], ["No answer", hire.blank, requests],
+      ]} />
+      <Rates title="Would take paid work from others" denominator="Buy or finance" rows={[
+        ["Yes", outsideWork.yes, owners], ["Maybe", outsideWork.maybe, owners], ["No", outsideWork.no, owners],
+        ["No answer", outsideWork.blank, owners],
+      ]} />
+    </div>
+    {hireMonthly.requests > 0 && <p className="activity-hint">They would pay up to <strong>${hireMonthly.total.toLocaleString("en-US")} a month in all, from {hireMonthly.requests} {hireMonthly.requests === 1 ? "request" : "requests"}</strong> with an amount. We don’t arrange this work yet.</p>}
+    <p className="activity-hint">Management and paid work from others are asked only after a buyer chooses to buy or finance. Older requests may predate a question. A dash means there’s no base for a rate.</p>
   </>;
 }
 

@@ -96,6 +96,7 @@ test("Ownership and pilots shows request shares and ordered visit conversions wi
     requests: 12, payment: { buy: 3, finance: 4, service: 2, flexible: 1, exploring: 0, suggested: 1, blank: 1 },
     nextStep: { trial: 4, proof: 3, proposal: 1, discuss: 1, alerts: 1, suggested: 0, blank: 2 },
     management: { fullshift: 5, team: 1, unsure: 0, blank: 1 }, ownerTrials: 3, managedTrials: 3,
+    hire: { yes: 2, maybe: 3, no: 4, blank: 3 }, hireMonthly: { total: 7400, requests: 4 }, outsideWork: { yes: 3, maybe: 1, no: 2, blank: 1 },
   };
   const reads: string[] = [];
   await page.route("**/api/**", async route => {
@@ -110,6 +111,7 @@ test("Ownership and pilots shows request shares and ordered visit conversions wi
       return send({ waitlist: {
         jobs, examples: { ...jobs, requests: 2, payment: { ...jobs.payment, buy: 1, finance: 1, service: 0, flexible: 0, suggested: 0, blank: 0 },
           management: { fullshift: 1, team: 0, unsure: 1, blank: 0 }, ownerTrials: 1, managedTrials: 0,
+          hire: { yes: 0, maybe: 0, no: 0, blank: 2 }, hireMonthly: { total: 0, requests: 0 }, outsideWork: { yes: 0, maybe: 0, no: 0, blank: 2 },
           nextStep: { trial: 1, proof: 1, proposal: 0, discuss: 0, alerts: 0, suggested: 0, blank: 0 } },
         excluded: 1, qualified: { facilities: 3, managed: 2, managedTrials: 1 },
       }, visits: days === 30 ? null : {
@@ -124,6 +126,7 @@ test("Ownership and pilots shows request shares and ordered visit conversions wi
   const summary = page.getByLabel("Share of saved requests");
   await expect(summary).toContainText("41.7%");
   await expect(summary).toContainText("3 of 12 requests");
+  await expect(page.getByText("$7,400 a month in all, from 4 requests")).toBeVisible();
   const visits = page.getByRole("table", { name: "Website conversion rates" });
   await expect(visits).toContainText("18%");
   await expect(visits).toContainText("—");
@@ -135,6 +138,7 @@ test("Ownership and pilots shows request shares and ordered visit conversions wi
   }
   await page.getByRole("button", { name: "Examples (2)" }).click();
   await expect(summary).toContainText("1 of 2 requests");
+  await expect(page.getByText(/a month in all/)).toHaveCount(0);
   await page.getByLabel(/Period for totals/).selectOption("30");
   await expect(page.getByText(/Website conversion rates are unavailable/)).toBeVisible();
   await expect(visits).toHaveCount(0);

@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GuidedResult } from "@/components/site/GuidedResult";
+import type { JobAdvice } from "@/lib/jobAdvice";
 import { PAY_NOTICE, PAY_PERMISSION } from "@/lib/matchDetails";
 
 vi.mock("@/lib/appCheck", () => ({ withAppCheckHeader: async (headers: object) => headers }));
@@ -16,18 +17,20 @@ vi.mock("@/lib/linkActivity", () => ({ linkStep: vi.fn() }));
 const token = "b".repeat(40) + "." + "c".repeat(64);
 const writes = vi.fn<typeof fetch>();
 const reply = (status = 200) => new Response(JSON.stringify({ ok: status < 300, editToken: token }), { status });
-beforeEach(() => {
-  writes.mockReset().mockImplementation(async (url) => reply(String(url).endsWith("waitlist") ? 202 : 200));
-  vi.stubGlobal("fetch", writes);
+const show = (preferences?: JobAdvice["preferences"]) =>
   render(
     <GuidedResult
       task={{ kind: "palletizing", task: "Stack cases.", source: "accepted" }}
-      review={{ goal: "staffing", question: null }}
+      review={{ goal: "staffing", question: null, preferences }}
       assessment={null}
     >
       <h1>Not yet</h1>
     </GuidedResult>,
   );
+beforeEach(() => {
+  writes.mockReset().mockImplementation(async (url) => reply(String(url).endsWith("waitlist") ? 202 : 200));
+  vi.stubGlobal("fetch", writes);
+  show();
 });
 afterEach(() => vi.unstubAllGlobals());
 const body = (n = -1) => JSON.parse(String(writes.mock.calls.at(n)?.[1]?.body));
@@ -44,6 +47,100 @@ const join = async () => {
     click("Notify me when it’s ready");
   });
 };
+
+// The two sides of work between businesses (owner, 2027-01-02), and the question that tells them apart.
+const hire = "Would you pay another business to do this work with its robot?";
+const own = "Would you buy or finance your own robot?";
+const outside = "Would you take paid work from other businesses when your robot is free?";
+const monthly = "Up to how much a month? ($)";
+const answer = (question: string, name: string) =>
+  within(screen.getByRole("group", { name: question })).getByRole("button", { name });
+const pick = (question: string, name: string) => fireEvent.click(answer(question, name));
+
+it("asks right after signup what either side would pay or charge, then goes on to the estimate", async () => {
+  await join();
+  expect(screen.getByRole("heading", { name: "Two quick questions" })).toBeVisible();
+  expect(screen.getByText(/We don’t arrange work between businesses yet/)).toBeVisible();
+  expect(screen.queryByLabelText(monthly)).toBeNull();
+  expect(screen.queryByRole("group", { name: outside })).toBeNull();
+  pick(hire, "Maybe");
+  change(monthly, "1850");
+  pick(own, "Finance");
+  pick(outside, "Yes");
+  change("Hours a week", "22");
+  change("Hourly price ($)", "27.5");
+  await leave();
+  expect(body().details.preferences).toEqual({
+    payment: "finance",
+    hire: "maybe",
+    hireMonthly: 1850,
+    outsideWork: "yes",
+    outsideHours: 22,
+    outsideRate: 27.5,
+  });
+  click("Continue");
+  expect(screen.getByText("Finish your optional estimate")).toBeVisible();
+});
+
+it("drops a price with the answer it belonged to, and takes back an answer pressed twice", async () => {
+  await join();
+  pick(hire, "Yes");
+  change(monthly, "1850");
+  pick(hire, "No");
+  pick(own, "Buy");
+  pick(outside, "Maybe");
+  change("Hours a week", "22");
+  pick(own, "Exploring");
+  await leave();
+  expect(body().details.preferences).toEqual({ payment: "exploring", hire: "no" });
+  pick(hire, "No");
+  pick(own, "Exploring");
+  await leave();
+  expect(body().details.preferences).toBeUndefined();
+});
+
+it("says which price it cannot save and still saves the other answers", async () => {
+  await join();
+  pick(hire, "Yes");
+  pick(own, "Finance");
+  pick(outside, "Yes");
+  for (const [label, value, problem] of [
+    [monthly, "0", /whole monthly amount/],
+    ["Hours a week", "169", /168 hours a week/],
+    ["Hourly price ($)", "10001", /hourly price up to/],
+  ] as const) {
+    change(label, value);
+    expect(screen.getByText(problem)).toBeVisible();
+    await leave();
+    expect(body().details.preferences).toEqual({ payment: "finance", hire: "yes", outsideWork: "yes" });
+    change(label, "");
+  }
+});
+
+it("asks about outside work only once a payment read from the description is confirmed", async () => {
+  cleanup();
+  show({ payment: "finance", fromDescription: ["payment"] });
+  await join();
+  expect(answer(own, "Finance")).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("group", { name: outside })).toBeNull();
+  pick(own, "Finance");
+  expect(answer(own, "Finance")).toHaveAttribute("aria-pressed", "true");
+  pick(outside, "No");
+  await leave();
+  expect(body().details.preferences).toEqual({ payment: "finance", outsideWork: "no" });
+});
+
+it("asks the same of somebody who signs up from the summary, then returns there", async () => {
+  click("Continue estimate without email");
+  click("I’m not sure yet");
+  click("I’m not sure");
+  click("Skip this step");
+  click("Notify me when it’s ready");
+  await join();
+  expect(screen.getByRole("heading", { name: "Two quick questions" })).toBeVisible();
+  click("Continue");
+  expect(screen.getByRole("heading", { name: "Refine your alert" })).toBeVisible();
+});
 
 it("offers the whole estimate privately, then saves earlier answers on signup without a private rate", async () => {
   click("Continue estimate without email");
@@ -74,9 +171,12 @@ it("requires an accepted signup before asking for optional answers and allows re
   expect(screen.getByRole("alert")).toHaveTextContent(/temporarily unavailable/);
   expect(screen.queryByText("Alert requested")).toBeNull();
   expect(screen.getByLabelText("Work email")).toHaveValue("person@fixture.example");
+  expect(screen.queryByRole("group", { name: hire })).toBeNull();
   await act(async () => {
     click("Notify me when it’s ready");
   });
+  expect(screen.getByRole("group", { name: hire })).toBeVisible();
+  click("Continue");
   expect(screen.getByText("Finish your optional estimate")).toBeVisible();
   expect(body().request.email).toBe("person@fixture.example");
   expect(body().request.details.estimate.dailyHours).toBeUndefined();
@@ -85,6 +185,7 @@ it("requires an accepted signup before asking for optional answers and allows re
 
 it("flushes each partial answer on exit and honors both granting and withdrawing wage permission", async () => {
   await join();
+  click("Continue");
   click("Free time for other work");
   change("Days per week", "3");
   await leave();
@@ -111,6 +212,7 @@ it("flushes each partial answer on exit and honors both granting and withdrawing
 
 it("reports offline changes and retries the latest answers without repeating signup", async () => {
   await join();
+  click("Continue");
   writes.mockRejectedValueOnce(new Error("offline"));
   click("Add capacity without hiring");
   await leave();
@@ -132,6 +234,7 @@ it("reports offline changes and retries the latest answers without repeating sig
 
 it("keeps obvious contact and pay details out of notes without blocking unrelated answers", async () => {
   await join();
+  click("Continue");
   click("Skip to summary");
   fireEvent.click(screen.getByText("Job and location"));
   const notes = "What varies or slows the team down?";

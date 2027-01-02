@@ -303,7 +303,7 @@ for (const [width, outcome] of [
     await card.getByLabel(/Save my job and optional answers/).check();
     expect(writes).toEqual([]);
     await cta.click();
-    await expect(card.getByRole("heading", { name: "Finish your optional estimate" })).toBeVisible();
+    await expect(card.getByRole("heading", { name: "Two quick questions" })).toBeVisible();
     expect(writes).toHaveLength(1);
     expect(writes[0].path).toBe("/api/task-updates/waitlist");
     const initial = waitlistSchema.parse(writes[0].body.request);
@@ -311,6 +311,27 @@ for (const [width, outcome] of [
     expect(initial.setup).toBe(matched ? "setup-clear-table-to-tray" : undefined);
     expect(initial.details?.estimate?.dailyHours).toBe(4);
     await expect(card.getByText("Optional site and delivery details")).toBeHidden();
+    await snap("sides");
+    // Each price is asked for beside its own yes or maybe, and outside work only of somebody who would own the robot.
+    const answer = (question: RegExp, name: string) =>
+      card.getByRole("group", { name: question }).getByRole("button", { name, exact: true }).click();
+    await expect(card.getByRole("spinbutton")).toHaveCount(0);
+    const heights = await card.locator(".ge-ask button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height));
+    expect(new Set(heights).size, "every answer fits on one line").toBe(1);
+    await answer(/pay another business/, "Maybe");
+    await card.getByLabel("Up to how much a month?").fill("1850");
+    await answer(/buy or finance/, "Finance");
+    await answer(/take paid work/, "Yes");
+    await card.getByLabel("Hours a week").fill("20");
+    await card.getByLabel("Hourly price").fill("25");
+    const sides = { payment: "finance", hire: "maybe", hireMonthly: 1850, outsideWork: "yes", outsideHours: 20, outsideRate: 25 };
+    await expect.poll(() => writes.at(-1)?.body.details?.preferences).toEqual(sides);
+    const [box, note] = await Promise.all([card.getByLabel("Hourly price"), card.getByText(/don’t arrange work/)].map((l) => l.boundingBox()));
+    expect(note!.y, "the note stays clear of the boxes above it").toBeGreaterThanOrEqual(box!.y + box!.height + 4);
+    await snap("sides-answered");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await card.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(card.getByRole("heading", { name: "Finish your optional estimate" })).toBeVisible();
     await snap("saved");
     await card.getByRole("button", { name: "Reduce paid hours" }).click();
     await expect.poll(() => writes.at(-1)?.body.details?.estimate?.objective).toBe("reduce");
@@ -332,6 +353,7 @@ for (const [width, outcome] of [
     await card.getByLabel("Job site city").fill("Austin");
     await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
     await expect.poll(() => writes.at(-1)?.body.city).toBe("Austin");
+    expect(writes.at(-1)?.body.details.preferences).toEqual(sides);
     for (const w of writes.slice(1)) {
       expect(w.path).toBe("/api/task-updates/estimate");
       expect(estimateSchema.parse(w.body).token).toBe(token);

@@ -2091,6 +2091,21 @@ it("keeps private deployment answers encrypted, editable and filterable by staff
   expect(await lookup({ answeredOnly: true })).toHaveLength(1);
 });
 
+it("keeps both answers about work between businesses sealed, shows them to staff only and lets a late answer replace them", async () => {
+  const preferences = { payment: "buy", hire: "maybe", hireMonthly: 1850, outsideWork: "yes", outsideHours: 22, outsideRate: 27.5 };
+  const signup = await post("waitlist", { request: { ...waitlist, details: { preferences } } });
+  expect(signup.status, signup.raw).toBe(202);
+  expect(JSON.stringify(record()[1])).not.toMatch(/hire|outside|1850|27\.5/);
+  expect(mail()).not.toMatch(/hire|outside|1850|27\.5/);
+  const rows = async () => (await post("staff/review", {}, "reviewer")).body.rows;
+  expect((await post("staff/review", {}, "company")).status).toBe(403);
+  expect(await rows()).toMatchObject([{ details: { preferences } }]);
+  const late = { token: signup.body.editToken, sequence: 1, city: null };
+  expect((await post("estimate", { ...late, details: { preferences: { hire: "no", hireMonthly: 1850 } } })).status).toBe(400);
+  expect((await post("estimate", { ...late, details: { preferences: { hire: "no" } } })).status).toBe(200);
+  expect((await rows())[0].details.preferences).toEqual({ hire: "no" });
+});
+
 it("tells staff which setup somebody asked about, and takes nothing but a setup's id", async () => {
   for (const setup of ["", "tray", "setup-", "setup-<b>", "setup-Tray", "setup-" + "a".repeat(80), 7])
     expect((await post("waitlist", { request: { ...waitlist, setup } })).status, String(setup)).toBe(400);

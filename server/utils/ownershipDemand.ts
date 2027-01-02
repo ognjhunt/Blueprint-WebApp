@@ -12,6 +12,8 @@ const empty = (): DemandCounts => ({
   payment: { buy: 0, finance: 0, service: 0, flexible: 0, exploring: 0, suggested: 0, blank: 0 },
   nextStep: { trial: 0, proof: 0, proposal: 0, discuss: 0, alerts: 0, suggested: 0, blank: 0 },
   management: { fullshift: 0, team: 0, unsure: 0, blank: 0 },
+  hire: { yes: 0, maybe: 0, no: 0, blank: 0 }, hireMonthly: { total: 0, requests: 0 },
+  outsideWork: { yes: 0, maybe: 0, no: 0, blank: 0 },
   ownerTrials: 0, managedTrials: 0,
 });
 
@@ -35,6 +37,12 @@ export function demandCounter() {
     const owner = prefersOwnership(payment);
     const wantsManagement = owner && p?.management === "fullshift";
     if (owner) row.management[p?.management ?? "blank"]++;
+    if (owner) row.outsideWork[p?.outsideWork ?? "blank"]++;
+    row.hire[p?.hire ?? "blank"]++;
+    if (p?.hireMonthly) {
+      row.hireMonthly.total += p.hireMonthly;
+      row.hireMonthly.requests++;
+    }
     if (owner && next === "trial") row.ownerTrials++;
     if (wantsManagement && next === "trial") row.managedTrials++;
 

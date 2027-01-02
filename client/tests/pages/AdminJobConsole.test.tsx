@@ -801,7 +801,8 @@ it("loads ownership from its staff link, withholds incomplete rates and switches
   window.history.replaceState(null, "", "/admin/jobs?view=demand");
   const base = { requests: 3, payment: { buy: 1, finance: 1, service: 1, flexible: 0, exploring: 0, suggested: 0, blank: 0 },
     nextStep: { trial: 1, proof: 1, proposal: 0, discuss: 0, alerts: 0, suggested: 1, blank: 0 },
-    management: { fullshift: 1, team: 0, unsure: 0, blank: 1 }, managedTrials: 1, ownerTrials: 1 };
+    management: { fullshift: 1, team: 0, unsure: 0, blank: 1 }, managedTrials: 1, ownerTrials: 1,
+    hire: { yes: 1, maybe: 1, no: 0, blank: 1 }, hireMonthly: { total: 2500, requests: 2 }, outsideWork: { yes: 1, maybe: 0, no: 0, blank: 1 } };
   const periods: number[] = [];
   fetchMock.mockImplementation(async (path: string, options: RequestInit) => {
     if (!String(path).endsWith("/staff/demand")) return json({ rows: [], next: null });
@@ -820,6 +821,12 @@ it("loads ownership from its staff link, withholds incomplete rates and switches
   expect(equipment).not.toHaveTextContent("Lowest cost");
   expect(screen.getByRole("table", { name: "Who should manage it?" })).toHaveTextContent("50%");
   expect(screen.getByRole("table", { name: "Among interested requests" })).toHaveTextContent("100%");
+  // Everybody is asked the first, and only who would buy or finance the second: each is a share of whom it was asked.
+  const hire = within(screen.getByRole("table", { name: "Would pay another business for this work" }));
+  expect(hire.getByRole("row", { name: /^Maybe/ })).toHaveTextContent("1 / 333.3%");
+  expect(screen.getByText(/\$2,500 a month in all, from 2 requests/)).toBeVisible();
+  const outside = within(screen.getByRole("table", { name: "Would take paid work from others" }));
+  expect(outside.getByRole("row", { name: /^Yes/ })).toHaveTextContent("1 / 250%");
   expect(screen.getByText(/Website conversion rates are unavailable/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Examples (0)" }));
   expect(screen.getByText(/No example requests/)).toBeVisible();

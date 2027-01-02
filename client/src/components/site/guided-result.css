@@ -246,6 +246,39 @@
   border-color: var(--ge-green);
   color: var(--ge-green);
 }
+.ge-ask {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.ge-ask legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.ge-ask > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ge-card .ge-ask .ge-choice {
+  justify-content: center;
+  text-align: center;
+  padding: 10px 6px;
+  min-height: 46px;
+}
+/* The shared form styles pull a note up under a pair of boxes. Here the card already sets the space. */
+.ge-card .dj-match-pair + small {
+  margin-top: 0;
+}
+.ge-card .ge-ask .ge-choice[aria-pressed="true"] {
+  background: var(--ge-green);
+  border-color: var(--ge-green);
+  color: var(--site-sheet);
+}
 .ge-card .ge-link {
   background: none;
   border: none;
@@ -431,6 +464,10 @@
   }
   .ge-card h2 {
     font-size: 21px;
+  }
+  .ge-card .ge-ask .ge-choice {
+    font-size: 14px;
+    padding-inline: 4px;
   }
   .ge-pair {
     grid-template-columns: minmax(0, 1fr);

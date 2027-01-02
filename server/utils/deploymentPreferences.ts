@@ -1,20 +1,25 @@
 import { z } from "zod";
-import { approvalRoles, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, retiredPayment, type Preferences } from "../../client/src/lib/deploymentPreferences";
+import { approvalRoles, interestChoices, interested, managementChoices, prefersOwnership, nextSteps, paymentChoices, preferenceKeys, retiredPayment, type Preferences } from "../../client/src/lib/deploymentPreferences";
 import type { UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { amount } from "./jobEconomics";
 
 const keys = <T extends Record<string, string>>(o: T) => z.enum(Object.keys(o) as [keyof T & string, ...(keyof T & string)[]]);
-const management = keys(managementChoices);
+const management = keys(managementChoices), interest = keys(interestChoices);
 const payment = keys(paymentChoices), authority = keys(approvalRoles), nextStep = keys(nextSteps);
 const budget = z.number().int().min(0).max(1000000);
 const hours = z.number().positive().max(168);
 export const preferencesSchema = z.strictObject({
   payment: payment.optional(), management: management.optional(), authority: authority.optional(), nextStep: nextStep.optional(),
   monthlyBudget: budget.optional(), robotHours: hours.optional(),
+  hire: interest.optional(), hireMonthly: budget.positive().optional(),
+  outsideWork: interest.optional(), outsideHours: hours.optional(), outsideRate: z.number().positive().max(10000).optional(),
   fromDescription: z.array(z.enum(preferenceKeys)).max(preferenceKeys.length).optional(),
 }).refine(p => !p.fromDescription || (new Set(p.fromDescription).size === p.fromDescription.length &&
   p.fromDescription.every(k => p[k] !== undefined)))
-  .refine(p => !p.management || (prefersOwnership(p.payment) && !p.fromDescription?.includes("payment")));
+  // Only somebody who said they would own the robot is asked who manages it and whether it may work for others.
+  .refine(p => (!p.management && !p.outsideWork) || (prefersOwnership(p.payment) && !p.fromDescription?.includes("payment")))
+  .refine(p => p.hireMonthly === undefined || interested(p.hire))
+  .refine(p => (p.outsideHours === undefined && p.outsideRate === undefined) || interested(p.outsideWork));
 
 // The review selects evidence, never a dollar amount or an estimated runtime.
 // Only source-backed suggestions from this response may seed the private form.
